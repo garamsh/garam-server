@@ -1,3 +1,5 @@
+import { botStatusEn } from "./bot-status.en";
+import { appsEn } from "./apps.en";
 import { auditEn } from "./audit.en";
 import { permissionsEn } from "./permissions.en";
 import { projectsEn } from "./projects.en";
@@ -55,6 +57,8 @@ export const en = {
   ...projectsEn,
   ...permissionsEn,
   ...auditEn,
+  ...appsEn,
+  ...botStatusEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

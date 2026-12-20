@@ -1,10 +1,5 @@
 import type { Metadata } from "next";
 
-import {
-  API_UNREACHABLE_TITLE,
-  ApiUnreachableReason,
-} from "@garam/design/components/api-unreachable";
-import { Banner } from "@garam/design/components/banner";
 import { DescriptionList } from "@/components/description-list";
 import { Time } from "@/components/time";
 import {
@@ -17,7 +12,10 @@ import {
   lookupProjects,
   slugFromGrn,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
+import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
@@ -34,7 +32,9 @@ import { InstanceTable, type InstanceRow } from "./_components/instance-table";
 import { UninstallForm } from "./_components/uninstall-form";
 
 /** Head metadata for an installation's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "App — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("apps.page.title") };
+}
 
 type Params = {
   params: Promise<{ org: string; app: string }>;
@@ -42,10 +42,16 @@ type Params = {
 };
 
 /** What the page says where garam did not show the installation. */
-function Unavailable({ children }: { children: React.ReactNode }) {
+function Unavailable({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <>
-      <PageHeader title="App" />
+      <PageHeader title={title} />
       {children}
     </>
   );
@@ -70,11 +76,12 @@ export default async function InstallationPage({
   searchParams,
 }: Params) {
   const [{ org, app }, { tab }] = await Promise.all([params, searchParams]);
+  const t = translator(await readLocale());
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
     {
       key: "register",
-      label: "Create an instance",
+      label: t("apps.page.access.register"),
       check: {
         action: "iam:instance.register",
         resource: { type: "installation", id: app },
@@ -82,7 +89,7 @@ export default async function InstallationPage({
     },
     {
       key: "uninstall",
-      label: "Uninstall it",
+      label: t("apps.page.access.uninstall"),
       check: {
         action: "iam:installation.delete",
         resource: { type: "installation", id: app },
@@ -90,7 +97,7 @@ export default async function InstallationPage({
     },
     {
       key: "botHosting",
-      label: "Grant or withdraw bot hosting",
+      label: t("apps.page.access.botHosting"),
       check: {
         action: "iam:installation.update",
         resource: { type: "installation", id: app },
@@ -122,17 +129,15 @@ export default async function InstallationPage({
     record.status === "unreachable"
   ) {
     return (
-      <Unavailable>
-        <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-          <ApiUnreachableReason subject="this app" />
-        </Banner>
+      <Unavailable title={t("apps.page.header")}>
+        <ApiUnreachable subject={t("apps.page.subject")} />
       </Unavailable>
     );
   }
   if (installation.status === "forbidden" || record.status === "forbidden") {
     return (
-      <Unavailable>
-        <RefusedRead subject="this app" />
+      <Unavailable title={t("apps.page.header")}>
+        <RefusedRead subject={t("apps.page.subject")} />
       </Unavailable>
     );
   }
@@ -176,16 +181,16 @@ export default async function InstallationPage({
     <DescriptionList
       items={[
         {
-          term: "Description",
+          term: t("apps.page.description"),
           description: a.description || (
-            <span className="text-muted-foreground">None</span>
+            <span className="text-muted-foreground">{t("apps.none")}</span>
           ),
         },
         {
-          term: "Scope",
+          term: t("apps.page.scope"),
           description:
             i.projects.length === 0 ? (
-              "The whole organization"
+              t("apps.page.wholeOrg")
             ) : (
               <ul className="flex flex-col gap-0.5">
                 {i.projects.map((grn) => (
@@ -194,13 +199,19 @@ export default async function InstallationPage({
               </ul>
             ),
         },
-        { term: "Visibility", description: VISIBILITY_LABEL[a.visibility] },
-        { term: "Instances", description: INSTANCES_LABEL[a.instances] },
         {
-          term: "Actions it requests",
+          term: t("apps.page.visibility"),
+          description: t(VISIBILITY_LABEL[a.visibility]),
+        },
+        {
+          term: t("apps.page.instances"),
+          description: t(INSTANCES_LABEL[a.instances]),
+        },
+        {
+          term: t("apps.page.requests"),
           description:
             a.requestedActions.length === 0 ? (
-              <span className="text-muted-foreground">None</span>
+              <span className="text-muted-foreground">{t("apps.none")}</span>
             ) : (
               <ul className="flex flex-col gap-0.5">
                 {a.requestedActions.map((action) => (
@@ -214,10 +225,14 @@ export default async function InstallationPage({
         ...(a.requestsBotHosting || i.botHosting
           ? [
               {
-                term: "Bot hosting",
+                term: t("apps.page.hosting"),
                 description: (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span>{i.botHosting ? "Granted" : "Not granted"}</span>
+                    <span>
+                      {i.botHosting
+                        ? t("apps.page.granted")
+                        : t("apps.page.notGranted")}
+                    </span>
                     {allowed("botHosting") &&
                       (i.botHosting || a.requestsBotHosting) && (
                         <BotHostingControl
@@ -233,12 +248,14 @@ export default async function InstallationPage({
             ]
           : []),
         {
-          term: "Installed",
+          term: t("apps.page.installed"),
           description: (
             <span>
               <Time value={i.createdAt} />
               {installedBy && (
-                <span className="text-muted-foreground"> by {installedBy}</span>
+                <span className="text-muted-foreground">
+                  {t("apps.page.by", { name: installedBy })}
+                </span>
               )}
             </span>
           ),
@@ -256,36 +273,40 @@ export default async function InstallationPage({
           </div>
         )}
         {a.instances === "none" && (
-          <p className="text-muted-foreground">
-            This app runs no instance, so there is nothing to create.
-          </p>
+          <p className="text-muted-foreground">{t("apps.page.noInstance")}</p>
         )}
         <InstanceTable instancesHref={`${appsHref}/${app}`} instances={rows} />
       </div>
     ) : instances.status === "forbidden" ? (
-      <RefusedRead subject="this app's instances" />
+      <RefusedRead subject={t("apps.page.instancesSubject")} />
     ) : (
-      <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-        <ApiUnreachableReason subject="this app's instances" />
-      </Banner>
+      <ApiUnreachable subject={t("apps.page.instancesSubject")} />
     );
 
   return (
     <>
       <DetailPage
         name={a.name}
-        idLabel="Identifier"
+        idLabel={t("apps.page.id")}
         id={app}
         defaultTab={tab}
         tabs={[
-          { value: "overview", label: "Overview", content: overview },
-          { value: "instances", label: "Instances", content: instancesTab },
+          {
+            value: "overview",
+            label: t("apps.page.overview"),
+            content: overview,
+          },
+          {
+            value: "instances",
+            label: t("apps.page.instancesTab"),
+            content: instancesTab,
+          },
         ]}
         dangerZone={
           allowed("uninstall")
             ? [
                 {
-                  title: "Uninstall this app",
+                  title: t("apps.page.dangerTitle"),
                   control: (
                     <UninstallForm org={org} installation={app} name={a.name} />
                   ),

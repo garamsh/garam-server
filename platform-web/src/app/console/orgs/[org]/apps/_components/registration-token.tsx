@@ -7,6 +7,8 @@ import { SecretReveal } from "@/components/secret-reveal";
 import { Time } from "@/components/time";
 import type { InstanceConnection } from "@/features/orgs/actions";
 import { useCopy } from "@/hooks/use-copy";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { withSlot } from "@/lib/messages/slot";
 
 /**
  * The registration token an instance is created or reissued with,
@@ -31,19 +33,18 @@ export function RegistrationToken({
   connection?: InstanceConnection;
   onDone: () => void;
 }) {
+  const t = useTranslator();
   return (
     <SecretReveal
       open={token !== null}
-      title="Registration token"
-      description={
-        <>
-          Registers {name} once, and stops working{" "}
-          {expiresAt ? <Time value={expiresAt} /> : "soon"}. Hand it to the
-          connector now: garam keeps no copy to show again.
-        </>
-      }
+      title={t("apps.token.title")}
+      description={withSlot(
+        t("apps.token.registers", { name, when: "{when}" }),
+        "when",
+        expiresAt ? <Time value={expiresAt} /> : t("apps.token.soon"),
+      )}
       secret={token ?? ""}
-      noun="registration token"
+      noun={t("apps.token.noun")}
       details={<Connection connection={connection} />}
       onDone={onDone}
     />
@@ -55,33 +56,34 @@ export function RegistrationToken({
  * token, each named by the chart value it goes in. None is secret.
  */
 function Connection({ connection }: { connection?: InstanceConnection }) {
+  const t = useTranslator();
   if (!connection) {
     return (
       <p className="text-sm text-muted-foreground">
-        This garam names no connection URL or root certificate for a connector.
-        Ask whoever runs it for both.
+        {t("apps.token.noConnection")}
       </p>
     );
   }
   return (
-    <section aria-label="Connection" className="flex flex-col gap-2 text-sm">
-      <p className="text-muted-foreground">
-        The connector also needs these. None of them is secret.
-      </p>
+    <section
+      aria-label={t("apps.token.connection")}
+      className="flex flex-col gap-2 text-sm"
+    >
+      <p className="text-muted-foreground">{t("apps.token.alsoNeeds")}</p>
       <dl className="flex flex-col gap-2">
         <Value
-          label="Connection URL"
-          hint="connector.garamURL and connector.garamMachine.url"
+          label={t("apps.token.url")}
+          hint={t("apps.token.urlHint")}
           value={connection.url}
         />
         <Value
-          label="Machine origin"
-          hint="connector.garamMachine.origin"
+          label={t("apps.token.origin")}
+          hint={t("apps.token.originHint")}
           value={connection.machineOrigin}
         />
         <Value
-          label="Root certificate"
-          hint="the ConfigMap connector.garamRoot names, under ca.crt"
+          label={t("apps.token.root")}
+          hint={t("apps.token.rootHint")}
           value={connection.rootCertificate}
           block
         />
@@ -101,6 +103,7 @@ function Value({
   value: string;
   block?: boolean;
 }) {
+  const t = useTranslator();
   const { outcome, copy } = useCopy(value);
   return (
     <div className="flex flex-col gap-1">
@@ -111,7 +114,7 @@ function Value({
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label={`Copy ${label.toLowerCase()}`}
+          aria-label={t("shared.copyLabel", { label: label.toLowerCase() })}
           onClick={copy}
         >
           {outcome === "copied" ? <Check className="text-ok" /> : <Copy />}

@@ -16,6 +16,7 @@ import {
 import { installApp, type InstallAppState } from "@/features/orgs/actions";
 import type { App } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { refuseUnsent } from "@/lib/unsent-action";
 
 import { INSTANCES_LABEL, VISIBILITY_LABEL } from "./app-labels";
@@ -56,6 +57,7 @@ export function InstallDialog({
 }) {
   const [open, setOpen] = useState(false);
   const hydrated = useHydrated();
+  const t = useTranslator();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -64,9 +66,9 @@ export function InstallDialog({
           variant="outline"
           size="sm"
           disabled={!hydrated}
-          aria-label={`Install ${app.name}`}
+          aria-label={t("apps.installNamed", { name: app.name })}
         >
-          Install
+          {t("apps.install")}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
@@ -94,6 +96,7 @@ function InstallForm({
 }) {
   const [state, formAction, pending] = useActionState(install, initialState);
   const hydrated = useHydrated();
+  const t = useTranslator();
   const [scope, setScope] = useState<"organization" | "projects">(
     "organization",
   );
@@ -103,38 +106,35 @@ function InstallForm({
   return (
     <form action={formAction} className="flex flex-col gap-5">
       <DialogHeader>
-        <DialogTitle>Install {app.name}</DialogTitle>
+        <DialogTitle>{t("apps.installNamed", { name: app.name })}</DialogTitle>
         <DialogDescription>
-          {app.description || "This app has no description."}
+          {app.description || t("apps.noDescription")}
         </DialogDescription>
       </DialogHeader>
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="app" value={app.slug} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <dt className="text-muted-foreground">App</dt>
+        <dt className="text-muted-foreground">{t("apps.install.app")}</dt>
         <dd className="font-mono">{app.slug}</dd>
-        <dt className="text-muted-foreground">Visibility</dt>
-        <dd>{VISIBILITY_LABEL[app.visibility]}</dd>
-        <dt className="text-muted-foreground">Instances</dt>
-        <dd>{INSTANCES_LABEL[app.instances]}</dd>
+        <dt className="text-muted-foreground">
+          {t("apps.install.visibility")}
+        </dt>
+        <dd>{t(VISIBILITY_LABEL[app.visibility])}</dd>
+        <dt className="text-muted-foreground">{t("apps.install.instances")}</dt>
+        <dd>{t(INSTANCES_LABEL[app.instances])}</dd>
       </dl>
       <section
         className="flex flex-col gap-2"
         aria-labelledby="install-actions"
       >
         <h3 id="install-actions" className="font-medium">
-          Actions it requests
+          {t("apps.install.actions")}
         </h3>
         {app.requestedActions.length === 0 ? (
-          <p className="text-muted-foreground">
-            It requests no actions, so installing writes no permission.
-          </p>
+          <p className="text-muted-foreground">{t("apps.install.noActions")}</p>
         ) : (
           <>
-            <p className="text-muted-foreground">
-              Installing writes one permission for each, as you, over the scope
-              below.
-            </p>
+            <p className="text-muted-foreground">{t("apps.install.writes")}</p>
             <ul className="flex flex-col gap-1">
               {app.requestedActions.map((action) => (
                 <li key={action} className="font-mono text-xs">
@@ -145,14 +145,11 @@ function InstallForm({
           </>
         )}
         {app.requestsBotHosting && (
-          <p className="text-muted-foreground">
-            It asks to host bots. Installing does not grant that: it is granted
-            separately.
-          </p>
+          <p className="text-muted-foreground">{t("apps.install.hostsBots")}</p>
         )}
       </section>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 font-medium">Scope</legend>
+        <legend className="mb-1 font-medium">{t("apps.install.scope")}</legend>
         <label className="flex items-center gap-2.5 rounded-lg border px-3 py-2 has-checked:border-primary">
           <input
             type="radio"
@@ -162,7 +159,7 @@ function InstallForm({
             onChange={() => setScope("organization")}
             className="size-4 accent-primary"
           />
-          The whole organization
+          {t("apps.install.scopeOrg")}
         </label>
         <label className="flex items-center gap-2.5 rounded-lg border px-3 py-2 has-checked:border-primary">
           <input
@@ -173,12 +170,12 @@ function InstallForm({
             onChange={() => setScope("projects")}
             className="size-4 accent-primary"
           />
-          Chosen projects
+          {t("apps.install.scopeProjects")}
         </label>
         {scope === "projects" &&
           (projects.length === 0 ? (
             <p className="text-muted-foreground">
-              The organization has no project.
+              {t("apps.install.noProjects")}
             </p>
           ) : (
             <ul className="flex flex-col gap-1.5 pl-1">
@@ -209,10 +206,12 @@ function InstallForm({
       {state.status === "error" && <Refusal>{state.message}</Refusal>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
+          {t("shared.cancel")}
         </Button>
         <Button type="submit" disabled={!hydrated || pending || incomplete}>
-          {pending ? "Installing…" : `Install ${app.name}`}
+          {pending
+            ? t("apps.installing")
+            : t("apps.installNamed", { name: app.name })}
         </Button>
       </DialogFooter>
     </form>

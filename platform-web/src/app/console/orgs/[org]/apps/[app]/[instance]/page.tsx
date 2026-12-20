@@ -1,10 +1,5 @@
 import type { Metadata } from "next";
 
-import {
-  API_UNREACHABLE_TITLE,
-  ApiUnreachableReason,
-} from "@garam/design/components/api-unreachable";
-import { Banner } from "@garam/design/components/banner";
 import { DescriptionList } from "@/components/description-list";
 import { Time } from "@/components/time";
 import {
@@ -17,7 +12,10 @@ import {
   lookupInstanceReport,
   lookupOrgMembers,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
+import { ApiUnreachable } from "../../../../../_components/api-unreachable";
 import { PageHeader } from "../../../../../_components/page-header";
 import { RefusedRead } from "../../../../../_components/refused-read";
 import { DetailPage } from "../../../../../_components/templates/detail-page";
@@ -34,7 +32,9 @@ import { KeysPanel } from "./_components/keys-panel";
 import { ReissueTokenForm } from "./_components/reissue-token-form";
 
 /** Head metadata for an instance's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Place — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("apps.instance.title") };
+}
 
 type Params = {
   params: Promise<{ org: string; app: string; instance: string }>;
@@ -42,10 +42,16 @@ type Params = {
 };
 
 /** What the page says where garam did not show the instance. */
-function Unavailable({ children }: { children: React.ReactNode }) {
+function Unavailable({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <>
-      <PageHeader title="Place" />
+      <PageHeader title={title} />
       {children}
     </>
   );
@@ -67,22 +73,23 @@ export default async function InstancePage({ params, searchParams }: Params) {
     params,
     searchParams,
   ]);
+  const t = translator(await readLocale());
   const installationResource = { type: "installation", id: app } as const;
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
     {
       key: "read",
-      label: "Read its report",
+      label: t("apps.instance.access.read"),
       check: { action: "iam:instance.read", resource: installationResource },
     },
     {
       key: "reissue",
-      label: "Reissue its registration token",
+      label: t("apps.instance.access.reissue"),
       check: { action: "iam:instance.reissue", resource: installationResource },
     },
     {
       key: "delete",
-      label: "Delete it",
+      label: t("apps.instance.access.delete"),
       check: { action: "iam:instance.delete", resource: installationResource },
     },
   ]);
@@ -113,17 +120,15 @@ export default async function InstancePage({ params, searchParams }: Params) {
     record.status === "unreachable"
   ) {
     return (
-      <Unavailable>
-        <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-          <ApiUnreachableReason subject="this place" />
-        </Banner>
+      <Unavailable title={t("apps.instance.header")}>
+        <ApiUnreachable subject={t("apps.instance.subject")} />
       </Unavailable>
     );
   }
   if (installation.status === "forbidden" || record.status === "forbidden") {
     return (
-      <Unavailable>
-        <RefusedRead subject="this place" />
+      <Unavailable title={t("apps.instance.header")}>
+        <RefusedRead subject={t("apps.instance.subject")} />
       </Unavailable>
     );
   }
@@ -140,19 +145,19 @@ export default async function InstancePage({ params, searchParams }: Params) {
     <DescriptionList
       items={[
         {
-          term: "Description",
+          term: t("apps.instance.description"),
           description: r.description || (
-            <span className="text-muted-foreground">None</span>
+            <span className="text-muted-foreground">{t("apps.none")}</span>
           ),
         },
         {
-          term: "Kind",
+          term: t("apps.instance.kind"),
           description: r.kind || (
-            <span className="text-muted-foreground">Not said</span>
+            <span className="text-muted-foreground">{t("apps.notSaid")}</span>
           ),
         },
         {
-          term: "Last contact",
+          term: t("apps.instance.lastContact"),
           description: (
             <LastContactCell
               value={
@@ -162,12 +167,14 @@ export default async function InstancePage({ params, searchParams }: Params) {
           ),
         },
         {
-          term: "Created",
+          term: t("apps.instance.created"),
           description: (
             <span>
               <Time value={r.createdAt} />
               {createdBy && (
-                <span className="text-muted-foreground"> by {createdBy}</span>
+                <span className="text-muted-foreground">
+                  {t("apps.page.by", { name: createdBy })}
+                </span>
               )}
             </span>
           ),
@@ -198,11 +205,9 @@ export default async function InstancePage({ params, searchParams }: Params) {
         />
       </div>
     ) : keys.status === "forbidden" ? (
-      <RefusedRead subject="this place's keys" />
+      <RefusedRead subject={t("apps.instance.keysSubject")} />
     ) : (
-      <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-        <ApiUnreachableReason subject="this place's keys" />
-      </Banner>
+      <ApiUnreachable subject={t("apps.instance.keysSubject")} />
     );
 
   // An app that hosts no bots has none to show; one whose hosting was
@@ -222,37 +227,46 @@ export default async function InstancePage({ params, searchParams }: Params) {
             outcomes,
             await lookupBotAvailability(org, bot.id),
             r.name,
+            t,
           ),
         })),
       )}
     />
   ) : bots.status === "forbidden" ? (
-    <RefusedRead subject="this place's bots" />
+    <RefusedRead subject={t("apps.instance.botsSubject")} />
   ) : (
-    <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-      <ApiUnreachableReason subject="this place's bots" />
-    </Banner>
+    <ApiUnreachable subject={t("apps.instance.botsSubject")} />
   );
 
   return (
     <>
       <DetailPage
         name={r.name}
-        idLabel="Identifier"
+        idLabel={t("apps.page.id")}
         id={instance}
         defaultTab={tab}
         tabs={[
-          { value: "overview", label: "Overview", content: overview },
+          {
+            value: "overview",
+            label: t("apps.instance.overview"),
+            content: overview,
+          },
           ...(botsTab
-            ? [{ value: "bots", label: "Bots", content: botsTab }]
+            ? [
+                {
+                  value: "bots",
+                  label: t("apps.instance.bots"),
+                  content: botsTab,
+                },
+              ]
             : []),
-          { value: "keys", label: "Keys", content: keysTab },
+          { value: "keys", label: t("apps.instance.keys"), content: keysTab },
         ]}
         dangerZone={
           allowed("delete")
             ? [
                 {
-                  title: "Delete this place",
+                  title: t("apps.instance.dangerTitle"),
                   control: (
                     <DeleteInstanceForm
                       org={org}

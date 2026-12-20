@@ -25,6 +25,9 @@ const SAME = new Set([
   "audit.versionTo",
   // The CLI is named as its program is.
   "sessions.cli",
+  "apps.token.urlHint",
+  "apps.page.by",
+  "apps.token.originHint",
   // File formats are named as their files are.
   "cowork.export.markdown",
   "cowork.export.pdf",

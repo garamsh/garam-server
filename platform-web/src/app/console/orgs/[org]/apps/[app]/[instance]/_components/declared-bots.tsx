@@ -4,6 +4,7 @@ import { Bot } from "lucide-react";
 
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { StatusDot } from "@/components/status-dot";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { EmptyState } from "../../../../../../_components/empty-state";
 import type { DeclaredBotState } from "./declared-bot-state";
@@ -21,18 +22,19 @@ export type DeclaredBotRow = {
  * identifier a row does not show.
  */
 export function DeclaredBots({ bots }: { bots: DeclaredBotRow[] }) {
+  const t = useTranslator();
   const columns: ColumnDef<DeclaredBotRow, unknown>[] = [
     {
       id: "bot",
       accessorFn: (row) => `${row.name} ${row.id}`,
-      header: "Bot",
+      header: t("apps.declared.bot"),
       cell: ({ row }) => (
         <span className="font-medium wrap-anywhere">{row.original.name}</span>
       ),
     },
     {
       id: "state",
-      header: "Status",
+      header: t("apps.declared.status"),
       enableSorting: false,
       enableGlobalFilter: false,
       cell: ({ row }) => {
@@ -49,17 +51,12 @@ export function DeclaredBots({ bots }: { bots: DeclaredBotRow[] }) {
 
   return (
     <DataTable
-      label="Bots"
+      label={t("apps.declared.table")}
       columns={columns}
       data={bots}
       getRowId={(row) => row.id}
-      search={{ placeholder: "Search bots" }}
-      empty={
-        <EmptyState
-          icon={Bot}
-          title="No bot declared here. Declare one with the garam CLI."
-        />
-      }
+      search={{ placeholder: t("apps.declared.search") }}
+      empty={<EmptyState icon={Bot} title={t("apps.declared.empty")} />}
     />
   );
 }

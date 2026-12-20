@@ -9,6 +9,7 @@ import {
   type ReissueInstanceTokenState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../../_components/action-dialog";
 import { RegistrationToken } from "../../../_components/registration-token";
@@ -33,6 +34,7 @@ export function ReissueTokenForm({
   name: string;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
   const [issued, setIssued] = useState<{
     token: string;
     expiresAt: string;
@@ -44,24 +46,21 @@ export function ReissueTokenForm({
       <ActionDialog
         trigger={
           <Button variant="outline" disabled={!hydrated}>
-            Reissue registration token
+            {t("apps.reissue.trigger")}
           </Button>
         }
-        title="Reissue the registration token?"
+        title={t("apps.reissue.title")}
         description={
           <>
-            <p>
-              The token it holds now stops working. When the connector registers
-              with the new one, every key {name} holds is withdrawn.
-            </p>
-            <p>The new token is shown once and is good for about an hour.</p>
+            <p>{t("apps.reissue.stops", { name })}</p>
+            <p>{t("apps.reissue.once")}</p>
           </>
         }
         action={reissueInstanceToken}
         initialState={initialState}
         fields={{ org, installation, instance }}
-        confirmLabel="Reissue token"
-        pendingLabel="Reissuing…"
+        confirmLabel={t("apps.reissue.confirm")}
+        pendingLabel={t("apps.reissue.pending")}
         done={(state) => state.status === "reissued"}
         onAnswer={(state) =>
           setIssued(

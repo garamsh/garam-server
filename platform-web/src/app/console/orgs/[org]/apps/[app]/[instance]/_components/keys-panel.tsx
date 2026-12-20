@@ -13,6 +13,8 @@ import {
   type RevokeInstanceKeyState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { withSlot } from "@/lib/messages/slot";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../../_components/action-dialog";
 import { EmptyState } from "../../../../../../_components/empty-state";
@@ -34,11 +36,12 @@ function RevokeKey({
   kid: string;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
   const [revoked, setRevoked] = useState(false);
   if (revoked) {
     return (
       <span role="status" className="text-muted-foreground">
-        Revoked
+        {t("apps.keys.revoked")}
       </span>
     );
   }
@@ -47,22 +50,16 @@ function RevokeKey({
       <ActionDialog
         trigger={
           <Button variant="ghost" size="sm" disabled={!hydrated}>
-            Revoke
+            {t("apps.keys.revoke")}
           </Button>
         }
-        title="Revoke this key?"
-        description={
-          <p>
-            Whatever in this place signs in with this key is disconnected right
-            away: its next request is refused, even on an open connection.
-            Reissuing the registration token is how it gets a new key.
-          </p>
-        }
+        title={t("apps.keys.revokeTitle")}
+        description={<p>{t("apps.keys.revokeBody")}</p>}
         action={revokeInstanceKey}
         initialState={initialState}
         fields={{ org, installation, instance, kid }}
-        confirmLabel="Revoke key"
-        pendingLabel="Revoking…"
+        confirmLabel={t("apps.keys.revokeConfirm")}
+        pendingLabel={t("apps.keys.revoking")}
         destructive
         done={(state) => state.status === "revoked"}
         onAnswer={(state) => setRevoked(state.status === "revoked")}
@@ -90,30 +87,38 @@ export function KeysPanel({
   keys: InstanceKey[];
   canRevoke: boolean;
 }) {
+  const t = useTranslator();
   const columns: ColumnDef<InstanceKey, unknown>[] = [
     {
       accessorKey: "kid",
-      header: "Fingerprint",
+      header: t("apps.keys.fingerprint"),
       enableSorting: false,
       cell: ({ row }) => (
         <CopyableCode
           value={row.original.kid}
           shown={`${row.original.kid.slice(0, 12)}…`}
-          label="fingerprint"
+          label={t("apps.keys.fingerprintLabel")}
         />
       ),
     },
     {
       accessorKey: "state",
-      header: "State",
+      header: t("apps.keys.state"),
       cell: ({ row }) => {
         const key = row.original;
         return (
           <span className="flex flex-wrap items-center gap-x-1.5">
-            <StatusDot {...KEY_STATUS[key.state]} />
+            <StatusDot
+              tone={KEY_STATUS[key.state].tone}
+              label={t(KEY_STATUS[key.state].label)}
+            />
             {key.state === "retiring" && key.retiresAt && (
               <span className="text-muted-foreground">
-                until <Time value={key.retiresAt} />
+                {withSlot(
+                  t("apps.keys.until", { when: "{when}" }),
+                  "when",
+                  <Time value={key.retiresAt} />,
+                )}
               </span>
             )}
             {key.state === "revoked" && key.revokedAt && (
@@ -127,12 +132,12 @@ export function KeysPanel({
     },
     {
       accessorKey: "createdAt",
-      header: "Registered",
+      header: t("apps.keys.registered"),
       cell: ({ row }) => <Time value={row.original.createdAt} />,
     },
     {
       id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
+      header: () => <span className="sr-only">{t("apps.keys.actions")}</span>,
       enableSorting: false,
       cell: ({ row }) =>
         canRevoke && row.original.state !== "revoked" ? (
@@ -148,16 +153,11 @@ export function KeysPanel({
 
   return (
     <DataTable
-      label="Keys"
+      label={t("apps.keys.table")}
       columns={columns}
       data={keys}
       getRowId={(key) => key.kid}
-      empty={
-        <EmptyState
-          icon={KeyRound}
-          title="No key registered yet. The connector registers one with the registration token."
-        />
-      }
+      empty={<EmptyState icon={KeyRound} title={t("apps.keys.empty")} />}
     />
   );
 }
