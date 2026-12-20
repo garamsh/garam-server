@@ -165,6 +165,44 @@ describe("Home", () => {
     );
   });
 
+  it("names a bot declared on a cluster in what it said, and counts it", async () => {
+    const researcher = "grn:acme/iam/bot/decl-0123456789abcdef";
+    today({
+      conversations: [
+        {
+          ...botSaid,
+          with: researcher,
+          last: { ...botSaid.last, sender: researcher, body: "Done." },
+        },
+      ],
+    });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        HttpResponse.json({
+          bots: [
+            {
+              grn: researcher,
+              name: "Researcher",
+              namespace: "research",
+              instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+              instanceName: "Lab cluster",
+            },
+          ],
+        }),
+      ),
+    );
+    await renderServerComponent(HomePage(params("acme")));
+
+    expect(
+      within(screen.getByRole("list", { name: "Today" })).getByRole("link"),
+    ).toHaveTextContent("Researcher: Done.");
+    expect(
+      screen
+        .getByRole("heading", { level: 1, name: "Acme" })
+        .parentElement?.querySelector("p"),
+    ).toHaveTextContent(/^2 bots · 1 person$/);
+  });
+
   it("leaves a row with nothing in it out", async () => {
     today({ schedule: [PAST, MEETING] });
     await renderServerComponent(HomePage(params("acme")));

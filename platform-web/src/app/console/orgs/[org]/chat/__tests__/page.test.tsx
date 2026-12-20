@@ -96,6 +96,24 @@ const bot = (grn: string, name: string, state: string) => ({
   createdAt: "2026-12-01T00:00:00Z",
 });
 
+const CLUSTER_BOT = "grn:acme/iam/bot/decl-0123456789abcdef";
+const clusterBot = {
+  grn: CLUSTER_BOT,
+  name: "Researcher",
+  namespace: "research",
+  instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+  instanceName: "Lab cluster",
+};
+
+/** The bots the organization declared on its clusters (ADR-0303). */
+function answerClusterBots(bots: JsonBodyType[]) {
+  server.use(
+    http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+      HttpResponse.json({ bots }),
+    ),
+  );
+}
+
 describe("the organization's Chat", () => {
   it("tells a first visitor where to begin", async () => {
     language.value = "en";
@@ -381,6 +399,55 @@ describe("the organization's Chat", () => {
     ).toBeInTheDocument();
     expect(within(people).queryByText("Waiting bot")).toBeNull();
     expect(within(people).queryByText("Ended bot")).toBeNull();
+  });
+
+  it("offers a bot declared on a cluster, named by the place it runs on", async () => {
+    answer({ conversations: [], unread: 0 });
+    answerClusterBots([clusterBot]);
+    await render();
+
+    const link = within(
+      screen.getByRole("list", { name: "Chat with" }),
+    ).getByRole("link", { name: /Researcher/ });
+    expect(link).toHaveTextContent("Lab cluster");
+    expect(link).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent(CLUSTER_BOT)}`,
+    );
+  });
+
+  it("names a cluster's bot in its chat and offers to write to it", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", CLUSTER_BOT, ALICE, "ready")], canPost: true },
+    );
+    answerClusterBots([clusterBot]);
+    await render(CLUSTER_BOT);
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Researcher" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Message Researcher" }),
+    ).toBeInTheDocument();
+  });
+
+  it("still offers the other bots where a cluster's bots were not answered", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      undefined,
+      [],
+      [bot("grn:acme/iam/registered-bot/live", "Live bot", "active")],
+    );
+    server.use(http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () => denied()));
+    await render();
+
+    expect(
+      within(screen.getByRole("list", { name: "Chat with" })).getByRole(
+        "link",
+        { name: /Live bot/ },
+      ),
+    ).toBeInTheDocument();
   });
 
   it("marks the conversation read up to the last message it showed", async () => {
