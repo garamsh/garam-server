@@ -950,12 +950,14 @@ is removed
 ([ADR-0162](./adr/0162-a-groups-and-a-projects-roles-reach-the-policy-service-as-scoped-links-the-platform-writes-and-a-users-direct-roles-are-removed.md)).
 
 A registered bot takes group and project roles the way the
-organization's own bot does: while its registration is active it is an
-`Iam::Bot` of its organization's `Iam::OrgMembers`, under each team and
-project it joined, and ending the registration, or its owner's leaving,
-removes those memberships in the same transaction. The bot is decided
-as itself, never as its owner
-([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)).
+organization's own bot does: from its request it is an `Iam::Bot` of
+its organization's `Iam::OrgMembers`, while its registration is active
+it is under each team and project it joined and holds the worker link,
+and ending the registration, or its owner's leaving, removes those
+memberships in the same transaction. The bot is decided as itself,
+never as its owner
+([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md),
+[ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
 
 ### Identity-derived statements
 

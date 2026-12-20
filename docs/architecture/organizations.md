@@ -300,7 +300,9 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
 - `.trash` and `.memory` are reserved. Deleting moves into the trash;
   restoring returns to the drawer left, or the top. Deleting for good is
   the author's or theirs with `iam:document.manage`. Members do not reach
-  the memory, but for the owner of a bot reading its drawer.
+  the memory, but for a holder of `iam:bot.watch` on a bot, its owner
+  through the bot-owner role, reading its drawer
+  ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
 - Every change is a version, merged over the version it was written on.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 200 updates; the body stays its text. People
