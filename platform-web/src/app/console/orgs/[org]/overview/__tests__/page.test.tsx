@@ -259,6 +259,43 @@ describe("Admin's overview", () => {
     ).toHaveAttribute("href", "/console/orgs/acme/audit");
   });
 
+  it("says the same news in a row once, with how many times", async () => {
+    language.value = "en";
+    answer();
+    const write = (id: number, at: string) => ({
+      id,
+      kind: "write",
+      firstAt: at,
+      lastAt: at,
+      count: 1,
+      service: "platform",
+      subject: "grn:acme/iam/user/root",
+      action: "iam:policy.write",
+      resource: "grn:root/iam/org/acme",
+      outcome: "allow",
+      policyIds: [],
+      versionFrom: 1,
+      versionTo: 2,
+    });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/audit-records`, () =>
+        HttpResponse.json({
+          records: [
+            write(1, "2026-12-11T00:00:00Z"),
+            write(2, "2026-12-11T00:00:01Z"),
+          ],
+        }),
+      ),
+    );
+    await render();
+
+    const recent = screen.getByRole("region", { name: "Recent" });
+    expect(
+      within(recent).getByText("A policy changed · 2 times"),
+    ).toBeInTheDocument();
+    expect(within(recent).getAllByRole("listitem")).toHaveLength(1);
+  });
+
   it("shows the organization's events beside the audit and offers to mail everyone", async () => {
     language.value = "en";
     answer();

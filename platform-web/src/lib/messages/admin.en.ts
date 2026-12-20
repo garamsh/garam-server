@@ -31,6 +31,7 @@ export const adminEn = {
   "admin.overview.recentNone": "Nothing has happened here yet.",
   "admin.overview.recentMore": "Open the access log",
   "admin.overview.recentWrite": "A policy changed",
+  "admin.overview.recentRepeated": "{sentence} · {count} times",
   "admin.overview.recentDenial": "{subject} was refused {action}",
   "admin.overview.recentDenialMany":
     "{subject} was refused {action}, {count} times",

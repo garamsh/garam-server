@@ -34,6 +34,7 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.recentNone": "아직 기록된 활동이 없습니다.",
   "admin.overview.recentMore": "접근 기록 열기",
   "admin.overview.recentWrite": "정책이 바뀌었습니다",
+  "admin.overview.recentRepeated": "{sentence} · {count}번",
   "admin.overview.recentDenial": "{subject}의 {action} 요청이 거부되었습니다",
   "admin.overview.recentDenialMany":
     "{subject}의 {action} 요청이 {count}번 거부되었습니다",

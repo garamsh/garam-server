@@ -276,6 +276,17 @@ export default async function OverviewPage({ params }: Params) {
     })),
   ]
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    // The same sentence in a row is one line that says how many times:
+    // a new organization's first policies are not two news items.
+    .reduce<{ key: string; at: string; sentence: string; times: number }[]>(
+      (lines, item) => {
+        const last = lines[lines.length - 1];
+        if (last?.sentence === item.sentence) last.times += 1;
+        else lines.push({ ...item, times: 1 });
+        return lines;
+      },
+      [],
+    )
     .slice(0, 5);
 
   const needs: Need[] = [
@@ -426,7 +437,14 @@ export default async function OverviewPage({ params }: Params) {
                   key={item.key}
                   className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3"
                 >
-                  <span className="min-w-0 flex-1">{item.sentence}</span>
+                  <span className="min-w-0 flex-1">
+                    {item.times > 1
+                      ? t("admin.overview.recentRepeated", {
+                          sentence: item.sentence,
+                          count: item.times,
+                        })
+                      : item.sentence}
+                  </span>
                   <span className="text-sm text-muted-foreground">
                     {formatTime(item.at, { locale })?.relative ?? ""}
                   </span>

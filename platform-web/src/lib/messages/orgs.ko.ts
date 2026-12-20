@@ -9,6 +9,7 @@ export const orgsKo: Record<keyof typeof orgsEn, string> = {
   "orgs.subject": "내 조직",
   "orgs.new": "새 조직",
   "orgs.createCard": "조직 만들기",
+  "orgs.create": "만들기",
   "orgs.joinCard": "조직에 참여하기",
   "orgs.new.pageTitle": "새 조직 — garam",
   "orgs.new.description": "당신이 이 조직의 첫 소유자가 됩니다.",

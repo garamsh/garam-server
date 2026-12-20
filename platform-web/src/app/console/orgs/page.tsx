@@ -59,7 +59,7 @@ export default async function OrgsPage() {
             </CardHeader>
             <CardContent>
               <Button asChild>
-                <Link href="/console/orgs/new">{t("orgs.new")}</Link>
+                <Link href="/console/orgs/new">{t("orgs.create")}</Link>
               </Button>
             </CardContent>
           </Card>

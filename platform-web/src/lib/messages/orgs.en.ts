@@ -7,6 +7,7 @@ export const orgsEn = {
   "orgs.subject": "your organizations",
   "orgs.new": "New organization",
   "orgs.createCard": "Create an organization",
+  "orgs.create": "Create",
   "orgs.joinCard": "Join an organization",
   "orgs.new.pageTitle": "New organization — garam",
   "orgs.new.description": "You become the organization's first owner.",
