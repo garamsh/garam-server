@@ -33,7 +33,9 @@ import {
 } from "./_components/member-controls";
 
 /** Head metadata for a person's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Member — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("people.member.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string; person: string }> };
 
@@ -52,12 +54,12 @@ export default async function PersonPage({ params }: Params) {
   const access = readAccess(org, [
     {
       key: "members",
-      label: "See who is in this organization",
+      label: t("people.member.accessMembers"),
       check: { action: "iam:org.member-list" },
     },
     {
       key: "invite",
-      label: "Invite members",
+      label: t("people.member.accessInvite"),
       check: { action: "iam:org.invite" },
     },
   ]);
@@ -74,7 +76,10 @@ export default async function PersonPage({ params }: Params) {
   ]);
 
   const fallback = (
-    <PageHeader title="Member" description="A member of this organization." />
+    <PageHeader
+      title={t("people.member.title")}
+      description={t("people.member.description")}
+    />
   );
   if (
     organization.status === "unreachable" ||
@@ -83,7 +88,7 @@ export default async function PersonPage({ params }: Params) {
     return (
       <>
         {fallback}
-        <ApiUnreachable subject="this member" />
+        <ApiUnreachable subject={t("people.member.subject")} />
       </>
     );
   }
@@ -91,7 +96,7 @@ export default async function PersonPage({ params }: Params) {
     return (
       <>
         {fallback}
-        <RefusedRead subject="this organization's members" />
+        <RefusedRead subject={t("people.member.membersSubject")} />
       </>
     );
   }
@@ -104,7 +109,7 @@ export default async function PersonPage({ params }: Params) {
     lookupPresence(org),
     lookupWorkItems(org, member.userGrn),
   ]);
-  const name = member.nickname ?? "No name on record";
+  const name = member.nickname ?? t("people.noName");
   const isSelf =
     session.status === "signed-in" && session.user.grn === member.userGrn;
   const mayInvite = may.get("invite") !== "denied";
@@ -132,13 +137,13 @@ export default async function PersonPage({ params }: Params) {
   const danger: DangerAction[] = [];
   if (isSelf) {
     danger.push({
-      title: "Leave this organization",
+      title: t("people.member.leave"),
       control: <LeaveOrganization org={org} />,
     });
   } else {
     if (mayOwn && member.role !== "owner") {
       danger.push({
-        title: "Hand your ownership to this member",
+        title: t("people.member.handOver"),
         control: (
           <TransferOwnership org={org} member={member.userGrn} name={name} />
         ),
@@ -146,7 +151,7 @@ export default async function PersonPage({ params }: Params) {
     }
     if (mayChange) {
       danger.push({
-        title: "Remove this member",
+        title: t("people.member.remove"),
         control: <RemoveMember org={org} member={member.userGrn} name={name} />,
       });
     }
@@ -170,7 +175,7 @@ export default async function PersonPage({ params }: Params) {
       <DetailPage
         mark={<MemberMark kind="person" name={name} className="size-7" />}
         name={name}
-        idLabel="Member identifier"
+        idLabel={t("people.member.idLabel")}
         id={person}
         status={
           presenceStatus !== null ? (
@@ -189,13 +194,16 @@ export default async function PersonPage({ params }: Params) {
         actions={changeRole || undefined}
         dangerZone={danger.length > 0 ? danger : undefined}
         facts={[
-          { term: "Role", description: role.label },
-          { term: "Member since", description: <Time value={member.since} /> },
+          { term: t("people.member.role"), description: role.label },
+          {
+            term: t("people.member.since"),
+            description: <Time value={member.since} />,
+          },
         ]}
         tabs={[
           {
             value: "overview",
-            label: "Overview",
+            label: t("people.member.overview"),
             content: (
               <div className="flex flex-col gap-6">
                 {work.status === "ok" ? (
@@ -216,11 +224,11 @@ export default async function PersonPage({ params }: Params) {
                 <DescriptionList
                   items={[
                     {
-                      term: "Role in this organization",
+                      term: t("people.member.roleInOrg"),
                       description: role.label,
                     },
                     {
-                      term: "Member since",
+                      term: t("people.member.since"),
                       description: <Time value={member.since} />,
                     },
                   ]}

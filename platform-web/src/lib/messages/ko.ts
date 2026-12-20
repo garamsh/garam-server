@@ -1,3 +1,4 @@
+import { settingsKo } from "./settings.ko";
 import { placesKo } from "./places.ko";
 import { botStatusKo } from "./bot-status.ko";
 import { appsKo } from "./apps.ko";
@@ -62,4 +63,5 @@ export const ko: Record<MessageKey, string> = {
   ...appsKo,
   ...botStatusKo,
   ...placesKo,
+  ...settingsKo,
 };

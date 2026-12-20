@@ -1,0 +1,53 @@
+// The words of the organization settings leftovers, in English.
+export const settingsEn = {
+  "settings.delete.button": "Delete organization",
+  "settings.delete.title": "Delete {name}?",
+  "settings.delete.consequence":
+    "Deletes the organization and everything it holds, for good.",
+  "settings.delete.pending": "Deleting…",
+  "settings.delete.unknown": "What this deletes is not known",
+  "settings.delete.forbidden":
+    "garam answers what a deletion takes only to whoever may delete the organization, and it did not answer you.",
+  "settings.delete.unreachable":
+    "garam can't be reached right now, so it can't say what this deletes. Try again in a moment.",
+  "settings.delete.nothing": "It holds nothing else yet.",
+  "settings.delete.takes": "It takes with it:",
+  "settings.kind.members.one": "membership",
+  "settings.kind.members.many": "memberships",
+  "settings.kind.groups.one": "team",
+  "settings.kind.groups.many": "teams",
+  "settings.kind.projects.one": "project",
+  "settings.kind.projects.many": "projects",
+  "settings.kind.bots.one": "agent",
+  "settings.kind.bots.many": "agents",
+  "settings.kind.operators.one": "operator",
+  "settings.kind.operators.many": "operators",
+  "settings.kind.policies.one": "policy",
+  "settings.kind.policies.many": "policies",
+  "settings.kind.invitations.one": "invitation",
+  "settings.kind.invitations.many": "invitations",
+  "settings.signers.access.none": "Not managed by garam",
+  "settings.signers.access.read": "Set by the cluster operator",
+  "settings.signers.access.write": "Managed by garam",
+  "settings.signers.intro":
+    "The signers a cluster trusts for workspace plugins and images. The policy names keys and identities only, never a secret.",
+  "settings.signers.none": "No trusted signers kept for this organization.",
+  "settings.signers.notWritable":
+    "No cluster lets garam write its trusted signers, so they are set by each cluster's operator.",
+  "settings.signers.required": "A signature is required.",
+  "settings.signers.notRequired": "A signature is not required.",
+  "settings.signers.keys.one": "1 key or certificate",
+  "settings.signers.keys.many": "{count} keys or certificates",
+  "settings.signers.withRoot": "{keys} held, with a trusted root.",
+  "settings.signers.withoutRoot": "{keys} held.",
+  "settings.signers.label": "Trusted signers",
+  "settings.signers.hint":
+    "A TrustPolicy spec as JSON: requireSignature, cosign and notation.",
+  "settings.save": "Save",
+  "settings.saving": "Saving…",
+  "settings.saved": "Saved.",
+  "settings.signers.clear": "Stop keeping trusted signers",
+  "settings.signers.clearing": "Clearing…",
+  "settings.rename.name": "Name",
+  "settings.rename.saved": "Saved as {name}",
+} as const;

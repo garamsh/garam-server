@@ -67,6 +67,7 @@ export function RemoveMember({
   name: string;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
   return (
     <ActionDialog
       trigger={
@@ -75,23 +76,18 @@ export function RemoveMember({
           variant="outline"
           size="sm"
           disabled={!hydrated}
-          aria-label={`Remove ${name} from the organization`}
+          aria-label={t("people.member.removeAria", { name })}
         >
-          Remove member
+          {t("people.member.removeButton")}
         </Button>
       }
-      title={`Remove ${name} from the organization?`}
-      description={
-        <p>
-          They lose their place in every team and project of this organization
-          at once. Their other organizations stay as they are.
-        </p>
-      }
+      title={t("people.member.removeTitle", { name })}
+      description={<p>{t("people.member.removeBody")}</p>}
       action={removeOrgMember}
       initialState={removeState}
       fields={{ org, member }}
-      confirmLabel="Remove member"
-      pendingLabel="Removing…"
+      confirmLabel={t("people.member.removeButton")}
+      pendingLabel={t("people.member.removing")}
       destructive
       done={(state) => state.status === "removed"}
     />
@@ -109,25 +105,21 @@ export function TransferOwnership({
   name: string;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
   return (
     <ActionDialog
       trigger={
         <Button type="button" variant="outline" size="sm" disabled={!hydrated}>
-          Transfer ownership
+          {t("people.member.transferButton")}
         </Button>
       }
-      title={`Hand your ownership to ${name}?`}
-      description={
-        <p>
-          {name} becomes an owner and you take the role they hold now. Other
-          owners stay as they are.
-        </p>
-      }
+      title={t("people.member.transferTitle", { name })}
+      description={<p>{t("people.member.transferBody", { name })}</p>}
       action={transferOrgOwnership}
       initialState={transferState}
       fields={{ org, to: member }}
-      confirmLabel="Transfer ownership"
-      pendingLabel="Transferring…"
+      confirmLabel={t("people.member.transferButton")}
+      pendingLabel={t("people.member.transferring")}
       destructive
       done={(state) => state.status === "transferred"}
     />
@@ -137,25 +129,21 @@ export function TransferOwnership({
 /** Takes the caller out of the organization. */
 export function LeaveOrganization({ org }: { org: string }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
   return (
     <ActionDialog
       trigger={
         <Button type="button" variant="outline" size="sm" disabled={!hydrated}>
-          Leave organization
+          {t("people.member.leaveButton")}
         </Button>
       }
-      title="Leave this organization?"
-      description={
-        <p>
-          You lose your place in its teams and projects and cannot return
-          without a new invitation. The last owner cannot leave.
-        </p>
-      }
+      title={t("people.member.leaveTitle")}
+      description={<p>{t("people.member.leaveBody")}</p>}
       action={leaveOrg}
       initialState={leaveState}
       fields={{ org }}
-      confirmLabel="Leave organization"
-      pendingLabel="Leaving…"
+      confirmLabel={t("people.member.leaveButton")}
+      pendingLabel={t("people.member.leaving")}
       destructive
       done={(state) => state.status !== "error"}
     />

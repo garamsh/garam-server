@@ -7,6 +7,7 @@ import { Button } from "@garam/design/ui/button";
 import type { OrgDeletionPreview } from "@/features/orgs";
 import { deleteOrg, type DeleteOrgState } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../_components/action-dialog";
 
@@ -15,15 +16,15 @@ const initialState: DeleteOrgState = { status: "idle" };
 type Counts = OrgDeletionPreview["counts"];
 
 /** What each counted kind is called, in the console's own words. */
-const KIND: Record<keyof Counts, [one: string, many: string]> = {
-  members: ["membership", "memberships"],
-  groups: ["team", "teams"],
-  projects: ["project", "projects"],
-  bots: ["agent", "agents"],
-  operators: ["operator", "operators"],
-  policies: ["policy", "policies"],
-  invitations: ["invitation", "invitations"],
-};
+const KINDS = [
+  "members",
+  "groups",
+  "projects",
+  "bots",
+  "operators",
+  "policies",
+  "invitations",
+] as const satisfies readonly (keyof Counts)[];
 
 /**
  * What the dialog was handed of the preview: garam's answer, or why
@@ -50,26 +51,26 @@ export function DeleteOrgDialog({
   name: string;
   read: DeletionPreviewRead;
 }) {
+  const t = useTranslator();
   const hydrated = useHydrated();
   const router = useRouter();
   return (
     <ActionDialog
       trigger={
         <Button variant="destructive" disabled={!hydrated}>
-          Delete organization
+          {t("settings.delete.button")}
         </Button>
       }
-      title={`Delete ${name}?`}
+      title={t("settings.delete.title", { name })}
       action={deleteOrg}
       initialState={initialState}
       fields={{ org }}
       command={{
-        label: "Delete organization",
-        consequence:
-          "Deletes the organization and everything it holds, for good.",
+        label: t("settings.delete.button"),
+        consequence: t("settings.delete.consequence"),
       }}
-      confirmLabel="Delete organization"
-      pendingLabel="Deleting…"
+      confirmLabel={t("settings.delete.button")}
+      pendingLabel={t("settings.delete.pending")}
       destructive
       typed={{ phrase: name }}
       blocked={read.status !== "ok"}
@@ -85,12 +86,13 @@ export function DeleteOrgDialog({
 
 /** What garam counted the deletion takes, or why it did not say. */
 function DeletionPreview({ read }: { read: DeletionPreviewRead }) {
+  const t = useTranslator();
   if (read.status !== "ok") {
     return (
-      <Banner tone="info" title="What this deletes is not known">
+      <Banner tone="info" title={t("settings.delete.unknown")}>
         {read.status === "forbidden"
-          ? "garam answers what a deletion takes only to whoever may delete the organization, and it did not answer you."
-          : "garam can't be reached right now, so it can't say what this deletes. Try again in a moment."}
+          ? t("settings.delete.forbidden")
+          : t("settings.delete.unreachable")}
       </Banner>
     );
   }
@@ -99,22 +101,25 @@ function DeletionPreview({ read }: { read: DeletionPreviewRead }) {
 
 /** The kinds the organization holds, by count; a zero is left out. */
 function DeletionList({ counts }: { counts: Counts }) {
-  const held = (Object.keys(KIND) as (keyof Counts)[]).filter(
-    (kind) => counts[kind] > 0,
-  );
+  const t = useTranslator();
+  const held = KINDS.filter((kind) => counts[kind] > 0);
   if (held.length === 0) {
-    return <p>It holds nothing else yet.</p>;
+    return <p>{t("settings.delete.nothing")}</p>;
   }
   return (
     <div className="flex flex-col gap-2">
-      <p>It takes with it:</p>
+      <p>{t("settings.delete.takes")}</p>
       <ul className="flex flex-col gap-1">
         {held.map((kind) => (
           <li key={kind} className="flex items-baseline gap-2">
             <span className="min-w-6 text-right font-mono tabular-nums">
               {counts[kind]}
             </span>
-            <span>{KIND[kind][counts[kind] === 1 ? 0 : 1]}</span>
+            <span>
+              {t(
+                `settings.kind.${kind}.${counts[kind] === 1 ? "one" : "many"}`,
+              )}
+            </span>
           </li>
         ))}
       </ul>

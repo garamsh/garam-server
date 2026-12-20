@@ -12,13 +12,18 @@ import {
 } from "@/features/orgs/actions";
 import type { TrustPolicySpec, TrustPolicyView } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
+import type { MessageKey } from "@/lib/messages";
 
 const idle: TrustPolicyWriteState = { status: "idle" };
 
-const ACCESS: Record<TrustPolicyView["instances"][number]["access"], string> = {
-  none: "Not managed by garam",
-  read: "Set by the cluster operator",
-  write: "Managed by garam",
+const ACCESS: Record<
+  TrustPolicyView["instances"][number]["access"],
+  MessageKey
+> = {
+  none: "settings.signers.access.none",
+  read: "settings.signers.access.read",
+  write: "settings.signers.access.write",
 };
 
 /**
@@ -37,16 +42,14 @@ export function TrustedSigners({
   view: TrustPolicyView;
   canWrite: boolean;
 }) {
+  const t = useTranslator();
   return (
     <div className="flex max-w-2xl flex-col gap-4">
-      <p className="text-muted-foreground">
-        The signers a cluster trusts for workspace plugins and images. The
-        policy names keys and identities only, never a secret.
-      </p>
+      <p className="text-muted-foreground">{t("settings.signers.intro")}</p>
       {view.trustPolicy ? (
         <PolicySummary policy={view.trustPolicy} />
       ) : (
-        <p>No trusted signers kept for this organization.</p>
+        <p>{t("settings.signers.none")}</p>
       )}
       {view.instances.length > 0 && (
         <ul className="flex flex-col divide-y rounded-md border">
@@ -54,7 +57,7 @@ export function TrustedSigners({
             <li key={instance.instance} className="flex flex-col gap-1 p-3">
               <span className="font-medium">{instance.name}</span>
               <span className="text-muted-foreground">
-                {ACCESS[instance.access]}
+                {t(ACCESS[instance.access])}
               </span>
               {instance.access === "read" && instance.trustPolicy && (
                 <PolicySummary policy={instance.trustPolicy} />
@@ -68,8 +71,7 @@ export function TrustedSigners({
       ) : (
         !view.editable && (
           <p className="text-muted-foreground">
-            No cluster lets garam write its trusted signers, so they are set by
-            each cluster&apos;s operator.
+            {t("settings.signers.notWritable")}
           </p>
         )
       )}
@@ -78,6 +80,7 @@ export function TrustedSigners({
 }
 
 function PolicySummary({ policy }: { policy: TrustPolicySpec }) {
+  const t = useTranslator();
   const keys =
     (policy.cosign?.publicKeys?.length ?? 0) +
     (policy.notation?.certificates?.length ?? 0);
@@ -92,10 +95,19 @@ function PolicySummary({ policy }: { policy: TrustPolicySpec }) {
     <div className="flex flex-col gap-1">
       <span>
         {policy.requireSignature
-          ? "A signature is required."
-          : "A signature is not required."}{" "}
-        {keys === 1 ? "1 key or certificate" : `${keys} keys or certificates`}
-        {policy.cosign?.trustedRoot ? ", with a trusted root." : "."}
+          ? t("settings.signers.required")
+          : t("settings.signers.notRequired")}{" "}
+        {t(
+          policy.cosign?.trustedRoot
+            ? "settings.signers.withRoot"
+            : "settings.signers.withoutRoot",
+          {
+            keys:
+              keys === 1
+                ? t("settings.signers.keys.one")
+                : t("settings.signers.keys.many", { count: keys }),
+          },
+        )}
       </span>
       {identities.length > 0 && (
         <ul className="list-disc pl-5 text-muted-foreground">
@@ -121,14 +133,15 @@ function EditTrustPolicy({
     deleteTrustPolicy,
     idle,
   );
+  const t = useTranslator();
   const hydrated = useHydrated();
   return (
     <div className="flex flex-col gap-3">
       <form action={formAction} className="flex flex-col gap-3">
         <input type="hidden" name="org" value={org} />
         <FormField
-          label="Trusted signers"
-          hint="A TrustPolicy spec as JSON: requireSignature, cosign and notation."
+          label={t("settings.signers.label")}
+          hint={t("settings.signers.hint")}
           error={state.status === "error" ? state.message : undefined}
         >
           {(control) => (
@@ -145,9 +158,11 @@ function EditTrustPolicy({
         </FormField>
         <div className="flex items-center gap-2">
           <Button type="submit" disabled={!hydrated || pending}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? t("settings.saving") : t("settings.save")}
           </Button>
-          {state.status === "saved" && <span role="status">Saved.</span>}
+          {state.status === "saved" && (
+            <span role="status">{t("settings.saved")}</span>
+          )}
         </div>
       </form>
       {policy && (
@@ -158,7 +173,9 @@ function EditTrustPolicy({
             variant="outline"
             disabled={!hydrated || clearing}
           >
-            {clearing ? "Clearing…" : "Stop keeping trusted signers"}
+            {clearing
+              ? t("settings.signers.clearing")
+              : t("settings.signers.clear")}
           </Button>
           {cleared.status === "error" && (
             <span role="alert" className="text-destructive">
