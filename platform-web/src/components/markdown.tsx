@@ -93,13 +93,15 @@ function inline(tokens: Token[] | undefined, chip?: Chip): ReactNode[] {
 }
 
 /** Heading sizes, set apart from the body by size and the space above. */
+// A page's headings are a step lighter than the screen's bold title and
+// told apart by size (mockup S9-3, ADR-0358).
 const HEADINGS = [
-  "mt-2 text-xl font-semibold",
-  "mt-2 text-lg font-semibold",
-  "mt-1 text-base font-semibold",
-  "text-sm font-semibold",
-  "text-sm font-medium",
-  "text-sm font-medium",
+  "mt-5 text-[1.4375rem] leading-snug font-[550] tracking-[-0.015em]",
+  "mt-4 text-lg leading-snug font-[550]",
+  "mt-3 text-base font-semibold",
+  "mt-2 font-semibold",
+  "mt-2 font-medium",
+  "mt-2 font-medium",
 ];
 
 function blocks(tokens: Token[], chip?: Chip): ReactNode[] {
