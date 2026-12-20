@@ -1,10 +1,12 @@
-import { BOT_STATUS, type StatusTone } from "@garam/design/lib/bot-status";
+import type { StatusTone } from "@garam/design/lib/bot-status";
 
 import type {
   Availability,
   DeclarationOutcome,
   DeclaredBot,
 } from "@/features/orgs";
+import { botStatus } from "@/lib/bot-status-words";
+import type { Translate } from "@/lib/messages";
 
 /** A bot's one state: the dot and word, and the sentence beside them. */
 export type DeclaredBotState = {
@@ -32,10 +34,11 @@ export function declaredBotState(
   outcomes: readonly DeclarationOutcome[],
   availability: Availability | "refused" | "unread",
   place: string,
+  t: Translate,
 ): DeclaredBotState {
   const setupFailed = {
-    ...BOT_STATUS.setupFailed,
-    sentence: `${place} could not set up this bot.`,
+    ...botStatus("setupFailed", t),
+    sentence: t("apps.declared.setupFailed", { place }),
   };
   const refused = outcomes.some(
     (o) =>
@@ -47,59 +50,68 @@ export function declaredBotState(
   if (availability === "refused" || availability === "unread") {
     return {
       tone: "neutral",
-      label: "Not checked",
+      label: t("apps.declared.notChecked"),
       sentence:
         availability === "refused"
-          ? "You are not shown its state."
-          : "Its state could not be read.",
+          ? t("apps.declared.notShown")
+          : t("apps.declared.unread"),
     };
   }
   const { status, reason } = availability;
   if (status === "True") {
-    return { ...BOT_STATUS.working, sentence: "Reporting normally." };
+    return {
+      ...botStatus("working", t),
+      sentence: t("apps.declared.reporting"),
+    };
   }
   if (status === "False") {
     if (reason === "BotInvalid") return setupFailed;
     if (reason === "Stopped") {
-      return { ...BOT_STATUS.stopped, sentence: `Stopped on ${place}.` };
+      return {
+        ...botStatus("stopped", t),
+        sentence: t("apps.declared.stopped", { place }),
+      };
     }
     if (reason === "DiskFull") {
       return {
-        ...BOT_STATUS.stopped,
-        sentence: `Stopped on ${place}: it filled its disk.`,
+        ...botStatus("stopped", t),
+        sentence: t("apps.declared.diskFull", { place }),
       };
     }
     if (reason === "Queued") {
       return {
-        ...BOT_STATUS.starting,
-        sentence: `Waiting in ${place}'s queue for a machine.`,
+        ...botStatus("starting", t),
+        sentence: t("apps.declared.queued", { place }),
       };
     }
     if (STARTING.has(reason)) {
-      return { ...BOT_STATUS.starting, sentence: `${place} is starting it.` };
+      return {
+        ...botStatus("starting", t),
+        sentence: t("apps.declared.starting", { place }),
+      };
     }
     return {
-      ...BOT_STATUS.notResponding,
-      sentence: "It cannot take a message.",
+      ...botStatus("notResponding", t),
+      sentence: t("apps.declared.cannotTake"),
     };
   }
   if (reason === "PlaceUnreachable") {
     return {
-      ...BOT_STATUS.placeOffline,
-      sentence: `${place} has stopped contacting garam.`,
+      ...botStatus("placeOffline", t),
+      sentence: t("apps.declared.offline", { place }),
     };
   }
   if (reason === "NotReported") {
     return {
-      ...BOT_STATUS.noReport,
-      sentence: `${place} has not reported on it.`,
+      ...botStatus("noReport", t),
+      sentence: t("apps.declared.notReported", { place }),
     };
   }
   return {
-    ...BOT_STATUS.notResponding,
+    ...botStatus("notResponding", t),
     sentence:
       reason === "ReportStale"
-        ? `No recent report from ${place}.`
-        : `garam cannot read what ${place} reported.`,
+        ? t("apps.declared.stale", { place })
+        : t("apps.declared.unreadable", { place }),
   };
 }

@@ -1,3 +1,14 @@
+import { agentPageEn } from "./agent-page.en";
+import { settingsEn } from "./settings.en";
+import { placesEn } from "./places.en";
+import { botStatusEn } from "./bot-status.en";
+import { appsEn } from "./apps.en";
+import { auditEn } from "./audit.en";
+import { permissionsEn } from "./permissions.en";
+import { projectsEn } from "./projects.en";
+import { homeEn } from "./home.en";
+import { teamsEn } from "./teams.en";
+import { orgsEn } from "./orgs.en";
 import { adminEn } from "./admin.en";
 import { botModelUsageEn } from "./bot-model-usage.en";
 import { botPluginsEn } from "./bot-plugins.en";
@@ -43,6 +54,17 @@ export const en = {
   ...connectionsEn,
   ...orgBotsEn,
   ...modelRoutesEn,
+  ...orgsEn,
+  ...teamsEn,
+  ...homeEn,
+  ...projectsEn,
+  ...permissionsEn,
+  ...auditEn,
+  ...appsEn,
+  ...botStatusEn,
+  ...placesEn,
+  ...settingsEn,
+  ...agentPageEn,
 } as const;
 
 export type MessageKey = keyof typeof en;

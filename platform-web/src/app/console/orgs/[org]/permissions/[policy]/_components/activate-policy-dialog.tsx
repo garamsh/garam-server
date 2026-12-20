@@ -8,6 +8,8 @@ import {
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 const initialState: ActivatePolicyState = { status: "idle" };
 
 /**
@@ -26,24 +28,23 @@ export function ActivatePolicyDialog({
   policyName: string;
   version: number;
 }) {
+  const t = useTranslator();
   return (
     <ActionDialog
-      trigger={<Button type="button">Activate</Button>}
-      title={`Activate ${policyName}?`}
-      description={
-        <p>{`v${version} decides for this organization from now on.`}</p>
-      }
+      trigger={<Button type="button">{t("permissions.activate")}</Button>}
+      title={t("permissions.activate.title", { name: policyName })}
+      description={<p>{t("permissions.activate.body", { version })}</p>}
       action={activatePolicy}
       initialState={initialState}
       fields={{ org, policy }}
       command={{
-        label: "Activate policy",
-        consequence: `v${version} decides from now on.`,
+        label: t("permissions.activate.command"),
+        consequence: t("permissions.activate.consequence", { version }),
       }}
-      confirmLabel="Activate policy"
-      pendingLabel="Activating…"
+      confirmLabel={t("permissions.activate.command")}
+      pendingLabel={t("permissions.activate.pending")}
       done={(state) => state.status === "idle"}
-      outcome={() => `Activated v${version}`}
+      outcome={() => t("permissions.activate.outcome", { version })}
       area="lifecycle"
     />
   );

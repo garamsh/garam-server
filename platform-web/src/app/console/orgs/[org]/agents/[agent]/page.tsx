@@ -18,7 +18,7 @@ import {
   type BotPlugins as BotPluginsData,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
+import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
@@ -46,7 +46,9 @@ import { BotScreen } from "./_components/bot-screen";
 import { BotStatusCard } from "./_components/bot-status-card";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Agent — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("agentPage.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string; agent: string }> };
 
@@ -63,12 +65,14 @@ type Params = { params: Promise<{ org: string; agent: string }> };
  */
 export default async function AgentPage({ params }: Params) {
   const { org, agent } = await params;
+  const locale = await readLocale();
+  const t = translator(locale);
   const self = { type: "bot", id: agent } as const;
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
     {
       key: "rename",
-      label: "Rename it",
+      label: t("agentPage.accessRename"),
       check: { action: "iam:bot.rename", resource: self },
     },
   ]);
@@ -94,9 +98,7 @@ export default async function AgentPage({ params }: Params) {
     readBotModelUsage(org),
   ]);
 
-  const locale = await readLocale();
-  const t = translator(locale);
-  const fallback = <PageHeader title="Agent" />;
+  const fallback = <PageHeader title={t("agentPage.title")} />;
   if (
     organization.status === "unreachable" ||
     agents.status === "unreachable" ||
@@ -105,7 +107,7 @@ export default async function AgentPage({ params }: Params) {
     return (
       <>
         {fallback}
-        <ApiUnreachable subject="this agent" />
+        <ApiUnreachable subject={t("agentPage.subject")} />
       </>
     );
   }
@@ -113,7 +115,7 @@ export default async function AgentPage({ params }: Params) {
     return (
       <>
         {fallback}
-        <RefusedRead subject="this agent" />
+        <RefusedRead subject={t("agentPage.subject")} />
       </>
     );
   }
@@ -143,11 +145,14 @@ export default async function AgentPage({ params }: Params) {
   const tabs: DetailTab[] = [
     {
       value: "overview",
-      label: "Overview",
+      label: t("agentPage.overview"),
       content: (
         <div className="flex flex-col gap-4">
-          <p className="text-muted-foreground">{origin(holder)}</p>
-          <BotEventsCard events={events.status === "ok" ? events.data : null} />
+          <p className="text-muted-foreground">{origin(holder, t)}</p>
+          <BotEventsCard
+            events={events.status === "ok" ? events.data : null}
+            t={t}
+          />
           {plugins.status === "ok" && (
             <BotModelUsageCard
               usage={modelUsage}
@@ -161,9 +166,12 @@ export default async function AgentPage({ params }: Params) {
     },
     {
       value: "execution",
-      label: "Execution",
+      label: t("agentPage.execution"),
       content: (
-        <Section className="rounded-xl border bg-card p-4" title="Execution">
+        <Section
+          className="rounded-xl border bg-card p-4"
+          title={t("agentPage.execution")}
+        >
           {hosted.status === "ok" ? (
             <ExecutionPanel
               org={org}
@@ -268,7 +276,7 @@ export default async function AgentPage({ params }: Params) {
               name={reported.name ?? null}
               renameDenied={
                 decisions.get("rename") === "denied"
-                  ? "No policy lets you rename this bot."
+                  ? t("agentPage.renameDenied")
                   : null
               }
             />
@@ -286,24 +294,37 @@ export default async function AgentPage({ params }: Params) {
         }
         tabs={tabs}
         aside={
-          <Section className="rounded-xl border bg-card p-4" title="Details">
+          <Section
+            className="rounded-xl border bg-card p-4"
+            title={t("agentPage.details")}
+          >
             <dl className="flex flex-col gap-3">
               <div>
-                <dt className="text-xs text-muted-foreground">Runs on</dt>
+                <dt className="text-xs text-muted-foreground">
+                  {t("agentPage.runsOn")}
+                </dt>
                 <dd className="wrap-anywhere">
-                  {holder === null ? "Nowhere yet" : holder.name}
+                  {holder === null ? t("agentPage.nowhere") : holder.name}
                 </dd>
               </div>
               {reported.generation !== undefined && (
                 <div>
-                  <dt className="text-xs text-muted-foreground">Generation</dt>
+                  <dt className="text-xs text-muted-foreground">
+                    {t("agentPage.generation")}
+                  </dt>
                   <dd>{reported.generation}</dd>
                 </div>
               )}
               <div>
-                <dt className="text-xs text-muted-foreground">ID</dt>
+                <dt className="text-xs text-muted-foreground">
+                  {t("agentPage.id")}
+                </dt>
                 <dd>
-                  <CopyField label="Identifier" value={agent} hideLabel />
+                  <CopyField
+                    label={t("agentPage.identifier")}
+                    value={agent}
+                    hideLabel
+                  />
                 </dd>
               </div>
             </dl>
@@ -336,7 +357,7 @@ function screenWorkspacesOf(plugins: BotPluginsData): string[] {
 }
 
 /** Where a bot garam holds a report of came from, said by what holds it. */
-function origin(holder: Holder | null): string {
-  if (holder === null) return "Nothing holds it yet.";
-  return `Created by ${holder.name}'s control service.`;
+function origin(holder: Holder | null, t: Translate): string {
+  if (holder === null) return t("agentPage.originNone");
+  return t("agentPage.originBy", { name: holder.name });
 }

@@ -8,6 +8,8 @@ import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { createGroup, type CreateGroupState } from "@/features/orgs/actions";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 import { orgHref } from "../../../../../_components/navigation";
 
 const initialState: CreateGroupState = { status: "idle" };
@@ -21,6 +23,7 @@ const initialState: CreateGroupState = { status: "idle" };
  * after a refused action leaves the name typed in it.
  */
 export function CreateTeamForm({ org }: { org: string }) {
+  const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     createGroup,
     initialState,
@@ -31,7 +34,7 @@ export function CreateTeamForm({ org }: { org: string }) {
     <form action={formAction} className="flex flex-col gap-4">
       <input type="hidden" name="org" value={org} />
       <FormField
-        label="Group name"
+        label={t("teams.field.name")}
         error={state.status === "error" ? state.message : undefined}
       >
         {(control) => (
@@ -41,17 +44,17 @@ export function CreateTeamForm({ org }: { org: string }) {
             required
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Engineering"
+            placeholder={t("teams.new.placeholder")}
             className="max-w-sm"
           />
         )}
       </FormField>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create group"}
+          {pending ? t("teams.new.creating") : t("teams.create")}
         </Button>
         <Button asChild variant="ghost">
-          <Link href={orgHref(org, "teams")}>Cancel</Link>
+          <Link href={orgHref(org, "teams")}>{t("shared.cancel")}</Link>
         </Button>
       </div>
     </form>

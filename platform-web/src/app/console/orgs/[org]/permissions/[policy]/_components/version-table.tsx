@@ -16,6 +16,9 @@ import {
   DialogTrigger,
 } from "@garam/design/ui/dialog";
 
+import type { Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
+
 import { EmptyState } from "../../../../../_components/empty-state";
 import { MakeDefaultDialog } from "./make-default-dialog";
 import { PolicyBody, bodyText } from "./policy-body";
@@ -48,6 +51,7 @@ function CompareDialog({
   row: VersionRow;
   context: VersionTableContext;
 }) {
+  const t = useTranslator();
   const isDefault = row.version === context.defaultVersion;
   const defaultText =
     context.defaultBody === undefined ? null : bodyText(context.defaultBody);
@@ -57,26 +61,36 @@ function CompareDialog({
     <Dialog>
       <DialogTrigger asChild>
         <Button type="button" variant="ghost" size="sm">
-          {diffed ? "Compare" : "View"}
+          {diffed
+            ? t("permissions.versions.compare")
+            : t("permissions.versions.view")}
           <span className="sr-only"> v{row.version}</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Version {row.version}</DialogTitle>
+          <DialogTitle>
+            {t("permissions.versions.dialogTitle", { version: row.version })}
+          </DialogTitle>
           <DialogDescription>
-            Written by {row.author}.{" "}
+            {t("permissions.versions.writtenBy", { author: row.author })}{" "}
             {isDefault
-              ? "The default."
-              : `Against v${context.defaultVersion}, the default.`}
+              ? t("permissions.versions.isDefault")
+              : t("permissions.versions.against", {
+                  version: context.defaultVersion,
+                })}
           </DialogDescription>
         </DialogHeader>
         {diffed ? (
           <JsonDiff
             before={defaultText}
             after={text}
-            beforeLabel={`v${context.defaultVersion} (default)`}
-            afterLabel={`v${row.version}`}
+            beforeLabel={t("permissions.default.current", {
+              version: context.defaultVersion,
+            })}
+            afterLabel={t("permissions.default.target", {
+              version: row.version,
+            })}
           />
         ) : (
           <PolicyBody body={row.body} />
@@ -87,12 +101,13 @@ function CompareDialog({
 }
 
 function columns(
+  t: Translate,
   context: VersionTableContext,
 ): ColumnDef<VersionRow, unknown>[] {
   return [
     {
       id: "version",
-      header: "Version",
+      header: t("permissions.versions.version"),
       accessorFn: (row) => row.version,
       cell: ({ row }) => (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -102,7 +117,11 @@ function columns(
           {row.original.version === context.defaultVersion && (
             <StatusDot
               tone={context.active ? "ok" : "neutral"}
-              label={context.active ? "In use" : "Default"}
+              label={
+                context.active
+                  ? t("permissions.versions.inUse")
+                  : t("permissions.versions.default")
+              }
             />
           )}
         </span>
@@ -110,7 +129,7 @@ function columns(
     },
     {
       id: "author",
-      header: "Written by",
+      header: t("permissions.versions.author"),
       accessorFn: (row) => row.author,
       cell: ({ row }) => (
         <span className="break-all font-mono text-table">
@@ -120,7 +139,9 @@ function columns(
     },
     {
       id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
+      header: () => (
+        <span className="sr-only">{t("permissions.versions.actions")}</span>
+      ),
       enableSorting: false,
       cell: ({ row }) => (
         <span className="flex flex-wrap items-center justify-end gap-1">
@@ -159,13 +180,16 @@ export function VersionTable({
   rows: VersionRow[];
   context: VersionTableContext;
 }) {
+  const t = useTranslator();
   return (
     <DataTable
-      label="Versions"
-      columns={columns(context)}
+      label={t("permissions.versions.table")}
+      columns={columns(t, context)}
       data={[...rows].sort((a, b) => b.version - a.version)}
       getRowId={(row) => String(row.version)}
-      empty={<EmptyState icon={History} title="No versions" />}
+      empty={
+        <EmptyState icon={History} title={t("permissions.versions.empty")} />
+      }
     />
   );
 }

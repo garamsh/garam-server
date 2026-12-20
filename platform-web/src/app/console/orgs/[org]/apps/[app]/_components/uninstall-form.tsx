@@ -3,6 +3,7 @@
 import { Button } from "@garam/design/ui/button";
 import { uninstallApp, type UninstallAppState } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
@@ -26,38 +27,31 @@ export function UninstallForm({
   name: string;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
 
   return (
     <ActionDialog
       trigger={
         <Button variant="destructive" disabled={!hydrated}>
-          Uninstall app
+          {t("apps.uninstall.label")}
         </Button>
       }
-      title={`Uninstall ${name}?`}
+      title={t("apps.uninstall.title", { name })}
       description={
         <>
-          <p>
-            This deletes the installation, its instances with their keys and
-            registration tokens, and every policy that names the installation or
-            one of its instances.
-          </p>
-          <p>
-            Installing {name} again starts from none of them. Nothing running in
-            an instance is touched: it can no longer reach garam.
-          </p>
+          <p>{t("apps.uninstall.deletes")}</p>
+          <p>{t("apps.uninstall.again", { name })}</p>
         </>
       }
       action={uninstallApp}
       initialState={initialState}
       fields={{ org, installation }}
       command={{
-        label: "Uninstall app",
-        consequence:
-          "Deletes the installation, its instances and every policy naming them.",
+        label: t("apps.uninstall.label"),
+        consequence: t("apps.uninstall.consequence"),
       }}
-      confirmLabel="Uninstall app"
-      pendingLabel="Uninstalling…"
+      confirmLabel={t("apps.uninstall.label")}
+      pendingLabel={t("apps.uninstall.pending")}
       destructive
       typed={{ phrase: installation, mono: true }}
       done={(state) => state.status !== "error"}

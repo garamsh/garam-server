@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { Time } from "@/components/time";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { EmptyState } from "../../../../../_components/empty-state";
 
@@ -29,11 +30,12 @@ export function InstanceTable({
   instancesHref: string;
   instances: InstanceRow[];
 }) {
+  const t = useTranslator();
   const columns: ColumnDef<InstanceRow, unknown>[] = [
     {
       id: "instance",
       accessorFn: (row) => `${row.name} ${row.identifier}`,
-      header: "Instance",
+      header: t("apps.instanceTable.instance"),
       cell: ({ row }) => (
         <div className="flex min-w-0 flex-col py-1.5">
           <Link
@@ -50,15 +52,15 @@ export function InstanceTable({
     },
     {
       accessorKey: "kind",
-      header: "Kind",
+      header: t("apps.instanceTable.kind"),
       cell: ({ row }) =>
         row.original.kind || (
-          <span className="text-muted-foreground">Not said</span>
+          <span className="text-muted-foreground">{t("apps.notSaid")}</span>
         ),
     },
     {
       id: "lastContact",
-      header: "Last contact",
+      header: t("apps.instanceTable.lastContact"),
       enableSorting: false,
       enableGlobalFilter: false,
       cell: ({ row }) => <LastContactCell value={row.original.lastContact} />,
@@ -67,12 +69,12 @@ export function InstanceTable({
 
   return (
     <DataTable
-      label="Instances"
+      label={t("apps.instanceTable.table")}
       columns={columns}
       data={instances}
       getRowId={(row) => row.identifier}
-      search={{ placeholder: "Search instances" }}
-      empty={<EmptyState icon={Boxes} title="No instance created" />}
+      search={{ placeholder: t("apps.instanceTable.search") }}
+      empty={<EmptyState icon={Boxes} title={t("apps.instanceTable.empty")} />}
     />
   );
 }
@@ -83,11 +85,12 @@ export function LastContactCell({
 }: {
   value: string | null | undefined;
 }) {
+  const t = useTranslator();
   if (value === undefined) {
-    return <span className="text-muted-foreground">Not read</span>;
+    return <span className="text-muted-foreground">{t("apps.notRead")}</span>;
   }
   if (value === null) {
-    return <span className="text-muted-foreground">Never</span>;
+    return <span className="text-muted-foreground">{t("apps.never")}</span>;
   }
   return <Time value={value} />;
 }

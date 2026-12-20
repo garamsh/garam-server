@@ -6,6 +6,8 @@ import Link from "next/link";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { StatusDot } from "@/components/status-dot";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 import { EmptyState } from "../../../../_components/empty-state";
 import { INSTANCES_LABEL } from "./app-labels";
 import { InstallDialog, type InstallableApp } from "./install-dialog";
@@ -32,11 +34,12 @@ export function AppTable({
   projects: { grn: string; name: string }[];
   canInstall: boolean;
 }) {
+  const t = useTranslator();
   const columns: ColumnDef<AppRow, unknown>[] = [
     {
       id: "app",
       accessorFn: (row) => `${row.name} ${row.slug} ${row.description}`,
-      header: "App",
+      header: t("apps.col.app"),
       cell: ({ row }) => (
         <div className="flex min-w-0 flex-col py-1.5">
           <span className="font-medium wrap-anywhere">{row.original.name}</span>
@@ -53,42 +56,43 @@ export function AppTable({
     },
     {
       id: "instances",
-      accessorFn: (row) => INSTANCES_LABEL[row.instances],
-      header: "Instances",
-      cell: ({ row }) => INSTANCES_LABEL[row.original.instances],
+      accessorFn: (row) => t(INSTANCES_LABEL[row.instances]),
+      header: t("apps.col.instances"),
+      cell: ({ row }) => t(INSTANCES_LABEL[row.original.instances]),
     },
     {
       id: "installed",
-      accessorFn: (row) => (row.installed ? "Installed" : "Not installed"),
-      header: "Installation",
+      accessorFn: (row) =>
+        row.installed ? t("apps.installed") : t("apps.notInstalled"),
+      header: t("apps.col.installation"),
       cell: ({ row }) =>
         row.original.installed ? (
           <span className="flex flex-wrap items-center gap-x-3">
-            <StatusDot tone="ok" label="Installed" />
+            <StatusDot tone="ok" label={t("apps.installed")} />
             <Link
               href={`${appsHref}/${row.original.slug}`}
               className="underline-offset-4 hover:underline"
-              aria-label={`Open ${row.original.name}`}
+              aria-label={t("apps.openNamed", { name: row.original.name })}
             >
-              Open
+              {t("apps.open")}
             </Link>
           </span>
         ) : canInstall ? (
           <InstallDialog org={org} app={row.original} projects={projects} />
         ) : (
-          <StatusDot tone="neutral" label="Not installed" />
+          <StatusDot tone="neutral" label={t("apps.notInstalled")} />
         ),
     },
   ];
 
   return (
     <DataTable
-      label="Apps"
+      label={t("apps.table")}
       columns={columns}
       data={apps}
       getRowId={(row) => row.slug}
-      search={{ placeholder: "Search apps" }}
-      empty={<EmptyState icon={Blocks} title="No app can be installed" />}
+      search={{ placeholder: t("apps.search") }}
+      empty={<EmptyState icon={Blocks} title={t("apps.empty")} />}
     />
   );
 }

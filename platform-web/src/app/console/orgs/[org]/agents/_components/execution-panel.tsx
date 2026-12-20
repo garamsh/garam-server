@@ -10,6 +10,7 @@ import { DescriptionList } from "@/components/description-list";
 import { Time } from "@/components/time";
 import type { HostedOperator } from "@/features/orgs";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { withSlot } from "@/lib/messages/slot";
 import { controlFailureCopy } from "@/lib/control-refusal-copy";
 import { ExecutionParser, segment } from "@/lib/operation-authority";
 
@@ -34,7 +35,7 @@ export function ExecutionPanel({
   hosted: HostedOperator | null;
 }) {
   const t = useTranslator();
-  const blocker = controlBlocker(hosted, "iam:bot.execution-read");
+  const blocker = controlBlocker(t, hosted, "iam:bot.execution-read");
   const execution = useControlRead(
     org,
     "iam:bot.execution-read",
@@ -74,27 +75,34 @@ export function ExecutionPanel({
     <DescriptionList
       items={[
         {
-          term: "Desired",
-          description: `Revision ${desired.revision}${desired.pending ? " (pending)" : ""}`,
+          term: t("agentPage.exec.desired"),
+          description: t(
+            desired.pending
+              ? "agentPage.exec.revisionPending"
+              : "agentPage.exec.revision",
+            { revision: desired.revision },
+          ),
         },
         {
-          term: "Rendered",
+          term: t("agentPage.exec.rendered"),
           description:
             rendered === null
-              ? "Not rendered yet"
-              : `Revision ${rendered.revision}`,
+              ? t("agentPage.exec.notRendered")
+              : t("agentPage.exec.revision", { revision: rendered.revision }),
         },
         {
-          term: "Effective",
+          term: t("agentPage.exec.effective"),
           description:
-            effective === null ? (
-              "No runtime report"
-            ) : (
-              <>
-                Revision {effective.revision}, reported{" "}
-                <Time value={effective.observedAt} />
-              </>
-            ),
+            effective === null
+              ? t("agentPage.exec.noReport")
+              : withSlot(
+                  t("agentPage.exec.reported", {
+                    revision: effective.revision,
+                    when: "{when}",
+                  }),
+                  "when",
+                  <Time value={effective.observedAt} />,
+                ),
         },
         // The generation is an identifier, so it is offered to copy
         // under a term of its own rather than read inside a sentence.
@@ -102,11 +110,11 @@ export function ExecutionPanel({
           ? []
           : [
               {
-                term: "Generation",
+                term: t("agentPage.exec.generation"),
                 description: (
                   <CopyId
                     value={effective.generation}
-                    label="the running agent's generation"
+                    label={t("agentPage.exec.generationLabel")}
                   />
                 ),
               },

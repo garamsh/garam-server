@@ -5,6 +5,8 @@ import { deleteGroup, type DeleteGroupState } from "@/features/orgs/actions";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 const initialState: DeleteGroupState = { status: "idle" };
 
 /**
@@ -24,25 +26,25 @@ export function DeleteTeamDialog({
   /** How many memberships go with it, as a phrase. */
   memberships: string;
 }) {
+  const t = useTranslator();
   return (
     <ActionDialog
       trigger={
         <Button type="button" variant="destructive">
-          Delete group
+          {t("teams.delete")}
         </Button>
       }
-      title={`Delete ${teamName}?`}
-      description={<p>Removes its {memberships}. Its members stay.</p>}
+      title={t("teams.delete.title", { name: teamName })}
+      description={<p>{t("teams.delete.body", { memberships })}</p>}
       action={deleteGroup}
       initialState={initialState}
       fields={{ org, group: team }}
       command={{
-        label: "Delete group",
-        consequence:
-          "Removes the group and its memberships, for good; its members stay.",
+        label: t("teams.delete"),
+        consequence: t("teams.delete.consequence"),
       }}
-      confirmLabel="Delete group"
-      pendingLabel="Deleting…"
+      confirmLabel={t("teams.delete")}
+      pendingLabel={t("teams.delete.pending")}
       destructive
       done={(state) => state.status !== "error"}
     />

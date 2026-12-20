@@ -7,12 +7,15 @@ import { DataTable, type ColumnDef } from "@/components/data-table";
 import { Time } from "@/components/time";
 import type { AuditRecord } from "@/features/orgs";
 
+import type { MessageKey, Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
+
 import { EmptyState } from "../../../../_components/empty-state";
 
-const KIND_LABEL: Record<AuditRecord["kind"], string> = {
-  write: "Policy write",
-  denial: "Denial",
-  "denial-overflow": "Denials over the day's limit",
+const KIND_LABEL: Record<AuditRecord["kind"], MessageKey> = {
+  write: "audit.kind.write",
+  denial: "audit.kind.denial",
+  "denial-overflow": "audit.kind.denial-overflow",
 };
 
 /**
@@ -22,78 +25,89 @@ const KIND_LABEL: Record<AuditRecord["kind"], string> = {
  * is how many identical denials it holds, and an overflow record's the
  * denials of its UTC day that were not stored.
  */
-function detail(record: AuditRecord): string | null {
+function detail(t: Translate, record: AuditRecord): string | null {
   switch (record.kind) {
     case "write":
       if (record.versionTo === 0) return null;
       return record.versionFrom === 0
-        ? `v${record.versionTo}`
-        : `v${record.versionFrom} to v${record.versionTo}`;
+        ? t("audit.versionTo", { to: record.versionTo })
+        : t("audit.versionRange", {
+            from: record.versionFrom,
+            to: record.versionTo,
+          });
     case "denial":
-      return record.count > 1 ? `${record.count} times` : "Once";
+      return record.count > 1
+        ? t("audit.times", { count: record.count })
+        : t("audit.once");
     case "denial-overflow":
-      return `${record.count} not stored${
-        record.day ? ` on ${record.day.slice(0, 10)}` : ""
-      }`;
+      return record.day
+        ? t("audit.notStoredOn", {
+            count: record.count,
+            day: record.day.slice(0, 10),
+          })
+        : t("audit.notStored", { count: record.count });
   }
 }
 
-const COLUMNS: ColumnDef<AuditRecord, unknown>[] = [
+const columns = (t: Translate): ColumnDef<AuditRecord, unknown>[] => [
   {
     id: "time",
-    header: "When",
+    header: t("audit.col.when"),
     enableSorting: false,
     cell: ({ row }) => <Time value={row.original.lastAt} />,
   },
   {
     id: "who",
-    header: "Who asked",
+    header: t("audit.col.who"),
     enableSorting: false,
     accessorFn: (record) => record.subject,
     cell: ({ row }) =>
       row.original.kind === "denial-overflow" ? (
-        <span className="text-muted-foreground">Not recorded</span>
+        <span className="text-muted-foreground">{t("audit.notRecorded")}</span>
       ) : row.original.subject === "" ? (
-        <span className="text-muted-foreground">No one named</span>
+        <span className="text-muted-foreground">{t("audit.noOne")}</span>
       ) : (
-        <CopyId value={row.original.subject} label="Subject" />
+        <CopyId value={row.original.subject} label={t("audit.subjectLabel")} />
       ),
   },
   {
     id: "action",
-    header: "Action",
+    header: t("audit.col.action"),
     enableSorting: false,
-    accessorFn: (record) => `${KIND_LABEL[record.kind]} ${record.action}`,
+    accessorFn: (record) => `${t(KIND_LABEL[record.kind])} ${record.action}`,
     cell: ({ row }) => (
       <div className="flex min-w-0 flex-col items-start gap-1">
         {row.original.action !== "" && (
           <span className="font-mono text-xs">{row.original.action}</span>
         )}
         <span className="text-xs text-muted-foreground">
-          {KIND_LABEL[row.original.kind]}
+          {t(KIND_LABEL[row.original.kind])}
         </span>
       </div>
     ),
   },
   {
     id: "resource",
-    header: "Resource",
+    header: t("audit.col.resource"),
     enableSorting: false,
     accessorFn: (record) => record.resource,
     cell: ({ row }) =>
       row.original.resource === "" ? (
-        <span className="text-muted-foreground">None</span>
+        <span className="text-muted-foreground">{t("audit.none")}</span>
       ) : (
-        <CopyId value={row.original.resource} label="Resource" />
+        <CopyId
+          value={row.original.resource}
+          label={t("audit.resourceLabel")}
+        />
       ),
   },
   {
     id: "outcome",
-    header: "Outcome",
+    header: t("audit.col.outcome"),
     enableSorting: false,
     accessorFn: (record) => record.outcome,
     cell: ({ row }) => {
-      const added = detail(row.original);
+      const added = detail(t, row.original);
       return (
         <div className="flex flex-col items-start gap-1">
           {row.original.outcome !== "" && <span>{row.original.outcome}</span>}
@@ -108,16 +122,16 @@ const COLUMNS: ColumnDef<AuditRecord, unknown>[] = [
   },
   {
     id: "policies",
-    header: "Policies",
+    header: t("audit.col.policies"),
     enableSorting: false,
     accessorFn: (record) => record.policyIds.join(" "),
     cell: ({ row }) =>
       row.original.policyIds.length === 0 ? (
-        <span className="text-muted-foreground">None</span>
+        <span className="text-muted-foreground">{t("audit.none")}</span>
       ) : (
         <div className="flex flex-col items-start gap-1">
           {row.original.policyIds.map((id) => (
-            <CopyId key={id} value={id} label="Policy" />
+            <CopyId key={id} value={id} label={t("audit.policyLabel")} />
           ))}
         </div>
       ),
@@ -130,14 +144,15 @@ const COLUMNS: ColumnDef<AuditRecord, unknown>[] = [
  * reorder one page and read as the order of all of them.
  */
 export function AuditTable({ records }: { records: AuditRecord[] }) {
+  const t = useTranslator();
   return (
     <DataTable
-      label="Audit records"
-      columns={COLUMNS}
+      label={t("audit.table")}
+      columns={columns(t)}
       data={records}
       getRowId={(record) => String(record.id)}
-      search={{ placeholder: "Search this page" }}
-      empty={<EmptyState icon={ScrollText} title="No audit records" />}
+      search={{ placeholder: t("audit.search") }}
+      empty={<EmptyState icon={ScrollText} title={t("audit.empty")} />}
     />
   );
 }

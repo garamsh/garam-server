@@ -10,6 +10,8 @@ import {
   type UpdateProjectState,
 } from "@/features/orgs/actions";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 const initialState: UpdateProjectState = { status: "idle" };
 
 /**
@@ -28,6 +30,7 @@ export function RenameProjectForm({
   project: string;
   name: string;
 }) {
+  const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     updateProject,
     initialState,
@@ -39,7 +42,7 @@ export function RenameProjectForm({
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="project" value={project} />
       <FormField
-        label="Project name"
+        label={t("projects.field.name")}
         error={state.status === "error" ? state.message : undefined}
       >
         {(control) => (
@@ -55,10 +58,12 @@ export function RenameProjectForm({
       </FormField>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save name"}
+          {pending ? t("projects.rename.saving") : t("projects.rename.save")}
         </Button>
         <span role="status" className="text-muted-foreground">
-          {state.status === "saved" ? `Renamed to ${state.name}.` : ""}
+          {state.status === "saved"
+            ? t("projects.rename.done", { name: state.name })
+            : ""}
         </span>
       </div>
     </form>

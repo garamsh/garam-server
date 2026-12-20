@@ -1,7 +1,6 @@
-import { BOT_STATUS } from "@garam/design/lib/bot-status";
-
 import type { StatusTone } from "@/components/status-dot";
 import type { Agent, Reported } from "@/features/orgs";
+import { botStatus } from "@/lib/bot-status-words";
 import { parseGrn, slugFromGrn } from "@/lib/grn";
 import type { MessageKey, Translate } from "@/lib/messages";
 
@@ -131,12 +130,12 @@ export function agentHealth(
   }
   if (agent === undefined) {
     return {
-      ...BOT_STATUS.notPlaced,
+      ...botStatus("notPlaced", t),
       detail: t("console.agentStatus.nothingRunsYet"),
     };
   }
   const state = reportedState(agent);
-  return { ...BOT_STATUS[state], detail: botSentence(state, place, t) };
+  return { ...botStatus(state, t), detail: botSentence(state, place, t) };
 }
 
 /** The operator that holds an agent, as its header and the list name it. */

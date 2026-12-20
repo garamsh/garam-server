@@ -15,6 +15,7 @@ import { Input } from "@garam/design/ui/input";
 import { renameAgent, type RenameAgentState } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { AGENT_NAME_MAX_LENGTH } from "@/lib/agent-name";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
@@ -59,11 +60,12 @@ function Item({
  * form action resets an uncontrolled field when it completes.
  */
 function NameField({ name }: { name: string | null }) {
+  const t = useTranslator();
   const [value, setValue] = useState(name ?? "");
   return (
     <FormField
-      label="Name"
-      hint="Leave it empty to show the bot by its identifier."
+      label={t("agentPage.menu.name")}
+      hint={t("agentPage.menu.nameHint")}
     >
       {(control) => (
         <Input
@@ -97,6 +99,7 @@ export function BotMenu({
   name: string | null;
   renameDenied: string | null;
 }) {
+  const t = useTranslator();
   const hydrated = useHydrated();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<"rename" | null>(null);
@@ -111,7 +114,7 @@ export function BotMenu({
             type="button"
             variant="outline"
             size="icon"
-            aria-label={`More actions for ${botName}`}
+            aria-label={t("agentPage.menu.more", { name: botName })}
             disabled={!hydrated}
           >
             <MoreHorizontal aria-hidden />
@@ -119,7 +122,7 @@ export function BotMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto max-w-xs">
           <Item reason={renameDenied} onChoose={() => setOpen("rename")}>
-            Rename…
+            {t("agentPage.menu.rename")}
           </Item>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -127,19 +130,19 @@ export function BotMenu({
         open={open === "rename"}
         onOpenChange={toggle("rename")}
         returnFocus={trigger}
-        title={`Rename ${botName}`}
+        title={t("agentPage.menu.renameTitle", { name: botName })}
         action={renameAgent}
         initialState={{ status: "idle" }}
         fields={{ org, agent }}
-        confirmLabel="Save name"
-        pendingLabel="Saving…"
+        confirmLabel={t("agentPage.menu.saveName")}
+        pendingLabel={t("agentPage.menu.saving")}
         done={(state) => state.status === "saved"}
         outcome={(state) =>
           state.status !== "saved"
             ? null
             : state.name === null
-              ? "Name cleared."
-              : `Renamed to ${state.name}.`
+              ? t("agentPage.menu.cleared")
+              : t("agentPage.menu.renamed", { name: state.name })
         }
       >
         {() => <NameField name={name} />}

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CreatePolicyForm } from "@/app/console/orgs/[org]/permissions/new/_components/create-policy-form";
 import NewPolicyPage from "@/app/console/orgs/[org]/permissions/new/page";
 import { roleLinkChoices, type RoleLinkSources } from "@/features/orgs";
+import { translator } from "@/lib/messages";
 import {
   API_URL,
   CREATED_POLICY_ID,
@@ -83,7 +84,7 @@ function renderForm(sources: RoleLinkSources = HELD) {
         org="acme"
         orgGrn={ORG}
         offered={["guardrail", "permit", "role-link"]}
-        choices={roleLinkChoices(sources)}
+        choices={roleLinkChoices(sources, translator("en"))}
       />
     </Router>,
   );
@@ -108,7 +109,7 @@ async function offeredBy(user: UserEvent, label: string) {
 async function sendTeamLink(user: UserEvent) {
   await user.click(screen.getByRole("radio", { name: /Role link/ }));
   await user.type(screen.getByLabelText("Name"), "Eng admins");
-  await pick(user, "Role", "admin");
+  await pick(user, "Role", "Admin");
   await pick(user, "Group, agent or bot", "Engineering (eng)");
   await user.click(screen.getByRole("button", { name: "Create policy" }));
 }
@@ -327,7 +328,7 @@ describe("create policy form, the role form", () => {
     );
     expect(screen.getByLabelText("Name")).toHaveValue("Eng admins");
     expect(screen.getByRole("combobox", { name: "Role" })).toHaveTextContent(
-      "admin",
+      "Admin",
     );
     expect(
       screen.getByRole("combobox", { name: "Group, agent or bot" }),

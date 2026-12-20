@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { en } from "../en";
-import { translator } from "../index";
+import { translator, type MessageKey } from "../index";
 import { ko } from "../ko";
 
 // Words that read the same in both languages.
 const SAME = new Set([
   "registeredBots.soul",
   "locale.en",
+  "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",
   // Mockup 14 keeps these names in English in the Korean screens.
@@ -20,6 +21,15 @@ const SAME = new Set([
   "shell.menu.cowork",
   "shell.cowork.cowork",
   "nav.cowork",
+  // A version number reads the same in both.
+  "permissions.default.target",
+  "audit.versionTo",
+  // The CLI is named as its program is.
+  "sessions.cli",
+  "apps.token.urlHint",
+  "apps.page.by",
+  "places.op.by",
+  "apps.token.originHint",
   // File formats are named as their files are.
   "cowork.export.markdown",
   "cowork.export.pdf",
@@ -48,5 +58,10 @@ describe("the message catalogue", () => {
     expect(
       translator("ko")("registeredBots.acceptBody", { version: 3 }),
     ).toContain("버전 3");
+  });
+
+  it("answers a key with no word instead of throwing", () => {
+    const missing = "no.such.key" as MessageKey;
+    expect(translator("ko")(missing)).toBe("no.such.key");
   });
 });

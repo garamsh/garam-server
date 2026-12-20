@@ -1,3 +1,7 @@
+"use client";
+
+import { useTranslator } from "@/lib/messages/locale-context";
+
 /** One irreversible action the danger zone offers. */
 export type DangerAction = {
   title: string;
@@ -12,6 +16,7 @@ export type DangerAction = {
  * "OK".
  */
 export function DangerZone({ actions }: { actions: readonly DangerAction[] }) {
+  const t = useTranslator();
   return (
     <section
       aria-labelledby="danger-zone-title"
@@ -21,7 +26,7 @@ export function DangerZone({ actions }: { actions: readonly DangerAction[] }) {
         id="danger-zone-title"
         className="border-b border-danger/40 px-4 py-3 text-base text-danger"
       >
-        Danger zone
+        {t("settings.dangerZone")}
       </h2>
       <ul className="flex flex-col">
         {actions.map((action) => (

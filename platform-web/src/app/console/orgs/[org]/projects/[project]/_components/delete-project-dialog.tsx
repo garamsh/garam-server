@@ -8,6 +8,8 @@ import {
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
+import { useTranslator } from "@/lib/messages/locale-context";
+
 const initialState: DeleteProjectState = { status: "idle" };
 
 /**
@@ -28,25 +30,26 @@ export function DeleteProjectDialog({
   /** How many memberships go with it, as a phrase. */
   memberships: string;
 }) {
+  const t = useTranslator();
   return (
     <ActionDialog
       trigger={
         <Button type="button" variant="destructive">
-          Delete project
+          {t("projects.delete")}
         </Button>
       }
-      title={`Delete ${projectName}?`}
-      description={<p>Removes its {memberships}. Its members stay.</p>}
+      title={t("teams.delete.title", { name: projectName })}
+      description={<p>{t("teams.delete.body", { memberships })}</p>}
       action={deleteProject}
       initialState={initialState}
       fields={{ org, project }}
       typed={{ phrase: projectName }}
       command={{
-        label: "Delete project",
-        consequence: "Removes the project and its memberships, for good.",
+        label: t("projects.delete"),
+        consequence: t("projects.delete.consequence"),
       }}
-      confirmLabel="Delete project"
-      pendingLabel="Deleting…"
+      confirmLabel={t("projects.delete")}
+      pendingLabel={t("teams.delete.pending")}
       destructive
       done={(state) => state.status !== "error"}
     />

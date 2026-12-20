@@ -110,7 +110,7 @@ describe("policy page", () => {
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByText("Role link")).toBeInTheDocument();
     const definition = panelOf(/^Definition/);
-    expect(definition.getByText("admin")).toBeInTheDocument();
+    expect(definition.getByText("Admin")).toBeInTheDocument();
     expect(definition.getByText("Group or project")).toBeInTheDocument();
     expect(definition.getByText("grn:acme/iam/group/eng")).toBeInTheDocument();
     expect(

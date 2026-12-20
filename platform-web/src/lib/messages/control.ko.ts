@@ -45,4 +45,9 @@ export const controlKo = {
     "해당 템플릿 버전은 더 이상 여기에 게시되어 있지 않습니다. 페이지를 새로고침해 지금 있는 것을 확인하세요.",
   "control.execution.404":
     "제어 서비스에 이 에이전트의 리비전이 없어 보여 줄 실행이 없습니다. 페이지를 새로고침해 다시 확인하세요.",
+  "control.noService":
+    "등록된 제어 서비스가 없습니다. 오퍼레이터의 페이지에서 등록하세요.",
+  "control.noDelegation": "{name}에 위임이 없습니다.",
+  "control.missingOperation":
+    "{name}의 위임에 “{operation}”이(가) 포함되어 있지 않습니다.",
 } as const;

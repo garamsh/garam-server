@@ -15,6 +15,8 @@ import {
 } from "@/features/orgs";
 import { Banner } from "@garam/design/components/banner";
 import { Button } from "@garam/design/ui/button";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -31,15 +33,14 @@ import {
 import { reportsSource } from "./_components/reports-source";
 
 /** Head metadata for the places route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Places — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("places.pageTitle") };
+}
 
 type Params = {
   params: Promise<{ org: string }>;
   searchParams: Promise<{ connect?: string }>;
 };
-
-const TITLE = "Places";
-const DESCRIPTION = "Where bots run: your clusters and apps.";
 
 /**
  * The app a cluster an organization registers is an instance of
@@ -140,6 +141,9 @@ async function appPlaces(org: string): Promise<{
  */
 export default async function PlacesPage({ params, searchParams }: Params) {
   const [{ org }, { connect }] = await Promise.all([params, searchParams]);
+  const t = translator(await readLocale());
+  const title = t("nav.places");
+  const description = t("places.description");
   const [organization, operators, hosted, apps, agents, permissions] =
     await Promise.all([
       getOrg(org),
@@ -163,7 +167,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   const registerCluster = (
     <Button asChild>
       <Link href={orgHref(org, apps.connector ? `apps/${CONNECTOR}` : "apps")}>
-        Register a cluster
+        {t("places.register")}
       </Link>
     </Button>
   );
@@ -185,8 +189,8 @@ export default async function PlacesPage({ params, searchParams }: Params) {
 
   if (organization.status === "unreachable") {
     return (
-      <ListPage title={TITLE} description={DESCRIPTION} primaryAction={actions}>
-        <ApiUnreachable subject="this organization's places" />
+      <ListPage title={title} description={description} primaryAction={actions}>
+        <ApiUnreachable subject={t("places.subject")} />
       </ListPage>
     );
   }
@@ -204,9 +208,9 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   ];
 
   const sources = [
-    { subject: "this organization's clusters", status: operators.status },
+    { subject: t("places.clustersSubject"), status: operators.status },
     {
-      subject: "this organization's app places",
+      subject: t("places.appsSubject"),
       status: apps.unreachable
         ? "unreachable"
         : apps.refused
@@ -218,8 +222,8 @@ export default async function PlacesPage({ params, searchParams }: Params) {
 
   return (
     <ListPage
-      title={TITLE}
-      description={DESCRIPTION}
+      title={title}
+      description={description}
       count={complete ? places.length : undefined}
       primaryAction={actions}
     >
@@ -232,12 +236,11 @@ export default async function PlacesPage({ params, searchParams }: Params) {
       )}
       {/* Only a whole list says none is registered. */}
       {complete && clusters.length === 0 && apps.registered === 0 && (
-        <Banner tone="info" title="No cluster is registered">
-          This organization&apos;s bots have nowhere to run until you register a
-          cluster it operates.{" "}
+        <Banner tone="info" title={t("places.none.title")}>
+          {t("places.none.body")}{" "}
           {apps.connector
-            ? "Create an instance of garam-bot connector, then install its chart on the cluster with the token and values garam shows."
-            : "Install garam-bot connector from Apps, create an instance of it, then install its chart on the cluster with the token and values garam shows."}
+            ? t("places.none.withConnector")
+            : t("places.none.withoutConnector")}
         </Banner>
       )}
       {/* An empty table beside an unread list would claim there is none. */}
@@ -248,7 +251,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
           reports={
             permissions.get("readReports") === "denied"
               ? null
-              : reportsSource(org, hosted)
+              : reportsSource(t, org, hosted)
           }
         />
       )}

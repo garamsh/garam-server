@@ -4,6 +4,7 @@ import { Check, Copy } from "lucide-react";
 
 import { Button } from "@garam/design/ui/button";
 import { useCopy } from "@/hooks/use-copy";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 /**
  * A value a person compares or pastes elsewhere — a key's fingerprint,
@@ -19,6 +20,7 @@ export function CopyableCode({
   shown: string;
   label: string;
 }) {
+  const t = useTranslator();
   const { outcome, copy } = useCopy(value);
   return (
     <span className="flex min-w-0 items-center gap-1">
@@ -29,7 +31,7 @@ export function CopyableCode({
         type="button"
         variant="ghost"
         size="icon-xs"
-        aria-label={`Copy ${label}`}
+        aria-label={t("shared.copyLabel", { label })}
         onClick={copy}
       >
         {outcome === "copied" ? <Check className="text-ok" /> : <Copy />}

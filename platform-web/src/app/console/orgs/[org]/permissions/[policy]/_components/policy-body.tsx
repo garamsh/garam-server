@@ -1,10 +1,7 @@
-import type { IamPolicyBody, IamRoleLink } from "@/features/orgs";
+"use client";
 
-/** Where a role link reaches, as the word the console shows. */
-const SCOPE_LABEL: Record<IamRoleLink["scope"], string> = {
-  organization: "Organization",
-  "team-or-project": "Group or project",
-};
+import type { IamPolicyBody } from "@/features/orgs";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 /**
  * A version's body as text, for comparing two of them line by line:
@@ -32,26 +29,41 @@ export function bodyText(body: IamPolicyBody): string {
  * is written in the editor, and a role link takes none.
  */
 export function PolicyBody({ body }: { body: IamPolicyBody }) {
+  const t = useTranslator();
   switch (body.kind) {
     case "role-link":
       return (
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           <div className="flex flex-col">
-            <dt className="text-xs text-muted-foreground">Role</dt>
-            <dd className="capitalize">{body.roleLink.role}</dd>
+            <dt className="text-xs text-muted-foreground">
+              {t("permissions.body.role")}
+            </dt>
+            <dd>{t(`permissions.link.role.${body.roleLink.role}`)}</dd>
           </div>
           <div className="flex flex-col">
-            <dt className="text-xs text-muted-foreground">Scope</dt>
-            <dd>{SCOPE_LABEL[body.roleLink.scope]}</dd>
+            <dt className="text-xs text-muted-foreground">
+              {t("permissions.body.scope")}
+            </dt>
+            <dd>
+              {t(
+                body.roleLink.scope === "organization"
+                  ? "permissions.body.scopeOrganization"
+                  : "permissions.body.scopeTeamOrProject",
+              )}
+            </dd>
           </div>
           <div className="flex min-w-0 flex-col">
-            <dt className="text-xs text-muted-foreground">Principal</dt>
+            <dt className="text-xs text-muted-foreground">
+              {t("permissions.body.principal")}
+            </dt>
             <dd className="break-all font-mono text-table">
               {body.roleLink.principal}
             </dd>
           </div>
           <div className="flex min-w-0 flex-col">
-            <dt className="text-xs text-muted-foreground">Resource</dt>
+            <dt className="text-xs text-muted-foreground">
+              {t("permissions.body.resource")}
+            </dt>
             <dd className="break-all font-mono text-table">
               {body.roleLink.resource}
             </dd>
@@ -63,7 +75,7 @@ export function PolicyBody({ body }: { body: IamPolicyBody }) {
       return (
         <pre
           tabIndex={0}
-          aria-label="Cedar text"
+          aria-label={t("permissions.versions.cedarAria")}
           className="max-h-96 overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-table leading-[1.6] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           {body.text}

@@ -10,19 +10,13 @@ import { Input } from "@garam/design/ui/input";
 import type { IamPolicyKind, RoleLinkChoices } from "@/features/orgs";
 import { createPolicy, type CreatePolicyState } from "@/features/orgs/actions";
 
+import { useTranslator } from "@/lib/messages/locale-context";
 import { orgHref } from "../../../../../_components/navigation";
 import { CedarEditor } from "../../_components/cedar-editor";
 import { POLICY_KIND_LABEL } from "../../_components/policy-kind";
 import { RoleLinkFields } from "./role-link-fields";
 
 const initialState: CreatePolicyState = { status: "idle" };
-
-/** What each kind is, said beside its choice. */
-const KIND_NOTE: Record<IamPolicyKind, string> = {
-  guardrail: "Cedar that forbids, whoever else permits.",
-  permit: "Cedar that permits. Only an owner writes one.",
-  "role-link": "Who holds a role over the organization, a group or a project.",
-};
 
 /**
  * Creates a policy of a kind the caller is offered and opens it. It is
@@ -46,6 +40,7 @@ export function CreatePolicyForm({
   offered: readonly IamPolicyKind[];
   choices: RoleLinkChoices;
 }) {
+  const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     createPolicy,
     initialState,
@@ -61,7 +56,9 @@ export function CreatePolicyForm({
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="kind" value={kind} />
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 font-medium">Kind</legend>
+        <legend className="mb-1 font-medium">
+          {t("permissions.new.kind")}
+        </legend>
         {offered.map((option) => (
           <label
             key={option}
@@ -76,13 +73,20 @@ export function CreatePolicyForm({
               className="mt-0.5 size-4 accent-primary"
             />
             <span className="flex flex-col gap-0.5">
-              <span className="font-medium">{POLICY_KIND_LABEL[option]}</span>
-              <span className="text-muted-foreground">{KIND_NOTE[option]}</span>
+              <span className="font-medium">
+                {t(POLICY_KIND_LABEL[option])}
+              </span>
+              <span className="text-muted-foreground">
+                {t(`permissions.kindNote.${option}`)}
+              </span>
             </span>
           </label>
         ))}
       </fieldset>
-      <FormField label="Name" error={at === "name" ? message : undefined}>
+      <FormField
+        label={t("permissions.new.name")}
+        error={at === "name" ? message : undefined}
+      >
         {(control) => (
           <Input
             {...control}
@@ -90,7 +94,7 @@ export function CreatePolicyForm({
             required
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Deny project deletion"
+            placeholder={t("permissions.new.placeholder")}
             className="max-w-sm"
           />
         )}
@@ -110,10 +114,10 @@ export function CreatePolicyForm({
       {at === "form" && <Refusal>{message}</Refusal>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create policy"}
+          {pending ? t("permissions.new.creating") : t("permissions.create")}
         </Button>
         <Button asChild variant="ghost">
-          <Link href={orgHref(org, "permissions")}>Cancel</Link>
+          <Link href={orgHref(org, "permissions")}>{t("shared.cancel")}</Link>
         </Button>
       </div>
     </form>

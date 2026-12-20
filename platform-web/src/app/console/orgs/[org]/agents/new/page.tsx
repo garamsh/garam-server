@@ -22,11 +22,11 @@ import { OperatorTemplates } from "../_components/operator-templates";
 import { NewAgentWizard } from "./_components/new-agent-wizard";
 
 /** Head metadata for the create-agent route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "New agent — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("agentPage.new.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string }> };
-
-const TITLE = "New agent";
 
 /**
  * Creates an agent from a template the hosted operator's control
@@ -52,8 +52,8 @@ export default async function NewAgentPage({ params }: Params) {
   if (organization.status !== "ok") {
     return (
       <>
-        <PageHeader title={TITLE} />
-        <ApiUnreachable subject="what a new agent starts from" />
+        <PageHeader title={t("agentPage.new.title")} />
+        <ApiUnreachable subject={t("agentPage.new.subject")} />
       </>
     );
   }
@@ -67,6 +67,7 @@ export default async function NewAgentPage({ params }: Params) {
       : hosted.status !== "ok"
         ? { status: "blocked", block: { reason: hosted.reason, fix: NO_FIX } }
         : controlReach(
+            t,
             hostedFor(hosted.data, "iam:bot.create"),
             "iam:bot.create",
             "iam:bot-template.read",
@@ -92,7 +93,7 @@ export default async function NewAgentPage({ params }: Params) {
         }
       />
       {templates !== null && (
-        <Section region title="Templates">
+        <Section region title={t("agentPage.new.templates")}>
           <OperatorTemplates
             org={org}
             orgGrn={organization.data.grn}

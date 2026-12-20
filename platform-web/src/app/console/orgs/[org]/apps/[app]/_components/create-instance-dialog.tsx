@@ -22,6 +22,7 @@ import {
   type CreateInstanceState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { refuseUnsent } from "@/lib/unsent-action";
 
 import { RegistrationToken } from "../../_components/registration-token";
@@ -47,13 +48,14 @@ export function CreateInstanceDialog({
 }) {
   const [open, setOpen] = useState(false);
   const hydrated = useHydrated();
+  const t = useTranslator();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button disabled={!hydrated}>
           <Plus />
-          Create an instance
+          {t("apps.create.trigger")}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
@@ -85,28 +87,26 @@ function CreateForm({
 }) {
   const [state, formAction, pending] = useActionState(create, initialState);
   const hydrated = useHydrated();
+  const t = useTranslator();
 
   return (
     <>
       <form action={formAction} className="flex flex-col gap-5">
         <DialogHeader>
-          <DialogTitle>Create an instance</DialogTitle>
-          <DialogDescription>
-            One running copy of the app. garam answers a token that registers
-            its connector, once.
-          </DialogDescription>
+          <DialogTitle>{t("apps.create.trigger")}</DialogTitle>
+          <DialogDescription>{t("apps.create.description")}</DialogDescription>
         </DialogHeader>
         <input type="hidden" name="org" value={org} />
         <input type="hidden" name="installation" value={installation} />
         <FormField
-          label="Name"
-          hint="Optional. What the instance is called. Defaults to its identifier."
+          label={t("apps.create.name")}
+          hint={t("apps.create.nameHint")}
         >
           {(control) => <Input {...control} name="name" disabled={!hydrated} />}
         </FormField>
         <FormField
-          label="Kind"
-          hint="Optional. What it runs on, as you say it. garam stores it and never reads it."
+          label={t("apps.create.kind")}
+          hint={t("apps.create.kindHint")}
         >
           {(control) => (
             <Input
@@ -118,7 +118,10 @@ function CreateForm({
             />
           )}
         </FormField>
-        <FormField label="Description" hint="Optional.">
+        <FormField
+          label={t("apps.create.descriptionLabel")}
+          hint={t("apps.create.optional")}
+        >
           {(control) => (
             <Textarea
               {...control}
@@ -131,10 +134,10 @@ function CreateForm({
         {state.status === "error" && <Refusal>{state.message}</Refusal>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
+            {t("shared.cancel")}
           </Button>
           <Button type="submit" disabled={!hydrated || pending}>
-            {pending ? "Creating…" : "Create instance"}
+            {pending ? t("apps.create.pending") : t("apps.create.submit")}
           </Button>
         </DialogFooter>
       </form>

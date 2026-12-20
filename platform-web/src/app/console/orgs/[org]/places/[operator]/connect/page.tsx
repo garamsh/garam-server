@@ -6,6 +6,8 @@ import {
   listOperatorKeys,
   type OperatorKey,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { orgHref } from "../../../../../_components/navigation";
@@ -15,7 +17,9 @@ import { ConnectWizard, type ConnectStep } from "./_components/connect-wizard";
 import { PairConnectWizard } from "./_components/pair-connect-wizard";
 
 /** Head metadata for an operator's setup; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Connect a cluster — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("places.connect.pageTitle") };
+}
 
 type Params = {
   params: Promise<{ org: string; operator: string }>;
@@ -43,6 +47,7 @@ export default async function ConnectOperatorPage({
   params,
   searchParams,
 }: Params) {
+  const t = translator(await readLocale());
   const [{ org, operator }, { rotate, pair }] = await Promise.all([
     params,
     searchParams,
@@ -101,7 +106,7 @@ export default async function ConnectOperatorPage({
     );
   }
 
-  const header = <PageHeader title="Connect a cluster" />;
+  const header = <PageHeader title={t("places.connect.header")} />;
 
   // A read that fails is shown inside the wizard rather than in its
   // place: the issuing action's re-render runs this page again, and
@@ -133,10 +138,7 @@ export default async function ConnectOperatorPage({
     return (
       <>
         {header}
-        <Banner
-          tone="info"
-          title="No policy lets you issue this identity a key"
-        />
+        <Banner tone="info" title={t("places.connect.noPolicy")} />
       </>
     );
   }

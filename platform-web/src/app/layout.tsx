@@ -8,6 +8,7 @@ import { Geist_Mono } from "next/font/google";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
 import "@garam/design/styles/globals.css";
@@ -20,10 +21,12 @@ const geistMono = Geist_Mono({
 });
 
 /** Head metadata for every route that does not set its own. */
-export const metadata: Metadata = {
-  title: "garam",
-  description: "Identity, organization, and authorization for shared work.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: "garam",
+    description: translator(await readLocale())("shared.appDescription"),
+  };
+}
 
 /**
  * The document itself: the root layout owns `<html>` and `<body>`. The

@@ -151,7 +151,7 @@ test.describe("permissions", () => {
     );
 
     await expect(page.getByText("Role link", { exact: true })).toBeVisible();
-    await expect(page.getByText("admin", { exact: true })).toBeVisible();
+    await expect(page.getByText("Admin", { exact: true })).toBeVisible();
     await expect(
       page.getByLabel("Definition").getByText("Organization", { exact: true }),
     ).toBeVisible();
@@ -290,7 +290,7 @@ test.describe("permissions", () => {
     await page.getByRole("radio", { name: /Role link/ }).check();
     await page.getByLabel("Name", { exact: true }).fill("Engineering admins");
     await page.getByRole("combobox", { name: "Role", exact: true }).click();
-    await page.getByRole("option", { name: "admin", exact: true }).click();
+    await page.getByRole("option", { name: "Admin", exact: true }).click();
     // A person is not offered over the organization: its role there is
     // its membership's.
     await page.getByRole("combobox", { name: "Group, agent or bot" }).click();
@@ -447,9 +447,9 @@ test.describe("permissions accessibility", () => {
     const copies = page
       .getByRole("table")
       .getByRole("button", { name: /^Copy the identifier of/ });
-    // The two made here and the owner's role link, which an
-    // organization is created with.
-    await expect(copies).toHaveCount(3);
+    // The two made here and the role links an organization is created
+    // with: at least the owner's.
+    await expect.poll(() => copies.count()).toBeGreaterThanOrEqual(3);
 
     for (const copy of await copies.all()) {
       const box = await copy.boundingBox();

@@ -43,7 +43,7 @@ describe("PolicyBody", () => {
   it("shows a role link's role, scope, principal and resource", () => {
     render(<PolicyBody body={roleLink} />);
 
-    expect(screen.getByText("owner")).toBeInTheDocument();
+    expect(screen.getByText("Owner")).toBeInTheDocument();
     expect(screen.getByText("Organization")).toBeInTheDocument();
     expect(screen.getByText("grn:acme/iam/group/eng")).toBeInTheDocument();
     expect(screen.getByText("grn:root/iam/org/acme")).toBeInTheDocument();

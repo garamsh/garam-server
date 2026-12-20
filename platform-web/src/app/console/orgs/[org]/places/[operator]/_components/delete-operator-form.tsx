@@ -6,6 +6,7 @@ import {
   type DeleteOperatorState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
@@ -28,25 +29,25 @@ export function DeleteOperatorForm({
   name: string;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
 
   return (
     <ActionDialog
       trigger={
         <Button variant="destructive" disabled={!hydrated}>
-          Delete operator
+          {t("places.delete.label")}
         </Button>
       }
-      title={`Delete ${name}?`}
+      title={t("places.delete.title", { name })}
       action={deleteOperator}
       initialState={initialState}
       fields={{ org, operator }}
       command={{
-        label: "Delete operator",
-        consequence:
-          "garam refuses its keys and credential; work in its cluster does not stop.",
+        label: t("places.delete.label"),
+        consequence: t("places.delete.consequence"),
       }}
-      confirmLabel="Delete operator"
-      pendingLabel="Deleting…"
+      confirmLabel={t("places.delete.label")}
+      pendingLabel={t("places.delete.pending")}
       destructive
       typed={{ phrase: operator, mono: true }}
       done={(state) => state.status !== "error"}

@@ -74,4 +74,10 @@ export const sharedEn = {
   "shared.somethingWrong": "Something went wrong",
   "shared.tryAgain": "Try again",
   "shared.and": " and ",
+  "shared.unknownTime": "Unknown time",
+  "shared.notFoundShort": "Not found",
+  "shared.notFoundHome": "That page does not exist, or it is not yours to see.",
+  "shared.backHome": "Back to the home page",
+  "shared.appDescription":
+    "Identity, organization, and authorization for shared work.",
 } as const;

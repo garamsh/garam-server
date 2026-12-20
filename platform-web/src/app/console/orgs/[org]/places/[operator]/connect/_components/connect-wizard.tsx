@@ -5,10 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
-import {
-  API_UNREACHABLE_TITLE,
-  ApiUnreachableReason,
-} from "@garam/design/components/api-unreachable";
 import { Banner } from "@garam/design/components/banner";
 import { CopyField } from "@/components/copy-field";
 import { Refusal } from "@garam/design/components/refusal";
@@ -29,6 +25,9 @@ import {
 import type { OperatorKey } from "@/features/orgs";
 import { useCopy } from "@/hooks/use-copy";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { withSlot, withSlots } from "@/lib/messages/slot";
+import type { Translate } from "@/lib/messages";
 
 import { ActionDialog } from "../../../../../../_components/action-dialog";
 import { RefusedRead } from "../../../../../../_components/refused-read";
@@ -39,16 +38,31 @@ import { secretSnippet, type Identity } from "./secret-snippet";
 /** The wizard's steps, in order. */
 export type ConnectStep = "register" | "issue" | "place" | "verify";
 
-export const STEPS = [
-  { id: "register", title: "Register", description: "Its identity in garam." },
-  { id: "issue", title: "Issue a key", description: "Shown once." },
-  {
-    id: "place",
-    title: "Place the key",
-    description: "In its Secret.",
-  },
-  { id: "verify", title: "Verify", description: "Its first sign-in." },
-] as const;
+/** The wizard's steps for one identity, worded for the reader. */
+export function connectSteps(t: Translate) {
+  return [
+    {
+      id: "register",
+      title: t("places.connect.step.register"),
+      description: t("places.connect.step.registerBody"),
+    },
+    {
+      id: "issue",
+      title: t("places.connect.step.issue"),
+      description: t("places.connect.step.issueBody"),
+    },
+    {
+      id: "place",
+      title: t("places.connect.step.place"),
+      description: t("places.connect.step.placeBody"),
+    },
+    {
+      id: "verify",
+      title: t("places.connect.step.verify"),
+      description: t("places.connect.step.verifyBody"),
+    },
+  ] as const;
+}
 
 export const ORDER: readonly ConnectStep[] = [
   "register",
@@ -93,6 +107,7 @@ export function useRefreshWhileVisible(active: boolean) {
 
 /** A command to copy, in mono, with its copy control. */
 export function CodeBlock({ label, code }: { label: string; code: string }) {
+  const t = useTranslator();
   const { outcome, copy } = useCopy(code);
   return (
     <div className="relative">
@@ -106,7 +121,7 @@ export function CodeBlock({ label, code }: { label: string; code: string }) {
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label={`Copy ${label}`}
+        aria-label={t("shared.copyLabel", { label })}
         onClick={copy}
         className="absolute top-1.5 right-1.5"
       >
@@ -161,6 +176,7 @@ export function ConnectWizard({
   operatorHref: string;
   operatorsHref: string;
 }) {
+  const t = useTranslator();
   const [state, setState] = useState<IssueOperatorKeyState>(initialState);
   const [pending, startTransition] = useTransition();
   const formAction = (formData: FormData) =>
@@ -206,32 +222,37 @@ export function ConnectWizard({
 
   return (
     <WizardPage
-      title={`Connect ${name}`}
-      steps={STEPS}
+      title={t("places.connect.title", { name })}
+      steps={connectSteps(t)}
       current={verified ? "verify" : step}
       completed={completed}
     >
       {problem === "unreachable" && (
-        <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-          <ApiUnreachableReason subject="this setup" />
+        <Banner tone="warn" title={t("shared.apiUnreachableTitle")}>
+          {t("shared.apiUnreachableBody", {
+            subject: t("places.connect.thisSetup"),
+          })}
         </Banner>
       )}
       {problem === "forbidden" && (
-        <RefusedRead subject="this identity or its keys" />
+        <RefusedRead subject={t("places.connect.thisIdentity")} />
       )}
 
       {showSteps && step === "issue" && (
         <div className="flex flex-col gap-5">
-          <h2 className="text-base">Issue a key</h2>
+          <h2 className="text-base">{t("places.connect.step.issue")}</h2>
           {state.status === "unconfigured" && (
-            <Banner tone="info" title="This garam doesn't issue keys">
-              <code>GARAM_MACHINE_TOKEN_URL</code> is not set. Ask whoever runs
-              garam.
+            <Banner tone="info" title={t("places.connect.unconfigured")}>
+              {withSlot(
+                t("places.connect.unconfiguredBody", { env: "{env}" }),
+                "env",
+                <code>GARAM_MACHINE_TOKEN_URL</code>,
+              )}
             </Banner>
           )}
           {state.status === "unavailable" && (
-            <Banner tone="warn" title="garam couldn't issue a key">
-              Try again shortly.
+            <Banner tone="warn" title={t("places.connect.unavailable")}>
+              {t("places.connect.tryAgain")}
             </Banner>
           )}
           <form action={formAction} className="flex flex-col gap-5">
@@ -240,7 +261,7 @@ export function ConnectWizard({
             {live.length > 0 ? (
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 font-medium">
-                  This identity already holds a key
+                  {t("places.connect.holdsKey")}
                 </legend>
                 <label className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 has-checked:border-primary has-disabled:opacity-60">
                   <input
@@ -254,14 +275,15 @@ export function ConnectWizard({
                     className="mt-0.5 size-4 accent-primary"
                   />
                   <span className="flex flex-col gap-0.5">
-                    <span className="font-medium">Rotate</span>
+                    <span className="font-medium">
+                      {t("places.connect.rotate")}
+                    </span>
                     <span className="text-muted-foreground">
-                      The current key keeps working for 24 hours.
+                      {t("places.connect.rotateBody")}
                     </span>
                     {atLimit && (
                       <span id="rotation-limit" className="text-foreground">
-                        Two keys are already live. Revoke one first, or replace
-                        them now.
+                        {t("places.connect.atLimit")}
                       </span>
                     )}
                   </span>
@@ -276,9 +298,11 @@ export function ConnectWizard({
                     className="mt-0.5 size-4 accent-primary"
                   />
                   <span className="flex flex-col gap-0.5">
-                    <span className="font-medium">Replace now</span>
+                    <span className="font-medium">
+                      {t("places.connect.replaceNow")}
+                    </span>
                     <span className="text-muted-foreground">
-                      Every current key stops working at once.
+                      {t("places.connect.replaceNowBody")}
                     </span>
                   </span>
                 </label>
@@ -296,18 +320,16 @@ export function ConnectWizard({
                       variant="destructive"
                       disabled={!hydrated || pending}
                     >
-                      Replace key now
+                      {t("places.connect.replaceKeyNow")}
                     </Button>
                   }
-                  title={`Replace ${name}'s key now?`}
-                  description={
-                    <p>Every current key and its tokens stop working.</p>
-                  }
+                  title={t("places.connect.replaceTitle", { name })}
+                  description={<p>{t("places.connect.replaceBody")}</p>}
                   action={issueOperatorKey}
                   initialState={initialState}
                   fields={{ org, operator, rotation: "immediate" }}
-                  confirmLabel="Replace key now"
-                  pendingLabel="Replacing…"
+                  confirmLabel={t("places.connect.replaceKeyNow")}
+                  pendingLabel={t("places.connect.replacing")}
                   destructive
                   done={(answer) => answer.status !== "error"}
                   // A refusal is said in the dialog; any other answer
@@ -320,10 +342,10 @@ export function ConnectWizard({
                 <Button type="submit" disabled={!hydrated || pending}>
                   <KeyRound />
                   {pending
-                    ? "Issuing…"
+                    ? t("places.connect.issuing")
                     : live.length > 0
-                      ? "Issue the new key"
-                      : "Issue key"}
+                      ? t("places.connect.issueNew")
+                      : t("places.connect.issueKey")}
                 </Button>
               )}
             </div>
@@ -344,18 +366,22 @@ export function ConnectWizard({
 
       {showSteps && step === "verify" && (
         <div className="flex flex-col gap-5">
-          <h2 className="text-base">Verify</h2>
+          <h2 className="text-base">{t("places.connect.verify")}</h2>
           {verifiedAt !== undefined ? (
-            <Banner tone="ok" title={`${name} is connected`}>
-              Signed in <Time value={verifiedAt} />.
+            <Banner tone="ok" title={t("places.connect.connected", { name })}>
+              {withSlot(
+                t("places.connect.signedIn", { when: "{when}" }),
+                "when",
+                <Time value={verifiedAt} />,
+              )}
             </Banner>
           ) : withdrawn ? (
-            <Banner tone="warn" title="This key was revoked">
-              Issue a new key to connect it.
+            <Banner tone="warn" title={t("places.connect.revoked")}>
+              {t("places.connect.revokedBody")}
             </Banner>
           ) : (
             <div role="status" className="flex items-center gap-2">
-              <StatusDot tone="info" label="Waiting for its first sign-in" />
+              <StatusDot tone="info" label={t("places.connect.waiting")} />
             </div>
           )}
           <div className="flex flex-wrap gap-2">
@@ -363,24 +389,24 @@ export function ConnectWizard({
               <Button asChild>
                 <Link href={`${operatorsHref}?connect=${operator}`}>
                   <Plus />
-                  Connect the control service too
+                  {t("places.connect.connectControl")}
                 </Link>
               </Button>
             )}
             <Button asChild variant="outline">
               <Link href={`${operatorHref}?tab=keys`}>
-                Go to {name}
+                {t("places.connect.goTo", { name })}
                 <ArrowRight />
               </Link>
             </Button>
             {withdrawn && canReplace && (
               <Button asChild variant="ghost">
-                <Link href="?rotate">Issue a new key</Link>
+                <Link href="?rotate">{t("places.connect.issueNewKey")}</Link>
               </Button>
             )}
             {!verified && !withdrawn && (
               <Button variant="ghost" onClick={() => setStep("place")}>
-                Back to placing the key
+                {t("places.connect.backToPlace")}
               </Button>
             )}
           </div>
@@ -390,10 +416,10 @@ export function ConnectWizard({
       {issued && (
         <SecretReveal
           open={kept !== issued.kid}
-          title="Save the private key"
-          description="It is shown only now."
+          title={t("places.connect.saveKey")}
+          description={t("places.connect.shownNow")}
           secret={issued.privateKeyPem}
-          noun="private key"
+          noun={t("places.connect.privateKey")}
           filename={`${operator}.pem`}
           onDone={() => {
             setKept(issued.kid);
@@ -405,28 +431,29 @@ export function ConnectWizard({
   );
 }
 
-/** What a snippet shows where the token URL is not at hand. */
-export const TOKEN_URL_PLACEHOLDER =
-  "<token URL shown when the key was issued>";
+const Code = ({ children }: { children: string }) => (
+  <code className="font-mono text-xs">{children}</code>
+);
 
 /** Where each identity mounts its Secret, under the snippet. */
-export const PLACEMENT_NOTES: Record<Identity, React.ReactNode> = {
-  manager: (
-    <>
-      Mounted read-only at{" "}
-      <code className="font-mono text-xs">/etc/garam/credential</code>.
-    </>
-  ),
-  control: (
-    <>
-      Mount it read-only and point{" "}
-      <code className="font-mono text-xs">--operator-private-key-file</code>,{" "}
-      <code className="font-mono text-xs">--operator-client-id-file</code> and{" "}
-      <code className="font-mono text-xs">--operator-token-url-file</code> at
-      its files.
-    </>
-  ),
-};
+export function placementNote(identity: Identity, t: Translate) {
+  return identity === "manager"
+    ? withSlots(t("places.connect.noteManager", { path: "{path}" }), {
+        path: <Code>/etc/garam/credential</Code>,
+      })
+    : withSlots(
+        t("places.connect.noteControl", {
+          key: "{key}",
+          id: "{id}",
+          url: "{url}",
+        }),
+        {
+          key: <Code>--operator-private-key-file</Code>,
+          id: <Code>--operator-client-id-file</Code>,
+          url: <Code>--operator-token-url-file</Code>,
+        },
+      );
+}
 
 /**
  * Where the key goes: the Secret each identity mounts read-only, from
@@ -450,47 +477,47 @@ function PlaceStep({
   replaceHref: string | undefined;
   onPlaced: () => void;
 }) {
-  const shownTokenUrl = tokenUrl ?? TOKEN_URL_PLACEHOLDER;
+  const t = useTranslator();
+  const shownTokenUrl = tokenUrl ?? t("places.connect.tokenUrlPlaceholder");
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-base">Place the key</h2>
-        <p className="text-muted-foreground">
-          Only as the saved file: never on a command line, in an environment
-          variable or in source control.
-        </p>
+        <h2 className="text-base">{t("places.connect.step.place")}</h2>
+        <p className="text-muted-foreground">{t("places.connect.placeBody")}</p>
       </div>
       {resumed && (
-        <Banner tone="info" title="The private key was shown once">
+        <Banner tone="info" title={t("places.connect.shownOnce")}>
           {replaceHref !== undefined && (
             <Link
               href={replaceHref}
               className="font-medium underline underline-offset-4"
             >
-              Issue a replacement
+              {t("places.connect.issueReplacement")}
             </Link>
           )}
         </Banner>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <CopyField label="Client ID" value={clientId} />
+        <CopyField label={t("places.connect.clientId")} value={clientId} />
         {tokenUrl ? (
-          <CopyField label="Token URL" value={tokenUrl} />
+          <CopyField label={t("places.connect.tokenUrl")} value={tokenUrl} />
         ) : (
           <div className="flex flex-col gap-1">
-            <span className="text-muted-foreground">Token URL</span>
-            <span>Shown when the key was issued</span>
+            <span className="text-muted-foreground">
+              {t("places.connect.tokenUrl")}
+            </span>
+            <span>{t("places.connect.tokenUrlLater")}</span>
           </div>
         )}
       </div>
       <Tabs defaultValue="manager" className="gap-4">
         <TabsList variant="line" className="w-full justify-start border-b">
           <TabsTrigger value="manager" className="flex-none px-2">
-            Cluster manager
+            {t("places.connect.managerTab")}
           </TabsTrigger>
           <TabsTrigger value="control" className="flex-none px-2">
-            Control service
+            {t("places.connect.controlTab")}
           </TabsTrigger>
         </TabsList>
         {(["manager", "control"] as const).map((identity) => (
@@ -499,9 +526,13 @@ function PlaceStep({
             value={identity}
             className="flex flex-col gap-3"
           >
-            <p className="text-muted-foreground">{PLACEMENT_NOTES[identity]}</p>
+            <p className="text-muted-foreground">
+              {placementNote(identity, t)}
+            </p>
             <CodeBlock
-              label={`the ${identity === "manager" ? "cluster manager" : "control service"} command`}
+              label={t("places.connect.copyCommand", {
+                noun: t(`places.connect.${identity}`),
+              })}
               code={secretSnippet(identity, {
                 keyFile,
                 clientId,
@@ -513,7 +544,7 @@ function PlaceStep({
       </Tabs>
       <div>
         <Button onClick={onPlaced}>
-          I&apos;ve placed the key
+          {t("places.connect.placed")}
           <ArrowRight />
         </Button>
       </div>

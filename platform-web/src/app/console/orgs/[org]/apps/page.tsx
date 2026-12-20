@@ -1,25 +1,25 @@
 import type { Metadata } from "next";
 
 import {
-  API_UNREACHABLE_TITLE,
-  ApiUnreachableReason,
-} from "@garam/design/components/api-unreachable";
-import { Banner } from "@garam/design/components/banner";
-import {
   lookupApps,
   lookupInstallations,
   lookupProjects,
   slugFromGrn,
 } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
+import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import { AppTable } from "./_components/app-table";
 
 /** Head metadata for the apps route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Apps — garam" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("apps.pageTitle") };
+}
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -34,6 +34,7 @@ type Params = { params: Promise<{ org: string }> };
  */
 export default async function AppsPage({ params }: Params) {
   const { org } = await params;
+  const t = translator(await readLocale());
   const [apps, installations, projects, permissions] = await Promise.all([
     lookupApps(org),
     lookupInstallations(org),
@@ -51,17 +52,15 @@ export default async function AppsPage({ params }: Params) {
 
   return (
     <ListPage
-      title="Apps"
-      description="Systems that connect to this organization. Installing one gives it the actions it requests."
+      title={t("nav.apps")}
+      description={t("apps.description")}
       count={apps.status === "ok" ? apps.data.length : undefined}
     >
       {apps.status === "unreachable" ||
       installations.status === "unreachable" ? (
-        <Banner tone="warn" title={API_UNREACHABLE_TITLE}>
-          <ApiUnreachableReason subject="this organization's apps" />
-        </Banner>
+        <ApiUnreachable subject={t("apps.subject")} />
       ) : apps.status === "forbidden" ? (
-        <RefusedRead subject="this organization's apps" />
+        <RefusedRead subject={t("apps.subject")} />
       ) : (
         <AppTable
           org={org}

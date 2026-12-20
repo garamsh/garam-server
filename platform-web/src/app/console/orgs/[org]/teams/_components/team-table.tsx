@@ -25,7 +25,7 @@ function columns(org: string, t: Translate): ColumnDef<TeamRow, unknown>[] {
   return [
     {
       id: "team",
-      header: "Group",
+      header: t("teams.col.group"),
       accessorFn: (team) => `${team.name} ${team.identifier}`,
       sortingFn: (a, b) => a.original.name.localeCompare(b.original.name),
       cell: ({ row: { original: team } }) => (
@@ -44,13 +44,13 @@ function columns(org: string, t: Translate): ColumnDef<TeamRow, unknown>[] {
     },
     {
       id: "roles",
-      header: "Roles it grants",
+      header: t("teams.col.roles"),
       accessorFn: (team) =>
         team.roles.map((role) => roleLabel(t, role)).join(" "),
       enableSorting: false,
       cell: ({ row: { original: team } }) =>
         team.roles.length === 0 ? (
-          <span className="text-muted-foreground">None</span>
+          <span className="text-muted-foreground">{t("teams.col.none")}</span>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {team.roles.map((role) => (
@@ -81,13 +81,17 @@ export function TeamTable({
   const t = useTranslator();
   return (
     <DataTable
-      label="Groups and leads"
+      label={t("teams.title")}
       columns={columns(org, t)}
       data={[...teams]}
       getRowId={(team) => team.identifier}
-      search={{ placeholder: "Search groups" }}
+      search={{ placeholder: t("teams.search") }}
       empty={
-        <EmptyState icon={UsersRound} title="No groups" action={emptyAction} />
+        <EmptyState
+          icon={UsersRound}
+          title={t("teams.empty")}
+          action={emptyAction}
+        />
       }
     />
   );

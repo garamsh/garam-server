@@ -9,6 +9,9 @@ import {
   type TeamMember,
 } from "@/features/orgs/team-member";
 
+import { translator } from "@/lib/messages";
+
+const t = translator("en");
 const ID = "1c3d5e7f90a2b4c6";
 
 function member(overrides: Partial<TeamMember>): TeamMember {
@@ -61,24 +64,24 @@ describe("team member names", () => {
     (_, overrides, name, label) => {
       const subject = member(overrides);
 
-      expect(memberName(subject)).toBe(name);
-      expect(memberLabel(subject)).toBe(label);
-      expect(memberLabel(subject)).not.toContain(ID);
+      expect(memberName(t, subject)).toBe(name);
+      expect(memberLabel(t, subject)).toBe(label);
+      expect(memberLabel(t, subject)).not.toContain(ID);
     },
   );
 
   it("shows an agent the organization calls nothing by its identifier, and says it is unnamed in a sentence (ADR-0119)", () => {
     const subject = member({});
 
-    expect(memberName(subject)).toBe(ID);
-    expect(memberLabel(subject)).toBe("an unnamed agent");
+    expect(memberName(t, subject)).toBe(ID);
+    expect(memberLabel(t, subject)).toBe("an unnamed agent");
   });
 
   it("calls a named member by its name alone", () => {
     const scout = member({ label: "Scout" });
 
-    expect(memberName(scout)).toBe("Scout");
-    expect(memberLabel(scout)).toBe("Scout");
+    expect(memberName(t, scout)).toBe("Scout");
+    expect(memberLabel(t, scout)).toBe("Scout");
   });
 });
 

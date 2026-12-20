@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
 import { getOrg, listAuditRecords } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { orgHref } from "../../../_components/navigation";
@@ -10,15 +12,15 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import { AuditTable } from "./_components/audit-table";
 
-/** Head metadata for the audit route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Audit log — garam" };
+/** Head metadata for the audit route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: translator(await readLocale())("audit.pageTitle") };
+}
 
 type Params = {
   params: Promise<{ org: string }>;
   searchParams: Promise<{ page?: string }>;
 };
-
-const SUBJECT = "this organization's audit records";
 
 /**
  * The organization's audit records, newest first, a page at a time
@@ -29,6 +31,7 @@ const SUBJECT = "this organization's audit records";
  * `page` search parameter.
  */
 export default async function AuditPage({ params, searchParams }: Params) {
+  const t = translator(await readLocale());
   const [{ org }, { page }] = await Promise.all([params, searchParams]);
   const [organization, records] = await Promise.all([
     getOrg(org),
@@ -36,15 +39,12 @@ export default async function AuditPage({ params, searchParams }: Params) {
   ]);
 
   return (
-    <ListPage
-      title="Audit log"
-      description="Policy writes and denials, newest first."
-    >
+    <ListPage title={t("nav.audit")} description={t("audit.description")}>
       {organization.status === "unreachable" ||
       records.status === "unreachable" ? (
-        <ApiUnreachable subject={SUBJECT} />
+        <ApiUnreachable subject={t("audit.subject")} />
       ) : records.status === "forbidden" ? (
-        <RefusedRead subject={SUBJECT} />
+        <RefusedRead subject={t("audit.subject")} />
       ) : (
         <>
           <AuditTable records={records.data.records} />
@@ -54,7 +54,7 @@ export default async function AuditPage({ params, searchParams }: Params) {
                 <Link
                   href={`${orgHref(org, "audit")}?page=${encodeURIComponent(records.data.nextPageToken)}`}
                 >
-                  Older records
+                  {t("audit.older")}
                 </Link>
               </Button>
             </div>

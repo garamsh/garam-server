@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
 import { getIamPolicy, getOrg } from "@/features/orgs";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
@@ -19,8 +21,12 @@ import { DeletePolicyDialog } from "./_components/delete-policy-dialog";
 import { PolicyBody } from "./_components/policy-body";
 import { VersionTable } from "./_components/version-table";
 
-/** Head metadata for a policy's route; Next.js reads it by name. */
-export const metadata: Metadata = { title: "Policy — garam" };
+/** Head metadata for a policy's route, in the request's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: translator(await readLocale())("permissions.page.pageTitle"),
+  };
+}
 
 type Params = { params: Promise<{ org: string; policy: string }> };
 
@@ -33,10 +39,16 @@ function asked() {
 }
 
 /** The page's header where no policy could be shown. */
-function Unshown({ children }: { children: React.ReactNode }) {
+function Unshown({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Policy" />
+      <PageHeader title={title} />
       {children}
     </div>
   );
@@ -55,6 +67,7 @@ function Unshown({ children }: { children: React.ReactNode }) {
  * service enforces every write either way.
  */
 export default async function PolicyPage({ params }: Params) {
+  const t = translator(await readLocale());
   const { org, policy: slug } = await params;
   const [organization, read, permissions] = await Promise.all([
     getOrg(org),
@@ -64,15 +77,15 @@ export default async function PolicyPage({ params }: Params) {
 
   if (organization.status === "unreachable" || read.status === "unreachable") {
     return (
-      <Unshown>
-        <ApiUnreachable subject="this policy" />
+      <Unshown title={t("permissions.page.title")}>
+        <ApiUnreachable subject={t("permissions.page.subject")} />
       </Unshown>
     );
   }
   if (read.status === "forbidden") {
     return (
-      <Unshown>
-        <RefusedRead subject="this policy" />
+      <Unshown title={t("permissions.page.title")}>
+        <RefusedRead subject={t("permissions.page.subject")} />
       </Unshown>
     );
   }
@@ -90,13 +103,16 @@ export default async function PolicyPage({ params }: Params) {
     <OutcomeProvider>
       <DetailPage
         name={policy.name}
-        idLabel="Identifier"
+        idLabel={t("permissions.page.id")}
         id={policy.id}
         status={<PolicyStatus status={policy.status} />}
         facts={[
-          { term: "Kind", description: POLICY_KIND_LABEL[policy.kind] },
           {
-            term: "Default version",
+            term: t("permissions.col.kind"),
+            description: t(POLICY_KIND_LABEL[policy.kind]),
+          },
+          {
+            term: t("permissions.col.defaultVersion"),
             description: (
               <span className="font-mono tabular-nums">
                 v{policy.defaultVersion}
@@ -112,7 +128,7 @@ export default async function PolicyPage({ params }: Params) {
                 <Link
                   href={`${orgHref(org, "permissions")}/${policy.id}/new-version`}
                 >
-                  New version
+                  {t("permissions.page.newVersion")}
                 </Link>
               </Button>
             )}
@@ -129,12 +145,13 @@ export default async function PolicyPage({ params }: Params) {
         tabs={[
           {
             value: "definition",
-            label: "Definition",
+            label: t("permissions.page.definition"),
             content:
               defaultVersion === undefined ? (
                 <p className="text-muted-foreground">
-                  Its default version, v{policy.defaultVersion}, is not among
-                  the versions it holds.
+                  {t("permissions.page.missingDefault", {
+                    version: policy.defaultVersion,
+                  })}
                 </p>
               ) : (
                 <PolicyBody body={defaultVersion.body} />
@@ -142,7 +159,7 @@ export default async function PolicyPage({ params }: Params) {
           },
           {
             value: "versions",
-            label: `Versions (${versions.length})`,
+            label: t("permissions.page.versions", { count: versions.length }),
             content: (
               <>
                 <Outcome area="versions" />
@@ -169,7 +186,7 @@ export default async function PolicyPage({ params }: Params) {
           canRemove
             ? [
                 {
-                  title: "Delete this policy",
+                  title: t("permissions.page.delete"),
                   control: (
                     <DeletePolicyDialog
                       org={org}

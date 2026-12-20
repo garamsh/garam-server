@@ -20,6 +20,7 @@ import {
   createProject,
   type CreateProjectState,
 } from "@/features/orgs/actions";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { refuseUnsent } from "@/lib/unsent-action";
 
 const initialState: CreateProjectState = { status: "idle" };
@@ -39,6 +40,7 @@ const createProjectUnsent = refuseUnsent(createProject);
  * said beside the button that opened it.
  */
 export function CreateProjectDialog({ org }: { org: string }) {
+  const t = useTranslator();
   const [open, setOpen] = useState(false);
   // Controlled, so the reset React runs after the action keeps it.
   const [name, setName] = useState("");
@@ -61,7 +63,7 @@ export function CreateProjectDialog({ org }: { org: string }) {
           role="status"
           className="flex flex-wrap items-center gap-x-2 text-muted-foreground"
         >
-          <span>Created {state.name}.</span>
+          <span>{t("projects.create.created", { name: state.name })}</span>
           <CopyId value={state.identifier} label={state.name} />
         </p>
       )}
@@ -69,21 +71,20 @@ export function CreateProjectDialog({ org }: { org: string }) {
         <DialogTrigger asChild>
           <Button>
             <Plus aria-hidden />
-            Create project
+            {t("projects.create")}
           </Button>
         </DialogTrigger>
         <DialogContent>
           <form action={formAction} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>Create a project</DialogTitle>
+              <DialogTitle>{t("projects.create.title")}</DialogTitle>
               <DialogDescription>
-                An agent is created inside a project, and its address names the
-                project it was created in.
+                {t("projects.create.description")}
               </DialogDescription>
             </DialogHeader>
             <input type="hidden" name="org" value={org} />
             <FormField
-              label="Project name"
+              label={t("projects.field.name")}
               error={state.status === "error" ? state.message : undefined}
             >
               {(control) => (
@@ -92,7 +93,7 @@ export function CreateProjectDialog({ org }: { org: string }) {
                   name="name"
                   required
                   autoComplete="off"
-                  placeholder="Frontend"
+                  placeholder={t("projects.create.placeholder")}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                 />
@@ -100,7 +101,7 @@ export function CreateProjectDialog({ org }: { org: string }) {
             </FormField>
             <DialogFooter>
               <Button type="submit" disabled={pending}>
-                {pending ? "Creating…" : "Create project"}
+                {pending ? t("projects.create.creating") : t("projects.create")}
               </Button>
             </DialogFooter>
           </form>

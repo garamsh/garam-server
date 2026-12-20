@@ -1,3 +1,14 @@
+import { agentPageKo } from "./agent-page.ko";
+import { settingsKo } from "./settings.ko";
+import { placesKo } from "./places.ko";
+import { botStatusKo } from "./bot-status.ko";
+import { appsKo } from "./apps.ko";
+import { auditKo } from "./audit.ko";
+import { permissionsKo } from "./permissions.ko";
+import { projectsKo } from "./projects.ko";
+import { homeKo } from "./home.ko";
+import { teamsKo } from "./teams.ko";
+import { orgsKo } from "./orgs.ko";
 import { adminKo } from "./admin.ko";
 import { botModelUsageKo } from "./bot-model-usage.ko";
 import { botPluginsKo } from "./bot-plugins.ko";
@@ -44,4 +55,15 @@ export const ko: Record<MessageKey, string> = {
   ...connectionsKo,
   ...orgBotsKo,
   ...modelRoutesKo,
+  ...orgsKo,
+  ...teamsKo,
+  ...homeKo,
+  ...projectsKo,
+  ...permissionsKo,
+  ...auditKo,
+  ...appsKo,
+  ...botStatusKo,
+  ...placesKo,
+  ...settingsKo,
+  ...agentPageKo,
 };

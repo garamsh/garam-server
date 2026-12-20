@@ -8,6 +8,9 @@ import { DataTable, type ColumnDef } from "@/components/data-table";
 import { Badge } from "@garam/design/ui/badge";
 import type { Project } from "@/features/orgs";
 
+import { roleLabel } from "../../../../_components/role-label";
+import type { Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { EmptyState } from "../../../../_components/empty-state";
 
 /** One row: the project and the identifier its paths take. */
@@ -17,10 +20,13 @@ export type ProjectRow = {
   roles: Project["roles"];
 };
 
-const columns = (org: string): ColumnDef<ProjectRow, unknown>[] => [
+const columns = (
+  org: string,
+  t: Translate,
+): ColumnDef<ProjectRow, unknown>[] => [
   {
     accessorKey: "name",
-    header: "Name",
+    header: t("projects.col.name"),
     cell: ({ row }) => (
       <Link
         href={`/console/orgs/${org}/projects/${row.original.identifier}`}
@@ -32,7 +38,7 @@ const columns = (org: string): ColumnDef<ProjectRow, unknown>[] => [
   },
   {
     accessorKey: "identifier",
-    header: "Identifier",
+    header: t("projects.col.identifier"),
     enableSorting: false,
     cell: ({ row }) => (
       <CopyId value={row.original.identifier} label={row.original.name} />
@@ -40,17 +46,17 @@ const columns = (org: string): ColumnDef<ProjectRow, unknown>[] => [
   },
   {
     id: "roles",
-    header: "Roles it grants",
+    header: t("projects.col.roles"),
     enableSorting: false,
     enableGlobalFilter: false,
     cell: ({ row }) =>
       row.original.roles.length === 0 ? (
-        <span className="text-muted-foreground">None</span>
+        <span className="text-muted-foreground">{t("projects.col.none")}</span>
       ) : (
         <span className="flex flex-wrap gap-1.5">
           {row.original.roles.map((role) => (
             <Badge key={role} variant="secondary">
-              {role}
+              {roleLabel(t, role)}
             </Badge>
           ))}
         </span>
@@ -72,17 +78,18 @@ export function ProjectTable({
   /** The page's create action, offered by the empty state. */
   emptyAction?: React.ReactNode;
 }) {
+  const t = useTranslator();
   return (
     <DataTable
-      label="Projects"
-      columns={columns(org)}
+      label={t("projects.title")}
+      columns={columns(org, t)}
       data={rows}
       getRowId={(row) => row.identifier}
-      search={{ placeholder: "Search projects" }}
+      search={{ placeholder: t("projects.search") }}
       empty={
         <EmptyState
           icon={FolderGit2}
-          title="No projects"
+          title={t("projects.empty")}
           action={emptyAction}
         />
       }

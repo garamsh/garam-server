@@ -84,7 +84,7 @@ export function CreateFromTemplate({
     return (
       <ControlNotice
         operatorsHref={orgHref(org, "places")}
-        reason={`${hosted.name}'s delegation names no controller.`}
+        reason={t("agentPage.create.noController", { name: hosted.name })}
         fix={{ at: "operator", identifier: hosted.identifier }}
       />
     );
@@ -92,7 +92,7 @@ export function CreateFromTemplate({
   if (templates === null || templates.status === "loading") {
     return (
       <p role="status" className="text-muted-foreground">
-        Loading…
+        {t("agentPage.create.loading")}
       </p>
     );
   }
@@ -108,8 +108,8 @@ export function CreateFromTemplate({
   const published = templates.data.templates;
   if (published.length === 0) {
     return (
-      <Banner tone="info" title="No template is published yet">
-        Publish one under Templates below.
+      <Banner tone="info" title={t("agentPage.create.noTemplate")}>
+        {t("agentPage.create.noTemplateBody")}
       </Banner>
     );
   }
@@ -120,9 +120,11 @@ export function CreateFromTemplate({
     // Each choice is checked on its own, so the one that is wrong is
     // the one flagged.
     const errors = {
-      ...(chosen === undefined ? { template: "Choose a template." } : {}),
+      ...(chosen === undefined
+        ? { template: t("agentPage.create.chooseTemplateError") }
+        : {}),
       ...(!delegated.includes(placedOn)
-        ? { controller: "Choose a controller." }
+        ? { controller: t("agentPage.create.chooseControllerError") }
         : {}),
     };
     if (chosen === undefined || Object.keys(errors).length > 0) {
@@ -167,7 +169,7 @@ export function CreateFromTemplate({
     <form action={create} className="flex max-w-md flex-col gap-4">
       <input type="hidden" name="template" value={template} />
       <input type="hidden" name="controller" value={controller} />
-      <FormField label="Template" error={errors.template}>
+      <FormField label={t("agentPage.create.template")} error={errors.template}>
         {(control) => (
           <Select
             value={template}
@@ -180,19 +182,25 @@ export function CreateFromTemplate({
             }}
           >
             <SelectTrigger {...control} className="w-full min-w-0">
-              <SelectValue placeholder="Choose a template" />
+              <SelectValue placeholder={t("agentPage.create.chooseTemplate")} />
             </SelectTrigger>
             <SelectContent position="popper">
-              {published.map((t) => (
-                <SelectItem key={t.name} value={t.name}>
-                  {t.name} version {t.version}
+              {published.map((item) => (
+                <SelectItem key={item.name} value={item.name}>
+                  {t("agentPage.create.templateVersion", {
+                    name: item.name,
+                    version: item.version,
+                  })}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         )}
       </FormField>
-      <FormField label="Controller" error={errors.controller}>
+      <FormField
+        label={t("agentPage.create.controller")}
+        error={errors.controller}
+      >
         {(control) => (
           <Select
             value={controller}
@@ -202,7 +210,9 @@ export function CreateFromTemplate({
             }}
           >
             <SelectTrigger {...control} className="w-full min-w-0">
-              <SelectValue placeholder="Choose a controller" />
+              <SelectValue
+                placeholder={t("agentPage.create.chooseController")}
+              />
             </SelectTrigger>
             <SelectContent position="popper">
               {delegated.map((c) => (
@@ -216,7 +226,9 @@ export function CreateFromTemplate({
       </FormField>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create from template"}
+          {pending
+            ? t("agentPage.create.creating")
+            : t("agentPage.create.submit")}
         </Button>
         {outcome.status === "refused" && <Refusal>{outcome.message}</Refusal>}
       </div>

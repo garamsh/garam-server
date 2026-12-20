@@ -7,6 +7,7 @@ import {
   type InstallationBotHostingState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../_components/action-dialog";
 
@@ -31,34 +32,28 @@ export function BotHostingControl({
   granted: boolean;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
   const fields = { org, installation };
 
   return granted ? (
     <ActionDialog
       trigger={
         <Button variant="outline" size="sm" disabled={!hydrated}>
-          Withdraw bot hosting
+          {t("apps.hosting.withdraw")}
         </Button>
       }
-      title={`Withdraw bot hosting from ${name}?`}
+      title={t("apps.hosting.withdrawTitle", { name })}
       description={
         <>
-          <p>
-            The installation&apos;s live bot tokens are revoked, so its
-            instances stop acting as bots from now on.
-          </p>
-          <p>
-            The declarations already placed on its instances stay until the
-            organization tombstones them. Granting hosting again does not bring
-            the tokens back.
-          </p>
+          <p>{t("apps.hosting.withdrawTokens")}</p>
+          <p>{t("apps.hosting.withdrawStay")}</p>
         </>
       }
       action={withdrawInstallationBotHosting}
       initialState={initialState}
       fields={fields}
-      confirmLabel="Withdraw bot hosting"
-      pendingLabel="Withdrawing…"
+      confirmLabel={t("apps.hosting.withdraw")}
+      pendingLabel={t("apps.hosting.withdrawing")}
       destructive
       done={(state) => state.status === "withdrawn"}
     />
@@ -66,22 +61,16 @@ export function BotHostingControl({
     <ActionDialog
       trigger={
         <Button variant="outline" size="sm" disabled={!hydrated}>
-          Grant bot hosting
+          {t("apps.hosting.grant")}
         </Button>
       }
-      title={`Grant bot hosting to ${name}?`}
-      description={
-        <p>
-          The installation&apos;s instances may then be the target of bot
-          declarations and act as bots. Withdrawing it later revokes their live
-          bot tokens.
-        </p>
-      }
+      title={t("apps.hosting.grantTitle", { name })}
+      description={<p>{t("apps.hosting.grantBody")}</p>}
       action={grantInstallationBotHosting}
       initialState={initialState}
       fields={fields}
-      confirmLabel="Grant bot hosting"
-      pendingLabel="Granting…"
+      confirmLabel={t("apps.hosting.grant")}
+      pendingLabel={t("apps.hosting.granting")}
       done={(state) => state.status === "granted"}
     />
   );

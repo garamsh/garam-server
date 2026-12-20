@@ -13,11 +13,19 @@ export type Translate = (
   values?: Record<string, string | number>,
 ) => string;
 
-/** The words of one language, as a function of the key. */
+/**
+ * The words of one language, as a function of the key. A key with no
+ * word in the language (one built at run time, or one a stale client
+ * still sends) is answered with the English word, and with the key
+ * itself where English has none, so a missing word never throws a page
+ * away.
+ */
 export function translator(locale: Locale): Translate {
-  const words = CATALOGUE[locale];
+  const words: Partial<Record<string, string>> = CATALOGUE[locale];
+  const english: Partial<Record<string, string>> = en;
   return (key, values = {}) =>
-    words[key].replace(/\{(\w+)\}/g, (_, name: string) =>
-      String(values[name] ?? ""),
+    (words[key] ?? english[key] ?? key).replace(
+      /\{(\w+)\}/g,
+      (_, name: string) => String(values[name] ?? ""),
     );
 }

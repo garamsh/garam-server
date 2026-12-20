@@ -1,4 +1,6 @@
+import type { ListedKind, RoleLinkChoice } from "@/features/orgs";
 import { FormField } from "@garam/design/components/form-field";
+import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import {
   Select,
   SelectContent,
@@ -9,11 +11,12 @@ import {
   SelectValue,
 } from "@garam/design/ui/select";
 
-/** Joins the refused kinds into one phrase. */
-const nouns = new Intl.ListFormat("en-GB");
-
 /** One option of a `ChoiceField`, under the heading of its group. */
-export type Choice = { value: string; label: string; group?: string };
+export type Choice = {
+  value: string;
+  label: string;
+  group?: RoleLinkChoice["group"];
+};
 
 /**
  * One labelled choice among `choices`, grouped by kind, and sent from
@@ -37,14 +40,23 @@ export function ChoiceField({
   onChange: (value: string) => void;
   choices: readonly Choice[];
   /** The kinds whose list garam refused the caller, as plural nouns. */
-  unlisted: readonly string[];
+  unlisted: readonly ListedKind[];
   /** What is said where nothing was refused and nothing is offered. */
   empty: string;
 }) {
+  const t = useTranslator();
+  const locale = useLocale();
   const groups = [...new Set(choices.map((choice) => choice.group))];
+  const nouns = new Intl.ListFormat(locale === "en" ? "en-GB" : locale, {
+    type: "conjunction",
+  });
   const hint =
     unlisted.length > 0
-      ? `This organization's ${nouns.format(unlisted)} are not listed to you, so none of them can be chosen here.`
+      ? t("permissions.choice.unlisted", {
+          kinds: nouns.format(
+            unlisted.map((kind) => t(`permissions.choice.kind.${kind}`)),
+          ),
+        })
       : choices.length === 0
         ? empty
         : undefined;
@@ -67,7 +79,7 @@ export function ChoiceField({
             }}
           >
             <SelectTrigger {...control} className="w-full max-w-sm">
-              <SelectValue placeholder="Choose…" />
+              <SelectValue placeholder={t("permissions.choice.placeholder")} />
             </SelectTrigger>
             <SelectContent>
               {groups.map((group) =>
@@ -77,7 +89,9 @@ export function ChoiceField({
                     .map(item)
                 ) : (
                   <SelectGroup key={group}>
-                    <SelectLabel>{group}</SelectLabel>
+                    <SelectLabel>
+                      {t(`permissions.choice.group.${group}`)}
+                    </SelectLabel>
                     {choices
                       .filter((choice) => choice.group === group)
                       .map(item)}

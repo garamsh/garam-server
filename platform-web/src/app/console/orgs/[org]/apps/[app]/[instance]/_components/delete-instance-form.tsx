@@ -6,6 +6,7 @@ import {
   type DeleteInstanceState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../../../_components/action-dialog";
 
@@ -28,30 +29,26 @@ export function DeleteInstanceForm({
   name: string;
 }) {
   const hydrated = useHydrated();
+  const t = useTranslator();
 
   return (
     <ActionDialog
       trigger={
         <Button variant="destructive" disabled={!hydrated}>
-          Delete place
+          {t("apps.delete.label")}
         </Button>
       }
-      title={`Delete ${name}?`}
-      description={
-        <p>
-          garam refuses its keys and its registration token. Whatever it runs
-          does not stop.
-        </p>
-      }
+      title={t("apps.delete.title", { name })}
+      description={<p>{t("apps.delete.body")}</p>}
       action={deleteInstance}
       initialState={initialState}
       fields={{ org, installation, instance }}
       command={{
-        label: "Delete place",
-        consequence: "garam refuses its keys; whatever it runs does not stop.",
+        label: t("apps.delete.label"),
+        consequence: t("apps.delete.consequence"),
       }}
-      confirmLabel="Delete place"
-      pendingLabel="Deleting…"
+      confirmLabel={t("apps.delete.label")}
+      pendingLabel={t("apps.delete.pending")}
       destructive
       typed={{ phrase: instance, mono: true }}
       done={(state) => state.status !== "error"}

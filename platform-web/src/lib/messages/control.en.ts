@@ -45,4 +45,9 @@ export const controlEn = {
     "That template version isn't published here any more. Reload the page to see what is.",
   "control.execution.404":
     "The control service holds no revision for this agent, so it has no execution to show. Reload the page to check again.",
+  "control.noService":
+    "No control service is registered. Register one on an operator's page.",
+  "control.noDelegation": "{name} holds no delegation.",
+  "control.missingOperation":
+    "{name}'s delegation does not include “{operation}”.",
 } as const;

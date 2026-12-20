@@ -12,19 +12,25 @@ import {
 } from "@/features/auth/actions";
 import type { Session } from "@/features/auth";
 
+import type { Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
+
 import { ActionDialog } from "../../_components/action-dialog";
 import { EmptyState } from "../../_components/empty-state";
 
 const initialState: RevokeSessionState = { status: "idle" };
 
 /** What a session is called in its row and its dialog. */
-function sessionName(session: Session): string {
-  if (session.kind === "browser") return "Browser";
-  return session.name ? `CLI on ${session.name}` : "CLI";
+function sessionName(t: Translate, session: Session): string {
+  if (session.kind === "browser") return t("sessions.browser");
+  return session.name
+    ? t("sessions.cliOn", { name: session.name })
+    : t("sessions.cli");
 }
 
 function RevokeButton({ session }: { session: Session }) {
-  const name = sessionName(session);
+  const t = useTranslator();
+  const name = sessionName(t, session);
   return (
     <ActionDialog<RevokeSessionState>
       trigger={
@@ -32,35 +38,40 @@ function RevokeButton({ session }: { session: Session }) {
           type="button"
           variant="ghost"
           size="sm"
-          aria-label={`Revoke ${name}${session.current ? " (this session)" : ""}`}
+          aria-label={t(
+            session.current
+              ? "sessions.revokeLabelCurrent"
+              : "sessions.revokeLabel",
+            { name },
+          )}
         >
-          Revoke
+          {t("sessions.revoke")}
         </Button>
       }
-      title={`Revoke ${name}?`}
+      title={t("sessions.revokeTitle", { name })}
       description={
         <p>
           {session.current
-            ? "This signs you out here."
-            : "It stops working from its next request."}
+            ? t("sessions.revokeHere")
+            : t("sessions.revokeElsewhere")}
         </p>
       }
       action={revokeSession}
       initialState={initialState}
       fields={{ session: session.id }}
-      confirmLabel="Revoke session"
-      pendingLabel="Revoking…"
+      confirmLabel={t("sessions.revokeConfirm")}
+      pendingLabel={t("sessions.revoking")}
       destructive
       done={(state) => state.status === "revoked"}
     />
   );
 }
 
-const COLUMNS: ColumnDef<Session, unknown>[] = [
+const columns = (t: Translate): ColumnDef<Session, unknown>[] => [
   {
     id: "session",
-    header: "Session",
-    accessorFn: (row) => sessionName(row),
+    header: t("sessions.col.session"),
+    accessorFn: (row) => sessionName(t, row),
     cell: ({ row: { original: row } }) => (
       <span className="flex items-center gap-2">
         {row.kind === "cli" ? (
@@ -68,26 +79,28 @@ const COLUMNS: ColumnDef<Session, unknown>[] = [
         ) : (
           <Laptop aria-hidden className="size-4 text-muted-foreground" />
         )}
-        {sessionName(row)}
-        {row.current && <Badge variant="outline">This session</Badge>}
+        {sessionName(t, row)}
+        {row.current && (
+          <Badge variant="outline">{t("sessions.current")}</Badge>
+        )}
       </span>
     ),
   },
   {
     id: "created",
-    header: "Signed in",
+    header: t("sessions.col.created"),
     accessorFn: (row) => row.createdAt,
     cell: ({ row: { original: row } }) => <Time value={row.createdAt} />,
   },
   {
     id: "expires",
-    header: "Expires",
+    header: t("sessions.col.expires"),
     accessorFn: (row) => row.expiresAt,
     cell: ({ row: { original: row } }) => <Time value={row.expiresAt} />,
   },
   {
     id: "actions",
-    header: () => <span className="sr-only">Actions</span>,
+    header: () => <span className="sr-only">{t("sessions.col.actions")}</span>,
     enableSorting: false,
     cell: ({ row: { original: row } }) => <RevokeButton session={row} />,
   },
@@ -95,13 +108,14 @@ const COLUMNS: ColumnDef<Session, unknown>[] = [
 
 /** The person's sessions, the current one marked, each revocable. */
 export function SessionTable({ sessions }: { sessions: Session[] }) {
+  const t = useTranslator();
   return (
     <DataTable
-      label="Sessions"
-      columns={COLUMNS}
+      label={t("sessions.table")}
+      columns={columns(t)}
       data={sessions}
       getRowId={(row) => row.id}
-      empty={<EmptyState icon={Laptop} title="No sessions" />}
+      empty={<EmptyState icon={Laptop} title={t("sessions.empty")} />}
     />
   );
 }
