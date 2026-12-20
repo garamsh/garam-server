@@ -296,6 +296,15 @@ became its pages, canvases and drawers in migration `000130`, each with
 its ID, authors, times and versions, and their tables and operations
 went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)).
 
+Proposed and not built:
+[ADR-0354](./adr/0354-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+would make every node a page under a parent with no depth limit, its
+properties defined on the parent and its children shown as a table, a
+board and a calendar filtered in the server's memory; seal every page
+under a key derived from its organization's (garam#3186); and decide
+access per page through IAM. Until it is accepted and built, the list
+below is the Cowork.
+
 - A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
   or `canvas` at a path unique in the organization; a rename is a move.
 - Only a drawer holds nodes, three deep. A drawer names its nodes'

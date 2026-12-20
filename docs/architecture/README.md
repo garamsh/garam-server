@@ -2725,3 +2725,13 @@ ADRs:
   address read through the proxies the api trusts, and the login page
   links to `/register`; supersedes 0041's invitation-only registration;
   accepted (garam#3189)
+- [0354](./adr/0354-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+  — every Cowork node is a page under a parent, any depth; a parent
+  defines its children's properties beside seven built-in ones, and a
+  table, board or calendar of them is filtered and sorted in the
+  server's memory after it opens them; search, links and an agenda of
+  who and when are the only plaintext indexes; every page is sealed
+  with AES-GCM under an HKDF key of its organization's key, which the
+  Transit key `cowork-root` wraps; a page is an `Iam::Document`;
+  migration reshapes in SQL and seals in Go; implements garam#3186;
+  proposed
