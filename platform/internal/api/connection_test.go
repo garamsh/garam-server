@@ -256,3 +256,24 @@ func TestConnections_AreMadeByAnAdministratorAndNeverAnswerAToken(t *testing.T) 
 	f.server.WithConnections(connection.NewService(newMemConnections(), connection.Config{Providers: providers}))
 	assert.Equal(t, http.StatusServiceUnavailable, f.do(t, "POST", path, start, owner).Code)
 }
+
+// A deployment with no app connections configured lists none for a
+// caller who may read the organization, and still refuses one who may
+// not: the list is empty, not unavailable.
+func TestConnections_ListNoneWhereTheDeploymentOffersNone(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgRead})
+	path := "/orgs/" + slug + "/connections"
+
+	rec := f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"connections":[]}`, rec.Body.String())
+
+	other := f.sessionCookieFor(t, "other-sub", "Other")
+	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", path, "", other).Code)
+	// Making one still needs the deployment to offer connections.
+	assert.Equal(t, http.StatusServiceUnavailable,
+		f.do(t, "POST", path, `{"name":"tracker","provider":"tracker"}`, owner).Code)
+}
