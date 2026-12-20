@@ -102,6 +102,25 @@ describe("the People directory", () => {
     ).toBe(true);
   });
 
+  it("offers the kinds only where both are listed, or one was chosen", async () => {
+    await render();
+    expect(
+      screen.getByRole("navigation", { name: "Show" }),
+    ).toBeInTheDocument();
+
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+    );
+    document.body.innerHTML = "";
+    await render();
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
   it("says a refused list of people, never an empty one", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/members`, () =>
