@@ -129,6 +129,19 @@ sha256sum -c <(echo "<sha256>  <file>")`}
           "sudo pacman -U garam-*.pkg.tar.zst",
         ].join("\n")}
       </pre>
+      <h3 className="text-base font-semibold">
+        Install on Rocky and Alma Linux
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        The RHEL 10 family needs EPEL and CRB for the app&apos;s WebKitGTK
+        library:{" "}
+        <code className="font-mono">
+          sudo dnf install epel-release &amp;&amp; sudo dnf config-manager
+          --set-enabled crb
+        </code>
+        , then <code className="font-mono">sudo dnf install ./garam-*.rpm</code>
+        .
+      </p>
     </section>
   );
 }
