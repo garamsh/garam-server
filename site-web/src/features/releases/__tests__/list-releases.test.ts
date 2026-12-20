@@ -77,3 +77,18 @@ describe("listReleases", () => {
     expect(await list()).toEqual({ state: "unavailable" });
   });
 });
+
+describe("signingKeyUrlOf", () => {
+  it("names the key at the root of the storage's origin, not in the product's folder", async () => {
+    const { signingKeyUrlOf } = await import("../api/list-releases");
+
+    expect(signingKeyUrlOf("https://dl.example.test/garam")).toBe(
+      "https://dl.example.test/signing-key.asc",
+    );
+    // The control: a storage served at its origin's root names the same
+    // place.
+    expect(signingKeyUrlOf("https://dl.example.test")).toBe(
+      "https://dl.example.test/signing-key.asc",
+    );
+  });
+});

@@ -118,4 +118,25 @@ describe("SigningKey", () => {
       screen.getByRole("heading", { name: "Check a package" }),
     ).toBeInTheDocument();
   });
+
+  it("adds the key to pacman's keyring by the fingerprint shown", () => {
+    render(
+      <SigningKey
+        fingerprint={"ab".repeat(20)}
+        keyUrl="https://dl.example.test/signing-key.asc"
+      />,
+    );
+
+    expect(
+      screen.getByText(/sudo pacman-key --add signing-key\.asc/u),
+    ).toHaveTextContent(`sudo pacman-key --lsign-key ${"AB".repeat(20)}`);
+  });
+
+  it("names the fingerprint by its place where none is published", () => {
+    render(<SigningKey keyUrl="https://dl.example.test/signing-key.asc" />);
+
+    expect(
+      screen.getByText(/sudo pacman-key --add signing-key\.asc/u),
+    ).toHaveTextContent("sudo pacman-key --lsign-key <fingerprint>");
+  });
 });

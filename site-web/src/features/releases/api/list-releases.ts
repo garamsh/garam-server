@@ -32,3 +32,12 @@ export async function listReleases(): Promise<ReleaseListing> {
     return { state: "unavailable" };
   }
 }
+
+/**
+ * Where the package signing key is published: at the root of the
+ * release storage's origin, beside every product's folder, not in the
+ * `garam` folder the listing is read from (garam ADR-0322).
+ */
+export function signingKeyUrlOf(baseUrl: string): string {
+  return new URL("/signing-key.asc", baseUrl).href;
+}
