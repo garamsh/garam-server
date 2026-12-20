@@ -26,7 +26,7 @@ describe("bot status card", () => {
       { wrapper: TooltipProvider },
     );
 
-    const status = screen.getByRole("region", { name: "Status" });
+    const status = screen.getByRole("region", { name: "상태" });
     expect(status).toHaveTextContent(/.+부터 — \d+ (day|days)/);
     expect(status).not.toHaveTextContent("Since");
   });

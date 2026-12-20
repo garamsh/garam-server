@@ -8,6 +8,7 @@ import { ko } from "../ko";
 const SAME = new Set([
   "registeredBots.soul",
   "locale.en",
+  "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",
   // Mockup 14 keeps these names in English in the Korean screens.

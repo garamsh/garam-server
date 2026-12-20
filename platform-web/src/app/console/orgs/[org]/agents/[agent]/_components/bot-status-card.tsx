@@ -2,10 +2,11 @@ import Link from "next/link";
 
 import { StatusDot } from "@/components/status-dot";
 import { Time } from "@/components/time";
+import { botStatus } from "@/lib/bot-status-words";
 import { formatDuration } from "@/lib/format-time";
+import { withSlot } from "@/lib/messages/slot";
 import type { Agent } from "@/features/orgs";
 import type { Translate } from "@/lib/messages";
-import { BOT_STATUS } from "@garam/design/lib/bot-status";
 import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
 
@@ -63,14 +64,14 @@ export function BotStatusCard({
   t: Translate;
 }) {
   const state = reportedState(agent);
-  const status = BOT_STATUS[state];
+  const status = botStatus(state, t);
   const failing = isFailingHealth(status);
   const { setup, connection } = reportedDots(agent, t);
   const since = reportedSince(agent);
   const lasted = formatDuration(since);
   return (
     <section
-      aria-label="Status"
+      aria-label={t("agentPage.status.label")}
       className={cn(
         "flex flex-col gap-3 rounded-xl border bg-card p-4",
         failing && "border-destructive/40",
@@ -85,28 +86,42 @@ export function BotStatusCard({
       </div>
       {placeHref && holder && (
         <Button asChild variant="outline" size="sm" className="self-start">
-          <Link href={placeHref}>Open {holder.name}</Link>
+          <Link href={placeHref}>
+            {t("agentPage.status.open", { name: holder.name })}
+          </Link>
         </Button>
       )}
       <details open={failing} className="border-t pt-3">
         <summary className="cursor-pointer rounded-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-          Status details
+          {t("agentPage.status.details")}
         </summary>
         <dl className="grid gap-x-6 gap-y-1.5 pt-2 sm:grid-cols-[10rem_1fr]">
-          <dt className="text-muted-foreground">Setup on its place</dt>
+          <dt className="text-muted-foreground">
+            {t("agentPage.status.setup")}
+          </dt>
           <dd className="flex flex-wrap items-center gap-x-2">
             <StatusDot {...setup} />
             {agent.provisioningState === "ready" && (
               <span className="text-muted-foreground">
-                finished <Time value={agent.provisioningSince} />
+                {withSlot(
+                  t("agentPage.status.finished", { when: "{when}" }),
+                  "when",
+                  <Time value={agent.provisioningSince} />,
+                )}
               </span>
             )}
           </dd>
-          <dt className="text-muted-foreground">Connection</dt>
+          <dt className="text-muted-foreground">
+            {t("agentPage.status.connection")}
+          </dt>
           <dd className="flex flex-wrap items-center gap-x-2">
             <StatusDot {...connection} />
             <span className="text-muted-foreground">
-              last report <Time value={agent.updatedAt} />
+              {withSlot(
+                t("agentPage.status.lastReport", { when: "{when}" }),
+                "when",
+                <Time value={agent.updatedAt} />,
+              )}
             </span>
           </dd>
         </dl>
