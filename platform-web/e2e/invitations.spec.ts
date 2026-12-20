@@ -277,7 +277,7 @@ test.describe("organization mutations", () => {
 async function createInvitationLink(page: Page, orgSlug: string) {
   await page.goto(`/console/orgs/${orgSlug}/members`);
   await expectHydrated(page);
-  await page.getByRole("button", { name: "Invite members" }).click();
+  await page.getByRole("button", { name: "Invite a member" }).click();
   const dialog = page.getByRole("dialog", { name: "Invite a member" });
   await dialog.getByRole("combobox", { name: "Role" }).click();
   await page.getByRole("option", { name: "Member", exact: true }).click();

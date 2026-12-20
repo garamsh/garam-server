@@ -61,7 +61,7 @@ export function ViewToggle({
           key={candidate}
           href={`${href}?view=${candidate}`}
           aria-current={view === candidate ? "page" : undefined}
-          className="rounded-md px-3 py-1 text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+          className="rounded-md px-3 py-1 text-muted-foreground outline-none pointer-coarse:py-2.5 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
         >
           {t(`cowork.${candidate}`)}
         </Link>

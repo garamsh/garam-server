@@ -23,12 +23,7 @@ import { checkPermissions } from "@/lib/permission-check";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { CanvasSection } from "../../../../_components/cowork/canvas-editor";
 import { CanvasView } from "../../../../_components/cowork/canvas-view";
-import {
-  MAX_DEPTH,
-  TYPE_ICON,
-  coworkHref,
-  depthOf,
-} from "../../../../_components/cowork/types";
+import { TYPE_ICON, coworkHref } from "../../../../_components/cowork/types";
 import {
   Comments,
   ExportMenu,
@@ -196,9 +191,6 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
     const description = [
       count,
       t("cowork.newItems", { type: t(`cowork.type.${defaultType}`) }),
-      t("cowork.depth", {
-        depth: Math.min(depthOf(node.path), MAX_DEPTH),
-      }),
     ]
       .filter((part) => part !== null)
       .join(" · ");

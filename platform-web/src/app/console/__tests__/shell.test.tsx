@@ -413,9 +413,7 @@ describe("the list column under Chat", () => {
   it("says so when there is no chat yet", () => {
     renderChat({ rows: [], next: null, unread: 0 });
 
-    expect(
-      screen.getByText("No chat yet. Start one with New chat."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No chat yet.")).toBeInTheDocument();
   });
 
   it("says the chats could not be read rather than showing none", () => {
@@ -424,9 +422,7 @@ describe("the list column under Chat", () => {
     expect(
       screen.getByText("The chats could not be read."),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText("No chat yet. Start one with New chat."),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No chat yet.")).not.toBeInTheDocument();
   });
 
   it("reads the next page by its cursor and adds it below", async () => {

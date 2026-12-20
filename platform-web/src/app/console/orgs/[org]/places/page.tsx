@@ -219,6 +219,9 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     },
   ];
   const complete = sources.every((source) => source.status === "ok");
+  // The banner says there is none; an empty table under it would say it
+  // twice.
+  const none = complete && clusters.length === 0 && apps.registered === 0;
 
   return (
     <ListPage
@@ -235,7 +238,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
         ) : null,
       )}
       {/* Only a whole list says none is registered. */}
-      {complete && clusters.length === 0 && apps.registered === 0 && (
+      {none && (
         <Banner tone="info" title={t("places.none.title")}>
           {t("places.none.body")}{" "}
           {apps.connector
@@ -244,7 +247,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
         </Banner>
       )}
       {/* An empty table beside an unread list would claim there is none. */}
-      {(places.length > 0 || complete) && (
+      {(places.length > 0 || (complete && !none)) && (
         <PlaceTable
           placesHref={placesHref}
           places={places}

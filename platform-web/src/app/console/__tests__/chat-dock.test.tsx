@@ -264,9 +264,7 @@ describe("the floating Chats", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Chats/ }));
 
-    expect(
-      screen.getByText("No chat yet. Start one with New chat."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No chat yet.")).toBeInTheDocument();
   });
 
   it("is worded in Korean", () => {

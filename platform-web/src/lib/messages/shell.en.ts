@@ -2,6 +2,7 @@
 // `en` in en.ts.
 export const shellEn = {
   "shell.main": "Main",
+  "shell.skip": "Skip to the page",
   "shell.spaces": "Organizations",
   "shell.addOrg": "Join or create an organization",
   "shell.account": "Your account",
@@ -26,7 +27,7 @@ export const shellEn = {
   "shell.cowork.cowork": "Cowork",
   "shell.menu.bots": "Bots",
   "shell.menu.people": "People",
-  "shell.mail.mail": "Mail to every member",
+  "shell.mail.mail": "Mail to everyone",
   "shell.menu.products": "Products",
   "shell.menu.admin": "Admin",
   "shell.admin.overview": "Overview",

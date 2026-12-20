@@ -4,7 +4,6 @@ import type { adminEn } from "./admin.en";
 export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.title": "개요",
   "admin.overview.pageTitle": "개요 — garam",
-  "admin.overview.inviteMember": "사람 초대",
   "admin.overview.stats": "조직 현황",
   "admin.overview.people": "사람",
   "admin.overview.peopleWaiting": "수락 대기 {count}건",
@@ -34,7 +33,7 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.subject.organization": "이 조직",
   "admin.overview.recent": "최근 기록",
   "admin.overview.recentNone": "아직 기록된 활동이 없어요.",
-  "admin.overview.recentMore": "감사 기록 전체",
+  "admin.overview.recentMore": "접근 기록 열기",
   "admin.overview.recentWrite": "정책이 바뀌었어요",
   "admin.overview.recentDenial": "{subject}의 {action} 요청이 거부되었어요",
   "admin.overview.recentDenialMany":
@@ -77,7 +76,6 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.members.dialogTitle": "구성원 초대",
   "admin.members.dialogBody": "링크는 한 번만 보여 줘요.",
   "admin.members.role": "역할",
-  "admin.members.chooseRole": "역할 선택",
   "admin.members.creating": "만드는 중…",
   "admin.members.create": "초대 만들기",
   "admin.members.linkTitle": "초대 링크",

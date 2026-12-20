@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
-import { CopyId } from "@/components/copy-id";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { MemberMark } from "@/components/member-mark";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
@@ -89,11 +88,8 @@ function columns(
           >
             {row.name}
           </Link>
-          {/* A bot's identifier is on its own page; the search still
-              matches it. */}
-          {row.kind === "person" && (
-            <CopyId value={row.identifier} label={row.name} />
-          )}
+          {/* An identifier is on its owner's own page; the search
+              still matches it. */}
         </div>
       </div>
     ),
@@ -312,6 +308,9 @@ export function MemberList({
   };
 
   const target = adding ?? [];
+  // A list with nothing in it and no filter set has nothing to narrow.
+  const filtered = filters.team !== "" || filters.runs !== "";
+  const nothing = rows.length === 0 && !filtered;
 
   return (
     <div className="flex flex-col gap-4">
@@ -326,24 +325,28 @@ export function MemberList({
         getRowId={(row) => row.grn}
         empty={empty}
         filters={
-          <>
-            <FilterSelect
-              label={t("console.memberList.group")}
-              value={filters.team}
-              choices={filters.teams}
-              onChange={(value) => setFilter("team", value)}
-            />
-            {filters.runsOn && (
+          nothing ? undefined : (
+            <>
               <FilterSelect
-                label={t("console.memberList.columnRunsOn")}
-                value={filters.runs}
-                choices={filters.runsOn}
-                onChange={(value) => setFilter("runs", value)}
+                label={t("console.memberList.group")}
+                value={filters.team}
+                choices={filters.teams}
+                onChange={(value) => setFilter("team", value)}
               />
-            )}
-          </>
+              {filters.runsOn && (
+                <FilterSelect
+                  label={t("console.memberList.columnRunsOn")}
+                  value={filters.runs}
+                  choices={filters.runsOn}
+                  onChange={(value) => setFilter("runs", value)}
+                />
+              )}
+            </>
+          )
         }
-        search={{ placeholder: t("console.memberList.search") }}
+        search={
+          nothing ? undefined : { placeholder: t("console.memberList.search") }
+        }
         selection={{
           name: (row) => t("console.memberList.select", { name: row.name }),
           actions: bulk,

@@ -41,7 +41,7 @@ export const peopleEn = {
   "people.work.partRefused": "You can't view what this person was given.",
   "people.member.pageTitle": "Member — garam",
   "people.member.accessMembers": "See who is in this organization",
-  "people.member.accessInvite": "Invite members",
+  "people.member.accessInvite": "Invite a member",
   "people.member.title": "Member",
   "people.member.description": "A member of this organization.",
   "people.member.subject": "this member",

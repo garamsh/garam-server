@@ -206,7 +206,7 @@ describe("agent page", () => {
 
     await renderAgent();
 
-    expect(screen.getByText("You can't view this agent")).toBeInTheDocument();
+    expect(screen.getByText("You can't view this bot")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).toBeNull();
   });
 

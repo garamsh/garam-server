@@ -170,7 +170,7 @@ describe("agents", () => {
     await renderAgents();
 
     expect(
-      screen.getByText("You can't view this organization's agents"),
+      screen.getByText("You can't view this organization's bots"),
     ).toBeInTheDocument();
     expect(screen.queryByText("No bots yet.")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
@@ -212,7 +212,9 @@ describe("agents", () => {
     await renderAgents();
 
     expect(screen.getByText("No bots yet.")).toBeInTheDocument();
-    // The header's and the empty state's: one action, in both places.
-    expect(screen.getAllByRole("link", { name: "New bot" })).toHaveLength(2);
+    // Once, in the empty state, and no filter or search over nothing.
+    expect(screen.getAllByRole("link", { name: "New bot" })).toHaveLength(1);
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 });

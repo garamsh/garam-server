@@ -208,6 +208,21 @@ describe("Admin's overview", () => {
               versionTo: 1,
             },
             {
+              id: 7,
+              kind: "denial",
+              firstAt: "2026-12-12T00:00:00Z",
+              lastAt: "2026-12-12T02:00:00Z",
+              count: 3,
+              service: "platform",
+              subject: "grn:acme/iam/installation/codehub",
+              action: "iam:bot.host",
+              resource: "grn:root/iam/org/acme",
+              outcome: "deny",
+              policyIds: [],
+              versionFrom: 1,
+              versionTo: 1,
+            },
+            {
               id: 8,
               kind: "write",
               firstAt: "2026-12-11T00:00:00Z",
@@ -229,14 +244,16 @@ describe("Admin's overview", () => {
     await render();
 
     const recent = screen.getByRole("region", { name: "Recent" });
+    // The subject by its identifier; an app's own refusal is left to
+    // the access log.
     expect(
-      within(recent).getByText(
-        "grn:acme/iam/user/mina was refused iam:org.delete, 3 times",
-      ),
+      within(recent).getByText("mina was refused iam:org.delete, 3 times"),
     ).toBeInTheDocument();
+    expect(recent).not.toHaveTextContent("grn:");
+    expect(recent).not.toHaveTextContent("codehub");
     expect(within(recent).getByText("A policy changed")).toBeInTheDocument();
     expect(
-      within(recent).getByRole("link", { name: "All audit records" }),
+      within(recent).getByRole("link", { name: "Open the access log" }),
     ).toHaveAttribute("href", "/console/orgs/acme/audit");
   });
 

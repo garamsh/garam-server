@@ -125,6 +125,13 @@ export default async function PeoplePage({ params, searchParams }: Params) {
     you: false,
     owner: agent.owner,
   }));
+  // Whoever reads this page is here, whatever their last report said.
+  const statusOf = (entry: Entry) =>
+    entry.you
+      ? "online"
+      : presence.status === "ok"
+        ? (presence.data.get(entry.key) ?? "offline")
+        : "offline";
   const shown = [
     ...(kind === "bots" ? [] : persons),
     ...(kind === "people" ? [] : bots),
@@ -195,10 +202,8 @@ export default async function PeoplePage({ params, searchParams }: Params) {
               {presence.status === "ok" && (
                 <PresenceDot
                   compact
-                  status={presence.data.get(entry.key) ?? "offline"}
-                  label={t(
-                    `people.presence.${presence.data.get(entry.key) ?? "offline"}`,
-                  )}
+                  status={statusOf(entry)}
+                  label={t(`people.presence.${statusOf(entry)}`)}
                   className="order-last ml-auto"
                 />
               )}

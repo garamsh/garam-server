@@ -33,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ team?: string }>;
+  searchParams: Promise<{ team?: string; invite?: string }>;
 };
 
 /**
@@ -120,7 +120,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
         {t("admin.members.invite")}
       </InactiveButton>
     ) : (
-      <InviteDialog org={org} />
+      <InviteDialog org={org} defaultOpen={query.invite !== undefined} />
     );
   const pending =
     choices.may.get("invite") === "denied"

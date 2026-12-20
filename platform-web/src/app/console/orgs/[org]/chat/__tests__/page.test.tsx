@@ -103,13 +103,35 @@ describe("the organization's Chat", () => {
     await render();
 
     expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
+    // An empty list has nothing to choose from, so it is not asked.
     expect(
-      screen.getByText("Choose a chat from the list."),
-    ).toBeInTheDocument();
+      screen.queryByText("Choose a chat from the list."),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "New chat" }),
       "where no chat is open, a new one is offered",
     ).toBeInTheDocument();
+  });
+
+  it("says in one line that there is no bot yet, and leads to making one", async () => {
+    answer({ conversations: [], unread: 0 });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.getByText("There is no bot to chat with yet."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "New bot" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/agents/new",
+    );
+    expect(
+      screen.queryByRole("region", { name: "New chat" }),
+    ).not.toBeInTheDocument();
   });
 
   it("leaves the list of chats to the list column and counts what is unread over all", async () => {
@@ -224,9 +246,7 @@ describe("the organization's Chat", () => {
     expect(
       screen.getByText("You can't view this organization's chat"),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText("No chat yet. Start one with New chat."),
-    ).toBeNull();
+    expect(screen.queryByText("No chat yet.")).toBeNull();
   });
 
   it("says a conversation that was refused apart from the list", async () => {
@@ -247,9 +267,7 @@ describe("the organization's Chat", () => {
     );
     await render();
 
-    expect(
-      screen.queryByText("No chat yet. Start one with New chat."),
-    ).toBeNull();
+    expect(screen.queryByText("No chat yet.")).toBeNull();
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
@@ -259,8 +277,8 @@ describe("the organization's Chat", () => {
     await render();
 
     expect(screen.getByRole("heading", { name: "채팅" })).toBeInTheDocument();
-    expect(screen.getByText("목록에서 채팅을 선택하세요.")).toBeInTheDocument();
     language.value = "en";
+    expect(screen.getByRole("region", { name: "새 채팅" })).toBeInTheDocument();
   });
 
   it("asks for the page a token names and links to the older one", async () => {

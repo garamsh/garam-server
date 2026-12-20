@@ -191,7 +191,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     await page.getByRole("checkbox", { name: /Field one/ }).check();
     for (const operation of [
       "Read published templates",
-      "Read an agent's execution",
+      "Read a bot's execution",
     ]) {
       await page
         .getByRole("checkbox", { name: operation, exact: true })
@@ -209,7 +209,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
       .locator("dt", { hasText: "Operations" })
       .locator("+ dd");
     await expect(operations).toContainText("Read published templates");
-    await expect(operations).toContainText("Read an agent's execution");
+    await expect(operations).toContainText("Read a bot's execution");
 
     await page.getByRole("tab", { name: "Settings", exact: true }).click();
     const name = page.getByRole("textbox", { name: "Name", exact: true });

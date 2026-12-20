@@ -182,7 +182,7 @@ describe("operator page", () => {
     ).not.toBeInTheDocument();
     // Control: the grant itself is still read out.
     expect(fact("Operations")).toHaveTextContent(
-      "Create agents from published templates",
+      "Create bots from published templates",
     );
   });
 
@@ -318,7 +318,7 @@ describe("operator page", () => {
 
     expect(fact("Controllers")).toHaveTextContent("Field manager");
     expect(fact("Operations")).toHaveTextContent(
-      "Create agents from published templates",
+      "Create bots from published templates",
     );
     expect(container.textContent).not.toContain("grn:");
   });

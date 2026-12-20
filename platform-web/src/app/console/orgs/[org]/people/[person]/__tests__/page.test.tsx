@@ -48,7 +48,7 @@ describe("a person's page", () => {
     await renderPerson();
 
     const panel = screen.getByRole("region", { name: "Your access" });
-    expect(panel).toHaveTextContent("Invite members");
+    expect(panel).toHaveTextContent("Invite a member");
     expect(panel).toHaveTextContent("Your organization role owner");
   });
 

@@ -4,7 +4,6 @@ import { Button } from "@garam/design/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@garam/design/ui/card";
@@ -79,9 +78,6 @@ export default async function OrgsPage() {
               <Link href={`/console/orgs/${org.slug}`} className="block">
                 <Card className="gap-1 p-5 transition-colors hover:border-ring">
                   <CardTitle>{org.name}</CardTitle>
-                  <CardDescription className="font-mono text-xs">
-                    {org.slug}
-                  </CardDescription>
                 </Card>
               </Link>
             </li>
