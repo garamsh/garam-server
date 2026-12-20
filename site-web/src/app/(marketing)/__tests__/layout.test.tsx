@@ -47,4 +47,20 @@ describe("marketing layout", () => {
       expect(link.getAttribute("href")).not.toMatch(/^#/u);
     }
   });
+
+  it("links the privacy page and the terms from the footer", () => {
+    render(<MarketingLayout>{null}</MarketingLayout>);
+
+    const legal = within(screen.getByRole("contentinfo")).getByRole(
+      "navigation",
+      { name: "Legal" },
+    );
+    expect(
+      within(legal).getByRole("link", { name: "Privacy" }),
+    ).toHaveAttribute("href", "/privacy");
+    expect(within(legal).getByRole("link", { name: "Terms" })).toHaveAttribute(
+      "href",
+      "/terms",
+    );
+  });
 });
