@@ -150,6 +150,22 @@ then claims nothing and joins nothing
 ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)):
 organizations still grow by invitation alone.
 
+**An invitation may be mailed, and then admits one mailbox's account**
+([ADR-0359](./adr/0359-garam-sends-invitation-mail-through-one-smtp-port-keeps-only-a-hash-of-an-address-and-takes-the-link-it-mailed-as-proof-of-the-mailbox.md)).
+Where garam has a mail service, `createInvitation` takes an `email`,
+keeps only its SHA-256 on the invitation and mails the link; without
+one, an address is refused as 409 `mail_unconfigured`. The invitation
+stands whatever the mail does, and `mail` says whether it was sent,
+suppressed or failed. Following a mailed link is taken as proof of the
+mailbox: the first account to accept, or register from, an invitation
+mailed to an address binds that address's hash to itself in the same
+transaction as the membership, and a later invitation mailed to it
+admits only that account, refusing any other as 403
+`invitation_other_account` and leaving the invitation unspent. A
+permanent bounce or a complaint, reported by the mail service through
+Amazon SNS, suppresses the address, and a later invitation to it is
+created but not mailed.
+
 **A pending invitation is listed and revoked by an id that admits no
 one**
 ([ADR-0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)).
