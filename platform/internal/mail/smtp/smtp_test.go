@@ -234,13 +234,18 @@ func TestSend_RefusesAServerWithoutSTARTTLS(t *testing.T) {
 }
 
 // TestSend_RefusesAnAddressThatIsNotOne: a line break or a second
-// address in To is refused before anything is dialled.
+// address in To is refused before anything is dialled. The control is
+// one bare address, sent through the same server.
 func TestSend_RefusesAnAddressThatIsNotOne(t *testing.T) {
-	s := sender(t, 1, nil)
+	port, roots, got := serveSMTP(t, true)
+	s := sender(t, port, roots)
 	for _, to := range []string{"ada@example.com\r\nBcc: eve@example.com", "ada@example.com, eve@example.com", "Ada <ada@example.com>"} {
 		err := s.Send(context.Background(), garammail.Message{To: to})
 		assert.ErrorIs(t, err, garammail.ErrAddressInvalid, to)
 	}
+
+	require.NoError(t, s.Send(context.Background(), garammail.Message{To: "ada@example.com", Subject: "s", Text: "t", HTML: "h"}))
+	assert.NotEmpty(t, (<-got).data)
 }
 
 func TestNew_RefusesHalfACredential(t *testing.T) {

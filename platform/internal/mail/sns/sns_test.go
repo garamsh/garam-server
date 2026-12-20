@@ -205,17 +205,23 @@ func TestServeHTTP_RefusesAMessageItsSignatureDoesNotCover(t *testing.T) {
 }
 
 // TestServeHTTP_RefusesATopicNotConfigured: SNS signs every account's
-// topic, so a signature alone admits nothing.
+// topic, so a signature alone admits nothing; the configured topic is
+// the control.
 func TestServeHTTP_RefusesATopicNotConfigured(t *testing.T) {
 	h, sg, store, _ := setup(t)
 	env := notification(permanentBounce)
 	env["TopicArn"] = "arn:aws:sns:ap-northeast-2:999999999999:other"
 	assert.Equal(t, http.StatusForbidden, deliver(t, h, sg.sign(t, env, "1")))
 	assert.Empty(t, store.kept)
+
+	assert.Equal(t, http.StatusNoContent, deliver(t, h, sg.sign(t, notification(permanentBounce), "1")),
+		"the same message on the configured topic is taken")
+	assert.Len(t, store.kept, 1)
 }
 
 // TestServeHTTP_RefusesACertificateOffSNS: a certificate URL on any
-// host but SNS's is never fetched.
+// host but SNS's is never fetched; the same message naming SNS's is
+// the control.
 func TestServeHTTP_RefusesACertificateOffSNS(t *testing.T) {
 	h, sg, store, host := setup(t)
 	env := sg.sign(t, notification(permanentBounce), "1")
@@ -223,6 +229,10 @@ func TestServeHTTP_RefusesACertificateOffSNS(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, deliver(t, h, env))
 	assert.Empty(t, store.kept)
 	assert.Empty(t, host.requested)
+
+	env["SigningCertURL"] = certURL
+	assert.Equal(t, http.StatusNoContent, deliver(t, h, env), "the same message with SNS's certificate is taken")
+	assert.Equal(t, []string{certURL}, host.requested)
 }
 
 // TestServeHTTP_ConfirmsASubscription: a verified confirmation is

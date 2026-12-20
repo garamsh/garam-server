@@ -158,7 +158,8 @@ func TestCreateInvitation_KeepsTheInvitationWhenTheMailFails(t *testing.T) {
 }
 
 // TestCreateInvitation_RefusesWhatIsNotOneAddress: nothing is created
-// or sent for a value that is not one bare address.
+// or sent for a value that is not one bare address; one bare address
+// is the control.
 func TestCreateInvitation_RefusesWhatIsNotOneAddress(t *testing.T) {
 	f, sender, _, owner, slug := mailFixture(t)
 	for _, email := range []string{"ada", "ada@example.com, eve@example.com"} {
@@ -168,6 +169,10 @@ func TestCreateInvitation_RefusesWhatIsNotOneAddress(t *testing.T) {
 	assert.Empty(t, sender.sent)
 	page := decodeBody[apigen.PendingInvitationPage](t, f.do(t, "GET", "/orgs/"+slug+"/invitations", "", owner))
 	assert.Empty(t, page.Invitations)
+
+	rec := f.do(t, "POST", "/orgs/"+slug+"/invitations", `{"role":"member","email":"ada@example.com"}`, owner)
+	assert.Equal(t, http.StatusCreated, rec.Code, "one bare address is taken")
+	assert.Len(t, sender.sent, 1)
 }
 
 // TestAcceptInvitation_AdmitsOnlyTheAccountTheAddressBelongsTo: the

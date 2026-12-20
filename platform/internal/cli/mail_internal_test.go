@@ -22,57 +22,10 @@ func setMailEnv(t *testing.T, values map[envName]string) {
 	}
 }
 
-func TestMailSetup_IsOffWithoutAHost(t *testing.T) {
-	setMailEnv(t, nil)
-
-	m, events, err := mailSetup(nil)
-
-	require.NoError(t, err)
-	assert.Nil(t, m, "no sender where no host is named")
-	assert.Nil(t, events, "no event endpoint either")
-}
-
-func TestMailSetup_RefusesAMailSettingWithoutAHost(t *testing.T) {
-	setMailEnv(t, map[envName]string{envMailEventTopics: "arn:aws:sns:ap-northeast-2:1:garam-mail"})
-
-	_, _, err := mailSetup(nil)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), string(envMailEventTopics))
-}
-
-func TestMailSetup_RefusesAHostWithoutAConsole(t *testing.T) {
-	setMailEnv(t, map[envName]string{
-		envMailSMTPHost: "smtp.example.net",
-		envMailFrom:     "garam <noreply@example.net>",
-	})
-
-	_, _, err := mailSetup(nil)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), string(envMailConsoleURL))
-}
-
-func TestMailSetup_RefusesBothAPasswordAndItsFile(t *testing.T) {
-	setMailEnv(t, map[envName]string{
-		envMailSMTPHost:         "smtp.example.net",
-		envMailSMTPUsername:     "user",
-		envMailSMTPPassword:     "p",
-		envMailSMTPPasswordFile: t.TempDir() + "/password",
-		envMailFrom:             "garam <noreply@example.net>",
-		envMailConsoleURL:       "https://console.example.net",
-	})
-
-	_, _, err := mailSetup(nil)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not both set")
-}
-
-// The control for the refusals above: a whole configuration is taken,
-// and the event endpoint is built only where topics are named.
-func TestMailSetup_TakesAWholeConfiguration(t *testing.T) {
-	whole := map[envName]string{
+// whole is a configuration mailSetup takes; each refusal below is one
+// change to it, and the configuration as it stands is the control.
+func whole() map[envName]string {
+	return map[envName]string{
 		envMailSMTPHost:     "smtp.example.net",
 		envMailSMTPUsername: "user",
 		envMailSMTPPassword: "p",
@@ -80,7 +33,51 @@ func TestMailSetup_TakesAWholeConfiguration(t *testing.T) {
 		envMailReplyTo:      "support@example.net",
 		envMailConsoleURL:   "https://console.example.net",
 	}
-	setMailEnv(t, whole)
+}
+
+func TestMailSetup_IsOffWithoutAHostAndRefusesASettingWithoutOne(t *testing.T) {
+	setMailEnv(t, nil)
+	m, events, err := mailSetup(nil)
+	require.NoError(t, err)
+	assert.Nil(t, m, "no sender where no host is named")
+	assert.Nil(t, events, "no event endpoint either")
+
+	setMailEnv(t, map[envName]string{envMailEventTopics: "arn:aws:sns:ap-northeast-2:1:garam-mail"})
+	_, _, err = mailSetup(nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), string(envMailEventTopics))
+}
+
+func TestMailSetup_RefusesAHostWithoutAConsole(t *testing.T) {
+	c := whole()
+	setMailEnv(t, c)
+	_, _, err := mailSetup(nil)
+	require.NoError(t, err)
+
+	c[envMailConsoleURL] = ""
+	setMailEnv(t, c)
+	_, _, err = mailSetup(nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), string(envMailConsoleURL))
+}
+
+func TestMailSetup_RefusesBothAPasswordAndItsFile(t *testing.T) {
+	c := whole()
+	setMailEnv(t, c)
+	_, _, err := mailSetup(nil)
+	require.NoError(t, err)
+
+	c[envMailSMTPPasswordFile] = t.TempDir() + "/password"
+	setMailEnv(t, c)
+	_, _, err = mailSetup(nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not both set")
+}
+
+// The event endpoint is built only where topics are named.
+func TestMailSetup_TakesAWholeConfiguration(t *testing.T) {
+	c := whole()
+	setMailEnv(t, c)
 
 	m, events, err := mailSetup(nil)
 
@@ -89,8 +86,8 @@ func TestMailSetup_TakesAWholeConfiguration(t *testing.T) {
 	assert.Equal(t, "https://console.example.net", m.Console.String())
 	assert.Nil(t, events, "no topic named, so no endpoint")
 
-	whole[envMailEventTopics] = " arn:aws:sns:ap-northeast-2:1:garam-mail , "
-	setMailEnv(t, whole)
+	c[envMailEventTopics] = " arn:aws:sns:ap-northeast-2:1:garam-mail , "
+	setMailEnv(t, c)
 
 	_, events, err = mailSetup(nil)
 
