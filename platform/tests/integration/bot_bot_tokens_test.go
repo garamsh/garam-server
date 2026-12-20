@@ -73,7 +73,7 @@ func workspaceClass(t *testing.T, name string) bot.DeclaredObject {
 	t.Helper()
 	o, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass",
 		"metadata":{"namespace":"team-a","name":"` + name + `"},
-		"spec":{"provider":"mvmd","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`))
+		"spec":{"provider":"sandbox","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`))
 	require.NoError(t, err)
 	return o
 }

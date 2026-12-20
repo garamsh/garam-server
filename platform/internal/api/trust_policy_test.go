@@ -49,7 +49,7 @@ func (m *memTrustPolicies) InstanceTrustPolicies(context.Context, grn.GRN) ([]bo
 
 // TestTrustPolicy_IsKeptByAnAdministratorAndShownWithWhatClustersReport
 // holds the trust policy routes (garam-server#45): a person without
-// iam:org.update writes nothing, a policy mvmd could not read is refused,
+// iam:org.update writes nothing, a policy the cluster could not read is refused,
 // each instance's reported access and policy are answered, and
 // editing is offered only where an instance reported write.
 func TestTrustPolicy_IsKeptByAnAdministratorAndShownWithWhatClustersReport(t *testing.T) {

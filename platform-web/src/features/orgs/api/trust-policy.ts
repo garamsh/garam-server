@@ -6,7 +6,7 @@ import type { components } from "@garam/platform-sdk-ts/api";
 import { orgPath, refusableRead, type RefusableRead } from "./orgs";
 
 /**
- * Trusted signers of workspace plugins and images: the spec of mvmd's
+ * Trusted signers of workspace plugins and images: the spec of the cluster's
  * TrustPolicy (cluster-connection DECL-17). It holds no secret.
  */
 export type TrustPolicySpec = components["schemas"]["TrustPolicySpec"];

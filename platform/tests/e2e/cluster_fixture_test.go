@@ -533,7 +533,7 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 		"e2e-bot": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},
 			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"}}}`,
 		"e2e-class": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass","metadata":{"namespace":"team-a","name":"small"},
-			"spec":{"provider":"mvmd","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`,
+			"spec":{"provider":"sandbox","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`,
 	} {
 		file := filepath.Join(dir, id+".json")
 		require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","id":"`+id+`","object":`+object+`}`), 0o600))

@@ -5,7 +5,7 @@ import type { MessageKey } from "@/lib/messages";
 type RouteReady = components["schemas"]["RouteReady"];
 
 /**
- * mvmd's operator guide to an `EgressRoute` and the `Secret` of the
+ * The operator guide to an `EgressRoute` and the `Secret` of the
  * gateway's namespace it names (mvmd ADR 0175), which every screen that
  * asks for a route points to (garam ADR-0341 decision 6).
  */

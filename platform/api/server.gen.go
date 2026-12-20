@@ -2849,7 +2849,7 @@ type ClientTokenResponse struct {
 	TokenType string `json:"token_type"`
 }
 
-// ClusterRoute A route of the cluster, an mvmd `EgressRoute`, by name: never its key or where the key is kept (cluster-connection REP-15). Display data.
+// ClusterRoute A route of the cluster, an `EgressRoute`, by name: never its key or where the key is kept (cluster-connection REP-15). Display data.
 type ClusterRoute struct {
 	Hosts []string `json:"hosts"`
 
@@ -5496,7 +5496,7 @@ type RouteReady struct {
 	// Message What the cluster said of it, never a key.
 	Message *string `json:"message,omitempty"`
 
-	// Reason Why, as mvmd names it: `Accepted`, `KeyMissing` where the key the route names is not on the cluster, `Rejected` where the route was refused.
+	// Reason Why, as the route's status names it: `Accepted`, `KeyMissing` where the key the route names is not on the cluster, `Rejected` where the route was refused.
 	Reason *string `json:"reason,omitempty"`
 
 	// Status `True` where the route was taken and its key is there, `False` where it is not, `Unknown` where the cluster has not said.
@@ -5666,7 +5666,7 @@ type TokenExchangeResponse struct {
 // TokenExchangeResponseIssuedTokenType defines model for TokenExchangeResponse.IssuedTokenType.
 type TokenExchangeResponseIssuedTokenType string
 
-// TrustPolicySpec Trusted signers of workspace plugins and images, in the form of the spec of mvmd's cluster-scoped TrustPolicy (mvmd.garam.sh/v1alpha1) named default, and whether a signature is required (cluster-connection DECL-17). Keys, certificates and identities are public; it holds no secret.
+// TrustPolicySpec Trusted signers of workspace plugins and images, in the form of the spec of the cluster-scoped TrustPolicy (sandbox.garam.sh/v1alpha1) named default, and whether a signature is required (cluster-connection DECL-17). Keys, certificates and identities are public; it holds no secret.
 type TrustPolicySpec struct {
 	Cosign *struct {
 		// Identities Keyless signers, a Fulcio certificate's issuer and subject, each exact or a regular expression.
