@@ -42,20 +42,19 @@ test.describe("signed in", () => {
     ).toHaveAttribute("title", signedIn.nickname);
   });
 
-  test("opens an organization on its Home", async ({ page, signedIn }) => {
+  test("opens an organization on Chat when nothing is today's", async ({
+    page,
+    signedIn,
+  }) => {
     await page.goto("/console/orgs");
     await page
       .getByRole("main")
       .getByRole("link", { name: signedIn.orgName })
       .click();
 
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
-    await expect(
-      page.getByRole("heading", { name: signedIn.orgName, exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: /^Your groups/ }),
-    ).toBeVisible();
+    // Home holds the caller's today; with none, the organization opens
+    // on Chat (ADR-0358).
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/chat`);
   });
 
   test("moves between the organization's sections from the sidebar's menu", async ({
