@@ -839,7 +839,7 @@ describe("a new page", () => {
     ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/cowork/n-new?edit");
   });
 
-  it("leaves every other type where it was made", async () => {
+  it("opens every other type on its own page, as the desktop does", async () => {
     server.use(
       http.post(`${API_URL}/v1/orgs/acme/cowork/nodes`, () =>
         HttpResponse.json(MADE, { status: 201 }),
@@ -848,7 +848,7 @@ describe("a new page", () => {
 
     await expect(
       createCoworkNode({ status: "idle" }, draft("drawer")),
-    ).resolves.toEqual({ status: "done" });
+    ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/cowork/n-new");
   });
 
   it("opens the writing dialog on arrival and drops ?edit from the address", async () => {
