@@ -26,9 +26,9 @@ instance, first met here.
 - **Only an organization registers a cluster, and garam.sh offers none**
   ([ADR-0323](./adr/0323-a-personal-bot-runs-only-on-its-owners-pc-and-servers-and-clusters-hold-an-organizations-things-alone.md),
   [ADR-0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)).
-  An organization's bots run on a cluster it registered and operates, or
-  on a desktop connected to it, and a personal bot runs on its owner's
-  PC alone, so no person registers a cluster or holds an instance. The
+  An organization's bots run on a cluster it registered and operates,
+  and a personal bot runs on its owner's PC alone, so no person
+  registers a cluster or holds an instance. The
   code still holds the default cluster, which the bullets below
   describe as built, and it is off unless the deployment sets
   `GARAM_DEFAULT_CLUSTER` (the chart's `defaultCluster`, garam#2996).
@@ -203,7 +203,7 @@ instance, first met here.
   identity and in a loop of its own, so one refused registration or one
   withdrawn key leaves the others served. Its state file holds each
   instance's key, record, cursor and outcomes (0600), a key is rotated
-  every 30 days as the host connector's is, and an instance whose key
+  every 30 days, and an instance whose key
   garam withdrew is dropped. It applies each organization's declarations (#2723, built): the namespace
   `org-<organization id>` is made on the first declaration, with no quota
   and no cap (ADR-0326, #2997). A declaration naming another namespace is
@@ -397,65 +397,17 @@ instance, first met here.
   record or Sandbox (migration 000163 lets those four columns be null
   together), and never the token. A bot asks at most `IssuesPerCluster`
   times a minute, the same limiter keyed by the bot's GRN.
-- **garam's host connector holds a record of the same kind for a PC or
-  mvmd-host place**, built in part
-  ([ADR-0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)).
-  `connector/cmd/host` runs beside `garam-bot daemon` and takes each
-  token the daemon holds for the controller `garam` from interface 12's
-  registrations, claims it once, registers over interface 4 and reports
-  `Registered` or `Failed`. It keeps its key and record in a 0600 file
-  in its state directory, exchanges tokens and rotates the key every
-  30 days. A new registration replaces the identity held once garam
-  answers it; a failed one leaves it. An exchange garam refuses as a
-  record whose key it withdrew (`invalid_client` with `reason`
-  `client_revoked`, `machine.yaml`) clears the identity, and the
-  declaration service drops the daemon's binding and that record's
-  objects with it, so the desktop app offers Connect again. It stores
-  which registration it
-  claimed and how that ended, so after a restart it reports that one
-  alone. It refuses a state directory that group or others can enter.
-  It reports the place over interface 4 on a change and at least every
-  60 seconds: the daemon's own objects, and the record's own alone, with
-  each declaration's outcome and the orphaned ids. A daemon that stops
-  answering is reported with the objects last read, each Bot's
-  `Available` False with reason `NotReady`; before the daemon first
-  answers, no report is sent. The daemon's activity has no member in the
-  report. It is packaged as a `.deb`, an `.rpm` and an Arch package
-  that nothing publishes, with a systemd service under its own account
-  in the daemon's socket group; `connector/README.md` is
-  authoritative for building, installing and removing them
-  ([ADR-0212](./adr/0212-the-desktop-packages-recommend-the-daemons-and-the-connectors-packages-and-do-not-depend-on-them.md)).
-  Its settings are `connector/config.go`'s, which is authoritative for
-  their names and what each accepts.
-- **The host connector carries the record's declarations into the
-  daemon**, in `connector/internal/declaration`. It long-polls interface
-  4's declarations and writes each as the daemon's object, owned by
-  `garam` under interface 12's marker; a tombstone deletes the object.
-  It keeps no cursor, so a restart reads the full set again and writes
-  each declared Bot again, and an object that set no longer names is
-  held back as orphaned, not deleted, until garam sends its tombstone.
-  Once it is registered it keeps the daemon's `garam` controller
-  binding, before it writes any object and whether or not a Bot is
-  declared, without which the daemon admits none of them; a record
-  whose key garam withdrew takes the binding and the objects the
-  connector wrote with it, so the desktop app offers Connect again.
-- **A new registration as the same record reads the full set again. As
-  another record, the connector forgets the old one's declarations and
-  leaves its objects in the daemon**, logging one warning for each
-  object. A person removes one with
-  `DELETE /daemon/v1alpha1/objects/<kind>/<name>?owner=garam` on the
-  daemon's socket.
-- **The host connector serves bot tokens to the daemon's host**, in
-  `connector/internal/bottoken`
-  ([ADR-0213](./adr/0213-the-host-connector-serves-bot-tokens-on-one-loopback-address-under-a-root-it-makes-per-start-for-the-audience-garam-connector.md)):
-  garam-bot's interface 6 over TLS 1.3 on a loopback address, under a
-  root made at each start, which the `garam` binding carries. For a Bot
-  it applied that `garam` owns, that is not stopped and that was not
-  written or made again since, it exchanges the client's proof and its
-  own token for the bot's DPoP-bound token (ADR-0189, ADR-0191) and
-  keeps neither. At garam-bot
-  `a94ae92bd324421254cc5000705d02dc2f64cced` the daemon's host child
-  does not yet ask it for one.
+- **A PC is no place, and the PC places the desktop registered are
+  deleted**
+  ([ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md),
+  [garam ADR-0331](https://github.com/garamsh/garam/blob/4a97a4389baca4f745071efbda4887ac6f7c55ad/docs/architecture/adr/0331-a-pc-is-not-a-place-garam-places-an-organizations-bots-on-and-garam-ships-no-host-connector.md)).
+  garam ships no host connector and the desktop connects no PC to an
+  organization. Migration 000164 deleted every instance of kind `pc` of
+  a `garam-bot-connector` installation, with its keys, tokens,
+  declarations and reports, and each such installation left holding no
+  instance; audit rows that name them stay. The instance routes,
+  interface 4 and the upstream exchange are the clusters' and stay; the
+  platform still reads no kind.
 - **The live channel is held by `serve machine` and reached through
   its relay**
   ([ADR-0347](./adr/0347-serve-machine-holds-each-clusters-live-channel-serve-api-reaches-it-over-spiffe-mutual-tls-and-serves-a-bot-workspaces-port-preview-on-its-own-host.md)).
@@ -500,7 +452,7 @@ instance, first met here.
 
 ## Open questions
 
-- Which record kind a PC or mvmd-host place is, beyond the instance
+- Which record kind an mvmd-host place is, beyond the instance
   interface 4 registers today, waits for the interface's place version
   (garam#2084).
 - Not yet built, each its own issue: the server conformance suite in

@@ -59,8 +59,9 @@ Beside it:
   its binary. Its image runs in the local stack, the chart deploys it,
   and a release publishes it.
 - **`connector/`**, built in part: garam's connectors, one module,
-  `github.com/garamsh/garam/connector`. It holds the PC or mvmd-host
-  place's (`cmd/host`); the cluster's (`cmd/cluster`) is not built
+  `github.com/garamsh/garam/connector`. It holds no PC's connector
+  (garam ADR-0331, [ADR-0349](./adr/0349-the-platform-deletes-the-pc-places-the-desktop-registered-and-keeps-every-instance-route-for-clusters.md));
+  the cluster's (`cmd/cluster`) is not built
   (#2133), nor are its tags `connector/vX.Y.Z` and their
   `connector-release.yml`, apart from garam's `vX.Y.Z`. It requires
   `bot/api` through a `replace` to `bot/api` and no other `bot/` module
