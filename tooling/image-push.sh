@@ -6,6 +6,17 @@
 # Its one caller is .github/workflows/release.yml, which says why the
 # push is separated from the build.
 #
+# The push goes through a registry on the runner, IMAGE_PUSH_STAGE
+# (host:port, plain HTTP), and regctl copies each image on from there.
+# `docker push` cannot publish an attested image here: Docker 28 sends
+# the image manifest and then the index to the same tag, and the
+# release registry refuses the second as an update of an immutable tag
+# (403, v0.1.0-dev.2 and v0.1.0-dev.21). It also sends a layer in one
+# request, which the proxy in front of the registry refuses over
+# 100 MB. regctl puts every manifest but the index by digest, the index
+# alone under the tag, and a blob over 50 MiB in 50 MiB requests; the
+# copy is byte for byte, so the digest is the one the stage holds.
+#
 # Every reference is read out of the local image store before the first
 # one is pushed, so a run that built only some of them pushes none. The
 # release repositories are IMMUTABLE and half a version cannot be
@@ -27,6 +38,9 @@ set -eu
 test $# -gt 0 \
 	|| { echo 'image-push: no image named — a caller passes one <output>=<reference> per image it publishes, and nothing was pushed' >&2; exit 1; }
 
+test -n "${IMAGE_PUSH_STAGE:-}" \
+	|| { echo 'image-push: IMAGE_PUSH_STAGE is unset — the images are pushed through that registry, so nothing was pushed' >&2; exit 1; }
+
 test -n "${GITHUB_OUTPUT:-}" \
 	|| { echo 'image-push: GITHUB_OUTPUT is unset — the digests are recorded there, so nothing was pushed' >&2; exit 1; }
 
@@ -40,8 +54,17 @@ done
 
 echo "image-push: $# images built, none pushed yet"
 
+regctl registry set "$IMAGE_PUSH_STAGE" --tls disabled
 for pair in "$@"; do
-	docker push "${pair#*=}"
+	reference="${pair#*=}"
+	docker tag "$reference" "$IMAGE_PUSH_STAGE/${reference#*/}"
+	docker push "$IMAGE_PUSH_STAGE/${reference#*/}"
+done
+
+for pair in "$@"; do
+	reference="${pair#*=}"
+	regctl registry set "${reference%%/*}" --blob-max 52428800 --blob-chunk 52428800
+	regctl image copy "$IMAGE_PUSH_STAGE/${reference#*/}" "$reference"
 done
 
 for pair in "$@"; do
