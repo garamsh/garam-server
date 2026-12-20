@@ -102,10 +102,6 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineIssuer))
 	}
-	defaultCluster, err := defaultClusterOn()
-	if err != nil {
-		return err
-	}
 	signingCustodian, err := transitCustodian()
 	if err != nil {
 		return err
@@ -202,7 +198,6 @@ func serveMachine(cmd *cobra.Command) error {
 		TokenURL:                  tokenURL,
 		Identity:                  idIssuer,
 		Deployments:               deployments,
-		DefaultCluster:            defaultCluster,
 		ServiceKeys:               idKeys,
 		Decisions:                 decisions,
 		Feed:                      policyfeed.NewObservingGate(policyfeedpg.NewStore(pool), policyfeed.Bound),
@@ -301,11 +296,6 @@ type MachineConfig struct {
 	// Deployments are where the platform's apps run (ADR-0207). The
 	// zero value registers none.
 	Deployments app.Deployments
-	// DefaultCluster serves the default cluster's two routes to the
-	// operator the deployment registered (ADR-0246 decision 3). Off,
-	// the zero value, they are answered unavailable (ADR-0325 decision
-	// 1).
-	DefaultCluster bool
 	// Feed holds the answer of a route that creates a bot until the
 	// policy service holds its entity (ADR-0165). This process runs no
 	// delivery loop, so the gate only reads the outbox that the loop of
@@ -450,9 +440,6 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithIdentity(cfg.Identity, principals).
 		WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,
 			string(cfg.Issuer))
-	if cfg.DefaultCluster {
-		routes.WithDefaultCluster(app.NewDefaultCluster(appStore, appStore))
-	}
 	machinegen.HandlerWithOptions(
 		routes,
 		machinegen.StdHTTPServerOptions{

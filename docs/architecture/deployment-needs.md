@@ -166,7 +166,6 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_IDENTITY_CLIENTS` | no | no client signs in by the authorization code, the console and the desktop app included, and `/oauth/authorize` refuses every request as an unknown client; the chart renders it with the issuer (`platform/internal/identity/clients.go`; garam ADR-0340) |
 | `GARAM_MACHINE_ISSUER` | with the root file | an identity issuer equal to it is refused (`identity.go:26-56`); with `GARAM_MACHINE_SERVER_ROOT_FILE` set it is required, and answered as the machine listener's URL and origin beside each registration token (`connection.go`, `instanceConnection`; garam#2996) |
 | `GARAM_MACHINE_SERVER_ROOT_FILE` | no | no connection is answered beside a registration token; set, the issuer above is required and a file holding no certificate is refused at start (`connection.go`, `instanceConnection`) |
-| `GARAM_DEFAULT_CLUSTER` | no | `false`: the default cluster is off, so an organization is written without its installation and instance and the routes answer any made before as not there (garam root ADR-0325); an unparsable value is refused (`default_cluster.go`, `defaultClusterOn`) |
 
 - Declarations: `cli.go:200-242`. What each Google, policy and issuer
   value means, and which are secrets, is routed in §Secrets and key
@@ -245,7 +244,6 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_TRANSIT_AUTH_MOUNT` | no | `jwt`; refused beside the token file (`machine.go:449-451`) |
 | `GARAM_TRANSIT_MOUNT` | no | read with the address (`machine.go:422-462`) |
 | `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; with the service-keys file or the JWKS URLs set it must end in `/oauth/token` (`identity.go:110-121`) |
-| `GARAM_DEFAULT_CLUSTER` | no | `false`: the default cluster's two routes answer 503 (garam root ADR-0325); an unparsable value is refused (`default_cluster.go`, `defaultClusterOn`) |
 | `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
 | `GARAM_POLICY_SIGNING_KEY_FILE` | no | issuer and principal exchange off; the exchange answers 503 |
 | `GARAM_POLICY_TOKEN_ISSUER` | no | read only for the equality check (`identity.go:26-56`) |

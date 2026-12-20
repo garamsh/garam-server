@@ -71,12 +71,6 @@ spec:
             - name: GARAM_PLUGIN_REGISTRY_PREFIX
               value: {{ . | quote }}
 {{- end }}
-{{- with .Values.api.defaultClusterDefinitionsRelease }}
-            # The interface 1 release of the default cluster's
-            # definitions (garam-bot ADR 0098).
-            - name: GARAM_DEFAULT_CLUSTER_DEFINITIONS_RELEASE
-              value: {{ . | quote }}
-{{- end }}
 {{- if $registryKey.sources }}
             # The key the organizations' plugin registry credentials are
             # sealed under (garam-server ADR 0335).
@@ -101,7 +95,7 @@ spec:
             - name: GARAM_COOKIE_SECURE
               value: {{ .Values.api.cookieSecure | quote }}
 {{- include "garam.machineTokenUrlEnv" . }}
-{{- include "garam.defaultClusterEnv" . }}
+{{- include "garam.removedDefaultCluster" . }}
             # Where a connector reaches garam, answered beside each
             # registration token (garam#2996): the listener's external
             # origin, the one serve machine signs as, and the root serve

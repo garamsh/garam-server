@@ -19,7 +19,6 @@ export const orgBotsEn = {
   "orgBots.noKeyForEngine":
     "No model route of this cluster is for {harness}. Pick the other engine, or register a route for it on the cluster.",
   "orgBots.place": "Cluster",
-  "orgBots.defaultCluster": "{name} (default cluster)",
   "orgBots.namespace": "Namespace",
   "orgBots.namespaceHint": "The namespace on that cluster the bot runs in.",
   "orgBots.name": "Name",

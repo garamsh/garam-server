@@ -56,22 +56,3 @@ func TestInstanceConnection_IsReadWholeOrNotAtAll(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got, "no root file answers no connection")
 }
-
-// TestDefaultClusterOn_IsOffUnlessSet holds ADR-0325 decision 1 at the
-// setting: unset is off, true and false are read as written, and any
-// other value stops the start.
-func TestDefaultClusterOn_IsOffUnlessSet(t *testing.T) {
-	t.Setenv(string(envDefaultCluster), "")
-	on, err := defaultClusterOn()
-	require.NoError(t, err)
-	assert.False(t, on, "unset is off")
-
-	t.Setenv(string(envDefaultCluster), "true")
-	on, err = defaultClusterOn()
-	require.NoError(t, err)
-	assert.True(t, on, "the control: set, it is on")
-
-	t.Setenv(string(envDefaultCluster), "yes")
-	_, err = defaultClusterOn()
-	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "%v", err)
-}

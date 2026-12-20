@@ -142,18 +142,19 @@ func TestPluginRegistryCredentials_AreSetByAnAdministratorAndNeverAnswered(t *te
 }
 
 // TestPlugins_ListVersionsDeclareAndRestart holds the plugin routes
-// (garam#3002, garam-bot ADR 0098) on a place that carries interface 1
-// release 0.15.0, the default cluster's as the deployment sets it: the
+// (garam#3002, garam-bot ADR 0098) on a place whose report names interface 1
+// release 0.15.0: the
 // list holds garam's defaults and the organization's repositories, a
 // repository's versions are read and one that holds no plugin is 422, a
 // bot's plugins are written with each tag pinned to its digest and read
 // back, and a restart writes the bot's spec.workspaceRestart.
 func TestPlugins_ListVersionsDeclareAndRestart(t *testing.T) {
-	f := newDefaultClusterFixture(t)
+	f := newFixture(t)
 	f.server.WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}),
-		botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"})).WithDefaultClusterDefinitionsRelease("0.15.0")
-	owner, slug, instancePath := defaultClusterOrg(t, f)
+		botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"}))
+	owner, slug, instancePath := ownClusterOrg(t, f)
 	place := botOnInstance(t, f, slug, instancePath, "rev")
+	keepDefinitionsRelease(f, place, "0.15.0")
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/bots/rev/plugins", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -227,10 +228,7 @@ func botOnInstance(t *testing.T, f *fixture, slug, instancePath, id string) grn.
 // ADR 0098's rule that a writer names spec.plugins and
 // spec.workspaceRestart only for a cluster whose definitions carry
 // interface 1 release 0.15.0. A cluster whose report names an older
-// release (REP-12), even the default cluster's where the deployment
-// sets a later one, a cluster of the organization's own connector whose
-// report names none, and the default cluster where neither its report
-// nor the deployment names one or the deployment an older one, answer
+// release (REP-12), and a cluster whose report names none, answer
 // the plugins with pluginsSupported false and saying whether the
 // cluster reported an earlier release or none, and refuse a plugin, a
 // restart and a declaration naming either 409 plugins_unsupported,
@@ -239,33 +237,18 @@ func TestPlugins_AreKeptOffAPlaceNotKnownToCarryRelease0150(t *testing.T) {
 	const reportedNone = "the cluster reported no release of interface 1 for its definitions"
 	for _, tc := range []struct {
 		name     string
-		release  string
-		own      bool
 		reported string
 		reason   string
 	}{
-		{"an own connector's cluster that reported none", "0.15.0", true, "", reportedNone},
-		{"an own connector's cluster that reported an earlier release", "", true, "0.14.0",
+		{"a cluster that reported none", "", reportedNone},
+		{"a cluster that reported an earlier release", "0.14.0",
 			"the cluster reported its definitions at interface 1 release 0.14.0, before 0.15.0"},
-		{"the default cluster, its release not set", "", false, "", reportedNone},
-		{"the default cluster of an older release", "0.14.2", false, "",
-			reportedNone + ", and garam's deployment sets them at release 0.14.2, before 0.15.0"},
-		{"the default cluster reporting an earlier release than the deployment's", "0.15.0", false, "0.14.1",
-			"the cluster reported its definitions at interface 1 release 0.14.1, before 0.15.0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newDefaultClusterFixture(t)
+			f := newFixture(t)
 			f.server.WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}),
-				botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"})).WithDefaultClusterDefinitionsRelease(tc.release)
-			owner, slug, instancePath := defaultClusterOrg(t, f)
-			if tc.own {
-				installConnector(t, f, slug, owner)
-				rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
-				require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-				instance, err := grn.Parse(decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn)
-				require.NoError(t, err)
-				instancePath = connectorPath(slug) + "/instances/" + instance.Identifier
-			}
+				botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"}))
+			owner, slug, instancePath := ownClusterOrg(t, f)
 			place := botOnInstance(t, f, slug, instancePath, "rev")
 			if tc.reported != "" {
 				keepDefinitionsRelease(f, place, tc.reported)
@@ -308,41 +291,27 @@ func TestPlugins_AreKeptOffAPlaceNotKnownToCarryRelease0150(t *testing.T) {
 }
 
 // TestPlugins_AreWrittenWhereTheClusterReportsRelease0150 holds that a
-// place's release is read from its latest report (REP-12): an own
-// connector's cluster, which no deployment setting names, takes a bot's
-// plugins once it reports 0.15.0 or later, and the default cluster
-// where the deployment sets none.
+// place's release is read from its latest report (REP-12): a cluster
+// takes a bot's plugins once it reports 0.15.0 or later.
 func TestPlugins_AreWrittenWhereTheClusterReportsRelease0150(t *testing.T) {
-	for _, own := range []bool{true, false} {
-		t.Run(fmt.Sprintf("own connector %v", own), func(t *testing.T) {
-			f := newDefaultClusterFixture(t)
-			f.server.WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}),
-				botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"}))
-			owner, slug, instancePath := defaultClusterOrg(t, f)
-			if own {
-				installConnector(t, f, slug, owner)
-				rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
-				require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-				instance, err := grn.Parse(decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn)
-				require.NoError(t, err)
-				instancePath = connectorPath(slug) + "/instances/" + instance.Identifier
-			}
-			place := botOnInstance(t, f, slug, instancePath, "rev")
-			path := "/orgs/" + slug + "/bots/rev/plugins"
-			rec := f.do(t, "GET", path, "", owner)
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			assert.False(t, decodeBody[apigen.BotPlugins](t, rec).PluginsSupported, "control: no release reported")
+	f := newFixture(t)
+	f.server.WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}),
+		botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"}))
+	owner, slug, instancePath := ownClusterOrg(t, f)
+	place := botOnInstance(t, f, slug, instancePath, "rev")
+	path := "/orgs/" + slug + "/bots/rev/plugins"
+	rec := f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.False(t, decodeBody[apigen.BotPlugins](t, rec).PluginsSupported, "control: no release reported")
 
-			keepDefinitionsRelease(f, place, "0.16.0")
-			rec = f.do(t, "GET", path, "", owner)
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			read := decodeBody[apigen.BotPlugins](t, rec)
-			assert.True(t, read.PluginsSupported)
-			assert.Nil(t, read.PluginsUnsupportedReason)
-			rec = f.do(t, "PUT", path, `{"plugins":[{"reference":"ghcr.io/garamsh/plugins/node:1.2.0","enabled":true}]}`, owner)
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		})
-	}
+	keepDefinitionsRelease(f, place, "0.16.0")
+	rec = f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	read := decodeBody[apigen.BotPlugins](t, rec)
+	assert.True(t, read.PluginsSupported)
+	assert.Nil(t, read.PluginsUnsupportedReason)
+	rec = f.do(t, "PUT", path, `{"plugins":[{"reference":"ghcr.io/garamsh/plugins/node:1.2.0","enabled":true}]}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 // keepDefinitionsRelease keeps a report of place naming release as its

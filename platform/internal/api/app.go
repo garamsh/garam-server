@@ -83,20 +83,10 @@ func (s *Server) installationCall(r *http.Request, orgSlug apigen.Org, installat
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if s.hidesDefaultCluster(installation.App) {
-		return nil, nil, nil, app.ErrInstallationNotFound
-	}
 	if err := s.authorizeOn(r, orgGRN(orgSlug), g, u, action); err != nil {
 		return nil, nil, nil, err
 	}
 	return u, s.apps, installation, nil
-}
-
-// hidesDefaultCluster reports whether the app is the default cluster's
-// while the deployment has it off (ADR-0325 decision 1), which every
-// route answers as an app, installation or instance that is not there.
-func (s *Server) hidesDefaultCluster(a grn.GRN) bool {
-	return !s.cfg.DefaultCluster && a == grn.New(grn.RootOwner, app.AppType, app.DefaultClusterSlug)
 }
 
 // ListApps answers the apps the organization may install.
@@ -113,9 +103,6 @@ func (s *Server) ListApps(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	}
 	out := make([]apigen.App, 0, len(apps))
 	for _, a := range apps {
-		if s.hidesDefaultCluster(a.GRN) {
-			continue
-		}
 		out = append(out, appToAPI(a, orgGRN(orgSlug)))
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -137,7 +124,7 @@ func (s *Server) GetApp(w http.ResponseWriter, r *http.Request, orgSlug apigen.O
 }
 
 // visibleApp answers the app under slug where orgGRN may see it: its
-// own, or a public one, and not the default cluster's while it is off.
+// own, or a public one.
 // Any other is ErrAppNotFound, as one that is not there is. A slug is
 // unique across every owner, so it names one app.
 func (s *Server) visibleApp(r *http.Request, stores *appStores, orgGRN grn.GRN, slug string) (*app.App, error) {
@@ -146,7 +133,7 @@ func (s *Server) visibleApp(r *http.Request, stores *appStores, orgGRN grn.GRN, 
 		return nil, err
 	}
 	for _, a := range apps {
-		if a.Slug == slug && !s.hidesDefaultCluster(a.GRN) {
+		if a.Slug == slug {
 			return a, nil
 		}
 	}
@@ -279,19 +266,13 @@ func (s *Server) ListInstallations(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	installations := make([]*app.Installation, 0, len(listed))
-	for _, i := range listed {
-		if !s.hidesDefaultCluster(i.App) {
-			installations = append(installations, i)
-		}
-	}
-	hosting, err := s.botHosting(r.Context(), installations...)
+	hosting, err := s.botHosting(r.Context(), listed...)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]apigen.Installation, 0, len(installations))
-	for n, i := range installations {
+	out := make([]apigen.Installation, 0, len(listed))
+	for n, i := range listed {
 		out = append(out, installationToAPI(i, hosting[n]))
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -383,10 +364,6 @@ func (s *Server) WithdrawInstallationBotHosting(w http.ResponseWriter, r *http.R
 	u, stores, installation, err := s.installationCall(r, orgSlug, installationSlug, org.ActionInstallationUpdate)
 	if err != nil {
 		writeError(w, err)
-		return
-	}
-	if installation.IsDefaultCluster() {
-		writeError(w, app.ErrDefaultCluster)
 		return
 	}
 	if s.policyRelay == nil || stores.botTokens == nil {

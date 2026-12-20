@@ -77,14 +77,6 @@ image:
   # registry requires is the deployment's to decide.
   pullSecrets: []
 
-# Whether garam runs a default bot cluster for every organization
-# (ADR-0246). Off, the default, an organization is written without its
-# installation and instance, the browser API answers any made before as
-# not there, and the machine listener serves the default cluster's
-# operator nothing (ADR-0325 decision 1). Rendered on `serve api` and
-# `serve machine` from this one value, so the two cannot disagree.
-defaultCluster: false
-
 database:
   # The Secret holding the connection string, and its key. One DSN,
   # consumed as-is.
@@ -136,15 +128,6 @@ api:
   # no default plugin; an organization's own repositories are listed
   # either way.
   pluginRegistryPrefix: registry.garam.sh/mvmd/plugins
-  # The release of interface 1 whose definitions (CRDs) the default
-  # cluster carries, such as 0.15.0, which whoever installs that cluster
-  # knows. A bot's workspace plugins and restart are written only on a
-  # cluster known to carry 0.15.0 (garam-bot ADR 0098). A cluster's
-  # release is the one its connector reports (cluster-connection REP-12);
-  # this value stands in only while the default cluster's report names
-  # none, never over a reported one. Empty with no reported release
-  # leaves it unknown, so its bots take no plugins.
-  defaultClusterDefinitionsRelease: ""
   # The key an organization's plugin registry credentials are sealed
   # under (garam-server ADR 0335): secretName names a Secret holding a
   # hex-encoded 32-byte key under key, never the machine listener's
