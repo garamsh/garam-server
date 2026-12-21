@@ -52,7 +52,7 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, groupToAPI(gr))
+	writeJSON(w, http.StatusCreated, groupToAPI(gr, nil))
 }
 
 // ListGroups lists the org's groups, or with member=me those the
@@ -93,9 +93,18 @@ func (s *Server) ListGroups(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
+	named := make([]grn.GRN, len(groups))
+	for i, gr := range groups {
+		named[i] = gr.GRN
+	}
+	grants, err := s.orgs.ListGroupGrants(r.Context(), named...)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.GroupPage{Groups: make([]apigen.Group, 0, len(groups)), NextPageToken: next}
 	for _, gr := range groups {
-		out.Groups = append(out.Groups, groupToAPI(gr))
+		out.Groups = append(out.Groups, groupToAPI(gr, grants))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -116,7 +125,12 @@ func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, groupToAPI(gr))
+	out, err := s.groupWithGrants(r.Context(), gr)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // UpdateGroup renames a group. Requires the admin role.
@@ -158,7 +172,12 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, groupToAPI(gr))
+	out, err := s.groupWithGrants(r.Context(), gr)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // DeleteGroup removes a group. Requires the admin role.
@@ -276,13 +295,21 @@ func groupGRN(orgSlug, groupSlug string) grn.GRN {
 	return grn.New(orgSlug, org.ServiceTypeGroup, groupSlug)
 }
 
-func groupToAPI(g *org.Group) apigen.Group {
-	return apigen.Group{
+// groupToAPI renders a group with those of grants that are its own.
+func groupToAPI(g *org.Group, grants []*org.GroupGrant) apigen.Group {
+	out := apigen.Group{
 		Grn:    g.GRN.String(),
 		Name:   g.Name,
 		OrgGrn: g.Organization.String(),
 		Roles:  rolesToAPI(g.Roles),
+		Grants: []apigen.GroupGrant{},
 	}
+	for _, gg := range grants {
+		if gg.Group == g.GRN {
+			out.Grants = append(out.Grants, grantToAPI(gg))
+		}
+	}
+	return out
 }
 
 // scopedRoles validates the roles a group or project grants its own

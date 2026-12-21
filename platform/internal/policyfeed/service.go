@@ -96,6 +96,13 @@ func (s *service) Run(ctx context.Context) error {
 					slog.String("code", r.Code),
 					slog.String("reason", r.Reason))
 			}
+			for _, r := range result.TeamSetAside {
+				s.logger.Error("policy service refused a team's grant for good; it is set aside",
+					slog.String("team", r.Link.Team),
+					slog.String("resource", r.Link.Resource),
+					slog.String("code", r.Code),
+					slog.String("reason", r.Reason))
+			}
 			for _, r := range result.Refused {
 				s.logger.Error("policy service refused an entity; its delete was sent instead",
 					slog.String("entity_type", r.Entity.Type),

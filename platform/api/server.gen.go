@@ -16,6 +16,45 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessEntryStanding.
+const (
+	AccessHeld           AccessEntryStanding = "held"
+	AccessOwnerNotInTeam AccessEntryStanding = "ownerNotInTeam"
+)
+
+// Valid indicates whether the value is a known member of the AccessEntryStanding enum.
+func (e AccessEntryStanding) Valid() bool {
+	switch e {
+	case AccessHeld:
+		return true
+	case AccessOwnerNotInTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessSourceKind.
+const (
+	AccessFromGroup      AccessSourceKind = "group"
+	AccessFromMembership AccessSourceKind = "membership"
+	AccessFromProject    AccessSourceKind = "project"
+)
+
+// Valid indicates whether the value is a known member of the AccessSourceKind enum.
+func (e AccessSourceKind) Valid() bool {
+	switch e {
+	case AccessFromGroup:
+		return true
+	case AccessFromMembership:
+		return true
+	case AccessFromProject:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppDelivery.
 const (
 	AppDeliveryPull AppDelivery = "pull"
@@ -1009,6 +1048,24 @@ func (e FoundKindKind) Valid() bool {
 	case FoundProject:
 		return true
 	case FoundTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GrantRole.
+const (
+	GrantRoleAdmin  GrantRole = "admin"
+	GrantRoleMember GrantRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the GrantRole enum.
+func (e GrantRole) Valid() bool {
+	switch e {
+	case GrantRoleAdmin:
+		return true
+	case GrantRoleMember:
 		return true
 	default:
 		return false
@@ -2139,6 +2196,34 @@ func (e ListGroupsParamsMember) Valid() bool {
 		return false
 	}
 }
+
+// AccessEntry defines model for AccessEntry.
+type AccessEntry struct {
+	// ResourceGrn The organization, a project or a team.
+	ResourceGrn  string       `json:"resourceGrn"`
+	ResourceName string       `json:"resourceName"`
+	Role         Role         `json:"role"`
+	Source       AccessSource `json:"source"`
+
+	// Standing `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and not held, while its owner is not in that team (garam-server ADR-0363).
+	Standing AccessEntryStanding `json:"standing"`
+}
+
+// AccessEntryStanding `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and not held, while its owner is not in that team (garam-server ADR-0363).
+type AccessEntryStanding string
+
+// AccessSource defines model for AccessSource.
+type AccessSource struct {
+	// Grn The organization, team or project the role comes through.
+	Grn string `json:"grn"`
+
+	// Kind `membership` is the member's own role in the organization; `group` a team the member is in, by a grant or by the team's own roles; `project` a project the member is in, by the project's own roles.
+	Kind AccessSourceKind `json:"kind"`
+	Name string           `json:"name"`
+}
+
+// AccessSourceKind `membership` is the member's own role in the organization; `group` a team the member is in, by a grant or by the team's own roles; `project` a project the member is in, by the project's own roles.
+type AccessSourceKind string
 
 // App An app's record (ADR-0192 decision 2). Every difference between apps is one of these settings.
 type App struct {
@@ -3844,6 +3929,9 @@ type FoundObject struct {
 	Name *string `json:"name,omitempty"`
 }
 
+// GrantRole A role a team can be given; `owner` is a person's alone.
+type GrantRole string
+
 // GrnDescription defines model for GrnDescription.
 type GrnDescription struct {
 	// Actions The names of the actions whose resource types name `entityType`, sorted. `getRegistry` says what each applies to.
@@ -3879,6 +3967,9 @@ type GrnDescription struct {
 
 // Group defines model for Group.
 type Group struct {
+	// Grants The roles the team gives its members on the organization and its projects, ordered by resource GRN.
+	Grants []GroupGrant `json:"grants"`
+
 	// Grn Example: grn:acme/iam/group/eng
 	Grn    string `json:"grn"`
 	Name   string `json:"name"`
@@ -3894,6 +3985,31 @@ type GroupCreate struct {
 
 	// Roles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 	Roles *ScopedRoles `json:"roles,omitempty"`
+}
+
+// GroupGrant defines model for GroupGrant.
+type GroupGrant struct {
+	GrantedAt time.Time `json:"grantedAt"`
+
+	// GrantedBy GRN of the person who gave the grant.
+	GrantedBy string `json:"grantedBy"`
+
+	// ResourceGrn The organization or a project of it.
+	//
+	// Example: grn:root/iam/org/acme
+	ResourceGrn  string `json:"resourceGrn"`
+	ResourceName string `json:"resourceName"`
+
+	// Role A role a team can be given; `owner` is a person's alone.
+	Role GrantRole `json:"role"`
+}
+
+// GroupGrantPut defines model for GroupGrantPut.
+type GroupGrantPut struct {
+	ResourceGrn string `json:"resourceGrn"`
+
+	// Role A role a team can be given; `owner` is a person's alone.
+	Role GrantRole `json:"role"`
 }
 
 // GroupPage defines model for GroupPage.
@@ -4342,6 +4458,13 @@ type Member struct {
 	Role     Role      `json:"role"`
 	Since    time.Time `json:"since"`
 	UserGrn  string    `json:"userGrn"`
+}
+
+// MemberAccess defines model for MemberAccess.
+type MemberAccess struct {
+	// Entries One entry per role and source, ordered by resource GRN and then by source GRN. The same role from two sources is two entries; the highest role on a resource is the one that counts.
+	Entries   []AccessEntry `json:"entries"`
+	MemberGrn string        `json:"memberGrn"`
 }
 
 // MemberRef A group or project member, addressed by GRN.
@@ -5825,6 +5948,9 @@ type DeclarationID = string
 // FileName defines model for fileName.
 type FileName = string
 
+// GrantResourceGrn defines model for grantResource.
+type GrantResourceGrn = string
+
 // GroupSlug defines model for group.
 type GroupSlug = string
 
@@ -6461,6 +6587,9 @@ type CreateGroupJSONRequestBody = GroupCreate
 
 // UpdateGroupJSONRequestBody defines body for UpdateGroup for application/json ContentType.
 type UpdateGroupJSONRequestBody = GroupPatch
+
+// PutGroupGrantJSONRequestBody defines body for PutGroupGrant for application/json ContentType.
+type PutGroupGrantJSONRequestBody = GroupGrantPut
 
 // AddGroupMemberJSONRequestBody defines body for AddGroupMember for application/json ContentType.
 type AddGroupMemberJSONRequestBody = MemberRef
@@ -7205,6 +7334,12 @@ type ServerInterface interface {
 	// UpdateGroup Rename a group. Requires the `admin` role.
 	// (PATCH /v1/orgs/{org}/groups/{group})
 	UpdateGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
+	// PutGroupGrant Give a team a role on the organization or one of its projects. Requires `iam:policy.attach` on the organization.
+	// (PUT /v1/orgs/{org}/groups/{group}/grants)
+	PutGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
+	// DeleteGroupGrant Take a team's role on a resource away. Requires `iam:policy.attach` on the organization.
+	// (DELETE /v1/orgs/{org}/groups/{group}/grants/{resource})
+	DeleteGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug, grantResourceGrn GrantResourceGrn)
 	// ListGroupMembers List a group's members. Requires the `member` role.
 	// (GET /v1/orgs/{org}/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
@@ -7322,6 +7457,9 @@ type ServerInterface interface {
 	// UpdateOrgMember Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
 	// (PATCH /v1/orgs/{org}/members/{member})
 	UpdateOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
+	// GetMemberAccess Say what roles a person or a bot holds and where each comes from. Requires the `member` role.
+	// (GET /v1/orgs/{org}/members/{member}/access)
+	GetMemberAccess(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
 	// ListModelRoutes List the model routes the organization's clusters reported. Requires the `member` role.
 	// (GET /v1/orgs/{org}/model-routes)
 	ListModelRoutes(w http.ResponseWriter, r *http.Request, org Org)
@@ -12418,6 +12556,85 @@ func (siw *ServerInterfaceWrapper) UpdateGroup(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// PutGroupGrant operation middleware
+func (siw *ServerInterfaceWrapper) PutGroupGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var groupSlug GroupSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &groupSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutGroupGrant(w, r, org, groupSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteGroupGrant operation middleware
+func (siw *ServerInterfaceWrapper) DeleteGroupGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var groupSlug GroupSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &groupSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "resource" -------------
+	var grantResourceGrn GrantResourceGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "resource", r.PathValue("resource"), &grantResourceGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteGroupGrant(w, r, org, groupSlug, grantResourceGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGroupMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListGroupMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -13875,6 +14092,41 @@ func (siw *ServerInterfaceWrapper) UpdateOrgMember(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrgMember(w, r, org, memberGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMemberAccess operation middleware
+func (siw *ServerInterfaceWrapper) GetMemberAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var memberGrn MemberGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &memberGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMemberAccess(w, r, org, memberGrn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18214,6 +18466,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/members", wrapper.ListOrgMembers)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}", wrapper.RemoveOrgMember)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}", wrapper.UpdateOrgMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/access", wrapper.GetMemberAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/leave", wrapper.LeaveOrg)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/transfer-ownership", wrapper.TransferOrgOwnership)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups", wrapper.ListGroups)
@@ -18224,6 +18477,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members", wrapper.ListGroupMembers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members", wrapper.AddGroupMember)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members/{member}", wrapper.RemoveGroupMember)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/grants", wrapper.PutGroupGrant)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/grants/{resource}", wrapper.DeleteGroupGrant)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/projects", wrapper.ListProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/projects", wrapper.CreateProject)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}", wrapper.DeleteProject)
