@@ -221,4 +221,9 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "undo.roleChanged": "{name} 님이 {role}(이)가 되었습니다.",
   "undo.cancelling": "초대를 취소합니다.",
   "undo.cancelled": "초대를 취소했습니다.",
+  "console.memberList.botTag": "봇",
+  "console.memberList.removeItem": "조직에서 내보내기…",
+  "console.memberList.roleOf": "{name}의 역할",
+  "console.memberList.columnRoleStatus": "역할",
+  "console.memberList.columnLastActive": "마지막 활동",
 };

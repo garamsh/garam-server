@@ -94,4 +94,9 @@ export const adminEn = {
   "admin.overview.startCluster": "Register a cluster",
   "admin.overview.startBot": "Make a bot",
   "admin.overview.startDone": "Done",
+  "admin.members.chipAll": "All",
+  "admin.members.chipPeople": "People",
+  "admin.members.chipBots": "Bots",
+  "admin.members.chipInvited": "Invited",
+  "admin.members.chips": "Show",
 } as const;

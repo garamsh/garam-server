@@ -220,4 +220,9 @@ export const consoleEn = {
   "undo.roleChanged": "{name} is now {role}.",
   "undo.cancelling": "The invitation will be cancelled.",
   "undo.cancelled": "The invitation was cancelled.",
+  "console.memberList.botTag": "Bot",
+  "console.memberList.removeItem": "Remove from organization…",
+  "console.memberList.roleOf": "Role of {name}",
+  "console.memberList.columnRoleStatus": "Role",
+  "console.memberList.columnLastActive": "Last active",
 } as const;

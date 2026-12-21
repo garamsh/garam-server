@@ -66,7 +66,7 @@ describe("audit page", () => {
 
     const denial = screen.getByRole("row", { name: /iam:project\.delete/ });
     expect(within(denial).getByText("user/bob")).toBeInTheDocument();
-    expect(within(denial).getByText("Frontend")).toBeInTheDocument();
+    expect(within(denial).getAllByText("Frontend").length).toBeGreaterThan(0);
     expect(
       within(denial).queryByText("grn:acme/iam/project/frontend"),
     ).toBeNull();

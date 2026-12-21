@@ -201,32 +201,66 @@ describe("the menu", () => {
     expect(entries()).not.toContain("Admin");
   });
 
-  it("offers no fold where an entry holds one page", () => {
+  it("offers no fold where an entry holds one page, nor on Admin, which is always open", () => {
     renderSidebar("admin");
 
     expect(screen.queryByRole("button", { name: "Open Inbox" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Bots" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open People" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Open Admin" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open Admin" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close Admin" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
+  });
+
+  it("lists Admin in one level under four headings", () => {
+    renderSidebar("admin");
+
+    const admin = screen.getByRole("list", { name: "Admin" });
+    expect(
+      within(admin)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "Overview",
+      "Members",
+      "Teams",
+      "Permissions",
+      "Access log",
+      "Clusters",
+      "Apps",
+      "Settings",
+    ]);
+    for (const heading of ["People", "Access", "Running", "Organization"]) {
+      expect(within(admin).getByText(heading)).toBeVisible();
+    }
+    expect(
+      within(admin).getByRole("link", { name: "Access log" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/audit");
+  });
+
+  it("marks the row a page without a row of its own belongs to", () => {
+    path.current = "/console/orgs/acme/registered-bots";
+    renderSidebar("owner");
+
+    expect(screen.getByRole("link", { name: "Members" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("unfolds an entry in place and folds it again", async () => {
     const user = userEvent.setup();
     renderSidebar("admin");
-    const fold = screen.getByRole("button", { name: "Open Admin" });
+    const fold = screen.getByRole("button", { name: "Open Chat" });
     expect(fold).toHaveAttribute("aria-expanded", "false");
 
     await user.click(fold);
 
-    const opened = screen.getByRole("button", { name: "Close Admin" });
+    const opened = screen.getByRole("button", { name: "Close Chat" });
     expect(opened).toHaveAttribute("aria-expanded", "true");
-    const admin = screen.getByRole("list", { name: "Admin" });
-    expect(
-      within(admin).getByRole("link", { name: "Access log" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/audit");
 
     await user.click(opened);
-    expect(screen.getByRole("button", { name: "Open Admin" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Open Chat" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -248,7 +282,6 @@ describe("the menu", () => {
     renderSidebar("owner");
 
     expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Close Admin" })).toBeNull();
     expect(screen.getByRole("link", { name: "Members" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -258,16 +291,16 @@ describe("the menu", () => {
   it("keeps what the caller unfolded for each organization apart", async () => {
     const user = userEvent.setup();
     const view = renderSidebar("owner");
-    await user.click(screen.getByRole("button", { name: "Open Admin" }));
-    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Open Chat" }));
+    expect(screen.getByRole("button", { name: "Close Chat" })).toBeVisible();
 
     path.current = "/console/orgs/beta";
     view.rerender(sidebar("owner"));
-    expect(screen.queryByRole("list", { name: "Admin" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close Chat" })).toBeNull();
 
     path.current = "/console/orgs/acme";
     view.rerender(sidebar("owner"));
-    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Close Chat" })).toBeVisible();
   });
 
   it("leaves out a list the server denies the caller", () => {

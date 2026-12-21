@@ -1,8 +1,10 @@
 import { UserRound } from "lucide-react";
 import type { Metadata } from "next";
 
+import { getSession } from "@/features/auth";
 import {
   getOrg,
+  lookupBotRegistrations,
   lookupOrgMembers,
   readPendingInvitations,
   slugFromGrn,
@@ -24,6 +26,7 @@ import { roleLabel } from "../../../_components/role-label";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import { InviteDialog } from "./_components/invite-dialog";
+import { KindChips, kindOf, type MemberKind } from "./_components/kind-chips";
 import { PendingInvitations } from "./_components/pending-invitations";
 
 /** Head metadata for the members route, in the request's language. */
@@ -33,7 +36,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ team?: string; invite?: string }>;
+  searchParams: Promise<{
+    team?: string;
+    invite?: string;
+    kind?: string;
+    role?: string;
+  }>;
 };
 
 /**
@@ -108,6 +116,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
     lookupOrgMembers(org),
     readMemberChoices(org, query.team, {
       invite: { action: "iam:org.invite" },
+      owner: { action: "iam:org.delete" },
     }),
   ]);
 
@@ -155,8 +164,39 @@ export default async function MembersPage({ params, searchParams }: Params) {
     );
   }
 
-  const all: MemberRow[] = people.data.map((person) => {
+  const kind = kindOf(query.kind);
+  const session = await getSession();
+  const self = session.status === "signed-in" ? session.user.grn : null;
+  const mayInvite = choices.may.get("invite") !== "denied";
+  const mayOwn = choices.may.get("owner") !== "denied";
+  const bots = await lookupBotRegistrations(org);
+  const botRows: MemberRow[] =
+    bots.status === "ok"
+      ? bots.data
+          .filter((bot) => bot.state === "active")
+          .map((bot) => {
+            const identifier = slugFromGrn(bot.grn);
+            return {
+              kind: "agent",
+              grn: bot.grn,
+              identifier,
+              name: bot.name,
+              href: orgHref(org, `registered-bots/${identifier}`),
+              status: {
+                tone: "ok",
+                label: t("registeredBots.state.active"),
+              },
+              detail: bot.owner.name,
+              runsOn: null,
+              lastSeen: bot.decidedAt ?? null,
+            };
+          })
+      : [];
+  const peopleRows: MemberRow[] = people.data.map((person) => {
     const identifier = slugFromGrn(person.userGrn);
+    // Who may touch an owner, or make one, is an owner's alone
+    // (ADR-0241); an admin changes members and admins.
+    const may = person.role === "owner" ? mayOwn : mayInvite;
     return {
       kind: "person",
       grn: person.userGrn,
@@ -167,11 +207,42 @@ export default async function MembersPage({ params, searchParams }: Params) {
       detail: null,
       runsOn: null,
       lastSeen: null,
+      role: person.role,
+      roleOptions:
+        may && person.userGrn !== self
+          ? (["member", "admin", "owner"] as const).filter(
+              (role) => role !== person.role && (role !== "owner" || mayOwn),
+            )
+          : [],
+      removable: may && person.userGrn !== self,
     };
   });
-  const rows = all.filter(
-    (row) => choices.inTeam === null || choices.inTeam.has(row.grn),
+  const inKind = (row: MemberRow) =>
+    kind === "all" ||
+    (kind === "people" && row.kind === "person") ||
+    (kind === "bots" && row.kind === "agent");
+  const rows = (kind === "invited" ? [] : [...peopleRows, ...botRows]).filter(
+    (row) =>
+      inKind(row) &&
+      (choices.inTeam === null || choices.inTeam.has(row.grn)) &&
+      (!query.role || (row.kind === "person" && row.role === query.role)),
   );
+  const invited =
+    pending && pending.status === "ok" ? pending.data.length : null;
+  const chips = [
+    {
+      kind: "all",
+      label: t("admin.members.chipAll"),
+      count: peopleRows.length + botRows.length,
+    },
+    {
+      kind: "people",
+      label: t("admin.members.chipPeople"),
+      count: peopleRows.length,
+    },
+    { kind: "bots", label: t("admin.members.chipBots"), count: botRows.length },
+    { kind: "invited", label: t("admin.members.chipInvited"), count: invited },
+  ] satisfies { kind: MemberKind; label: string; count: number | null }[];
 
   return (
     <ListPage title={title} primaryAction={invite}>
@@ -180,20 +251,36 @@ export default async function MembersPage({ params, searchParams }: Params) {
           {t("admin.members.groupFilterOff")}
         </RefusedRead>
       )}
-      <MemberList
-        org={org}
-        kind="person"
-        rows={rows}
-        filters={{
-          team: query.team ?? "",
-          runs: "",
-          teams: choices.teams,
-          runsOn: null,
-        }}
-        teamChoices={choices.teamChoices}
-        empty={<EmptyState icon={UserRound} title={t("admin.members.none")} />}
+      <KindChips
+        label={t("admin.members.chips")}
+        chosen={kind}
+        chips={chips}
+        keep={{ team: query.team ?? "", role: query.role ?? "" }}
       />
-      {pendingPart}
+      {kind !== "invited" && (
+        <MemberList
+          org={org}
+          kind="mixed"
+          rows={rows}
+          filters={{
+            team: query.team ?? "",
+            runs: "",
+            teams: choices.teams,
+            runsOn: null,
+            role: query.role ?? "",
+            roles: (["owner", "admin", "member"] as const).map((role) => ({
+              value: role,
+              label: roleLabel(t, role),
+            })),
+            kind: query.kind ?? "",
+          }}
+          teamChoices={choices.teamChoices}
+          empty={
+            <EmptyState icon={UserRound} title={t("admin.members.none")} />
+          }
+        />
+      )}
+      {(kind === "all" || kind === "invited") && pendingPart}
     </ListPage>
   );
 }

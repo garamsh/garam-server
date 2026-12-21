@@ -98,4 +98,9 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.startCluster": "클러스터 등록하기",
   "admin.overview.startBot": "봇 만들기",
   "admin.overview.startDone": "완료",
+  "admin.members.chipAll": "전체",
+  "admin.members.chipPeople": "사람",
+  "admin.members.chipBots": "봇",
+  "admin.members.chipInvited": "초대함",
+  "admin.members.chips": "보기",
 };

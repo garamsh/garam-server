@@ -10,6 +10,8 @@ import { MemberMark } from "@/components/member-mark";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { Time } from "@/components/time";
 import { Button } from "@garam/design/ui/button";
+import { updateOrgMember, removeOrgMember } from "@/features/orgs/actions";
+import { useHydrated } from "@/hooks/use-hydrated";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +35,8 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "./action-dialog";
 import { InactiveButton } from "./inactive-button";
+import { roleLabel, type OrgRole } from "./role-label";
+import { useUndo, type UndoResult } from "./undo-toast";
 
 /** One person or agent as the list shows it, decided on the server. */
 export type MemberRow = {
@@ -49,6 +53,12 @@ export type MemberRow = {
   runsOn: { key: string; label: string } | null;
   /** When an agent last reported; none for a person or before any. */
   lastSeen: string | null;
+  /** A person's role, set where the list may change it. */
+  role?: OrgRole;
+  /** The roles the caller may give this person; none leaves the role fixed. */
+  roleOptions?: readonly OrgRole[];
+  /** Whether the caller may remove this person from the organization. */
+  removable?: boolean;
 };
 
 /** A value a filter or a dialog offers, and how it is named. */
@@ -63,13 +73,153 @@ export type MemberFilters = {
   runs: string;
   teams: Choice[];
   runsOn: Choice[] | null;
+  /** The role filtered on and the roles to choose; only the members list has them. */
+  role?: string;
+  roles?: Choice[];
+  /** The kind chip chosen, carried so a filter does not drop it. */
+  kind?: string;
 };
+
+/** What a list holds: people, bots, or the two in one table. */
+type ListKind = MemberRow["kind"] | "mixed";
 
 /** The filter value meaning "no filter", since an option cannot be "". */
 const ANY = "any";
 
+const sendOf = (fields: Record<string, string>) => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+};
+
+/**
+ * A person's role as a select in their row: the change is sent at once
+ * and its toast offers Undo, which sends the role they had.
+ */
+function RoleSelect({ org, row }: { org: string; row: MemberRow }) {
+  const t = useTranslator();
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const { sendNow } = useUndo();
+  const from = row.role as OrgRole;
+  const [value, setValue] = useState<OrgRole>(from);
+  const send = async (to: OrgRole): Promise<UndoResult> => {
+    const state = await updateOrgMember(
+      { status: "idle" },
+      sendOf({ org, member: row.grn, role: to }),
+    );
+    return state.status === "updated"
+      ? { ok: true }
+      : { ok: false, message: state.status === "error" ? state.message : "" };
+  };
+  const options = [from, ...(row.roleOptions ?? []).filter((r) => r !== from)];
+  return (
+    <Select
+      value={value}
+      disabled={!hydrated}
+      onValueChange={(next) => {
+        const to = next as OrgRole;
+        setValue(to);
+        const label = roleLabel(t, to).toLowerCase();
+        sendNow({
+          message: t("undo.roleChanging", { name: row.name, role: label }),
+          done: t("undo.roleChanged", { name: row.name, role: label }),
+          commit: () => send(to),
+          undo: () => send(from),
+          onUndo: () => setValue(from),
+          onSettled: (result) => {
+            if (!result.ok) setValue(from);
+            router.refresh();
+          },
+        });
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        className="h-7 w-28"
+        aria-label={t("console.memberList.roleOf", { name: row.name })}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((role) => (
+          <SelectItem key={role} value={role}>
+            {roleLabel(t, role)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Removes a person from the organization after the undo delay. */
+function useRemove(org: string, row: MemberRow) {
+  const t = useTranslator();
+  const router = useRouter();
+  const { defer } = useUndo();
+  return () =>
+    defer({
+      message: t("undo.removing", { name: row.name }),
+      done: t("undo.removed", { name: row.name }),
+      commit: async () => {
+        const state = await removeOrgMember(
+          { status: "idle" },
+          sendOf({ org, member: row.grn }),
+        );
+        return state.status === "removed"
+          ? { ok: true }
+          : {
+              ok: false,
+              message: state.status === "error" ? state.message : "",
+            };
+      },
+      onSettled: () => router.refresh(),
+    });
+}
+
+function RowActions({
+  org,
+  row,
+  addToTeam,
+}: {
+  org: string;
+  row: MemberRow;
+  addToTeam: (rows: MemberRow[]) => void;
+}) {
+  const t = useTranslator();
+  const remove = useRemove(org, row);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t("console.memberList.actionsFor", { name: row.name })}
+        >
+          <MoreHorizontal aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild>
+          <Link href={row.href}>{t("console.memberList.open")}</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => addToTeam([row])}>
+          {t("console.memberList.addToGroupItem")}
+        </DropdownMenuItem>
+        {row.removable && (
+          <DropdownMenuItem variant="destructive" onSelect={remove}>
+            {t("console.memberList.removeItem")}
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function columns(
-  kind: MemberRow["kind"],
+  org: string,
+  kind: ListKind,
   addToTeam: (rows: MemberRow[]) => void,
   t: Translate,
 ): ColumnDef<MemberRow, unknown>[] {
@@ -89,6 +239,11 @@ function columns(
         >
           {row.name}
         </Link>
+        {kind === "mixed" && row.kind === "agent" && (
+          <span className="shrink-0 rounded-sm border px-1 text-xs text-muted-foreground">
+            {t("console.memberList.botTag")}
+          </span>
+        )}
       </div>
     ),
   };
@@ -97,16 +252,21 @@ function columns(
     header:
       kind === "person"
         ? t("console.memberList.columnRole")
-        : t("console.memberList.columnStatus"),
+        : kind === "mixed"
+          ? t("console.memberList.columnRoleStatus")
+          : t("console.memberList.columnStatus"),
     accessorFn: (row) => row.status.label,
-    cell: ({ row: { original: row } }) => (
-      <div className="flex flex-col gap-0.5">
-        <StatusDot {...row.status} />
-        {row.detail && (
-          <span className="text-xs text-muted-foreground">{row.detail}</span>
-        )}
-      </div>
-    ),
+    cell: ({ row: { original: row } }) =>
+      row.role && row.roleOptions && row.roleOptions.length > 0 ? (
+        <RoleSelect org={org} row={row} />
+      ) : (
+        <div className="flex flex-col gap-0.5">
+          <StatusDot {...row.status} />
+          {row.detail && (
+            <span className="text-xs text-muted-foreground">{row.detail}</span>
+          )}
+        </div>
+      ),
   };
   const agentColumns: ColumnDef<MemberRow, unknown>[] = [
     {
@@ -141,44 +301,36 @@ function columns(
     ),
     enableSorting: false,
     cell: ({ row: { original: row } }) => (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={t("console.memberList.actionsFor", { name: row.name })}
-          >
-            <MoreHorizontal aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem asChild>
-            <Link href={row.href}>{t("console.memberList.open")}</Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => addToTeam([row])}>
-            {t("console.memberList.addToGroupItem")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RowActions org={org} row={row} addToTeam={addToTeam} />
     ),
   };
+  const seen: ColumnDef<MemberRow, unknown> = {
+    ...agentColumns[1],
+    header: t("console.memberList.columnLastActive"),
+    cell: ({ row: { original: row } }) =>
+      row.lastSeen ? (
+        <Time value={row.lastSeen} />
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  };
+  if (kind === "mixed") return [name, status, seen, actions];
   return [name, status, ...(kind === "agent" ? agentColumns : []), actions];
 }
 
 /** "Scout", "Scout and Ada", "3 members". */
 function whom(
   rows: readonly MemberRow[],
-  kind: MemberRow["kind"],
+  kind: ListKind,
   t: Translate,
 ): string {
   if (rows.length === 1) return rows[0].name;
   if (rows.length === 2)
     return `${rows[0].name}${t("shared.and")}${rows[1].name}`;
   return t(
-    kind === "person"
-      ? "console.memberList.countPeople"
-      : "console.memberList.countBots",
+    kind === "agent"
+      ? "console.memberList.countBots"
+      : "console.memberList.countPeople",
     { count: rows.length },
   );
 }
@@ -266,7 +418,7 @@ export function MemberList({
   empty,
 }: {
   org: string;
-  kind: MemberRow["kind"];
+  kind: ListKind;
   rows: MemberRow[];
   filters: MemberFilters;
   /** The teams the server does not deny the caller adding to. */
@@ -279,9 +431,14 @@ export function MemberList({
   // The rows the team dialog is open for; null while it is closed.
   const [adding, setAdding] = useState<MemberRow[] | null>(null);
 
-  function setFilter(name: "team" | "runs", value: string) {
+  function setFilter(name: "team" | "runs" | "role", value: string) {
     const next = new URLSearchParams();
-    const current = { team: filters.team, runs: filters.runs };
+    const current = {
+      team: filters.team,
+      runs: filters.runs,
+      role: filters.role ?? "",
+      kind: filters.kind ?? "",
+    };
     for (const [key, held] of Object.entries({ ...current, [name]: value })) {
       if (held && held !== ANY) next.set(key, held);
     }
@@ -307,18 +464,18 @@ export function MemberList({
 
   const target = adding ?? [];
   // A list with nothing in it and no filter set has nothing to narrow.
-  const filtered = filters.team !== "" || filters.runs !== "";
+  const filtered = filters.team !== "" || filters.runs !== "" || !!filters.role;
   const nothing = rows.length === 0 && !filtered;
 
   return (
     <div className="flex flex-col gap-4">
       <DataTable
         label={
-          kind === "person"
-            ? t("console.memberList.tablePeople")
-            : t("console.memberList.tableBots")
+          kind === "agent"
+            ? t("console.memberList.tableBots")
+            : t("console.memberList.tablePeople")
         }
-        columns={columns(kind, setAdding, t)}
+        columns={columns(org, kind, setAdding, t)}
         data={rows}
         getRowId={(row) => row.grn}
         empty={empty}
@@ -332,6 +489,14 @@ export function MemberList({
                   value={filters.team}
                   choices={filters.teams}
                   onChange={(value) => setFilter("team", value)}
+                />
+              )}
+              {filters.roles && (
+                <FilterSelect
+                  label={t("console.memberList.columnRole")}
+                  value={filters.role ?? ""}
+                  choices={filters.roles}
+                  onChange={(value) => setFilter("role", value)}
                 />
               )}
               {filters.runsOn && (
