@@ -2805,3 +2805,10 @@ ADRs:
   unused; three switches; supersedes 0209 and, in part, 0120, 0189,
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
   ADR-0367; accepted
+- [0366](./adr/0366-suspending-a-member-sets-their-access-aside-with-the-role-kept-and-an-organization-keeps-one-owner-who-is-not-suspended.md)
+  — suspending a member is a timestamp beside their role that stops
+  their role link, their place under the organization's members, teams
+  and projects, and the links of the bots they registered, so the
+  delegation is cut; an organization keeps one owner who is not
+  suspended; a member cannot suspend themself; who invited a member is
+  read from the invitation; garam ADR-0366; accepted

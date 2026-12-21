@@ -261,7 +261,10 @@ true of the platform.
   membership, as the caller `platform` and with no writer, and the
   outbox carries it, so a rebuild rewrites it. Built for an
   organization membership (#1878), by the rules of §Role links under
-  Delivery. A group's and a project's roles are written the same way
+  Delivery. A member whose membership is suspended
+  (ADR-0366) has no role link, no place under the organization's members,
+  teams or projects, and no link on a bot they registered, until they
+  are resumed. A group's and a project's roles are written the same way
   as scoped links (#1896, ADR-0162), and a user holds no role of its
   own: `users.roles` is removed.
 - **A writer reads its own write.** A request that changes an entity, a
