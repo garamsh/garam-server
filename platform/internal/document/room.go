@@ -71,13 +71,12 @@ type RoomMessagePage struct {
 }
 
 // Meeting is a meeting held in a room. Page is the meeting page whose
-// body is the notes, PagePath where it is now and Name its name.
+// body is the notes and Title its title.
 type Meeting struct {
 	ID        string
 	Room      string
 	Page      string
-	PagePath  string
-	Name      string
+	Title     string
 	NoteTaker string
 	StartedBy string
 	StartedAt time.Time
@@ -95,8 +94,8 @@ type Room struct {
 }
 
 // MeetingDraft is a meeting to start. Page is the meeting page made for
-// it, by the rules of a node draft; its drawer is the room's own where
-// Page.Parent is nil. NoteTaker, where set, is asked to take the notes
+// it, by the rules of a node draft; it goes under the room's own parent
+// where Parent is nil. NoteTaker, where set, is asked to take the notes
 // and joins the room.
 type MeetingDraft struct {
 	Page      NodeDraft
@@ -104,9 +103,10 @@ type MeetingDraft struct {
 	NoteTaker string
 }
 
-// ActionItem is a to-do a meeting decided: a todo node made by the
-// rules of a node draft, in the meeting page's drawer where Parent is
-// nil, and linked from the meeting's notes.
+// ActionItem is a to-do a meeting decided: a page made by the rules of
+// a node draft, assigned through its properties, under the meeting
+// page's parent where Parent is nil, and linked from the meeting's
+// notes.
 type ActionItem struct {
 	Todo   NodeDraft
 	Parent *string
@@ -172,7 +172,7 @@ func RoomMemberIDs(ids []string) ([]string, error) {
 // ActionItemLine is the line that links the to-do todo from a
 // meeting's notes (ADR-0298).
 func ActionItemLine(todo Node) string {
-	return "- [ ] " + LinkTo(todo.Name, todo.ID)
+	return "- [ ] " + LinkTo(todo.Title, todo.ID)
 }
 
 // AppendLine adds line at the end of body, on a line of its own.

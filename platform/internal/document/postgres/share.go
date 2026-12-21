@@ -39,10 +39,14 @@ func shareable(ctx context.Context, q *db.Queries, org grn.GRN, id string) (docu
 	if err != nil {
 		return document.Node{}, pgtype.UUID{}, err
 	}
-	if err := document.Shareable(n.Type, n.Path); err != nil {
+	pid, _ := nodeID(n.ID)
+	memory, err := underMemory(ctx, q, org, pid)
+	if err != nil {
 		return document.Node{}, pgtype.UUID{}, err
 	}
-	pid, _ := nodeID(n.ID)
+	if err := document.Shareable(n.Kind, n.TrashedAt != nil, memory); err != nil {
+		return document.Node{}, pgtype.UUID{}, err
+	}
 	return n, pid, nil
 }
 
@@ -270,10 +274,15 @@ func (s *Store) Published(ctx context.Context, token string) (document.Published
 	if err != nil {
 		return document.PublishedPage{}, pgxerr.Classify(err, "read the published page", document.ErrUnpublished, nil)
 	}
-	if document.Shareable(document.NodeType(row.Type), row.Path) != nil {
+	org, _ := grn.Parse(row.OrgGrn)
+	memory, err := underMemory(ctx, s.q, org, row.PageID)
+	if err != nil {
+		return document.PublishedPage{}, err
+	}
+	if document.Shareable(document.NodeKind(row.Kind), row.Trashed, memory) != nil {
 		return document.PublishedPage{}, document.ErrUnpublished
 	}
-	return document.PublishedPage{Name: row.Name, Body: row.Body, OrgName: row.OrgName, ChangedAt: row.ChangedAt.Time}, nil
+	return document.PublishedPage{Name: row.Title, Body: row.Body, OrgName: row.OrgName, ChangedAt: row.ChangedAt.Time}, nil
 }
 
 // NodeComments implements document.ShareStore.
@@ -330,7 +339,10 @@ func (s *Store) CommentNode(ctx context.Context, org grn.GRN, author, id, body s
 	return out, err
 }
 
-func copyFrom(r db.CoworkCopy) document.Copy {
+// copyRow is a copy as every query of one answers it.
+type copyRow = db.LockCopyRow
+
+func copyFrom(r copyRow) document.Copy {
 	return document.Copy{
 		ID: uuidString(r.ID), Owner: r.OwnerGrn, Source: r.Source, Name: r.Name, Body: r.Body, Version: int(r.Version),
 		Editor: r.EditorGrn, Size: r.Size, ChangedAt: r.ChangedAt.Time, SyncedAt: r.SyncedAt.Time,
@@ -339,7 +351,7 @@ func copyFrom(r db.CoworkCopy) document.Copy {
 }
 
 // readCopy reads a copy with who it is shared with and its comments.
-func readCopy(ctx context.Context, q *db.Queries, r db.CoworkCopy) (document.Copy, error) {
+func readCopy(ctx context.Context, q *db.Queries, r copyRow) (document.Copy, error) {
 	c := copyFrom(r)
 	var err error
 	if c.Shares, err = copyShares(ctx, q, r.ID); err != nil {
@@ -376,7 +388,7 @@ func (s *Store) Copies(ctx context.Context, owner string) ([]document.Copy, int6
 	out := make([]document.Copy, 0, len(rows))
 	var used int64
 	for _, r := range rows {
-		out = append(out, copyFrom(db.CoworkCopy(r)))
+		out = append(out, copyFrom(copyRow(r)))
 		used += r.Size
 	}
 	return out, used, nil
@@ -390,7 +402,7 @@ func (s *Store) Copy(ctx context.Context, owner, source string) (document.Copy, 
 		if err != nil {
 			return pgxerr.Classify(err, "read shared page", document.ErrUnknownCopy, nil)
 		}
-		out, err = readCopy(ctx, q, r)
+		out, err = readCopy(ctx, q, copyRow(r))
 		return err
 	})
 	return out, err
@@ -447,7 +459,7 @@ func (s *Store) PutCopy(ctx context.Context, owner, source string, w document.Co
 		if err != nil {
 			return pgxerr.Classify(err, "read shared page", nil, nil)
 		}
-		out, err = readCopy(ctx, q, r)
+		out, err = readCopy(ctx, q, copyRow(r))
 		return err
 	})
 	return out, err
@@ -611,8 +623,18 @@ func shareOf(ctx context.Context, q *db.Queries, recipient, share string) (db.Ge
 	if err != nil {
 		return db.GetShareOfRow{}, pgxerr.Classify(err, "read the shared page", document.ErrUnknownShare, nil)
 	}
-	if !row.Reaches || (row.NodeID.Valid && document.Shareable(document.NodeType(row.Type), row.Path) != nil) {
+	if !row.Reaches {
 		return db.GetShareOfRow{}, document.ErrUnknownShare
+	}
+	if row.NodeID.Valid {
+		org, _ := grn.Parse(row.OrgGrn)
+		memory, err := underMemory(ctx, q, org, row.NodeID)
+		if err != nil {
+			return db.GetShareOfRow{}, err
+		}
+		if document.Shareable(document.NodeKind(row.Kind), row.Trashed, memory) != nil {
+			return db.GetShareOfRow{}, document.ErrUnknownShare
+		}
 	}
 	return row, nil
 }
@@ -630,7 +652,7 @@ func sharedPage(ctx context.Context, q *db.Queries, row db.GetShareOfRow) (docum
 		if err != nil {
 			return document.SharedPage{}, pgxerr.Classify(err, "read the shared page", document.ErrUnknownShare, nil)
 		}
-		out.Kind, out.Name, out.Body, out.Version, out.ChangedAt = document.SharedNode, n.Name, n.Body, int(n.Version), n.ChangedAt.Time
+		out.Kind, out.Name, out.Body, out.Version, out.ChangedAt = document.SharedNode, n.Title, n.Body, int(n.Version), n.ChangedAt.Time
 		out.Comments, err = nodeComments(ctx, q, row.NodeID)
 		return out, err
 	}
@@ -672,14 +694,11 @@ func (s *Store) ChangeShared(ctx context.Context, recipient, share, body string,
 		}
 		if row.NodeID.Valid {
 			org, _ := grn.Parse(row.OrgGrn)
-			if err := ensureReserved(ctx, q, org); err != nil {
-				return err
-			}
 			cur, err := lock(ctx, q, org, uuidString(row.NodeID), "")
 			if err != nil {
 				return err
 			}
-			if _, err := s.changeHeld(ctx, q, org, recipient, cur, document.NodeChange{Body: &body, Version: version}, ""); err != nil {
+			if _, err := s.changeHeld(ctx, q, org, recipient, cur, document.NodeChange{Body: &body, Version: version}); err != nil {
 				return err
 			}
 		} else {

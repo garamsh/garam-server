@@ -9,14 +9,14 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 )
 
-// TestLinkTo_WritesALinkWhoseTextCannotEndEarly holds ADR-0298's link: a
-// node's name is the text and `(node:<id>)` the target, and what would
-// end the text or the line is left out of the name.
+// TestLinkTo_WritesALinkWhoseTextCannotEndEarly holds ADR-0298's link:
+// a node's name is the text and `(node:<id>)` the target, and what
+// would end the text or the line is left out of the name.
 func TestLinkTo_WritesALinkWhoseTextCannotEndEarly(t *testing.T) {
 	assert.Equal(t, "[Deploy recovery](node:n1)", document.LinkTo("Deploy recovery", "n1"))
 	assert.Equal(t, "[a b c](node:n2)", document.LinkTo("[a]\nb c", "n2"))
 	assert.Equal(t, "(node:n1)", document.LinkTarget("n1"))
-	assert.Equal(t, "- [ ] [Check the copy](node:n3)", document.ActionItemLine(document.Node{ID: "n3", Name: "Check the copy"}))
+	assert.Equal(t, "- [ ] [Check the copy](node:n3)", document.ActionItemLine(document.Node{ID: "n3", Title: "Check the copy"}))
 }
 
 func TestReferences_ReadNodeLinksAndMentionsFromMarkdownOnce(t *testing.T) {
@@ -30,45 +30,33 @@ func TestReferences_ReadNodeLinksAndMentionsFromMarkdownOnce(t *testing.T) {
 
 func TestWakes_CallOnWhomAChangeNewlyMentionsOrAssignsAndNeverTheEditor(t *testing.T) {
 	bot, other, editor := "grn:acme/iam/bot/b1", "grn:acme/iam/bot/b2", "grn:acme/iam/user/ada"
-	before := document.Node{Type: document.NodeTodo, Body: "for [@B1](person:" + bot + ")", Editor: editor,
-		Properties: document.Properties{"Owner": editor}}
+	before := page("n", map[string]any{"assignee": editor})
+	before.Body = "for [@B1](person:" + bot + ")"
+	before.Editor = editor
 	after := before
 	after.Body = before.Body + " and [@me](person:" + editor + ")"
-	after.Properties = document.Properties{"Owner": editor, "Helpers": []any{bot, other}}
+	after.Properties = page("n", map[string]any{"assignee": editor, "attendees": []string{bot, other}}).Properties
 
 	assert.Equal(t, []document.Wake{
 		{Who: bot, Reason: document.WakeAssigned}, {Who: other, Reason: document.WakeAssigned},
 	}, document.Wakes(&before, after), "a mention kept wakes nobody again; the editor is never woken")
-
-	page := after
-	page.Type = document.NodePage
-	assert.Empty(t, document.Wakes(&before, page), "a page's properties assign nobody")
-	assert.Equal(t, []document.Wake{{Who: bot, Reason: document.WakeMentioned}}, document.Wakes(nil, page),
-		"a new node calls on whom it mentions")
+	assert.Equal(t, []document.Wake{{Who: bot, Reason: document.WakeMentioned}, {Who: other, Reason: document.WakeAssigned}},
+		document.Wakes(nil, after), "a new page calls on whom it mentions and names")
 }
 
-func TestStarts_IsAMeetingsEarliestTimeOfDay(t *testing.T) {
-	meeting := document.Node{Type: document.NodeSchedule, Properties: document.Properties{
-		"Day": "2026-12-14", "Start": "2026-12-14T10:00:00+09:00", "End": "2026-12-14T11:00:00+09:00",
-	}}
+func TestStarts_IsAMeetingsStartWhereItHoldsATime(t *testing.T) {
+	meeting := page("m", map[string]any{"when": map[string]any{"start": "2026-12-14T10:00:00+09:00", "end": "2026-12-14T11:00:00+09:00"}})
 	at, ok := document.Starts(meeting)
 	assert.True(t, ok)
 	assert.True(t, at.Equal(time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)))
 
-	_, ok = document.Starts(document.Node{Type: document.NodeSchedule, Properties: document.Properties{"Day": "2026-12-14"}})
-	assert.False(t, ok, "a date alone is no start")
-	meeting.Type = document.NodeTodo
-	_, ok = document.Starts(meeting)
-	assert.False(t, ok, "only a meeting starts")
+	day := page("d", map[string]any{"when": map[string]any{"start": "2026-12-14"}})
+	_, ok = document.Starts(day)
+	assert.False(t, ok, "a day alone is no start")
+	_, ok = document.Starts(page("p", nil))
+	assert.False(t, ok, "only a page with a time starts")
 }
 
-func TestReaches_KeepsEachBotToItsOwnMemoryDrawer(t *testing.T) {
-	mine := document.MemoryOf("b1")
-	assert.Equal(t, ".memory/b1", mine)
-	assert.True(t, document.Reaches("Plans/A", ""))
-	assert.False(t, document.Reaches(".memory/b1/note", ""), "a member reaches no memory")
-	assert.True(t, document.Reaches(".memory/b1/note", mine))
-	assert.True(t, document.Reaches(mine, mine))
-	assert.False(t, document.Reaches(".memory/b2/note", mine), "nor a bot another's")
-	assert.False(t, document.Reaches(".memory/b10", mine))
+func TestLinks_AViewLinkIsKeptToo(t *testing.T) {
+	assert.Equal(t, []string{"n-1"}, document.Links("[Open](node:n-1)"))
 }

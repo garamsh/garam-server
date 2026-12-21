@@ -31,13 +31,13 @@ func TestCoworkSharing_PagesCopiesAndPublicationsHoldAgainstTheSchema(t *testing
 	reviewer := bot.GRN.String()
 
 	body := "## Steps\n\n1. Check the registry\n"
-	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Recovery", Body: &body})
+	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Recovery", Body: &body})
 	require.NoError(t, err)
-	drawer, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Ops", Type: document.NodeDrawer})
+	drawer, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Ops", Kind: document.NodeChatRoom})
 	require.NoError(t, err)
 
 	_, err = store.Sharing(ctx, w.org, drawer.ID)
-	assert.ErrorIs(t, err, document.ErrNotShareable, "a drawer is not shared")
+	assert.ErrorIs(t, err, document.ErrNotShareable, "a chat room is not shared")
 	_, err = store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{{Recipient: "grn:elsewhere/iam/user/eve"}})
 	assert.ErrorIs(t, err, document.ErrRecipient, "only the organization's people and bots")
 	_, err = store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{{Recipient: ada}})

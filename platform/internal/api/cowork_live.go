@@ -54,8 +54,8 @@ func (s *Server) JoinCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 	writeJSON(w, http.StatusOK, apigen.CoworkLiveSync{Update: sync.Update, Revision: sync.Revision})
 }
 
-// PushCoworkLive merges an editor's Yjs update into a node.
-func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
+// PushCoworkPageLive merges an editor's Yjs update into a page.
+func (s *Server) PushCoworkPageLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
 	c, err := s.liveCall(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
@@ -75,7 +75,12 @@ func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: nodeToAPI(pushed.Node, true), Revision: pushed.Revision})
+	a, err := s.access(r, c)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: pageToAPI(pushed.Node, a, true), Revision: pushed.Revision})
 }
 
 // CatchUpCoworkLive answers what a node holds that an editor's state

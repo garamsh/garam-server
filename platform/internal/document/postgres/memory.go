@@ -2,129 +2,179 @@ package postgres
 
 import (
 	"context"
+	"strings"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// memoryOf answers the path of the bot's own drawer in the memory,
-// refusing a bot of another organization or whose identifier is no
-// name.
-func memoryOf(org, bot grn.GRN) (string, error) {
+// homePosition is where a bot's home page goes among the others: the
+// order of the homes is not one anybody reads.
+const homePosition = "i"
+
+// home answers the ID of the bot's home page under the bots' memory,
+// made where it is not yet, and refuses a bot of another organization
+// or whose identifier a title does not take.
+func home(ctx context.Context, q *db.Queries, org, bot grn.GRN) (string, error) {
 	if bot.Organization != org.Identifier {
-		return "", document.ErrUnknownPath
+		return "", document.ErrUnknownNode
 	}
-	if name, err := document.NodeName(bot.Identifier); err != nil || name != bot.Identifier {
-		return "", document.ErrPath
+	if title, err := document.Title(bot.Identifier); err != nil || title != bot.Identifier || title == "" {
+		return "", cowork.ErrTitle
 	}
-	return document.MemoryOf(bot.Identifier), nil
-}
-
-// ensureMemory makes the bot's own drawer where it is not yet.
-func ensureMemory(ctx context.Context, q *db.Queries, org, bot grn.GRN, reach string) error {
-	d, err := encode(document.DefaultDrawer())
+	id, err := q.EnsureBotHome(ctx, db.EnsureBotHomeParams{
+		OrgGrn: org.String(), Position: homePosition, Title: bot.Identifier, BotGrn: bot.String(),
+	})
 	if err != nil {
-		return err
+		return "", pgxerr.Classify(err, "make the bot's home page", document.ErrUnknownNode, nil)
 	}
-	return pgxerr.Classify(q.EnsureMemoryDrawer(ctx, db.EnsureMemoryDrawerParams{
-		OrgGrn: org.String(), Path: reach, Name: bot.Identifier, Drawer: d, BotGrn: bot.String(),
-	}), "make the bot's memory drawer", nil, nil)
+	return uuidString(id), nil
 }
 
-// inMemory is the path p of the bot's memory, empty for its drawer, as
-// a path of the tree.
-func inMemory(reach, p string) (string, error) {
-	p, err := document.CleanPath(p)
-	if err != nil || p == "" {
-		return reach, err
-	}
-	return document.Join(reach, p), nil
+// Home implements document.MemoryStore.
+func (s *Store) Home(ctx context.Context, org, bot grn.GRN) (string, error) {
+	var id string
+	err := s.tx(ctx, org, "make the bot's home page", func(q *db.Queries) error {
+		var err error
+		id, err = home(ctx, q, org, bot)
+		return err
+	})
+	return id, err
 }
 
 // Memory implements document.MemoryStore.
-func (s *Store) Memory(ctx context.Context, org, bot grn.GRN, parent, query string) ([]document.Node, error) {
-	reach, err := memoryOf(org, bot)
-	if err != nil {
-		return nil, err
-	}
-	at, err := inMemory(reach, parent)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.tx(ctx, org, "make the bot's memory drawer", func(q *db.Queries) error {
-		return ensureMemory(ctx, q, org, bot, reach)
-	}); err != nil {
-		return nil, err
-	}
-	if query != "" {
-		if query, err = document.Query(query); err != nil {
-			return nil, err
+func (s *Store) Memory(ctx context.Context, org, bot grn.GRN, parent string) ([]document.Node, error) {
+	var out []document.Node
+	err := s.tx(ctx, org, "list the bot's memory", func(q *db.Queries) error {
+		reach, err := home(ctx, q, org, bot)
+		if err != nil {
+			return err
 		}
-		return s.search(ctx, org, at, query, reach)
-	}
-	return s.children(ctx, org, at, listfilter.Filter{Limit: document.ChildrenPerPage}, reach)
+		if parent == "" {
+			parent = reach
+		}
+		p, err := lock(ctx, q, org, parent, reach)
+		if err != nil {
+			return err
+		}
+		pid, _ := nodeID(p.ID)
+		rows, err := q.ListPageChildren(ctx, db.ListPageChildrenParams{
+			OrgGrn: org.String(), Parent: pid, AfterID: zeroID, Max: document.ChildrenPerPage,
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "list the bot's memory", nil, nil)
+		}
+		out, err = nodesOf(rows, func(r db.ListPageChildrenRow) db.GetNodeRow { return db.GetNodeRow(r) })
+		return err
+	})
+	return out, err
+}
+
+// SearchMemory implements document.MemoryStore.
+func (s *Store) SearchMemory(ctx context.Context, org, bot grn.GRN, query string) ([]document.Node, error) {
+	var out []document.Node
+	err := s.tx(ctx, org, "search the bot's memory", func(q *db.Queries) error {
+		reach, err := home(ctx, q, org, bot)
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListMemoryPages(ctx, db.ListMemoryPagesParams{OrgGrn: org.String(), Home: mustID(reach), Max: document.TreeNodes})
+		if err != nil {
+			return pgxerr.Classify(err, "search the bot's memory", nil, nil)
+		}
+		pages, err := nodesOf(rows, func(r db.ListMemoryPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
+		if err != nil {
+			return err
+		}
+		for _, n := range pages {
+			if document.Matches(n, strings.TrimSpace(query)) {
+				out = append(out, n)
+				if len(out) == document.SearchResults {
+					break
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
 }
 
 // MemoryNode implements document.MemoryStore.
 func (s *Store) MemoryNode(ctx context.Context, org, bot grn.GRN, id string) (document.Node, error) {
-	reach, err := memoryOf(org, bot)
-	if err != nil {
-		return document.Node{}, err
-	}
-	n, err := s.node(ctx, org, id, reach)
-	if err != nil {
-		return document.Node{}, err
-	}
-	if !document.Within(n.Path, reach) {
-		return document.Node{}, document.ErrUnknownNode
-	}
-	return n, nil
+	var n document.Node
+	err := s.tx(ctx, org, "read the bot's memory", func(q *db.Queries) error {
+		reach, err := home(ctx, q, org, bot)
+		if err != nil {
+			return err
+		}
+		if n, err = lock(ctx, q, org, id, reach); err != nil {
+			return err
+		}
+		if n.TrashedAt != nil {
+			return document.ErrUnknownNode
+		}
+		return nil
+	})
+	return n, err
 }
 
 // Remember implements document.MemoryStore.
 func (s *Store) Remember(ctx context.Context, org, bot grn.GRN, d document.NodeDraft) (document.Node, error) {
-	reach, err := memoryOf(org, bot)
-	if err != nil {
-		return document.Node{}, err
-	}
-	if d.Parent, err = inMemory(reach, d.Parent); err != nil {
-		return document.Node{}, err
-	}
-	return s.create(ctx, org, bot.String(), d, reach, func(q *db.Queries) error {
-		return ensureMemory(ctx, q, org, bot, reach)
+	var made document.Node
+	err := s.tx(ctx, org, "remember", func(q *db.Queries) error {
+		reach, err := home(ctx, q, org, bot)
+		if err != nil {
+			return err
+		}
+		if d.Parent == "" {
+			d.Parent = reach
+		}
+		made, err = create(ctx, q, org, bot.String(), d, reach)
+		return err
 	})
+	return made, err
 }
 
 // ChangeMemory implements document.MemoryStore.
 func (s *Store) ChangeMemory(ctx context.Context, org, bot grn.GRN, id string, c document.NodeChange) (document.Node, error) {
-	if _, err := s.MemoryNode(ctx, org, bot, id); err != nil {
-		return document.Node{}, err
-	}
-	reach, _ := memoryOf(org, bot)
-	return s.change(ctx, org, bot.String(), id, c, reach)
-}
-
-// Forget implements document.MemoryStore.
-func (s *Store) Forget(ctx context.Context, org, bot grn.GRN, id string) error {
-	reach, err := memoryOf(org, bot)
-	if err != nil {
-		return err
-	}
-	return s.tx(ctx, org, "forget a memory", func(q *db.Queries) error {
+	var next document.Node
+	err := s.tx(ctx, org, "change a memory", func(q *db.Queries) error {
+		reach, err := home(ctx, q, org, bot)
+		if err != nil {
+			return err
+		}
 		cur, err := lock(ctx, q, org, id, reach)
 		if err != nil {
 			return err
 		}
-		if !document.Within(cur.Path, reach) {
-			return document.ErrUnknownNode
-		}
-		if cur.Path == reach {
+		if cur.ID == reach {
 			return document.ErrReserved
 		}
-		_, err = q.DeleteSubtree(ctx, db.DeleteSubtreeParams{OrgGrn: org.String(), Path: cur.Path})
+		next, err = s.changeHeld(ctx, q, org, bot.String(), cur, c)
+		return err
+	})
+	return next, err
+}
+
+// Forget implements document.MemoryStore.
+func (s *Store) Forget(ctx context.Context, org, bot grn.GRN, id string) error {
+	return s.tx(ctx, org, "forget a memory", func(q *db.Queries) error {
+		reach, err := home(ctx, q, org, bot)
+		if err != nil {
+			return err
+		}
+		cur, err := lock(ctx, q, org, id, reach)
+		if err != nil {
+			return err
+		}
+		if cur.ID == reach {
+			return document.ErrReserved
+		}
+		pid, _ := nodeID(cur.ID)
+		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
 		return pgxerr.Classify(err, "forget a memory", nil, nil)
 	})
 }

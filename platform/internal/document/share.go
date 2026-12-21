@@ -82,16 +82,10 @@ var (
 	ErrUnpublished = errorx.NewWithCode(errorx.KindNotFound, "cowork.unpublished", "no page is published at this link", nil)
 )
 
-// Shareable says whether a node of type t, at path p, is shared,
-// published and exported: a markdown page outside the trash and the
-// memory.
-func Shareable(t NodeType, p string) error {
-	switch t {
-	case NodePage, NodeSchedule, NodeTodo:
-	default:
-		return ErrNotShareable
-	}
-	if InTrash(p) || InMemory(p) {
+// Shareable says whether a page of kind k is shared, published and
+// exported: a page outside the trash and the memory.
+func Shareable(k NodeKind, trashed, inMemory bool) error {
+	if k != NodePage || trashed || inMemory {
 		return ErrNotShareable
 	}
 	return nil
@@ -319,7 +313,7 @@ func CopySource(s string) (string, error) {
 // Valid checks what a PC sends of a shared page: a name a node takes
 // and a markdown body.
 func (w CopyWrite) Valid() (CopyWrite, error) {
-	name, err := NodeName(w.Name)
+	name, err := Title(w.Name)
 	if err != nil {
 		return CopyWrite{}, err
 	}

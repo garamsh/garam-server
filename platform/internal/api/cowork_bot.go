@@ -28,21 +28,6 @@ const meetingWakesPerSweep = 100
 // written to, or one a person does not hold iam:bot.watch on.
 var errNoMemory = errorx.New(errorx.KindNotFound, "no memory of that bot here")
 
-// ListCoworkBacklinks lists the nodes that link a node.
-func (s *Server) ListCoworkBacklinks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	nodes, err := s.cowork.Backlinks(r.Context(), c.org, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
-}
-
 // memoryCall is what a memory route reads before it acts: the bot whose
 // memory it is, which is the caller, or for a read a person the policy
 // service allows to watch the bot, which the member who registered it
@@ -74,43 +59,54 @@ func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.Reg
 	return c, bot, nil
 }
 
-// ListCoworkMemory lists or searches a bot's own memory.
-func (s *Server) ListCoworkMemory(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, params apigen.ListCoworkMemoryParams) {
+// ListCoworkMemoryPages lists the pages under a page of a bot's own
+// memory, or its home page's, or searches them.
+func (s *Server) ListCoworkMemoryPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, params apigen.ListCoworkMemoryPagesParams) {
 	c, bot, err := s.memoryCall(r, orgSlug, slug, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	nodes, err := s.cowork.Memory(r.Context(), c.org, bot, chatQuery(params.Parent), chatQuery(params.Q))
+	var nodes []document.Node
+	if q := chatQuery(params.Q); q != "" {
+		nodes, err = s.cowork.SearchMemory(r.Context(), c.org, bot, q)
+	} else {
+		nodes, err = s.cowork.Memory(r.Context(), c.org, bot, chatQuery(params.Parent))
+	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
+	s.writePages(w, r, c, nodes)
 }
 
-// RememberCowork makes a node in a bot's own memory.
-func (s *Server) RememberCowork(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) {
+// RememberCoworkPage makes a page in a bot's own memory.
+func (s *Server) RememberCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) {
 	c, bot, err := s.memoryCall(r, orgSlug, slug, true)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkNodeDraft
+	var body apigen.CoworkPageDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.Remember(r.Context(), c.org, bot, draftFromAPI(body))
+	d, err := pageDraftFromAPI(body)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, nodeToAPI(n, true))
+	n, err := s.cowork.Remember(r.Context(), c.org, bot, d)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePage(w, r, c, http.StatusCreated, n)
 }
 
-// GetCoworkMemory reads a node of a bot's own memory.
-func (s *Server) GetCoworkMemory(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, id apigen.CoworkNodeID) {
+// GetCoworkMemoryPage reads a page of a bot's own memory.
+func (s *Server) GetCoworkMemoryPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, id apigen.CoworkPageID) {
 	c, bot, err := s.memoryCall(r, orgSlug, slug, false)
 	if err != nil {
 		writeError(w, err)
@@ -121,27 +117,27 @@ func (s *Server) GetCoworkMemory(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, true))
+	s.writePage(w, r, c, http.StatusOK, n)
 }
 
-// ChangeCoworkMemory changes a node of a bot's own memory.
-func (s *Server) ChangeCoworkMemory(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, id apigen.CoworkNodeID) {
+// ChangeCoworkMemoryPage changes a page of a bot's own memory.
+func (s *Server) ChangeCoworkMemoryPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, id apigen.CoworkPageID) {
 	c, bot, err := s.memoryCall(r, orgSlug, slug, true)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkNodeChange
+	var body apigen.CoworkPageChange
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.ChangeMemory(r.Context(), c.org, bot, id, changeFromAPI(body))
+	n, err := s.cowork.ChangeMemory(r.Context(), c.org, bot, id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, true))
+	s.writePage(w, r, c, http.StatusOK, n)
 }
 
 // ForgetCoworkMemory deletes a node of a bot's own memory for good.
@@ -163,11 +159,11 @@ func (s *Server) ForgetCoworkMemory(w http.ResponseWriter, r *http.Request, orgS
 func wakeText(n document.Node, why document.WakeReason) string {
 	switch why {
 	case document.WakeMentioned:
-		return fmt.Sprintf("You are mentioned in %q (%s), Cowork node %s.", n.Name, n.Path, n.ID)
+		return fmt.Sprintf("You are mentioned in %q, Cowork page %s.", n.Title, n.ID)
 	case document.WakeStarts:
-		return fmt.Sprintf("The meeting %q (%s), Cowork node %s, starts now.", n.Name, n.Path, n.ID)
+		return fmt.Sprintf("The meeting %q, Cowork page %s, starts now.", n.Title, n.ID)
 	}
-	return fmt.Sprintf("The %s %q (%s), Cowork node %s, names you.", n.Type, n.Name, n.Path, n.ID)
+	return fmt.Sprintf("The %s %q, Cowork page %s, names you.", n.Kind, n.Title, n.ID)
 }
 
 // wakeCowork mails each registered bot of the organization a written
@@ -226,7 +222,7 @@ func (s *Server) wakeMeetings(ctx context.Context) {
 	}
 	for _, w := range due {
 		n, err := s.cowork.Node(ctx, w.Org, w.Node)
-		if err != nil || document.InTrash(n.Path) {
+		if err != nil || n.TrashedAt != nil {
 			continue
 		}
 		at, ok := document.Starts(n)
@@ -239,37 +235,4 @@ func (s *Server) wakeMeetings(ctx context.Context) {
 		}
 		s.wakeBot(ctx, w.Org, from, n, document.Wake{Who: w.Who, Reason: document.WakeStarts})
 	}
-}
-
-// draftFromAPI reads a node draft.
-func draftFromAPI(body apigen.CoworkNodeDraft) document.NodeDraft {
-	d := document.NodeDraft{
-		Parent: chatQuery(body.Parent), Name: body.Name, Body: body.Body, Drawer: drawerFromAPI(body.Drawer),
-		Schedule: scheduleFromAPI(body.Schedule), Todo: todoFromAPI(body.Todo),
-	}
-	if body.Type != nil {
-		d.Type = document.NodeType(*body.Type)
-	}
-	if body.Properties != nil {
-		d.Properties = document.Properties(*body.Properties)
-	}
-	return d
-}
-
-// changeFromAPI reads a node change; properties present and empty are
-// none.
-func changeFromAPI(body apigen.CoworkNodeChange) document.NodeChange {
-	ch := document.NodeChange{
-		Body: body.Body, Drawer: drawerFromAPI(body.Drawer), Schedule: scheduleFromAPI(body.Schedule), Todo: todoFromAPI(body.Todo),
-	}
-	if body.Version != nil {
-		ch.Version = *body.Version
-	}
-	if body.Properties != nil {
-		ch.Properties = document.Properties(*body.Properties)
-		if ch.Properties == nil {
-			ch.Properties = document.Properties{}
-		}
-	}
-	return ch
 }

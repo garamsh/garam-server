@@ -34,7 +34,7 @@ func newLiveWorld(t *testing.T, name string) liveWorld {
 	w := newRegistrationWorld(t, name)
 	engine := yjsEngine(t)
 	store := documentpg.New(w.pool, engine)
-	page, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{Name: "Plan", Type: document.NodePage, Body: text("one\n\ntwo\n")})
+	page, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{Title: "Plan", Kind: document.NodePage, Body: text("one\n\ntwo\n")})
 	require.NoError(t, err)
 
 	other := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
