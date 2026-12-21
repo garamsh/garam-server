@@ -85,7 +85,7 @@ test.describe("organization mutations", () => {
     // Substring on purpose: a row's accessible name is all of its
     // cells, and the assertion asks which role one of them shows.
     await expect(
-      page.getByRole("row", { name: invitee.userSlug }),
+      page.getByRole("row", { name: invitee.nickname }),
     ).toContainText("Member");
 
     await inviteeContext.close();
@@ -115,7 +115,9 @@ test.describe("organization mutations", () => {
       }),
     ).toBeVisible();
 
-    await visitor.getByRole("link", { name: "Create one" }).click();
+    await visitor
+      .getByRole("link", { name: "Create an account", exact: true })
+      .click();
     await expect(
       visitor.getByRole("heading", {
         name: `Create an account to join ${signedIn.orgName}`,
@@ -129,16 +131,16 @@ test.describe("organization mutations", () => {
     // character rule accepts.
     await visitor.getByLabel("Username").fill(`r-${signedIn.orgSlug}`);
     await visitor
-      .getByLabel("Password")
+      .getByLabel("Password", { exact: true })
       .fill(`pw-${signedIn.orgSlug}-register`);
     await visitor.getByRole("button", { name: "Create account" }).click();
 
-    await expect(visitor).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
+    // Nothing is the new member's today yet, so they land on Chat, and
+    // the sidebar names the organization they joined.
+    await expect(visitor).toHaveURL(`/console/orgs/${signedIn.orgSlug}/chat`);
     await expect(
-      visitor.getByRole("heading", {
-        level: 1,
-        name: signedIn.orgName,
-        exact: true,
+      visitor.getByRole("button", {
+        name: `${signedIn.orgName}, switch organization`,
       }),
     ).toBeVisible();
 
@@ -159,7 +161,9 @@ test.describe("organization mutations", () => {
     const registering = await browser.newContext({ baseURL });
     const registerPage = await registering.newPage();
     await registerPage.goto(first);
-    await registerPage.getByRole("link", { name: "Create one" }).click();
+    await registerPage
+      .getByRole("link", { name: "Create an account", exact: true })
+      .click();
     // The login page holds a Username field too, so the register page's
     // heading is what says the fields below are the register form's.
     await expect(
@@ -169,9 +173,11 @@ test.describe("organization mutations", () => {
       }),
     ).toBeVisible();
     await registerPage.getByLabel("Username").fill(username);
-    await registerPage.getByLabel("Password").fill(password);
+    await registerPage.getByLabel("Password", { exact: true }).fill(password);
     await registerPage.getByRole("button", { name: "Create account" }).click();
-    await expect(registerPage).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
+    await expect(registerPage).toHaveURL(
+      `/console/orgs/${signedIn.orgSlug}/chat`,
+    );
     await registering.close();
 
     // A second organization's owner invites that account.
@@ -194,7 +200,7 @@ test.describe("organization mutations", () => {
       }),
     ).toBeVisible();
     await visitor.getByLabel("Username").fill(username);
-    await visitor.getByLabel("Password").fill(password);
+    await visitor.getByLabel("Password", { exact: true }).fill(password);
     await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
 
     // Signing in returns to the invitation rather than the front page.
@@ -202,7 +208,7 @@ test.describe("organization mutations", () => {
     await visitor
       .getByRole("button", { name: `Join ${other.orgName}`, exact: true })
       .click();
-    await expect(visitor).toHaveURL(`/console/orgs/${other.orgSlug}`);
+    await expect(visitor).toHaveURL(`/console/orgs/${other.orgSlug}/chat`);
 
     await context.close();
   });
@@ -221,7 +227,9 @@ test.describe("organization mutations", () => {
     const registering = await browser.newContext({ baseURL });
     const registerPage = await registering.newPage();
     await registerPage.goto(first);
-    await registerPage.getByRole("link", { name: "Create one" }).click();
+    await registerPage
+      .getByRole("link", { name: "Create an account", exact: true })
+      .click();
     await expect(
       registerPage.getByRole("heading", {
         name: `Create an account to join ${signedIn.orgName}`,
@@ -229,9 +237,11 @@ test.describe("organization mutations", () => {
       }),
     ).toBeVisible();
     await registerPage.getByLabel("Username").fill(username);
-    await registerPage.getByLabel("Password").fill(password);
+    await registerPage.getByLabel("Password", { exact: true }).fill(password);
     await registerPage.getByRole("button", { name: "Create account" }).click();
-    await expect(registerPage).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
+    await expect(registerPage).toHaveURL(
+      `/console/orgs/${signedIn.orgSlug}/chat`,
+    );
     await registering.close();
 
     const other = await seedSignedInOrg();
@@ -262,14 +272,14 @@ test.describe("organization mutations", () => {
       }),
     ).toBeVisible();
     await visitor.getByLabel("Username").fill(username);
-    await visitor.getByLabel("Password").fill(password);
+    await visitor.getByLabel("Password", { exact: true }).fill(password);
     await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
 
     await expect(visitor).toHaveURL(invitationPath);
     await visitor
       .getByRole("button", { name: `Join ${other.orgName}`, exact: true })
       .click();
-    await expect(visitor).toHaveURL(`/console/orgs/${other.orgSlug}`);
+    await expect(visitor).toHaveURL(`/console/orgs/${other.orgSlug}/chat`);
 
     await context.close();
   });
