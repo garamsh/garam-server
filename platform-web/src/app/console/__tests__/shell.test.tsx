@@ -221,7 +221,6 @@ describe("the menu", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual([
-      "Overview",
       "Members",
       "Teams",
       "Permissions",

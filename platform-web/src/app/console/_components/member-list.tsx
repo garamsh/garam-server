@@ -153,11 +153,11 @@ function RoleSelect({ org, row }: { org: string; row: MemberRow }) {
 }
 
 /** Removes a person from the organization after the undo delay. */
-function useRemove(org: string, row: MemberRow) {
+function RemoveItem({ org, row }: { org: string; row: MemberRow }) {
   const t = useTranslator();
   const router = useRouter();
   const { defer } = useUndo();
-  return () =>
+  const remove = () =>
     defer({
       message: t("undo.removing", { name: row.name }),
       done: t("undo.removed", { name: row.name }),
@@ -175,6 +175,11 @@ function useRemove(org: string, row: MemberRow) {
       },
       onSettled: () => router.refresh(),
     });
+  return (
+    <DropdownMenuItem variant="destructive" onSelect={remove}>
+      {t("console.memberList.removeItem")}
+    </DropdownMenuItem>
+  );
 }
 
 function RowActions({
@@ -187,7 +192,6 @@ function RowActions({
   addToTeam: (rows: MemberRow[]) => void;
 }) {
   const t = useTranslator();
-  const remove = useRemove(org, row);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -207,11 +211,7 @@ function RowActions({
         <DropdownMenuItem onSelect={() => addToTeam([row])}>
           {t("console.memberList.addToGroupItem")}
         </DropdownMenuItem>
-        {row.removable && (
-          <DropdownMenuItem variant="destructive" onSelect={remove}>
-            {t("console.memberList.removeItem")}
-          </DropdownMenuItem>
-        )}
+        {row.removable && <RemoveItem org={org} row={row} />}
       </DropdownMenuContent>
     </DropdownMenu>
   );

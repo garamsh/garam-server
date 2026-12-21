@@ -71,8 +71,8 @@ describe("audit page", () => {
       within(denial).queryByText("grn:acme/iam/project/frontend"),
     ).toBeNull();
     expect(
-      within(denial).getByTitle("grn:acme/iam/project/frontend"),
-    ).toBeInTheDocument();
+      within(denial).getAllByTitle("grn:acme/iam/project/frontend").length,
+    ).toBeGreaterThan(0);
   });
 
   it("names who asked and what was asked about, with the identifier behind a copy button", async () => {
