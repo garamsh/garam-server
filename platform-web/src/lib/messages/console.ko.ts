@@ -192,9 +192,15 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.refusal.reason.invitation_expired":
     "이 초대는 만료되었습니다. 조직 관리자에게 새로운 초대를 보내 달라고 요청하세요.",
   "console.refusal.reason.invitation_other_account":
-    "이 초대는 다른 garam 계정이 참여할 때 쓴 이메일 주소로 보낸 것입니다. 그 계정으로 로그인해 받으세요.",
+    "이 초대는 이 계정이 로그인할 때 쓰는 이메일과 다른 주소로 보낸 것입니다. 그 주소의 계정으로 로그인해 받으세요.",
   "console.refusal.reason.mail_unconfigured":
     "이 garam은 이메일을 보내지 않습니다. 초대 링크를 복사해 직접 보내세요.",
+  "console.refusal.reason.mail_suppressed":
+    "이 주소로 보낸 메일이 반송되었거나 스팸으로 신고되어 garam이 보내지 않습니다. 대신 링크를 만드세요.",
+  "console.refusal.reason.mail_rate_limited":
+    "이 조직이 지금 보낼 수 있는 초대 메일을 다 보냈습니다. 한 시간 뒤에 다시 하거나 대신 링크를 만드세요.",
+  "console.refusal.reason.mail_failed":
+    "초대 메일을 보내지 못해 초대를 만들지 않았습니다. 다시 하거나 대신 링크를 만드세요.",
   "console.refusal.reason.key_issuance_unconfigured":
     "이 garam은 운영자 키를 발급하지 않습니다. 머신 토큰 URL이 설정되어 있지 않습니다. garam을 운영하는 담당자가 설정합니다.",
   "console.refusal.reason.last_owner":

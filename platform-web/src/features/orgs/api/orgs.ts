@@ -137,11 +137,10 @@ const MemberParser = parserFor<Member>()(
 
 export const InvitationParser = parserFor<Invitation>()(
   z.object({
-    token: z.string(),
+    token: z.string().optional(),
     orgGrn: GrnParser,
     role: RoleParser,
     expiresAt: z.string(),
-    mail: z.enum(["sent", "suppressed", "failed"]).optional(),
   }),
 );
 

@@ -236,14 +236,13 @@ describe("invite dialog", () => {
 });
 
 /** An invitation garam issued under `token` and mailed, as `mail` says. */
-function mailed(token: string, mail: "sent" | "suppressed" | "failed") {
+/** Garam mailing the invitation: its answer carries no token. */
+function mailed() {
   return HttpResponse.json(
     {
-      token,
       orgGrn: "grn:root/iam/org/acme",
       role: "member",
       expiresAt: "2026-01-09T03:04:05Z",
-      mail,
     },
     { status: 201 },
   );
@@ -255,7 +254,7 @@ describe("invite dialog where garam mails invitations", () => {
     server.use(
       http.post(INVITATIONS, async ({ request }) => {
         body = await request.json();
-        return mailed("secret-token", "sent");
+        return mailed();
       }),
     );
     const user = userEvent.setup();
@@ -305,9 +304,13 @@ describe("invite dialog where garam mails invitations", () => {
     expect(body).toEqual({ role: "member" });
   });
 
-  it("shows the link, and why, where no mail went", async () => {
+  it("keeps the form open and says why where no mail went", async () => {
     server.use(
-      http.post(INVITATIONS, () => mailed("secret-token", "suppressed")),
+      http.post(INVITATIONS, () =>
+        problem(409, "failed_precondition", "suppressed", {
+          reason: "mail_suppressed",
+        }),
+      ),
     );
     const user = userEvent.setup();
     render(<InviteDialog org="acme" mails />);
@@ -319,13 +322,16 @@ describe("invite dialog where garam mails invitations", () => {
     );
     await user.click(screen.getByRole("button", { name: "Send invitation" }));
 
-    const reveal = await screen.findByRole("dialog", {
-      name: "Invitation link",
-    });
-    expect(within(reveal).getByRole("status")).toHaveTextContent(
-      "No mail went to gone@example.com",
-    );
-    expect(within(reveal).getByRole("button", { name: "Copy" })).toHaveFocus();
+    expect(
+      await screen.findByText(/bounced or was reported as spam/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Invite a member" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Invitation sent" }),
+    ).toBeNull();
+    expect(screen.queryByText(/console\/invitations/)).toBeNull();
   });
 
   it("asks for no address where garam mails nothing", async () => {

@@ -8,18 +8,16 @@ import type { components } from "@garam/platform-sdk-ts/api";
 import { InvitationParser } from "./orgs";
 
 /**
- * What the invite form has to show: nothing yet, a refusal, or the
- * token the invitation was issued under, with what became of its mail
- * where it was mailed (ADR-0359).
+ * What the invite form has to show: nothing yet, a refusal, the token
+ * a link invitation was issued under, or that a mailed one went. A
+ * mailed invitation's token goes to the mailbox alone, so the form
+ * never holds it (ADR-0359).
  */
 export type CreateInvitationState =
   | { status: "idle" }
   | { status: "error"; message: string }
-  | {
-      status: "created";
-      token: string;
-      mail?: components["schemas"]["Invitation"]["mail"];
-    };
+  | { status: "created"; token: string }
+  | { status: "mailed" };
 
 // Owners are not transferable by invitation
 // (platform/api/openapi.yaml). An empty address is no address: the
@@ -36,8 +34,9 @@ const Schema = z.object({
 });
 
 /**
- * Creates an invitation to the org, mailed to the address the form
- * names where it names one, and returns its bearer token.
+ * Creates an invitation to the org: mailed to the address the form
+ * names where it names one, or else a link, whose bearer token it
+ * returns.
  */
 export async function createInvitation(
   _state: CreateInvitationState,
@@ -65,9 +64,11 @@ export async function createInvitation(
         } satisfies components["schemas"]["InvitationCreate"]),
       },
     );
-    return invitation.mail
-      ? { status: "created", token: invitation.token, mail: invitation.mail }
-      : { status: "created", token: invitation.token };
+    if (parsed.data.email !== undefined) return { status: "mailed" };
+    if (invitation.token === undefined) {
+      return { status: "error", message: "garam answered no invitation link." };
+    }
+    return { status: "created", token: invitation.token };
   } catch (error) {
     // An unreachable API is a state the form renders, not a throw: the
     // boundary would replace the form and the role chosen in it.

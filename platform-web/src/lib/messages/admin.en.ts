@@ -83,10 +83,6 @@ export const adminEn = {
   "admin.members.sentBody":
     "garam mailed {email} an invitation to join as {role}. Its link works once, until it expires.",
   "admin.members.done": "Done",
-  "admin.members.mailSuppressed":
-    "No mail went to {email}: it bounced before, or its owner marked garam’s mail as spam. Copy the link and send it yourself.",
-  "admin.members.mailFailed":
-    "The mail to {email} couldn’t be sent. Copy the link and send it yourself.",
   "admin.members.pending": "Pending invitations",
   "admin.members.invitedBy": "Invited by",
   "admin.members.sent": "Sent",

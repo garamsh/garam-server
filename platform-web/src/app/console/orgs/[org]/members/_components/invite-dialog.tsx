@@ -46,22 +46,24 @@ const invite = refuseUnsent(createInvitation);
 /** The roles an invitation can carry; owners are not invited. */
 type InvitedRole = "member" | "admin";
 
-/** What became of a mailed invitation's mail (ADR-0359). */
-type Mail = "sent" | "suppressed" | "failed";
+/** A link garam issued and the role it admits as. */
+type Issued = { url: string; role: InvitedRole };
 
 /**
- * A link garam issued, the role it admits as, and, where it was mailed,
- * the address and what became of the mail.
+ * An invitation garam mailed: to whom, and as what. Its link went to
+ * the mailbox alone (ADR-0359).
  */
-type Issued = { url: string; role: InvitedRole; email?: string; mail?: Mail };
+type Mailed = { email: string; role: InvitedRole };
 
 /** How long the copied mark stays on the link's button. */
 const COPIED_FOR_MS = 2000;
 
 /**
  * Invites a person. Where this garam sends mail (`mails`), the person
- * is named by their address and the invitation is mailed to them
- * (ADR-0359); a link is the administrator's fallback, under ⋯. Where
+ * is named by their address and the invitation is mailed to them; its
+ * link goes to the mailbox alone, so the dialog never shows it
+ * (ADR-0359). A link is the administrator's fallback, under ⋯, and a
+ * mail garam refused says why in the form, which stays open for it. Where
  * it sends none, the role they join as, then the link that admits
  * them, is the invitation. A link is not a key (ADR-0357): it admits
  * one person once, an administrator can revoke it and make another, so
@@ -86,6 +88,7 @@ export function InviteDialog({
     defaultOpen ? "form" : null,
   );
   const [issued, setIssued] = useState<Issued | null>(null);
+  const [mailed, setMailed] = useState<Mailed | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -115,8 +118,8 @@ export function InviteDialog({
           if (!open) setView(null);
         }}
       >
-        {view === "sent" && issued ? (
-          <SentView issued={issued} onDone={() => setView(null)} />
+        {view === "sent" && mailed ? (
+          <SentView mailed={mailed} onDone={() => setView(null)} />
         ) : view === "link" && issued ? (
           <LinkView
             issued={issued}
@@ -138,7 +141,11 @@ export function InviteDialog({
               mails={mails}
               onIssued={(link) => {
                 setIssued(link);
-                setView(link.mail === "sent" ? "sent" : "link");
+                setView("link");
+              }}
+              onMailed={(sent) => {
+                setMailed(sent);
+                setView("sent");
               }}
             />
           </DialogContent>
@@ -170,16 +177,6 @@ function LinkView({
           {t("shared.admitsAs", { role: roleLabel(t, issued.role) })}
         </DialogDescription>
       </DialogHeader>
-      {issued.mail === "suppressed" || issued.mail === "failed" ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t(
-            issued.mail === "suppressed"
-              ? "admin.members.mailSuppressed"
-              : "admin.members.mailFailed",
-            { email: issued.email ?? "" },
-          )}
-        </p>
-      ) : null}
       <pre className="overflow-auto rounded-lg border bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap select-all">
         {issued.url}
       </pre>
@@ -206,7 +203,7 @@ function LinkView({
  * What the dialog says once the mail went: to whom, and that the
  * invitation is theirs to accept. Done closes it.
  */
-function SentView({ issued, onDone }: { issued: Issued; onDone: () => void }) {
+function SentView({ mailed, onDone }: { mailed: Mailed; onDone: () => void }) {
   const t = useTranslator();
   return (
     <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
@@ -214,8 +211,8 @@ function SentView({ issued, onDone }: { issued: Issued; onDone: () => void }) {
         <DialogTitle>{t("admin.members.sentTitle")}</DialogTitle>
         <DialogDescription>
           {t("admin.members.sentBody", {
-            email: issued.email ?? "",
-            role: roleLabel(t, issued.role),
+            email: mailed.email,
+            role: roleLabel(t, mailed.role),
           })}
         </DialogDescription>
       </DialogHeader>
@@ -243,26 +240,30 @@ function InviteForm({
   org,
   mails,
   onIssued,
+  onMailed,
 }: {
   org: string;
   mails: boolean;
   onIssued: (issued: Issued) => void;
+  onMailed: (mailed: Mailed) => void;
 }) {
   const t = useTranslator();
-  // The link is handed up from the action itself, once per answer, so
-  // nothing replays it on a later render.
+  // The link, or the address a mail went to, is handed up from the
+  // action itself, once per answer, so nothing replays it on a later
+  // render.
   const [state, formAction, pending] = useActionState(
     async (previous: CreateInvitationState, form: FormData) => {
       const next = await invite(previous, form);
+      const role = form.get("role") === "admin" ? "admin" : "member";
       if (next.status === "created") {
-        const email = form.get("email");
         onIssued({
           url: `${window.location.origin}/console/invitations/${next.token}`,
-          role: form.get("role") === "admin" ? "admin" : "member",
-          ...(next.mail && typeof email === "string"
-            ? { email: email.trim(), mail: next.mail }
-            : {}),
+          role,
         });
+      }
+      const email = form.get("email");
+      if (next.status === "mailed" && typeof email === "string") {
+        onMailed({ email: email.trim(), role });
       }
       return next;
     },
@@ -286,7 +287,10 @@ function InviteForm({
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="role" value={role} />
       {mails && (
-        <FormField label={t("admin.members.email")}>
+        <FormField
+          label={t("admin.members.email")}
+          error={state.status === "error" ? state.message : undefined}
+        >
           {(control) => (
             <Input
               {...control}
@@ -303,7 +307,7 @@ function InviteForm({
       )}
       <FormField
         label={t("admin.members.role")}
-        error={state.status === "error" ? state.message : undefined}
+        error={state.status === "error" && !mails ? state.message : undefined}
       >
         {(control) => (
           <Select

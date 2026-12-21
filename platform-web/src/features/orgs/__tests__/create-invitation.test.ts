@@ -77,13 +77,17 @@ describe("createInvitation", () => {
 });
 
 describe("createInvitation with an address", () => {
-  it("posts the address and returns what became of the mail", async () => {
+  it("posts the address and holds no token for the mailed invitation", async () => {
     let body: unknown;
     server.use(
       http.post(`${API_URL}/v1/orgs/acme/invitations`, async ({ request }) => {
         body = await request.json();
         return HttpResponse.json(
-          { ...invitation, mail: "suppressed" },
+          {
+            orgGrn: invitation.orgGrn,
+            role: invitation.role,
+            expiresAt: invitation.expiresAt,
+          },
           { status: 201 },
         );
       }),
@@ -94,11 +98,7 @@ describe("createInvitation with an address", () => {
       form({ org: "acme", role: "member", email: " ada@example.com " }),
     );
 
-    expect(state).toEqual({
-      status: "created",
-      token: "secret-token",
-      mail: "suppressed",
-    });
+    expect(state).toEqual({ status: "mailed" });
     expect(body).toEqual({ role: "member", email: "ada@example.com" });
   });
 
@@ -111,11 +111,12 @@ describe("createInvitation with an address", () => {
       }),
     );
 
-    await createInvitation(
+    const state = await createInvitation(
       { status: "idle" },
       form({ org: "acme", role: "member", email: "" }),
     );
 
     expect(body).toEqual({ role: "member" });
+    expect(state).toEqual({ status: "created", token: "secret-token" });
   });
 });

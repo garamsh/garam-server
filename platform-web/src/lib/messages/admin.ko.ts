@@ -87,10 +87,6 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.members.sentBody":
     "{email}(으)로 {role} 초대 메일을 보냈습니다. 링크는 만료 전까지 한 번만 쓸 수 있습니다.",
   "admin.members.done": "완료",
-  "admin.members.mailSuppressed":
-    "{email}(으)로는 메일을 보내지 않았습니다. 전에 반송되었거나 받는 사람이 garam의 메일을 스팸으로 신고했습니다. 링크를 복사해 직접 보내세요.",
-  "admin.members.mailFailed":
-    "{email}(으)로 메일을 보내지 못했습니다. 링크를 복사해 직접 보내세요.",
   "admin.members.pending": "대기 중인 초대",
   "admin.members.invitedBy": "초대한 사람",
   "admin.members.sent": "보낸 시각",
