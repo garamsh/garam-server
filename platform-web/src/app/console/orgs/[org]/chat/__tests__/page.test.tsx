@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -430,6 +431,46 @@ describe("the organization's Chat", () => {
     expect(
       screen.getByRole("textbox", { name: "Message Researcher" }),
     ).toBeInTheDocument();
+  });
+
+  it("opens the bot's profile from the name in the header, and closes it on Escape, the focus back on the name", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", CLUSTER_BOT, ALICE, "ready")], canPost: true },
+    );
+    answerClusterBots([clusterBot]);
+    await render(CLUSTER_BOT);
+    const name = screen.getByRole("button", {
+      name: "Researcher",
+      expanded: false,
+    });
+
+    await user.click(name);
+
+    const panel = screen.getByRole("complementary", {
+      name: "Profile: Researcher",
+    });
+    expect(panel).toHaveFocus();
+    expect(name).toHaveAttribute("aria-expanded", "true");
+    expect(within(panel).getByText("Org cluster")).toBeVisible();
+    // The conversation is already open: the panel does not lead to it.
+    expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(name).toHaveFocus();
+  });
+
+  it("gives a person's header no profile to open", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", ALICE, ALICE, "note")], canPost: true },
+    );
+    await render(ALICE);
+
+    expect(screen.queryByRole("button", { expanded: false })).toBeNull();
   });
 
   it("still offers the other bots where a cluster's bots were not answered", async () => {

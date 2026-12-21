@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -52,6 +53,11 @@ function refuse(path: string) {
   );
 }
 
+/** The control that opens a row's bot profile: the name, the row's one stop. */
+function openerOf(name: string): HTMLElement {
+  return screen.getByRole("button", { name, expanded: false });
+}
+
 /** The table's rows' agent names, in order. */
 function names(): string[] {
   const table = screen.getByRole("table", { name: "Bots" });
@@ -61,8 +67,8 @@ function names(): string[] {
     .map(
       (row) =>
         within(row)
-          .getAllByRole("link")
-          .find((link) => link.getAttribute("href")?.startsWith("/console"))
+          .getAllByRole("button")
+          .find((button) => button.hasAttribute("aria-expanded"))
           ?.textContent ?? "",
     );
 }
@@ -98,9 +104,7 @@ describe("agents", () => {
 
     // The organization also holds Alice; she is People's to list.
     expect(names()).toEqual(["1c3d5e7f90a2b4c6"]);
-    expect(
-      screen.getByRole("link", { name: "1c3d5e7f90a2b4c6" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
+    expect(openerOf("1c3d5e7f90a2b4c6")).toBeVisible();
     expect(screen.getByRole("columnheader", { name: /Runs on/ })).toBeVisible();
   });
 
@@ -118,9 +122,7 @@ describe("agents", () => {
   it("gives each agent one state, saying what makes it so", async () => {
     await renderAgents();
 
-    const failing = screen
-      .getByRole("link", { name: "1c3d5e7f90a2b4c6" })
-      .closest("tr") as HTMLElement;
+    const failing = openerOf("1c3d5e7f90a2b4c6").closest("tr") as HTMLElement;
     expect(failing).toHaveTextContent("Setup failed");
     expect(failing).toHaveTextContent("Nothing runs it now.");
     // The identifier is the name, shown once.
@@ -128,19 +130,131 @@ describe("agents", () => {
     expect(failing).toHaveTextContent("Nowhere yet");
   });
 
-  it("lists a bot declared on a cluster, its state from garam's judgement, opening its chat", async () => {
+  it("lists a bot declared on a cluster, its state from garam's judgement, tagged as the org's cluster", async () => {
     answerClusterBot("True");
     await renderAgents();
 
     expect(names()).toEqual(["1c3d5e7f90a2b4c6", "Researcher"]);
-    const link = screen.getByRole("link", { name: "Researcher" });
-    expect(link).toHaveAttribute(
+    const row = openerOf("Researcher").closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("Working");
+    expect(row).toHaveTextContent("Lab cluster");
+    expect(within(row).getByText("Org cluster")).toBeVisible();
+    // A row holds no link into the conversation: Bots has none.
+    expect(within(row).queryByRole("link")).toBeNull();
+  });
+
+  it("opens a bot's profile from its name, whose Chat button leads to the conversation", async () => {
+    const user = userEvent.setup();
+    answerClusterBot("True");
+    await renderAgents();
+
+    await user.click(openerOf("Researcher"));
+
+    const panel = screen.getByRole("complementary", {
+      name: "Profile: Researcher",
+    });
+    expect(panel).toHaveFocus();
+    expect(within(panel).getByRole("link", { name: "Chat" })).toHaveAttribute(
       "href",
       `/console/orgs/acme/chat?with=${encodeURIComponent(CLUSTER_BOT)}`,
     );
-    const row = link.closest("tr") as HTMLElement;
-    expect(row).toHaveTextContent("Working");
-    expect(row).toHaveTextContent("Lab cluster");
+    expect(within(panel).getByText("Org cluster")).toBeVisible();
+  });
+
+  it("gives each row one tab stop for the profile, and the row menu is the other", async () => {
+    answerClusterBot("True");
+    await renderAgents();
+
+    const row = openerOf("Researcher").closest("tr") as HTMLElement;
+    const stops = within(row)
+      .getAllByRole("button")
+      .filter((control) => !control.matches('[role="checkbox"]'))
+      .map((control) => control.getAttribute("aria-haspopup") ?? "profile");
+    expect(stops).toEqual(["profile", "menu"]);
+  });
+
+  it("closes the profile on Escape and gives focus back to the name that opened it", async () => {
+    const user = userEvent.setup();
+    answerClusterBot("True");
+    await renderAgents();
+
+    await user.click(openerOf("Researcher"));
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("complementary")).toBeNull();
+    // The table redraws its cells, so the name is found again.
+    expect(openerOf("Researcher")).toHaveFocus();
+  });
+
+  it("leaves the profile open where Escape is pressed in the search field", async () => {
+    const user = userEvent.setup();
+    // Enough bots to be offered a search.
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        HttpResponse.json({
+          bots: Array.from({ length: 6 }, (_, index) => ({
+            grn: `grn:acme/iam/bot/decl-${index}`,
+            name: `Bot ${index}`,
+            namespace: "research",
+            instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+            instanceName: "Lab cluster",
+          })),
+        }),
+      ),
+    );
+    await renderAgents();
+    await user.click(openerOf("Bot 0"));
+
+    await user.click(screen.getByRole("searchbox"));
+    await user.keyboard("{Escape}");
+
+    expect(screen.getByRole("complementary")).toBeVisible();
+  });
+
+  it("opens the profile of the bot the address names", async () => {
+    answerClusterBot("True");
+    await renderAgents({ bot: "decl-0123456789abcdef" });
+
+    expect(
+      screen.getByRole("complementary", { name: "Profile: Researcher" }),
+    ).toBeVisible();
+  });
+
+  it("lists a bot registered from a member's PC with its owner, its state from presence", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
+        HttpResponse.json({
+          bots: [
+            {
+              grn: "grn:acme/iam/bot/rex",
+              name: "Rex",
+              state: "active",
+              startedBy: "owner",
+              owner: { grn: "grn:root/iam/user/ada", name: "Ada" },
+              createdAt: "2026-12-01T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    await renderAgents();
+
+    const row = openerOf("Rex").closest("tr") as HTMLElement;
+    expect(within(row).getByText("Owner's PC")).toBeVisible();
+  });
+
+  it("says where a read of the cluster's bots failed, beside the bots it did read", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () => HttpResponse.error()),
+    );
+    await renderAgents();
+
+    expect(names()).toEqual(["1c3d5e7f90a2b4c6"]);
+    expect(
+      screen.getByText(
+        "The bots on the organization's clusters couldn't be read, so the list is without them.",
+      ),
+    ).toBeVisible();
   });
 
   it("filters a cluster's bot by the place it runs on", async () => {

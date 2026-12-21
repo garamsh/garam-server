@@ -57,7 +57,7 @@ describe("the People directory", () => {
     expect(within(list).getByText("Bot")).toBeInTheDocument();
   });
 
-  it("lists a registered bot among the bots with its owner, opening the list every member reads (ADR-0309)", async () => {
+  it("lists a registered bot among the bots with its owner, opening the profile every member reads (ADR-0309)", async () => {
     language.value = "en";
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
@@ -80,7 +80,7 @@ describe("the People directory", () => {
     const list = screen.getByRole("list");
     expect(within(list).getByRole("link", { name: "Rex" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/registered-bots",
+      "/console/orgs/acme/agents?bot=rex",
     );
     expect(within(list).getByText("Owner: Ada")).toBeInTheDocument();
     // The organization's own bot is the control: it names no owner.

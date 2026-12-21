@@ -28,7 +28,10 @@ import { EmptyState } from "../../../_components/empty-state";
 import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
 import { RefusedRead } from "../../../_components/refused-read";
+import type { BotProfile } from "../../../_components/bot-profile";
 import { Composer } from "./_components/composer";
+import { ThreadFrame } from "./_components/thread-frame";
+import { openBotProfile } from "./_components/open-bot-profile";
 import { MarkRead } from "./_components/mark-read";
 
 /** Head metadata for the chat route, in the request's language. */
@@ -188,6 +191,16 @@ export default async function ChatPage({ params, searchParams }: Params) {
               unread={current?.unread ?? 1}
               page={thread.data}
               pageToken={query.page}
+              profile={
+                !isGrnOf(open, "group") && !isGrnOf(open, "user")
+                  ? await openBotProfile(org, open, nameOf(open), {
+                      agents,
+                      registered: bots,
+                      chatBots,
+                      t,
+                    })
+                  : null
+              }
               mayPost={permissions.get("post") !== "denied"}
               nameOf={nameOf}
               me={me}
@@ -219,6 +232,7 @@ function Thread({
   page,
   pageToken,
   mayPost,
+  profile,
   nameOf,
   me,
   locale,
@@ -233,6 +247,8 @@ function Thread({
   page: ChatMessages;
   /** The token this page was read with, for a way back to the latest. */
   pageToken: string | undefined;
+  /** The open bot's profile, which its name in the header opens. */
+  profile: BotProfile | null;
   /** Whether the caller's own `iam:chat.post` is not denied. */
   mayPost: boolean;
   nameOf: (grn: string) => string;
@@ -248,18 +264,13 @@ function Thread({
       ...(token ? { page: token } : {}),
     })}`;
   return (
-    <>
-      <header className="flex items-center gap-3 border-b pb-3">
-        <MemberMark kind={group ? "team" : "person"} name={name} />
-        <div className="flex min-w-0 flex-col">
-          <h2 className="truncate text-lg font-semibold">
-            {group ? `#${name}` : name}
-          </h2>
-          {group && (
-            <p className="text-sm text-muted-foreground">{t("chat.group")}</p>
-          )}
-        </div>
-      </header>
+    <ThreadFrame
+      name={name}
+      heading={group ? `#${name}` : name}
+      caption={group ? t("chat.group") : null}
+      mark={group ? "team" : withBot ? "agent" : "person"}
+      profile={profile}
+    >
       {page.nextPageToken && (
         <Link href={thread(page.nextPageToken)} className="text-sm underline">
           {t("chat.older")}
@@ -319,6 +330,6 @@ function Thread({
           />
         )
       )}
-    </>
+    </ThreadFrame>
   );
 }
