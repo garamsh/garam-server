@@ -6,14 +6,14 @@
 -- name: RecordSend :exec
 INSERT INTO audit_send_events (
     sender_grn, recipient_grn, sender_org, recipient_org,
-    decision, message_id, message_created_at, recorded_at
+    decision, message_id, message_created_at, owner_grn, recorded_at
 )
 VALUES (
     sqlc.arg('sender_grn'), sqlc.arg('recipient_grn'),
     (SELECT grn FROM orgs WHERE grn = sqlc.arg('sender_org')::text),
     (SELECT grn FROM orgs WHERE grn = sqlc.arg('recipient_org')::text),
     sqlc.arg('decision'), sqlc.narg('message_id'), sqlc.narg('message_created_at'),
-    clock_timestamp()
+    sqlc.narg('owner_grn'), clock_timestamp()
 );
 
 -- RecordCredential writes one machine credential event (ADR-0114),
@@ -43,7 +43,7 @@ LIMIT sqlc.narg('row_limit');
 -- ListSends pages the send events naming an organization on either
 -- side, newest first (ADR-0201).
 -- name: ListSends :many
-SELECT id, sender_grn, recipient_grn, decision, message_id, message_created_at, recorded_at
+SELECT id, sender_grn, recipient_grn, decision, message_id, message_created_at, owner_grn, recorded_at
 FROM audit_send_events
 WHERE (sender_org = sqlc.arg('org_grn') OR recipient_org = sqlc.arg('org_grn'))
   AND (sqlc.narg('after_at')::timestamptz IS NULL

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -115,7 +116,7 @@ func (s *Server) ReportPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 // the bot's credential reports it (ADR-0279). A registration that is not
 // active is not found, so a credential that outlived it reports nothing.
 func (s *Server) ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
 		return

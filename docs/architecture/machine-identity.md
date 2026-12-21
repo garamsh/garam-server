@@ -520,8 +520,11 @@ decides the target and garam ADR-0367 the client's side.
   The bot's runtime keeps its process's key for its own calls here.
 - **Three switches**: the owner stopped, the device cut, the one bot
   switched off. The exchange reads each, and garam's own routes read
-  them on every request, which is not built: they read none yet
-  (ADR-0368).
+  them on every request: the bot mailbox, a message post, the
+  connection token and the browser-facing routes that read `actor`
+  take the token under `DPoP` beside a proof of its key and read the
+  owner's standing, the device and the bot's switch each time
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
 - **An organization's bot is issued a token only for an audience that
   sends the actor**, which an app's record says ([apps.md](./apps.md)).
 - **A cluster's instance proves itself by a workload identity**, one
@@ -759,6 +762,12 @@ sampling: one row per answer, none coalesced.
   machine credential and records none. A
   write that fails is logged with the event's fields and the answer
   stands.
+- **A refused use of a bot's delegated token** is a row of the
+  `bot_delegation` credential with action `use`, naming the owner, the
+  device and the audience, written by the route that refused it once
+  the bot was read; an accepted use writes none
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)). A message a bot posts by that token names the
+  owner it acted for in the send event ([audit.md](./audit.md)).
 - **What it does not record.** A refusal no subject is attributable
   to, and a refusal of the member asking. Nothing issues a supervisor's
   credential since garam ADR-0335, and nothing refuses one since garam

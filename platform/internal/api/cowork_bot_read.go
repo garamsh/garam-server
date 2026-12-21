@@ -7,8 +7,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/lib/grn"
 )
 
 // maxBotReadCheckBot bounds the bot a read check names, as the
@@ -24,7 +24,7 @@ const maxBotReadCheckBot = 253
 // has already shown. A node in the trash or a memory drawer is denied
 // to any bot. The answer is allow or deny and never the reason.
 func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkAs(r, orgSlug, org.ActionDocumentRead, s.delegatedOrSession)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -32,6 +32,13 @@ func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgS
 	var body apigen.CoworkBotReadCheckRequest
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
+		return
+	}
+	if body.Bot != nil && !c.user.OnBehalfOf.IsZero() && registration.NewBotGRN(c.org, *body.Bot) != c.user.GRN {
+		// A token asks about the bot it names and no other, and the
+		// answer does not say whether another exists (ADR-0374
+		// decision 2).
+		writeError(w, errorx.New(errorx.KindPermissionDenied, "the token is another bot's"))
 		return
 	}
 	if body.Bot != nil && (*body.Bot == "" || len(*body.Bot) > maxBotReadCheckBot) {
@@ -45,7 +52,7 @@ func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgS
 	}
 	allowed := true
 	if body.Bot != nil {
-		if allowed, err = s.botMayRead(r, orgSlug, c.org, *body.Bot); err != nil {
+		if allowed, err = s.botMayRead(r, orgSlug, c, *body.Bot); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -63,7 +70,7 @@ func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgS
 // botMayRead asks the organization's policy whether the bot named by
 // id reads the organization's documents. A bot the organization holds
 // nothing of is not found (ADR-0259).
-func (s *Server) botMayRead(r *http.Request, orgSlug apigen.Org, orgID grn.GRN, id string) (bool, error) {
+func (s *Server) botMayRead(r *http.Request, orgSlug apigen.Org, c *caller, id string) (bool, error) {
 	if s.availability == nil {
 		return false, errorx.New(errorx.KindUnavailable, "bot read checks are not configured")
 	}
@@ -71,9 +78,14 @@ func (s *Server) botMayRead(r *http.Request, orgSlug apigen.Org, orgID grn.GRN, 
 	if err != nil {
 		return false, err
 	}
-	decisions, err := s.decisions.Evaluations(r.Context(), []policydecision.Question{{
-		Subject: self, Action: org.ActionDocumentRead, Resource: orgID, Probe: true,
-	}})
+	q := policydecision.Question{Subject: self, Action: org.ActionDocumentRead, Resource: c.org, Probe: true}
+	if !c.user.OnBehalfOf.IsZero() {
+		// The desktop asks with the bot's delegated token: the owner
+		// it speaks for and the bot must both be allowed (ADR-0374
+		// decision 4).
+		q.Subject, q.Actor = c.user.OnBehalfOf, self
+	}
+	decisions, err := s.decisions.Evaluations(r.Context(), []policydecision.Question{q})
 	if err != nil {
 		return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
 	}

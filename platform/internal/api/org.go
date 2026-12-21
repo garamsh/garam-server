@@ -7,6 +7,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -335,6 +336,13 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 	if err != nil {
 		return nil, err
 	}
+	if !u.OnBehalfOf.IsZero() {
+		// A bot's delegated token is held to what it was asked for
+		// (ADR-0374 decision 2).
+		if err := identity.RequireScope(u.Scope, action); err != nil {
+			return nil, err
+		}
+	}
 	allowed, err := s.allows(r, c, target, action)
 	if err != nil {
 		return nil, err
@@ -423,6 +431,12 @@ func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*calle
 	if err := orgGRN.Validate(); err != nil {
 		return nil, err
 	}
+	if !u.OnBehalfOf.IsZero() && u.GRN.Organization != orgGRN.Identifier {
+		// A bot's delegated token is for the bot's own organization's
+		// routes alone, whichever organization its owner is in
+		// (ADR-0374 decision 2).
+		return nil, errorx.New(errorx.KindPermissionDenied, "not a member of this org")
+	}
 	if isRegisteredBot(u) {
 		// A registered bot belongs to the one organization that holds
 		// it, and holds no membership: the policy service decides what
@@ -457,10 +471,21 @@ func (s *Server) allows(r *http.Request, c *caller, target grn.GRN, action strin
 // names included. The explanation reads them, and a pair's decision is
 // the one question allows asks.
 func (s *Server) asks(r *http.Request, c *caller, target grn.GRN, action string) (policydecision.Decision, error) {
-	return s.evaluate(r, policydecision.Question{
-		Subject: c.user.GRN, Action: action, Resource: askedOn(target), Probe: policydecision.IsProbe(r.Context()),
-		WithoutPermits: actionRules[action].withoutPermits,
-	})
+	q := partiesOf(c.user)
+	q.Action, q.Resource, q.Probe = action, askedOn(target), policydecision.IsProbe(r.Context())
+	q.WithoutPermits = actionRules[action].withoutPermits
+	return s.evaluate(r, q)
+}
+
+// partiesOf is who a question about u is asked of: u itself, or, for a
+// bot acting by a delegated token, the owner it acts for as the
+// subject with the bot as the actor, which the policy service allows
+// only where it allows both (ADR-0374 decision 4).
+func partiesOf(u *user.User) policydecision.Question {
+	if u.OnBehalfOf.IsZero() {
+		return policydecision.Question{Subject: u.GRN}
+	}
+	return policydecision.Question{Subject: u.OnBehalfOf, Actor: u.GRN}
 }
 
 // askedOn is the resource the policy service is asked about for a

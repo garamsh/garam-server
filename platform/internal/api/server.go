@@ -111,6 +111,9 @@ type Server struct {
 	// credentialAudit reads machine credential events (ADR-0114); nil
 	// answers that read unavailable.
 	credentialAudit CredentialAudit
+	// credentialRecorder records a refused use of a delegated token
+	// (ADR-0374); nil records none.
+	credentialRecorder CredentialRecorder
 	// eventAudit reads the send and change events (ADR-0201); nil
 	// answers those reads unavailable.
 	eventAudit EventAudit

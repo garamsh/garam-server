@@ -37,12 +37,17 @@ func (s *Server) WithCredentialAudit(a CredentialAudit) *Server {
 // already issued or refused, and refusing to answer it would strand a
 // caller whose renewal does not replay (ADR-0114).
 func (s *Server) auditCredential(r *http.Request, c audit.Credential) {
-	if s.credentialAudit == nil {
+	recordCredential(s.credentialAudit, r, c)
+}
+
+// recordCredential is [Server.auditCredential] for any route's store.
+func recordCredential(store CredentialAudit, r *http.Request, c audit.Credential) {
+	if store == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), credentialAuditTimeout)
 	defer cancel()
-	if err := s.credentialAudit.RecordCredential(ctx, c); err != nil {
+	if err := store.RecordCredential(ctx, c); err != nil {
 		slog.ErrorContext(ctx, "credential event not recorded",
 			slog.String("subject", c.Subject().String()), slog.String("credential", string(c.Kind())),
 			slog.String("action", string(c.Action())), slog.String("outcome", string(c.Outcome())),

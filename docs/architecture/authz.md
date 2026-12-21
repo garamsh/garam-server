@@ -371,6 +371,14 @@ host or the secret as the request's context, so a policy names
 organization narrows with a forbid. `policydecision.Question` carries
 the context to the service.
 
+[ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)
+asks for a bot acting by its delegated token the owner as subject and
+the bot as actor, which the service allows only where it allows both;
+so `message.send`, `bot.tool-call`, `bot.site-reach` and
+`bot.secret-use` apply to a `User` as well as a bot, and
+`role-owner`, `role-admin` and `role-member` hold them beside
+`role-worker`.
+
 [ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 removes every permission that read a bot's ownership or a bot's type.
 `role-worker` holds what a bot does: the documents, the products,

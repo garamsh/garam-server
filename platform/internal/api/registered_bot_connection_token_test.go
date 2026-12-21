@@ -25,27 +25,7 @@ import (
 // only the refused part set right.
 func TestRegisteredBotConnectionToken_IssuesOnlyForTheCredentialsOwnBotAndItsAllowList(t *testing.T) {
 	f := newRegistrationFixture(t)
-	key := make([]byte, ca.KeySize)
-	_, err := rand.Read(key)
-	require.NoError(t, err)
-	sealer, err := ca.NewAESGCMSealer(key)
-	require.NoError(t, err)
-	provider := tokenProvider(t, "provider-access-token")
-	providers := connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
-		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Authorization: provider.URL + "/authorize",
-			Token: provider.URL + "/token", ClientID: "garam", ClientSecret: "deployment-secret",
-			Hosts: []string{"api.tracker.example"}, Header: connection.Header{Name: "Authorization", Scheme: "Bearer"}}}}
-	store := newMemConnections()
-	f.server.WithConnections(connection.NewService(store,
-		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
-	f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgUpdate}] = true
-
-	rec := f.do(t, "POST", f.path("/connections"), `{"name":"tracker","provider":"tracker"}`, f.admin)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	location, err := url.Parse(decodeBody[apigen.ConnectionAuthorization](t, rec).AuthorizationUrl)
-	require.NoError(t, err)
-	rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+"&code=c", "", f.admin)
-	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	store := connectTracker(t, f)
 
 	bot, token := f.activeBot(t)
 	other, otherToken := f.activeBot(t)
@@ -58,7 +38,7 @@ func TestRegisteredBotConnectionToken_IssuesOnlyForTheCredentialsOwnBotAndItsAll
 	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "POST", path, `{"connection":"absent"}`, token).Code)
 	assert.Equal(t, http.StatusForbidden, f.bearerDo(t, "POST", path, ask, token).Code, "a new connection allows no bot")
 
-	rec = f.do(t, "PUT", f.path("/connections/tracker/allow-list"), `{"allBots":false,"bots":["`+bot.Grn+`"]}`, f.admin)
+	rec := f.do(t, "PUT", f.path("/connections/tracker/allow-list"), `{"allBots":false,"bots":["`+bot.Grn+`"]}`, f.admin)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rec = f.bearerDo(t, "POST", path, ask, token)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -87,4 +67,34 @@ func TestRegisteredBotConnectionToken_IssuesOnlyForTheCredentialsOwnBotAndItsAll
 	}
 	assert.Equal(t, b, store.issued[2].Bot)
 	assert.Equal(t, o, store.issued[3].Bot)
+}
+
+// connectTracker connects the organization to a provider whose token
+// endpoint answers "provider-access-token", under the name "tracker",
+// and answers the store its issuances are recorded in. No bot is
+// allowed it yet.
+func connectTracker(t *testing.T, f *registrationFixture) *memConnections {
+	t.Helper()
+	key := make([]byte, ca.KeySize)
+	_, err := rand.Read(key)
+	require.NoError(t, err)
+	sealer, err := ca.NewAESGCMSealer(key)
+	require.NoError(t, err)
+	provider := tokenProvider(t, "provider-access-token")
+	providers := connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
+		List: []connection.Provider{{ID: "tracker", DisplayName: "Tracker", Authorization: provider.URL + "/authorize",
+			Token: provider.URL + "/token", ClientID: "garam", ClientSecret: "deployment-secret",
+			Hosts: []string{"api.tracker.example"}, Header: connection.Header{Name: "Authorization", Scheme: "Bearer"}}}}
+	store := newMemConnections()
+	f.server.WithConnections(connection.NewService(store,
+		connection.Config{Providers: providers, Sealer: sealer, HTTPClient: provider.Client()}))
+	f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgUpdate}] = true
+
+	rec := f.do(t, "POST", f.path("/connections"), `{"name":"tracker","provider":"tracker"}`, f.admin)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	location, err := url.Parse(decodeBody[apigen.ConnectionAuthorization](t, rec).AuthorizationUrl)
+	require.NoError(t, err)
+	rec = f.do(t, "GET", "/connections/callback?state="+url.QueryEscape(location.Query().Get("state"))+"&code=c", "", f.admin)
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	return store
 }

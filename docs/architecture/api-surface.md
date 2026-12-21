@@ -697,7 +697,18 @@ With none, none is registered and nothing else changes.
 - **Introspection** is `/oauth/introspect` on the machine listener,
   admitting an installation (`grn:<org>/iam/installation/<slug>`) by its
   `private_key_jwt` assertion, where its app's record says so, and
-  answering for tokens of that app's audience alone.
+  answering for tokens of that app's audience alone. A bot's token,
+  which is bound to a key, is active only where the call names
+  `dpop_jkt`, the thumbprint of the proof's key the installation
+  verified, and it is that key, and the answer then names `act`,
+  `client_id` and `scope` ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
+- **A bot's delegated token is taken by garam's own routes** under
+  `DPoP` beside a proof of its key, with the issuer's identifier as
+  `aud`, wherever a route reads the bot's credential: the machine
+  listener's bot mailbox, message post and connection token, and the
+  browser-facing routes a registered bot calls; the connection
+  token's answer names `kind` and `user_agent_comment`
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
 - **An installation's token** is asked of the machine listener's
   `/oauth/token` with its GRN as `client_id` and `audience` `policy`,
   and answered the issuer's JWT for the policy service
