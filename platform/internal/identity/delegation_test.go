@@ -186,15 +186,15 @@ func TestIssueDelegation_AnIssuerThatReadsNoOwnersIssuesNoBotUnderAnOrganization
 	assert.NoError(t, err, "control: a bot under root needs no record here")
 }
 
-func TestIssueDelegation_RefusesAnAudienceOutsideTheList(t *testing.T) {
+func TestIssueDelegation_IssuesForTheAudienceTheCallerDecides(t *testing.T) {
 	issuer := ownedIssuer(t)
 	d := delegation(ada, personsBot)
-	d.Audience = "elsewhere"
+	d.Audience = "https://tracker.example"
 	_, err := issuer.IssueDelegation(context.Background(), d)
-	require.ErrorIs(t, err, identity.ErrInvalidTarget)
-	d.Audience = identity.AudiencePolicy
+	assert.NoError(t, err, "a deployment's audience is the caller's to decide")
+	d.Audience = ""
 	_, err = issuer.IssueDelegation(context.Background(), d)
-	assert.NoError(t, err, "control: an audience on the list is issued")
+	assert.Error(t, err, "a token for no audience is refused")
 }
 
 func TestIssueDelegation_RefusesWhatTheSignerRefuses(t *testing.T) {
@@ -232,3 +232,48 @@ func TestIssueDelegation_RefusesWhatTheSignerRefuses(t *testing.T) {
 	_, err = issuer.IssueDelegation(context.Background(), d)
 	assert.NoError(t, err, "control: four deep is issued")
 }
+
+// TestOwnerOf_AnswersTheBotsOwner holds ADR-0362 decision 1 as the
+// exchange reads it: a registered bot's owner is the member who
+// registered it, a bot no member registered is its organization's, and
+// each other case is refused.
+func TestOwnerOf_AnswersTheBotsOwner(t *testing.T) {
+	issuer, err := identity.NewIssuer(issuerName, newKey(t), liveSessions(), func() time.Time { return noon },
+		identity.WithBotOwners(registrations{
+			regBot:   {GRN: regBot, Organization: acme, Owner: ada, State: registration.StateActive},
+			endedBot: {GRN: endedBot, Organization: acme, Owner: ada, State: registration.StateEnded},
+			leftBot:  {GRN: leftBot, Organization: acme, Owner: carol, State: registration.StateActive},
+			movedBot: {GRN: movedBot, Organization: beta, Owner: ada, State: registration.StateActive},
+		}, members{acme: {ada, ben}}))
+	require.NoError(t, err)
+	ctx := context.Background()
+
+	owner, err := issuer.OwnerOf(ctx, regBot)
+	require.NoError(t, err)
+	assert.Equal(t, ada, owner, "the registrant, still a member")
+	owner, err = issuer.OwnerOf(ctx, orgBot)
+	require.NoError(t, err)
+	assert.Equal(t, acme, owner, "a declared bot is its organization's")
+
+	for name, bot := range map[string]grn.GRN{
+		"a registrant who left":         leftBot,
+		"a registration that ended":     endedBot,
+		"another organization's record": movedBot,
+		"a person's bot under root":     personsBot,
+		"no bot":                        instance,
+	} {
+		_, err := issuer.OwnerOf(ctx, bot)
+		assert.ErrorIs(t, err, identity.ErrNotDelegable, name)
+	}
+
+	bare, _, _ := fixture(t)
+	_, err = bare.OwnerOf(ctx, orgBot)
+	assert.True(t, errorx.IsKind(err, errorx.KindFailedPrecondition), "an issuer reading no owners: %v", err)
+}
+
+var (
+	// leftBot is registered by carol, who is no member of acme, and
+	// movedBot is a record of beta under acme's name.
+	leftBot  = grn.New("acme", "bot", "reg-3")
+	movedBot = grn.New("acme", "bot", "reg-4")
+)

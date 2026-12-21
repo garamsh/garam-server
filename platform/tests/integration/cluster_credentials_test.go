@@ -53,7 +53,7 @@ func connectorKeys(t *testing.T) [4]app.PublicKey {
 func registeredCluster(t *testing.T, p *pgxpool.Pool, s *apppg.Store, key app.PublicKey) grn.GRN {
 	t.Helper()
 	g := declarationRecords(t, p, 1)[0]
-	require.NoError(t, s.BindKey(context.Background(), g, key))
+	require.NoError(t, s.BindKey(context.Background(), g, key, nil))
 	return g
 }
 
@@ -110,7 +110,7 @@ func TestClusterCredentials_RegistrationLeavesTheBoundKeyTheOnlyLiveOne(t *testi
 	_, err := s.ResolveToken(ctx, app.HashSecret(token.Value))
 	require.NoError(t, err, "the control: the token resolves while its key is live")
 
-	require.NoError(t, s.BindKey(ctx, g, keys[1]))
+	require.NoError(t, s.BindKey(ctx, g, keys[1], nil))
 	_, err = s.VerificationKey(ctx, g, keys[0].KID())
 	assert.ErrorIs(t, err, operator.ErrClientInvalid, "the key held before")
 	_, err = s.ResolveToken(ctx, app.HashSecret(token.Value))

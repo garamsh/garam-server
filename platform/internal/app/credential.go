@@ -59,9 +59,24 @@ var (
 	ErrKeyNotFound = errorx.New(errorx.KindNotFound, "instance key not found")
 	// ErrTokenInvalid refuses a token no live row stands for.
 	ErrTokenInvalid = errorx.New(errorx.KindUnauthenticated, "instance token is not valid")
+	// ErrWorkloadIdentityNotFound is an instance whose registration
+	// recorded nothing its workloads prove themselves by.
+	ErrWorkloadIdentityNotFound = errorx.New(errorx.KindFailedPrecondition,
+		"the instance records no workload identity")
+	// ErrJTISpent is an assertion's jti the instance spent before.
+	ErrJTISpent = errorx.New(errorx.KindUnauthenticated, "the assertion's jti is spent")
 	// ErrInvalidProof refuses a rotation whose JWSs do not prove both
 	// keys (ROT-2).
 	ErrInvalidProof = errorx.New(errorx.KindInvalidArgument, "the rotation's proof does not hold")
+	// ErrWorkloadIdentityUnproved refuses a workload identity request
+	// whose authorization does not verify as WID-2 says, was signed by
+	// a key no longer live, or repeats a jti.
+	ErrWorkloadIdentityUnproved = errorx.New(errorx.KindInvalidArgument,
+		"the workload identity's authorization does not hold")
+	// ErrWorkloadIdentityInvalid refuses a workload identity that does
+	// not read as WID-1, or an authorization over its bound.
+	ErrWorkloadIdentityInvalid = errorx.New(errorx.KindInvalidArgument,
+		"the workload identity does not read as interface 4's WID-1")
 	// ErrKeyHeld refuses a rotation to a key the instance has held, the
 	// key its registration bound included, other than a live successor
 	// a rotation made live, which is a repeat (ROT-4).
@@ -71,6 +86,11 @@ var (
 	// configuration rather than the instance's proof.
 	ErrRotationUnavailable = errorx.New(errorx.KindUnavailable,
 		"key rotation is not served: GARAM_MACHINE_TOKEN_URL does not end in /oauth/token")
+	// ErrWorkloadIdentityUnavailable answers the workload identity
+	// route on a listener whose token URL names no such route, as
+	// ErrRotationUnavailable answers a rotation.
+	ErrWorkloadIdentityUnavailable = errorx.New(errorx.KindUnavailable,
+		"the workload identity route is not served: GARAM_MACHINE_TOKEN_URL does not end in /oauth/token")
 	// ErrTooManyKeys refuses a rotation while two keys are live (ROT-4).
 	ErrTooManyKeys = errorx.New(errorx.KindFailedPrecondition, "the instance holds two live keys")
 	// ErrInvalidKey refuses a JWK that is not the public half of an RSA

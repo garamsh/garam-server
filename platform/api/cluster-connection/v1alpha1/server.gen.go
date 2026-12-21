@@ -151,6 +151,9 @@ type RegistrationRequest struct {
 	// Jwk The public half of an RSA key of at least 3072 bits. A member naming a private parameter (d, p, q, dp, dq, qi) is refused.
 	Jwk               PublicJwk `json:"jwk"`
 	RegistrationToken string    `json:"registrationToken"`
+
+	// WorkloadIdentity What the cluster's workload proves itself by at garam's bot-token exchange (WID-1). README.md states each member's form.
+	WorkloadIdentity *WorkloadIdentity `json:"workloadIdentity,omitempty"`
 }
 
 // Report defines model for Report.
@@ -329,6 +332,33 @@ type UsageEvent struct {
 	Type string `json:"type"`
 }
 
+// WorkloadIdentity What the cluster's workload proves itself by at garam's bot-token exchange (WID-1). README.md states each member's form.
+type WorkloadIdentity struct {
+	// Issuer kubernetes: the ServiceAccount token issuer, an https URL. spiffe: spiffe://<trust domain>.
+	Issuer string `json:"issuer"`
+
+	// Jwks An RFC 7517 JWK Set of the issuer's or the trust domain's public signing keys, each with its own kid, RSA of at least 2048 bits or EC on P-256 or P-384.
+	Jwks struct {
+		Keys []map[string]any `json:"keys"`
+	} `json:"jwks"`
+	Kind any `json:"kind"`
+
+	// Subject kubernetes: system:serviceaccount:<namespace>:<name>. spiffe: the workload's SPIFFE ID in the trust domain.
+	Subject string `json:"subject"`
+}
+
+// WorkloadIdentityAnswer defines model for WorkloadIdentityAnswer.
+type WorkloadIdentityAnswer struct {
+	// WorkloadIdentity What the cluster's workload proves itself by at garam's bot-token exchange (WID-1). README.md states each member's form.
+	WorkloadIdentity WorkloadIdentity `json:"workloadIdentity"`
+}
+
+// WorkloadIdentityRequest defines model for WorkloadIdentityRequest.
+type WorkloadIdentityRequest struct {
+	// Authorization Compact JWS, typ workload-identity+jwt, signed by a live key of the record, its claim workloadIdentity the identity to hold (WID-2).
+	Authorization string `json:"authorization"`
+}
+
 // Throttled defines model for Throttled.
 type Throttled = Error
 
@@ -343,6 +373,9 @@ type RotateKeyJSONRequestBody = KeyRotationRequest
 
 // ReportJSONRequestBody defines body for Report for application/json ContentType.
 type ReportJSONRequestBody = Report
+
+// SetWorkloadIdentityJSONRequestBody defines body for SetWorkloadIdentity for application/json ContentType.
+type SetWorkloadIdentityJSONRequestBody = WorkloadIdentityRequest
 
 // IssueConnectionTokenJSONRequestBody defines body for IssueConnectionToken for application/json ContentType.
 type IssueConnectionTokenJSONRequestBody = ConnectionTokenRequest
@@ -361,10 +394,13 @@ type ServerInterface interface {
 	// Report Replace the cluster's report with this one if it is newer (REP-1 to REP-6).
 	// (POST /cluster-connection/v1alpha1/clusters/self/reports)
 	Report(w http.ResponseWriter, r *http.Request)
+	// SetWorkloadIdentity Replace what the cluster's workload proves itself by at garam's bot-token exchange, signed by a live key of the record (WID-1 to WID-3).
+	// (PUT /cluster-connection/v1alpha1/clusters/self/workload-identity)
+	SetWorkloadIdentity(w http.ResponseWriter, r *http.Request)
 	// IssueConnectionToken An access token of an app connection, for a workspace of a Bot placed on this cluster (CTOK-1 to CTOK-6).
 	// (POST /cluster-connection/v1alpha1/connections/token)
 	IssueConnectionToken(w http.ResponseWriter, r *http.Request)
-	// Register Spend a one-time registration token and bind the connector's public key (REG-1 to REG-7).
+	// Register Spend a one-time registration token and bind the connector's public key, and its workload identity where it sends one (REG-1 to REG-9).
 	// (POST /cluster-connection/v1alpha1/registrations)
 	Register(w http.ResponseWriter, r *http.Request)
 }
@@ -443,6 +479,20 @@ func (siw *ServerInterfaceWrapper) Report(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Report(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetWorkloadIdentity operation middleware
+func (siw *ServerInterfaceWrapper) SetWorkloadIdentity(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetWorkloadIdentity(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -602,6 +652,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cluster-connection/v1alpha1/registrations", wrapper.Register)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cluster-connection/v1alpha1/clusters/self/keys", wrapper.RotateKey)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/cluster-connection/v1alpha1/clusters/self/workload-identity", wrapper.SetWorkloadIdentity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cluster-connection/v1alpha1/clusters/self/declarations", wrapper.WatchDeclarations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cluster-connection/v1alpha1/clusters/self/reports", wrapper.Report)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cluster-connection/v1alpha1/connections/token", wrapper.IssueConnectionToken)

@@ -256,3 +256,18 @@ UPDATE installations AS n
 SET revoked_at = CASE WHEN sqlc.arg('revoked')::boolean THEN COALESCE(n.revoked_at, now()) END
 FROM apps AS a
 WHERE n.grn = sqlc.arg('grn') AND a.grn = n.app_grn AND a.automatic_install;
+
+-- name: GetWorkloadIdentity :one
+SELECT kind, issuer, subject, jwks FROM instance_workload_identities WHERE instance_grn = $1;
+
+-- name: DeleteWorkloadIdentity :exec
+DELETE FROM instance_workload_identities WHERE instance_grn = $1;
+
+-- A row is replaced whole, and an instance no row holds writes none.
+-- name: SetWorkloadIdentity :execrows
+INSERT INTO instance_workload_identities (instance_grn, kind, issuer, subject, jwks)
+SELECT grn, sqlc.arg('kind'), sqlc.arg('issuer'), sqlc.arg('subject'), sqlc.arg('jwks')
+FROM instances WHERE grn = sqlc.arg('instance_grn')
+ON CONFLICT (instance_grn) DO UPDATE
+SET kind = EXCLUDED.kind, issuer = EXCLUDED.issuer, subject = EXCLUDED.subject, jwks = EXCLUDED.jwks,
+    updated_at = now();

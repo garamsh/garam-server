@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/workload"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -39,6 +40,10 @@ type Config struct {
 	// which each of a rotation's JWSs names as aud (ROT-1). None serves
 	// no rotation.
 	RotationURLs []string
+	// WorkloadIdentityURLs are the workload identity route's absolute
+	// URLs, one of which its authorization names as aud (WID-2). None
+	// serves no such route.
+	WorkloadIdentityURLs []string
 	// RegistrationLimit bounds the registrations one client address
 	// sends per operator.ExchangeWindow; zero takes
 	// RegistrationsPerSource. A deployment always has a bound.
@@ -49,11 +54,13 @@ type Config struct {
 // and rotates it (ADR-0184 decisions 3 to 6, read for every instance by
 // ADR-0192 decision 5). A member's half is [IssueRegistrationToken].
 type Service interface {
-	// Register spends token and binds jwk to its instance, answering
-	// the instance. source is the client's address: past
+	// Register spends token and binds jwk to its instance, with
+	// workloadIdentity, interface 4's WorkloadIdentity, as what its
+	// workload proves itself by, or none where it is empty (REG-9),
+	// answering the instance. source is the client's address: past
 	// RegistrationsPerSource it answers *operator.Exceeded before the
 	// token is read, so a throttled request spends nothing.
-	Register(ctx context.Context, source, token string, jwk []byte) (grn.GRN, error)
+	Register(ctx context.Context, source, token string, jwk, workloadIdentity []byte) (grn.GRN, error)
 	// ExchangeAssertion answers a token for the instance client whose
 	// live key signed assertion, under machine-token.v2's profile.
 	ExchangeAssertion(ctx context.Context, source string, client grn.GRN, assertion string) (*Token, error)
@@ -61,6 +68,12 @@ type Service interface {
 	// authorization, signed by a live key and naming jwk's thumbprint,
 	// and proof, signed by jwk (ROT-1 to ROT-4).
 	Rotate(ctx context.Context, caller grn.GRN, jwk []byte, authorization, proof string) (Rotation, error)
+	// SetWorkloadIdentity replaces what caller's workload proves itself
+	// by with the identity authorization, signed by a live key of
+	// caller's, carries, and answers it (WID-1 to WID-3). Each
+	// instance's requests share RotationsPerInstance's bound with its
+	// rotations.
+	SetWorkloadIdentity(ctx context.Context, caller grn.GRN, authorization string) (workload.Identity, error)
 }
 
 type service struct {
