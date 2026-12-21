@@ -143,6 +143,48 @@ type TeamLink struct {
 	Role string
 }
 
+// DocumentAccessType is the mark kind of a page's access (ADR-0373).
+// Its id is a kind word and the GRNs it names, each after a space:
+// `share <page> <principal>`, `restrict <page>` and `default <org>`.
+const DocumentAccessType = "Iam::DocumentAccess"
+
+// The kinds of a DocumentAccess, the first word of its mark's id.
+const (
+	// DocumentShare is the role a principal holds on a page by a share.
+	DocumentShare = "share"
+	// DocumentRestrict is what narrows a page: its listing, and a bot's
+	// home.
+	DocumentRestrict = "restrict"
+	// DocumentDefault is the role an organization's members hold on its
+	// pages where none says otherwise.
+	DocumentDefault = "default"
+)
+
+// DocumentAccess is the permits and forbids the platform writes for one
+// page, one share of it, or one organization's default role. Like a
+// member's link they are written with no writer and named by what they
+// say, so one written again is found again and one removed again is
+// already gone.
+type DocumentAccess struct {
+	// Kind is DocumentShare, DocumentRestrict or DocumentDefault.
+	Kind string
+	// Org is the GRN of the organization the policies are written in.
+	Org string
+	// Doc is the page's GRN, empty for a default.
+	Doc string
+	// Principal is the GRN of the user, bot or team a share names.
+	Principal string
+	// Role is the role a share or a default holds: view, comment, edit
+	// or manage, and empty where none is held, which is the removal.
+	Role string
+	// Listed is whether the page is shared only to those listed.
+	Listed bool
+	// Bot and Owner are the bot whose home the page is and the member
+	// who registered it, empty where the page is no bot's home and,
+	// for Owner, where the bot is the organization's own.
+	Bot, Owner string
+}
+
 // Entry is one entity a pass delivers.
 type Entry struct {
 	Entity Entity

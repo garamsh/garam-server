@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -27,6 +28,9 @@ func (s *Store) plain(ctx context.Context, what string, fn func(q *db.Queries) e
 	}
 	defer func() { _ = t.Rollback(ctx) }()
 	if err := fn(s.q.WithTx(t)); err != nil {
+		return err
+	}
+	if err := policyfeedpg.Record(ctx, t); err != nil {
 		return err
 	}
 	return pgxerr.Classify(t.Commit(ctx), "commit "+what, nil, nil)
@@ -147,6 +151,11 @@ func readSharing(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUI
 		return document.Sharing{}, err
 	}
 	out := document.Sharing{Shares: shares, Recipients: []document.Recipient{}}
+	listed, err := q.NodeListedOnly(ctx, db.NodeListedOnlyParams{ID: pid, OrgGrn: org.String()})
+	if err != nil {
+		return document.Sharing{}, pgxerr.Classify(err, "read whether the page is listed only", nil, nil)
+	}
+	out.ListedOnly = listed
 	pub, err := q.GetPublication(ctx, pid)
 	switch {
 	case err == nil:
@@ -154,7 +163,7 @@ func readSharing(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUI
 	case !errors.Is(err, pgx.ErrNoRows):
 		return document.Sharing{}, pgxerr.Classify(err, "read the publication", nil, nil)
 	}
-	joinable, err := q.JoinableParticipants(ctx, db.JoinableParticipantsParams{OrgGrn: org.String(), Max: recipientsMax})
+	joinable, err := q.ShareRecipients(ctx, db.ShareRecipientsParams{OrgGrn: org.String(), Max: recipientsMax})
 	if err != nil {
 		return document.Sharing{}, pgxerr.Classify(err, "read who the page may be shared with", nil, nil)
 	}
@@ -188,10 +197,11 @@ func recipientIDs(shares []document.ShareDraft) []string {
 }
 
 // SetShares implements document.ShareStore. Who it is shared with are
-// the organization's members and active bots, the sharer not among
-// them.
-func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, shares []document.ShareDraft) (document.Sharing, error) {
-	shares, err := document.ShareDrafts(by, shares)
+// the organization's members, active bots and teams. A page that is to
+// be shared only to those listed lists the sharer with manage where it
+// was not so before, and is refused where nobody it lists may manage it.
+func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, shares []document.ShareDraft, listedOnly *bool) (document.Sharing, error) {
+	shares, err := document.PageShareDrafts(shares)
 	if err != nil {
 		return document.Sharing{}, err
 	}
@@ -201,14 +211,38 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 		if err != nil {
 			return err
 		}
+		was, err := q.NodeListedOnly(ctx, db.NodeListedOnlyParams{ID: pid, OrgGrn: org.String()})
+		if err != nil {
+			return pgxerr.Classify(err, "read whether the page is listed only", nil, nil)
+		}
+		listed := was
+		if listedOnly != nil {
+			listed = *listedOnly
+		}
+		if listed && !was && !slices.ContainsFunc(shares, func(d document.ShareDraft) bool { return d.Recipient == by }) {
+			if g, err := grn.Parse(by); err == nil && g.ServiceType != "bot" {
+				shares = append(shares, document.ShareDraft{Recipient: by, Role: document.RoleManage})
+			}
+		}
+		if len(shares) > document.MaxShares {
+			return document.ErrShares
+		}
+		if listed && !document.Managed(shares) {
+			return document.ErrNoManager
+		}
 		ids := recipientIDs(shares)
 		if len(ids) > 0 {
-			found, err := q.RoomParticipants(ctx, db.RoomParticipantsParams{OrgGrn: org.String(), Ids: ids})
+			found, err := q.SharePrincipals(ctx, db.SharePrincipalsParams{OrgGrn: org.String(), Ids: ids})
 			if err != nil {
 				return pgxerr.Classify(err, "read the organization's participants", nil, nil)
 			}
 			if len(found) != len(ids) {
 				return document.ErrRecipient
+			}
+		}
+		if listed != was {
+			if err := q.SetNodeListedOnly(ctx, db.SetNodeListedOnlyParams{ID: pid, OrgGrn: org.String(), ListedOnly: listed}); err != nil {
+				return pgxerr.Classify(err, "share page", nil, nil)
 			}
 		}
 		if err := q.KeepNodeShares(ctx, db.KeepNodeSharesParams{NodeID: pid, Keep: ids}); err != nil {
@@ -225,6 +259,28 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 		return err
 	})
 	return out, err
+}
+
+// Own implements document.ShareStore.
+func (s *Store) Own(ctx context.Context, org grn.GRN, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	uuids := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		if pid, err := nodeID(id); err == nil {
+			uuids = append(uuids, pid)
+		}
+	}
+	if len(uuids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.OwnNodes(ctx, db.OwnNodesParams{OrgGrn: org.String(), Ids: uuids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read which pages hold access of their own", nil, nil)
+	}
+	for _, r := range rows {
+		out[uuidString(r)] = true
+	}
+	return out, nil
 }
 
 // Publish implements document.ShareStore.

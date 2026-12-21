@@ -11,6 +11,9 @@ import (
 // unchanged.
 type Patch struct {
 	Name *string
+	// CoworkDefaultRole is the role every member holds on a Cowork page
+	// where no page says otherwise (ADR-0373).
+	CoworkDefaultRole *string
 }
 
 // GroupPatch holds Group partial-update fields. Nil entries are

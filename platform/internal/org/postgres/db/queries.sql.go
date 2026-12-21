@@ -441,7 +441,7 @@ func (q *Queries) GetInvitation(ctx context.Context, token string) (Invitation, 
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs WHERE grn = $1
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role FROM orgs WHERE grn = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
@@ -455,6 +455,7 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 		&i.OrdersPerMonth,
 		&i.OrdersPerPersonDay,
 		&i.BotHoursPerMonth,
+		&i.CoworkDefaultRole,
 	)
 	return i, err
 }
@@ -854,7 +855,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 }
 
 const listOrgs = `-- name: ListOrgs :many
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role FROM orgs
 WHERE grn > $1
 ORDER BY grn
 LIMIT $2
@@ -882,6 +883,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 			&i.OrdersPerMonth,
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
+			&i.CoworkDefaultRole,
 		); err != nil {
 			return nil, err
 		}
@@ -894,7 +896,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND o.grn > $2
 ORDER BY o.grn
@@ -924,6 +926,7 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 			&i.OrdersPerMonth,
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
+			&i.CoworkDefaultRole,
 		); err != nil {
 			return nil, err
 		}
@@ -1426,19 +1429,26 @@ func (q *Queries) UpdateGroup(ctx context.Context, arg UpdateGroupParams) (Group
 const updateOrg = `-- name: UpdateOrg :one
 UPDATE orgs SET
     name       = coalesce($1, name),
-    updated_at = $2
-WHERE grn = $3
-RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month
+    cowork_default_role = coalesce($2, cowork_default_role),
+    updated_at = $3
+WHERE grn = $4
+RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role
 `
 
 type UpdateOrgParams struct {
-	Name      pgtype.Text
-	UpdatedAt pgtype.Timestamptz
-	Grn       string
+	Name              pgtype.Text
+	CoworkDefaultRole pgtype.Text
+	UpdatedAt         pgtype.Timestamptz
+	Grn               string
 }
 
 func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, error) {
-	row := q.db.QueryRow(ctx, updateOrg, arg.Name, arg.UpdatedAt, arg.Grn)
+	row := q.db.QueryRow(ctx, updateOrg,
+		arg.Name,
+		arg.CoworkDefaultRole,
+		arg.UpdatedAt,
+		arg.Grn,
+	)
 	var i Org
 	err := row.Scan(
 		&i.Grn,
@@ -1448,6 +1458,7 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.OrdersPerMonth,
 		&i.OrdersPerPersonDay,
 		&i.BotHoursPerMonth,
+		&i.CoworkDefaultRole,
 	)
 	return i, err
 }

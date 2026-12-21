@@ -87,7 +87,7 @@ func propsDraft(title *string, body *string, props *apigen.CoworkPropertyValues)
 
 // GetCoworkRoom answers who is in a room and its meetings.
 func (s *Server) GetCoworkRoom(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -102,7 +102,7 @@ func (s *Server) GetCoworkRoom(w http.ResponseWriter, r *http.Request, orgSlug a
 
 // SetCoworkRoomMembers sets who is in a room.
 func (s *Server) SetCoworkRoomMembers(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -127,7 +127,7 @@ func (s *Server) SetCoworkRoomMembers(w http.ResponseWriter, r *http.Request, or
 
 // ListCoworkRoomMessages reads a room.
 func (s *Server) ListCoworkRoomMessages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, params apigen.ListCoworkRoomMessagesParams) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -150,6 +150,10 @@ func (s *Server) ListCoworkRoomMessages(w http.ResponseWriter, r *http.Request, 
 func (s *Server) PostCoworkRoomMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
 	c, err := s.coworkCall(r, orgSlug, org.ActionChatPost)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.mayOn(r, c, id, org.ActionDocumentComment); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -177,7 +181,7 @@ func (s *Server) postRoomMessage(w http.ResponseWriter, r *http.Request, who cha
 
 // botRoom is the call of a registered bot in a room it was added to: a
 // room it is not in answers as one that does not exist.
-func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id string) (chatSelf, error) {
+func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id, action string) (chatSelf, error) {
 	if s.cowork == nil {
 		return chatSelf{}, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
@@ -186,6 +190,9 @@ func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.Registe
 		return chatSelf{}, err
 	}
 	who := chatSelf{org: orgGRN(orgSlug), me: held.String()}
+	if err := s.mayAsBot(r, who.org, held, id, action); err != nil {
+		return chatSelf{}, err
+	}
 	in, err := s.cowork.InRoom(r.Context(), who.org, id, who.me)
 	if err != nil {
 		return chatSelf{}, err
@@ -199,7 +206,7 @@ func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.Registe
 // ListBotCoworkRoomMessages reads a room as the bot that presents its
 // credential.
 func (s *Server) ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id apigen.CoworkNodeID, params apigen.ListBotCoworkRoomMessagesParams) {
-	who, err := s.botRoom(r, orgSlug, bot, id)
+	who, err := s.botRoom(r, orgSlug, bot, id, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -220,7 +227,7 @@ func (s *Server) ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Reques
 // PostBotCoworkRoomMessage says something in a room as the bot that
 // presents its credential.
 func (s *Server) PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id apigen.CoworkNodeID) {
-	who, err := s.botRoom(r, orgSlug, bot, id)
+	who, err := s.botRoom(r, orgSlug, bot, id, org.ActionDocumentComment)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -230,7 +237,7 @@ func (s *Server) PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request
 
 // StartCoworkPageMeeting starts a meeting in a room.
 func (s *Server) StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -245,9 +252,20 @@ func (s *Server) StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
+	if body.Parent != nil {
+		if err := s.mayUnder(r, c, *body.Parent, org.ActionDocumentWrite); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	d := document.MeetingDraft{Page: page, Parent: body.Parent, NoteTaker: chatQuery(body.NoteTaker)}
-	m, err := s.cowork.StartMeeting(r.Context(), c.org, c.user.GRN.String(), id, d)
+	ctx, raised := s.recording(r.Context())
+	m, err := s.cowork.StartMeeting(ctx, c.org, c.user.GRN.String(), id, d)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -256,7 +274,7 @@ func (s *Server) StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request, 
 
 // EndCoworkMeeting ends a meeting of a room.
 func (s *Server) EndCoworkMeeting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, meeting apigen.CoworkMeetingID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -271,7 +289,7 @@ func (s *Server) EndCoworkMeeting(w http.ResponseWriter, r *http.Request, orgSlu
 
 // AddCoworkPageActionItem makes an action item of a meeting.
 func (s *Server) AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, meeting apigen.CoworkMeetingID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -286,8 +304,19 @@ func (s *Server) AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request,
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.AddActionItem(r.Context(), c.org, c.user.GRN.String(), id, meeting, document.ActionItem{Todo: todo, Parent: body.Parent})
+	if body.Parent != nil {
+		if err := s.mayUnder(r, c, *body.Parent, org.ActionDocumentWrite); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	ctx, raised := s.recording(r.Context())
+	n, err := s.cowork.AddActionItem(ctx, c.org, c.user.GRN.String(), id, meeting, document.ActionItem{Todo: todo, Parent: body.Parent})
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}

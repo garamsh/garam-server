@@ -23,7 +23,7 @@ const maxBotReadCheckBot = 253
 // has already shown. A node in the trash or a memory drawer is denied
 // to any bot. The answer is allow or deny and never the reason.
 func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -44,7 +44,7 @@ func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgS
 	}
 	allowed := true
 	if body.Bot != nil {
-		if allowed, err = s.botMayRead(r, orgSlug, c.org, *body.Bot); err != nil {
+		if allowed, err = s.botMayRead(r, orgSlug, c.org, id, *body.Bot); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -60,9 +60,9 @@ func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgS
 }
 
 // botMayRead asks the organization's policy whether the bot named by
-// id reads the organization's documents. A bot the organization holds
+// id reads the page. A bot the organization holds
 // nothing of is not found (ADR-0259).
-func (s *Server) botMayRead(r *http.Request, orgSlug apigen.Org, orgID grn.GRN, id string) (bool, error) {
+func (s *Server) botMayRead(r *http.Request, orgSlug apigen.Org, orgID grn.GRN, page, id string) (bool, error) {
 	if s.availability == nil {
 		return false, errorx.New(errorx.KindUnavailable, "bot read checks are not configured")
 	}
@@ -71,7 +71,7 @@ func (s *Server) botMayRead(r *http.Request, orgSlug apigen.Org, orgID grn.GRN, 
 		return false, err
 	}
 	decisions, err := s.decisions.Evaluations(r.Context(), []policydecision.Question{{
-		Subject: self, Action: org.ActionDocumentRead, Resource: orgID, Probe: true,
+		Subject: self, Action: org.ActionDocumentRead, Resource: docOf(orgID, page), Probe: true,
 	}})
 	if err != nil {
 		return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)

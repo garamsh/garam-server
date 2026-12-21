@@ -27,6 +27,7 @@ LIMIT sqlc.narg('row_limit');
 -- name: UpdateOrg :one
 UPDATE orgs SET
     name       = coalesce(sqlc.narg('name'), name),
+    cowork_default_role = coalesce(sqlc.narg('cowork_default_role'), cowork_default_role),
     updated_at = sqlc.arg('updated_at')
 WHERE grn = sqlc.arg('grn')
 RETURNING *;

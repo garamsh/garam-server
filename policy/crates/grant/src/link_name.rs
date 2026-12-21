@@ -13,7 +13,7 @@ use crate::body::Content;
 /// project, one for a bot's owner link and one for a team's grant. The tail is not read here:
 /// [`names_link`] admits the one tail each link has, so a near miss is
 /// held by nobody.
-const PREFIXES: [&str; 7] = [
+const PREFIXES: [&str; 8] = [
     "link-owner-",
     "link-admin-",
     "link-member-",
@@ -21,7 +21,28 @@ const PREFIXES: [&str; 7] = [
     "link-scoped-",
     "link-bot-owner-",
     "link-team-",
+    DOCUMENT_PREFIX,
 ];
+
+/// The prefix of an identifier that holds a document's access, a share's
+/// `permit` or a narrowing `forbid`, which the platform alone writes
+/// from the pages and shares it keeps (garam-server ADR-0356 decision 9).
+pub const DOCUMENT_PREFIX: &str = "doc-";
+
+/// Whether `grn` names a document's access policy of `org`.
+pub fn is_document_policy(org: &OrgGrn, grn: &str) -> bool {
+    org.owns_policy(grn)
+        && grn
+            .rsplit('/')
+            .next()
+            .is_some_and(|id| id.starts_with(DOCUMENT_PREFIX))
+}
+
+/// Whether `content` is what a document's access policy holds: a
+/// `permit` or a `forbid`, never a role link.
+pub fn names_document_policy(org: &OrgGrn, grn: &str, content: &Content) -> bool {
+    is_document_policy(org, grn) && matches!(content, Content::Permit(_) | Content::Guardrail(_))
+}
 
 /// How many bytes of the member's hash the identifier keeps.
 const HASH_BYTES: usize = 16;

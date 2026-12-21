@@ -47,19 +47,23 @@ func (f feedStub) Follow(context.Context, string) (<-chan document.LiveEvent, fu
 	return f.events, func() {}
 }
 
+// liveID is the page the live routes are asked of.
+const liveID = "0e5f6a10-0000-4000-8000-0000000000a1"
+
 func newLiveFixture(t *testing.T) (*registrationFixture, *liveStub, feedStub) {
 	t.Helper()
 	f := newRegistrationFixture(t)
 	f.server.WithCowork(newBotCowork())
 	stub, feed := &liveStub{}, feedStub{events: make(chan document.LiveEvent, 4)}
 	f.server.WithLive(stub, feed)
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentRead}] = true
 	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentWrite}] = true
 	return f, stub, feed
 }
 
 func TestCoworkLive_JoinPushAndCatchUpAnswerAsTheStoreDoes(t *testing.T) {
 	f, stub, _ := newLiveFixture(t)
-	base := f.path("/cowork/nodes/n1/live")
+	base := f.path("/cowork/nodes/" + liveID + "/live")
 
 	rec := f.do(t, "GET", base, "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -84,7 +88,7 @@ func TestCoworkLive_JoinPushAndCatchUpAnswerAsTheStoreDoes(t *testing.T) {
 
 func TestCoworkLive_ARefusalKeepsItsCodeAndWritingIsRequired(t *testing.T) {
 	f, stub, _ := newLiveFixture(t)
-	base := f.path("/cowork/nodes/n1/live")
+	base := f.path("/cowork/nodes/" + liveID + "/live")
 
 	stub.refused = document.ErrNotLive
 	rec := f.do(t, "GET", base, "", f.member)
@@ -102,7 +106,7 @@ func TestCoworkLive_ARefusalKeepsItsCodeAndWritingIsRequired(t *testing.T) {
 		{"POST", base + "/since", `{"stateVector":"BQ=="}`}, {"GET", base + "/stream", ""},
 	} {
 		rec = f.do(t, c.method, c.path, c.body, f.reader)
-		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s needs iam:document.write", c.method, c.path)
+		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s needs iam:document.read, and the push iam:document.write", c.method, c.path)
 	}
 }
 
@@ -112,7 +116,7 @@ func TestCoworkLive_TheStreamWritesEachUpdateWithItsRevision(t *testing.T) {
 	defer srv.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+versioned(f.path("/cowork/nodes/n1/live/stream")), nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+versioned(f.path("/cowork/nodes/"+liveID+"/live/stream")), nil)
 	require.NoError(t, err)
 	req.AddCookie(f.member)
 	res, err := http.DefaultClient.Do(req)

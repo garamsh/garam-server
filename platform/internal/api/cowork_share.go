@@ -53,7 +53,7 @@ func publicationToAPI(p document.Publication) apigen.CoworkPublication {
 }
 
 func sharingToAPI(s document.Sharing) apigen.CoworkSharing {
-	out := apigen.CoworkSharing{Shares: sharesToAPI(s.Shares), Recipients: recipientsToAPI(s.Recipients)}
+	out := apigen.CoworkSharing{Shares: sharesToAPI(s.Shares), Recipients: recipientsToAPI(s.Recipients), ListedOnly: s.ListedOnly}
 	if s.Publication != nil {
 		p := publicationToAPI(*s.Publication)
 		out.Publication = &p
@@ -121,7 +121,7 @@ func writeExport(w http.ResponseWriter, name, body string, format apigen.CoworkE
 
 // GetCoworkSharing answers who a page is shared with.
 func (s *Server) GetCoworkSharing(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -136,7 +136,7 @@ func (s *Server) GetCoworkSharing(w http.ResponseWriter, r *http.Request, orgSlu
 
 // SetCoworkShares sets who a page is shared with.
 func (s *Server) SetCoworkShares(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentManage, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -146,8 +146,13 @@ func (s *Server) SetCoworkShares(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	out, err := s.cowork.SetShares(r.Context(), c.org, c.user.GRN.String(), id, shareDraftsFromAPI(body.Shares))
+	ctx, raised := s.recording(r.Context())
+	out, err := s.cowork.SetShares(ctx, c.org, c.user.GRN.String(), id, shareDraftsFromAPI(body.Shares), body.ListedOnly)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -156,7 +161,7 @@ func (s *Server) SetCoworkShares(w http.ResponseWriter, r *http.Request, orgSlug
 
 // PublishCoworkNode publishes a page at a public link.
 func (s *Server) PublishCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentManage, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -171,7 +176,7 @@ func (s *Server) PublishCoworkNode(w http.ResponseWriter, r *http.Request, orgSl
 
 // UnpublishCoworkNode takes a page off its public link.
 func (s *Server) UnpublishCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentManage, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -185,7 +190,7 @@ func (s *Server) UnpublishCoworkNode(w http.ResponseWriter, r *http.Request, org
 
 // ListCoworkComments answers the comments on a page.
 func (s *Server) ListCoworkComments(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -200,7 +205,7 @@ func (s *Server) ListCoworkComments(w http.ResponseWriter, r *http.Request, orgS
 
 // CommentCoworkNode comments on a page as the member.
 func (s *Server) CommentCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentComment, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -220,7 +225,7 @@ func (s *Server) CommentCoworkNode(w http.ResponseWriter, r *http.Request, orgSl
 
 // ExportCoworkNode sends a page as a file.
 func (s *Server) ExportCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, params apigen.ExportCoworkNodeParams) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return

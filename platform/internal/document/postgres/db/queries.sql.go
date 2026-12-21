@@ -1464,11 +1464,12 @@ func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePi
 
 const listNodeShares = `-- name: ListNodeShares :many
 
-SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, g.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
        s.role, s.shared_by, s.shared_at
 FROM cowork_shares s
 LEFT JOIN users u ON u.grn = s.recipient_grn
 LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
+LEFT JOIN groups g ON g.grn = s.recipient_grn
 WHERE s.node_id = $1
 ORDER BY s.shared_at, s.recipient_grn
 `
@@ -2278,6 +2279,22 @@ func (q *Queries) MovePage(ctx context.Context, arg MovePageParams) error {
 	return err
 }
 
+const nodeListedOnly = `-- name: NodeListedOnly :one
+SELECT listed_only FROM cowork_nodes WHERE id = $1 AND org_grn = $2
+`
+
+type NodeListedOnlyParams struct {
+	ID     pgtype.UUID
+	OrgGrn string
+}
+
+func (q *Queries) NodeListedOnly(ctx context.Context, arg NodeListedOnlyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, nodeListedOnly, arg.ID, arg.OrgGrn)
+	var listed_only bool
+	err := row.Scan(&listed_only)
+	return listed_only, err
+}
+
 const nodeVersionBody = `-- name: NodeVersionBody :one
 SELECT body FROM cowork_node_versions WHERE node_id = $1 AND version = $2
 `
@@ -2292,6 +2309,39 @@ func (q *Queries) NodeVersionBody(ctx context.Context, arg NodeVersionBodyParams
 	var body string
 	err := row.Scan(&body)
 	return body, err
+}
+
+const ownNodes = `-- name: OwnNodes :many
+SELECT n.id FROM cowork_nodes n
+WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])
+  AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id))
+`
+
+type OwnNodesParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+// Which of ids hold access of their own: shared with someone, or
+// shared only to those listed.
+func (q *Queries) OwnNodes(ctx context.Context, arg OwnNodesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, ownNodes, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pageAncestors = `-- name: PageAncestors :many
@@ -2688,6 +2738,21 @@ func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPag
 	return items, nil
 }
 
+const setNodeListedOnly = `-- name: SetNodeListedOnly :exec
+UPDATE cowork_nodes SET listed_only = $1 WHERE id = $2 AND org_grn = $3
+`
+
+type SetNodeListedOnlyParams struct {
+	ListedOnly bool
+	ID         pgtype.UUID
+	OrgGrn     string
+}
+
+func (q *Queries) SetNodeListedOnly(ctx context.Context, arg SetNodeListedOnlyParams) error {
+	_, err := q.db.Exec(ctx, setNodeListedOnly, arg.ListedOnly, arg.ID, arg.OrgGrn)
+	return err
+}
+
 const setNodeProperties = `-- name: SetNodeProperties :exec
 UPDATE cowork_nodes SET properties = $1 WHERE org_grn = $2 AND id = $3
 `
@@ -2731,6 +2796,99 @@ func (q *Queries) SetSubtreeTrashed(ctx context.Context, arg SetSubtreeTrashedPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const sharePrincipals = `-- name: SharePrincipals :many
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot
+    FROM org_members m JOIN users u ON u.grn = m.user_grn
+    WHERE m.org_grn = $1 AND m.user_grn = ANY($2::text[])
+    UNION ALL
+    SELECT b.grn, b.name, true FROM registered_bots b
+    WHERE b.org_grn = $1 AND b.state = 'active' AND b.grn = ANY($2::text[])
+    UNION ALL
+    SELECT g.grn, g.name, false FROM groups g
+    WHERE g.org_grn = $1 AND g.grn = ANY($2::text[])
+) p
+`
+
+type SharePrincipalsParams struct {
+	OrgGrn string
+	Ids    []string
+}
+
+type SharePrincipalsRow struct {
+	ID   string
+	Name string
+	Bot  bool
+}
+
+// Who of ids a page of the organization may be shared with: a member,
+// an active registered bot or a team of it, with their name.
+func (q *Queries) SharePrincipals(ctx context.Context, arg SharePrincipalsParams) ([]SharePrincipalsRow, error) {
+	rows, err := q.db.Query(ctx, sharePrincipals, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharePrincipalsRow
+	for rows.Next() {
+		var i SharePrincipalsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const shareRecipients = `-- name: ShareRecipients :many
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot, 0 AS rank
+    FROM org_members m JOIN users u ON u.grn = m.user_grn WHERE m.org_grn = $1
+    UNION ALL
+    SELECT b.grn, b.name, true, 2 FROM registered_bots b WHERE b.org_grn = $1 AND b.state = 'active'
+    UNION ALL
+    SELECT g.grn, g.name, false, 1 FROM groups g WHERE g.org_grn = $1
+) p
+ORDER BY p.rank, p.name, p.id
+LIMIT $2
+`
+
+type ShareRecipientsParams struct {
+	OrgGrn string
+	Max    int32
+}
+
+type ShareRecipientsRow struct {
+	ID   string
+	Name string
+	Bot  bool
+}
+
+// Every member, active registered bot and team of the organization a
+// page may be shared with, the people first, then the teams, by name.
+func (q *Queries) ShareRecipients(ctx context.Context, arg ShareRecipientsParams) ([]ShareRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, shareRecipients, arg.OrgGrn, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShareRecipientsRow
+	for rows.Next() {
+		var i ShareRecipientsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const takeDueWakes = `-- name: TakeDueWakes :many

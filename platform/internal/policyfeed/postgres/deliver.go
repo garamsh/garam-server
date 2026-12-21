@@ -108,7 +108,7 @@ func deliver(
 	}
 	result.Marks = len(marks)
 
-	entityMarks, linkMarks, scopedMarks, botMarks, teamMarks := splitMarks(marks)
+	entityMarks, linkMarks, scopedMarks, botMarks, teamMarks, docMarks := splitMarks(marks)
 	entries, err := readEntries(ctx, tx, entityMarks)
 	if err != nil {
 		return result, err
@@ -154,6 +154,15 @@ func deliver(
 	}
 	if len(teams) > 0 {
 		if result.TeamSetAside, err = sender.SendTeamLinks(ctx, teams); err != nil {
+			return result, err
+		}
+	}
+	access, err := readDocumentAccess(ctx, tx, docMarks)
+	if err != nil {
+		return result, err
+	}
+	if len(access) > 0 {
+		if err := sender.SendDocumentAccess(ctx, access); err != nil {
 			return result, err
 		}
 	}
@@ -236,9 +245,9 @@ func readMarkRows(ctx context.Context, tx pgx.Tx, limit int) ([]mark, error) {
 	return marks, pgxerr.Classify(err, "read marks", nil, nil)
 }
 
-// splitMarks separates the marks of the four kinds of role link from
-// the entities'.
-func splitMarks(marks []mark) (entities, links, scoped, bots, teams []mark) {
+// splitMarks separates the marks of the four kinds of role link and of a
+// page's access from the entities'.
+func splitMarks(marks []mark) (entities, links, scoped, bots, teams, documents []mark) {
 	for _, m := range marks {
 		switch m.entity.Type {
 		case policyfeed.RoleLinkType:
@@ -249,11 +258,75 @@ func splitMarks(marks []mark) (entities, links, scoped, bots, teams []mark) {
 			bots = append(bots, m)
 		case policyfeed.TeamLinkType:
 			teams = append(teams, m)
+		case policyfeed.DocumentAccessType:
+			documents = append(documents, m)
 		default:
 			entities = append(entities, m)
 		}
 	}
-	return entities, links, scoped, bots, teams
+	return entities, links, scoped, bots, teams, documents
+}
+
+const (
+	readDocumentShareState    = `SELECT role FROM policy_document_share_state($1)`
+	readDocumentRestrictState = `SELECT listed, home_bot, home_owner FROM policy_document_restrict_state($1)`
+	readDocumentDefaultState  = `SELECT role FROM policy_document_default_state($1)`
+)
+
+// readDocumentAccess reads what each marked page's access, share or
+// default says, in the marks' order. No row is a page, a share or an
+// organization the tables no longer hold, which names no policy.
+func readDocumentAccess(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyfeed.DocumentAccess, error) {
+	access := make([]policyfeed.DocumentAccess, len(marks))
+	for i, m := range marks {
+		kind, rest, _ := strings.Cut(m.entity.ID, " ")
+		a := policyfeed.DocumentAccess{Kind: kind}
+		var query string
+		switch kind {
+		case policyfeed.DocumentShare:
+			a.Doc, a.Principal, _ = strings.Cut(rest, " ")
+			if a.Principal == "" {
+				return nil, errorx.New(errorx.KindInternal, "document share mark names no principal")
+			}
+			query = readDocumentShareState
+		case policyfeed.DocumentRestrict:
+			a.Doc = rest
+			query = readDocumentRestrictState
+		case policyfeed.DocumentDefault:
+			a.Org = rest
+			query = readDocumentDefaultState
+		default:
+			return nil, errorx.New(errorx.KindInternal, "document access mark names no kind")
+		}
+		var err error
+		switch kind {
+		case policyfeed.DocumentRestrict:
+			var bot, owner *string
+			switch err = tx.QueryRow(ctx, query, m.entity.ID).Scan(&a.Listed, &bot, &owner); {
+			case errors.Is(err, pgx.ErrNoRows):
+				err = nil
+			case err == nil:
+				a.Bot, a.Owner = deref(bot), deref(owner)
+			}
+		default:
+			switch err = tx.QueryRow(ctx, query, m.entity.ID).Scan(&a.Role); {
+			case errors.Is(err, pgx.ErrNoRows):
+				err = nil
+			}
+		}
+		if err != nil {
+			return nil, pgxerr.Classify(err, "read document access state", nil, nil)
+		}
+		access[i] = a
+	}
+	return access, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 const readTeamLinkState = `SELECT role FROM policy_team_link_state($1)`

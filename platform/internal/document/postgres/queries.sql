@@ -394,13 +394,56 @@ UPDATE cowork_meetings SET ended_at = now() WHERE id = @id RETURNING ended_at;
 -- what users and registered_bots keep.
 
 -- name: ListNodeShares :many
-SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
+SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, g.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
        s.role, s.shared_by, s.shared_at
 FROM cowork_shares s
 LEFT JOIN users u ON u.grn = s.recipient_grn
 LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
+LEFT JOIN groups g ON g.grn = s.recipient_grn
 WHERE s.node_id = @node_id
 ORDER BY s.shared_at, s.recipient_grn;
+
+-- name: SharePrincipals :many
+-- Who of ids a page of the organization may be shared with: a member,
+-- an active registered bot or a team of it, with their name.
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot
+    FROM org_members m JOIN users u ON u.grn = m.user_grn
+    WHERE m.org_grn = @org_grn AND m.user_grn = ANY(@ids::text[])
+    UNION ALL
+    SELECT b.grn, b.name, true FROM registered_bots b
+    WHERE b.org_grn = @org_grn AND b.state = 'active' AND b.grn = ANY(@ids::text[])
+    UNION ALL
+    SELECT g.grn, g.name, false FROM groups g
+    WHERE g.org_grn = @org_grn AND g.grn = ANY(@ids::text[])
+) p;
+
+-- name: ShareRecipients :many
+-- Every member, active registered bot and team of the organization a
+-- page may be shared with, the people first, then the teams, by name.
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot, 0 AS rank
+    FROM org_members m JOIN users u ON u.grn = m.user_grn WHERE m.org_grn = @org_grn
+    UNION ALL
+    SELECT b.grn, b.name, true, 2 FROM registered_bots b WHERE b.org_grn = @org_grn AND b.state = 'active'
+    UNION ALL
+    SELECT g.grn, g.name, false, 1 FROM groups g WHERE g.org_grn = @org_grn
+) p
+ORDER BY p.rank, p.name, p.id
+LIMIT @max;
+
+-- name: NodeListedOnly :one
+SELECT listed_only FROM cowork_nodes WHERE id = @id AND org_grn = @org_grn;
+
+-- name: SetNodeListedOnly :exec
+UPDATE cowork_nodes SET listed_only = @listed_only WHERE id = @id AND org_grn = @org_grn;
+
+-- name: OwnNodes :many
+-- Which of ids hold access of their own: shared with someone, or
+-- shared only to those listed.
+SELECT n.id FROM cowork_nodes n
+WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
+  AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id));
 
 -- name: KeepNodeShares :exec
 DELETE FROM cowork_shares WHERE node_id = @node_id AND NOT (recipient_grn = ANY(@keep::text[]));

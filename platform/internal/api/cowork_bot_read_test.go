@@ -40,13 +40,15 @@ func (s readCheckCowork) Node(_ context.Context, orgID grn.GRN, id string) (docu
 
 var trashedAt = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
+const planID = "0e5f6a10-0000-4000-8000-000000000001"
+
 func newReadCheckFixture(t *testing.T) (*registrationFixture, apigen.RegisteredBot, string) {
 	t.Helper()
 	f := newRegistrationFixture(t)
 	f.server.WithCowork(readCheckCowork{nodes: map[string]readCheckNode{
-		"plan":   {f.slug, document.Node{ID: "plan", Title: "Plan", Kind: document.NodePage}},
-		"binned": {f.slug, document.Node{ID: "binned", Title: "Old", Kind: document.NodePage, TrashedAt: &trashedAt}},
-		"theirs": {"other", document.Node{ID: "theirs", Title: "Theirs", Kind: document.NodePage}},
+		"0e5f6a10-0000-4000-8000-000000000001": {f.slug, document.Node{ID: "0e5f6a10-0000-4000-8000-000000000001", Title: "Plan", Kind: document.NodePage}},
+		"0e5f6a10-0000-4000-8000-000000000002": {f.slug, document.Node{ID: "0e5f6a10-0000-4000-8000-000000000002", Title: "Old", Kind: document.NodePage, TrashedAt: &trashedAt}},
+		"0e5f6a10-0000-4000-8000-000000000003": {"other", document.Node{ID: "0e5f6a10-0000-4000-8000-000000000003", Title: "Theirs", Kind: document.NodePage}},
 	}})
 	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentRead}] = true
 	active, _ := f.activeBot(t)
@@ -68,7 +70,7 @@ func TestCoworkBotRead_ThePolicyDecidesARegisteredBot(t *testing.T) {
 		asked = append(asked, q)
 		return permitted
 	}
-	path := f.path("/cowork/nodes/plan/bot-read-checks")
+	path := f.path("/cowork/nodes/0e5f6a10-0000-4000-8000-000000000001/bot-read-checks")
 	ask := `{"bot":"` + slug + `"}`
 
 	rec := f.do(t, "POST", path, ask, f.member)
@@ -77,7 +79,7 @@ func TestCoworkBotRead_ThePolicyDecidesARegisteredBot(t *testing.T) {
 	require.Len(t, asked, 1)
 	assert.Equal(t, active.Grn, asked[0].Subject.String(), "the bot is the principal")
 	assert.Equal(t, org.ActionDocumentRead, asked[0].Action)
-	assert.Equal(t, orgGRNOf(f.slug), asked[0].Resource, "the organization is the resource")
+	assert.Equal(t, grn.New(f.slug, "document", planID).String(), asked[0].Resource.String(), "the page is the resource")
 	assert.True(t, asked[0].Probe, "a check is a question nobody acts on")
 
 	permitted = false
@@ -92,16 +94,16 @@ func TestCoworkBotRead_ThePolicyDecidesARegisteredBot(t *testing.T) {
 		"no bot: the caller's personal bot")
 	assert.Len(t, asked, 2, "a personal bot acting for the caller puts nothing to the policy")
 
-	rec = f.do(t, "POST", f.path("/cowork/nodes/binned/bot-read-checks"), ask, f.member)
+	rec = f.do(t, "POST", f.path("/cowork/nodes/0e5f6a10-0000-4000-8000-000000000002/bot-read-checks"), ask, f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, apigen.CoworkBotReadCheckAnswerDecisionDeny, decodeBody[apigen.CoworkBotReadCheckAnswer](t, rec).Decision,
 		"a node in the trash")
 
 	assert.Equal(t, http.StatusNotFound, f.do(t, "POST", path, `{"bot":"nobody"}`, f.member).Code, "a bot the organization holds nothing of")
 	assert.Equal(t, http.StatusNotFound,
-		f.do(t, "POST", f.path("/cowork/nodes/theirs/bot-read-checks"), ask, f.member).Code, "a node of another organization")
+		f.do(t, "POST", f.path("/cowork/nodes/0e5f6a10-0000-4000-8000-000000000003/bot-read-checks"), ask, f.member).Code, "a node of another organization")
 	assert.Equal(t, http.StatusNotFound,
-		f.do(t, "POST", f.path("/cowork/nodes/gone/bot-read-checks"), ask, f.member).Code, "a node nobody holds")
+		f.do(t, "POST", f.path("/cowork/nodes/0e5f6a10-0000-4000-8000-000000000004/bot-read-checks"), ask, f.member).Code, "a node nobody holds")
 	assert.Equal(t, http.StatusBadRequest, f.do(t, "POST", path, `{"bot":""}`, f.member).Code, "an empty bot")
 	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", path, ask, f.nobody).Code, "a person outside the organization")
 	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", path, ask, f.reader).Code, "a member who does not read its documents")
@@ -119,6 +121,6 @@ func TestCoworkBotRead_AnUnreachablePolicyIsUnavailable(t *testing.T) {
 		return f.allowed[permission{q.Subject, q.Action}], nil
 	})
 
-	rec := f.do(t, "POST", f.path("/cowork/nodes/plan/bot-read-checks"), `{"bot":"`+slug+`"}`, f.member)
+	rec := f.do(t, "POST", f.path("/cowork/nodes/0e5f6a10-0000-4000-8000-000000000001/bot-read-checks"), `{"bot":"`+slug+`"}`, f.member)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
 }

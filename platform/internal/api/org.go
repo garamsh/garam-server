@@ -12,6 +12,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -128,10 +129,27 @@ func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "name must not be empty"))
 		return
 	}
-	o, err := s.orgs.UpdateOrg(r.Context(), g, org.Patch{Name: body.Name})
+	patch := org.Patch{Name: body.Name}
+	if body.CoworkDefaultRole != nil {
+		role, err := cowork.ParseDefaultRole(string(*body.CoworkDefaultRole))
+		if err != nil || *body.CoworkDefaultRole == "" {
+			writeError(w, errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.default_role",
+				"the default role is view, comment or edit", nil))
+			return
+		}
+		patch.CoworkDefaultRole = optional(string(role))
+	}
+	o, err := s.orgs.UpdateOrg(r.Context(), g, patch)
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if patch.CoworkDefaultRole != nil {
+		mark := policyfeed.Entity{Type: policyfeed.DocumentAccessType, ID: policyfeed.DocumentDefault + " " + g.String()}
+		if err := s.awaitMarks(r.Context(), g.String(), mark); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, orgToAPI(o))
 }
@@ -391,6 +409,11 @@ func (s *Server) resourceExists(ctx context.Context, orgGRN, target grn.GRN) (bo
 		_, err = s.bots.Get(ctx, target)
 	case serviceTypePolicy:
 		return true, nil
+	case serviceTypeDocument:
+		if s.cowork == nil {
+			return false, nil
+		}
+		_, err = s.cowork.Node(ctx, orgGRN, target.Identifier)
 	case app.InstallationType:
 		if s.apps == nil {
 			return false, nil
@@ -499,11 +522,16 @@ func orgGRN(slug string) grn.GRN {
 }
 
 func orgToAPI(o *org.Organization) apigen.Organization {
-	return apigen.Organization{
+	out := apigen.Organization{
 		Grn:       o.GRN.String(),
 		Name:      o.Name,
 		CreatedAt: o.CreatedAt,
 	}
+	if o.CoworkDefaultRole != "" {
+		role := apigen.CoworkDefaultRole(o.CoworkDefaultRole)
+		out.CoworkDefaultRole = &role
+	}
+	return out
 }
 
 // memberToAPI renders a Membership. nickname is nil when the member's

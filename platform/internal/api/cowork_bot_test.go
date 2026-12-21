@@ -3,8 +3,8 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,6 +29,10 @@ func newBotCowork() *botCowork {
 	return &botCowork{nodes: map[string]document.Node{}, memory: map[string]string{}}
 }
 
+func (s *botCowork) Own(context.Context, grn.GRN, []string) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+
 func (s *botCowork) Node(_ context.Context, _ grn.GRN, id string) (document.Node, error) {
 	n, ok := s.nodes[id]
 	if !ok || s.memory[id] != "" {
@@ -38,7 +42,7 @@ func (s *botCowork) Node(_ context.Context, _ grn.GRN, id string) (document.Node
 }
 
 func (s *botCowork) CreateNode(_ context.Context, _ grn.GRN, author string, d document.NodeDraft) (document.Node, error) {
-	n := document.Node{ID: "n" + strconv.Itoa(len(s.nodes)+1), Title: d.Title, Kind: d.Kind, Parent: d.Parent,
+	n := document.Node{ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", len(s.nodes)+1), Title: d.Title, Kind: d.Kind, Parent: d.Parent,
 		Properties: d.Properties, Author: author, Editor: author, Version: 1}
 	if n.Kind == "" {
 		n.Kind = document.NodePage

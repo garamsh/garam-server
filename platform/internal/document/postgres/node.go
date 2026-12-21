@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -144,6 +145,9 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *db.
 		return err
 	}
 	if err := fn(q); err != nil {
+		return err
+	}
+	if err := policyfeedpg.Record(ctx, t); err != nil {
 		return err
 	}
 	if err := t.Commit(ctx); err != nil {
