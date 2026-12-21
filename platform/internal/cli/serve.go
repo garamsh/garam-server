@@ -29,6 +29,7 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/health"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -153,7 +154,8 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	issuer, err := identityIssuer(sessions, obs.logger, clients...)
+	issuer, err := identityIssuer(sessions, obs.logger,
+		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)))...)
 	if err != nil {
 		return err
 	}

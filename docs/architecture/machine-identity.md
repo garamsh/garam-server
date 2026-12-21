@@ -471,8 +471,12 @@ and its place's connector obtains its token. The claims are garam-bot's
 
 ## A bot's delegated token
 
-**Unbuilt.** Nothing below is implemented; until it is, a bot's tokens
-are §A declared bot's token's, which name the bot as `sub`.
+**Built in part: the issuer signs the token; no exchange issues one
+yet.** `signer.Key.SignDelegation` and `identity.Issuer.IssueDelegation`
+sign the claims below and refuse a lifetime past 600 seconds, an empty
+`act.sub` or `cnf.jkt`, no scope and `act` nested past four. Until an
+exchange calls them, a bot's tokens are §A declared bot's token's,
+which name the bot as `sub`.
 [ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
 decides the target and garam ADR-0367 the client's side.
 

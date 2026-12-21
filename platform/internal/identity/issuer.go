@@ -100,7 +100,7 @@ func ParseIssuer(raw string) (string, error) {
 // ClaimsSupported are the claims a token of the issuer may carry, as
 // the discovery document lists them (ADR-0334).
 var ClaimsSupported = []string{"iss", "sub", "aud", "iat", "exp", "jti", "sid", "org", "act",
-	"auth_time", "nonce", "name"}
+	"client_id", "scope", "cnf", "auth_time", "nonce", "name"}
 
 // ErrSameKey is a second key that is the signing key itself.
 var ErrSameKey = errorx.New(errorx.KindInvalidArgument,
@@ -125,6 +125,9 @@ type Issuer struct {
 	// flow is the authorization code flow, nil where no client is
 	// registered (garam ADR 0340).
 	flow *codeFlow
+	// botOwners reads who owns a bot under an organization, nil where
+	// the issuer is given none (ADR-0362 decision 1).
+	botOwners *botOwners
 }
 
 // Option is a setting of [NewIssuer] beyond what every issuer has.
