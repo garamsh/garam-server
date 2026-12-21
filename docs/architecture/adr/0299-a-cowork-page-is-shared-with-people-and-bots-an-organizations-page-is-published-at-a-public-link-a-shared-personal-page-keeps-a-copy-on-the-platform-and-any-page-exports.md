@@ -1,6 +1,9 @@
 # ADR 0299: A Cowork page is shared with people and bots, an organization's page is published at a public link, a shared personal page keeps a copy on the platform, and any page exports
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0356](./0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+> (shares within the organization, now IAM permits; publishing, personal
+> copies and export stand)
 > Date: 2026-12-14
 
 Drafted for #2888, under #2460 and the owner's mockup 14 (screen `09`)

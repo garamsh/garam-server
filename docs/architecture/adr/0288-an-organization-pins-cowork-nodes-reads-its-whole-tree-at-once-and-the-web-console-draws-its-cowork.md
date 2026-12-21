@@ -1,6 +1,9 @@
 # ADR 0288: An organization pins Cowork nodes, reads its whole tree at once, and the web console draws its Cowork
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0356](./0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+> (the whole tree read by path, now by opening titles up to its 2,000
+> and the rest by children; pins stand)
 > Date: 2026-12-13
 
 Drafted for #2884, under #2460 and the owner's mockup 14 (screens `06`

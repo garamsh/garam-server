@@ -1,6 +1,8 @@
 # ADR 0338: An organization's pages and canvases keep their content as Yjs state run in goja, and a whole-text write is merged into one update
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0356](./0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+> (decision 1, on what is stored in plaintext; Yjs in goja stands)
 > Date: 2026-12-18
 
 Drafted for garam#2960, which reserves no number: 0337 went to SPIFFE
