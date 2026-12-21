@@ -18,7 +18,9 @@ export const modelRoutesKo: Record<keyof typeof modelRoutesEn, string> = {
     "이 경로가 동작하는지 클러스터가 아직 알리지 않았습니다.",
   "modelRoutes.notReady":
     "클러스터가 이 경로는 동작하지 않는다고 알렸습니다 ({reason}).",
-  "modelRoutes.step1": "키를 클러스터 게이트웨이의 네임스페이스에 Secret으로 둡니다.",
+  "modelRoutes.step1":
+    "키를 클러스터 게이트웨이의 네임스페이스에 Secret으로 둡니다.",
   "modelRoutes.step2": "그 Secret을 가리키는 EgressRoute를 등록합니다.",
-  "modelRoutes.step3": "클러스터가 경로를 알리면 여기에 사용 가능으로 나옵니다.",
+  "modelRoutes.step3":
+    "클러스터가 경로를 알리면 여기에 사용 가능으로 나옵니다.",
 };

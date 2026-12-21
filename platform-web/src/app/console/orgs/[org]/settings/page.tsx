@@ -3,10 +3,7 @@ import type { Metadata } from "next";
 import { Banner } from "@garam/design/components/banner";
 import { CopyId } from "@/components/copy-id";
 import { DescriptionList } from "@/components/description-list";
-import {
-  getOrg,
-  getOrgDeletionPreview,
-} from "@/features/orgs";
+import { getOrg, getOrgDeletionPreview } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";

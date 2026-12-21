@@ -107,10 +107,7 @@ export function DeclareBotForm({
       <input type="hidden" name="installation" value={place.installation} />
       <input type="hidden" name="instance" value={place.instance} />
       {noRoute && (
-        <Banner
-          tone="warn"
-          title={t("orgBots.noModelRoute")}
-        >
+        <Banner tone="warn" title={t("orgBots.noModelRoute")}>
           <RouteSteps t={t} />
         </Banner>
       )}

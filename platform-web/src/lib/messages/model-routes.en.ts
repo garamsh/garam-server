@@ -17,7 +17,9 @@ export const modelRoutesEn = {
   "modelRoutes.unknown": "The cluster has not said whether this route works.",
   "modelRoutes.notReady":
     "The cluster says this route does not work ({reason}).",
-  "modelRoutes.step1": "Put the key in a Secret in the cluster gateway's namespace.",
+  "modelRoutes.step1":
+    "Put the key in a Secret in the cluster gateway's namespace.",
   "modelRoutes.step2": "Register an EgressRoute that names that Secret.",
-  "modelRoutes.step3": "The cluster reports the route and it shows here as Ready.",
+  "modelRoutes.step3":
+    "The cluster reports the route and it shows here as Ready.",
 } as const;

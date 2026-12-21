@@ -163,24 +163,24 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     trustPolicy,
     permissions,
   ] = await Promise.all([
-      getOrg(org),
-      lookupOperators(org),
-      listHostedOperators(org),
-      appPlaces(org),
-      lookupAgents(org),
-      listModelRoutes(org),
-      listPluginRegistryCredentials(org),
-      readTrustPolicy(org),
-      checkPermissions(org, {
-        rename: { action: "iam:org.update" },
-        register: { action: "iam:operator.register" },
-        readReports: { action: "iam:operator.read" },
-        createInstance: {
-          action: "iam:instance.register",
-          resource: { type: "installation", id: CONNECTOR },
-        },
-      }),
-    ]);
+    getOrg(org),
+    lookupOperators(org),
+    listHostedOperators(org),
+    appPlaces(org),
+    lookupAgents(org),
+    listModelRoutes(org),
+    listPluginRegistryCredentials(org),
+    readTrustPolicy(org),
+    checkPermissions(org, {
+      rename: { action: "iam:org.update" },
+      register: { action: "iam:operator.register" },
+      readReports: { action: "iam:operator.read" },
+      createInstance: {
+        action: "iam:instance.register",
+        resource: { type: "installation", id: CONNECTOR },
+      },
+    }),
+  ]);
 
   const placesHref = orgHref(org, "clusters");
   const clusters =

@@ -44,7 +44,10 @@ export function RenameOrgForm({ org, name }: { org: string; name: string }) {
         )}
       </FormField>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={!hydrated || pending || empty || unchanged}>
+        <Button
+          type="submit"
+          disabled={!hydrated || pending || empty || unchanged}
+        >
           {pending ? t("settings.saving") : t("settings.save")}
         </Button>
         {state.status === "saved" && (

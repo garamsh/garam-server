@@ -46,10 +46,12 @@ export const navigationEn = {
   "palette.hint.close": "to close",
   "palette.terms.members": "invite people person role member remove",
   "palette.terms.teams": "team group lead",
-  "palette.terms.permissions": "roles role policy permission access guardrail cedar",
+  "palette.terms.permissions":
+    "roles role policy permission access guardrail cedar",
   "palette.terms.projects": "project resource",
   "palette.terms.audit": "log history who denied",
-  "palette.terms.clusters": "cluster place kubernetes register connector model route",
+  "palette.terms.clusters":
+    "cluster place kubernetes register connector model route",
   "palette.terms.apps": "app install instance connection",
   "palette.terms.settings": "general rename delete identifier organization",
   "palette.terms.overview": "start summary events mail",

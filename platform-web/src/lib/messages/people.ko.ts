@@ -69,5 +69,6 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.member.leaveBody":
     "팀과 프로젝트에서 자리를 잃으며, 새 초대 없이는 돌아올 수 없습니다. 마지막 소유자는 떠날 수 없습니다.",
   "people.member.leaving": "떠나는 중…",
-  "people.member.onlyOwner": "소유자가 나 하나뿐입니다. 먼저 소유권을 넘기세요.",
+  "people.member.onlyOwner":
+    "소유자가 나 하나뿐입니다. 먼저 소유권을 넘기세요.",
 };
