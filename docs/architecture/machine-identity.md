@@ -481,7 +481,10 @@ instance for a bot of its organization placed on it
 (`bot.MintDelegation`), an exchange told from the two older ones by
 `actor_token_type` `urn:ietf:params:oauth:token-type:jwt`. Its `sub`
 is the member who registered the bot while they are still a member,
-and the organization for its declared bot. Those two older exchanges
+the organization for its declared bot, and the person for a personal
+bot whose record stands; a bot switched off is refused
+`invalid_request`
+([ADR-0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)). Those two older exchanges
 still answer, and every other bot's tokens are §A declared bot's
 token's, which name the bot as `sub`. The answer's `token_type` is
 `DPoP` for every audience until an app's record says whether it checks
@@ -517,7 +520,8 @@ decides the target and garam ADR-0367 the client's side.
   The bot's runtime keeps its process's key for its own calls here.
 - **Three switches**: the owner stopped, the device cut, the one bot
   switched off. The exchange reads each, and garam's own routes read
-  them on every request.
+  them on every request, which is not built: they read none yet
+  (ADR-0368).
 - **An organization's bot is issued a token only for an audience that
   sends the actor**, which an app's record says ([apps.md](./apps.md)).
 - **A cluster's instance proves itself by a workload identity**, one

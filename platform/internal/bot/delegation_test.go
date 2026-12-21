@@ -441,6 +441,10 @@ func TestMintDelegation_Refuses(t *testing.T) {
 		{"an owner the issuer refuses", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
 			f.issuer.ownerErr = identity.ErrNotDelegable
 		}, identity.ErrNotDelegable, true},
+		// ADR-0362 decision 9: a bot switched off, as the issuer reads it.
+		{"a bot switched off", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.issuer.ownerErr = identity.ErrBotSwitchedOff
+		}, identity.ErrBotSwitchedOff, true},
 		// Check 4: the audience is a deployment the declaration names.
 		{"an audience no deployment holds", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Audience = "tracker.test"

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/signer"
@@ -53,19 +54,36 @@ type Members interface {
 	GetMember(ctx context.Context, organization, user grn.GRN) (*org.Membership, error)
 }
 
-// botOwners holds the records [Issuer.IssueDelegation] reads a bot
-// under an organization's owner from.
+// BotRecords is what the issuer reads a person's own bot and every
+// bot's switch through (ADR-0368).
+type BotRecords interface {
+	// GetPersonal answers the personal bot, or botrecord.ErrBotNotFound.
+	GetPersonal(ctx context.Context, bot grn.GRN) (botrecord.PersonalBot, error)
+	// SwitchedOff reports whether bot is switched off.
+	SwitchedOff(ctx context.Context, bot grn.GRN) (bool, error)
+}
+
+// botOwners holds the records [Issuer.IssueDelegation] reads a bot's
+// owner and switch from.
 type botOwners struct {
 	registrations Registrations
 	members       Members
+	records       BotRecords
 }
 
-// WithBotOwners has the issuer read the owner of a bot under an
-// organization from registrations and members (ADR-0362 decision 1).
-// An issuer given none refuses every such bot.
-func WithBotOwners(registrations Registrations, members Members) Option {
-	return func(i *Issuer) { i.botOwners = &botOwners{registrations: registrations, members: members} }
+// WithBotOwners has the issuer read a bot's owner from registrations,
+// members and records, and its switch from records (ADR-0362 decisions
+// 1 and 9). An issuer given none refuses every bot.
+func WithBotOwners(registrations Registrations, members Members, records BotRecords) Option {
+	return func(i *Issuer) {
+		i.botOwners = &botOwners{registrations: registrations, members: members, records: records}
+	}
 }
+
+// ErrBotSwitchedOff is a bot its owner or its organization switched
+// off (ADR-0362 decision 9): no token is issued for it until it is
+// switched on again.
+var ErrBotSwitchedOff = errorx.New(errorx.KindFailedPrecondition, "identity: the bot is switched off")
 
 // ErrNotDelegable is a delegation whose actor is not a bot, or whose
 // owner is not the bot's (ADR-0362 decision 1).
@@ -121,13 +139,9 @@ func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, 
 }
 
 // checkOwner answers [ErrNotDelegable] unless owner owns bot (ADR-0362
-// decision 1). A bot under the root owner is a person's, and which
-// person's is its record's, which the exchange reads. Any other bot's
-// owner is [Issuer.OwnerOf]'s.
+// decision 1), as [Issuer.OwnerOf] reads it, and [ErrBotSwitchedOff]
+// where the bot is switched off.
 func (i *Issuer) checkOwner(ctx context.Context, owner, bot grn.GRN) error {
-	if bot.Organization == grn.RootOwner {
-		return refuseUnless(isGRNOf(owner, "user"))
-	}
 	owns, err := i.OwnerOf(ctx, bot)
 	if err != nil {
 		return err
@@ -135,20 +149,50 @@ func (i *Issuer) checkOwner(ctx context.Context, owner, bot grn.GRN) error {
 	return refuseUnless(owns == owner)
 }
 
-// OwnerOf answers the owner of a bot under an organization (ADR-0362
-// decision 1): the member who registered it there, while the
-// registration is active and they are still a member, or else, for a
-// bot no member registered, the organization itself, whose declared
-// bot it is. A registered bot that is not active, is the record of
-// another organization or whose registrant left is [ErrNotDelegable],
-// and so is a bot under the root owner, whose person only its own
-// record names.
+// OwnerOf answers the owner of a bot (ADR-0362 decision 1) that is
+// switched on (decision 9):
+//   - a bot under the root owner is the person its record names;
+//   - a bot under an organization is the member who registered it
+//     there, while the registration is active and they are still a
+//     member, or else, for a bot no member registered, the
+//     organization itself, whose declared bot it is.
+//
+// A personal bot with no record, a registered bot that is not active,
+// is the record of another organization or whose registrant left, and
+// a GRN that is no bot's are [ErrNotDelegable]. A bot switched off is
+// [ErrBotSwitchedOff].
 func (i *Issuer) OwnerOf(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
-	if !isGRNOf(bot, "bot") || bot.Organization == grn.RootOwner {
+	if !isGRNOf(bot, "bot") {
 		return grn.GRN{}, ErrNotDelegable
 	}
 	if i.botOwners == nil {
 		return grn.GRN{}, errNoBotOwners
+	}
+	owner, err := i.ownerOf(ctx, bot)
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	off, err := i.botOwners.records.SwitchedOff(ctx, bot)
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	if off {
+		return grn.GRN{}, ErrBotSwitchedOff
+	}
+	return owner, nil
+}
+
+// ownerOf reads bot's owner from its record, as [Issuer.OwnerOf] says.
+func (i *Issuer) ownerOf(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
+	if bot.Organization == grn.RootOwner {
+		personal, err := i.botOwners.records.GetPersonal(ctx, bot)
+		switch {
+		case errors.Is(err, botrecord.ErrBotNotFound):
+			return grn.GRN{}, ErrNotDelegable
+		case err != nil:
+			return grn.GRN{}, err
+		}
+		return personal.Owner, nil
 	}
 	organization := grn.Org(bot.Organization)
 	registered, err := i.botOwners.registrations.Get(ctx, bot)

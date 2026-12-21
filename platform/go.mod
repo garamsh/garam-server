@@ -6,7 +6,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261221153839-b2fb0f3ad439
+	github.com/garamsh/garam/api v0.0.0-20261221154146-e91f51594311
 	github.com/garamsh/garam/bot/api v0.21.1-0.20261221091242-071e7ceed903
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261221153839-b2fb0f3ad439
 	github.com/garamsh/garam/lib/grn v0.0.0-20261221153839-b2fb0f3ad439

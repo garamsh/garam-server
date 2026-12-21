@@ -2709,6 +2709,15 @@ type BotSoul struct {
 	Soul string `json:"soul"`
 }
 
+// BotSwitch defines model for BotSwitch.
+type BotSwitch struct {
+	// Bot The bot's GRN.
+	Bot string `json:"bot"`
+
+	// SwitchedOffAt When the bot was switched off (`switchOffBot`). Omitted while it is on.
+	SwitchedOffAt *time.Time `json:"switchedOffAt,omitempty"`
+}
+
 // BotUsage An organization's month of stops of its bots' workspaces (ADR-0326).
 type BotUsage struct {
 	// Notices What the organization was told this month, oldest first: `egress-limit` once for each stop of a bot's workspace that its place made for the workspace's egress, until an administrator starts it again (garam#2902), and `disk-full` once for each stop of a bot's workspace that its place made because the workspace filled its disk (garam#2747).
@@ -5042,6 +5051,29 @@ type PermissionResource struct {
 // PermissionResourceType defines model for PermissionResourceType.
 type PermissionResourceType string
 
+// PersonalBot defines model for PersonalBot.
+type PersonalBot struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Grn `grn:root/iam/bot/<id>`, `<id>` drawn by garam.
+	Grn  string `json:"grn"`
+	Name string `json:"name"`
+
+	// SwitchedOffAt When the bot was switched off (`switchOffPersonalBot`). Omitted while it is on.
+	SwitchedOffAt *time.Time `json:"switchedOffAt,omitempty"`
+}
+
+// PersonalBotDeclaration defines model for PersonalBotDeclaration.
+type PersonalBotDeclaration struct {
+	// Name What the person calls the bot. Not part of its GRN.
+	Name string `json:"name"`
+}
+
+// PersonalBotList defines model for PersonalBotList.
+type PersonalBotList struct {
+	Bots []PersonalBot `json:"bots"`
+}
+
 // PluginCatalog defines model for PluginCatalog.
 type PluginCatalog struct {
 	Plugins []PluginCatalogEntry `json:"plugins"`
@@ -5921,6 +5953,9 @@ type PermissionAction = string
 // PermissionResourceId defines model for permissionResourceId.
 type PermissionResourceId = string
 
+// PersonalBotSlug defines model for personalBot.
+type PersonalBotSlug = string
+
 // ProductID defines model for product.
 type ProductID = string
 
@@ -6416,6 +6451,9 @@ type RegisterPasswordJSONRequestBody = PasswordRegistration
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UserPatch
+
+// DeclarePersonalBotJSONRequestBody defines body for DeclarePersonalBot for application/json ContentType.
+type DeclarePersonalBotJSONRequestBody = PersonalBotDeclaration
 
 // PutCoworkCopyJSONRequestBody defines body for PutCoworkCopy for application/json ContentType.
 type PutCoworkCopyJSONRequestBody = CoworkCopyWrite
@@ -6920,6 +6958,21 @@ type ServerInterface interface {
 	// ListMyBotReplies List the replies registered bots sent the signed-in person.
 	// (GET /v1/me/bot-replies)
 	ListMyBotReplies(w http.ResponseWriter, r *http.Request, params ListMyBotRepliesParams)
+	// ListPersonalBots List the signed-in person's personal bots.
+	// (GET /v1/me/bots)
+	ListPersonalBots(w http.ResponseWriter, r *http.Request)
+	// DeclarePersonalBot Declare a personal bot of the signed-in person.
+	// (POST /v1/me/bots)
+	DeclarePersonalBot(w http.ResponseWriter, r *http.Request)
+	// DeletePersonalBot Delete one of the signed-in person's personal bots.
+	// (DELETE /v1/me/bots/{bot})
+	DeletePersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug)
+	// SwitchOnPersonalBot Switch one of the signed-in person's personal bots on again.
+	// (DELETE /v1/me/bots/{bot}/switch-off)
+	SwitchOnPersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug)
+	// SwitchOffPersonalBot Switch one of the signed-in person's personal bots off.
+	// (PUT /v1/me/bots/{bot}/switch-off)
+	SwitchOffPersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug)
 	// ListCoworkCopies The caller's shared personal pages.
 	// (GET /v1/me/cowork/copies)
 	ListCoworkCopies(w http.ResponseWriter, r *http.Request)
@@ -7055,6 +7108,15 @@ type ServerInterface interface {
 	// StartBotWorkspace Ask that a bot's workspace its place stopped on its own run again. Requires `iam:bot.place` on the bot's instance.
 	// (POST /v1/orgs/{org}/bots/{bot}/start)
 	StartBotWorkspace(w http.ResponseWriter, r *http.Request, org Org, botDeclaration BotDeclaration)
+	// SwitchOnBot Switch an organization's bot on again. Requires `iam:bot.register` on the bot.
+	// (DELETE /v1/orgs/{org}/bots/{bot}/switch-off)
+	SwitchOnBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// GetBotSwitch Read whether an organization's bot is switched off. Requires `iam:bot.register` on the bot.
+	// (GET /v1/orgs/{org}/bots/{bot}/switch-off)
+	GetBotSwitch(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
+	// SwitchOffBot Switch an organization's bot off. Requires `iam:bot.register` on the bot.
+	// (PUT /v1/orgs/{org}/bots/{bot}/switch-off)
+	SwitchOffBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
 	// WatchBot Watch a bot work. Requires the `iam:bot.watch` action.
 	// (GET /v1/orgs/{org}/bots/{bot}/watch)
 	WatchBot(w http.ResponseWriter, r *http.Request, org Org, botSlug BotSlug)
@@ -8367,6 +8429,112 @@ func (siw *ServerInterfaceWrapper) ListMyBotReplies(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyBotReplies(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPersonalBots operation middleware
+func (siw *ServerInterfaceWrapper) ListPersonalBots(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPersonalBots(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeclarePersonalBot operation middleware
+func (siw *ServerInterfaceWrapper) DeclarePersonalBot(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeclarePersonalBot(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePersonalBot operation middleware
+func (siw *ServerInterfaceWrapper) DeletePersonalBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var personalBotSlug PersonalBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &personalBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePersonalBot(w, r, personalBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SwitchOnPersonalBot operation middleware
+func (siw *ServerInterfaceWrapper) SwitchOnPersonalBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var personalBotSlug PersonalBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &personalBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SwitchOnPersonalBot(w, r, personalBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SwitchOffPersonalBot operation middleware
+func (siw *ServerInterfaceWrapper) SwitchOffPersonalBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var personalBotSlug PersonalBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &personalBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SwitchOffPersonalBot(w, r, personalBotSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9778,6 +9946,111 @@ func (siw *ServerInterfaceWrapper) StartBotWorkspace(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartBotWorkspace(w, r, org, botDeclaration)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SwitchOnBot operation middleware
+func (siw *ServerInterfaceWrapper) SwitchOnBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SwitchOnBot(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotSwitch operation middleware
+func (siw *ServerInterfaceWrapper) GetBotSwitch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotSwitch(w, r, org, botSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SwitchOffBot operation middleware
+func (siw *ServerInterfaceWrapper) SwitchOffBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var botSlug BotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SwitchOffBot(w, r, org, botSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18426,6 +18699,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/registration-token", wrapper.ReissueInstanceRegistrationToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/keys", wrapper.ListInstanceKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/installations/{installation}/instances/{instance}/keys/{kid}", wrapper.RevokeInstanceKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bots", wrapper.ListPersonalBots)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/bots", wrapper.DeclarePersonalBot)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bots/{bot}", wrapper.DeletePersonalBot)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bots/{bot}/switch-off", wrapper.SwitchOnPersonalBot)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/bots/{bot}/switch-off", wrapper.SwitchOffPersonalBot)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOnBot)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.GetBotSwitch)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOffBot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)

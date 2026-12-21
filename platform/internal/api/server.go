@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -87,11 +88,16 @@ type Server struct {
 	// (DECL-17); nil answers its routes unavailable.
 	trustPolicies bot.TrustPolicyStore
 	registrations registration.Store
-	products      product.Store
-	chats         chat.Store
-	orgEvents     orgevent.Store
-	presences     presence.Store
-	cowork        document.NodeStore
+	// botRecords holds a person's own bots and every bot's switch, and
+	// botPlaces where an organization's declared bot is placed
+	// (ADR-0368); nil serves neither.
+	botRecords botrecord.Store
+	botPlaces  BotPlaces
+	products   product.Store
+	chats      chat.Store
+	orgEvents  orgevent.Store
+	presences  presence.Store
+	cowork     document.NodeStore
 	// live and liveFeed edit and follow pages and canvases as Yjs state
 	// (ADR-0338); nil answers those routes unavailable.
 	live     document.LiveStore
