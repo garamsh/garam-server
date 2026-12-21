@@ -134,7 +134,15 @@ export default async function PersonPage({ params }: Params) {
   if (isSelf) {
     danger.push({
       title: t("people.member.leave"),
-      control: <LeaveOrganization org={org} />,
+      control: (
+        <LeaveOrganization
+          org={org}
+          onlyOwner={
+            member.role === "owner" &&
+            members.data.filter((other) => other.role === "owner").length === 1
+          }
+        />
+      ),
     });
   } else {
     if (mayOwn && member.role !== "owner") {

@@ -179,10 +179,32 @@ export function TransferOwnership({
   );
 }
 
-/** Takes the caller out of the organization. */
-export function LeaveOrganization({ org }: { org: string }) {
+/**
+ * Takes the caller out of the organization. The only owner cannot
+ * leave, so the button is off and the note says what to do first,
+ * instead of a dialog that ends in a refusal.
+ */
+export function LeaveOrganization({
+  org,
+  onlyOwner = false,
+}: {
+  org: string;
+  onlyOwner?: boolean;
+}) {
   const hydrated = useHydrated();
   const t = useTranslator();
+  if (onlyOwner) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" size="sm" disabled>
+          {t("people.member.leaveButton")}
+        </Button>
+        <span className="text-sm text-muted-foreground">
+          {t("people.member.onlyOwner")}
+        </span>
+      </div>
+    );
+  }
   return (
     <ActionDialog
       trigger={

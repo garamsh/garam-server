@@ -65,4 +65,5 @@ export const peopleEn = {
   "people.member.leaveBody":
     "You lose your place in its teams and projects and cannot return without a new invitation. The last owner cannot leave.",
   "people.member.leaving": "Leaving…",
+  "people.member.onlyOwner": "You're the only owner. Hand over ownership first.",
 } as const;

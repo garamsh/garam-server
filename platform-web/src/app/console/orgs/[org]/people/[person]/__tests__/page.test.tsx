@@ -200,5 +200,20 @@ describe("a person's page", () => {
       expect(button(/^Make /)).not.toBeInTheDocument();
       expect(button(/Remove Alice/)).not.toBeInTheDocument();
     });
+
+    it("turns Leave off for the only owner and says what to do first", async () => {
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+          HttpResponse.json([aliceMembership, bob]),
+        ),
+      );
+
+      await renderPerson("alice");
+
+      expect(button(/Leave organization/)).toBeDisabled();
+      expect(
+        screen.getByText("You're the only owner. Hand over ownership first."),
+      ).toBeInTheDocument();
+    });
   });
 });
