@@ -17,6 +17,7 @@ import {
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { sendSuspension } from "../../../../../_components/suspension";
 import { ActionDialog } from "../../../../../_components/action-dialog";
 import { roleLabel, type OrgRole } from "../../../../../_components/role-label";
 import {
@@ -88,6 +89,61 @@ export function ChangeRole({
       }}
     >
       {t("shared.makeRole", { role: label })}
+    </Button>
+  );
+}
+
+/**
+ * Suspends the member, or resumes them: sent at once, and its toast
+ * offers Undo, which sends the other (ADR-0366).
+ */
+export function SuspendMember({
+  org,
+  member,
+  name,
+  suspended,
+}: {
+  org: string;
+  member: string;
+  name: string;
+  suspended: boolean;
+}) {
+  const hydrated = useHydrated();
+  const t = useTranslator();
+  const router = useRouter();
+  const { sendNow } = useUndo();
+  const [busy, setBusy] = useState(false);
+  const act = suspended ? "resume" : "suspend";
+  const back = suspended ? "suspend" : "resume";
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={!hydrated || busy}
+      onClick={() => {
+        setBusy(true);
+        sendNow({
+          message: t(act === "suspend" ? "undo.suspending" : "undo.resuming", {
+            name,
+          }),
+          done: t(act === "suspend" ? "undo.suspended" : "undo.resumed", {
+            name,
+          }),
+          commit: () => sendSuspension(org, member, act),
+          undo: () => sendSuspension(org, member, back),
+          onUndo: () => router.refresh(),
+          onSettled: () => {
+            setBusy(false);
+            router.refresh();
+          },
+        });
+      }}
+    >
+      {t(
+        act === "suspend"
+          ? "people.member.suspendButton"
+          : "people.member.resumeButton",
+      )}
     </Button>
   );
 }

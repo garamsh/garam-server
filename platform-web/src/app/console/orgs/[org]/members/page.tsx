@@ -179,6 +179,9 @@ export default async function MembersPage({ params, searchParams }: Params) {
             };
           })
       : [];
+  const nameOf = (grn: string) =>
+    people.data.find((member) => member.userGrn === grn)?.nickname ??
+    slugFromGrn(grn);
   const peopleRows: MemberRow[] = people.data.map((person) => {
     const identifier = slugFromGrn(person.userGrn);
     // Who may touch an owner, or make one, is an owner's alone
@@ -195,7 +198,11 @@ export default async function MembersPage({ params, searchParams }: Params) {
       runsOn: null,
       lastSeen: lastActive(person.userGrn),
       teams: teamsOf.byMember.get(person.userGrn) ?? [],
-      source: null,
+      source: person.invitedBy
+        ? t("admin.members.invitedByName", { name: nameOf(person.invitedBy) })
+        : null,
+      suspended: person.suspendedAt !== undefined,
+      suspendable: may && person.userGrn !== self,
       role: person.role,
       roleOptions:
         may && person.userGrn !== self
@@ -206,9 +213,6 @@ export default async function MembersPage({ params, searchParams }: Params) {
       removable: may && person.userGrn !== self,
     };
   });
-  const nameOf = (grn: string) =>
-    people.data.find((member) => member.userGrn === grn)?.nickname ??
-    slugFromGrn(grn);
   const invitationRows: MemberRow[] =
     pending?.status === "ok"
       ? pending.data.invitations.map((invitation) => ({

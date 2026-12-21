@@ -36,6 +36,10 @@ export {
   type BotWorkspacePortsResult,
   type PortRefusal,
 } from "./api/bot-workspace-ports";
+export {
+  suspendOrgMember,
+  type SuspendOrgMemberState,
+} from "./api/suspend-org-member";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
 export {
   deleteConnection,

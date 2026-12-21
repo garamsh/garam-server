@@ -132,6 +132,8 @@ const MemberParser = parserFor<Member>()(
     nickname: z.string().optional(),
     role: RoleParser,
     since: z.string(),
+    suspendedAt: z.string().optional(),
+    invitedBy: GrnParser.optional(),
   }),
 );
 

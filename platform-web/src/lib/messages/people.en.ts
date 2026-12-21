@@ -55,6 +55,10 @@ export const peopleEn = {
   "people.member.roleInOrg": "Role in this organization",
   "people.member.removeAria": "Remove {name} from the organization",
   "people.member.removeButton": "Remove member",
+  "people.member.suspendButton": "Suspend member",
+  "people.member.resumeButton": "Resume member",
+  "people.member.status": "Status",
+  "people.member.activeFact": "Active",
   "people.member.transferButton": "Transfer ownership",
   "people.member.transferTitle": "Hand your ownership to {name}?",
   "people.member.transferBody":

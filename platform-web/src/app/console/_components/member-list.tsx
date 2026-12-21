@@ -37,6 +37,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { ActionDialog } from "./action-dialog";
 import { InactiveButton } from "./inactive-button";
 import { roleLabel, type OrgRole } from "./role-label";
+import { sendSuspension } from "./suspension";
 import { useUndo, type UndoResult } from "./undo-toast";
 
 /** One person or agent as the list shows it, decided on the server. */
@@ -61,6 +62,10 @@ export type MemberRow = {
   roleOptions?: readonly OrgRole[];
   /** Whether the caller may remove this person from the organization. */
   removable?: boolean;
+  /** Whether the person's access is set aside (ADR-0366). */
+  suspended?: boolean;
+  /** Whether the caller may suspend or resume this person. */
+  suspendable?: boolean;
   /** The names of the teams a member is in. */
   teams?: readonly string[];
   /** Who brought the member in: their inviter, or a bot's maker. */
@@ -162,6 +167,40 @@ function RoleSelect({ org, row }: { org: string; row: MemberRow }) {
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+/**
+ * Suspends a person, or resumes them: sent at once, and its toast
+ * offers Undo, which sends the other.
+ */
+function SuspendItem({ org, row }: { org: string; row: MemberRow }) {
+  const t = useTranslator();
+  const router = useRouter();
+  const { sendNow } = useUndo();
+  const act = row.suspended ? "resume" : "suspend";
+  const back = row.suspended ? "suspend" : "resume";
+  const toggle = () =>
+    sendNow({
+      message: t(act === "suspend" ? "undo.suspending" : "undo.resuming", {
+        name: row.name,
+      }),
+      done: t(act === "suspend" ? "undo.suspended" : "undo.resumed", {
+        name: row.name,
+      }),
+      commit: () => sendSuspension(org, row.grn, act),
+      undo: () => sendSuspension(org, row.grn, back),
+      onUndo: () => router.refresh(),
+      onSettled: () => router.refresh(),
+    });
+  return (
+    <DropdownMenuItem onSelect={toggle}>
+      {t(
+        act === "suspend"
+          ? "console.memberList.suspendItem"
+          : "console.memberList.resumeItem",
+      )}
+    </DropdownMenuItem>
   );
 }
 
@@ -299,6 +338,7 @@ function RowActions({
         <DropdownMenuItem onSelect={() => addToTeam([row])}>
           {t("console.memberList.addToGroupItem")}
         </DropdownMenuItem>
+        {row.suspendable && <SuspendItem org={org} row={row} />}
         {row.removable && <RemoveItem org={org} row={row} />}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -357,17 +397,27 @@ function columns(
           : t("console.memberList.columnStatus"),
     accessorFn: (row) => row.status.label,
     meta: { className: "w-[14%]" },
-    cell: ({ row: { original: row } }) =>
-      row.role && row.roleOptions && row.roleOptions.length > 0 ? (
-        <RoleSelect org={org} row={row} />
-      ) : (
-        <div className="flex flex-col gap-0.5">
-          <StatusDot {...row.status} />
-          {row.detail && (
-            <span className="text-xs text-muted-foreground">{row.detail}</span>
-          )}
-        </div>
-      ),
+    cell: ({ row: { original: row } }) => (
+      <div className="flex flex-col items-start gap-1">
+        {row.role && row.roleOptions && row.roleOptions.length > 0 ? (
+          <RoleSelect org={org} row={row} />
+        ) : (
+          <div className="flex flex-col gap-0.5">
+            <StatusDot {...row.status} />
+            {row.detail && (
+              <span className="text-xs text-muted-foreground">
+                {row.detail}
+              </span>
+            )}
+          </div>
+        )}
+        {row.suspended && (
+          <span className="rounded-sm border px-1 text-xs text-muted-foreground">
+            {t("console.memberList.suspendedChip")}
+          </span>
+        )}
+      </div>
+    ),
   };
   const agentColumns: ColumnDef<MemberRow, unknown>[] = [
     {
