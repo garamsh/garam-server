@@ -2487,7 +2487,8 @@ ADRs:
   a participant of the organization's chat, `listChatBots` lists the
   ones the caller may chat with and where each runs, and a post to one
   asks the action; the desktop lists them through `MessageService` and
-  chats with one by its GRN; extends 0274 and 0289; accepted (#2534)
+  chats with one by its GRN; extends 0274 and 0289; accepted (#2534);
+  decision 6 superseded by 0360
 - [0302](./adr/0302-the-work-tab-lists-the-items-of-a-bots-workers-and-subagents-as-the-daemon-reports-them.md)
   — a bot's Work tab lists the items of its workers and subagents as the
   daemon reports them (interface 12 release 0.19.0, garam-bot ADR 0088):
@@ -2766,6 +2767,14 @@ ADRs:
   due; an empty section is centred; titles are bold and a page's
   headings sized; the landing shows the app; the desktop's side is
   garam ADR-0364; amends 0116, 0354 and 0355; accepted
+- [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
+  — a message a person posts to a bot placed on a cluster is that bot's
+  chat turn, written with the message in a queue of its own and never
+  the mailbox's; the bot's process long-polls `pollBotChat` as it polls
+  its mailbox and takes a turn as the person's instruction, and its
+  `replyBotChat` answer is its message in the same conversation, one
+  per turn, which is no turn of any bot; supersedes 0303 decision 6;
+  accepted, Cupa's confirmation pending
 - [0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
   — a bot's token names its owner, a person or an organization, as
   `sub` and the bot as `act`, with one `aud`, at most 600 seconds, a
