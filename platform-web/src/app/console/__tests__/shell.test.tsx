@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReportOrgShell } from "@/app/console/_components/org-shell";
 import {
   ShellSidebar,
+  ShellSidebarFallback,
   ShellTopBar,
 } from "@/app/console/_components/shell-sidebar";
 import { LocaleProvider } from "@/lib/messages/locale-context";
@@ -561,5 +562,14 @@ describe("the menu's Chat row", () => {
         within(menu).getByRole("link", { name: /^Chat/ }),
       ).queryByLabelText(/unread/),
     ).toBeNull();
+  });
+});
+
+describe("the sidebar's frame while it is read", () => {
+  it("holds the top bar's height on a narrow screen, so the page does not move when the bar arrives", () => {
+    const { container } = render(<ShellSidebarFallback />);
+    const [bar, frame] = Array.from(container.children);
+    expect(bar).toHaveClass("h-12", "md:hidden");
+    expect(frame).toHaveClass("hidden", "md:flex");
   });
 });
