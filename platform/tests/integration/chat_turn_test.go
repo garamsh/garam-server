@@ -12,6 +12,7 @@ import (
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -37,6 +38,18 @@ func placeClusterBot(t *testing.T, w registrationWorld, id string) grn.GRN {
 	g, err := grn.Parse("grn:" + slug + "/iam/bot/" + id)
 	require.NoError(t, err)
 	return g
+}
+
+// admitAll admits every turn's sender.
+func admitAll(context.Context, chat.Turn) (bool, error) { return true, nil }
+
+// conversation is what the person and the bot said to each other in
+// w's organization, oldest first.
+func conversation(t *testing.T, w registrationWorld, store *chatpg.Store, person, bot string) []chat.Message {
+	t.Helper()
+	page, err := store.Messages(context.Background(), w.org, person, bot, false, chatPageAt(t, nil))
+	require.NoError(t, err)
+	return page.Messages
 }
 
 // turnCount is how many chat turns w's organization holds.
@@ -69,14 +82,14 @@ func TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheC
 	require.NoError(t, err)
 	assert.Equal(t, 1, turnCount(t, w), "only the message to the bot placed on a cluster is a turn")
 
-	turn, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond)
+	turn, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
 	require.NoError(t, err)
 	assert.Equal(t, ada, turn.Sender)
 	assert.Equal(t, asked.ID, turn.Message)
 	assert.Equal(t, "ping", turn.Body)
 	assert.Equal(t, 1, turn.Attempt)
 
-	_, err = chat.PollTurn(ctx, store, grnOf("bot", "decl-other"), "key-1", "", 0, time.Millisecond)
+	_, err = chat.PollTurn(ctx, store, grnOf("bot", "decl-other"), "key-1", "", 0, time.Millisecond, admitAll)
 	assert.ErrorIs(t, err, chat.ErrNoTurn, "a bot is handed no other bot's turn")
 
 	reply, created, err := store.ReplyTurn(ctx, bot, turn.ID, "pong")
@@ -99,7 +112,7 @@ func TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheC
 	assert.Equal(t, asked.ID, answer.RepliedTo, "the answer replies to the person's message")
 	assert.Equal(t, 1, turnCount(t, w), "the bot's answer is no turn, so it never comes back to the bot")
 
-	_, err = chat.PollTurn(ctx, store, bot, "key-1", turn.Cursor, 0, time.Millisecond)
+	_, err = chat.PollTurn(ctx, store, bot, "key-1", turn.Cursor, 0, time.Millisecond, admitAll)
 	assert.ErrorIs(t, err, chat.ErrNoTurn, "the cursor acknowledged the turn")
 	assert.NoError(t, store.CompleteTurn(ctx, bot, turn.Cursor), "a turn acknowledged before is not refused")
 }
@@ -117,18 +130,137 @@ func TestChatTurns_ATurnNotAcknowledgedIsHandedOutAgainAndAStaleCursorIsRefused(
 	_, err := store.Post(ctx, w.org, w.owner.String(), false, chat.Draft{To: bot.String(), Body: "ping"})
 	require.NoError(t, err)
 
-	first, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond)
+	first, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
 	require.NoError(t, err)
-	second, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond)
+	second, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
 	require.NoError(t, err)
 	assert.Equal(t, first.ID, second.ID)
 	assert.Equal(t, 2, second.Attempt)
 
-	_, err = chat.PollTurn(ctx, store, bot, "key-1", first.Cursor, 0, time.Millisecond)
+	_, err = chat.PollTurn(ctx, store, bot, "key-1", first.Cursor, 0, time.Millisecond, admitAll)
 	assert.ErrorIs(t, err, chat.ErrStaleTurn)
 
-	_, err = chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond)
+	_, err = chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
 	require.NoError(t, err)
-	_, err = chat.PollTurn(ctx, store, bot, "key-1", "", 0, time.Millisecond)
+	_, err = chat.PollTurn(ctx, store, bot, "key-1", "", 0, time.Millisecond, admitAll)
 	assert.ErrorIs(t, err, chat.ErrNoTurn, "a turn that spent its attempts is not handed out again")
+}
+
+// TestChatTurns_ATurnLeftUnansweredIsAnsweredWithANotice holds that no
+// person's message is lost without a word: a turn acknowledged with no
+// answer, and one that spent its attempts, are each answered once in
+// the conversation, in the bot's name and replying to the message.
+func TestChatTurns_ATurnLeftUnansweredIsAnsweredWithANotice(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatnotice")
+	store := chatpg.New(w.pool)
+	bot := placeClusterBot(t, w, "decl-chatnotice-pong")
+	ada := w.owner.String()
+
+	acked, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: "first"})
+	require.NoError(t, err)
+	turn, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
+	require.NoError(t, err)
+	require.NoError(t, store.CompleteTurn(ctx, bot, turn.Cursor))
+	require.NoError(t, store.CompleteTurn(ctx, bot, turn.Cursor), "acknowledged again")
+	said := conversation(t, w, store, ada, bot.String())
+	require.Len(t, said, 2, "one notice however often the turn is acknowledged")
+	assert.Equal(t, chat.NoticeUnanswered, said[1].Body)
+	assert.Equal(t, bot.String(), said[1].Sender)
+	assert.Equal(t, acked.ID, said[1].RepliedTo)
+	_, _, err = store.ReplyTurn(ctx, bot, turn.ID, "late")
+	require.NoError(t, err)
+	assert.Len(t, conversation(t, w, store, ada, bot.String()), 2, "the notice is the turn's one answer")
+
+	spent, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: "second"})
+	require.NoError(t, err)
+	for range chat.TurnAttempts {
+		_, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
+		require.NoError(t, err)
+	}
+	_, err = w.pool.Exec(ctx, `UPDATE bot_chat_turns SET claim_expires_at = now() WHERE bot_grn = $1`, bot.String())
+	require.NoError(t, err)
+	_, err = chat.PollTurn(ctx, store, bot, "key-2", "", 0, time.Millisecond, admitAll)
+	assert.ErrorIs(t, err, chat.ErrNoTurn)
+	said = conversation(t, w, store, ada, bot.String())
+	require.Len(t, said, 4)
+	assert.Equal(t, chat.NoticeUnanswered, said[3].Body)
+	assert.Equal(t, spent.ID, said[3].RepliedTo, "a turn that spent its attempts is answered too")
+}
+
+// TestChatTurns_ARefusedSenderIsToldAndTheBotIsGivenTheNextTurn holds
+// the recheck at delivery: a turn admit refuses is answered with
+// NoticeNotAllowed and not handed out, and the poll hands out the next.
+func TestChatTurns_ARefusedSenderIsToldAndTheBotIsGivenTheNextTurn(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatrefuse")
+	store := chatpg.New(w.pool)
+	bot := placeClusterBot(t, w, "decl-chatrefuse-pong")
+	ada, bob := w.owner.String(), w.sender.String()
+	_, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: bot.String(), Body: "from bob"})
+	require.NoError(t, err)
+	_, err = store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: "from ada"})
+	require.NoError(t, err)
+
+	onlyAda := func(_ context.Context, t chat.Turn) (bool, error) { return t.Sender == ada, nil }
+	turn, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, onlyAda)
+	require.NoError(t, err)
+	assert.Equal(t, "from ada", turn.Body)
+	said := conversation(t, w, store, bob, bot.String())
+	require.Len(t, said, 2)
+	assert.Equal(t, chat.NoticeNotAllowed, said[1].Body)
+}
+
+// TestChatTurns_TurnsAreHandedOutInTheOrderTheirMessagesCommitted holds
+// that the order is the chat's, not the rows' creation time.
+func TestChatTurns_TurnsAreHandedOutInTheOrderTheirMessagesCommitted(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatorder")
+	store := chatpg.New(w.pool)
+	bot := placeClusterBot(t, w, "decl-chatorder-pong")
+	ada := w.owner.String()
+	for _, body := range []string{"one", "two"} {
+		_, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: body})
+		require.NoError(t, err)
+	}
+	// A creation time that says otherwise is not what orders them.
+	_, err := w.pool.Exec(ctx, `UPDATE bot_chat_turns SET created_at = now() - interval '1 hour'
+		WHERE message_id = (SELECT id FROM org_messages WHERE body = 'two' AND org_grn = $1)`, w.org.String())
+	require.NoError(t, err)
+	turn, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
+	require.NoError(t, err)
+	assert.Equal(t, "one", turn.Body)
+}
+
+// TestChatTurns_NoTurnCrossesOrganizationsOrReachesABotWhoseDeclarationWent
+// holds that a message naming another organization's bot is no turn,
+// that a turn not yet handed out takes no reply, and that a bot whose
+// declaration was tombstoned is handed nothing.
+func TestChatTurns_NoTurnCrossesOrganizationsOrReachesABotWhoseDeclarationWent(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatcross")
+	other := w
+	other.org = grnOf("org", "chatcrossother")
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(other.org, "chatcrossother")))
+	store := chatpg.New(w.pool)
+	bot := placeClusterBot(t, w, "decl-chatcross-pong")
+	theirs := placeClusterBot(t, other, "decl-chatcrossother-pong")
+	ada := w.owner.String()
+
+	_, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: theirs.String(), Body: "across"})
+	require.NoError(t, err)
+	assert.Equal(t, 0, turnCount(t, w), "another organization's bot is no cluster bot of this one")
+	assert.Equal(t, 0, turnCount(t, other))
+
+	_, err = store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: "ping"})
+	require.NoError(t, err)
+	var id string
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT id::text FROM bot_chat_turns WHERE bot_grn = $1`, bot.String()).Scan(&id))
+	_, _, err = store.ReplyTurn(ctx, bot, id, "pong")
+	assert.ErrorIs(t, err, chat.ErrNoTurn, "a turn not handed out takes no reply")
+
+	_, err = w.pool.Exec(ctx, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, bot.Identifier)
+	require.NoError(t, err)
+	_, err = chat.PollTurn(ctx, store, bot, "key-1", "", 0, time.Millisecond, admitAll)
+	assert.ErrorIs(t, err, chat.ErrNoTurn, "a bot whose declaration went is handed nothing")
 }

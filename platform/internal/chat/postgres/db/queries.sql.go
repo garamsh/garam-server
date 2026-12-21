@@ -62,7 +62,12 @@ WHERE m.id = t.message_id AND t.id = (
       AND r.completed_at IS NULL
       AND r.attempts < $5
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
-    ORDER BY r.created_at, r.id
+      -- The bot is still placed on a cluster of the turn's organization.
+      AND EXISTS (
+          SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+          WHERE i.org_grn = r.org_grn AND d.kind = 'Bot' AND NOT d.tombstoned AND d.id = grn_id(r.bot_grn)
+      )
+    ORDER BY r.message_seq
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
@@ -87,9 +92,11 @@ type ClaimChatTurnRow struct {
 	SentAt      pgtype.Timestamptz
 }
 
-// Hands the bot's oldest ready turn to holder, spending one of its
-// attempts, with the message it is. A turn whose message went is gone
-// with it, and one that spent its attempts is not picked again.
+// Hands the bot's oldest ready turn, in the order the messages
+// committed, to holder, spending one of its attempts, with the message
+// it is. A turn whose message went is gone with it, one that spent its
+// attempts is not picked again, and none is handed to a bot whose
+// declaration went.
 func (q *Queries) ClaimChatTurn(ctx context.Context, arg ClaimChatTurnParams) (ClaimChatTurnRow, error) {
 	row := q.db.QueryRow(ctx, claimChatTurn,
 		arg.ClaimID,
@@ -111,9 +118,15 @@ func (q *Queries) ClaimChatTurn(ctx context.Context, arg ClaimChatTurnParams) (C
 	return i, err
 }
 
-const completeChatTurn = `-- name: CompleteChatTurn :execrows
-UPDATE bot_chat_turns SET completed_at = coalesce(completed_at, now())
-WHERE bot_grn = $1 AND claim_id = $2
+const completeChatTurn = `-- name: CompleteChatTurn :one
+WITH target AS (
+    SELECT c.id, c.completed_at IS NULL AS opening FROM bot_chat_turns c
+    WHERE c.bot_grn = $1 AND c.claim_id = $2
+    FOR UPDATE
+)
+UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
+FROM target WHERE t.id = target.id
+RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL)::boolean AS unanswered
 `
 
 type CompleteChatTurnParams struct {
@@ -121,15 +134,21 @@ type CompleteChatTurnParams struct {
 	ClaimID pgtype.UUID
 }
 
+type CompleteChatTurnRow struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	Unanswered bool
+}
+
 // Fenced by the claim, as the mailbox's completion is: a cursor whose
 // turn was handed on matches no row, and completing twice keeps the
-// first completion.
-func (q *Queries) CompleteChatTurn(ctx context.Context, arg CompleteChatTurnParams) (int64, error) {
-	result, err := q.db.Exec(ctx, completeChatTurn, arg.BotGrn, arg.ClaimID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// first completion. It answers whether this completion ended a turn
+// nobody answered, which is then answered with a notice.
+func (q *Queries) CompleteChatTurn(ctx context.Context, arg CompleteChatTurnParams) (CompleteChatTurnRow, error) {
+	row := q.db.QueryRow(ctx, completeChatTurn, arg.BotGrn, arg.ClaimID)
+	var i CompleteChatTurnRow
+	err := row.Scan(&i.ID, &i.OrgGrn, &i.Unanswered)
+	return i, err
 }
 
 const conversationMessages = `-- name: ConversationMessages :many
@@ -199,6 +218,37 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 		return nil, err
 	}
 	return items, nil
+}
+
+const endChatTurn = `-- name: EndChatTurn :one
+WITH target AS (
+    SELECT c.id, c.completed_at IS NULL AS opening FROM bot_chat_turns c
+    WHERE c.bot_grn = $1 AND c.id = $2
+    FOR UPDATE
+)
+UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
+FROM target WHERE t.id = target.id
+RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL)::boolean AS unanswered
+`
+
+type EndChatTurnParams struct {
+	BotGrn string
+	ID     pgtype.UUID
+}
+
+type EndChatTurnRow struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	Unanswered bool
+}
+
+// Completes the turn id of the bot now, whatever holds it, answering
+// whether it was still open and unanswered.
+func (q *Queries) EndChatTurn(ctx context.Context, arg EndChatTurnParams) (EndChatTurnRow, error) {
+	row := q.db.QueryRow(ctx, endChatTurn, arg.BotGrn, arg.ID)
+	var i EndChatTurnRow
+	err := row.Scan(&i.ID, &i.OrgGrn, &i.Unanswered)
+	return i, err
 }
 
 const hasDirectChat = `-- name: HasDirectChat :one
@@ -275,14 +325,15 @@ func (q *Queries) InGroup(ctx context.Context, arg InGroupParams) (bool, error) 
 }
 
 const insertChatTurn = `-- name: InsertChatTurn :exec
-INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, traceparent)
-VALUES ($1, $2, $3, $4)
+INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, message_seq, traceparent)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type InsertChatTurnParams struct {
 	OrgGrn      string
 	BotGrn      string
 	MessageID   pgtype.UUID
+	MessageSeq  int64
 	Traceparent pgtype.Text
 }
 
@@ -293,6 +344,7 @@ func (q *Queries) InsertChatTurn(ctx context.Context, arg InsertChatTurnParams) 
 		arg.OrgGrn,
 		arg.BotGrn,
 		arg.MessageID,
+		arg.MessageSeq,
 		arg.Traceparent,
 	)
 	return err
@@ -331,6 +383,28 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (I
 	var i InsertMessageRow
 	err := row.Scan(&i.ID, &i.Seq, &i.SentAt)
 	return i, err
+}
+
+const insertTurnNotice = `-- name: InsertTurnNotice :one
+INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body, replied_to)
+SELECT t.org_grn, t.bot_grn, m.sender_grn, false, $1, t.message_id
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.id = $2
+RETURNING id
+`
+
+type InsertTurnNoticeParams struct {
+	Body string
+	ID   pgtype.UUID
+}
+
+// garam's notice, in the bot's name, answering the turn's message where
+// the bot could not: kept as the turn's one answer.
+func (q *Queries) InsertTurnNotice(ctx context.Context, arg InsertTurnNoticeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertTurnNotice, arg.Body, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const isClusterBot = `-- name: IsClusterBot :one
@@ -603,6 +677,40 @@ type SetChatTurnReplyParams struct {
 func (q *Queries) SetChatTurnReply(ctx context.Context, arg SetChatTurnReplyParams) error {
 	_, err := q.db.Exec(ctx, setChatTurnReply, arg.ReplyID, arg.ID)
 	return err
+}
+
+const spentChatTurns = `-- name: SpentChatTurns :many
+SELECT id FROM bot_chat_turns
+WHERE bot_grn = $1 AND completed_at IS NULL
+  AND attempts >= $2 AND claim_expires_at <= now()
+ORDER BY message_seq
+`
+
+type SpentChatTurnsParams struct {
+	BotGrn      string
+	MaxAttempts int32
+}
+
+// The bot's turns that spent their attempts, their last hand-out lapsed
+// and none acknowledged: no poll hands them out again.
+func (q *Queries) SpentChatTurns(ctx context.Context, arg SpentChatTurnsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, spentChatTurns, arg.BotGrn, arg.MaxAttempts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const totalUnread = `-- name: TotalUnread :one

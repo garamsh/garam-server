@@ -34,6 +34,18 @@ var (
 	ErrNoTurn = errorx.New(errorx.KindNotFound, "chat turn not found")
 )
 
+// The notices garam leaves in a turn's conversation, in the bot's name,
+// where the bot gives no answer, so a person's message is never lost
+// without a word.
+const (
+	// NoticeUnanswered answers a turn that was acknowledged with no
+	// answer, or spent its attempts.
+	NoticeUnanswered = "The bot could not answer this message."
+	// NoticeNotAllowed answers a turn whose sender may no longer chat
+	// with the bot when it is handed out, which the bot is not given.
+	NoticeNotAllowed = "This message was not given to the bot: you may no longer chat with it."
+)
+
 // Turn is a message a person posted to a bot placed on a cluster, as
 // the bot is handed it: the person's instruction (ADR-0360).
 type Turn struct {
@@ -64,8 +76,15 @@ type Reply struct {
 type Turns interface {
 	// CompleteTurn acknowledges the turn handed out under cursor, or
 	// answers ErrStaleTurn where it was handed out again since. One
-	// acknowledged before is not refused.
+	// acknowledged before is not refused. A turn acknowledged with no
+	// answer is answered with NoticeUnanswered.
 	CompleteTurn(ctx context.Context, bot grn.GRN, cursor string) error
+	// EndSpentTurns completes the bot's turns that spent their attempts
+	// with none acknowledged, each answered with NoticeUnanswered.
+	EndSpentTurns(ctx context.Context, bot grn.GRN) error
+	// RefuseTurn completes the turn without giving it to the bot,
+	// answered with NoticeNotAllowed.
+	RefuseTurn(ctx context.Context, bot grn.GRN, turn string) error
 	// ReleaseTurns hands on the turns holder holds and did not
 	// acknowledge.
 	ReleaseTurns(ctx context.Context, bot grn.GRN, holder string) error
@@ -79,16 +98,24 @@ type Turns interface {
 	ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (Reply, bool, error)
 }
 
+// Admit answers whether a turn's sender may still chat with the bot as
+// it is handed out.
+type Admit func(ctx context.Context, t Turn) (bool, error)
+
 // PollTurn is a bot's long poll of its chat: it acknowledges cursor's
-// turn where one is named, hands on what holder was handed and did not
-// acknowledge, and claims the oldest ready turn, waiting up to wait for
-// one, reading again every interval, and answering ErrNoTurn when none
-// arrives.
-func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor string, wait, interval time.Duration) (Turn, error) {
+// turn where one is named, ends the turns that spent their attempts,
+// hands on what holder was handed and did not acknowledge, and claims
+// the oldest ready turn whose sender admit still allows, waiting up to
+// wait for one, reading again every interval, and answering ErrNoTurn
+// when none arrives. A turn admit refuses is refused rather than given.
+func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor string, wait, interval time.Duration, admit Admit) (Turn, error) {
 	if cursor != "" {
 		if err := turns.CompleteTurn(ctx, bot, cursor); err != nil {
 			return Turn{}, err
 		}
+	}
+	if err := turns.EndSpentTurns(ctx, bot); err != nil {
+		return Turn{}, err
 	}
 	if err := turns.ReleaseTurns(ctx, bot, holder); err != nil {
 		return Turn{}, err
@@ -96,8 +123,21 @@ func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor stri
 	deadline := time.Now().Add(wait)
 	for {
 		t, err := turns.ClaimTurn(ctx, bot, holder)
+		if err == nil {
+			allowed, err := admit(ctx, t)
+			if err != nil {
+				return Turn{}, err
+			}
+			if allowed {
+				return t, nil
+			}
+			if err := turns.RefuseTurn(ctx, bot, t.ID); err != nil {
+				return Turn{}, err
+			}
+			continue
+		}
 		if !errorx.IsKind(err, errorx.KindNotFound) {
-			return t, err
+			return Turn{}, err
 		}
 		if !time.Now().Before(deadline) {
 			return Turn{}, ErrNoTurn

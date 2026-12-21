@@ -129,7 +129,7 @@ func (s *Store) Post(ctx context.Context, org grn.GRN, sender string, toGroup bo
 	if err != nil {
 		return chat.Message{}, pgxerr.Classify(err, "post message", nil, nil)
 	}
-	if err := addTurn(ctx, q, org, sender, d.To, row.ID); err != nil {
+	if err := addTurn(ctx, q, org, sender, d.To, row.ID, row.Seq.Int64); err != nil {
 		return chat.Message{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -244,7 +244,7 @@ func uuidString(u pgtype.UUID) string {
 // addTurn writes the chat turn of the message id from sender to a bot
 // placed on a cluster of org, and nothing for any other recipient or a
 // sender that is not a person.
-func addTurn(ctx context.Context, q *db.Queries, org grn.GRN, sender, to string, id pgtype.UUID) error {
+func addTurn(ctx context.Context, q *db.Queries, org grn.GRN, sender, to string, id pgtype.UUID, seq int64) error {
 	if !chat.Person(sender) {
 		return nil
 	}
@@ -256,7 +256,7 @@ func addTurn(ctx context.Context, q *db.Queries, org grn.GRN, sender, to string,
 		return nil
 	}
 	if err := q.InsertChatTurn(ctx, db.InsertChatTurnParams{
-		OrgGrn: org.String(), BotGrn: to, MessageID: id, Traceparent: traceparentOf(ctx),
+		OrgGrn: org.String(), BotGrn: to, MessageID: id, MessageSeq: seq, Traceparent: traceparentOf(ctx),
 	}); err != nil {
 		return pgxerr.Classify(err, "keep chat turn", nil, nil)
 	}
@@ -281,12 +281,82 @@ func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, cursor string) er
 	if err != nil {
 		return chat.ErrStaleTurn
 	}
-	n, err := s.q.CompleteChatTurn(ctx, db.CompleteChatTurnParams{BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true}})
+	return s.inTx(ctx, "complete chat turn", func(q *db.Queries) error {
+		row, err := q.CompleteChatTurn(ctx, db.CompleteChatTurnParams{BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true}})
+		if err != nil {
+			return pgxerr.Classify(err, "complete chat turn", chat.ErrStaleTurn, nil)
+		}
+		return notice(ctx, q, row.Unanswered, row.OrgGrn, row.ID, chat.NoticeUnanswered)
+	})
+}
+
+// EndSpentTurns implements chat.Turns.
+func (s *Store) EndSpentTurns(ctx context.Context, bot grn.GRN) error {
+	spent, err := s.q.SpentChatTurns(ctx, db.SpentChatTurnsParams{BotGrn: bot.String(), MaxAttempts: chat.TurnAttempts})
 	if err != nil {
-		return pgxerr.Classify(err, "complete chat turn", nil, nil)
+		return pgxerr.Classify(err, "read spent chat turns", nil, nil)
 	}
-	if n == 0 {
-		return chat.ErrStaleTurn
+	for _, id := range spent {
+		if err := s.endTurn(ctx, bot, id, chat.NoticeUnanswered); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RefuseTurn implements chat.Turns.
+func (s *Store) RefuseTurn(ctx context.Context, bot grn.GRN, turn string) error {
+	id, err := uuid.Parse(turn)
+	if err != nil {
+		return chat.ErrNoTurn
+	}
+	return s.endTurn(ctx, bot, pgtype.UUID{Bytes: id, Valid: true}, chat.NoticeNotAllowed)
+}
+
+// endTurn completes the turn id, answering it with body where it was
+// still open and unanswered.
+func (s *Store) endTurn(ctx context.Context, bot grn.GRN, id pgtype.UUID, body string) error {
+	return s.inTx(ctx, "end chat turn", func(q *db.Queries) error {
+		row, err := q.EndChatTurn(ctx, db.EndChatTurnParams{BotGrn: bot.String(), ID: id})
+		if err != nil {
+			return pgxerr.Classify(err, "end chat turn", chat.ErrNoTurn, nil)
+		}
+		return notice(ctx, q, row.Unanswered, row.OrgGrn, row.ID, body)
+	})
+}
+
+// notice answers the turn id with body, in the bot's name, where due.
+// The organization's chat is locked for the message, after the turn,
+// the order a reply takes them in.
+func notice(ctx context.Context, q *db.Queries, due bool, org string, id pgtype.UUID, body string) error {
+	if !due {
+		return nil
+	}
+	if err := q.LockOrgChat(ctx, org); err != nil {
+		return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+	}
+	reply, err := q.InsertTurnNotice(ctx, db.InsertTurnNoticeParams{Body: body, ID: id})
+	if err != nil {
+		return pgxerr.Classify(err, "post chat turn notice", nil, nil)
+	}
+	if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: reply, ID: id}); err != nil {
+		return pgxerr.Classify(err, "keep chat turn notice", nil, nil)
+	}
+	return nil
+}
+
+// inTx runs fn in one transaction.
+func (s *Store) inTx(ctx context.Context, op string, fn func(q *db.Queries) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, "begin "+op, nil, nil)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(s.q.WithTx(tx)); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return pgxerr.Classify(err, "commit "+op, nil, nil)
 	}
 	return nil
 }
