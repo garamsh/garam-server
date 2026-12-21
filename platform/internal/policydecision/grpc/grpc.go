@@ -60,6 +60,10 @@ func (c *Client) evaluate(
 	if err != nil {
 		return nil, err
 	}
+	actor, err := actorOf(q.Actor)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	return c.client.Evaluate(ctx, &policyv1.EvaluateRequest{
@@ -71,7 +75,23 @@ func (c *Client) evaluate(
 		Read:     readOf(q.Current),
 		// Without permits is the question's own.
 		WithoutPermits: q.WithoutPermits,
+		Actor:          actor,
 	})
+}
+
+// actorType is the one kind of actor the service reads.
+const actorType = "bot"
+
+// actorOf is the actor a question names, nil where none acts. The
+// platform names the bot itself, so no issuer is stated.
+func actorOf(bot grn.GRN) (*policyv1.Actor, error) {
+	if bot.IsZero() {
+		return nil, nil
+	}
+	if err := bot.Validate(); err != nil {
+		return nil, errorx.Wrap(err, "policy question names no actor GRN", errorx.KindInvalidArgument)
+	}
+	return &policyv1.Actor{Type: actorType, Id: bot.String()}, nil
 }
 
 // contextOf is the context a question states, nil where it states none.
@@ -113,6 +133,10 @@ func (c *Client) Evaluations(
 		if err != nil {
 			return nil, err
 		}
+		actor, err := actorOf(q.Actor)
+		if err != nil {
+			return nil, err
+		}
 		probe, withoutPermits := q.Probe, q.WithoutPermits
 		asked[i] = &policyv1.Evaluation{
 			Subject:        subject,
@@ -121,6 +145,7 @@ func (c *Client) Evaluations(
 			Context:        contextOf(q.Context),
 			Probe:          &probe,
 			WithoutPermits: &withoutPermits,
+			Actor:          actor,
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)

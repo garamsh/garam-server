@@ -214,6 +214,7 @@ fn evaluate_request(body: &Value) -> EvaluateRequest {
         read: 0,
         probe: false,
         without_permits: false,
+        actor: None,
     }
 }
 

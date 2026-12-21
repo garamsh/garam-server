@@ -18,6 +18,10 @@ const EXECUTE_ALL: &str = "execute_all";
 /// The entity type a caller sends to have the GRN's own type read.
 const GRN_TYPE: &str = "grn";
 
+/// The key of a context that names the actor, which is read here and
+/// never reaches the schema (ADR-0366).
+const ACTOR: &str = "actor";
+
 /// Reads a body as the request its route takes.
 pub(super) fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, ServiceError> {
     serde_json::from_slice(body).map_err(|error| ServiceError::Malformed(error.to_string()))
@@ -33,6 +37,26 @@ struct Entity {
     #[serde(default)]
     id: String,
     properties: Option<Map<String, Value>>,
+}
+
+/// The bot acting for the subject, as `context.actor` carries it
+/// (sandbox-capabilities 1.0.0-rc.5): an AuthZEN entity built from the
+/// outermost `act` of the caller's token, whose one property is that
+/// `act`'s `iss`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Actor {
+    #[serde(default)]
+    r#type: String,
+    #[serde(default)]
+    id: String,
+    properties: Option<ActorProperties>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActorProperties {
+    iss: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -74,9 +98,10 @@ struct Options {
 
 impl Evaluation {
     pub(super) fn into_proto(
-        self,
+        mut self,
         names: &Names<'_>,
     ) -> Result<proto::EvaluateRequest, ServiceError> {
+        let actor = actor_of(&mut self.context)?;
         Ok(proto::EvaluateRequest {
             subject: subject(self.subject, names)?,
             context: context(self.context, self.action.as_ref(), names)?,
@@ -85,13 +110,14 @@ impl Evaluation {
             read: 0,
             probe: self.probe.unwrap_or_default(),
             without_permits: false,
+            actor,
         })
     }
 }
 
 impl Evaluations {
     pub(super) fn into_proto(
-        self,
+        mut self,
         names: &Names<'_>,
     ) -> Result<proto::EvaluationsRequest, ServiceError> {
         let semantic = self
@@ -107,7 +133,8 @@ impl Evaluations {
             .evaluations
             .unwrap_or_default()
             .into_iter()
-            .map(|entry| {
+            .map(|mut entry| {
+                let actor = actor_of(&mut entry.context)?;
                 Ok(proto::Evaluation {
                     subject: subject(entry.subject, names)?,
                     context: context(entry.context, entry.action.as_ref(), names)?,
@@ -115,9 +142,11 @@ impl Evaluations {
                     resource: resource(entry.resource, names)?,
                     probe: entry.probe,
                     without_permits: None,
+                    actor,
                 })
             })
             .collect::<Result<_, ServiceError>>()?;
+        let actor = actor_of(&mut self.context)?;
         Ok(proto::EvaluationsRequest {
             subject: subject(self.subject, names)?,
             context: context(self.context, self.action.as_ref(), names)?,
@@ -127,6 +156,7 @@ impl Evaluations {
             evaluations,
             probe: self.probe.unwrap_or_default(),
             without_permits: false,
+            actor,
         })
     }
 }
@@ -226,6 +256,28 @@ fn context(
         }
     }
     Ok((!merged.is_empty()).then(|| structure(merged)))
+}
+
+/// Takes the actor out of a context, before anything reads the rest,
+/// into the contract's own field: the schema declares no `actor`, and
+/// Cedar's context never holds one (ADR-0366). Its form is refused
+/// here; what it names, by the service.
+fn actor_of(
+    context: &mut Option<Map<String, Value>>,
+) -> Result<Option<proto::Actor>, ServiceError> {
+    let Some(value) = context.as_mut().and_then(|context| context.remove(ACTOR)) else {
+        return Ok(None);
+    };
+    let actor: Actor = serde_json::from_value(value)
+        .map_err(|error| ServiceError::Malformed(format!("context.actor: {error}")))?;
+    Ok(Some(proto::Actor {
+        r#type: actor.r#type,
+        id: actor.id,
+        iss: actor
+            .properties
+            .and_then(|properties| properties.iss)
+            .unwrap_or_default(),
+    }))
 }
 
 fn refuse_properties(
@@ -498,5 +550,124 @@ impl From<&proto::ApplyEntityChangesResponse> for Applied {
                 })
                 .collect(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use manifest::Manifests;
+    use serde_json::json;
+
+    use super::*;
+
+    /// The example of sandbox-capabilities 1.0.0-rc.5's node API, as
+    /// the spec writes it.
+    const SPEC_EXAMPLE: &str = r#"{"context": {"actor": {"type": "bot", "id": "<act.sub>", "properties": {"iss": "<act.iss>"}}}}"#;
+
+    fn proto_of(body: &str) -> Result<proto::EvaluateRequest, ServiceError> {
+        let manifests = Manifests::load().unwrap();
+        let names = Names {
+            manifests: &manifests,
+            outside: None,
+        };
+        read::<Evaluation>(body.as_bytes())?.into_proto(&names)
+    }
+
+    /// The JSON the spec builds from an actor: `properties` left out
+    /// where the `act` names no `iss`.
+    fn json_of(actor: &proto::Actor) -> Value {
+        let mut entity = json!({"type": actor.r#type, "id": actor.id});
+        if !actor.iss.is_empty() {
+            entity["properties"] = json!({"iss": actor.iss});
+        }
+        json!({"context": {"actor": entity}})
+    }
+
+    #[test]
+    fn the_specs_example_round_trips_through_the_contracts_actor() {
+        let without_iss = r#"{"context": {"actor": {"type": "bot", "id": "<act.sub>"}}}"#;
+        for example in [SPEC_EXAMPLE, without_iss] {
+            let request = proto_of(example).unwrap();
+
+            let actor = request.actor.expect("the actor is read");
+            assert_eq!(
+                json_of(&actor),
+                serde_json::from_str::<Value>(example).unwrap()
+            );
+        }
+        let actor = proto_of(SPEC_EXAMPLE).unwrap().actor.unwrap();
+        assert_eq!(
+            actor,
+            proto::Actor {
+                r#type: "bot".into(),
+                id: "<act.sub>".into(),
+                iss: "<act.iss>".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn the_actor_is_taken_out_of_the_context_and_the_rest_stays() {
+        let request = proto_of(
+            r#"{"context": {"path": "src", "actor": {"type": "bot", "id": "grn:acme/iam/bot/b"}}}"#,
+        )
+        .unwrap();
+
+        let context = request.context.expect("the context stays");
+        let keys: Vec<&String> = context.fields.keys().collect();
+        assert_eq!(keys, ["path"]);
+        assert!(request.actor.is_some());
+        // The control: a context with no actor names none.
+        let plain = proto_of(r#"{"context": {"path": "src"}}"#).unwrap();
+        assert_eq!(plain.actor, None);
+        assert_eq!(plain.context, Some(context));
+    }
+
+    #[test]
+    fn an_actor_holding_more_than_the_spec_names_is_refused() {
+        for body in [
+            r#"{"context": {"actor": {"type": "bot", "id": "b", "name": "x"}}}"#,
+            r#"{"context": {"actor": {"type": "bot", "id": "b", "properties": {"iss": "i", "sub": "s"}}}}"#,
+            r#"{"context": {"actor": "grn:acme/iam/bot/b"}}"#,
+        ] {
+            assert!(
+                matches!(proto_of(body), Err(ServiceError::Malformed(_))),
+                "{body}"
+            );
+        }
+        // The control: the spec's own form.
+        assert!(proto_of(SPEC_EXAMPLE).is_ok());
+    }
+
+    #[test]
+    fn a_batch_reads_the_actor_of_its_defaults_and_of_each_entry() {
+        let manifests = Manifests::load().unwrap();
+        let names = Names {
+            manifests: &manifests,
+            outside: None,
+        };
+        let body = r#"{
+            "context": {"actor": {"type": "bot", "id": "grn:acme/iam/bot/a"}},
+            "evaluations": [
+                {"context": {"actor": {"type": "bot", "id": "grn:acme/iam/bot/b"}}},
+                {}
+            ]
+        }"#;
+
+        let request = read::<Evaluations>(body.as_bytes())
+            .unwrap()
+            .into_proto(&names)
+            .unwrap();
+
+        let id = |actor: &Option<proto::Actor>| actor.as_ref().map(|actor| actor.id.clone());
+        assert_eq!(id(&request.actor), Some("grn:acme/iam/bot/a".into()));
+        assert_eq!(
+            request
+                .evaluations
+                .iter()
+                .map(|entry| id(&entry.actor))
+                .collect::<Vec<_>>(),
+            [Some("grn:acme/iam/bot/b".into()), None]
+        );
     }
 }

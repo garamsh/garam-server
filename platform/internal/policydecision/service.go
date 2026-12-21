@@ -16,9 +16,14 @@ import (
 // the decisions whose earlier allow must not stand in for it.
 // WithoutPermits states that the organization's permits are left out of
 // the decision, as the write of a permit decides it (ADR-0175), which
-// is how a question about writing one is answered.
+// is how a question about writing one is answered. Actor is the bot
+// acting for Subject, the `act.sub` of the token the question came
+// with, and the zero GRN where none acts: the service then permits
+// only what both Subject and Actor are permitted (ADR-0362 decision 6,
+// ADR-0367).
 type Question struct {
 	Subject        grn.GRN
+	Actor          grn.GRN
 	Action         string
 	Resource       grn.GRN
 	Probe          bool

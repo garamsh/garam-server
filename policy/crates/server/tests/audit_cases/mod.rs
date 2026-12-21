@@ -27,6 +27,18 @@ impl Platform {
 
     /// Whether the engine allows `who` the action on the bot.
     pub(super) async fn asks(&mut self, who: Named, action: &str, probe: bool) -> bool {
+        self.asks_for(who, None, action, probe).await
+    }
+
+    /// Whether the engine allows `who`, with the bot `actor` acting for
+    /// it where one is named, the action on the bot.
+    pub(super) async fn asks_for(
+        &mut self,
+        who: Named,
+        actor: Option<&str>,
+        action: &str,
+        probe: bool,
+    ) -> bool {
         let request = self.request(EvaluateRequest {
             subject: subject(who),
             action: Some(Action {
@@ -41,6 +53,11 @@ impl Platform {
             read: 0,
             probe,
             without_permits: false,
+            actor: actor.map(|id| pb::Actor {
+                r#type: "bot".into(),
+                id: id.into(),
+                iss: String::new(),
+            }),
         });
         self.grpc
             .evaluate(request)
@@ -91,6 +108,40 @@ async fn an_owner_and_an_administrator_read_the_audit_and_a_member_and_a_foreign
         "a denied read is recorded: {reads:?}"
     );
     assert!(reads.contains(&GIL.1), "{reads:?}");
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_denial_asked_for_a_bot_is_recorded_naming_the_bot_as_its_actor(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    let actors = |records: Vec<pb::AuditRecord>| -> Vec<(String, String)> {
+        of_kind(records, pb::AuditRecordKind::Denial)
+            .into_iter()
+            .filter(|r| r.action == "iam:bot.watch")
+            .map(|r| (r.subject, r.actor))
+            .collect()
+    };
+
+    // The bot holds no role that reads its own work, so its side
+    // denies; the control below shows the owner's alone denies too, and
+    // names no actor.
+    assert!(
+        !service
+            .asks_for(LEE, Some(BOT.1), "iam:bot.watch", false)
+            .await
+    );
+    assert!(!service.asks(KIM, "iam:bot.watch", false).await);
+
+    let mut recorded = actors(service.audit(Some(OWEN), ACME).await.unwrap());
+    recorded.sort();
+    assert_eq!(
+        recorded,
+        [
+            (KIM.1.to_owned(), String::new()),
+            (LEE.1.to_owned(), BOT.1.to_owned()),
+        ]
+    );
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -209,10 +260,12 @@ async fn a_batch_of_denied_entries_is_answered_while_the_record_s_store_is_block
                 context: None,
                 probe: None,
                 without_permits: None,
+                actor: None,
             })
             .collect(),
         probe: false,
         without_permits: false,
+        actor: None,
     };
     // The lock every new denial of the organization takes, held.
     let mut blocker = own.begin().await.unwrap();

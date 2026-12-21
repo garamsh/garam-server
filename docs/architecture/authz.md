@@ -1057,23 +1057,40 @@ the resource's organization lifts, so no caller establishes it
 
 ## A decision for a bot
 
-**Unbuilt.** Today a bot is the one principal of its request, decided
-by its role links and its organization's policies (ADR-0351).
+**Built in the policy service; no caller sends an actor yet.** Until
+then a bot is the one principal of its request, decided by its role
+links and its organization's policies (ADR-0351).
 [ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
-keeps those as the bot's limit and adds the owner's side.
+keeps those as the bot's limit and adds the owner's side, and
+[ADR-0367](./adr/0367-the-policy-service-takes-context-actor-before-the-schema-decides-an-organizations-side-by-tenant-isolation-and-records-a-denials-actor.md)
+decides where each part is read.
 
 - **Two questions, permitted where both permit.** A caller sends the
-  token's `sub`, the owner, as the subject and the bot as
-  `context.actor`. The service evaluates the action on the resource
-  with the owner as principal and again with the bot, and denies where
-  either does. `context.actor` is not passed into Cedar's context.
-- **An organization as owner** is permitted what lies inside it, which
-  tenant isolation states. An organization as a subject with no actor
-  is denied.
+  token's `sub`, the owner, as the subject and the bot as the
+  contract's `actor`, which AuthZEN's binding reads from
+  `context.actor` before the schema reads the context. The service
+  evaluates the action on the resource with the owner as principal and
+  again with the bot, against the same stores, and denies where either
+  does. An allow names the permits of both sides, a deny the reasons
+  of each side that denied. The actor never reaches Cedar's context.
+- **An actor is a bot garam issued for.** Its `type` is `bot`, its id
+  a bot's GRN, and its `iss`, where it names one, the issuer the
+  service verifies tokens against; any other refuses the question.
+  For an outside service the bot is the caller its registration names
+  by the bot's GRN. `platform/internal/policydecision` sends one as
+  `Question.Actor`.
+- **An organization as owner** is permitted what lies inside it: its
+  side is that the resource's organization is the subject, decided
+  beside Cedar and naming `tenant-isolation` when it denies, so the
+  schema does not admit `Iam::Org` as a principal. An organization as
+  a subject with no actor, an `Iam::Org` or an outside service's
+  caller named by an organization's GRN, is refused as a principal the
+  action does not apply to (ADR-0167).
 - **A question about a bot keeps the bot as its subject**: the
   desktop's check of what an organization allows a registered bot
   (ADR-0248) asks the limit alone.
-- **A denial's record names the actor.**
+- **A denial's record names the actor** (§The policy service's record
+  in [audit.md](./audit.md)).
 
 ## A bot on the browser-facing listener
 

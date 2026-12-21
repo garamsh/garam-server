@@ -51,6 +51,8 @@ pub struct Record {
     pub service: Option<String>,
     /// The subject's GRN, where the record names one.
     pub subject: Option<String>,
+    /// The GRN of the bot a denial was asked for, where it named one.
+    pub actor: Option<String>,
     /// The action, in its qualified wire form.
     pub action: Option<String>,
     /// The resource's GRN: for a write, the policy's.
@@ -90,7 +92,7 @@ pub(crate) async fn list(
         "SELECT id, kind,
                 (extract(epoch FROM first_at) * 1000000)::bigint AS first_at,
                 (extract(epoch FROM last_at) * 1000000)::bigint AS last_at,
-                count, service, subject, action, resource, outcome,
+                count, service, subject, actor, action, resource, outcome,
                 policy_ids, version_from, version_to,
                 CASE WHEN kind = 'denial-overflow' THEN bucket * 86400 END AS day
          FROM audit_records
@@ -144,6 +146,7 @@ fn record(row: &sqlx::postgres::PgRow) -> Result<Record, Error> {
         count: row.try_get("count").map_err(Error::Store)?,
         service: row.try_get("service").map_err(Error::Store)?,
         subject: row.try_get("subject").map_err(Error::Store)?,
+        actor: row.try_get("actor").map_err(Error::Store)?,
         action: row.try_get("action").map_err(Error::Store)?,
         resource: row.try_get("resource").map_err(Error::Store)?,
         outcome: row.try_get("outcome").map_err(Error::Store)?,

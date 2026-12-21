@@ -1,5 +1,5 @@
 use decision::{
-    Decision, Engine, EntityRef, EntitySource, Evaluation, Outcome, PolicySource, Reason,
+    Decision, Engine, EntityRef, EntitySource, Evaluation, OrgGrn, Outcome, PolicySource, Reason,
 };
 use serde_json::json;
 use tonic::{Request, Response, Status};
@@ -7,7 +7,7 @@ use tonic::{Request, Response, Status};
 use crate::caller::{Principal, Refusal};
 use crate::entity_changes::{parse, within};
 use crate::entity_sink::EntitySink;
-use crate::outside::Fixed;
+use crate::outside::{Fixed, Registration};
 use crate::proto;
 use crate::proto::policy_service_server::PolicyService;
 use crate::status::{ServiceError, to_status};
@@ -16,6 +16,12 @@ use crate::status::{ServiceError, to_status};
 const MAX_EVALUATIONS: usize = 1000;
 /// The most changes one request holds.
 const MAX_CHANGES: usize = 1000;
+/// The one kind of actor a question names (ADR-0362 decision 6).
+const ACTOR_TYPE: &str = "bot";
+/// The entity type a bot is, and an actor's GRN names.
+const BOT_TYPE: &str = "Iam::Bot";
+/// The entity type an organization is.
+const ORG_TYPE: &str = "Iam::Org";
 
 /// Serves `garam.policy.v1`. Every read goes to storage, as no cache
 /// exists yet, so both `Read` options answer what `READ_CURRENT`
@@ -27,9 +33,19 @@ pub struct Service<P, E> {
     pub(crate) entities: E,
     pub(crate) store: Option<grant::PolicyStore>,
     pub(crate) recorder: Option<audit::Recorder>,
+    pub(crate) actor_issuer: Option<String>,
 }
 
 impl<P, E> Service<P, E> {
+    /// Trusts `issuer` as the `iss` of a question's actor, the issuer
+    /// whose tokens name the bot in `act` (ADR-0366). Without it an
+    /// actor naming any issuer is refused.
+    #[must_use]
+    pub fn trusting_actors_of(mut self, issuer: impl Into<String>) -> Self {
+        self.actor_issuer = Some(issuer.into());
+        self
+    }
+
     /// Gives the service the recorder every denial is recorded to
     /// (ADR-0148) and the audit read reads from. Without it nothing is
     /// recorded and the read answers `UNAVAILABLE`.
@@ -47,6 +63,7 @@ impl<P, E> Service<P, E> {
         &self,
         principal: &Principal,
         asked: &Evaluation<'_>,
+        actor: Option<&str>,
         decision: &Decision,
     ) {
         let mut policies: Vec<String> = decision
@@ -62,18 +79,20 @@ impl<P, E> Service<P, E> {
         self.record_denial(
             principal,
             (asked.subject.id, asked.action, asked.resource.id),
+            actor,
             &policies,
         );
     }
 
     /// Queues the record of a denial of `action` on `resource` to
-    /// `subject`, naming the `policies` that decided it. A write
-    /// refused for want of a role is one: no policy decided it, so it
-    /// names none.
+    /// `subject`, and to the bot `actor` acting for it, naming the
+    /// `policies` that decided it. A write refused for want of a role
+    /// is one: no policy decided it, so it names none.
     pub(crate) fn record_denial(
         &self,
         principal: &Principal,
         (subject, action, resource): (&str, &str, &str),
+        actor: Option<&str>,
         policies: &[String],
     ) {
         let Some(recorder) = &self.recorder else {
@@ -84,6 +103,7 @@ impl<P, E> Service<P, E> {
             subject,
             action,
             resource,
+            actor,
             policies,
         });
     }
@@ -102,7 +122,37 @@ impl<P, E> Service<P, E> {
             entities,
             store: None,
             recorder: None,
+            actor_issuer: None,
         }
+    }
+
+    /// The bot a question's actor names, or none where it names no
+    /// actor. An actor is refused unless it is a bot named by its GRN
+    /// and, where it names an issuer, that issuer is the one trusted.
+    fn bot<'a>(&self, actor: Option<&'a proto::Actor>) -> Result<Option<&'a str>, ServiceError> {
+        let Some(actor) = actor else {
+            return Ok(None);
+        };
+        if actor.r#type != ACTOR_TYPE {
+            return Err(ServiceError::Actor("its type is not bot"));
+        }
+        if !actor.iss.is_empty() && self.actor_issuer.as_deref() != Some(actor.iss.as_str()) {
+            return Err(ServiceError::Actor("its iss is not the issuer trusted"));
+        }
+        if self.manifests().entity_type_of_grn(&actor.id).ok() != Some(BOT_TYPE) {
+            return Err(ServiceError::Actor("its id is not a bot's GRN"));
+        }
+        Ok(Some(&actor.id))
+    }
+
+    /// The organization a question's subject is, where it is one: an
+    /// `Iam::Org`, or for an outside service a caller named by an
+    /// organization's GRN, which a token whose `sub` is an
+    /// organization gives (ADR-0362 decision 1).
+    fn organization_asking(&self, outside: bool, subject: EntityRef<'_>) -> Option<OrgGrn> {
+        let named = subject.entity_type == ORG_TYPE
+            || (outside && self.manifests().entity_type_of_grn(subject.id).ok() == Some(ORG_TYPE));
+        named.then(|| OrgGrn::new(subject.id))
     }
 }
 
@@ -123,70 +173,158 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                 context: request.context.as_ref(),
                 probe: request.probe,
                 without_permits: request.without_permits,
+                actor: request.actor.as_ref(),
             },
         )
         .await
     }
 
+    /// Answers one question. Where it names an actor it is asked twice,
+    /// with the subject and with the bot as principal, and is allowed
+    /// where both are (ADR-0362 decision 6); an organization asks only
+    /// that way, and its own side is tenant isolation alone (ADR-0366).
     async fn answer(
         &self,
         principal: &Principal,
         question: Question<'_>,
     ) -> Result<proto::EvaluateResponse, ServiceError> {
-        let evaluation = question.evaluation(principal.outside().is_some())?;
-        if !principal.asks(evaluation.action, &evaluation.resource) {
+        let outside = principal.outside();
+        let asked = question.evaluation(outside.is_some())?;
+        if !principal.asks(asked.action, &asked.resource) {
             return Err(ServiceError::OutOfScope("a question"));
         }
-        let decision = if let Some(registration) = principal.outside() {
-            // What a registered service asks reads no store of
-            // entities: the registration binds the organization, and
-            // the question names the rest. The two entities carry the
-            // GRNs the registration gives them (ADR-0348 item 3), so a
-            // role link or a permit of the organization can name them.
-            let caller = registration.caller_grn(evaluation.subject.id);
-            let sandbox = registration.resource_grn(evaluation.resource.id);
-            let evaluation = Evaluation {
+        let bot = self.bot(question.actor)?;
+        let owner = self.organization_asking(outside.is_some(), asked.subject);
+        if owner.is_some() && bot.is_none() {
+            return Err(ServiceError::Decision(
+                decision::Error::PrincipalNotApplicable(
+                    "an organization asks only for a bot, named as the actor".into(),
+                ),
+            ));
+        }
+        // What a registered service asks reads no store of entities:
+        // the registration binds the organization, and the question
+        // names the rest. The entities carry the GRNs the registration
+        // gives them (ADR-0348 item 3), so a role link or a permit of
+        // the organization can name them, and the bot is a caller of
+        // the service named by its GRN.
+        let named = outside.map(|registration| {
+            (
+                registration.caller_grn(asked.subject.id),
+                registration.resource_grn(asked.resource.id),
+                bot.map(|bot| registration.caller_grn(bot)),
+            )
+        });
+        let evaluation = match &named {
+            Some((caller, sandbox, _)) => Evaluation {
                 subject: EntityRef {
-                    entity_type: evaluation.subject.entity_type,
-                    id: &caller,
+                    entity_type: asked.subject.entity_type,
+                    id: caller,
                 },
-                action: evaluation.action,
                 resource: EntityRef {
-                    entity_type: evaluation.resource.entity_type,
-                    id: &sandbox,
+                    entity_type: asked.resource.entity_type,
+                    id: sandbox,
                 },
-                context: evaluation.context.clone(),
-            };
+                ..asked.clone()
+            },
+            None => asked.clone(),
+        };
+        let owner_side = match &owner {
+            Some(org) => self.decide_org_owner(outside, &evaluation, org).await?,
+            None => {
+                self.decide(outside, question.without_permits, &evaluation)
+                    .await?
+            }
+        };
+        let decision = match bot {
+            Some(bot) => {
+                let subject = match &named {
+                    Some((_, _, Some(caller))) => EntityRef {
+                        entity_type: evaluation.subject.entity_type,
+                        id: caller,
+                    },
+                    _ => EntityRef {
+                        entity_type: BOT_TYPE,
+                        id: bot,
+                    },
+                };
+                let as_bot = Evaluation {
+                    subject,
+                    ..evaluation.clone()
+                };
+                let bot_side = self
+                    .decide(outside, question.without_permits, &as_bot)
+                    .await?;
+                Decision::both(owner_side, bot_side)
+            }
+            None => owner_side,
+        };
+        if decision.outcome == Outcome::Deny && !question.probe {
+            self.note_denial(principal, &evaluation, bot, &decision);
+        }
+        Ok(response(&decision))
+    }
+
+    /// Decides one evaluation with its subject as principal: an outside
+    /// service's from what its registration binds, and any other's
+    /// from the stores, without the organization's permits where the
+    /// question asks so.
+    async fn decide(
+        &self,
+        outside: Option<&Registration>,
+        without_permits: bool,
+        evaluation: &Evaluation<'_>,
+    ) -> Result<Decision, ServiceError> {
+        if let Some(registration) = outside {
             let slice = registration.slice(
                 &self.engine,
-                (evaluation.subject.entity_type, &caller),
-                (evaluation.resource.entity_type, &sandbox),
+                (evaluation.subject.entity_type, evaluation.subject.id),
+                (evaluation.resource.entity_type, evaluation.resource.id),
             )?;
-            let decision = self
+            return Ok(self
                 .engine
-                .evaluate(&self.policies, &Fixed::of(slice), &evaluation)
-                .await?;
-            if decision.outcome == Outcome::Deny && !question.probe {
-                self.note_denial(principal, &evaluation, &decision);
-            }
-            return Ok(response(&decision));
-        } else if question.without_permits {
-            grant::evaluate_without_permits(
+                .evaluate(&self.policies, &Fixed::of(slice), evaluation)
+                .await?);
+        }
+        if without_permits {
+            return Ok(grant::evaluate_without_permits(
                 &self.engine,
                 &self.policies,
                 &self.entities,
-                &evaluation,
+                evaluation,
             )
-            .await?
-        } else {
-            self.engine
-                .evaluate(&self.policies, &self.entities, &evaluation)
-                .await?
-        };
-        if decision.outcome == Outcome::Deny && !question.probe {
-            self.note_denial(principal, &evaluation, &decision);
+            .await?);
         }
-        Ok(response(&decision))
+        Ok(self
+            .engine
+            .evaluate(&self.policies, &self.entities, evaluation)
+            .await?)
+    }
+
+    /// Decides an organization's own side of a question its bot asks,
+    /// reading the resource's organization where [`Self::decide`]
+    /// reads the rest.
+    async fn decide_org_owner(
+        &self,
+        outside: Option<&Registration>,
+        evaluation: &Evaluation<'_>,
+        org: &OrgGrn,
+    ) -> Result<Decision, ServiceError> {
+        if let Some(registration) = outside {
+            let slice = registration.slice(
+                &self.engine,
+                (evaluation.subject.entity_type, evaluation.subject.id),
+                (evaluation.resource.entity_type, evaluation.resource.id),
+            )?;
+            return Ok(self
+                .engine
+                .evaluate_org_owner(&Fixed::of(slice), org, evaluation.resource)
+                .await?);
+        }
+        Ok(self
+            .engine
+            .evaluate_org_owner(&self.entities, org, evaluation.resource)
+            .await?)
     }
 
     /// Answers one entry of a batch: a question at fault is denied
@@ -469,6 +607,8 @@ struct Question<'a> {
     /// Whether the caller asks as a write decides, leaving the
     /// organization's `permit`s out (ADR-0175).
     without_permits: bool,
+    /// The bot acting for the subject, where one does.
+    actor: Option<&'a proto::Actor>,
 }
 
 impl<'a> Question<'a> {
@@ -480,6 +620,7 @@ impl<'a> Question<'a> {
             context: request.context.as_ref(),
             probe: request.probe,
             without_permits: request.without_permits,
+            actor: request.actor.as_ref(),
         }
     }
 
@@ -491,6 +632,7 @@ impl<'a> Question<'a> {
             context: entry.context.as_ref().or(request.context.as_ref()),
             probe: entry.probe.unwrap_or(request.probe),
             without_permits: entry.without_permits.unwrap_or(request.without_permits),
+            actor: entry.actor.as_ref().or(request.actor.as_ref()),
         }
     }
 

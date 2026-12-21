@@ -29,6 +29,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -489,4 +490,42 @@ func TestClient_CarriesTheContextAQuestionStates(t *testing.T) {
 	require.Len(t, asked, 2)
 	assert.Equal(t, "example.com", asked[0].GetContext().GetFields()["site"].GetStringValue())
 	assert.Nil(t, asked[1].GetContext(), "control: a question that states none sends none")
+}
+
+func TestClient_NamesTheBotActingForTheSubjectAsTheActor(t *testing.T) {
+	f := &fakeService{answers: []*policyv1.EvaluateResponse{{}, {}}}
+	c := start(t, f)
+	helper := grn.New("acme", "bot", "helper")
+	q := policydecision.Question{Subject: ada, Actor: helper, Action: "iam:org.read", Resource: acme}
+	bare := policydecision.Question{Subject: ada, Action: "iam:org.read", Resource: acme}
+
+	_, err := c.Evaluate(context.Background(), q)
+	require.NoError(t, err)
+	_, err = c.Evaluations(context.Background(), []policydecision.Question{q, bare})
+	require.NoError(t, err)
+
+	want := &policyv1.Actor{Type: "bot", Id: "grn:acme/iam/bot/helper"}
+	require.Len(t, f.evals, 1)
+	assert.True(t, proto.Equal(want, f.evals[0].GetActor()), "%v", f.evals[0].GetActor())
+	asked := f.batches[0].GetEvaluations()
+	require.Len(t, asked, 2)
+	assert.True(t, proto.Equal(want, asked[0].GetActor()), "%v", asked[0].GetActor())
+	assert.Nil(t, asked[1].GetActor(), "control: a question no bot acts in names no actor")
+}
+
+func TestClient_RefusesAnActorThatIsNoGRN(t *testing.T) {
+	f := &fakeService{answers: []*policyv1.EvaluateResponse{{}}}
+	c := start(t, f)
+	q := policydecision.Question{
+		Subject: ada, Actor: grn.GRN{Service: "iam", ServiceType: "bot"},
+		Action: "iam:org.read", Resource: acme,
+	}
+
+	_, err := c.Evaluate(context.Background(), q)
+	require.Error(t, err)
+	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument))
+	_, err = c.Evaluations(context.Background(), []policydecision.Question{q})
+	require.Error(t, err)
+	assert.Empty(t, f.evals, "a question naming no actor GRN was asked of the service")
+	assert.Empty(t, f.batches, "a batch naming no actor GRN was asked of the service")
 }

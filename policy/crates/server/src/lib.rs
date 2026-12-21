@@ -141,7 +141,8 @@ pub async fn serve_recording(
         EntityStore::new(pool.clone(), engine),
     )
     .writing_to(PolicyStore::new(pool.clone()))
-    .recording_to(recorder.clone());
+    .recording_to(recorder.clone())
+    .trusting_actors_of(verifier.issuer());
     let ready = verifier.clone();
     let incoming = Incoming::new(listeners.contract, identity.acceptor().map_err(Error::Tls)?);
     // The binding's routes join the contract's beside it: one listener,

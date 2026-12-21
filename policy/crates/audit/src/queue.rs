@@ -59,6 +59,7 @@ struct Entry {
     subject: String,
     action: String,
     resource: String,
+    actor: Option<String>,
     policies: Vec<String>,
 }
 
@@ -69,6 +70,7 @@ impl Entry {
             subject: denial.subject.to_owned(),
             action: denial.action.to_owned(),
             resource: denial.resource.to_owned(),
+            actor: denial.actor.map(str::to_owned),
             policies: denial.policies.to_vec(),
         }
     }
@@ -79,6 +81,7 @@ impl Entry {
             subject: &self.subject,
             action: &self.action,
             resource: &self.resource,
+            actor: self.actor.as_deref(),
             policies: &self.policies,
         }
     }

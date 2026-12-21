@@ -28,6 +28,7 @@ impl Platform {
             read: 0,
             probe: true,
             without_permits,
+            actor: None,
         }
     }
 
@@ -66,10 +67,12 @@ impl Platform {
                     context: None,
                     probe: None,
                     without_permits: *own,
+                    actor: None,
                 })
                 .collect(),
             probe: true,
             without_permits: default,
+            actor: None,
         });
         self.grpc
             .evaluations(request)
