@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -33,6 +32,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/machine"
+	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
