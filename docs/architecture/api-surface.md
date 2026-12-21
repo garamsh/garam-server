@@ -51,7 +51,7 @@ repeated. A second copy is a second thing to keep true.
 | Cluster connection | `garam serve machine`, on the machine listener, under `/cluster-connection/v1alpha1/` | `platform/api/cluster-connection/v1alpha1/openapi.yaml`, garam-bot-operator's, vendored (ADR-0186) | a connected cluster's connector, an instance of `garam-bot-connector`: registering with no token, then presenting an instance's token (ADR-0184, ADR-0192) |
 | Probes | every serve command, and the web app | no specification | anything that can open the port (ADR-0021, ADR-0023) |
 | Metrics | `garam serve api`, on the listener it already runs, and `garam serve machine`, on its probe port | no specification | anything that can open the port (§Not decided) |
-| Mail events | `garam serve api`, at `POST /mail/sns` on its listener, where mail event topics are configured | no specification | Amazon SNS, posting a message it signed for a topic garam names; reached through the console's `/api` proxy ([ADR-0359](./adr/0359-garam-sends-invitation-mail-through-one-smtp-port-keeps-only-a-hash-of-an-address-and-takes-the-link-it-mailed-as-proof-of-the-mailbox.md)) |
+| Mail events | `garam serve api`, at `POST /mail/sns` on its listener, where mail event topics are configured | no specification | Amazon SNS, posting a message it signed for a topic garam names; reached through the console's `/api` proxy ([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)) |
 
 The first two are separate processes
 ([ADR-0017](./adr/0017-machine-process.md)), and neither may call the

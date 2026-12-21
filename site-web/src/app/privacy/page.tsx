@@ -70,10 +70,14 @@ export default function PrivacyPage() {
         <p>
           When an organization&rsquo;s administrator invites you by email, garam
           hands the invitation to its mail service to deliver, and keeps only a
-          hash of your address, never the address. The first account that
-          accepts an invitation sent to an address is tied to that
-          address&rsquo;s hash, so a later invitation to it admits only that
-          account.
+          hash of your address, never the address.
+        </p>
+        <p>
+          When you sign in with Google or Apple, garam keeps a hash of the email
+          address they verified for you, and not the address, so that an
+          invitation sent to another address can&rsquo;t be accepted by your
+          account. An Apple private relay address is not kept. Signing in again
+          replaces the hash.
         </p>
         <p>
           If mail to your address bounces for good, or you mark it as spam, the
