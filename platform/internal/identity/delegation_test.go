@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/signer"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -81,39 +82,78 @@ func TestIssueDelegation_APersonsBotUnderTheRootOwnerNamesNoOrg(t *testing.T) {
 	assert.NotContains(t, claims, "org")
 }
 
-func TestIssueDelegation_RefusesAnOwnerThatIsNoPersonOrOrganizationAndAnActorThatIsNoBot(t *testing.T) {
+func TestIssueDelegation_TheOwnerIsTheOneTheBotsScopeAdmits(t *testing.T) {
 	issuer, _, _ := fixture(t)
-	_, err := issuer.IssueDelegation(delegation(ada, orgBot))
-	require.NoError(t, err, "control: a person's delegation to a bot is issued")
-	_, err = issuer.IssueDelegation(delegation(acme, orgBot))
-	require.NoError(t, err, "control: an organization's delegation to a bot is issued")
+	_, err := issuer.IssueDelegation(delegation(acme, orgBot))
+	require.NoError(t, err, "control: an organization's bot is delegated by that organization")
+	_, err = issuer.IssueDelegation(delegation(ada, personsBot))
+	require.NoError(t, err, "control: a personal bot is delegated by a person")
 
+	beta := grn.Org("beta")
 	for name, d := range map[string]identity.Delegation{
-		"a cluster as owner":      delegation(instance, orgBot),
-		"a bot as owner":          delegation(personsBot, orgBot),
-		"an instance as actor":    delegation(ada, instance),
-		"a person as actor":       delegation(acme, ada),
-		"no bot":                  delegation(ada, grn.GRN{}),
-		"a malformed owner":       delegation(grn.New("ACME", "user", "ada"), orgBot),
-		"an owner with a locator": delegation(grn.GRN{Organization: "root", Service: "iam", ServiceType: "user", Identifier: "ada", Locator: "x"}, orgBot),
+		"another organization owning an organization's bot": delegation(beta, orgBot),
+		"a person owning an organization's bot":             delegation(ada, orgBot),
+		"an organization owning a personal bot":             delegation(acme, personsBot),
+		"a cluster as owner":                                delegation(instance, orgBot),
+		"a bot as owner":                                    delegation(personsBot, orgBot),
+		"an instance as actor":                              delegation(acme, instance),
+		"a person as actor":                                 delegation(ada, ada),
+		"no bot":                                            delegation(ada, grn.GRN{}),
+		"a malformed owner":                                 delegation(grn.New("ACME", "user", "ada"), personsBot),
+		"an owner with a locator": delegation(grn.GRN{Organization: "root", Service: "iam",
+			ServiceType: "user", Identifier: "ada", Locator: "x"}, personsBot),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := issuer.IssueDelegation(d)
-			assert.ErrorIs(t, err, identity.ErrNotDelegable)
+			require.ErrorIs(t, err, identity.ErrNotDelegable)
+			assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "%v", err)
 		})
 	}
 }
 
-func TestIssueDelegation_RefusesWhatTheSignerRefuses(t *testing.T) {
+func TestIssueDelegation_RefusesAnAudienceOutsideTheList(t *testing.T) {
 	issuer, _, _ := fixture(t)
 	d := delegation(ada, personsBot)
-	d.Lifetime = signer.MaxDelegationLifetime + time.Second
+	d.Audience = "elsewhere"
 	_, err := issuer.IssueDelegation(d)
-	assert.Error(t, err, "past 600 seconds")
-	d = delegation(ada, personsBot)
-	d.KeyThumbprint = ""
+	require.ErrorIs(t, err, identity.ErrInvalidTarget)
+	d.Audience = identity.AudiencePolicy
 	_, err = issuer.IssueDelegation(d)
-	assert.Error(t, err, "no key to bind")
-	_, err = issuer.IssueDelegation(delegation(ada, personsBot))
-	assert.NoError(t, err, "control")
+	assert.NoError(t, err, "control: an audience on the list is issued")
+}
+
+func TestIssueDelegation_RefusesWhatTheSignerRefuses(t *testing.T) {
+	issuer, _, _ := fixture(t)
+	_, err := issuer.IssueDelegation(delegation(ada, personsBot))
+	require.NoError(t, err, "control: a whole delegation is issued")
+
+	nested := func(depth int) *signer.Actor {
+		var chain *signer.Actor
+		for range depth {
+			chain = &signer.Actor{Issuer: issuerName, Subject: personsBot.String(), Actor: chain}
+		}
+		return chain
+	}
+	for name, mutate := range map[string]func(*identity.Delegation){
+		"past 600 seconds":           func(d *identity.Delegation) { d.Lifetime = signer.MaxDelegationLifetime + time.Second },
+		"no key to bind":             func(d *identity.Delegation) { d.KeyThumbprint = "" },
+		"a key with trailing bits":   func(d *identity.Delegation) { d.KeyThumbprint = keyThumbprint[:42] + "J" },
+		"no scope":                   func(d *identity.Delegation) { d.Scope = nil },
+		"a scope token with a space": func(d *identity.Delegation) { d.Scope = []string{"codehub:repo.read x"} },
+		"act five deep":              func(d *identity.Delegation) { d.PriorActor = nested(signer.MaxActorDepth) },
+		"a nested actor with no iss": func(d *identity.Delegation) { d.PriorActor = &signer.Actor{Subject: "x"} },
+		"a nested actor with no sub": func(d *identity.Delegation) { d.PriorActor = &signer.Actor{Issuer: "x"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := delegation(ada, personsBot)
+			mutate(&d)
+			_, err := issuer.IssueDelegation(d)
+			require.Error(t, err)
+			assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "%v", err)
+		})
+	}
+	d := delegation(ada, personsBot)
+	d.PriorActor = nested(signer.MaxActorDepth - 1)
+	_, err = issuer.IssueDelegation(d)
+	assert.NoError(t, err, "control: four deep is issued")
 }

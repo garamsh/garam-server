@@ -13,7 +13,12 @@ import (
 )
 
 // keyThumbprint is a SHA-256 thumbprint in base64url, 43 characters.
-const keyThumbprint = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
+// badTrailingBits is the same with the unused low bits of its last
+// character set, which only a lenient decoder accepts.
+const (
+	keyThumbprint   = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
+	badTrailingBits = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4J"
+)
 
 func delegation() signer.Delegation {
 	return signer.Delegation{
@@ -28,7 +33,8 @@ func delegation() signer.Delegation {
 func actors(n int) *signer.Actor {
 	var chain *signer.Actor
 	for i := n; i > 0; i-- {
-		chain = &signer.Actor{Subject: "grn:acme/iam/bot/b" + strings.Repeat("x", i), Actor: chain}
+		chain = &signer.Actor{Issuer: "https://other.test", Subject: "grn:acme/iam/bot/b" + strings.Repeat("x", i),
+			Actor: chain}
 	}
 	return chain
 }
@@ -90,6 +96,12 @@ func TestSignDelegation_RefusesWhatADelegationMayNotBe(t *testing.T) {
 		"no subject":                 func(d *signer.Delegation) { d.Subject = "" },
 		"no audience":                func(d *signer.Delegation) { d.Audience = "" },
 		"a nested actor with no sub": func(d *signer.Delegation) { d.PriorActor = &signer.Actor{Issuer: "x"} },
+		"a nested actor with no iss": func(d *signer.Delegation) { d.PriorActor = &signer.Actor{Subject: "x"} },
+		"a deeper actor with no iss": func(d *signer.Delegation) {
+			d.PriorActor = actors(2)
+			d.PriorActor.Actor.Issuer = ""
+		},
+		"cnf.jkt with trailing bits set": func(d *signer.Delegation) { d.KeyThumbprint = badTrailingBits },
 		"act five deep":              func(d *signer.Delegation) { d.PriorActor = actors(signer.MaxActorDepth) },
 	}
 	for name, mutate := range tests {
@@ -107,7 +119,7 @@ func TestSignDelegation_CopiesANestedActorUpToFourDeep(t *testing.T) {
 	key := newKey(t)
 	d := delegation()
 	d.PriorActor = actors(signer.MaxActorDepth - 1)
-	d.PriorActor.Issuer, d.PriorActor.SubjectProfile = "https://other.test", "ai_agent"
+	d.PriorActor.SubjectProfile = "ai_agent"
 	token, err := key.SignDelegation(d)
 	require.NoError(t, err, "the bot's own act and three nested are four deep")
 
@@ -116,8 +128,8 @@ func TestSignDelegation_CopiesANestedActorUpToFourDeep(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"iss": "https://other.test", "sub": "grn:acme/iam/bot/bx", "sub_profile": "ai_agent",
 		"act": map[string]any{
-			"sub": "grn:acme/iam/bot/bxx",
-			"act": map[string]any{"sub": "grn:acme/iam/bot/bxxx"},
+			"iss": "https://other.test", "sub": "grn:acme/iam/bot/bxx",
+			"act": map[string]any{"iss": "https://other.test", "sub": "grn:acme/iam/bot/bxxx"},
 		},
 	}, act["act"], "the earlier act is copied as given, nothing added")
 	assert.Equal(t, "grn:acme/iam/bot/reg-1", act["sub"], "the outermost act is the bot")

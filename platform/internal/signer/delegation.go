@@ -25,9 +25,10 @@ const thumbprintBytes = 32
 
 // Actor is an `act` member a delegation carries inside its own, copied
 // from the token it was exchanged from (RFC 8693 §4.1). It is a record
-// no decision of garam reads, so it is copied and not interpreted.
+// no decision of garam reads: each level names its `iss` and `sub`, and
+// is otherwise copied and not interpreted.
 type Actor struct {
-	Issuer         string `json:"iss,omitempty"`
+	Issuer         string `json:"iss"`
 	Subject        string `json:"sub"`
 	SubjectProfile string `json:"sub_profile,omitempty"`
 	Actor          *Actor `json:"act,omitempty"`
@@ -112,8 +113,8 @@ func (k *Key) SignDelegation(d Delegation) (string, error) {
 	}
 	depth := 1
 	for prior := d.PriorActor; prior != nil; prior = prior.Actor {
-		if prior.Subject == "" {
-			return "", errorx.New(errorx.KindInvalidArgument, "signer: a nested actor names its sub")
+		if prior.Issuer == "" || prior.Subject == "" {
+			return "", errorx.New(errorx.KindInvalidArgument, "signer: a nested actor names its iss and sub")
 		}
 		depth++
 	}

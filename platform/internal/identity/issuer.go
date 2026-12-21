@@ -380,17 +380,23 @@ type Delegation struct {
 	PriorActor *signer.Actor
 }
 
-// ErrNotDelegable is a delegation whose owner is not a person or an
-// organization, or whose actor is not a bot.
+// ErrNotDelegable is a delegation whose actor is not a bot, or whose
+// owner is not the one the bot's scope admits: the organization for a
+// bot under an organization, and a person for a bot under the root
+// owner.
 var ErrNotDelegable = errorx.New(errorx.KindInvalidArgument,
-	"identity: a bot's token is owned by a person or an organization and acted by a bot")
+	"identity: a bot's token is acted by a bot and owned by the owner its scope admits")
 
 // IssueDelegation answers a bot's token (ADR-0362 decision 2): `sub`
 // the owner, `act` the bot, bound to the key d names, and `org` the
 // organization the bot is under, none for a bot under the root owner.
+// An audience outside [Audiences] is [ErrInvalidTarget].
 func (i *Issuer) IssueDelegation(d Delegation) (Exchanged, error) {
-	if !isOwner(d.Owner) || !isGRNOf(d.Bot, "bot") {
+	if !isGRNOf(d.Bot, "bot") || !owns(d.Owner, d.Bot) {
 		return Exchanged{}, ErrNotDelegable
+	}
+	if !knownAudience(d.Audience) {
+		return Exchanged{}, ErrInvalidTarget
 	}
 	jti, err := newJTI()
 	if err != nil {
@@ -417,10 +423,16 @@ func (i *Issuer) IssueDelegation(d Delegation) (Exchanged, error) {
 	return Exchanged{Token: token, ExpiresIn: int(d.Lifetime / time.Second)}, nil
 }
 
-// isOwner reports whether owner may own a bot: a person or an
-// organization (ADR-0362 decision 1).
-func isOwner(owner grn.GRN) bool {
-	return isGRNOf(owner, "user") || isGRNOf(owner, grn.ServiceTypeOrg)
+// owns reports whether owner is the owner bot's scope admits: a bot
+// under an organization is owned by that organization and a bot under
+// the root owner by a person, so no token carries one organization's
+// `sub` and another's `org`. Which person owns a personal bot is the
+// bot's record's, read by the exchange.
+func owns(owner, bot grn.GRN) bool {
+	if bot.Organization == grn.RootOwner {
+		return isGRNOf(owner, "user")
+	}
+	return isGRNOf(owner, grn.ServiceTypeOrg) && owner.Identifier == bot.Organization
 }
 
 // isGRNOf reports whether g is a valid GRN of the iam type serviceType
