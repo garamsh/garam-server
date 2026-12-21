@@ -62,12 +62,12 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.member.transferButton": "소유권 이전",
   "people.member.transferTitle": "{name}에게 소유권을 넘길까요?",
   "people.member.transferBody":
-    "{name}이(가) 소유자가 되고 회원님은 지금 그분의 역할을 맡습니다. 다른 소유자는 그대로입니다.",
+    "{name}이(가) 소유자가 되고 회원님은 그분의 역할을 맡습니다.",
   "people.member.transferring": "이전하는 중…",
   "people.member.leaveButton": "조직 떠나기",
   "people.member.leaveTitle": "이 조직을 떠날까요?",
   "people.member.leaveBody":
-    "팀과 프로젝트에서 자리를 잃으며, 새 초대 없이는 돌아올 수 없습니다. 마지막 소유자는 떠날 수 없습니다.",
+    "팀과 프로젝트에서 빠지며, 돌아오려면 새 초대가 필요합니다.",
   "people.member.leaving": "떠나는 중…",
   "people.member.onlyOwner":
     "소유자가 나 하나뿐입니다. 먼저 소유권을 넘기세요.",

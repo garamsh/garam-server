@@ -5,7 +5,7 @@ import type { modelRoutesEn } from "./model-routes.en";
 export const modelRoutesKo: Record<keyof typeof modelRoutesEn, string> = {
   "modelRoutes.title": "모델 경로",
   "modelRoutes.intro":
-    "API 키로 로그인하는 봇은 클러스터에 등록한 경로로 모델에 닿습니다. garam은 키를 받지 않습니다.",
+    "봇은 클러스터의 경로로 모델에 닿으며, garam은 키를 받지 않습니다.",
   "modelRoutes.limits": "지출 한도는 클러스터와 공급자에서 정합니다.",
   "modelRoutes.none": "아직 모델 경로가 없습니다.",
   "modelRoutes.unread": "garam이 모델 경로를 읽지 못했습니다.",

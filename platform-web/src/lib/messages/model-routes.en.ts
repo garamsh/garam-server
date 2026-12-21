@@ -4,7 +4,7 @@
 export const modelRoutesEn = {
   "modelRoutes.title": "Model routes",
   "modelRoutes.intro":
-    "A bot with an API key reaches its model through a route registered on its cluster. garam never takes the key.",
+    "A bot reaches its model through a route on its cluster; garam never takes the key.",
   "modelRoutes.limits":
     "Spending limits are set on the cluster and with the provider.",
   "modelRoutes.none": "No model route yet.",

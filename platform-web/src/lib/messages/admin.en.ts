@@ -39,8 +39,7 @@ export const adminEn = {
     "More denials than the audit keeps in detail",
   "admin.overview.mailEveryone": "Mail everyone",
   "admin.overview.mailTitle": "Mail everyone",
-  "admin.overview.mailBody":
-    "Every member of this organization gets this mail. Bots don't.",
+  "admin.overview.mailBody": "Every member gets this mail; bots don't.",
   "admin.overview.mailSubject": "Subject",
   "admin.overview.mailMessage": "Message",
   "admin.overview.mailSend": "Send mail",
@@ -81,10 +80,12 @@ export const adminEn = {
   "admin.members.linkInstead": "Create a link instead",
   "admin.members.sentTitle": "Invitation sent",
   "admin.members.sentBody":
-    "garam mailed {email} an invitation to join as {role}. Its link works once, until it expires.",
+    "garam mailed {email} an invitation as {role}; its link works once.",
   "admin.members.done": "Done",
   "admin.members.pending": "Pending invitations",
   "admin.members.invitedBy": "Invited by",
+  "admin.members.invitedByName": "Invited by {name}",
+  "admin.members.invitation": "Pending invitation",
   "admin.members.sent": "Sent",
   "admin.members.expires": "Expires",
   "admin.members.actions": "Actions",

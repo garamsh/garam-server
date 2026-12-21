@@ -58,12 +58,12 @@ export const peopleEn = {
   "people.member.transferButton": "Transfer ownership",
   "people.member.transferTitle": "Hand your ownership to {name}?",
   "people.member.transferBody":
-    "{name} becomes an owner and you take the role they hold now. Other owners stay as they are.",
+    "{name} becomes an owner and you take their role.",
   "people.member.transferring": "Transferring…",
   "people.member.leaveButton": "Leave organization",
   "people.member.leaveTitle": "Leave this organization?",
   "people.member.leaveBody":
-    "You lose your place in its teams and projects and cannot return without a new invitation. The last owner cannot leave.",
+    "You lose your teams and projects here and need a new invitation to return.",
   "people.member.leaving": "Leaving…",
   "people.member.onlyOwner":
     "You're the only owner. Hand over ownership first.",

@@ -122,7 +122,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
         segment: "registered-bots",
         under: "members",
       },
-      { label: "shell.admin.groups", segment: "teams" },
+      { label: "shell.admin.teams", segment: "teams" },
       {
         label: "shell.admin.permissions",
         segment: "permissions",
@@ -135,7 +135,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
       },
       { label: "shell.admin.audit", segment: "audit" },
       {
-        label: "shell.admin.places",
+        label: "shell.admin.clusters",
         segment: "clusters",
         group: "shell.admin.groupRunning",
       },
