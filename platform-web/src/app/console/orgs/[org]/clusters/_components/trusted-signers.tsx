@@ -137,7 +137,7 @@ function EditTrustPolicy({
   const hydrated = useHydrated();
   return (
     <div className="flex flex-col gap-3">
-      <form action={formAction} className="flex flex-col gap-3">
+      <form action={formAction} className="flex max-w-sm flex-col gap-3">
         <input type="hidden" name="org" value={org} />
         <FormField
           label={t("settings.signers.label")}

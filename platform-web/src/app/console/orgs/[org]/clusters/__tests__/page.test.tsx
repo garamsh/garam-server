@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
+  useRouter: () => ({ refresh: () => {} }),
 }));
 
 function params(org: string, connect?: string) {
@@ -192,6 +193,19 @@ describe("the clusters list's clusters", () => {
     ]);
   });
 
+  it("holds the model routes under Advanced, where the clusters report them", async () => {
+    const { container } = await renderPage();
+
+    const advanced = container.querySelector("details#advanced");
+    expect(advanced).not.toBeNull();
+    expect(advanced).not.toHaveAttribute("open");
+    expect(
+      within(advanced as HTMLElement).getByRole("region", {
+        name: "Model routes",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("offers one way to add a cluster, and no second Connect button", async () => {
     await renderPage();
 
@@ -276,6 +290,31 @@ describe("the clusters list's clusters", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the API");
     expect(screen.queryByText("No clusters yet")).not.toBeInTheDocument();
+  });
+
+  it("lists the plugin registries with a form to set a credential, folded under Advanced", async () => {
+    await renderPage();
+    const registries = screen.getByRole("region", {
+      name: "Plugin registries",
+    });
+    expect(within(registries).getByText("ghcr.io")).toBeInTheDocument();
+    expect(
+      within(registries).getByLabelText("Password or token"),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the plugin registries out when garam refuses their list", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/plugin-registry-credentials`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+
+    await renderPage();
+
+    expect(
+      screen.queryByRole("region", { name: "Plugin registries" }),
+    ).toBeNull();
   });
 
   it("sends a rejected session to the login page, not to the notice", async () => {

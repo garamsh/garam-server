@@ -124,7 +124,7 @@ function PutCredentialForm({ org, hosts }: { org: string; hosts: string[] }) {
         ? state.message
         : undefined;
   return (
-    <form action={formAction} className="flex flex-col gap-3">
+    <form action={formAction} className="flex max-w-sm flex-col gap-3">
       <h3 className="font-medium">{t("pluginRegistries.formTitle")}</h3>
       <input type="hidden" name="org" value={org} />
       <FormField

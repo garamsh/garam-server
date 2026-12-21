@@ -6,6 +6,9 @@ import {
   getOrg,
   listHostedOperators,
   listInstanceBots,
+  listModelRoutes,
+  listPluginRegistryCredentials,
+  readTrustPolicy,
   lookupAgents,
   lookupApps,
   lookupInstallations,
@@ -23,16 +26,20 @@ import { checkPermissions } from "@/lib/permission-check";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
+import { AdvancedSection } from "../../../_components/templates/advanced-section";
 import { ListPage } from "../../../_components/templates/list-page";
 import { CreateInstanceDialog } from "../apps/[app]/_components/create-instance-dialog";
 import { ConnectOperatorDialog } from "./_components/connect-operator-dialog";
+import { ModelRoutes } from "./_components/model-routes";
 import { pairOperators } from "./_components/operator-pairs";
 import {
   PlaceTable,
   type AppPlace,
   type Place,
 } from "./_components/place-table";
+import { PluginRegistries } from "./_components/plugin-registries";
 import { reportsSource } from "./_components/reports-source";
+import { TrustedSigners } from "./_components/trusted-signers";
 
 /** Head metadata for the places route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -145,14 +152,27 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   const [{ org }, { connect }] = await Promise.all([params, searchParams]);
   const t = translator(await readLocale());
   const title = t("nav.places");
-  const [organization, operators, hosted, apps, agents, permissions] =
-    await Promise.all([
+  const [
+    organization,
+    operators,
+    hosted,
+    apps,
+    agents,
+    modelRoutes,
+    registries,
+    trustPolicy,
+    permissions,
+  ] = await Promise.all([
       getOrg(org),
       lookupOperators(org),
       listHostedOperators(org),
       appPlaces(org),
       lookupAgents(org),
+      listModelRoutes(org),
+      listPluginRegistryCredentials(org),
+      readTrustPolicy(org),
       checkPermissions(org, {
+        rename: { action: "iam:org.update" },
         register: { action: "iam:operator.register" },
         readReports: { action: "iam:operator.read" },
         createInstance: {
@@ -216,6 +236,71 @@ export default async function PlacesPage({ params, searchParams }: Params) {
     );
   }
 
+  // What the clusters report and what their plugins are read with: the
+  // organization's model routes, the credentials of its plugin
+  // registries (garam-server ADR 0335) and its trusted signers, each
+  // left out where garam refuses the read. Writing one is
+  // `iam:org.update`.
+  const canWrite = permissions.get("rename") !== "denied";
+  const advanced = [
+    ...(modelRoutes.status === "forbidden"
+      ? []
+      : [
+          {
+            id: "model-routes",
+            title: t("modelRoutes.title"),
+            content:
+              modelRoutes.status === "ok" ? (
+                <ModelRoutes routes={modelRoutes.data} t={t} />
+              ) : (
+                <p className="text-muted-foreground">
+                  {t("modelRoutes.unread")}
+                </p>
+              ),
+          },
+        ]),
+    ...(registries.status === "forbidden"
+      ? []
+      : [
+          {
+            id: "plugin-registries",
+            title: t("pluginRegistries.title"),
+            content:
+              registries.status === "ok" ? (
+                <PluginRegistries
+                  org={org}
+                  registries={registries.data}
+                  canWrite={canWrite}
+                />
+              ) : (
+                <p className="text-muted-foreground">
+                  {t("pluginRegistries.unread")}
+                </p>
+              ),
+          },
+        ]),
+    ...(trustPolicy.status === "forbidden"
+      ? []
+      : [
+          {
+            id: "trusted-signers",
+            title: t("settings.signers.title"),
+            content:
+              trustPolicy.status === "ok" ? (
+                <TrustedSigners
+                  org={org}
+                  view={trustPolicy.data}
+                  canWrite={canWrite}
+                />
+              ) : (
+                <p className="text-muted-foreground">
+                  {t("settings.signers.unread")}
+                </p>
+              ),
+          },
+        ]),
+  ];
+
   const bots = agents.status === "ok" ? agents.data : undefined;
   const places: Place[] = [
     ...clusters.map((operator): Place => ({
@@ -276,6 +361,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
           }
         />
       )}
+      <AdvancedSection title={t("settings.advanced")} parts={advanced} />
     </ListPage>
   );
 }

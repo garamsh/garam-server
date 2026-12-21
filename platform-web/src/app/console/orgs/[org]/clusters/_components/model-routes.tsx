@@ -1,13 +1,13 @@
-import { ExternalLink } from "lucide-react";
-
 import type { ModelRoute } from "@/features/orgs";
-import { ROUTE_GUIDE, routeTrouble } from "@/lib/model-route-state";
+import { routeTrouble } from "@/lib/model-route-state";
 import type { Translate } from "@/lib/messages";
+
+import { RouteSteps } from "../../../../_components/route-steps";
 
 /**
  * The model routes the organization's clusters reported, by cluster,
  * name and state (garam ADR-0341). Read only: a route and its key are
- * registered on the cluster, which the guide link says how to do, and
+ * registered on the cluster, which the three lines on the screen say how to do, and
  * garam takes no key. A route that cannot be used says why.
  */
 export function ModelRoutes({
@@ -21,15 +21,7 @@ export function ModelRoutes({
     <div className="flex max-w-2xl flex-col gap-4">
       <p className="text-muted-foreground">{t("modelRoutes.intro")}</p>
       <p className="text-muted-foreground">{t("modelRoutes.limits")}</p>
-      <a
-        className="flex items-center gap-1 underline"
-        href={ROUTE_GUIDE}
-        target="_blank"
-        rel="noreferrer"
-      >
-        {t("modelRoutes.guide")}
-        <ExternalLink aria-hidden className="size-4" />
-      </a>
+      <RouteSteps t={t} />
       {routes.length === 0 ? (
         <p>{t("modelRoutes.none")}</p>
       ) : (

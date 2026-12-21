@@ -1,7 +1,7 @@
 import { render, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ModelRoutes } from "@/app/console/orgs/[org]/settings/_components/model-routes";
+import { ModelRoutes } from "@/app/console/orgs/[org]/clusters/_components/model-routes";
 import type { ModelRoute } from "@/features/orgs";
 import { translator } from "@/lib/messages";
 
@@ -63,15 +63,13 @@ describe("model routes", () => {
     expect(view.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("says none was reported, how to register one, and where limits are set", () => {
+  it("says none was reported, how to register one in three lines, and where limits are set", () => {
     const { container } = render(<ModelRoutes t={t} routes={[]} />);
     const view = within(container);
     expect(view.getByText("No model route yet.")).toBeInTheDocument();
-    expect(
-      view.getByRole("link", {
-        name: "How to register a route and its key on the cluster",
-      }),
-    ).toHaveAttribute("href", expect.stringContaining("garamsh/mvmd"));
+    // The three steps stand on the screen; no link leads to a design document.
+    expect(view.getAllByRole("listitem")).toHaveLength(3);
+    expect(view.queryByRole("link")).not.toBeInTheDocument();
     expect(
       view.getByText(/Spending limits are set on the cluster/),
     ).toBeInTheDocument();

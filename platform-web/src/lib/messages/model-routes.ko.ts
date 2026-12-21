@@ -7,7 +7,6 @@ export const modelRoutesKo: Record<keyof typeof modelRoutesEn, string> = {
   "modelRoutes.intro":
     "API 키로 로그인하는 봇은 클러스터에 등록한 경로로 모델에 닿습니다. garam은 키를 받지 않습니다.",
   "modelRoutes.limits": "지출 한도는 클러스터와 공급자에서 정합니다.",
-  "modelRoutes.guide": "클러스터에 경로와 키를 등록하는 법",
   "modelRoutes.none": "아직 모델 경로가 없습니다.",
   "modelRoutes.unread": "garam이 모델 경로를 읽지 못했습니다.",
   "modelRoutes.ready": "사용 가능",
@@ -19,4 +18,7 @@ export const modelRoutesKo: Record<keyof typeof modelRoutesEn, string> = {
     "이 경로가 동작하는지 클러스터가 아직 알리지 않았습니다.",
   "modelRoutes.notReady":
     "클러스터가 이 경로는 동작하지 않는다고 알렸습니다 ({reason}).",
+  "modelRoutes.step1": "키를 클러스터 게이트웨이의 네임스페이스에 Secret으로 둡니다.",
+  "modelRoutes.step2": "그 Secret을 가리키는 EgressRoute를 등록합니다.",
+  "modelRoutes.step3": "클러스터가 경로를 알리면 여기에 사용 가능으로 나옵니다.",
 };

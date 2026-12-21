@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { PluginRegistries } from "@/app/console/orgs/[org]/settings/_components/plugin-registries";
+import { PluginRegistries } from "@/app/console/orgs/[org]/clusters/_components/plugin-registries";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";

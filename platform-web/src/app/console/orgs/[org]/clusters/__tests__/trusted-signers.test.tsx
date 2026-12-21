@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { TrustedSigners } from "@/app/console/orgs/[org]/settings/_components/trusted-signers";
+import { TrustedSigners } from "@/app/console/orgs/[org]/clusters/_components/trusted-signers";
 import type { TrustPolicyView } from "@/features/orgs";
 import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";

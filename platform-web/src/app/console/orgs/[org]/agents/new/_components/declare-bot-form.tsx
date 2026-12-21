@@ -10,9 +10,11 @@ import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { declareBot, type DeclareBotState } from "@/features/orgs/actions";
 import type { BotPlace, ModelRoute } from "@/features/orgs";
-import { ROUTE_GUIDE, routeTrouble } from "@/lib/model-route-state";
+import { routeTrouble } from "@/lib/model-route-state";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+
+import { RouteSteps } from "../../../../../_components/route-steps";
 
 const idle: DeclareBotState = { status: "idle" };
 
@@ -108,14 +110,9 @@ export function DeclareBotForm({
         <Banner
           tone="warn"
           title={t("orgBots.noModelRoute")}
-          action={
-            <Button asChild size="sm" variant="outline">
-              <a href={ROUTE_GUIDE} target="_blank" rel="noreferrer">
-                {t("orgBots.routesGuide")}
-              </a>
-            </Button>
-          }
-        />
+        >
+          <RouteSteps t={t} />
+        </Banner>
       )}
       {routed && here.length > 0 && usable.length === 0 && (
         <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })} />
