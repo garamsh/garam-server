@@ -1,10 +1,15 @@
 package signer_test
 
 import (
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -59,8 +64,8 @@ func TestSignDelegation_NamesTheOwnerAsSubTheBotAsActAndTheKeyAsCnf(t *testing.T
 		"cnf": map[string]any{"jkt": keyThumbprint},
 	}, members(t, token, 1), "aud is one string and act carries iss, sub and sub_profile")
 
-	read, err := key.Verify(token, issuedAt.Add(time.Second))
-	require.NoError(t, err, "the key's own verification accepts the signature")
+	read, err := key.VerifyBound(token, issuedAt.Add(time.Second), keyThumbprint)
+	require.NoError(t, err, "the key's own verification accepts the signature beside a proof of the key")
 	assert.Equal(t, "grn:root/iam/user/ada", read.Subject)
 	assert.Equal(t, "grn:acme/iam/bot/reg-1", read.Actor)
 }
@@ -137,4 +142,93 @@ func TestSignDelegation_CopiesANestedActorUpToFourDeep(t *testing.T) {
 	d.PriorActor = actors(signer.MaxActorDepth)
 	_, err = key.SignDelegation(d)
 	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "five deep is refused: %v", err)
+}
+
+func TestVerify_RefusesATokenBoundToAKeyAsABearer(t *testing.T) {
+	key := newKey(t)
+	at := issuedAt.Add(time.Second)
+	bearer, err := key.Sign(claims())
+	require.NoError(t, err)
+	_, err = key.Verify(bearer, at)
+	require.NoError(t, err, "control: a bearer token verifies")
+
+	bound, err := key.SignDelegation(delegation())
+	require.NoError(t, err)
+	_, err = key.Verify(bound, at)
+	assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "a bound token is no bearer's: %v", err)
+}
+
+func TestVerifyBound_AcceptsOnlyAProofOfTheBoundKey(t *testing.T) {
+	key := newKey(t)
+	at := issuedAt.Add(time.Second)
+	bound, err := key.SignDelegation(delegation())
+	require.NoError(t, err)
+	read, err := key.VerifyBound(bound, at, keyThumbprint)
+	require.NoError(t, err, "control: the bound key's proof verifies")
+	assert.Equal(t, "grn:acme/iam/bot/reg-1", read.Actor)
+
+	bearer, err := key.Sign(claims())
+	require.NoError(t, err)
+	for name, check := range map[string]func() error{
+		"no proof":             func() error { _, err := key.VerifyBound(bound, at, ""); return err },
+		"a proof of other key": func() error { _, err := key.VerifyBound(bound, at, otherThumbprint); return err },
+		"a bearer with a proof": func() error {
+			_, err := key.VerifyBound(bearer, at, keyThumbprint)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.True(t, errorx.IsKind(check(), errorx.KindUnauthenticated))
+		})
+	}
+}
+
+// otherThumbprint is a thumbprint of another key.
+const otherThumbprint = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
+
+// signRaw signs claims as private does under kid in the profile's
+// header, bypassing every check the signer makes.
+func signRaw(t *testing.T, private *rsa.PrivateKey, kid string, claims map[string]any) string {
+	t.Helper()
+	body, err := json.Marshal(claims)
+	require.NoError(t, err)
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: private, KeyID: kid}},
+		(&jose.SignerOptions{}).WithType("JWT"))
+	require.NoError(t, err)
+	signed, err := signer.Sign(body)
+	require.NoError(t, err)
+	token, err := signed.CompactSerialize()
+	require.NoError(t, err)
+	return token
+}
+
+func TestVerifyBound_RefusesABoundTokenPast600SecondsOrWithAnEmptyKey(t *testing.T) {
+	raw := rsaPEM(t, 2048, true)
+	key, err := signer.ParseKey(raw)
+	require.NoError(t, err)
+	block, _ := pem.Decode(raw)
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	require.NoError(t, err)
+	private, ok := parsed.(*rsa.PrivateKey)
+	require.True(t, ok)
+
+	claimsFor := func(lifetime time.Duration, jkt string) map[string]any {
+		return map[string]any{
+			"iss": "https://garam.test/api", "sub": "grn:root/iam/user/ada", "aud": "codehub",
+			"iat": issuedAt.Unix(), "exp": issuedAt.Add(lifetime).Unix(),
+			"act": map[string]any{"sub": "grn:root/iam/bot/b"}, "cnf": map[string]any{"jkt": jkt},
+		}
+	}
+	at := issuedAt.Add(time.Second)
+	_, err = key.VerifyBound(signRaw(t, private, key.ID(), claimsFor(signer.MaxDelegationLifetime, keyThumbprint)),
+		at, keyThumbprint)
+	require.NoError(t, err, "control: a bound token of 600 seconds verifies")
+
+	_, err = key.VerifyBound(signRaw(t, private, key.ID(),
+		claimsFor(signer.MaxDelegationLifetime+time.Second, keyThumbprint)), at, keyThumbprint)
+	assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "past 600 seconds: %v", err)
+
+	empty := signRaw(t, private, key.ID(), claimsFor(time.Minute, ""))
+	_, err = key.Verify(empty, at)
+	assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "an empty cnf.jkt binds no bearer: %v", err)
 }

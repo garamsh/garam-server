@@ -112,7 +112,7 @@ func TestDiscovery_ATokenOfAnotherAudienceIsRefused(t *testing.T) {
 	_, err = verifyByDiscovery(ctx, t, identifier, identity.AudienceCodehub, exchanged.Token, noon.Add(time.Second))
 	require.Error(t, err, "a token for policy is not one for codehub")
 
-	_, active, err := issuer.Introspect(context.Background(), identity.AudienceCodehub, exchanged.Token)
+	_, active, err := issuer.Introspect(context.Background(), identity.AudienceCodehub, exchanged.Token, "")
 	require.NoError(t, err)
 	assert.False(t, active)
 }
@@ -144,7 +144,7 @@ func TestRotation_BothKeysVerifyWhileTwoArePublishedAndTheOldIsRefusedAfter(t *t
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{oldKey.ID(), nextKey.ID()}, kids(t, swapped.JWKS()))
 	for name, token := range map[string]string{"old key": byOld.Token, "new key": byNew.Token} {
-		_, active, err := swapped.Introspect(context.Background(), identity.AudiencePolicy, token)
+		_, active, err := swapped.Introspect(context.Background(), identity.AudiencePolicy, token, "")
 		require.NoError(t, err)
 		assert.True(t, active, "a token of the %s is accepted while both are published", name)
 	}
@@ -155,14 +155,14 @@ func TestRotation_BothKeysVerifyWhileTwoArePublishedAndTheOldIsRefusedAfter(t *t
 		IssuedAt: until.Add(-10 * time.Second), Lifetime: signer.MaxLifetime, JTI: "late", SessionID: "sid-cli"})
 	require.NoError(t, err)
 	at.at = until.Add(-time.Second)
-	_, active, err := swapped.Introspect(context.Background(), identity.AudiencePolicy, late)
+	_, active, err := swapped.Introspect(context.Background(), identity.AudiencePolicy, late, "")
 	require.NoError(t, err)
 	assert.True(t, active, "the control: the old key's token is accepted before until")
 
 	// Step 3: until has passed.
 	at.at = until.Add(time.Second)
 	assert.Equal(t, []string{nextKey.ID()}, kids(t, swapped.JWKS()))
-	_, active, err = swapped.Introspect(context.Background(), identity.AudiencePolicy, late)
+	_, active, err = swapped.Introspect(context.Background(), identity.AudiencePolicy, late, "")
 	require.NoError(t, err)
 	assert.False(t, active, "the old key's token is refused once until has passed")
 }

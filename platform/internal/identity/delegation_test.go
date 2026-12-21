@@ -277,3 +277,32 @@ var (
 	leftBot  = grn.New("acme", "bot", "reg-3")
 	movedBot = grn.New("acme", "bot", "reg-4")
 )
+
+func TestIntrospect_ABoundTokenIsActiveOnlyBesideAProofOfItsKey(t *testing.T) {
+	issuer := ownedIssuer(t)
+	d := delegation(ada, personsBot)
+	d.SessionID = "sid-cli"
+	bound, err := issuer.IssueDelegation(context.Background(), d)
+	require.NoError(t, err)
+	claims, active, err := issuer.Introspect(context.Background(), identity.AudienceCodehub, bound.Token, keyThumbprint)
+	require.NoError(t, err)
+	require.True(t, active, "control: the bound key's proof makes it active")
+	assert.Equal(t, ada.String(), claims.Subject)
+
+	for name, proof := range map[string]string{"no proof": "", "a proof of another key": otherThumbprint} {
+		_, active, err := issuer.Introspect(context.Background(), identity.AudienceCodehub, bound.Token, proof)
+		require.NoError(t, err)
+		assert.False(t, active, name)
+	}
+
+	bearer, err := issuer.Exchange(context.Background(), exchange("cli-access", identity.AudienceCodehub))
+	require.NoError(t, err)
+	_, active, err = issuer.Introspect(context.Background(), identity.AudienceCodehub, bearer.Token, "")
+	require.NoError(t, err)
+	require.True(t, active, "control: a bearer token without a proof is active")
+	_, active, err = issuer.Introspect(context.Background(), identity.AudienceCodehub, bearer.Token, keyThumbprint)
+	require.NoError(t, err)
+	assert.False(t, active, "a bearer token is not taken as bound")
+}
+
+const otherThumbprint = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
