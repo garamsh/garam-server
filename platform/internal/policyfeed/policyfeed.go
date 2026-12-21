@@ -119,6 +119,25 @@ type BotLink struct {
 	Owner string
 }
 
+// TeamLinkType is the mark kind of a team's grant on a resource
+// (ADR-0363). Its id is the team's GRN and the resource's, with a
+// space between them, as a member's link names the organization and
+// the member.
+const TeamLinkType = "Iam::TeamLink"
+
+// TeamLink is the grant the platform writes for one team on one
+// resource, the organization or a project of it. Like a member's link
+// it is written with no writer and named by what it says, so a role
+// changed is the write of the new one's link and the removal of the
+// others.
+type TeamLink struct {
+	// Team and Resource are the GRNs of the team and the resource.
+	Team, Resource string
+	// Role is the role the team holds there, and empty where it holds
+	// none, which is the grant's removal.
+	Role string
+}
+
 // Entry is one entity a pass delivers.
 type Entry struct {
 	Entity Entity
@@ -150,6 +169,17 @@ type LinkRefusal struct {
 // on the bot's link mark.
 type BotLinkRefusal struct {
 	Link BotLink
+	// Code is the gRPC code the service answered, as its name.
+	Code string
+	// Reason is the call that was refused and the service's message.
+	Reason string
+}
+
+// TeamLinkRefusal is a team's grant the policy service refused with a
+// code that retrying cannot clear. It is set aside as a LinkRefusal is,
+// on the grant's mark.
+type TeamLinkRefusal struct {
+	Link TeamLink
 	// Code is the gRPC code the service answered, as its name.
 	Code string
 	// Reason is the call that was refused and the service's message.

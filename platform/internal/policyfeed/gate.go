@@ -128,6 +128,8 @@ func (g *gate) markState(ctx context.Context, m Entity) (LinkState, error) {
 		return g.store.ScopedLinkState(ctx, m.ID)
 	case BotLinkType:
 		return g.store.BotLinkState(ctx, m.ID)
+	case TeamLinkType:
+		return g.store.TeamLinkState(ctx, m.ID)
 	}
 	pending, err := g.store.EntityPending(ctx, m)
 	if pending {

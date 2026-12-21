@@ -38,6 +38,7 @@ var feedClassification = map[string]string{
 	"createOrg": waitsForDelivery, "deleteOrg": waitsForDelivery,
 	"createGroup": waitsForDelivery, "deleteGroup": waitsForDelivery,
 	"addGroupMember": waitsForDelivery, "removeGroupMember": waitsForDelivery,
+	"putGroupGrant": waitsForDelivery, "deleteGroupGrant": waitsForDelivery,
 	"updateOrgMember": waitsForDelivery, "removeOrgMember": waitsForDelivery, "suspendOrgMember": waitsForDelivery, "resumeOrgMember": waitsForDelivery, "leaveOrg": waitsForDelivery, "transferOrgOwnership": waitsForDelivery,
 	"createProject": waitsForDelivery, "deleteProject": waitsForDelivery,
 	"addProjectMember": waitsForDelivery, "removeProjectMember": waitsForDelivery,

@@ -704,6 +704,68 @@ that did not is answered at once, whatever mark of its owner is set
 aside, since it asked nothing of the policy service. A write of the
 roles is answered by what the service then says.
 
+**A team's grant is a link the platform writes, under an identifier
+reserved to it**
+([ADR-0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md),
+migration 000177). A grant is a row of `group_grants`: a team, a
+resource that is its organization or one of its projects, and one
+role, `admin` or `member`, with who gave it and when; `owner` is a
+person's alone. It is the link with the team as principal and that
+resource as resource, in organization scope for the organization and
+team-or-project scope for a project. The service reserves identifiers
+opening `link-team-` beside the others above:
+`grn:<org>/iam/policy/link-team-<role>-<hex>`, the `<hex>` computed
+over the same five fields as a scoped link's, by
+`grant::team_link_policy`. The caller `platform` with no writer
+creates there only a link whose principal is a team of the
+organization, whose role is `admin` or `member`, whose resource is the
+organization or a project of it and whose identifier is that
+computation; every other rule of the scoped link's paragraph holds.
+Its mark is `Iam::TeamLink`, whose id is the team's GRN, a space and
+the resource's GRN; a trigger marks it on
+every insert, delete and change of the role of a `group_grants` row,
+and the cascade of a deleted team or project marks it as well.
+`policy_team_link_state` reads the role the grant holds, and no row is
+a link to remove. A pass writes the role held and deletes the other
+two, as for a member's link. `putGroupGrant` and `deleteGroupGrant`
+are asked `iam:policy.attach` on the organization, the action that
+activates a role link written by hand, and wait on their mark under
+`Gate.AwaitMarks`. The Permissions page no longer offers the role
+link; one written before stays a writer's policy.
+
+**A team or a project reaches a person's bot only beside its owner**
+(ADR-0363 decision 6). A registered bot is fed with a team or a
+project as a parent only while its owner is in the same team or
+project, so a team's grants and its own roles, and a project's, never
+lift a bot above its owner; a bot the organization declares is fed
+with its teams and projects whoever is in them. Only an active
+registration is in a team, since ending one removes its memberships.
+`policy_entity_state` reads the rule, and a trigger on `group_members`
+and one on `project_members` mark each registered bot of a member who
+joins or leaves a team or project that holds it, so the next pass
+delivers its parents anew. `getMemberAccess` answers such an entry as
+`ownerNotInTeam` or `ownerNotInProject`. A suspended member, and a bot
+whose owner is suspended, is fed with no team or project (ADR-0366),
+so a team's grant reaches neither until they are resumed, and every
+entry is `suspended`.
+
+**A person added to a team that holds a grant needs `iam:policy.attach`**
+(ADR-0363 decision 4). A member of a team holds every grant it holds,
+so `addGroupMember` asks `iam:policy.attach` on the organization, on
+top of `iam:group.member-add` on the team, when `ListGroupGrants` of
+the team is not empty. The rule holds for the caller adding themself
+and for a bot as for a person, so membership cannot be a way to a role
+the caller may not give. A team with no grant asks the first action
+alone.
+
+**Repeating a request that waited out the bound is safe.** At the
+bound `Gate.AwaitMarks` answers 503 `change_not_applied` with the
+change stored. `putGroupGrant` stores the same row again and changes
+nothing more, `deleteGroupGrant` and `removeGroupMember` find nothing
+to remove and answer as before, `addGroupMember` finds the member
+already in the team; each raises its mark again and waits anew, so the
+repeat is the way to wait longer.
+
 Every other request that changes a fed entity waits as well, on the
 marks its own write raised (ADR-0165): `Gate.AwaitMarks` reads each
 by its kind's state function under one bound and answers at once for

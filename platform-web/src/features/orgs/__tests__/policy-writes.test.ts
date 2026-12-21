@@ -8,14 +8,7 @@ import {
   CREATED_POLICY_ID,
   DENY_DELETES_ID,
   ENGINEERING_ADMINS_ID,
-  engineering,
-  alice,
-  aliceMembership,
-  frontend,
-  reportedAgent,
 } from "@/testing/mocks/handlers";
-import { roleLinkChoices } from "@/features/orgs/role-link-choices";
-import { translator } from "@/lib/messages";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
@@ -70,54 +63,6 @@ describe("createPolicy", () => {
     ]);
   });
 
-  it("posts a role link with a team principal over the organization", async () => {
-    const posted: unknown[] = [];
-    server.use(
-      http.post(POLICIES, async ({ request }) => {
-        posted.push(await request.json());
-        return HttpResponse.json(
-          {
-            id: CREATED_POLICY_ID,
-            name: "Eng",
-            kind: "role-link",
-            status: "draft",
-            defaultVersion: 1,
-          },
-          { status: 201 },
-        );
-      }),
-    );
-
-    await expect(
-      createPolicy(
-        IDLE,
-        form({
-          org: "acme",
-          name: "Eng",
-          kind: "role-link",
-          role: "admin",
-          scope: "organization",
-          principal: engineering.grn,
-          resource: ORG,
-        }),
-      ),
-    ).rejects.toThrow("NEXT_REDIRECT");
-    expect(posted).toEqual([
-      {
-        name: "Eng",
-        body: {
-          kind: "role-link",
-          roleLink: {
-            role: "admin",
-            scope: "organization",
-            principal: engineering.grn,
-            resource: ORG,
-          },
-        },
-      },
-    ]);
-  });
-
   it("names a missing name at the name and asks the service nothing", async () => {
     const posted: unknown[] = [];
     server.use(
@@ -152,7 +97,16 @@ describe("createPolicy", () => {
   it.each([
     ["a blank guardrail", { kind: "guardrail", text: "  " }],
     ["a permit with no text", { kind: "permit" }],
-    ["a link with no role", { kind: "role-link", scope: "organization" }],
+    [
+      "a role link, which a team's page gives now (ADR-0363)",
+      {
+        kind: "role-link",
+        role: "admin",
+        scope: "organization",
+        principal: "grn:acme/iam/group/eng",
+        resource: ORG,
+      },
+    ],
   ])("refuses %s at the body without asking the service", async (_, body) => {
     const posted: unknown[] = [];
     server.use(
@@ -200,58 +154,6 @@ describe("createPolicy", () => {
     ).rejects.toThrow("NEXT_REDIRECT");
   });
 
-  it("refuses a user principal at organization scope, which the platform derives", async () => {
-    const link = {
-      org: "acme",
-      name: "Alice",
-      kind: "role-link",
-      role: "owner",
-      scope: "organization",
-      resource: ORG,
-    };
-
-    await expect(
-      createPolicy(IDLE, form({ ...link, principal: alice.grn })),
-    ).resolves.toMatchObject({
-      status: "error",
-      at: "body",
-      message:
-        "a user's organization role is its membership's and is not written here",
-    });
-    // The control: a team in the same place is stored.
-    await expect(
-      createPolicy(IDLE, form({ ...link, principal: engineering.grn })),
-    ).rejects.toThrow("NEXT_REDIRECT");
-  });
-
-  it("refuses a link whose principal is its resource", async () => {
-    const link = {
-      org: "acme",
-      name: "Self",
-      kind: "role-link",
-      role: "admin",
-      scope: "team-or-project",
-    };
-
-    await expect(
-      createPolicy(
-        IDLE,
-        form({
-          ...link,
-          principal: engineering.grn,
-          resource: engineering.grn,
-        }),
-      ),
-    ).resolves.toMatchObject({ status: "error", at: "body" });
-    // The control: a person over the team is stored.
-    await expect(
-      createPolicy(
-        IDLE,
-        form({ ...link, principal: alice.grn, resource: engineering.grn }),
-      ),
-    ).rejects.toThrow("NEXT_REDIRECT");
-  });
-
   it.each([
     [403, "You can't create this kind of policy in this organization."],
     [409, "The policy service holds a policy that conflicts with this one."],
@@ -277,45 +179,6 @@ describe("createPolicy", () => {
       ).rejects.toThrow("NEXT_REDIRECT");
     },
   );
-
-  it("says a role link's refusal in the words of a link", async () => {
-    server.use(http.post(POLICIES, () => problem(403, "denied", "x")));
-
-    await expect(
-      createPolicy(
-        IDLE,
-        form({
-          org: "acme",
-          name: "N",
-          kind: "role-link",
-          role: "admin",
-          scope: "organization",
-          principal: engineering.grn,
-          resource: ORG,
-        }),
-      ),
-    ).resolves.toMatchObject({
-      at: "form",
-      message: "You can't write a role link in this organization.",
-    });
-
-    // The control: the same link, accepted.
-    server.resetHandlers();
-    await expect(
-      createPolicy(
-        IDLE,
-        form({
-          org: "acme",
-          name: "N",
-          kind: "role-link",
-          role: "admin",
-          scope: "organization",
-          principal: engineering.grn,
-          resource: ORG,
-        }),
-      ),
-    ).rejects.toThrow("NEXT_REDIRECT");
-  });
 });
 
 describe("createPolicyVersion", () => {
@@ -427,84 +290,5 @@ describe("createPolicyVersion", () => {
         }),
       ),
     ).resolves.toMatchObject({ status: "stored" });
-  });
-});
-
-describe("roleLinkChoices", () => {
-  const sources = {
-    teams: [engineering],
-    agents: [reportedAgent],
-    bots: [{ grn: "grn:acme/iam/bot/decl-1", name: "reviewer" }],
-    members: [aliceMembership],
-    projects: [frontend],
-  };
-
-  it("offers a team, an agent or a bot over the organization, never a person", () => {
-    const { organizationPrincipals } = roleLinkChoices(
-      sources,
-      translator("en"),
-    );
-
-    expect(organizationPrincipals.map(({ group }) => group)).toEqual([
-      "Groups",
-      "Agents",
-      "Bots",
-    ]);
-    expect(organizationPrincipals.map(({ value }) => value)).not.toContain(
-      alice.grn,
-    );
-  });
-
-  it("offers a person over a team or a project", () => {
-    const { scopedPrincipals, scopedResources } = roleLinkChoices(
-      sources,
-      translator("en"),
-    );
-
-    expect(scopedPrincipals.map(({ value }) => value)).toEqual([alice.grn]);
-    expect(scopedResources.map(({ value }) => value)).toEqual([
-      engineering.grn,
-      frontend.grn,
-    ]);
-  });
-
-  it("offers nothing from a list that was not read, and names it unlisted", () => {
-    // The control: lists that were read name nothing unlisted.
-    expect(roleLinkChoices(sources, translator("en")).unlisted).toEqual({
-      organizationPrincipals: [],
-      scopedPrincipals: [],
-      scopedResources: [],
-    });
-
-    expect(
-      roleLinkChoices(
-        {
-          teams: null,
-          agents: null,
-          bots: null,
-          members: null,
-          projects: null,
-        },
-        translator("en"),
-      ),
-    ).toEqual({
-      organizationPrincipals: [],
-      scopedPrincipals: [],
-      scopedResources: [],
-      unlisted: {
-        organizationPrincipals: ["groups", "agents", "bots"],
-        scopedPrincipals: ["members"],
-        scopedResources: ["groups", "projects"],
-      },
-    });
-  });
-
-  it("does not call an empty list unlisted", () => {
-    expect(
-      roleLinkChoices(
-        { ...sources, teams: [], agents: [], bots: [] },
-        translator("en"),
-      ).unlisted.organizationPrincipals,
-    ).toEqual([]);
   });
 });

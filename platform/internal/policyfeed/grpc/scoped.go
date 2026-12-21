@@ -142,13 +142,18 @@ func scopedPolicy(owner string, role org.Role) (grn.GRN, string, error) {
 }
 
 // scopedPolicyID is the slug of the policy that holds a scoped link
-// (ADR-0163 item 2): `link-scoped-<role>-<hex>`, where <hex> is the
+// (ADR-0163 item 2): `link-scoped-<role>-<hex>`. The policy service
+// reserves the identifier to the platform (ADR-0163 item 1).
+func scopedPolicyID(role, principalType, principalID, resourceType, resourceID string) string {
+	return fieldedPolicyID("scoped", role, principalType, principalID, resourceType, resourceID)
+}
+
+// fieldedPolicyID is `link-<kind>-<role>-<hex>`, where <hex> is the
 // first 16 bytes of the SHA-256 of the role word, the principal's type
 // and id, and the resource's type and id. Each field is written as its
 // length in 8 bytes, big-endian, and then its bytes, so no two sets of
-// fields share an input. The policy service reserves the identifier to
-// the platform (ADR-0163 item 1).
-func scopedPolicyID(role, principalType, principalID, resourceType, resourceID string) string {
+// fields share an input.
+func fieldedPolicyID(kind, role, principalType, principalID, resourceType, resourceID string) string {
 	h := sha256.New()
 	for _, field := range []string{role, principalType, principalID, resourceType, resourceID} {
 		var length [8]byte
@@ -156,5 +161,5 @@ func scopedPolicyID(role, principalType, principalID, resourceType, resourceID s
 		h.Write(length[:])
 		h.Write([]byte(field))
 	}
-	return "link-scoped-" + role + "-" + hex.EncodeToString(h.Sum(nil)[:16])
+	return "link-" + kind + "-" + role + "-" + hex.EncodeToString(h.Sum(nil)[:16])
 }

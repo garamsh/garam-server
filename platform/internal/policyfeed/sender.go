@@ -33,4 +33,10 @@ type Sender interface {
 	// that goes, leave no link behind. Writes, removals and refusals are
 	// as SendLinks's, and a refused bot has both its links removed.
 	SendBotLinks(ctx context.Context, links []BotLink) ([]BotLinkRefusal, error)
+	// SendTeamLinks makes the policy service hold each team's grant on
+	// a resource as it says: the role named is written and the other
+	// roles' grants are removed, so a grant taken away, and a team or a
+	// project deleted, leave none behind. Writes, removals and refusals
+	// are as SendLinks's, and a refused grant has every role's removed.
+	SendTeamLinks(ctx context.Context, links []TeamLink) ([]TeamLinkRefusal, error)
 }

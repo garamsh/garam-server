@@ -33,7 +33,7 @@ func New(pool *pgxpool.Pool) *Switch {
 const lockSources = `LOCK TABLE bots, group_members, groups, operators,
 	operator_delegations, org_members, orgs,
 	project_members, projects, users, installations, instances,
-	bot_declarations, registered_bots IN SHARE MODE`
+	bot_declarations, registered_bots, group_grants IN SHARE MODE`
 
 // backfill marks what policy_outbox_track marks for each insert into
 // the six tables that own an entity. A member's row marks its user or
@@ -41,7 +41,8 @@ const lockSources = `LOCK TABLE bots, group_members, groups, operators,
 // membership marks its role link, each group and project marks its
 // scoped link, each installation and instance marks itself, and so
 // does each live declared bot and each registered bot. Each bot marks
-// its links, and so does each registration (ADR-0351).
+// its links, and so does each registration (ADR-0351), and each team's
+// grant marks itself (ADR-0363).
 const backfill = `
 INSERT INTO policy_outbox (entity_type, entity_id)
 SELECT t, id FROM (
@@ -66,6 +67,7 @@ SELECT t, id FROM (
 		FROM bot_declarations
 		WHERE kind = 'Bot' AND NOT tombstoned
 	UNION ALL SELECT 'Iam::BotLink', grn FROM registered_bots
+	UNION ALL SELECT 'Iam::TeamLink', group_grn || ' ' || resource_grn FROM group_grants
 ) live
 ON CONFLICT (entity_type, entity_id)
 DO UPDATE SET generation = policy_outbox.generation + 1,

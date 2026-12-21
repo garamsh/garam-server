@@ -40,6 +40,10 @@ func TestGate_AwaitMarksReadsEachKindByItsOwnRead(t *testing.T) {
 			func(t *testing.T, s *pendingStore) { assert.Equal(t, "grn:acme/iam/group/g", s.owner) }},
 		{"bot link", policyfeed.Entity{Type: policyfeed.BotLinkType, ID: "grn:acme/iam/bot/b"},
 			func(t *testing.T, s *pendingStore) { assert.Equal(t, "grn:acme/iam/bot/b", s.owner) }},
+		{"team link", policyfeed.Entity{Type: policyfeed.TeamLinkType, ID: "grn:acme/iam/group/g grn:root/iam/org/acme"},
+			func(t *testing.T, s *pendingStore) {
+				assert.Equal(t, "grn:acme/iam/group/g grn:root/iam/org/acme", s.owner)
+			}},
 		{"entity", policyfeed.Entity{Type: policyfeed.BotType, ID: "grn:acme/iam/bot/a"},
 			func(t *testing.T, s *pendingStore) {
 				assert.Equal(t, policyfeed.Entity{Type: policyfeed.BotType, ID: "grn:acme/iam/bot/a"}, s.entity)

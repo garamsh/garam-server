@@ -1,7 +1,7 @@
 //! The identifiers the platform writes its role links under, which
 //! are reserved to it: a member's (ADR-0161), the scoped link of a
-//! team or a project (ADR-0163), and a bot's worker and owner links
-//! (ADR-0351).
+//! team or a project (ADR-0163), a bot's worker and owner links
+//! (ADR-0351), and a team's grant (ADR-0363).
 
 use decision::{OrgGrn, Role, RoleScope};
 use sha2::{Digest, Sha256};
@@ -10,16 +10,17 @@ use crate::body::Content;
 
 /// What a reserved identifier opens with: one prefix per role of an
 /// organization's link, one for the scoped link of a team or a
-/// project, and one for a bot's owner link. The tail is not read here:
+/// project, one for a bot's owner link and one for a team's grant. The tail is not read here:
 /// [`names_link`] admits the one tail each link has, so a near miss is
 /// held by nobody.
-const PREFIXES: [&str; 6] = [
+const PREFIXES: [&str; 7] = [
     "link-owner-",
     "link-admin-",
     "link-member-",
     "link-worker-",
     "link-scoped-",
     "link-bot-owner-",
+    "link-team-",
 ];
 
 /// How many bytes of the member's hash the identifier keeps.
@@ -71,6 +72,29 @@ pub fn scoped_link_policy(
     principal: (&str, &str),
     resource: (&str, &str),
 ) -> String {
+    fielded_link_policy(org, "scoped", role, principal, resource)
+}
+
+/// The policy that holds `role` for the team `team` on `resource`, the
+/// organization or a project of it (ADR-0363):
+/// `grn:<org>/iam/policy/link-team-<role>-<hex>`, with `<hex>` computed
+/// over the same five fields as [`scoped_link_policy`]'s.
+pub fn team_link_policy(org: &OrgGrn, role: Role, team: &str, resource: (&str, &str)) -> String {
+    fielded_link_policy(org, "team", role, ("Iam::Team", team), resource)
+}
+
+/// `grn:<org>/iam/policy/link-<kind>-<role>-<hex>`, with `<hex>` the
+/// first 16 bytes of the SHA-256 of the role's word and the principal's
+/// and the resource's type and id, each as its length in bytes (8
+/// bytes big-endian) and then its bytes, so no two different inputs
+/// make one byte string.
+fn fielded_link_policy(
+    org: &OrgGrn,
+    kind: &str,
+    role: Role,
+    principal: (&str, &str),
+    resource: (&str, &str),
+) -> String {
     let word = word_of(role);
     let mut input = Vec::new();
     for field in [word, principal.0, principal.1, resource.0, resource.1] {
@@ -78,7 +102,7 @@ pub fn scoped_link_policy(
         input.extend_from_slice(field.as_bytes());
     }
     format!(
-        "grn:{}/iam/policy/link-scoped-{word}-{}",
+        "grn:{}/iam/policy/link-{kind}-{word}-{}",
         org.slug(),
         hex_of(&input)
     )
@@ -130,14 +154,22 @@ pub fn names_link(org: &OrgGrn, grn: &str, content: &Content) -> bool {
         RoleScope::Organization => {
             // A person holds a member's roles and a bot the worker
             // role, which are the links the platform writes.
-            (principal_type == "Iam::User") == (*role != Role::Worker)
+            let member = (principal_type == "Iam::User") == (*role != Role::Worker)
                 && matches!(principal_type.as_str(), "Iam::User" | "Iam::Bot")
-                && resource_type == "Iam::Org"
+                && grn == link_policy(org, *role, principal);
+            resource_type == "Iam::Org"
                 && resource == org.as_str()
-                && grn == link_policy(org, *role, principal)
+                && (member
+                    || names_team_grant(
+                        org,
+                        grn,
+                        *role,
+                        (principal_type, principal),
+                        (resource_type, resource),
+                    ))
         }
         RoleScope::TeamOrProject => {
-            matches!(principal_type.as_str(), "Iam::Team" | "Iam::Project")
+            let own = matches!(principal_type.as_str(), "Iam::Team" | "Iam::Project")
                 && principal_type == resource_type
                 && principal == resource
                 && grn
@@ -146,7 +178,16 @@ pub fn names_link(org: &OrgGrn, grn: &str, content: &Content) -> bool {
                         *role,
                         (principal_type, principal),
                         (resource_type, resource),
-                    )
+                    );
+            own || (resource_type == "Iam::Project"
+                && org.owns_grn(resource)
+                && names_team_grant(
+                    org,
+                    grn,
+                    *role,
+                    (principal_type, principal),
+                    (resource_type, resource),
+                ))
         }
         RoleScope::Bot => {
             *role == Role::Owner
@@ -156,6 +197,23 @@ pub fn names_link(org: &OrgGrn, grn: &str, content: &Content) -> bool {
                 && grn == bot_owner_link_policy(org, resource)
         }
     }
+}
+
+/// Whether `grn` is the grant of a team of `org` holding `role` on
+/// `resource` (ADR-0363). A team is given admin or member alone, and
+/// the caller has checked the resource is the organization or a
+/// project of it.
+fn names_team_grant(
+    org: &OrgGrn,
+    grn: &str,
+    role: Role,
+    principal: (&str, &str),
+    resource: (&str, &str),
+) -> bool {
+    matches!(role, Role::Admin | Role::Member)
+        && principal.0 == "Iam::Team"
+        && org.owns_grn(principal.1)
+        && grn == team_link_policy(org, role, principal.1, resource)
 }
 
 #[cfg(test)]
@@ -462,5 +520,78 @@ mod tests {
         // The same body under the identifier of a member's link.
         let members = link_policy(&org, Role::Admin, ENG.1);
         assert!(!names_link(&org, &members, &own));
+    }
+
+    const ORG: (&str, &str) = ("Iam::Org", ACME);
+
+    fn team_grant(role: Role, team: (&str, &str), on: (&str, &str)) -> Content {
+        Content::RoleLink {
+            role,
+            scope: if on.0 == "Iam::Org" {
+                RoleScope::Organization
+            } else {
+                RoleScope::TeamOrProject
+            },
+            principal: (team.0.to_owned(), team.1.to_owned()),
+            resource: (on.0.to_owned(), on.1.to_owned()),
+        }
+    }
+
+    /// The hex is the SHA-256 of the five length-prefixed fields of
+    /// ADR-0163, as a scoped link's, under the prefix ADR-0363 gives a
+    /// team's grant; the platform recomputes it in Go.
+    #[test]
+    fn a_team_grants_identifier_is_fixed_to_the_hash_of_its_five_fields() {
+        let org = OrgGrn::new(ACME);
+        assert_eq!(
+            team_link_policy(&org, Role::Admin, ENG.1, ORG),
+            "grn:acme/iam/policy/link-team-admin-b5f57e18b19e9ffc2d946f3452165134"
+        );
+        assert_ne!(
+            team_link_policy(&org, Role::Admin, ENG.1, ORG),
+            scoped_link_policy(&org, Role::Admin, ENG, ORG),
+            "the same fields under another kind are another identifier"
+        );
+        assert!(reserved(
+            &org,
+            &team_link_policy(&org, Role::Member, ENG.1, WEB)
+        ));
+        assert!(!reserved(&org, "grn:acme/iam/policy/link-teamx"));
+    }
+
+    #[test]
+    fn a_body_names_a_team_grant_only_for_a_team_of_the_organization_on_it_or_its_project() {
+        let org = OrgGrn::new(ACME);
+        // Control: on the organization and on a project, as admin and
+        // as member.
+        for (role, on) in [(Role::Admin, ORG), (Role::Member, WEB)] {
+            let id = team_link_policy(&org, role, ENG.1, on);
+            assert!(names_link(&org, &id, &team_grant(role, ENG, on)), "{on:?}");
+        }
+        // Each under the identifier its own fields compute, so that
+        // only the form refuses it.
+        let globex_team = ("Iam::Team", "grn:globex/iam/group/eng");
+        let globex_web = ("Iam::Project", "grn:globex/iam/project/web");
+        for (role, principal, on) in [
+            (Role::Owner, ENG, ORG),
+            (Role::Worker, ENG, ORG),
+            (Role::Admin, ("Iam::User", LEE), ORG),
+            (Role::Admin, WEB, ORG),
+            (Role::Admin, globex_team, ORG),
+            (Role::Admin, ENG, globex_web),
+            (Role::Admin, ENG, ("Iam::Team", "grn:acme/iam/group/ops")),
+            (Role::Admin, ENG, ("Iam::Org", "grn:root/iam/org/globex")),
+        ] {
+            let id = team_link_policy(&org, role, principal.1, on);
+            let body = team_grant(role, principal, on);
+            assert!(!names_link(&org, &id, &body), "{body:?}");
+        }
+        // Another role than the identifier's.
+        let admin = team_link_policy(&org, Role::Admin, ENG.1, ORG);
+        assert!(!names_link(
+            &org,
+            &admin,
+            &team_grant(Role::Member, ENG, ORG)
+        ));
     }
 }

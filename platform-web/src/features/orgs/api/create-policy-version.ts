@@ -48,7 +48,7 @@ export async function createPolicyVersion(
     };
   }
   const body = PolicyBodyForm.safeParse(fields);
-  if (!body.success || body.data.kind === "role-link") {
+  if (!body.success) {
     return {
       status: "error",
       at: "body",

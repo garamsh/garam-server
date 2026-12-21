@@ -449,7 +449,7 @@ describe("team page", () => {
 
     await renderTeam();
 
-    expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Members" })).toBeInTheDocument();
     expect(
       screen.queryByRole("tab", { name: "Settings" }),
     ).not.toBeInTheDocument();
@@ -480,7 +480,7 @@ describe("team page", () => {
     ).toBeInTheDocument();
   });
 
-  it("asks the server once, about this team, for every write it offers", async () => {
+  it("asks the server once, about this team and its organization, for every write it offers", async () => {
     const asked: unknown[] = [];
     server.use(
       http.post(
@@ -511,6 +511,8 @@ describe("team page", () => {
           { action: "iam:group.member-add", resource: group },
           { action: "iam:group.member-remove", resource: group },
           { action: "iam:group.delete", resource: group },
+          // Giving the team access is asked on the organization (ADR-0363).
+          { action: "iam:policy.attach" },
         ],
       },
     ]);
@@ -565,7 +567,7 @@ describe("team page", () => {
     await user.clear(name);
     await user.type(name, "Platform");
 
-    await user.click(screen.getByRole("tab", { name: "Overview" }));
+    await user.click(screen.getByRole("tab", { name: "Members" }));
     // Presence: the trigger shows the option's name and identifier.
     expect(
       screen.getByRole("combobox", { name: "Member or agent" }),
