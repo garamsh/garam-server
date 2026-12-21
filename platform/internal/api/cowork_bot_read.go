@@ -7,6 +7,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -31,6 +32,13 @@ func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgS
 	var body apigen.CoworkBotReadCheckRequest
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
+		return
+	}
+	if body.Bot != nil && !c.user.OnBehalfOf.IsZero() && registration.NewBotGRN(c.org, *body.Bot) != c.user.GRN {
+		// A token asks about the bot it names and no other, and the
+		// answer does not say whether another exists (ADR-0374
+		// decision 2).
+		writeError(w, errorx.New(errorx.KindPermissionDenied, "the token is another bot's"))
 		return
 	}
 	if body.Bot != nil && (*body.Bot == "" || len(*body.Bot) > maxBotReadCheckBot) {

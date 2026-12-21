@@ -3,6 +3,7 @@ package machineapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	connectiongen "github.com/garamsh/garam-server/platform/api/cluster-connection/v1alpha1"
@@ -138,6 +139,9 @@ func (c *ClusterConnection) acceptDelegated(w http.ResponseWriter, r *http.Reque
 		accepted, err = c.issuer.AcceptDelegation(r.Context(), r, c.origin+r.URL.EscapedPath(), token)
 	}
 	if err == nil {
+		err = identity.RequireScope(accepted.Scope, connection.ActionSecretUse)
+	}
+	if err == nil {
 		device, perr := grn.Parse(accepted.ClientID)
 		if perr != nil || !app.IsInstanceGRN(device) || device.Organization != accepted.Bot.Organization {
 			err = identity.ErrDelegationRefused
@@ -151,6 +155,9 @@ func (c *ClusterConnection) acceptDelegated(w http.ResponseWriter, r *http.Reque
 			audit.Delegation{Owner: accepted.Owner, Device: device, Audience: c.issuer.Identifier()}, errorx.KindOf(err)))
 	}
 	challenge := dpop.Challenge(err)
+	if errors.Is(err, identity.ErrInsufficientScope) {
+		challenge = dpop.TokenType + ` error="insufficient_scope"`
+	}
 	if challenge != "" {
 		w.Header().Set("WWW-Authenticate", challenge)
 	}

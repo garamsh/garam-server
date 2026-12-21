@@ -6,6 +6,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -168,7 +169,7 @@ func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.Registe
 	if s.cowork == nil {
 		return chatSelf{}, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		return chatSelf{}, err
 	}

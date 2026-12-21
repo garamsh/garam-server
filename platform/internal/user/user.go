@@ -49,6 +49,10 @@ type User struct {
 	// zero for everyone else. Only the API's authentication of that
 	// token sets it; no store reads or writes it (ADR-0374 decision 4).
 	OnBehalfOf grn.GRN
+	// Scope is the action names that delegated token was asked for,
+	// empty for everyone else; a route that takes the token holds it to
+	// the one action the route needs (ADR-0374 decision 2).
+	Scope []string
 }
 
 // Preferences are what a person chose for themselves, kept with the

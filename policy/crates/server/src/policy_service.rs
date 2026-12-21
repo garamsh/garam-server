@@ -238,6 +238,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             return Err(ServiceError::OutOfScope("a question"));
         }
         let bot = self.bot(question.actor)?;
+        let asked = asked.acted(bot.is_some());
         // What a registered service asks names no entity this store
         // holds, so its bot is held to the registration alone.
         if let (Some(bot), None) = (bot, &outside) {
@@ -708,6 +709,33 @@ impl<'a> Question<'a> {
             },
             context: self.context.map_or_else(|| json!({}), json_of_struct),
         })
+    }
+}
+
+/// The actions a bot does for a person, which the person is the
+/// principal of only as its owner (ADR-0374 decision 4).
+const ACTED_ACTIONS: [&str; 4] = [
+    "iam:message.send",
+    "iam:bot.tool-call",
+    "iam:bot.site-reach",
+    "iam:bot.secret-use",
+];
+
+/// An evaluation whose context says whether the question names an
+/// actor, where its action declares so. The service alone says it: a
+/// caller's own `acted` is overwritten.
+trait Acted {
+    fn acted(self, acted: bool) -> Self;
+}
+
+impl Acted for Evaluation<'_> {
+    fn acted(mut self, acted: bool) -> Self {
+        if ACTED_ACTIONS.contains(&self.action)
+            && let Some(context) = self.context.as_object_mut()
+        {
+            context.insert("acted".to_owned(), json!(acted));
+        }
+        self
     }
 }
 

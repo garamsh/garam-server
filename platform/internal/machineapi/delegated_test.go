@@ -92,6 +92,12 @@ type delegatedServer struct {
 
 func serveDelegated(t *testing.T, sessions deskSessions, off bool) delegatedServer {
 	t.Helper()
+	return serveDelegatedWith(t, sessions, off, "iam:message.send")
+}
+
+// serveDelegatedWith is serveDelegated for a token granted scope.
+func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...string) delegatedServer {
+	t.Helper()
 	signing := newMachineKey(t)
 	store := dpoptest.NewStore(nil)
 	proofs := dpop.NewVerifier(store, nil)
@@ -105,7 +111,7 @@ func serveDelegated(t *testing.T, sessions deskSessions, off bool) delegatedServ
 		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}))
 	require.NoError(t, err)
 	issued, err := signedBy.IssueDelegation(context.Background(), identity.Delegation{
-		Owner: deskOwner, Bot: deskBot, Audience: garamIdentifier, Scope: []string{"iam:message.send"},
+		Owner: deskOwner, Bot: deskBot, Audience: garamIdentifier, Scope: scope,
 		ClientID: deskDev.String(), SessionID: "sid-desk", KeyThumbprint: key.Thumbprint(t),
 		Lifetime: signer.MaxDelegationLifetime,
 	})
@@ -222,4 +228,44 @@ func TestPostMessage_AsksThePolicyOfTheOwnerWithTheBotAsActor(t *testing.T) {
 	status, body, _ = d.do(t, http.MethodPost, "/messages",
 		`{"recipient":"`+deskOtherPeer.String()+`","idempotencyKey":"k-2","body":"hello"}`, d.key)
 	assert.Equal(t, http.StatusForbidden, status, "an owner the policy denies: "+body)
+}
+
+// TestBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute holds the
+// token's scope against each machine route (ADR-0374 decision 2): a
+// token without iam:message.send is refused with insufficient_scope
+// and reaches no service, and the same route answers the token that
+// holds it.
+func TestBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testing.T) {
+	routes := map[string]struct{ path, body string }{
+		"poll": {mailboxOf(deskBot), ""},
+		"ack":  {mailboxOf(deskBot) + "/ack?cursor=c-1", ""},
+		"post": {"/messages", `{"recipient":"` + deskOtherPeer.String() + `","idempotencyKey":"k-1","body":"hello"}`},
+	}
+	for name, route := range routes {
+		d := serveDelegatedWith(t, deskSessions{}, false, "iam:document.read")
+		status, body, challenge := d.do(t, http.MethodPost, route.path, route.body, d.key)
+		assert.Equal(t, http.StatusForbidden, status, name+": "+body)
+		assert.Equal(t, `DPoP error="insufficient_scope"`, challenge, name)
+		assert.Empty(t, d.messages.calls, name)
+		recorded := d.events.all()
+		require.Len(t, recorded, 1, name+": a refused use is recorded")
+		assert.Equal(t, deskBot, recorded[0].Subject(), name)
+	}
+}
+
+// TestBotMailbox_ABotsTokenIsRefusedOnAnotherBotsMailbox holds that a
+// delegated token reads and acknowledges its own bot's mailbox alone,
+// whatever the recipient the path names.
+func TestBotMailbox_ABotsTokenIsRefusedOnAnotherBotsMailbox(t *testing.T) {
+	d := serveDelegated(t, deskSessions{}, false)
+	other := mailboxOf(deskOtherPeer)
+	for name, path := range map[string]string{"poll": other, "ack": other + "/ack?cursor=c-1"} {
+		status, _, _ := d.do(t, http.MethodPost, path, "", d.key)
+		assert.Equal(t, http.StatusForbidden, status, name)
+	}
+	assert.Empty(t, d.messages.calls, "another bot's mailbox is never read")
+
+	status, _, _ := d.do(t, http.MethodPost, mailboxOf(deskBot), "", d.key)
+	assert.Equal(t, http.StatusNoContent, status, "control: its own mailbox")
+	require.Len(t, d.messages.calls, 1)
 }

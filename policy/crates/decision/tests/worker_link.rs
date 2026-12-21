@@ -75,7 +75,8 @@ fn the_worker_role_holds_nothing_else_of_a_members() {
 
 /// It is a role as any other: a person linked to it reads and writes
 /// the organization's Cowork, and is asked the actions a bot does as
-/// well, as the owner a bot acts for (ADR-0374 decision 4).
+/// well, as the owner a bot acts for (ADR-0374 decision 4), which the
+/// question says by `acted`.
 #[test]
 fn a_person_linked_to_the_worker_role_holds_its_work() {
     let world = World::new();
@@ -87,14 +88,33 @@ fn a_person_linked_to_the_worker_role_holds_its_work() {
     let read = world.ask(&policies, KIM, "iam:document.write", ACME);
     assert_eq!(read.outcome, Outcome::Allow);
 
-    let tool = world.ask_in(
-        &policies,
-        KIM,
-        "iam:bot.tool-call",
-        BOT,
-        json!({"tool": "github"}),
+    for (action, resource, context) in work().into_iter().skip(4) {
+        let mut context = context;
+        context["acted"] = json!(true);
+        let decision = world.ask_in(&policies, KIM, action, resource, context);
+        assert_eq!(decision.outcome, Outcome::Allow, "{action}");
+    }
+}
+
+/// A person who names no actor is no owner of a bot: the four actions a
+/// bot does are denied them whatever role they hold, with the context
+/// saying so or saying nothing (ADR-0374 decision 4).
+#[test]
+fn a_person_with_the_worker_role_and_no_actor_is_denied_what_a_bot_does() {
+    let world = World::new();
+    let policies = world.compose(
+        &[link(Role::Worker, RoleScope::Organization, KIM, ACME)],
+        &[],
     );
-    assert_eq!(tool.outcome, Outcome::Allow);
+
+    for (action, resource, context) in work().into_iter().skip(4) {
+        let silent = world.ask_in(&policies, KIM, action, resource, context.clone());
+        assert_eq!(silent.outcome, Outcome::Deny, "{action} with no acted");
+        let mut context = context;
+        context["acted"] = json!(false);
+        let alone = world.ask_in(&policies, KIM, action, resource, context);
+        assert_eq!(alone.outcome, Outcome::Deny, "{action} with acted false");
+    }
 }
 
 /// A person no role links is not the owner of anything: the owner side
@@ -110,7 +130,7 @@ fn a_person_with_no_role_is_denied_a_tool_call() {
         KIM,
         "iam:bot.tool-call",
         BOT,
-        json!({"tool": "github"}),
+        json!({"tool": "github", "acted": true}),
     );
     assert_eq!(tool.outcome, Outcome::Deny);
 }

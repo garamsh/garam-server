@@ -55,7 +55,7 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 		}
 		return nil, err
 	}
-	return &user.User{GRN: accepted.Bot, OnBehalfOf: accepted.Owner}, nil
+	return &user.User{GRN: accepted.Bot, OnBehalfOf: accepted.Owner, Scope: accepted.Scope}, nil
 }
 
 // delegatedOrSession is who a route the desktop's bots call with the

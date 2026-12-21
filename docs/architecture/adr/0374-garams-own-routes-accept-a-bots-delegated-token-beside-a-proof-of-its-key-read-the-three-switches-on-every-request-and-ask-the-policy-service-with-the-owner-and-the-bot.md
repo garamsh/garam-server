@@ -88,6 +88,12 @@ is recorded, and what the policy service is asked.
    `role-worker`, so the owner side of the double evaluation can allow
    and an organization's forbid on the owner is the owner side's denial.
    The documents' actions are not touched: they are another change's.
+   **A person with no actor is allowed none of the four.** The policy
+   service sets `context.acted` on every question for these actions,
+   true where the question names an actor and false otherwise, whatever
+   the caller sent, and the system policy `user-acts-through-a-bot`
+   forbids a `User` principal unless `context.acted` is true. A plain
+   user asking `iam:message.send` as themselves is refused as before.
 5. **The connection token's answer names how it is presented and who
    asks.** It carries `kind`, `Bearer`, which is what every provider
    token garam hands a gateway is, and `user_agent_comment`,
@@ -111,6 +117,26 @@ is recorded, and what the policy service is asked.
    and `scope`; a mismatch, or a token that is not a bot's, is
    `active: false`. An empty `dpop_jkt` is `invalid_request`. Without
    it a bound token is inactive, as before.
+8. **A token is held to the action of the route, to its own bot and to
+   its organization.** Each route refuses a delegated token whose
+   `scope` lacks the action the route needs with `insufficient_scope`
+   (`403`, and `WWW-Authenticate: DPoP error="insufficient_scope"` on
+   the machine listener), and records it as a refused use:
+
+   | Route | Action |
+   | --- | --- |
+   | bot mailbox poll and ack, message post, chat, room, presence, access record, the registered bot's mail | `iam:message.send` |
+   | Cowork read check, shared page list and get | `iam:document.read` |
+   | shared page change and comment, todo run | `iam:document.write` |
+   | connection token, browser and machine listener | `iam:bot.secret-use` |
+
+   No action names a connection, so the connection token takes
+   `iam:bot.secret-use`, the action for a bot using a secret. A mailbox
+   is the token's own bot's: a poll or ack naming another recipient is
+   refused. The Cowork read check's `bot` must be the token's bot,
+   refused the same whether that other bot exists or not. On the
+   browser-facing listener the bot's organization must be the route's
+   organization.
 
 ## Rejected alternatives
 
@@ -135,8 +161,10 @@ is recorded, and what the policy service is asked.
   owner now stops the owner's bots too, which is what the double
   evaluation is for.
 - The specification's `kind`, `user_agent_comment` and introspection
-  `act` fields are named in the garam repository's change; until then
-  the handlers write them beside the generated shape.
+  `act`, `client_id` and `scope` fields are generated from the garam
+  repository's change; the cluster-connection specification under
+  `bot/` still names the machine answer without them, so its handler
+  writes them beside the generated shape.
 - A deployment that declares no level gets no organization-owned token.
 
 ## Signs the decision was wrong

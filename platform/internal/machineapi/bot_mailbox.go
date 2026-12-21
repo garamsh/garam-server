@@ -1,6 +1,7 @@
 package machineapi
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -21,7 +22,7 @@ import (
 // spent once. The token is resolved before the proof is checked, so a
 // request presenting no live token writes no jti.
 func (s *Server) PollBotMailbox(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.PollBotMailboxParams) {
-	caller, ok := s.botCaller(w, r)
+	caller, ok := s.botCaller(w, r, message.ActionSend)
 	if !ok {
 		return
 	}
@@ -36,6 +37,12 @@ func (s *Server) PollBotMailbox(w http.ResponseWriter, r *http.Request, botGRN m
 	recipient, err := grn.Parse(botGRN)
 	if err != nil {
 		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
+		return
+	}
+	if caller.Delegated != nil && recipient != caller.Bot {
+		// A delegated token is one bot's: another bot's mailbox is
+		// refused before the queue is read (ADR-0374 decision 2).
+		writeError(w, errNotTheBot)
 		return
 	}
 	var cursor *message.ClaimID
@@ -68,7 +75,7 @@ func (s *Server) PollBotMailbox(w http.ResponseWriter, r *http.Request, botGRN m
 // message again (ADR-0205). It authenticates as PollBotMailbox does,
 // and the queue refuses a caller that is not the recipient.
 func (s *Server) AckBotMailbox(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.AckBotMailboxParams) {
-	caller, ok := s.botCaller(w, r)
+	caller, ok := s.botCaller(w, r, message.ActionSend)
 	if !ok {
 		return
 	}
@@ -79,6 +86,12 @@ func (s *Server) AckBotMailbox(w http.ResponseWriter, r *http.Request, botGRN ma
 	recipient, err := grn.Parse(botGRN)
 	if err != nil {
 		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
+		return
+	}
+	if caller.Delegated != nil && recipient != caller.Bot {
+		// A delegated token is one bot's: another bot's mailbox is
+		// refused before the queue is read (ADR-0374 decision 2).
+		writeError(w, errNotTheBot)
 		return
 	}
 	if err := s.messages.Complete(r.Context(), caller.Bot, recipient, message.ClaimID(params.Cursor), nil); err != nil {
@@ -93,7 +106,7 @@ func (s *Server) AckBotMailbox(w http.ResponseWriter, r *http.Request, botGRN ma
 // challenge RFC 9449 §7.1 names, where it does not. The token is a
 // bot's delegated one (ADR-0374) unless it is a connector's opaque
 // one, which the old credential keeps until it is deleted.
-func (s *Server) botCaller(w http.ResponseWriter, r *http.Request) (heldCaller, bool) {
+func (s *Server) botCaller(w http.ResponseWriter, r *http.Request, action string) (heldCaller, bool) {
 	token, err := dpop.Presented(r.Header.Get("Authorization"))
 	if err == nil && len(r.Header.Values("Authorization")) > 1 {
 		err = dpop.ErrSchemeRefused
@@ -107,7 +120,7 @@ func (s *Server) botCaller(w http.ResponseWriter, r *http.Request) (heldCaller, 
 		return heldCaller{}, false
 	}
 	if !strings.HasPrefix(token, bot.BotTokenPrefix) {
-		accepted, ok := s.acceptDelegated(w, r, token)
+		accepted, ok := s.acceptDelegated(w, r, token, action)
 		return heldCaller{HeldBotToken: bot.HeldBotToken{Bot: accepted.Bot, KeyThumbprint: accepted.KeyThumbprint},
 			Delegated: &accepted}, ok
 	}
@@ -135,6 +148,11 @@ type heldCaller struct {
 // challenge, and any other failure, a store that could not be read
 // among them, as its kind maps.
 func refuseBotToken(w http.ResponseWriter, err error) {
+	if errors.Is(err, identity.ErrInsufficientScope) {
+		w.Header().Set("WWW-Authenticate", dpop.TokenType+` error="insufficient_scope"`)
+		writeError(w, err)
+		return
+	}
 	challenge := dpop.Challenge(err)
 	if challenge == "" && errorx.IsKind(err, errorx.KindUnauthenticated) {
 		challenge = dpop.Challenge(dpop.ErrSchemeRefused)

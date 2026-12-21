@@ -6,6 +6,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
@@ -124,7 +125,7 @@ func (s *Server) botChat(r *http.Request, orgSlug apigen.Org, bot apigen.Registe
 	if s.chats == nil {
 		return chatSelf{}, errorx.New(errorx.KindUnavailable, "chat is not configured")
 	}
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		return chatSelf{}, err
 	}

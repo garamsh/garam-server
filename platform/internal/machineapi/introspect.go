@@ -77,7 +77,7 @@ func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	iat, exp := int(claims.IssuedAt.Unix()), int(claims.IssuedAt.Add(claims.Lifetime).Unix())
-	answer := introspected{Introspection: machinegen.Introspection{
+	answer := machinegen.Introspection{
 		Active: true,
 		Iss:    &claims.Issuer,
 		Sub:    &claims.Subject,
@@ -86,25 +86,12 @@ func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
 		Exp:    &exp,
 		Jti:    &claims.JTI,
 		Sid:    &claims.SessionID,
-	}}
+	}
 	if claims.Actor != "" {
-		answer.Act = &introspectedActor{Sub: claims.Actor}
-		answer.ClientID, answer.Scope = &claims.ClientID, &claims.Scope
+		answer.Act = &struct {
+			Sub string `json:"sub"`
+		}{Sub: claims.Actor}
+		answer.ClientId, answer.Scope = &claims.ClientID, &claims.Scope
 	}
 	writeJSON(w, http.StatusOK, answer)
-}
-
-// introspected is the introspection of a token beside what a bot's
-// carries: `act` (RFC 8693 §4.1), `client_id` and `scope`, which the
-// specification's answer does not yet name.
-type introspected struct {
-	machinegen.Introspection
-	Act      *introspectedActor `json:"act,omitempty"`
-	ClientID *string            `json:"client_id,omitempty"`
-	Scope    *string            `json:"scope,omitempty"`
-}
-
-// introspectedActor is the `act` of a bot's token.
-type introspectedActor struct {
-	Sub string `json:"sub"`
 }

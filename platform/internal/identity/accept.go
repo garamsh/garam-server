@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -20,6 +21,22 @@ import (
 // session or device that was cut, a bot switched off, an owner whose
 // access was set aside (ADR-0374 decision 2).
 var ErrDelegationRefused = errorx.New(errorx.KindUnauthenticated, "identity: the bot's token is not accepted")
+
+// ErrInsufficientScope is a token whose scope does not name the action
+// the route it was presented at needs. The token is genuine and the
+// bot's own: it was asked for less than this route does (ADR-0374
+// decision 2).
+var ErrInsufficientScope = errorx.NewWithCode(errorx.KindPermissionDenied, "insufficient_scope",
+	"identity: the token's scope does not name the action this route needs", nil)
+
+// RequireScope answers [ErrInsufficientScope] where scope does not name
+// action, and nil where it does.
+func RequireScope(scope []string, action string) error {
+	if slices.Contains(scope, action) {
+		return nil
+	}
+	return ErrInsufficientScope
+}
 
 // ErrOwnerLevel is a token whose owner is an organization presented to
 // a deployment below [app.LevelBound] (ADR-0374 decision 6).

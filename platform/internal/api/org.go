@@ -7,6 +7,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -335,6 +336,13 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 	if err != nil {
 		return nil, err
 	}
+	if !u.OnBehalfOf.IsZero() {
+		// A bot's delegated token is held to what it was asked for
+		// (ADR-0374 decision 2).
+		if err := identity.RequireScope(u.Scope, action); err != nil {
+			return nil, err
+		}
+	}
 	allowed, err := s.allows(r, c, target, action)
 	if err != nil {
 		return nil, err
@@ -422,6 +430,12 @@ type caller struct {
 func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
 	if err := orgGRN.Validate(); err != nil {
 		return nil, err
+	}
+	if !u.OnBehalfOf.IsZero() && u.GRN.Organization != orgGRN.Identifier {
+		// A bot's delegated token is for the bot's own organization's
+		// routes alone, whichever organization its owner is in
+		// (ADR-0374 decision 2).
+		return nil, errorx.New(errorx.KindPermissionDenied, "not a member of this org")
 	}
 	if isRegisteredBot(u) {
 		// A registered bot belongs to the one organization that holds

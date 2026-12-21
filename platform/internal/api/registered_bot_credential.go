@@ -6,7 +6,9 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -20,15 +22,15 @@ import (
 // access record; a session never does (ADR-0255 decision 2), so a
 // request presenting one is refused as unauthenticated. A credential of
 // another bot is not found here, so it cannot tell which bots exist.
-func (s *Server) botCall(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) (grn.GRN, error) {
-	held, _, err := s.botOrDelegated(r, orgSlug, slug)
+func (s *Server) botCall(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, error) {
+	held, _, err := s.botOrDelegated(r, orgSlug, slug, action)
 	return held, err
 }
 
 // botOrDelegated is botCall that also takes the bot's delegated token,
 // and answers the owner that token speaks for, zero for the bot's own
 // credential (ADR-0374 decision 1).
-func (s *Server) botOrDelegated(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) (grn.GRN, grn.GRN, error) {
+func (s *Server) botOrDelegated(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, error) {
 	if delegatedPresented(r) {
 		u, err := s.delegated(r)
 		if err != nil {
@@ -36,6 +38,9 @@ func (s *Server) botOrDelegated(r *http.Request, orgSlug apigen.Org, slug apigen
 		}
 		if u.GRN != registration.NewBotGRN(orgGRN(orgSlug), slug) {
 			return grn.GRN{}, grn.GRN{}, registration.ErrBotNotFound
+		}
+		if err := identity.RequireScope(u.Scope, action); err != nil {
+			return grn.GRN{}, grn.GRN{}, err
 		}
 		return u.GRN, u.OnBehalfOf, nil
 	}
@@ -92,7 +97,7 @@ func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Req
 // ListRegisteredBotMail answers the mail waiting for the bot that
 // presents its credential.
 func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -107,7 +112,7 @@ func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 
 // TakeRegisteredBotMail marks mail the bot read as taken.
 func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, mail apigen.RegisteredBotMailId) {
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -121,7 +126,7 @@ func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 
 // ReplyRegisteredBotMail stores the bot's answer to mail it holds.
 func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, mail apigen.RegisteredBotMailId) {
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -147,7 +152,7 @@ func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, 
 // opened the bot's mailbox or chat, as the desktop reports it with the
 // bot's credential.
 func (s *Server) RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
 		return

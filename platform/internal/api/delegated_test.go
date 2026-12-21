@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/authn"
@@ -84,16 +85,29 @@ func (r *recordedCredentials) RecordCredential(_ context.Context, c audit.Creden
 // delegatedRead is a read check the registered bot's owner's desktop
 // makes with the bot's delegated token.
 type delegatedRead struct {
-	f       *registrationFixture
-	events  *recordedCredentials
-	asked   *[]policydecision.Question
-	issue   func(t *testing.T) string
-	proving *dpoptest.Key
-	path    string
-	body    string
+	f      *registrationFixture
+	events *recordedCredentials
+	asked  *[]policydecision.Question
+	issue  func(t *testing.T) string
+	// issueFor is issue for another bot and scope.
+	issueFor func(t *testing.T, bot grn.GRN, scope ...string) string
+	proving  *dpoptest.Key
+	path     string
+	body     string
+	bot      grn.GRN
+	slug     string
+	// registered is the bot as the registration route answers it.
+	registered apigen.RegisteredBot
 }
 
 func newDelegatedRead(t *testing.T, sessions deskSession) delegatedRead {
+	t.Helper()
+	return newDelegatedReadHolding(t, sessions, noPersonalBots{})
+}
+
+// newDelegatedReadHolding is newDelegatedRead where personal holds the
+// bots an owner has registered outside an organization.
+func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal personalBotOwners) delegatedRead {
 	t.Helper()
 	f, active, slug := newReadCheckFixture(t)
 	owner := userGRNOf("member-sub")
@@ -107,7 +121,7 @@ func newDelegatedRead(t *testing.T, sessions deskSession) delegatedRead {
 	const identifier = "https://garam.test/api"
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	issuer, err := identity.NewIssuer(identifier, key, sessions, nil, identity.WithDPoP(proofs),
-		identity.WithBotOwners(f.store, f.orgs, noPersonalBots{}))
+		identity.WithBotOwners(f.store, f.orgs, personal))
 	require.NoError(t, err)
 	events := &recordedCredentials{}
 	f.server.WithIdentity(issuer).WithCredentialRecorder(events)
@@ -121,26 +135,33 @@ func newDelegatedRead(t *testing.T, sessions deskSession) delegatedRead {
 	proving := dpoptest.NewKey(t)
 	botGRN, err := grn.Parse(active.Grn)
 	require.NoError(t, err)
-	return delegatedRead{f: f, events: events, asked: asked, proving: proving,
+	issueFor := func(t *testing.T, bot grn.GRN, scope ...string) string {
+		t.Helper()
+		issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
+			Owner: owner, Bot: bot, Audience: identifier, Scope: scope,
+			ClientID: "grn:acme/iam/instance/one", SessionID: "sid-desk", KeyThumbprint: proving.Thumbprint(t),
+			Lifetime: signer.MaxDelegationLifetime,
+		})
+		require.NoError(t, err)
+		return issued.Token
+	}
+	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, bot: botGRN, slug: slug, registered: active,
 		path: f.path("/cowork/nodes/plan/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
-		issue: func(t *testing.T) string {
-			t.Helper()
-			issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
-				Owner: owner, Bot: botGRN, Audience: identifier, Scope: []string{"iam:document.read"},
-				ClientID: "grn:acme/iam/instance/one", SessionID: "sid-desk", KeyThumbprint: proving.Thumbprint(t),
-				Lifetime: signer.MaxDelegationLifetime,
-			})
-			require.NoError(t, err)
-			return issued.Token
-		}}
+		issue: func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") }}
 }
 
 func (d delegatedRead) post(t *testing.T, token string, proving *dpoptest.Key) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, versioned(d.path), strings.NewReader(d.body))
+	return d.send(t, http.MethodPost, d.path, d.body, token, proving)
+}
+
+// send is a request the bot makes with token, proved by proving.
+func (d delegatedRead) send(t *testing.T, method, path, body, token string, proving *dpoptest.Key) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, versioned(path), strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", dpop.TokenType+" "+token)
-	claims := dpoptest.Claims(http.MethodPost, "https://garam.test/api"+versioned(d.path), time.Now())
+	claims := dpoptest.Claims(method, "https://garam.test/api"+versioned(path), time.Now())
 	claims["ath"] = dpop.TokenHash(token)
 	req.Header.Set(dpop.Header, proving.Sign(t, proving.Header(t), claims))
 	rec := httptest.NewRecorder()
@@ -181,4 +202,158 @@ func TestCoworkBotRead_ADelegatedTokenOfACutSessionIsRefusedAndRecorded(t *testi
 	named, ok := d.events.events[0].Delegation()
 	require.True(t, ok)
 	assert.Equal(t, userGRNOf("member-sub"), named.Owner)
+}
+
+// personalBotOwners is what the issuer reads of the bots an owner
+// registered outside an organization.
+type personalBotOwners interface {
+	GetPersonal(context.Context, grn.GRN) (botrecord.PersonalBot, error)
+	SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error)
+}
+
+// TestCoworkBotRead_ATokenWithoutTheActionIsRefused holds that a token
+// asked for another action than the route needs is refused as a
+// forbidden use and the policy is asked nothing (ADR-0374 decision 2).
+func TestCoworkBotRead_ATokenWithoutTheActionIsRefused(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	for _, scope := range []string{"iam:message.send", "iam:document.write"} {
+		rec := d.post(t, d.issueFor(t, d.bot, scope), d.proving)
+		assert.Equal(t, http.StatusForbidden, rec.Code, scope+": "+rec.Body.String())
+	}
+	assert.Empty(t, *d.asked, "a refused token asks the policy nothing")
+
+	rec := d.post(t, d.issueFor(t, d.bot, "iam:message.send", "iam:document.read"), d.proving)
+	assert.Equal(t, http.StatusOK, rec.Code, "control: a scope naming the action among others: "+rec.Body.String())
+}
+
+// TestCoworkBotRead_ATokenAsksAboutItsOwnBotAlone holds that a bot's
+// token asks about the bot it names and no other: another bot, one the
+// organization holds nothing of included, is refused the same way, so
+// the answer says nothing of whether it exists (ADR-0374 decision 2).
+func TestCoworkBotRead_ATokenAsksAboutItsOwnBotAlone(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	token := d.issue(t)
+
+	var answers []string
+	for _, other := range []string{"theirs", "no-such-bot"} {
+		d.body = `{"bot":"` + other + `"}`
+		rec := d.post(t, token, d.proving)
+		assert.Equal(t, http.StatusForbidden, rec.Code, other+": "+rec.Body.String())
+		answers = append(answers, rec.Body.String())
+	}
+	assert.Equal(t, answers[0], answers[1], "a bot that exists is refused as one that does not")
+	assert.Empty(t, *d.asked)
+
+	d.body = `{"bot":"` + d.slug + `"}`
+	assert.Equal(t, http.StatusOK, d.post(t, token, d.proving).Code, "control: its own bot")
+}
+
+// ownedPersonalBot holds one bot of the root as ada's.
+type ownedPersonalBot struct{ bot, owner grn.GRN }
+
+func (p ownedPersonalBot) GetPersonal(_ context.Context, g grn.GRN) (botrecord.PersonalBot, error) {
+	if g != p.bot {
+		return botrecord.PersonalBot{}, botrecord.ErrBotNotFound
+	}
+	return botrecord.PersonalBot{GRN: g, Owner: p.owner}, nil
+}
+
+func (ownedPersonalBot) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) {
+	return false, nil
+}
+
+// TestCoworkBotRead_ABotOfAnotherOrganizationIsRefused holds that a
+// delegated token's bot belongs to the organization of the route it is
+// presented at: a personal bot, which the root holds, is refused at an
+// organization's route, before the policy is asked (ADR-0374
+// decision 2).
+func TestCoworkBotRead_ABotOfAnotherOrganizationIsRefused(t *testing.T) {
+	personal := grn.New(grn.RootOwner, "bot", "pc-1")
+	d := newDelegatedReadHolding(t, deskSession{}, ownedPersonalBot{bot: personal, owner: userGRNOf("member-sub")})
+	d.body = `{}`
+
+	rec := d.post(t, d.issueFor(t, personal, "iam:document.read"), d.proving)
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Empty(t, *d.asked)
+}
+
+// TestRegisteredBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute
+// holds the table of ADR-0374 decision 2 at each route a registered
+// bot calls: a token asked for another action is refused 403, and one
+// asked for the route's action is not.
+func TestRegisteredBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	base := "/registered-bots/" + d.slug
+	for _, tc := range []struct {
+		name, method, rest, body, action, other string
+		// control is whether the route's handler is served by the
+		// fixture beyond the check, so a token with its action can be
+		// seen to pass it.
+		control bool
+	}{
+		{"mail list", http.MethodGet, "/mail", "", "iam:message.send", "iam:document.read", true},
+		{"mail take", http.MethodPost, "/mail/m1/taking", "", "iam:message.send", "iam:document.read", true},
+		{"mail reply", http.MethodPost, "/mail/m1/reply", `{"body":"ok"}`, "iam:message.send", "iam:document.read", true},
+		{"access record", http.MethodPost, "/access", `{}`, "iam:message.send", "iam:document.read", true},
+		{"presence", http.MethodPut, "/presence", `{}`, "iam:message.send", "iam:document.read", true},
+		{"shared list", http.MethodGet, "/cowork/shared", "", "iam:document.read", "iam:document.write", false},
+		{"shared page", http.MethodGet, "/cowork/shared/s1", "", "iam:document.read", "iam:document.write", false},
+		{"shared change", http.MethodPatch, "/cowork/shared/s1", `{}`, "iam:document.write", "iam:document.read", false},
+		{"shared comment", http.MethodPost, "/cowork/shared/s1/comments", `{}`, "iam:document.write", "iam:document.read", false},
+		{"todo run", http.MethodPost, "/cowork/nodes/plan/runs", `{}`, "iam:document.write", "iam:document.read", false},
+		{"connection token", http.MethodPost, "/connections/token", `{"connection":"github"}`, "iam:bot.secret-use", "iam:message.send", true},
+	} {
+		path := d.f.path(base + tc.rest)
+		refused := d.send(t, tc.method, path, tc.body, d.issueFor(t, d.bot, tc.other), d.proving)
+		assert.Equal(t, http.StatusForbidden, refused.Code, tc.name+": "+refused.Body.String())
+
+		if !tc.control {
+			continue
+		}
+		held := d.send(t, tc.method, path, tc.body, d.issueFor(t, d.bot, tc.action), d.proving)
+		assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, held.Code,
+			tc.name+" with its action: "+held.Body.String())
+	}
+}
+
+// TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndComment
+// holds the delegated token at the connection token route (ADR-0374
+// decisions 1, 2 and 5): the allow list decides for the bot the token
+// names, the answer carries the kind of the token and the User-Agent
+// comment naming the bot and its owner, a proof of another key and a
+// token without iam:bot.secret-use are refused, and the bot's own
+// credential is answered the same token with the comment naming the bot
+// alone.
+func TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndComment(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	store := connectTracker(t, d.f)
+	d.f.allowed[permission{userGRNOf("admin-sub"), org.ActionOrgUpdate}] = true
+	rec := d.f.do(t, "PUT", d.f.path("/connections/tracker/allow-list"), `{"allBots":false,"bots":["`+d.bot.String()+`"]}`, d.f.admin)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	path := d.f.path("/registered-bots/" + d.slug + "/connections/token")
+	ask := `{"connection":"tracker"}`
+	token := d.issueFor(t, d.bot, "iam:bot.secret-use")
+
+	rec = d.send(t, http.MethodPost, path, ask, token, dpoptest.NewKey(t))
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "a proof of another key")
+	rec = d.send(t, http.MethodPost, path, ask, d.issueFor(t, d.bot, "iam:message.send"), d.proving)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "a scope without the action: "+rec.Body.String())
+	assert.Empty(t, store.issued, "a refused token reaches no connection")
+
+	rec = d.send(t, http.MethodPost, path, ask, token, d.proving)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.ConnectionAccessToken](t, rec)
+	assert.Equal(t, "provider-access-token", got.AccessToken)
+	assert.Equal(t, "Bearer", got.Kind)
+	assert.Equal(t, "garam-bot="+d.bot.String()+"; owner="+userGRNOf("member-sub").String(), got.UserAgentComment)
+	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+	require.Len(t, store.issued, 1)
+	assert.Equal(t, d.bot, store.issued[0].Bot)
+
+	_, credential := d.f.activeBotCredential(t, d.registered)
+	rec = d.f.bearerDo(t, http.MethodPost, path, ask, credential)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	own := decodeBody[apigen.ConnectionAccessToken](t, rec)
+	assert.Equal(t, "Bearer", own.Kind)
+	assert.Equal(t, "garam-bot="+d.bot.String(), own.UserAgentComment, "the bot's own credential names no owner")
 }

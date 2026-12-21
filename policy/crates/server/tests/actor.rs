@@ -634,3 +634,68 @@ async fn a_batch_refuses_the_entry_whose_bot_is_not_the_subjects() {
         refusal.error
     );
 }
+
+fn with_context(
+    mut question: EvaluateRequest,
+    fields: &[(&str, prost_types::Value)],
+) -> EvaluateRequest {
+    question.context = Some(prost_types::Struct {
+        fields: fields
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), value.clone()))
+            .collect(),
+    });
+    question
+}
+
+fn text(value: &str) -> prost_types::Value {
+    prost_types::Value {
+        kind: Some(prost_types::value::Kind::StringValue(value.to_owned())),
+    }
+}
+
+fn flag(value: bool) -> prost_types::Value {
+    prost_types::Value {
+        kind: Some(prost_types::value::Kind::BoolValue(value)),
+    }
+}
+
+/// A person is the principal of what a bot does only as the owner a bot
+/// acts for (ADR-0374 decision 4): the service says whether the
+/// question names an actor, and a person who names none is denied what
+/// their role holds, whatever the question's own context says.
+#[tokio::test]
+async fn a_person_is_allowed_what_a_bot_does_only_with_the_bot_named() {
+    let helper = ("Iam::Bot", HELPER);
+    let tool = [("tool", text("github"))];
+
+    let with_actor = with_context(
+        question(LEE, "iam:bot.tool-call", helper, Some(bot(HELPER))),
+        &tool,
+    );
+    assert!(allowed(with_actor).await, "the owner with its bot");
+
+    let alone = with_context(question(LEE, "iam:bot.tool-call", helper, None), &tool);
+    assert!(!allowed(alone).await, "a person with no actor");
+
+    // The caller does not say it: `acted` it sends is overwritten.
+    let forged = with_context(
+        question(LEE, "iam:bot.tool-call", helper, None),
+        &[("tool", text("github")), ("acted", flag(true))],
+    );
+    assert!(!allowed(forged).await, "a person who says they acted");
+
+    let sent = with_context(question(LEE, "iam:message.send", helper, None), &[]);
+    assert!(
+        !allowed(sent).await,
+        "a person's message.send with no actor"
+    );
+    let sent_by_bot = with_context(
+        question(LEE, "iam:message.send", helper, Some(bot(HELPER))),
+        &[],
+    );
+    assert!(
+        allowed(sent_by_bot).await,
+        "the owner's message.send with its bot"
+    );
+}

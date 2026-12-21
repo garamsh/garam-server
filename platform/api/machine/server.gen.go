@@ -913,12 +913,23 @@ type Identity struct {
 
 // Introspection RFC 7662's introspection response. `active` false carries no other member.
 type Introspection struct {
+	// Act RFC 8693's actor, on a bot's delegated token: the bot that acts for the owner the token's `sub` names.
+	Act *struct {
+		// Sub The bot's GRN.
+		Sub string `json:"sub"`
+	} `json:"act,omitempty"`
 	Active bool    `json:"active"`
 	Aud    *string `json:"aud,omitempty"`
-	Exp    *int    `json:"exp,omitempty"`
-	Iat    *int    `json:"iat,omitempty"`
-	Iss    *string `json:"iss,omitempty"`
-	Jti    *string `json:"jti,omitempty"`
+
+	// ClientId The device the token was asked for, the GRN of a session's client or of an instance, on a bot's delegated token.
+	ClientId *string `json:"client_id,omitempty"`
+	Exp      *int    `json:"exp,omitempty"`
+	Iat      *int    `json:"iat,omitempty"`
+	Iss      *string `json:"iss,omitempty"`
+	Jti      *string `json:"jti,omitempty"`
+
+	// Scope The actions the token was asked for, space-separated.
+	Scope *string `json:"scope,omitempty"`
 
 	// Sid The id of the session row the token was exchanged from.
 	Sid *string `json:"sid,omitempty"`
@@ -934,6 +945,9 @@ type IntrospectionRequest struct {
 
 	// ClientId The calling installation's GRN, `grn:<org>/iam/installation/<audience>`.
 	ClientId string `json:"client_id"`
+
+	// DpopJkt The JWK thumbprint of the key a bot's delegated token is bound to, which the installation names so that the token is answered active only with the key it was bound to (RFC 9449 §10, ADR-0374 in garam-server).
+	DpopJkt *string `json:"dpop_jkt,omitempty"`
 
 	// Token The compact JWT garam issued.
 	Token string `json:"token"`

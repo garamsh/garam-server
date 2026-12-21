@@ -501,11 +501,11 @@ func (s *Server) ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, 
 }
 
 // sharingBot is the registered bot presenting its credential, by GRN.
-func (s *Server) sharingBot(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) (string, error) {
+func (s *Server) sharingBot(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, action string) (string, error) {
 	if s.cowork == nil {
 		return "", errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, action)
 	if err != nil {
 		return "", err
 	}
@@ -514,7 +514,7 @@ func (s *Server) sharingBot(r *http.Request, orgSlug apigen.Org, bot apigen.Regi
 
 // ListBotCoworkShared answers the pages shared with the bot.
 func (s *Server) ListBotCoworkShared(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	me, err := s.sharingBot(r, orgSlug, bot)
+	me, err := s.sharingBot(r, orgSlug, bot, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -524,7 +524,7 @@ func (s *Server) ListBotCoworkShared(w http.ResponseWriter, r *http.Request, org
 
 // GetBotCoworkSharedPage reads a page shared with the bot.
 func (s *Server) GetBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, share apigen.CoworkShareID) {
-	me, err := s.sharingBot(r, orgSlug, bot)
+	me, err := s.sharingBot(r, orgSlug, bot, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -534,7 +534,7 @@ func (s *Server) GetBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, 
 
 // ChangeBotCoworkSharedPage writes a page shared with the bot to edit.
 func (s *Server) ChangeBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, share apigen.CoworkShareID) {
-	me, err := s.sharingBot(r, orgSlug, bot)
+	me, err := s.sharingBot(r, orgSlug, bot, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -544,7 +544,7 @@ func (s *Server) ChangeBotCoworkSharedPage(w http.ResponseWriter, r *http.Reques
 
 // CommentBotCoworkSharedPage comments on a page shared with the bot.
 func (s *Server) CommentBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, share apigen.CoworkShareID) {
-	me, err := s.sharingBot(r, orgSlug, bot)
+	me, err := s.sharingBot(r, orgSlug, bot, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return

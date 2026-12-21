@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/garamsh/garam-server/platform/internal/message"
+
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
@@ -18,13 +20,19 @@ import (
 // refused after the bot it was for was read is recorded as a refused
 // use of that bot's credential, naming the owner it spoke for; the
 // answer is the refusal's challenge, and says no more than that the
-// token is not accepted.
-func (s *Server) acceptDelegated(w http.ResponseWriter, r *http.Request, token string) (identity.Accepted, bool) {
+// token is not accepted. A token that is the bot's own but was asked for
+// less than action is refused 403 insufficient_scope (RFC 6750 §3.1).
+func (s *Server) acceptDelegated(w http.ResponseWriter, r *http.Request, token, action string) (identity.Accepted, bool) {
 	if s.issuer == nil {
-		writeError(w, errorx.New(errorx.KindUnavailable, "no bot token is accepted on this listener"))
+		// A listener that accepts no delegated token holds the token
+		// as one it does not know, as it did before they existed.
+		refuseBotToken(w, identity.ErrDelegationRefused)
 		return identity.Accepted{}, false
 	}
 	accepted, err := s.issuer.AcceptDelegation(r.Context(), r, s.origin+r.URL.EscapedPath(), token)
+	if err == nil {
+		err = identity.RequireScope(accepted.Scope, action)
+	}
 	if err != nil {
 		if !accepted.Bot.IsZero() {
 			device, _ := grn.Parse(accepted.ClientID)
@@ -44,7 +52,7 @@ func (s *Server) acceptDelegated(w http.ResponseWriter, r *http.Request, token s
 // execution fence (ADR-0374 decision 1). It writes the refusal itself.
 func (s *Server) postedBy(w http.ResponseWriter, r *http.Request) (grn.GRN, *bot.Fencing, *identity.Accepted, bool) {
 	if _, _, found := strings.Cut(r.Header.Get("Authorization"), " "); found && presentsDPoP(r) {
-		caller, ok := s.botCaller(w, r)
+		caller, ok := s.botCaller(w, r, message.ActionSend)
 		if !ok {
 			return grn.GRN{}, nil, nil, false
 		}
