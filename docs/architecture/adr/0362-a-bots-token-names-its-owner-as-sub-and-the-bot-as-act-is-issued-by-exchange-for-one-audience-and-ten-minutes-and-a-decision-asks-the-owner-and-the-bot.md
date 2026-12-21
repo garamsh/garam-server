@@ -148,17 +148,17 @@ The standard this follows is garamsh/specs `bot-identity/`
 
    Every answer, issued or refused, is a credential event naming the
    owner, the bot, the device and the audience.
-5. **The token is bound to a key held outside the bot's workspace.**
-   The egress gateway makes a key for each bot, holds it in memory
-   alone and signs an RFC 9449 proof with each request that carries
-   the token. Its broker puts the public JWK into the bot assertion
-   it signs, and garam writes its thumbprint as `cnf.jkt`. garam pins no bot to a
-   key: a gateway that starts again has a new one, and the next
-   exchange names it. The answer says whether the audience's app
-   checks proofs, so the gateway sends the token as `DPoP` with a
-   proof or as `Bearer` without one. A bot's own runtime, which is
-   outside the workspace, keeps the proof of its process's key for
-   its calls to garam, as ADR-0191 has it.
+5. **The token is bound to a key held outside the bot's workspace.** The
+   egress gateway makes a key for each bot, holds it in memory alone and
+   signs an RFC 9449 proof with each request that carries the token. Its
+   broker puts the public JWK into the bot assertion it signs, and garam
+   writes its thumbprint as `cnf.jkt`. garam pins no bot to a key: a
+   gateway that starts again has a new one, and the next exchange names
+   it. The answer says whether the audience's app checks proofs, so the
+   gateway sends the token as `DPoP` with a proof or as `Bearer` without
+   one. A bot's own runtime, which is outside the workspace, keeps the
+   proof of its process's key for its calls to garam, as ADR-0191 has
+   it.
 6. **A decision for a bot asks two questions and permits where both
    do.** A caller of the policy service sends the token's `sub` as the
    subject and the bot as `context.actor`, a type and a GRN. The
