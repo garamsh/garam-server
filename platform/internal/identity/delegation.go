@@ -80,17 +80,16 @@ var errNoBotOwners = errorx.New(errorx.KindFailedPrecondition,
 // IssueDelegation answers a bot's token (ADR-0362 decision 2): `sub`
 // the owner, `act` the bot, bound to the key d names, and `org` the
 // organization the bot is under, none for a bot under the root owner.
-// An owner that is not the bot's is [ErrNotDelegable], and an audience
-// outside [Audiences] is [ErrInvalidTarget].
+// An owner that is not the bot's is [ErrNotDelegable]. The caller
+// decides the audience, as for [Issuer.IssueDelegated]: a bot's token
+// is for an app's deployment as often as for one of [Audiences], and
+// the exchange checks which the bot may hold.
 func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, error) {
 	if !isGRNOf(d.Bot, "bot") {
 		return Exchanged{}, ErrNotDelegable
 	}
 	if err := i.checkOwner(ctx, d.Owner, d.Bot); err != nil {
 		return Exchanged{}, err
-	}
-	if !knownAudience(d.Audience) {
-		return Exchanged{}, ErrInvalidTarget
 	}
 	jti, err := newJTI()
 	if err != nil {

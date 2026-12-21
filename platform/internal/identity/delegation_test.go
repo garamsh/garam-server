@@ -186,15 +186,15 @@ func TestIssueDelegation_AnIssuerThatReadsNoOwnersIssuesNoBotUnderAnOrganization
 	assert.NoError(t, err, "control: a bot under root needs no record here")
 }
 
-func TestIssueDelegation_RefusesAnAudienceOutsideTheList(t *testing.T) {
+func TestIssueDelegation_IssuesForTheAudienceTheCallerDecides(t *testing.T) {
 	issuer := ownedIssuer(t)
 	d := delegation(ada, personsBot)
-	d.Audience = "elsewhere"
+	d.Audience = "https://tracker.example"
 	_, err := issuer.IssueDelegation(context.Background(), d)
-	require.ErrorIs(t, err, identity.ErrInvalidTarget)
-	d.Audience = identity.AudiencePolicy
+	assert.NoError(t, err, "a deployment's audience is the caller's to decide")
+	d.Audience = ""
 	_, err = issuer.IssueDelegation(context.Background(), d)
-	assert.NoError(t, err, "control: an audience on the list is issued")
+	assert.Error(t, err, "a token for no audience is refused")
 }
 
 func TestIssueDelegation_RefusesWhatTheSignerRefuses(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/workload"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -323,4 +324,48 @@ func storedKey(id int64, instanceGRN, kid, jwk string, createdAt, retiresAt, rev
 		k.State = app.KeyStateActive
 	}
 	return k, nil
+}
+
+// WorkloadIdentity reads what g's workloads prove themselves by.
+func (s *Store) WorkloadIdentity(ctx context.Context, g grn.GRN) (workload.Identity, error) {
+	row, err := s.q.GetWorkloadIdentity(ctx, g.String())
+	if err != nil {
+		return workload.Identity{}, pgxerr.Classify(err, "get workload identity", app.ErrWorkloadIdentityNotFound, nil)
+	}
+	id, err := workload.NewIdentity(workload.Kind(row.Kind), row.Issuer, row.Subject, row.Jwks)
+	if err != nil {
+		return workload.Identity{}, errorx.Wrap(err, "stored workload identity of "+g.String(), errorx.KindInternal)
+	}
+	return id, nil
+}
+
+// SetWorkloadIdentity replaces g's workload identity with id.
+func (s *Store) SetWorkloadIdentity(ctx context.Context, g grn.GRN, id workload.Identity) error {
+	jwks, err := id.JWKS()
+	if err != nil {
+		return err
+	}
+	n, err := s.q.SetWorkloadIdentity(ctx, db.SetWorkloadIdentityParams{
+		InstanceGrn: g.String(), Kind: string(id.Kind()), Issuer: id.Issuer(), Subject: id.Subject(), Jwks: jwks,
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "set workload identity", nil, nil)
+	}
+	if n == 0 {
+		return app.ErrInstanceNotFound
+	}
+	return nil
+}
+
+// SpendJTI spends jti of an assertion g's key signed.
+func (s *Store) SpendJTI(ctx context.Context, g grn.GRN, jti string, expiresAt time.Time) error {
+	return s.inTx(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, _ time.Time) error {
+		if err := q.SweepInstanceJTIs(ctx, g.String()); err != nil {
+			return pgxerr.Classify(err, "sweep instance jtis", nil, nil)
+		}
+		_, err := q.SpendInstanceJTI(ctx, db.SpendInstanceJTIParams{
+			InstanceGrn: g.String(), Jti: jti, ExpiresAt: pgxtype.Timestamptz(expiresAt),
+		})
+		return pgxerr.Classify(err, "spend instance jti", app.ErrJTISpent, nil)
+	})
 }

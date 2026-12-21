@@ -64,6 +64,10 @@ type connectionClusters struct {
 	exchange *bot.BotExchange
 	// serviceExchange is what MintServiceToken was handed.
 	serviceExchange *bot.ServiceExchange
+	// delegation is what MintDelegation was handed, and delegated
+	// what it answers beside err.
+	delegation *bot.DelegationExchange
+	delegated  bot.Delegated
 	// held is the live bot token each value is, as ResolveBotToken
 	// answers it; a value it does not name is not live.
 	held map[string]bot.HeldBotToken
@@ -120,6 +124,11 @@ func (c *connectionClusters) MintServiceToken(ctx context.Context, exchange bot.
 	}
 	return &bot.ServiceToken{Value: "signed.service.token", Bot: grn.New("acme", bot.BotServiceType, "decl-a"),
 		Place: connectedGRN, ExpiresIn: bot.ServiceTokenTTL, ExpiresAt: time.Now().Add(bot.ServiceTokenTTL)}, nil
+}
+
+func (c *connectionClusters) MintDelegation(_ context.Context, exchange bot.DelegationExchange) (bot.Delegated, error) {
+	c.delegation = &exchange
+	return c.delegated, c.err
 }
 
 func (c *connectionClusters) ResolveBotToken(_ context.Context, value string) (bot.HeldBotToken, error) {

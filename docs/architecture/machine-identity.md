@@ -471,12 +471,20 @@ and its place's connector obtains its token. The claims are garam-bot's
 
 ## A bot's delegated token
 
-**Built in part: the issuer signs the token; no exchange issues one
-yet.** `signer.Key.SignDelegation` and `identity.Issuer.IssueDelegation`
-sign the claims below and refuse a lifetime past 600 seconds, an empty
-`act.sub` or `cnf.jkt`, no scope and `act` nested past four. Until an
-exchange calls them, a bot's tokens are §A declared bot's token's,
-which name the bot as `sub`.
+**Built in part: a cluster's device exchanges for one; a desktop
+does not yet.** `signer.Key.SignDelegation` and
+`identity.Issuer.IssueDelegation` sign the claims below and refuse a
+lifetime past 600 seconds, an empty `act.sub` or `cnf.jkt`, no scope
+and `act` nested past four; the caller decides the audience. The
+machine listener's token endpoint issues one to a connected cluster's
+instance for its organization's declared bot (`bot.MintDelegation`),
+an exchange told from the two older ones by `actor_token_type`
+`urn:ietf:params:oauth:token-type:jwt`. Those two still answer, and
+every other bot's tokens are §A declared bot's token's, which name the
+bot as `sub`. The answer's `token_type` is `DPoP` for every audience
+until an app's record says whether it checks proofs. No route records
+an instance's workload identity yet: an instance with none recorded is
+refused.
 [ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
 decides the target and garam ADR-0367 the client's side.
 
@@ -512,7 +520,13 @@ decides the target and garam ADR-0367 the client's side.
   of two its registration names: a projected ServiceAccount token of
   the cluster's own OIDC issuer, the operator's default, or a SPIFFE
   SVID of the cluster's own trust domain. garam hands a cluster no
-  SVID of ours (§Programs inside our servers).
+  SVID of ours (§Programs inside our servers). The registration
+  records the issuer or trust domain, the one subject, and up to eight
+  public keys, which the instance sends again to rotate them; garam
+  fetches no key from a URL the organization names. The token's
+  audience is the token endpoint, and `iss`, `aud` and `exp` are
+  checked. An X.509-SVID is not taken: it would need mutual TLS on
+  the machine listener, whose callers present bearer tokens.
 
 ## The issuer
 

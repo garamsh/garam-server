@@ -1,0 +1,486 @@
+package bot_test
+
+import (
+	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/signer"
+	"github.com/garamsh/garam-server/platform/internal/workload"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+const (
+	deviceKID        = "device-key"
+	clusterIssuer    = "https://oidc.cluster.test"
+	clusterAccount   = "system:serviceaccount:garam:connector"
+	spiffeDomain     = "spiffe://cluster.test"
+	spiffeID         = "spiffe://cluster.test/ns/garam/sa/connector"
+	delegationScope  = "codehub:repo.read codehub:repo.write"
+	workloadKeyID    = "sa-key"
+	delegationBotID  = "decl-a"
+	delegationAssert = "bot-assertion-jti"
+)
+
+// deviceToken is self's live access token.
+var deviceToken = app.TokenPrefix + strings.Repeat("cd", 32)
+
+// delegationStore is the instance self: its access token, its live
+// key, the workload identity its registration recorded, the jtis it
+// spent, the declaration placing decl-a, and the installations that
+// stand.
+type delegationStore struct {
+	app.CredentialStore
+	bot.DeclarationStore
+	deviceKey   *rsa.PrivateKey
+	identity    *workload.Identity
+	spent       map[string]bool
+	manifest    string
+	tombstone   bool
+	keyFault    error
+	asksNot     bool
+	installed   bool
+	resolveHash string
+}
+
+func (s *delegationStore) ResolveToken(_ context.Context, hash string) (app.TokenHolder, error) {
+	s.resolveHash = hash
+	if hash != app.HashSecret(deviceToken) {
+		return app.TokenHolder{}, app.ErrTokenInvalid
+	}
+	return app.TokenHolder{Instance: self, Installation: selfInstallation, RequestsBotHosting: !s.asksNot}, nil
+}
+
+func (s *delegationStore) VerificationKey(_ context.Context, g grn.GRN, kid string) (app.Key, error) {
+	if s.keyFault != nil {
+		return app.Key{}, s.keyFault
+	}
+	if g != self || kid != deviceKID {
+		return app.Key{}, operator.ErrClientInvalid
+	}
+	return app.Key{Instance: self, KID: kid, Public: &s.deviceKey.PublicKey}, nil
+}
+
+func (s *delegationStore) WorkloadIdentity(_ context.Context, g grn.GRN) (workload.Identity, error) {
+	if s.identity == nil || g != self {
+		return workload.Identity{}, app.ErrWorkloadIdentityNotFound
+	}
+	return *s.identity, nil
+}
+
+func (s *delegationStore) SpendJTI(_ context.Context, g grn.GRN, jti string, _ time.Time) error {
+	key := g.String() + " " + jti
+	if s.spent[key] {
+		return app.ErrJTISpent
+	}
+	s.spent[key] = true
+	return nil
+}
+
+func (s *delegationStore) GetDeclaration(_ context.Context, _ grn.GRN, id string) (bot.Declaration, error) {
+	if s.tombstone || id != delegationBotID {
+		return bot.Declaration{}, bot.ErrDeclarationNotFound
+	}
+	object, err := bot.ParseDeclaredObject([]byte(s.manifest))
+	if err != nil {
+		return bot.Declaration{}, err
+	}
+	return bot.Declaration{ID: id, Object: object}, nil
+}
+
+func (s *delegationStore) IsInstallationLive(context.Context, grn.GRN) (bool, error) {
+	return s.installed, nil
+}
+
+// delegationIssuer records what it was asked to sign.
+type delegationIssuer struct {
+	issued []identity.Delegation
+	err    error
+}
+
+func (d *delegationIssuer) IssueDelegation(_ context.Context, del identity.Delegation) (identity.Exchanged, error) {
+	if d.err != nil {
+		return identity.Exchanged{}, d.err
+	}
+	d.issued = append(d.issued, del)
+	return identity.Exchanged{Token: "signed.delegation", ExpiresIn: int(del.Lifetime / time.Second)}, nil
+}
+
+// clusterFixture is a cluster device and everything its exchange
+// presents, each part signed by the key that stands for it.
+type clusterFixture struct {
+	svc      bot.Service
+	store    *delegationStore
+	issuer   *delegationIssuer
+	hosts    *hosting
+	workload *rsa.PrivateKey
+	proofKey *ecdsa.PrivateKey
+}
+
+func newClusterFixture(t *testing.T) *clusterFixture {
+	t.Helper()
+	deviceKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	workloadKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	proofKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	id, err := workload.NewIdentity(workload.KindKubernetes, clusterIssuer, clusterAccount,
+		jwks(t, workloadKey, workloadKeyID))
+	require.NoError(t, err)
+	deployments, err := app.ParseDeployments([]byte(
+		`{"codehub":{"server":"https://codehub.example","audience":"` + codehubAudience + `"}}`))
+	require.NoError(t, err)
+	f := &clusterFixture{
+		store: &delegationStore{deviceKey: deviceKey, identity: &id, spent: map[string]bool{},
+			manifest: naming(codehubAudience), installed: true},
+		issuer:   &delegationIssuer{},
+		hosts:    &hosting{hosts: map[grn.GRN]bool{selfInstallation: true}},
+		workload: workloadKey,
+		proofKey: proofKey,
+	}
+	f.svc = bot.NewService(f.store, f.store, nil, nil, bot.Config{
+		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
+		Deployments: deployments, Installations: f.store, Delegations: f.issuer,
+		Now: func() time.Time { return now },
+	})
+	return f
+}
+
+// jwks is key's public half as a set under kid.
+func jwks(t *testing.T, key *rsa.PrivateKey, kid string) []byte {
+	t.Helper()
+	raw, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
+		{Key: &key.PublicKey, KeyID: kid, Algorithm: string(jose.RS256), Use: "sig"}}})
+	require.NoError(t, err)
+	return raw
+}
+
+// sign is claims signed by key under kid, RS256.
+func sign(t *testing.T, key *rsa.PrivateKey, kid string, claims ...any) string {
+	t.Helper()
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key},
+		(&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", kid))
+	require.NoError(t, err)
+	builder := jwt.Signed(signer)
+	for _, c := range claims {
+		builder = builder.Claims(c)
+	}
+	token, err := builder.Serialize()
+	require.NoError(t, err)
+	return token
+}
+
+// serviceAccountClaims is the projected token the device's pod holds,
+// for the token endpoint, living ten minutes.
+func serviceAccountClaims() jwt.Claims {
+	return jwt.Claims{Issuer: clusterIssuer, Subject: clusterAccount, Audience: jwt.Audience{tokenURL},
+		IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)), Expiry: jwt.NewNumericDate(now.Add(9 * time.Minute))}
+}
+
+// assertionClaims is the device's bot assertion for decl-a, living a
+// minute, carrying the proof key's public half.
+func (f *clusterFixture) assertionClaims(t *testing.T) (jwt.Claims, map[string]any) {
+	t.Helper()
+	public, err := json.Marshal(jose.JSONWebKey{Key: &f.proofKey.PublicKey})
+	require.NoError(t, err)
+	return jwt.Claims{Issuer: self.String(), Subject: bot.BotGRN(self.Organization, delegationBotID).String(),
+			Audience: jwt.Audience{tokenURL}, ID: delegationAssert,
+			IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(time.Minute))},
+		map[string]any{"cnf": map[string]json.RawMessage{"jwk": public}}
+}
+
+// exchange is the well-formed exchange f's device makes.
+func (f *clusterFixture) exchange(t *testing.T) bot.DelegationExchange {
+	t.Helper()
+	claims, cnf := f.assertionClaims(t)
+	return bot.DelegationExchange{
+		SubjectToken:      deviceToken,
+		WorkloadProof:     sign(t, f.workload, workloadKeyID, serviceAccountClaims()),
+		WorkloadProofType: workload.AssertionTypeKubernetes,
+		BotAssertion:      sign(t, f.store.deviceKey, deviceKID, claims, cnf),
+		Audience:          codehubAudience,
+		Scope:             delegationScope,
+	}
+}
+
+// thumbprintOf is the RFC 7638 thumbprint of key's public half.
+func thumbprintOf(t *testing.T, key *ecdsa.PrivateKey) string {
+	t.Helper()
+	sum, err := (&jose.JSONWebKey{Key: &key.PublicKey}).Thumbprint(crypto.SHA256)
+	require.NoError(t, err)
+	return base64.RawURLEncoding.EncodeToString(sum)
+}
+
+// TestMintDelegation_SignsTheBotsTokenForItsOrganization is the
+// success path with the projected service account token, the default
+// proof (ADR-0362 decision 8): the owner is the organization whose
+// declared bot it is, the device the client, the token bound to the
+// assertion's key for 600 seconds, and the answer names all four.
+func TestMintDelegation_SignsTheBotsTokenForItsOrganization(t *testing.T) {
+	f := newClusterFixture(t)
+	got, err := f.svc.MintDelegation(context.Background(), f.exchange(t))
+	require.NoError(t, err)
+
+	placed := bot.BotGRN(self.Organization, delegationBotID)
+	assert.Equal(t, []identity.Delegation{{
+		Owner: grn.Org(self.Organization), Bot: placed, Audience: codehubAudience,
+		Scope: []string{"codehub:repo.read", "codehub:repo.write"}, ClientID: self.String(),
+		KeyThumbprint: thumbprintOf(t, f.proofKey), Lifetime: signer.MaxDelegationLifetime,
+	}}, f.issuer.issued)
+	assert.Equal(t, bot.Delegated{Owner: grn.Org(self.Organization), Bot: placed, Device: self,
+		Audience: codehubAudience, Token: "signed.delegation", ExpiresIn: signer.MaxDelegationLifetime,
+		ExpiresAt: now.Add(signer.MaxDelegationLifetime)}, got)
+	assert.True(t, f.store.spent[self.String()+" "+delegationAssert], "the assertion's jti is spent")
+}
+
+// TestMintDelegation_AcceptsAJWTSVIDWhereTheRegistrationRecordedOne is
+// the optional proof (ADR-0362 decision 8): a JWT-SVID verified against
+// the trust domain's bundle the registration recorded.
+func TestMintDelegation_AcceptsAJWTSVIDWhereTheRegistrationRecordedOne(t *testing.T) {
+	f := newClusterFixture(t)
+	id, err := workload.NewIdentity(workload.KindSPIFFE, spiffeDomain, spiffeID,
+		jwks(t, f.workload, workloadKeyID))
+	require.NoError(t, err)
+	f.store.identity = &id
+	svid := jwt.Claims{Subject: spiffeID, Audience: jwt.Audience{tokenURL},
+		IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(5 * time.Minute))}
+
+	ex := f.exchange(t)
+	ex.WorkloadProof, ex.WorkloadProofType = sign(t, f.workload, workloadKeyID, svid), workload.AssertionTypeSPIFFE
+	_, err = f.svc.MintDelegation(context.Background(), ex)
+	require.NoError(t, err)
+
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	ex = f.exchange(t)
+	ex.WorkloadProof, ex.WorkloadProofType = sign(t, other, workloadKeyID, svid), workload.AssertionTypeSPIFFE
+	_, err = f.svc.MintDelegation(context.Background(), ex)
+	assert.ErrorIs(t, err, bot.ErrWorkloadUnproved, "an SVID outside the recorded bundle")
+
+	ex = f.exchange(t)
+	ex.WorkloadProofType = workload.AssertionTypeSPIFFE
+	_, err = f.svc.MintDelegation(context.Background(), ex)
+	assert.ErrorIs(t, err, bot.ErrWorkloadUnproved, "a service account token where an SVID is recorded")
+	assert.Len(t, f.issuer.issued, 1)
+}
+
+// TestMintDelegation_Refuses holds each of ADR-0362 decision 4's six
+// checks, and the workload proof of decision 8, to the success path as
+// its control: nothing refused is signed, and what was read before the
+// refusal is answered for the credential event.
+func TestMintDelegation_Refuses(t *testing.T) {
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name   string
+		change func(*testing.T, *clusterFixture, *bot.DelegationExchange)
+		want   error
+		// bot is whether the refusal comes after the bot was read.
+		bot bool
+	}{
+		// Check 1: the subject is a live instance's access token.
+		{"a subject token not live", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.SubjectToken = app.TokenPrefix + strings.Repeat("00", 32)
+		}, bot.ErrSubjectTokenRefused, false},
+		{"a subject token not an access token", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.SubjectToken = "not-a-garam-token"
+		}, bot.ErrSubjectTokenRefused, false},
+		{"an installation not hosting bots", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.hosts.hosts = map[grn.GRN]bool{}
+		}, bot.ErrNotHosting, false},
+		// Check 2: the workload proves the device as its registration
+		// recorded.
+		{"no workload identity recorded", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.store.identity = nil
+		}, bot.ErrWorkloadUnproved, false},
+		{"a token of an issuer not recorded", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims := serviceAccountClaims()
+			claims.Issuer = "https://oidc.elsewhere.test"
+			e.WorkloadProof = sign(t, f.workload, workloadKeyID, claims)
+		}, bot.ErrWorkloadUnproved, false},
+		{"a token signed outside the recorded keys", func(t *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.WorkloadProof = sign(t, other, workloadKeyID, serviceAccountClaims())
+		}, bot.ErrWorkloadUnproved, false},
+		{"a token for another audience", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims := serviceAccountClaims()
+			claims.Audience = jwt.Audience{"https://kubernetes.default.svc"}
+			e.WorkloadProof = sign(t, f.workload, workloadKeyID, claims)
+		}, bot.ErrWorkloadUnproved, false},
+		{"an expired service account token", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			// Past the minute of clock skew the check allows.
+			claims := serviceAccountClaims()
+			claims.IssuedAt = jwt.NewNumericDate(now.Add(-time.Hour))
+			claims.Expiry = jwt.NewNumericDate(now.Add(-2 * time.Minute))
+			e.WorkloadProof = sign(t, f.workload, workloadKeyID, claims)
+		}, bot.ErrWorkloadUnproved, false},
+		{"another proof type", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.WorkloadProofType = workload.AssertionTypeSPIFFE
+		}, bot.ErrWorkloadUnproved, false},
+		// Check 6: the bot assertion is the device's, for this
+		// endpoint, within a minute, carrying a key, not replayed.
+		{"an assertion by a key not the device's", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			e.BotAssertion = sign(t, other, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an assertion under a kid not live", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			e.BotAssertion = sign(t, f.store.deviceKey, "withdrawn", claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an assertion issued by another instance", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.Issuer = grn.New("acme", app.InstanceType, "0000000000000000").String()
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an assertion for another endpoint", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.Audience = jwt.Audience{"https://elsewhere.test/oauth/token"}
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an assertion living past a minute", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.Expiry = jwt.NewNumericDate(now.Add(61 * time.Second))
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an expired assertion", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.IssuedAt = jwt.NewNumericDate(now.Add(-2 * time.Minute))
+			claims.Expiry = jwt.NewNumericDate(now.Add(-time.Minute))
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an assertion without a jti", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.ID = ""
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an assertion carrying no key", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, _ := f.assertionClaims(t)
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an assertion carrying a private key", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, _ := f.assertionClaims(t)
+			private, err := json.Marshal(jose.JSONWebKey{Key: f.proofKey})
+			require.NoError(t, err)
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims,
+				map[string]any{"cnf": map[string]json.RawMessage{"jwk": private}})
+		}, bot.ErrBotAssertionRefused, false},
+		{"a replayed assertion", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.store.spent[self.String()+" "+delegationAssert] = true
+		}, bot.ErrBotAssertionRefused, true},
+		// Check 3: a live declaration places the bot on the device.
+		{"a bot of another organization", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.Subject = bot.BotGRN("globex", delegationBotID).String()
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotNotPlaced, false},
+		{"a subject that is no bot", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.Subject = self.String()
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotNotPlaced, false},
+		{"a declaration withdrawn", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.store.tombstone = true
+		}, bot.ErrBotNotPlaced, true},
+		// Check 4: the audience is a deployment the declaration names.
+		{"an audience no deployment holds", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.Audience = "tracker.test"
+		}, bot.ErrServiceAudienceRefused, true},
+		{"a deployment the declaration does not name", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.store.manifest = naming("elsewhere.test")
+		}, bot.ErrServiceAudienceRefused, true},
+		// Check 5: each scope is an action of that service.
+		{"no scope", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.Scope = " "
+		}, bot.ErrScopeRefused, true},
+		{"an action of another service", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.Scope = "codehub:repo.read sandbox:sandbox.exec"
+		}, bot.ErrScopeRefused, true},
+		{"a name the catalogue does not hold", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.Scope = "codehub:repo.everything"
+		}, bot.ErrScopeRefused, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newClusterFixture(t)
+			ex := f.exchange(t)
+			tc.change(t, f, &ex)
+			got, err := f.svc.MintDelegation(context.Background(), ex)
+			assert.ErrorIs(t, err, tc.want)
+			assert.Empty(t, f.issuer.issued, "nothing refused is signed")
+			assert.Equal(t, ex.Audience, got.Audience)
+			if tc.want == bot.ErrSubjectTokenRefused {
+				assert.True(t, got.Device.IsZero(), "no device was read")
+				return
+			}
+			assert.Equal(t, self, got.Device)
+			assert.Equal(t, tc.bot, !got.Bot.IsZero(), "the bot is answered once read: %v", got.Bot)
+		})
+	}
+}
+
+// TestMintDelegation_SpendsTheAssertionOnlyOnceEveryCheckPassed holds
+// that a refused exchange leaves the jti for the retry, and a second
+// use of a granted one is refused.
+func TestMintDelegation_SpendsTheAssertionOnlyOnceEveryCheckPassed(t *testing.T) {
+	f := newClusterFixture(t)
+	ex := f.exchange(t)
+	refused := ex
+	refused.Scope = "codehub:repo.everything"
+	_, err := f.svc.MintDelegation(context.Background(), refused)
+	require.ErrorIs(t, err, bot.ErrScopeRefused)
+	assert.Empty(t, f.store.spent)
+
+	_, err = f.svc.MintDelegation(context.Background(), ex)
+	require.NoError(t, err)
+	_, err = f.svc.MintDelegation(context.Background(), ex)
+	assert.ErrorIs(t, err, bot.ErrBotAssertionRefused)
+	assert.Len(t, f.issuer.issued, 1)
+}
+
+// TestMintDelegation_PassesFaultsAndTheIssuersRefusalThrough holds that
+// a store fault is not read as a refused assertion, and that what the
+// issuer refuses is answered as it refused it.
+func TestMintDelegation_PassesFaultsAndTheIssuersRefusalThrough(t *testing.T) {
+	f := newClusterFixture(t)
+	fault := errorx.Wrap(errors.New("down"), "get key", errorx.KindInternal)
+	f.store.keyFault = fault
+	_, err := f.svc.MintDelegation(context.Background(), f.exchange(t))
+	assert.ErrorIs(t, err, fault)
+	assert.NotErrorIs(t, err, bot.ErrBotAssertionRefused)
+
+	f = newClusterFixture(t)
+	f.issuer.err = identity.ErrNotDelegable
+	_, err = f.svc.MintDelegation(context.Background(), f.exchange(t))
+	assert.ErrorIs(t, err, identity.ErrNotDelegable)
+}
+
+// TestMintDelegation_IsUnavailableWithoutAnIssuer holds a process
+// holding no issuer to refusing every exchange before reading it.
+func TestMintDelegation_IsUnavailableWithoutAnIssuer(t *testing.T) {
+	f := newClusterFixture(t)
+	svc := bot.NewService(f.store, f.store, nil, nil, bot.Config{
+		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
+		Installations: f.store, Now: func() time.Time { return now },
+	})
+	_, err := svc.MintDelegation(context.Background(), f.exchange(t))
+	assert.ErrorIs(t, err, bot.ErrDelegationsUnavailable)
+	assert.Empty(t, f.store.resolveHash, "nothing was read")
+}

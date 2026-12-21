@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/workload"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -43,6 +44,16 @@ type CredentialStore interface {
 	// the record, its installation's app and the key it rests on, and
 	// records the instance's contact, or ErrTokenInvalid.
 	ResolveToken(ctx context.Context, hash string) (TokenHolder, error)
+	// WorkloadIdentity answers what g's workloads prove themselves by
+	// (ADR-0362 decision 8), or ErrWorkloadIdentityNotFound where its
+	// registration recorded none.
+	WorkloadIdentity(ctx context.Context, g grn.GRN) (workload.Identity, error)
+	// SetWorkloadIdentity replaces what g's workloads prove themselves
+	// by with id. ErrInstanceNotFound where no record is g.
+	SetWorkloadIdentity(ctx context.Context, g grn.GRN, id workload.Identity) error
+	// SpendJTI spends jti of an assertion g's key signed, kept until
+	// expiresAt, or answers ErrJTISpent where it was spent before.
+	SpendJTI(ctx context.Context, g grn.GRN, jti string, expiresAt time.Time) error
 	// Rotate adds successor beside g's live keys, authorized by the
 	// live key whose row is authorizedBy, checks each of signed's dates
 	// at the database's time and spends its jti, in one transaction

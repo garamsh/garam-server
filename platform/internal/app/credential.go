@@ -59,6 +59,12 @@ var (
 	ErrKeyNotFound = errorx.New(errorx.KindNotFound, "instance key not found")
 	// ErrTokenInvalid refuses a token no live row stands for.
 	ErrTokenInvalid = errorx.New(errorx.KindUnauthenticated, "instance token is not valid")
+	// ErrWorkloadIdentityNotFound is an instance whose registration
+	// recorded nothing its workloads prove themselves by.
+	ErrWorkloadIdentityNotFound = errorx.New(errorx.KindFailedPrecondition,
+		"the instance records no workload identity")
+	// ErrJTISpent is an assertion's jti the instance spent before.
+	ErrJTISpent = errorx.New(errorx.KindUnauthenticated, "the assertion's jti is spent")
 	// ErrInvalidProof refuses a rotation whose JWSs do not prove both
 	// keys (ROT-2).
 	ErrInvalidProof = errorx.New(errorx.KindInvalidArgument, "the rotation's proof does not hold")

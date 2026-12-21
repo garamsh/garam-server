@@ -435,7 +435,8 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
-		ServiceTokens: serviceTokens(cfg.Identity), TrustPolicies: botStore})
+		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity),
+		TrustPolicies: botStore})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
 	// with its own error body (ADR-0186).
@@ -488,6 +489,15 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 // deployment, or nil where the listener holds none: a nil *Issuer in
 // the interface would not read as absent.
 func serviceTokens(issuer *identity.Issuer) bot.ServiceTokenIssuer {
+	if issuer == nil {
+		return nil
+	}
+	return issuer
+}
+
+// delegations is issuer as what signs a bot's token for its owner,
+// nil where the process signs none.
+func delegations(issuer *identity.Issuer) bot.DelegationIssuer {
 	if issuer == nil {
 		return nil
 	}

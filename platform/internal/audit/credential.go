@@ -17,6 +17,9 @@ const (
 	CredentialOperatorCertificate CredentialKind = "operator_certificate"
 	// CredentialBotAccessToken is a token a bot's assignee minted for it.
 	CredentialBotAccessToken CredentialKind = "bot_access_token"
+	// CredentialBotDelegation is a bot's token a device exchanged for it
+	// (ADR-0362 decision 4).
+	CredentialBotDelegation CredentialKind = "bot_delegation"
 )
 
 // CredentialAction is what was asked of garam.
@@ -63,6 +66,44 @@ type Credential struct {
 	reason   string
 	serial   string
 	validity Validity
+	// delegation is what a bot's exchange names beside its bot, set on
+	// a [CredentialBotDelegation] event alone.
+	delegation *Delegation
+}
+
+// Delegation is what an event of a bot's exchange names beside the bot
+// it is about: the owner the token speaks for, zero where the exchange
+// was refused before garam read it, the device that asked and the
+// audience asked for.
+type Delegation struct {
+	Owner    grn.GRN
+	Device   grn.GRN
+	Audience string
+}
+
+// DelegationIssued is a bot's token issued to device for bot, valid for
+// v.
+func DelegationIssued(bot grn.GRN, d Delegation, v Validity) Credential {
+	c := CredentialIssued(bot, CredentialBotDelegation, ActionIssue, "", v, false)
+	c.delegation = &d
+	return c
+}
+
+// DelegationRefused is a bot's exchange garam refused with a failure of
+// reason. bot is the device where the exchange named no bot garam read.
+func DelegationRefused(bot grn.GRN, d Delegation, reason errorx.Kind) Credential {
+	c := CredentialRefused(bot, CredentialBotDelegation, ActionIssue, reason)
+	c.delegation = &d
+	return c
+}
+
+// Delegation is what an event of a bot's exchange names beside its
+// bot; ok is false for every other event.
+func (c Credential) Delegation() (Delegation, bool) {
+	if c.delegation == nil {
+		return Delegation{}, false
+	}
+	return *c.delegation, true
 }
 
 // CredentialIssued is a credential of kind issued to subject. serial is a
