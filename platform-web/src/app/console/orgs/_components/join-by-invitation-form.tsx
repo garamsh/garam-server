@@ -52,7 +52,7 @@ export function JoinByInvitationForm() {
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex w-full flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         const link = new FormData(event.currentTarget).get("invitation");
@@ -67,11 +67,21 @@ export function JoinByInvitationForm() {
     >
       <div className="flex flex-col gap-2">
         <Label htmlFor="invitation">{t("orgs.join.link")}</Label>
-        <Input id="invitation" name="invitation" required autoComplete="off" />
+        <Input
+          id="invitation"
+          name="invitation"
+          required
+          autoComplete="off"
+          className="h-10 pointer-coarse:h-11"
+        />
       </div>
       {refusal !== null && <Refusal>{refusal}</Refusal>}
       <div>
-        <Button type="submit" variant="outline">
+        <Button
+          type="submit"
+          variant="outline"
+          className="h-10 px-4 pointer-coarse:h-11"
+        >
           {t("orgs.join.submit")}
         </Button>
       </div>

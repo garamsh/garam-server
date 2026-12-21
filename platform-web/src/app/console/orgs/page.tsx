@@ -1,12 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@garam/design/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@garam/design/ui/card";
+import { Card, CardTitle } from "@garam/design/ui/card";
+import { Separator } from "@garam/design/ui/separator";
 
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -16,6 +12,7 @@ import { listConsoleOrgs } from "../_components/console-orgs";
 import { OrgTile } from "../_components/org-tile";
 import { ListPage } from "../_components/templates/list-page";
 import { JoinByInvitationForm } from "./_components/join-by-invitation-form";
+import { CreateOrgForm } from "./new/_components/create-org-form";
 
 /** Head metadata for the organizations route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,8 +22,10 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * The console's first screen: every organization the caller belongs to.
  * One who belongs to none, as a new account does, is offered the two
- * ways into one side by side (#2460 §9): create one, or join by the
- * invitation link someone sent.
+ * ways into one (#2460 §9) in one column: name a new one here and
+ * create it, the screen's one primary action, or, under a rule, join by
+ * the invitation link someone sent. Each field's label names it, so
+ * neither carries a heading of its own.
  */
 export default async function OrgsPage() {
   const t = translator(await readLocale());
@@ -52,25 +51,10 @@ export default async function OrgsPage() {
       }
     >
       {orgs.orgs.length === 0 ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("orgs.createCard")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Button asChild>
-                <Link href="/console/orgs/new">{t("orgs.create")}</Link>
-              </Button>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("orgs.joinCard")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <JoinByInvitationForm />
-            </CardContent>
-          </Card>
+        <div className="flex w-full max-w-[30rem] flex-col gap-4">
+          <CreateOrgForm />
+          <Separator />
+          <JoinByInvitationForm />
         </div>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
