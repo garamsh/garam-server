@@ -188,7 +188,7 @@ export default async function OperatorPage({ params, searchParams }: Params) {
     operators.status === "ok"
       ? operators.data.find((other) => other.manager === o.grn)
       : undefined;
-  const setupHref = `${orgHref(org, "places")}/${operator}/connect${
+  const setupHref = `${orgHref(org, "clusters")}/${operator}/connect${
     control === undefined ? "" : `?pair=${slugFromGrn(control.grn)}`
   }`;
   const registeredBy =
@@ -260,7 +260,7 @@ export default async function OperatorPage({ params, searchParams }: Params) {
   const overviewTab = allowed("readReports") ? (
     <OperatorReportsProvider source={reportsSource(t, org, hosted)}>
       <div className="flex flex-col gap-4">
-        <ProvidedReportsNotice operatorsHref={orgHref(org, "places")} />
+        <ProvidedReportsNotice operatorsHref={orgHref(org, "clusters")} />
         {overview}
       </div>
     </OperatorReportsProvider>
@@ -294,7 +294,7 @@ export default async function OperatorPage({ params, searchParams }: Params) {
               description: (
                 <span>
                   <Link
-                    href={`${orgHref(org, "places")}/${slugFromGrn(control.grn)}`}
+                    href={`${orgHref(org, "clusters")}/${slugFromGrn(control.grn)}`}
                     className="underline-offset-4 hover:underline"
                   >
                     {control.name}

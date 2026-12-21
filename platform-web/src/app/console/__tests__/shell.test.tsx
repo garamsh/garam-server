@@ -233,11 +233,11 @@ describe("the menu", () => {
   });
 
   it("opens the entry the page on screen is inside, and marks the page", () => {
-    path.current = "/console/orgs/acme/places";
+    path.current = "/console/orgs/acme/clusters";
     renderSidebar("owner");
 
     expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Places" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Clusters" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -394,7 +394,7 @@ function renderChat(shellChats: ShellChats | null | undefined = chats) {
 }
 
 describe("the sidebar under Chat", () => {
-  it("lists the groups and the direct chats with their unread counts", () => {
+  it("lists the teams and the direct chats with their unread counts", () => {
     renderChat();
 
     const list = screen.getByRole("navigation", { name: "Chat list" });

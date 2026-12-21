@@ -57,7 +57,7 @@ function renderPalette(
 ) {
   return render(
     <LocaleProvider locale={locale}>
-      <input aria-label="Group name" />
+      <input aria-label="Team name" />
       <CommandPalette orgs={list} />
     </LocaleProvider>,
   );
@@ -105,12 +105,10 @@ describe("command palette", () => {
     const user = userEvent.setup();
     renderPalette();
 
-    await user.click(screen.getByRole("textbox", { name: "Group name" }));
+    await user.click(screen.getByRole("textbox", { name: "Team name" }));
     await user.keyboard("/");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Group name" })).toHaveValue(
-      "/",
-    );
+    expect(screen.getByRole("textbox", { name: "Team name" })).toHaveValue("/");
 
     // Control: the same key away from a field opens it.
     await user.click(document.body);
@@ -216,7 +214,7 @@ describe("command palette", () => {
     expect(dialog).toHaveTextContent(/↵\s*열기/);
     expect(dialog).not.toHaveTextContent("Go to");
     expect(
-      screen.getByPlaceholderText("구성원, 봇, 그룹, Cowork 항목 찾기…"),
+      screen.getByPlaceholderText("구성원, 봇, 팀, Cowork 항목 찾기…"),
     ).toBeVisible();
   });
 
@@ -238,7 +236,7 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(
-      screen.queryByRole("option", { name: "Groups" }),
+      screen.queryByRole("option", { name: "Teams" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Acme" })).toBeInTheDocument();
   });
@@ -251,7 +249,7 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(
-      screen.queryByRole("option", { name: "Groups" }),
+      screen.queryByRole("option", { name: "Teams" }),
     ).not.toBeInTheDocument();
   });
 
@@ -399,7 +397,7 @@ describe("command palette", () => {
       screen.queryByRole("option", { name: "Permissions" }),
     ).not.toBeInTheDocument();
     // Control: a section the server allows is still offered.
-    expect(screen.getByRole("option", { name: "Groups" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Teams" })).toBeInTheDocument();
   });
 
   it("opens on . with the page's actions alone, each with its consequence", async () => {
@@ -407,7 +405,7 @@ describe("command palette", () => {
     const action = vi.fn(async () => ({ status: "idle" }));
     render(
       <>
-        <input aria-label="Group name" />
+        <input aria-label="Team name" />
         <ActionDialog
           trigger={<Button type="button">Delete group</Button>}
           title="Delete Engineering?"
@@ -415,19 +413,19 @@ describe("command palette", () => {
           action={action}
           initialState={{ status: "idle" }}
           fields={{}}
-          confirmLabel="Delete group"
+          confirmLabel="Delete team"
           pendingLabel="Deleting…"
           done={() => false}
           command={{
-            label: "Delete group",
-            consequence: "Removes the group and its memberships.",
+            label: "Delete team",
+            consequence: "Removes the team and its memberships.",
           }}
         />
         <CommandPalette orgs={orgs} />
       </>,
     );
 
-    await user.click(screen.getByRole("textbox", { name: "Group name" }));
+    await user.click(screen.getByRole("textbox", { name: "Team name" }));
     await user.keyboard(".");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
@@ -437,12 +435,12 @@ describe("command palette", () => {
     const palette = await screen.findByRole("dialog", {
       name: "Actions on this page",
     });
-    expect(palette).toHaveTextContent("Removes the group and its memberships.");
+    expect(palette).toHaveTextContent("Removes the team and its memberships.");
     expect(
       screen.queryByRole("option", { name: "Use dark theme" }),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("option", { name: /^Delete group/ }));
+    await user.click(screen.getByRole("option", { name: /^Delete team/ }));
 
     expect(
       await screen.findByRole("alertdialog", { name: "Delete Engineering?" }),

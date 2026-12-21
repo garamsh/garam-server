@@ -110,7 +110,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
         children: [
           { label: "shell.admin.groups", segment: "teams" },
           { label: "shell.admin.projects", segment: "projects" },
-          { label: "shell.admin.places", segment: "places" },
+          { label: "shell.admin.places", segment: "clusters" },
           { label: "shell.admin.apps", segment: "apps" },
           { label: "shell.admin.connections", segment: "connections" },
           { label: "shell.admin.permissions", segment: "permissions" },

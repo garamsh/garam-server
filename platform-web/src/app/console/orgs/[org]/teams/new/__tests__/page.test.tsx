@@ -28,9 +28,9 @@ describe("new team page", () => {
 
     await renderServerComponent(NewTeamPage(params("acme")));
 
-    expect(screen.getByLabelText("Group name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Team name")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Create group" }),
+      screen.getByRole("button", { name: "Create team" }),
     ).toBeInTheDocument();
   });
 
@@ -44,9 +44,9 @@ describe("new team page", () => {
     await renderServerComponent(NewTeamPage(params("acme")));
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "No policy lets you create groups",
+      "No policy lets you create teams",
     );
-    expect(screen.queryByLabelText("Group name")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Team name")).not.toBeInTheDocument();
   });
 });
 
@@ -60,9 +60,9 @@ describe("create team form", () => {
     const user = userEvent.setup();
     render(<CreateTeamForm org="acme" />);
 
-    const name = screen.getByLabelText("Group name");
+    const name = screen.getByLabelText("Team name");
     await user.type(name, "Platform");
-    await user.click(screen.getByRole("button", { name: "Create group" }));
+    await user.click(screen.getByRole("button", { name: "Create team" }));
 
     await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
     expect(name).toHaveAccessibleDescription(REFUSAL_COPY.permissionDenied);

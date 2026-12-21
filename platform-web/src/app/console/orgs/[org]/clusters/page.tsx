@@ -162,7 +162,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
       }),
     ]);
 
-  const placesHref = orgHref(org, "places");
+  const placesHref = orgHref(org, "clusters");
   const clusters =
     operators.status === "ok" ? pairOperators(operators.data) : [];
   const openManagers = clusters.flatMap((row) =>

@@ -58,7 +58,7 @@ describe("addGroupMember", () => {
       addGroupMember({ status: "idle" }, form(alice.grn)),
     ).resolves.toEqual({
       status: "error",
-      message: "Already a member of this group. The list now shows it.",
+      message: "Already a member of this team. The list now shows it.",
     });
 
     // The control: a member garam does not hold yet is added, so the

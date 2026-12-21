@@ -26,13 +26,13 @@ function params(org: string) {
 }
 
 describe("teams section", () => {
-  it("lists the organization's groups, each linking to its own page", async () => {
+  it("lists the organization's teams, each linking to its own page", async () => {
     const { container } = await renderServerComponent(
       TeamsPage(params("acme")),
     );
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Groups and leads" }),
+      screen.getByRole("heading", { level: 1, name: "Teams" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Engineering" })).toHaveAttribute(
       "href",
@@ -44,7 +44,7 @@ describe("teams section", () => {
   it("offers team creation as a page of its own", async () => {
     await renderServerComponent(TeamsPage(params("acme")));
 
-    expect(screen.getByRole("link", { name: "Create group" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Create team" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/teams/new",
     );
@@ -59,9 +59,9 @@ describe("teams section", () => {
 
     await renderServerComponent(TeamsPage(params("acme")));
 
-    expect(screen.getByText("No group yet.")).toBeInTheDocument();
+    expect(screen.getByText("No team yet.")).toBeInTheDocument();
     // One line and the page's action, once: the empty state holds it.
-    expect(screen.getAllByRole("link", { name: "Create group" })).toHaveLength(
+    expect(screen.getAllByRole("link", { name: "Create team" })).toHaveLength(
       1,
     );
   });
@@ -97,18 +97,18 @@ describe("teams section", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(
       // Presence: the notice goes on to say where access comes from.
-      /^You can't view this organization's groups/,
+      /^You can't view this organization's teams/,
     );
-    expect(screen.queryByText("No group yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No team yet.")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Groups and leads" }),
+      screen.getByRole("heading", { level: 1, name: "Teams" }),
     ).toBeInTheDocument();
   });
 
   it("leaves out the create action only when the server denies it", async () => {
     server.use(answerPermissionChecks(() => "unknown"));
     const unknown = await renderServerComponent(TeamsPage(params("acme")));
-    expect(screen.getByRole("link", { name: "Create group" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Create team" })).toBeVisible();
     unknown.unmount();
 
     server.use(
@@ -119,7 +119,7 @@ describe("teams section", () => {
     await renderServerComponent(TeamsPage(params("acme")));
 
     expect(
-      screen.queryByRole("link", { name: "Create group" }),
+      screen.queryByRole("link", { name: "Create team" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Engineering" })).toBeVisible();
   });
@@ -132,7 +132,7 @@ describe("teams section", () => {
     expect(
       screen.getByRole("heading", { name: "Cannot reach the API" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No group yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No team yet.")).not.toBeInTheDocument();
   });
 
   it("says the API is unreachable when a dependency garam needs is down", async () => {
@@ -165,7 +165,7 @@ describe("teams section", () => {
     // The control: refused the list but allowed to create, the action
     // stays beside the notice.
     const allowed = await renderServerComponent(TeamsPage(params("acme")));
-    expect(screen.getByRole("link", { name: "Create group" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Create team" })).toBeVisible();
     allowed.unmount();
 
     server.use(
@@ -177,10 +177,10 @@ describe("teams section", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent(
       // Presence: the notice goes on to say where access comes from.
-      /^You can't view this organization's groups/,
+      /^You can't view this organization's teams/,
     );
     expect(
-      screen.queryByRole("link", { name: "Create group" }),
+      screen.queryByRole("link", { name: "Create team" }),
     ).not.toBeInTheDocument();
   });
 });

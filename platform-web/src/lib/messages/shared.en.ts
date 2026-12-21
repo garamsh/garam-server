@@ -55,7 +55,7 @@ export const sharedEn = {
   "shared.showSidebar": "Show sidebar",
   "shared.star": "Star {name}",
   "shared.controlBlockedTitle": "The control service can't be used here",
-  "shared.openPlaces": "Open places",
+  "shared.openPlaces": "Open clusters",
   "shared.openCluster": "Open the cluster",
   "shared.storedAck": "I have stored the {noun}. It won't be shown again.",
   "shared.starUnread":

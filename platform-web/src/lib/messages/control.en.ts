@@ -2,7 +2,7 @@
 // call or cannot be reached, in English. Merged into `en` in en.ts.
 export const controlEn = {
   "control.unavailable":
-    "The control service is unavailable, so its controls are disabled. Groups, members and agents are unaffected.",
+    "The control service is unavailable, so its controls are disabled. Teams, members and agents are unaffected.",
   "control.refused":
     "The control service refused this request. Try again; if it keeps refusing, ask an administrator to check the operator on its page.",
   "control.unanswered":

@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import OperatorPage from "@/app/console/orgs/[org]/places/[operator]/page";
-import OperatorsPage from "@/app/console/orgs/[org]/places/page";
+import OperatorPage from "@/app/console/orgs/[org]/clusters/[operator]/page";
+import OperatorsPage from "@/app/console/orgs/[org]/clusters/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { CONTROL_UNAVAILABLE } from "@/lib/control-refusal-copy";
 import { en } from "@/lib/messages/en";
@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/orgs/acme/places/field-one",
+  usePathname: () => "/console/orgs/acme/clusters/field-one",
   useRouter: () => ({ refresh: () => {} }),
 }));
 
@@ -175,9 +175,9 @@ function fact(term: string) {
   return dt.nextElementSibling as HTMLElement;
 }
 
-/** The status cell of the places row naming `operator`. */
+/** The status cell of the clusters row naming `operator`. */
 function status(operator: string) {
-  const table = screen.getByRole("table", { name: "Places" });
+  const table = screen.getByRole("table", { name: "Clusters" });
   const headers = within(table)
     .getAllByRole("columnheader")
     .map((header) => header.textContent);
@@ -349,7 +349,7 @@ describe("an operator's page: its reported images and last contact", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open the cluster" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/places/hosted");
+    ).toHaveAttribute("href", "/console/orgs/acme/clusters/hosted");
     expect(fact("Images")).toHaveTextContent("Not checked");
     expect(asked).toEqual({});
   });
@@ -397,7 +397,7 @@ describe("an operator's page: its reported images and last contact", () => {
   });
 });
 
-describe("the places list: each cluster's last contact", () => {
+describe("the clusters list: each cluster's last contact", () => {
   it("asks every service whose grant carries iam:operator.read and shows each cluster's contact from the service that serves it", async () => {
     const asked = acme(
       [
@@ -525,7 +525,7 @@ describe("the places list: each cluster's last contact", () => {
       screen.queryByText("The control service can't be used here"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Open places" }),
+      screen.queryByRole("link", { name: "Open clusters" }),
     ).not.toBeInTheDocument();
   });
 

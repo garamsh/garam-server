@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { secretSnippet } from "@/app/console/orgs/[org]/places/[operator]/connect/_components/secret-snippet";
+import { secretSnippet } from "@/app/console/orgs/[org]/clusters/[operator]/connect/_components/secret-snippet";
 
 const placement = {
   keyFile: "./field-one.pem",
@@ -9,7 +9,7 @@ const placement = {
 };
 
 describe("the Secret a key is placed in", () => {
-  it("places the manager's key in the Secret its base mounts, under the keys it reads", () => {
+  it("clusters the manager's key in the Secret its base mounts, under the keys it reads", () => {
     expect(secretSnippet("manager", placement)).toBe(
       [
         "kubectl create secret generic garam-credential \\",

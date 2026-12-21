@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import OperatorsPage from "@/app/console/orgs/[org]/places/page";
+import OperatorsPage from "@/app/console/orgs/[org]/clusters/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import {
   API_URL,
@@ -37,7 +37,7 @@ function renderPage(org = "acme", connect?: string) {
   });
 }
 
-describe("the places list's clusters", () => {
+describe("the clusters list's clusters", () => {
   // Clusters alone, so the count and the empty list are theirs.
   beforeEach(() => {
     server.use(
@@ -51,11 +51,11 @@ describe("the places list's clusters", () => {
     const { container } = await renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Places/ }),
-    ).toHaveTextContent("Places1");
+      screen.getByRole("heading", { level: 1, name: /Clusters/ }),
+    ).toHaveTextContent("Clusters1");
     expect(
       screen.getByRole("link", { name: "Field cluster one" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
+    ).toHaveAttribute("href", "/console/orgs/acme/clusters/field-one");
     expect(screen.getByText("Runs 0 bots")).toBeInTheDocument();
     expect(screen.queryByText("field-one")).not.toBeInTheDocument();
     // ADR-0011: no GRN is printed.
@@ -76,8 +76,8 @@ describe("the places list's clusters", () => {
 
     const links = screen.getAllByRole("link", { name: "Field cluster one" });
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/console/orgs/acme/places/field-one",
-      "/console/orgs/acme/places/field-two",
+      "/console/orgs/acme/clusters/field-one",
+      "/console/orgs/acme/clusters/field-two",
     ]);
   });
 
@@ -119,12 +119,12 @@ describe("the places list's clusters", () => {
     await renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Places/ }),
-    ).toHaveTextContent("Places1");
+      screen.getByRole("heading", { level: 1, name: /Clusters/ }),
+    ).toHaveTextContent("Clusters1");
     const [, row] = screen.getAllByRole("row");
     expect(
       within(row).getByRole("link", { name: "Field cluster one" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
+    ).toHaveAttribute("href", "/console/orgs/acme/clusters/field-one");
     expect(
       screen.queryByRole("link", { name: "Field one control" }),
     ).toBeNull();
@@ -139,8 +139,8 @@ describe("the places list's clusters", () => {
     await renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Places/ }),
-    ).toHaveTextContent("Places2");
+      screen.getByRole("heading", { level: 1, name: /Clusters/ }),
+    ).toHaveTextContent("Clusters2");
     // The one is not connected; the other is a control service nothing
     // pairs with it.
     const [, first, second] = screen.getAllByRole("row");
@@ -248,7 +248,7 @@ describe("the places list's clusters", () => {
 
     // The banner says it once; no empty list under it says it again.
     expect(screen.getByText("No cluster yet")).toBeInTheDocument();
-    expect(screen.queryByText("No places yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No clusters yet")).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
@@ -264,7 +264,7 @@ describe("the places list's clusters", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "You can't view this organization's clusters",
     );
-    expect(screen.queryByText("No places yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No clusters yet")).not.toBeInTheDocument();
   });
 
   it("says the API is unreachable rather than reporting no operators", async () => {
@@ -275,7 +275,7 @@ describe("the places list's clusters", () => {
     await renderPage();
 
     expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the API");
-    expect(screen.queryByText("No places yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No clusters yet")).not.toBeInTheDocument();
   });
 
   it("sends a rejected session to the login page, not to the notice", async () => {

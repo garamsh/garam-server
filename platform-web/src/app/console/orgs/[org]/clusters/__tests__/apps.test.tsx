@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import PlacesPage from "@/app/console/orgs/[org]/places/page";
+import PlacesPage from "@/app/console/orgs/[org]/clusters/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import { API_URL, fieldBot } from "@/testing/mocks/handlers";
@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/orgs/acme/places",
+  usePathname: () => "/console/orgs/acme/clusters",
   useRouter: () => ({ refresh: () => {} }),
 }));
 
@@ -43,11 +43,11 @@ function renderPlaces() {
   );
 }
 
-describe("the places list's apps", () => {
-  it("lists an app instance with one state, and no PC", async () => {
+describe("the clusters list's apps", () => {
+  it("lists an app cluster with one state, and no PC", async () => {
     await renderPlaces();
 
-    const places = screen.getByRole("table", { name: "Places" });
+    const places = screen.getByRole("table", { name: "Clusters" });
     expect(
       within(places).getByRole("link", { name: fieldBot.name }),
     ).toHaveAttribute(
@@ -57,7 +57,7 @@ describe("the places list's apps", () => {
     expect(places).not.toHaveTextContent("PC");
   });
 
-  it("says an app instance list was refused, and counts no places", async () => {
+  it("says an app cluster list was refused, and counts no clusters", async () => {
     server.use(
       http.get(
         `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
@@ -68,11 +68,11 @@ describe("the places list's apps", () => {
     await renderPlaces();
 
     expect(
-      screen.getByText("You can't view this organization's app places"),
+      screen.getByText("You can't view this organization's app clusters"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 1, name: /Places/ }),
-    ).toHaveTextContent(/^Places$/);
+      screen.getByRole("heading", { level: 1, name: /Clusters/ }),
+    ).toHaveTextContent(/^Clusters$/);
   });
 
   it("registers a cluster by its name alone where the connector is installed", async () => {

@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import ConnectOperatorPage from "@/app/console/orgs/[org]/places/[operator]/connect/page";
+import ConnectOperatorPage from "@/app/console/orgs/[org]/clusters/[operator]/connect/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import {
   API_URL,
@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/orgs/acme/places/field-one/connect",
+  usePathname: () => "/console/orgs/acme/clusters/field-one/connect",
   useRouter: () => ({ refresh: () => {} }),
 }));
 

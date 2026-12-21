@@ -71,10 +71,10 @@ test.describe("signed in", () => {
     await menu.getByRole("link", { name: "Admin", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/overview`);
     const admin = page.getByRole("list", { name: "Admin", exact: true });
-    await admin.getByRole("link", { name: "Groups", exact: true }).click();
+    await admin.getByRole("link", { name: "Teams", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
     await expect(
-      admin.getByRole("link", { name: "Groups", exact: true }),
+      admin.getByRole("link", { name: "Teams", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByText(signedIn.groupName, { exact: true }),

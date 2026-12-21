@@ -203,7 +203,7 @@ Chat row carries the unread count over every conversation above zero
 (ADR-0355;
 below 768 pixels the sidebar is a sheet behind a button in a top bar). `shell-menu.ts` places
 each section in an entry: Bots holds Bots and Registered bots, People
-holds Members, Products holds Products, and Admin holds Settings with Groups, Projects, Places,
+holds Members, Products holds Products, and Admin holds Settings with Teams, Projects, Clusters,
 Apps, Permissions and Access log one level down under it.
 Admin is shown only once the caller's role reads owner or admin. The
 org-scoped sections are declared in one place,
@@ -222,18 +222,18 @@ asks once for every section, in one permission check
 column leaves it out. Until the
 answer arrives, or where it never does, every section is listed. A
 section whose entries each have a page of their own declares it there
-too, and People, Bots, Teams, Projects, Apps, Places and
+too, and People, Bots, Teams, Projects, Apps, Clusters and
 Permissions do: `…/people/{person}` is a person's page, `…/projects/{project}` a
 project's,
 `/console/orgs/{org}/teams/{team}` is a team's page and `…/teams/new`
 creates one, `…/agents/{agent}` is a bot's, `…/agents/new`
 is the one page that makes one, and `…/agents/declare` sends a saved
 link there,
-`…/places/{operator}` is
+`…/clusters/{operator}` is
 an operator's, with no create page because `new` is a valid operator
 identifier
 ([ADR-0074](./adr/0074-an-operator-carries-a-name-and-description-and-the-console-gives-it-a-page-of-its-own.md)),
-and `…/places/{operator}/connect` is that operator's setup; below
+and `…/clusters/{operator}/connect` is that operator's setup; below
 an operator, `connect` and `keys` are reserved for its own pages, which
 sit under the identifier and so take none,
 `…/apps/{app}` is an installed app's page and `…/apps/{app}/{instance}`
@@ -338,7 +338,7 @@ which is authoritative for it.
 
 `/console/orgs/{org}/members`, the one list People and Bots were
 until ADR-0116, and a person's page under it redirect to People, and
-`…/operators`, everything under it, and `…/hosts` redirect to Places
+`…/operators`, everything under it, and `…/hosts` redirect to Clusters
 ([ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md);
 `platform-web/next.config.ts`); no other former address is kept
 (#1592).
@@ -584,7 +584,7 @@ replaces that one. Built (§What it serves):
   names what the caller may not do, and an expander holds each action's
   grant, or the permission a denied one lacks and who holds it, never
   the reason the inactive control already gives;
-- Places.
+- Clusters.
 
 Your access is asked in one permission check for the page's actions,
 which the page reads its own controls from too, then one explanation

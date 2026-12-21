@@ -100,7 +100,7 @@ export default async function ConnectOperatorPage({
             failed === undefined ? pairStep([managerKeys, pairKeys]) : "issue"
           }
           canIssue={!(denied("register") && denied("reissue"))}
-          operatorsHref={orgHref(org, "places")}
+          operatorsHref={orgHref(org, "clusters")}
         />
       </>
     );
@@ -143,7 +143,7 @@ export default async function ConnectOperatorPage({
     );
   }
 
-  const operatorHref = `${orgHref(org, "places")}/${operator}`;
+  const operatorHref = `${orgHref(org, "clusters")}/${operator}`;
   return (
     <>
       <ConnectWizard
@@ -159,7 +159,7 @@ export default async function ConnectOperatorPage({
           record.status === "ok" && record.data.manager !== undefined
         }
         operatorHref={operatorHref}
-        operatorsHref={orgHref(org, "places")}
+        operatorsHref={orgHref(org, "clusters")}
       />
     </>
   );

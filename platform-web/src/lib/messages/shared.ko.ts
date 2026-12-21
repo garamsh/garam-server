@@ -58,7 +58,7 @@ export const sharedKo = {
   "shared.showSidebar": "사이드바 보이기",
   "shared.star": "{name} 즐겨찾기에 추가",
   "shared.controlBlockedTitle": "여기서는 제어 서비스를 사용할 수 없습니다",
-  "shared.openPlaces": "장소 열기",
+  "shared.openPlaces": "클러스터 열기",
   "shared.openCluster": "클러스터 열기",
   "shared.storedAck": "{noun}을(를) 보관했습니다. 다시 표시되지 않습니다.",
   "shared.starUnread":

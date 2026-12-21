@@ -71,7 +71,7 @@ describe("uninstall form", () => {
     const dialog = screen.getByRole("alertdialog", {
       name: "Uninstall Bot connector?",
     });
-    expect(dialog).toHaveTextContent("its instances with their keys");
+    expect(dialog).toHaveTextContent("its clusters with their keys");
     expect(dialog).toHaveTextContent(
       "every policy that names the installation",
     );

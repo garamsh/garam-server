@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { ConnectOperatorDialog } from "@/app/console/orgs/[org]/places/_components/connect-operator-dialog";
+import { ConnectOperatorDialog } from "@/app/console/orgs/[org]/clusters/_components/connect-operator-dialog";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { enter } from "@/testing/enter";
 import { API_URL, fieldOne } from "@/testing/mocks/handlers";

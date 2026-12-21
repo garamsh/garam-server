@@ -93,7 +93,7 @@ test.describe("people", () => {
       .getByRole("checkbox", { name: `Select ${member.nickname}` })
       .check();
     await page
-      .getByRole("button", { name: "Add to group", exact: true })
+      .getByRole("button", { name: "Add to team", exact: true })
       .click();
     const dialog = page.getByRole("alertdialog");
     expect(await axeViolations(page, ['[role="alertdialog"]'])).toEqual([]);
@@ -102,7 +102,7 @@ test.describe("people", () => {
       .getByRole("option", { name: signedIn.groupName, exact: true })
       .click();
     await dialog
-      .getByRole("button", { name: "Add to group", exact: true })
+      .getByRole("button", { name: "Add to team", exact: true })
       .click();
     await expect(page.getByText("Added 2 members")).toBeVisible();
 

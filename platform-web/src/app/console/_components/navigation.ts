@@ -160,7 +160,7 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
   {
     // Where bots run: clusters, PCs and app instances on one list
     // (ADR-0204). A cluster has a page of its own below it.
-    segment: "places",
+    segment: "clusters",
     label: "nav.places",
     icon: Server,
     reads: ["iam:operator.read", "iam:bot.read", "iam:app.read"],

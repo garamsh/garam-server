@@ -60,7 +60,7 @@ describe("installation page", () => {
 
     expect(fact("Scope")).toHaveTextContent("The whole organization");
     expect(fact("Actions it requests")).toHaveTextContent("None");
-    expect(fact("Instances")).toHaveTextContent("Many");
+    expect(fact("Clusters")).toHaveTextContent("Many");
     expect(fact("Installed")).toHaveTextContent("by Alice");
   });
 
@@ -88,7 +88,7 @@ describe("installation page", () => {
     expect(fact("Scope")).toHaveTextContent("Frontend");
   });
 
-  it("lists its instances with the kind as text and the last contact", async () => {
+  it("lists its clusters with the kind as text and the last contact", async () => {
     await renderPage("instances");
 
     const row = screen.getByRole("row", { name: /Field bot/ });
@@ -101,11 +101,11 @@ describe("installation page", () => {
     expect(row).toHaveTextContent(fieldBot.kind);
     expect(row).not.toHaveTextContent("Never");
     expect(
-      screen.getByRole("button", { name: "Create an instance" }),
+      screen.getByRole("button", { name: "Create a cluster" }),
     ).toBeInTheDocument();
   });
 
-  it("says never for an instance that has made no contact, and not read where it could not be read", async () => {
+  it("says never for a cluster that has made no contact, and not read where it could not be read", async () => {
     server.use(
       http.get(
         `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c/report`,
@@ -118,7 +118,7 @@ describe("installation page", () => {
     );
   });
 
-  it("leaves creating an instance out where the app runs none", async () => {
+  it("leaves creating a cluster out where the app runs none", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/apps/garam-bot-connector`, () =>
         HttpResponse.json({ ...botConnector, instances: "none" }),
@@ -128,12 +128,12 @@ describe("installation page", () => {
     await renderPage("instances");
 
     expect(
-      screen.queryByRole("button", { name: "Create an instance" }),
+      screen.queryByRole("button", { name: "Create a cluster" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(/runs no instance/)).toBeInTheDocument();
+    expect(screen.getByText(/runs no cluster/)).toBeInTheDocument();
   });
 
-  it("leaves creating an instance out where the app runs one and it exists", async () => {
+  it("leaves creating a cluster out where the app runs one and it exists", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/apps/garam-bot-connector`, () =>
         HttpResponse.json({ ...botConnector, instances: "one" }),
@@ -143,7 +143,7 @@ describe("installation page", () => {
     await renderPage("instances");
 
     expect(
-      screen.queryByRole("button", { name: "Create an instance" }),
+      screen.queryByRole("button", { name: "Create a cluster" }),
     ).not.toBeInTheDocument();
   });
 
@@ -160,7 +160,7 @@ describe("installation page", () => {
     await renderPage("instances");
 
     expect(
-      screen.queryByRole("button", { name: "Create an instance" }),
+      screen.queryByRole("button", { name: "Create a cluster" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Uninstall app" }),
@@ -177,7 +177,7 @@ describe("installation page", () => {
     ).toBeInTheDocument();
   });
 
-  it("says garam did not show the instances, not that there are none, when refused", async () => {
+  it("says garam did not show the clusters, not that there are none, when refused", async () => {
     server.use(
       http.get(
         `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
@@ -188,7 +188,7 @@ describe("installation page", () => {
     await renderPage("instances");
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.getByText(/this app's instances/)).toBeInTheDocument();
+    expect(screen.getByText(/this app's clusters/)).toBeInTheDocument();
   });
 
   describe("bot hosting", () => {

@@ -166,7 +166,7 @@ describe("control service templates", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open the cluster" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/places/hosted");
+    ).toHaveAttribute("href", "/console/orgs/acme/clusters/hosted");
   });
 
   it("publishes from the dialog and says so beside Publish", async () => {

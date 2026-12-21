@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ConnectStep } from "@/app/console/orgs/[org]/places/[operator]/connect/_components/connect-wizard";
-import { PairConnectWizard } from "@/app/console/orgs/[org]/places/[operator]/connect/_components/pair-connect-wizard";
+import type { ConnectStep } from "@/app/console/orgs/[org]/clusters/[operator]/connect/_components/connect-wizard";
+import { PairConnectWizard } from "@/app/console/orgs/[org]/clusters/[operator]/connect/_components/pair-connect-wizard";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import type { OperatorKey } from "@/features/orgs";
 import { API_URL, fieldOneKey } from "@/testing/mocks/handlers";
@@ -79,7 +79,7 @@ function wizard(
         problem={null}
         initialStep={initialStep}
         canIssue
-        operatorsHref="/console/orgs/acme/places"
+        operatorsHref="/console/orgs/acme/clusters"
       />
     </TooltipProvider>
   );
@@ -95,7 +95,7 @@ async function keep(user: ReturnType<typeof userEvent.setup>, title: string) {
 }
 
 describe("pair connect wizard", () => {
-  it("issues both keys in one step, shows each once as its own file, and places each in its own Secret (#1636)", async () => {
+  it("issues both keys in one step, shows each once as its own file, and clusters each in its own Secret (#1636)", async () => {
     const issued = recordIssuances();
     const user = userEvent.setup();
     render(wizard("issue"));

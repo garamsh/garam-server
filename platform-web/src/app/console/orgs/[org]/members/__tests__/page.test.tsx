@@ -127,7 +127,7 @@ describe("members", () => {
     await renderPeople({ team: "eng" });
 
     expect(
-      screen.getByText("You can't view this group's members"),
+      screen.getByText("You can't view this team's members"),
     ).toBeInTheDocument();
     expect(names()).toEqual(["Alice"]);
   });
@@ -307,14 +307,14 @@ describe("members", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select Alice" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Bob" }));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add to group" }));
+    await user.click(screen.getByRole("button", { name: "Add to team" }));
     const dialog = screen.getByRole("alertdialog", {
-      name: "Add Alice and Bob to a group?",
+      name: "Add Alice and Bob to a team?",
     });
-    await user.click(within(dialog).getByRole("combobox", { name: "Group" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Team" }));
     await user.click(screen.getByRole("option", { name: "Engineering" }));
     await user.click(
-      within(dialog).getByRole("button", { name: "Add to group" }),
+      within(dialog).getByRole("button", { name: "Add to team" }),
     );
 
     expect(await screen.findByText("Added 2 members")).toBeInTheDocument();
@@ -324,7 +324,7 @@ describe("members", () => {
     ]);
   });
 
-  it("offers the group filter only where the organization has a group", () => {
+  it("offers the team filter only where the organization has a team", () => {
     const list = (teams: MemberFilters["teams"]) => (
       <TooltipProvider>
         <MemberList
@@ -338,10 +338,10 @@ describe("members", () => {
       </TooltipProvider>
     );
     const { rerender } = render(list([]));
-    expect(screen.queryByRole("combobox", { name: "Group" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
 
     rerender(list([{ value: "eng", label: "Engineering" }]));
-    expect(screen.getByRole("combobox", { name: "Group" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Team" })).toBeInTheDocument();
   });
 
   it("offers no team the server denies adding to", async () => {
@@ -353,14 +353,15 @@ describe("members", () => {
 
     await renderPeople();
     // Nothing to add until a row is selected.
-    expect(screen.queryByRole("button", { name: "Add to group" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add to team" })).toBeNull();
     await userEvent
       .setup()
       .click(screen.getAllByRole("checkbox", { name: /^Select / })[1]!);
 
     // Engineering is the only team, so adding is kept, inactive.
-    expect(
-      screen.getByRole("button", { name: "Add to group" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Add to team" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 });

@@ -107,7 +107,7 @@ test.describe("an agent as a member", () => {
       })
       .click();
     await page
-      .getByRole("button", { name: "Add to group", exact: true })
+      .getByRole("button", { name: "Add to team", exact: true })
       .click();
     const row = page.getByRole("row", { name: new RegExp(identifier) });
     await expect(row).toContainText("Agent");
