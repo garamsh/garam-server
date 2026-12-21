@@ -88,6 +88,8 @@ export function DataTable<TData>({
   selection?: {
     /** How a row's checkbox is named: "Select scout". */
     name: (row: TData) => string;
+    /** Whether a row may be chosen; a row it refuses has no checkbox. */
+    enabled?: (row: TData) => boolean;
     actions: (selected: TData[], clear: () => void) => React.ReactNode;
   };
 }) {
@@ -104,7 +106,9 @@ export function DataTable<TData>({
     columns,
     getRowId,
     state: { sorting, globalFilter: query, rowSelection },
-    enableRowSelection: selection !== undefined,
+    enableRowSelection: selection
+      ? (row) => selection.enabled?.(row.original) ?? true
+      : false,
     onRowSelectionChange: setRowSelection,
     onSortingChange: setSorting,
     onGlobalFilterChange: setQuery,
@@ -268,13 +272,15 @@ export function DataTable<TData>({
                 >
                   {selection && (
                     <TableCell className="w-10 px-3">
-                      <input
-                        type="checkbox"
-                        aria-label={selection.name(row.original)}
-                        checked={row.getIsSelected()}
-                        onChange={row.getToggleSelectedHandler()}
-                        className="size-4 align-middle accent-primary"
-                      />
+                      {row.getCanSelect() && (
+                        <input
+                          type="checkbox"
+                          aria-label={selection.name(row.original)}
+                          checked={row.getIsSelected()}
+                          onChange={row.getToggleSelectedHandler()}
+                          className="size-4 align-middle accent-primary"
+                        />
+                      )}
                     </TableCell>
                   )}
                   {row.getVisibleCells().map((cell) => (

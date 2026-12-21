@@ -91,7 +91,7 @@ export const consoleEn = {
   "console.membership.removeAria": "Remove {label} from {name}",
   "console.membership.removeTitle": "Remove {label} from {name}?",
   "console.membership.removeBody":
-    "Only this {noun} membership goes. Nothing else changes in the organization or in other {plural}.",
+    "Only this {noun} membership goes; nothing else changes.",
   "console.membership.removeConfirm": "Remove from {noun}",
   "console.membership.removing": "Removing…",
 
@@ -221,8 +221,12 @@ export const consoleEn = {
   "undo.cancelling": "The invitation will be cancelled.",
   "undo.cancelled": "The invitation was cancelled.",
   "console.memberList.botTag": "Bot",
-  "console.memberList.removeItem": "Remove from organization…",
+  "console.memberList.removeItem": "Remove from organization",
   "console.memberList.roleOf": "Role of {name}",
   "console.memberList.columnRoleStatus": "Role",
   "console.memberList.columnLastActive": "Last active",
+  "console.memberList.columnTeams": "Teams",
+  "console.memberList.columnSource": "Source",
+  "console.memberList.invitedTag": "Invited",
+  "console.memberList.madeBy": "Made by {name}",
 } as const;

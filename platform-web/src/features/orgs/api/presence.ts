@@ -62,6 +62,26 @@ export async function lookupPresence(
 }
 
 /**
+ * When each participant who has reported last did (`iam:presence.read`),
+ * by GRN, as the server recorded it. One who is not listed has not.
+ */
+export async function lookupLastActive(
+  org: string,
+): Promise<RefusableRead<ReadonlyMap<string, string>>> {
+  const read = await refusableRead(
+    garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/presence`,
+      PresenceListParser,
+    ),
+  );
+  if (read.status !== "ok") return read;
+  return {
+    status: "ok",
+    data: new Map(read.data.entries.map((e) => [e.who, e.seenAt])),
+  };
+}
+
+/**
  * What one member or bot has been given (`iam:work.read`): the open
  * items first, each group newest first.
  */

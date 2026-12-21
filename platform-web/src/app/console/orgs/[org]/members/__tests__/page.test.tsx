@@ -188,6 +188,23 @@ describe("members", () => {
         }),
       );
 
+    /** The invitation's row in the one members table. */
+    const invitationRow = () =>
+      screen.getByText("Pending invitation").closest("tr") as HTMLElement;
+    const cancelFrom = async (
+      user: ReturnType<typeof userEvent.setup>,
+      row: HTMLElement,
+    ) => {
+      await user.click(
+        within(row).getByRole("button", {
+          name: "Actions for Pending invitation",
+        }),
+      );
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Cancel invitation" }),
+      );
+    };
+
     it("names who sent each one and sends the cancel only once the undo time has passed (ADR-0136)", async () => {
       const revoked: string[] = [];
       server.use(
@@ -204,21 +221,14 @@ describe("members", () => {
 
       await renderPeople();
 
-      const table = screen.getByRole("table", {
-        name: "Pending invitations",
-      });
-      const row = within(table).getAllByRole("row")[1];
+      const row = invitationRow();
       expect(within(row).getByText("Admin")).toBeInTheDocument();
-      expect(within(row).getByText("Alice")).toBeInTheDocument();
-      await user.click(
-        within(row).getByRole("button", { name: "Cancel invitation" }),
-      );
+      expect(within(row).getByText("Invited by Alice")).toBeInTheDocument();
+      await cancelFrom(user, row);
 
       // No dialog asks first; the row is gone and the toast offers Undo.
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("table", { name: "Pending invitations" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Pending invitation")).not.toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent(
         "The invitation will be cancelled.",
       );
@@ -247,19 +257,12 @@ describe("members", () => {
       );
       const user = userEvent.setup();
       await renderPeople();
-      const row = within(
-        screen.getByRole("table", { name: "Pending invitations" }),
-      ).getAllByRole("row")[1];
-      await user.click(
-        within(row).getByRole("button", { name: "Cancel invitation" }),
-      );
+      await cancelFrom(user, invitationRow());
 
       await user.click(screen.getByRole("button", { name: "Undo" }));
       await new Promise((r) => setTimeout(r, UNDO * 3));
 
-      expect(
-        screen.getByRole("table", { name: "Pending invitations" }),
-      ).toBeInTheDocument();
+      expect(screen.getByText("Pending invitation")).toBeInTheDocument();
       expect(revoked).toEqual([]);
     });
 
@@ -268,15 +271,13 @@ describe("members", () => {
 
       await renderPeople();
 
-      expect(screen.getByText("gone")).toBeInTheDocument();
+      expect(screen.getByText("Invited by gone")).toBeInTheDocument();
     });
 
     it("shows no such part with none pending", async () => {
       await renderPeople();
 
-      expect(
-        screen.queryByRole("region", { name: /Pending invitations/ }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Pending invitation")).not.toBeInTheDocument();
     });
 
     it("does not read them for a caller the server denies inviting", async () => {

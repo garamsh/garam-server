@@ -42,8 +42,7 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
     "감사 기록이 자세히 남기는 수보다 많은 거부가 있었습니다",
   "admin.overview.mailEveryone": "모두에게 메일",
   "admin.overview.mailTitle": "모두에게 메일",
-  "admin.overview.mailBody":
-    "이 조직의 모든 구성원이 이 메일을 받습니다. 봇은 받지 않습니다.",
+  "admin.overview.mailBody": "구성원 모두가 받고, 봇은 받지 않습니다.",
   "admin.overview.mailSubject": "제목",
   "admin.overview.mailMessage": "내용",
   "admin.overview.mailSend": "메일 보내기",
@@ -85,10 +84,12 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.members.linkInstead": "대신 링크 만들기",
   "admin.members.sentTitle": "초대를 보냈습니다",
   "admin.members.sentBody":
-    "{email}(으)로 {role} 초대 메일을 보냈습니다. 링크는 만료 전까지 한 번만 쓸 수 있습니다.",
+    "{email}(으)로 {role} 초대 메일을 보냈습니다. 링크는 한 번만 쓸 수 있습니다.",
   "admin.members.done": "완료",
   "admin.members.pending": "대기 중인 초대",
   "admin.members.invitedBy": "초대한 사람",
+  "admin.members.invitedByName": "{name}이(가) 초대함",
+  "admin.members.invitation": "대기 중인 초대",
   "admin.members.sent": "보낸 시각",
   "admin.members.expires": "만료",
   "admin.members.actions": "동작",

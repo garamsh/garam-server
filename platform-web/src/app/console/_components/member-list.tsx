@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@garam/design/ui/select";
 import {
+  revokeInvitation,
   addMembersToTeam,
   type AddMembersToTeamState,
 } from "@/features/orgs/actions";
@@ -40,7 +41,8 @@ import { useUndo, type UndoResult } from "./undo-toast";
 
 /** One person or agent as the list shows it, decided on the server. */
 export type MemberRow = {
-  kind: "person" | "agent";
+  /** An invitation is a row that is not yet a member: no page, no team. */
+  kind: "person" | "agent" | "invitation";
   grn: string;
   identifier: string;
   name: string;
@@ -59,6 +61,14 @@ export type MemberRow = {
   roleOptions?: readonly OrgRole[];
   /** Whether the caller may remove this person from the organization. */
   removable?: boolean;
+  /** The names of the teams a member is in. */
+  teams?: readonly string[];
+  /** Who brought the member in: their inviter, or a bot's maker. */
+  source?: string | null;
+  /** An invitation's id, for the one that can still be cancelled. */
+  invitationId?: string;
+  /** Whether the caller may cancel this invitation. */
+  cancellable?: boolean;
 };
 
 /** A value a filter or a dialog offers, and how it is named. */
@@ -81,7 +91,7 @@ export type MemberFilters = {
 };
 
 /** What a list holds: people, bots, or the two in one table. */
-type ListKind = MemberRow["kind"] | "mixed";
+type ListKind = "person" | "agent" | "mixed";
 
 /** The filter value meaning "no filter", since an option cannot be "". */
 const ANY = "any";
@@ -126,7 +136,10 @@ function RoleSelect({ org, row }: { org: string; row: MemberRow }) {
           done: t("undo.roleChanged", { name: row.name, role: label }),
           commit: () => send(to),
           undo: () => send(from),
-          onUndo: () => setValue(from),
+          onUndo: () => {
+            setValue(from);
+            router.refresh();
+          },
           onSettled: (result) => {
             if (!result.ok) setValue(from);
             router.refresh();
@@ -173,6 +186,9 @@ function RemoveItem({ org, row }: { org: string; row: MemberRow }) {
               message: state.status === "error" ? state.message : "",
             };
       },
+      leaveWith: {
+        path: `/orgs/${encodeURIComponent(org)}/members/${encodeURIComponent(row.grn)}`,
+      },
       onSettled: () => router.refresh(),
     });
   return (
@@ -182,16 +198,88 @@ function RemoveItem({ org, row }: { org: string; row: MemberRow }) {
   );
 }
 
+/**
+ * Cancels an invitation after the undo delay: a cancelled link cannot be
+ * revived, so nothing is sent before then and the row is hidden meanwhile.
+ */
+function CancelItem({
+  org,
+  row,
+  hide,
+}: {
+  org: string;
+  row: MemberRow;
+  hide: (id: string, hidden: boolean) => void;
+}) {
+  const t = useTranslator();
+  const router = useRouter();
+  const { defer } = useUndo();
+  const id = row.invitationId as string;
+  const cancel = () => {
+    hide(id, true);
+    defer({
+      message: t("undo.cancelling"),
+      done: t("undo.cancelled"),
+      commit: async () => {
+        const state = await revokeInvitation(
+          { status: "idle" },
+          sendOf({ org, invitation: id }),
+        );
+        return state.status === "revoked"
+          ? { ok: true }
+          : {
+              ok: false,
+              message: state.status === "error" ? state.message : "",
+            };
+      },
+      leaveWith: {
+        path: `/orgs/${encodeURIComponent(org)}/invitations/${encodeURIComponent(id)}`,
+      },
+      onUndo: () => hide(id, false),
+      onSettled: (result) => {
+        if (!result.ok) hide(id, false);
+        router.refresh();
+      },
+    });
+  };
+  return (
+    <DropdownMenuItem variant="destructive" onSelect={cancel}>
+      {t("admin.members.cancel")}
+    </DropdownMenuItem>
+  );
+}
+
 function RowActions({
   org,
   row,
   addToTeam,
+  hide,
 }: {
   org: string;
   row: MemberRow;
   addToTeam: (rows: MemberRow[]) => void;
+  hide: (id: string, hidden: boolean) => void;
 }) {
   const t = useTranslator();
+  if (row.kind === "invitation") {
+    return row.cancellable ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("console.memberList.actionsFor", { name: row.name })}
+          >
+            <MoreHorizontal aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <CancelItem org={org} row={row} hide={hide} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : null;
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -221,6 +309,7 @@ function columns(
   org: string,
   kind: ListKind,
   addToTeam: (rows: MemberRow[]) => void,
+  hide: (id: string, hidden: boolean) => void,
   t: Translate,
 ): ColumnDef<MemberRow, unknown>[] {
   const name: ColumnDef<MemberRow, unknown> = {
@@ -228,24 +317,35 @@ function columns(
     header: t("console.memberList.columnName"),
     // The identifier is searched too: names repeat and it does not.
     accessorFn: (row) => `${row.name} ${row.identifier}`,
-    cell: ({ row: { original: row } }) => (
-      <div className="flex min-w-0 items-center gap-2.5">
-        <MemberMark kind={row.kind} name={row.name} />
-        {/* An identifier is on its owner's own page; the search still
-            matches it. */}
-        <Link
-          href={row.href}
-          className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:underline"
-        >
-          {row.name}
-        </Link>
-        {kind === "mixed" && row.kind === "agent" && (
-          <span className="shrink-0 rounded-sm border px-1 text-xs text-muted-foreground">
-            {t("console.memberList.botTag")}
+    meta: { className: "w-[28%]" },
+    cell: ({ row: { original: row } }) =>
+      row.kind === "invitation" ? (
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="min-w-0 font-medium text-muted-foreground wrap-anywhere">
+            {row.name}
           </span>
-        )}
-      </div>
-    ),
+          <span className="shrink-0 rounded-sm border px-1 text-xs text-muted-foreground">
+            {t("console.memberList.invitedTag")}
+          </span>
+        </div>
+      ) : (
+        <div className="flex min-w-0 items-center gap-2.5">
+          <MemberMark kind={row.kind} name={row.name} />
+          {/* An identifier is on its owner's own page; the search still
+            matches it. */}
+          <Link
+            href={row.href}
+            className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:underline"
+          >
+            {row.name}
+          </Link>
+          {kind === "mixed" && row.kind === "agent" && (
+            <span className="shrink-0 rounded-sm border px-1 text-xs text-muted-foreground">
+              {t("console.memberList.botTag")}
+            </span>
+          )}
+        </div>
+      ),
   };
   const status: ColumnDef<MemberRow, unknown> = {
     id: "status",
@@ -256,6 +356,7 @@ function columns(
           ? t("console.memberList.columnRoleStatus")
           : t("console.memberList.columnStatus"),
     accessorFn: (row) => row.status.label,
+    meta: { className: "w-[14%]" },
     cell: ({ row: { original: row } }) =>
       row.role && row.roleOptions && row.roleOptions.length > 0 ? (
         <RoleSelect org={org} row={row} />
@@ -301,7 +402,7 @@ function columns(
     ),
     enableSorting: false,
     cell: ({ row: { original: row } }) => (
-      <RowActions org={org} row={row} addToTeam={addToTeam} />
+      <RowActions org={org} row={row} addToTeam={addToTeam} hide={hide} />
     ),
   };
   const seen: ColumnDef<MemberRow, unknown> = {
@@ -314,7 +415,40 @@ function columns(
         <span className="text-muted-foreground">—</span>
       ),
   };
-  if (kind === "mixed") return [name, status, seen, actions];
+  const teams: ColumnDef<MemberRow, unknown> = {
+    id: "teams",
+    header: t("console.memberList.columnTeams"),
+    accessorFn: (row) => (row.teams ?? []).join(" "),
+    meta: { className: "w-[22%]" },
+    cell: ({ row: { original: row } }) =>
+      row.teams && row.teams.length > 0 ? (
+        <span className="wrap-anywhere">{row.teams.join(", ")}</span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  };
+  const source: ColumnDef<MemberRow, unknown> = {
+    id: "source",
+    header: t("console.memberList.columnSource"),
+    accessorFn: (row) => row.source ?? "",
+    meta: { className: "w-[18%]" },
+    cell: ({ row: { original: row } }) =>
+      row.source ? (
+        <span className="wrap-anywhere">{row.source}</span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  };
+  if (kind === "mixed") {
+    return [
+      name,
+      teams,
+      status,
+      source,
+      { ...seen, meta: { className: "w-[14%]" } },
+      { ...actions, meta: { className: "w-[4%]" } },
+    ];
+  }
   return [name, status, ...(kind === "agent" ? agentColumns : []), actions];
 }
 
@@ -430,6 +564,18 @@ export function MemberList({
   const pathname = usePathname();
   // The rows the team dialog is open for; null while it is closed.
   const [adding, setAdding] = useState<MemberRow[] | null>(null);
+  // The invitations whose cancel waits out the undo time.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const hide = (id: string, hide: boolean) =>
+    setHidden((all) => {
+      const next = new Set(all);
+      if (hide) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const shown = rows.filter(
+    (row) => !row.invitationId || !hidden.has(row.invitationId),
+  );
 
   function setFilter(name: "team" | "runs" | "role", value: string) {
     const next = new URLSearchParams();
@@ -475,8 +621,8 @@ export function MemberList({
             ? t("console.memberList.tableBots")
             : t("console.memberList.tablePeople")
         }
-        columns={columns(org, kind, setAdding, t)}
-        data={rows}
+        columns={columns(org, kind, setAdding, hide, t)}
+        data={shown}
         getRowId={(row) => row.grn}
         empty={empty}
         filters={
@@ -515,6 +661,7 @@ export function MemberList({
         }
         selection={{
           name: (row) => t("console.memberList.select", { name: row.name }),
+          enabled: (row) => row.kind !== "invitation",
           actions: bulk,
         }}
       />

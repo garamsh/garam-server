@@ -93,7 +93,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.membership.removeAria": "{name}에서 {label} 제거",
   "console.membership.removeTitle": "{name}에서 {label}을(를) 제거할까요?",
   "console.membership.removeBody":
-    "이 {noun}의 소속만 제거됩니다. 조직이나 다른 {plural}에는 다른 변경이 없습니다.",
+    "이 {noun}의 소속만 제거되며, 그 밖에는 바뀌지 않습니다.",
   "console.membership.removeConfirm": "{noun}에서 제거",
   "console.membership.removing": "제거하는 중…",
 
@@ -222,8 +222,12 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "undo.cancelling": "초대를 취소합니다.",
   "undo.cancelled": "초대를 취소했습니다.",
   "console.memberList.botTag": "봇",
-  "console.memberList.removeItem": "조직에서 내보내기…",
+  "console.memberList.removeItem": "조직에서 내보내기",
   "console.memberList.roleOf": "{name}의 역할",
   "console.memberList.columnRoleStatus": "역할",
   "console.memberList.columnLastActive": "마지막 활동",
+  "console.memberList.columnTeams": "팀",
+  "console.memberList.columnSource": "출처",
+  "console.memberList.invitedTag": "초대됨",
+  "console.memberList.madeBy": "{name}이(가) 만듦",
 };
