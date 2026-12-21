@@ -247,11 +247,19 @@ func (i *Issuer) secondPublished(now time.Time) bool {
 }
 
 // verify answers the claims of a token the signing key signed, or the
-// second key while it is published, at now.
-func (i *Issuer) verify(token string, now time.Time) (signer.Claims, error) {
-	claims, err := i.key.Verify(token, now)
+// second key while it is published, at now: a bearer token where
+// proofKey is empty, and otherwise one bound to the key proofKey is the
+// thumbprint of.
+func (i *Issuer) verify(token string, now time.Time, proofKey string) (signer.Claims, error) {
+	check := func(key *signer.Key) (signer.Claims, error) {
+		if proofKey == "" {
+			return key.Verify(token, now)
+		}
+		return key.VerifyBound(token, now, proofKey)
+	}
+	claims, err := check(i.key)
 	if err != nil && i.secondPublished(now) {
-		return i.second.Verify(token, now)
+		return check(i.second)
 	}
 	return claims, err
 }
@@ -412,9 +420,13 @@ func newJTI() (string, error) {
 // `sub`. Every way of not being active is the same answer, so it says
 // nothing about which it was, and a token of another audience is one
 // of them: a service learns nothing about tokens that are not its own
-// (ADR-0141 item 3). An error is a store that could not be read.
-func (i *Issuer) Introspect(ctx context.Context, audience, token string) (signer.Claims, bool, error) {
-	claims, err := i.verify(token, i.now())
+// (ADR-0141 item 3). proofKey is the thumbprint of the key the DPoP
+// proof presented with token was signed by, empty where none was: a
+// token bound by `cnf` is active only beside a proof of its key, and a
+// bearer token only without one (RFC 9449 §7.1). An error is a store
+// that could not be read.
+func (i *Issuer) Introspect(ctx context.Context, audience, token, proofKey string) (signer.Claims, bool, error) {
+	claims, err := i.verify(token, i.now(), proofKey)
 	if err != nil || claims.Issuer != i.issuer || claims.Audience != audience || claims.SessionID == "" {
 		return signer.Claims{}, false, nil
 	}
