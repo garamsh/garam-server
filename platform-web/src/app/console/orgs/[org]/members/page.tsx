@@ -228,7 +228,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
       (!query.role || (row.kind === "person" && row.role === query.role)),
   );
   const invited =
-    pending && pending.status === "ok" ? pending.data.length : null;
+    pending && pending.status === "ok" ? pending.data.invitations.length : null;
   const chips = [
     {
       kind: "all",
