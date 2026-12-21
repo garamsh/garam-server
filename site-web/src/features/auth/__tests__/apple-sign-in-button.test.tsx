@@ -11,7 +11,7 @@ import { AppleSignInButton } from "@/features/auth/components/apple-sign-in-butt
 // https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple
 describe("Apple sign-in button", () => {
   it("posts to the backend OAuth entry point under the approved title", () => {
-    render(<AppleSignInButton />);
+    render(<AppleSignInButton locale="en" />);
 
     const button = screen.getByRole("button", { name: "Sign in with Apple" });
     const form = button.closest("form");
@@ -21,7 +21,7 @@ describe("Apple sign-in button", () => {
   });
 
   it("carries the return path in the form body, not the URL", () => {
-    render(<AppleSignInButton next="/console/invitations/tok-1" />);
+    render(<AppleSignInButton locale="en" next="/console/invitations/tok-1" />);
 
     const form = screen
       .getByRole("button", { name: "Sign in with Apple" })
@@ -34,7 +34,7 @@ describe("Apple sign-in button", () => {
 
   it("carries the authorization request the sign-in continues to in the form body", () => {
     const authorize = "/api/oauth/authorize?client_id=desktop&state=s";
-    render(<AppleSignInButton next={authorize} />);
+    render(<AppleSignInButton locale="en" next={authorize} />);
 
     const form = screen
       .getByRole("button", { name: "Sign in with Apple" })
@@ -47,7 +47,7 @@ describe("Apple sign-in button", () => {
   });
 
   it("draws Apple's own logo files for the black and the white button", () => {
-    const { container } = render(<AppleSignInButton />);
+    const { container } = render(<AppleSignInButton locale="en" />);
 
     const sources = [...container.querySelectorAll("img")].map((image) =>
       decodeURIComponent(image.getAttribute("src") ?? ""),

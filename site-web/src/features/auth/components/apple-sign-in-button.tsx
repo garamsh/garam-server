@@ -2,8 +2,12 @@ import Image from "next/image";
 
 import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
+import type { Locale } from "@/lib/locale";
+
+import { AUTH_WORDS } from "../words";
+
 /** Apple's approved title, the button's text and its accessible name. */
-export const APPLE_SIGN_IN_LABEL = "Sign in with Apple";
+export const APPLE_SIGN_IN_LABEL = AUTH_WORDS.en.apple;
 
 /**
  * Apple's left-aligned logo files, unmodified, from Apple Design
@@ -27,7 +31,10 @@ const LOGO_HEIGHT = 44;
  * (developer.apple.com/design/human-interface-guidelines/sign-in-with-apple):
  * Apple's own logo file at the button's full height, the approved title
  * in the system font beside it, black on the light theme and white on
- * the dark one. It is 40px high like Google's, so the two stack evenly.
+ * the dark one. It is the form's full width and 40px high like
+ * Google's, the logo and title centred together, so the two stack as
+ * one column; the guidelines let a custom button set its width and
+ * corner radius.
  *
  * A form posted straight to the backend, as Google's is: it answers
  * with a 302 to Apple and sets the PKCE cookies on this origin, and
@@ -35,15 +42,21 @@ const LOGO_HEIGHT = 44;
  * `next`, where the sign-in lands, travels in the body, so it reaches no
  * URL.
  */
-export function AppleSignInButton({ next = null }: { next?: string | null }) {
+export function AppleSignInButton({
+  next = null,
+  locale,
+}: {
+  next?: string | null;
+  locale: Locale;
+}) {
   return (
-    <form method="post" action="/api/v1/auth/login/apple">
+    <form method="post" action="/api/v1/auth/login/apple" className="w-full">
       {next !== null && (
         <input type="hidden" name={RETURN_PARAM} value={next} />
       )}
       <button
         type="submit"
-        className="flex h-10 min-w-45 cursor-pointer items-center overflow-hidden rounded-full bg-black pr-5 font-system text-base leading-none font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:bg-white dark:text-black"
+        className="flex h-10 w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-black pr-4 font-system text-base leading-none font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:h-11 dark:bg-white dark:text-black"
       >
         <Image
           src={LOGO_ON_BLACK}
@@ -61,7 +74,7 @@ export function AppleSignInButton({ next = null }: { next?: string | null }) {
           priority
           className="hidden h-10 w-auto dark:block"
         />
-        {APPLE_SIGN_IN_LABEL}
+        {AUTH_WORDS[locale].apple}
       </button>
     </form>
   );

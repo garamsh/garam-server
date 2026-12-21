@@ -6,13 +6,12 @@ import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
-import {
-  PASSWORD_MIN_LENGTH,
-  USERNAME_MAX_LENGTH,
-} from "@garam/platform-sdk-ts/password-credentials";
 import { CONTINUE_PARAM } from "@garam/platform-sdk-ts/return-path";
 
+import type { Locale } from "@/lib/locale";
 import { navigate } from "@/lib/navigate";
+
+import { AUTH_WORDS } from "../words";
 import { PasswordInput } from "./password-input";
 import {
   registerWithPassword,
@@ -32,7 +31,8 @@ const initialState: RegisterWithPasswordState = { status: "idle" };
  *
  * The hints state the bounds the action holds, so a person meets them
  * before submitting rather than after. A refusal is shown under the
- * field it is about; one about a token the form holds hidden, or about
+ * field it is about, in place of that field's hint, which it would
+ * otherwise repeat; one about a token the form holds hidden, or about
  * no field, is shown above the button.
  *
  * `continueTo` is the issuer's authorization request the visitor was
@@ -42,10 +42,13 @@ const initialState: RegisterWithPasswordState = { status: "idle" };
 export function PasswordRegisterForm({
   invitationToken: invited = null,
   continueTo = null,
+  locale,
 }: {
   invitationToken?: string | null;
   continueTo?: string | null;
+  locale: Locale;
 }) {
+  const words = AUTH_WORDS[locale];
   const [state, formAction, pending] = useActionState(
     registerWithPassword,
     initialState,
@@ -73,8 +76,8 @@ export function PasswordRegisterForm({
         <input type="hidden" name="invitationToken" value={invited} />
       )}
       <FormField
-        label="Username"
-        hint={`Lowercase letters, digits and hyphens, at most ${USERNAME_MAX_LENGTH} characters. It names the account and does not change.`}
+        label={words.username}
+        hint={errorFor("username") ? undefined : words.usernameHint}
         error={errorFor("username")}
       >
         {(control) => (
@@ -87,24 +90,33 @@ export function PasswordRegisterForm({
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
+            className="h-10 pointer-coarse:h-11"
           />
         )}
       </FormField>
       <FormField
-        label="Password"
-        hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+        label={words.password}
+        hint={errorFor("password") ? undefined : words.passwordHint}
         error={errorFor("password")}
       >
         {(control) => (
-          <PasswordInput control={control} autoComplete="new-password" />
+          <PasswordInput
+            control={control}
+            autoComplete="new-password"
+            words={words}
+          />
         )}
       </FormField>
       {error !== null &&
         (error.field === undefined || !shown.includes(error.field)) && (
           <Refusal>{error.message}</Refusal>
         )}
-      <Button type="submit" disabled={pending || redirecting}>
-        {pending || redirecting ? "Creating…" : "Create account"}
+      <Button
+        type="submit"
+        disabled={pending || redirecting}
+        className="mt-1 h-10 w-full pointer-coarse:h-11"
+      >
+        {pending || redirecting ? words.creating : words.createAccount}
       </Button>
     </form>
   );

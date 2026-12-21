@@ -10,7 +10,7 @@ import {
   acmeInvitation,
   signedOutWith,
 } from "@/testing/mocks/handlers";
-import { server } from "@/testing/setup";
+import { requestHeaders, server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/navigation", () => ({
@@ -59,9 +59,27 @@ describe("login page", () => {
         .getByRole("button", { name: "Sign in with Google" })
         .closest("form"),
     ).toHaveAttribute("action", "/api/v1/auth/login/google");
+    // The brand above the card leads home; the card does not again.
     expect(
-      screen.getByRole("link", { name: "Back to the home page" }),
-    ).toHaveAttribute("href", "/");
+      screen.queryByRole("link", { name: "Back to the home page" }),
+    ).toBeNull();
+  });
+
+  it("is in Korean for a browser that asks for Korean", async () => {
+    server.use(...signedOutWith(["google"]));
+    requestHeaders.set("accept-language", "ko-KR,ko;q=0.9,en;q=0.8");
+
+    await renderServerComponent(LoginPage(NO_PARAMS));
+
+    expect(
+      screen.getByRole("heading", { name: "garam에 로그인" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Google 계정으로 로그인" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "비밀번호로 로그인" }),
+    ).toBeInTheDocument();
   });
 
   // #2460 §9: where the backend registers a provider, its buttons are

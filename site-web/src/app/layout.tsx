@@ -12,6 +12,7 @@ import { THEME_SCRIPT } from "@garam/design/lib/theme";
 import { readLocale } from "@/lib/locale-server";
 import "@garam/design/styles/globals.css";
 import "@/styles/primary.css";
+import "@/styles/fields.css";
 
 // `--font-geist-mono` is the variable the theme block in globals.css
 // reads for `font-mono`.
