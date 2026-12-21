@@ -2918,3 +2918,8 @@ ADRs:
   `user_agent_comment`; an organization's token goes only to a level-2
   deployment; introspection answers the actor beside a matching
   `dpop_jkt`; amends 0372 decision 1; accepted
+- [0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
+  — codehub asks `codehub:repo.propose` of a whole repository, held by
+  owners and administrators as `repo.release` is; no action contains
+  it; accepted, built in the policy service and the platform's role
+  table; supersedes nothing

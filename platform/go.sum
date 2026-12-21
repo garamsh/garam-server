@@ -142,8 +142,8 @@ github.com/garamsh/garam/garam-cli v0.0.0-20261221055300-7e0832f03a9a h1:2ttUHX3
 github.com/garamsh/garam/garam-cli v0.0.0-20261221055300-7e0832f03a9a/go.mod h1:K4EkyerL8KZJZ3EZaELEhgFpgDt2R1bEZOCCA4vz+Ok=
 github.com/garamsh/garam/lib/errorx v0.0.0-20261221154246-de1a3e927a8d h1:46gE57l7QcR7MJg40DhykXYtlz8lvC4mjYL3CTBhD60=
 github.com/garamsh/garam/lib/errorx v0.0.0-20261221154246-de1a3e927a8d/go.mod h1:11a+R5FsJ3g87McW+ZTygZNty2meQQd/0Ws6wR9moSQ=
-github.com/garamsh/garam/lib/grn v0.0.0-20261221221258-be306634a5ba h1:zJz0LhoNvJJ6j3G7lbfDPOdqhUhoacPbc1ygbt9l2Mk=
-github.com/garamsh/garam/lib/grn v0.0.0-20261221221258-be306634a5ba/go.mod h1:aQncIeFt4maobRqPdLwsUfnl3xVxV66r1IvtEztntDs=
+github.com/garamsh/garam/lib/grn v0.0.0-20261221231615-619293fd0698 h1:Y3wPgf/uf7eOTyLSQwb7Aa9ZDit3j+UEX1i6ZgtueVw=
+github.com/garamsh/garam/lib/grn v0.0.0-20261221231615-619293fd0698/go.mod h1:aQncIeFt4maobRqPdLwsUfnl3xVxV66r1IvtEztntDs=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261221144426-d8f49d2750cb h1:cRvDsMIoyF4iRClhPjHwaA7FsBykGm/+nJs6vJTrS1A=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261221144426-d8f49d2750cb/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261221154246-de1a3e927a8d h1:G3qse/QRzfNvd7z4WbkZfj5S98w0cVyxGq4bK28eQIc=

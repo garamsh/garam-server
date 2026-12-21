@@ -203,7 +203,7 @@ async fn a_member_reads_a_fed_repository_and_an_administrator_writes_it(pool: Pg
 
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn codehub_asks_to_run_release_and_delete_and_only_an_owner_deletes_the_organization(
+async fn codehub_asks_to_run_release_propose_and_delete_and_only_an_owner_deletes_the_organization(
     pool: PgPool,
 ) {
     seed(&pool).await;
@@ -218,6 +218,11 @@ async fn codehub_asks_to_run_release_and_delete_and_only_an_owner_deletes_the_or
         (OWNER, "codehub:repo.release", REPO, true),
         (ADA, "codehub:repo.release", REPO, true),
         (LEE, "codehub:repo.release", REPO, false),
+        (OWNER, "codehub:repo.propose", REPO, true),
+        (ADA, "codehub:repo.propose", REPO, true),
+        (LEE, "codehub:repo.propose", REPO, false),
+        (ADA, "codehub:repo.propose", ORG, true),
+        (ADA, "codehub:repo.release", ORG, true),
         (OWNER, "codehub:repo.delete", REPO, true),
         (ADA, "codehub:repo.delete", REPO, true),
         (LEE, "codehub:repo.delete", REPO, false),
