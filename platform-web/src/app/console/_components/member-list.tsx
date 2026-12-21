@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { MemberMark } from "@/components/member-mark";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
+import { Time } from "@/components/time";
 import { Button } from "@garam/design/ui/button";
 import { updateOrgMember, removeOrgMember } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";

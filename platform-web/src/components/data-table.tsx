@@ -18,7 +18,6 @@ import { useState } from "react";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
-import { cn } from "@garam/design/lib/utils";
 import { Input } from "@garam/design/ui/input";
 import {
   Table,
