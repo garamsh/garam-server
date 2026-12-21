@@ -20,8 +20,13 @@ authenticated once and which obtains tokens: a desktop or a cluster.
 The bot is `act`. A cluster is a device and never an owner, and the
 device a token came from is recorded in the token and is not its `sub`.
 
-The draft standard this follows is garamsh/specs `bot-identity/`, and
-the client's side is garam ADR-0367.
+Decided the same day (cupa): a cluster's device authenticates by a
+SPIFFE SVID or by a projected ServiceAccount token, garam takes both,
+the operator's default is the projected token, and ADR-0337 is not
+changed.
+
+The standard this follows is garamsh/specs `bot-identity/`
+(garamsh/specs#1), and the client's side is garam ADR-0367.
 
 ## Contents
 - Context
@@ -100,6 +105,7 @@ the client's side is garam ADR-0367.
    | `jti` | the token's own identifier |
    | `client_id` | the device that asked: a cluster's instance GRN, or a desktop's registered client |
    | `sid` | a desktop's session row, absent for a cluster |
+   | `device` | the device as the standard's object: its `id`, its `kind`, `desktop` or `cluster`, its `attestation` and `managed` |
    | `org` | the organization the bot is under, absent for a bot under `root` |
    | `scope` | action names of the audience's service, at least one |
    | `act` | `iss` the issuer, `sub` the bot's GRN, `sub_profile` `ai_agent` |
@@ -114,13 +120,14 @@ the client's side is garam ADR-0367.
 3. **The exchange names the device's token as the subject and the bot
    as the actor.** `grant_type` is RFC 8693's. `subject_token` is the
    access token of the device that holds the owner's standing: a
-   desktop's session's, or a cluster's instance's. `actor_token` is the
-   bot's GRN, of the type `urn:garam:params:oauth:token-type:bot`.
-   `audience` names one service, `scope` what is asked, and the request
-   carries the public JWK of the key to bind. A desktop asks at the
-   issuer's token endpoint and a cluster at the machine listener's.
-   The request does not name the owner: garam reads it from the bot's
-   record. No refresh token is answered.
+   desktop's session's, or a cluster's instance's. `actor_token` is
+   the standard's bot assertion, a JWT of at most 60 seconds the
+   device signs with its own key: `sub` the bot's GRN, `aud` the token
+   endpoint, a `jti` spent once, and `cnf.jwk` the public key to bind.
+   `audience` names one service and `scope` what is asked. A desktop
+   asks at the issuer's token endpoint and a cluster at the machine
+   listener's. The request does not name the owner: garam reads it
+   from the bot's record. No refresh token is answered.
 4. **Six checks, all of which pass before a token is signed.**
    1. The subject token is live, and its owner is not stopped: a
       person's account stands and, for a registered bot, their
@@ -136,15 +143,16 @@ the client's side is garam ADR-0367.
    5. Each scope is an action of that audience's service which the
       policy service permits the bot (decision 6's second question). A
       request with no scope is refused.
-   6. The request carries a key to bind.
+   6. The bot assertion is signed by that device's key, is not
+      replayed and carries a key to bind.
 
    Every answer, issued or refused, is a credential event naming the
    owner, the bot, the device and the audience.
 5. **The token is bound to a key held outside the bot's workspace.**
    The egress gateway makes a key for each bot, holds it in memory
    alone and signs an RFC 9449 proof with each request that carries
-   the token. Its broker sends the public JWK with the exchange, and
-   garam writes its thumbprint as `cnf.jkt`. garam pins no bot to a
+   the token. Its broker puts the public JWK into the bot assertion
+   it signs, and garam writes its thumbprint as `cnf.jkt`. garam pins no bot to a
    key: a gateway that starts again has a new one, and the next
    exchange names it. The answer says whether the audience's app
    checks proofs, so the gateway sends the token as `DPoP` with a
@@ -172,14 +180,24 @@ the client's side is garam ADR-0367.
    itself is at the third. A person's bot is issued a token for an app
    of any level, since a system that reads `sub` alone then sees the
    person.
-8. **A device is a session bound to a key.** A native client's code
-   redemption and each refresh carry a DPoP proof, and the session row
-   keeps the key's thumbprint. A refresh token unused for 90 days
-   lapses. A cluster's device is its instance, registered as ADR-0184
-   has it. What proves inside a cluster that a workload is bot X is
-   the cluster's own: its connector checks the workload's projected
-   ServiceAccount token. garam hands an organization's cluster no SVID
-   (ADR-0337 stands).
+8. **A device is a session bound to a key, or a cluster's instance
+   proved by a workload identity.** A native client's code redemption
+   and each refresh carry a DPoP proof, and the session row keeps the
+   key's thumbprint. A refresh token unused for 90 days lapses. A
+   cluster's device is its instance, registered once as ADR-0184 has
+   it, and the registration also records what its workloads prove
+   themselves by. garam takes two:
+   - a projected ServiceAccount token, checked against the keys of the
+     cluster's own OIDC issuer the registration names, which is the
+     operator's default;
+   - a SPIFFE SVID of the cluster's own trust domain, checked against
+     the bundle the registration names, for an installation that has
+     SPIFFE.
+
+   Either proves the instance at an exchange. ADR-0337 stands: the
+   trust domain is the organization's, and garam hands it no SVID of
+   ours and none of our bundle. What proves inside the cluster that a
+   Sandbox is bot X stays the cluster's, checked by its connector.
 9. **Three switches, each read at the exchange.** Stopping the owner
    refuses every bot of that owner. Cutting a device, by revoking its
    session or its instance, refuses every exchange from it and leaves
@@ -205,9 +223,9 @@ the client's side is garam ADR-0367.
   would change who the bot acts for.
 - **Have the gateway sign a proof for garam's token endpoint.** It
   would need garam's endpoint and nonce inside a gateway that names no
-  controller. The broker that sends the key is already authenticated
-  and may already ask for that bot's token, so a key it chooses gives
-  it nothing more.
+  controller. The device that signs the key into its bot assertion is
+  already authenticated and may already ask for that bot's token, so a
+  key it names gives it nothing more.
 - **Register each desktop as a client with a record of its own.** The
   session row already has a name, a list its person reads and a
   revocation, and ADR-0349 deleted the last record of a PC.

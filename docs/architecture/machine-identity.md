@@ -485,8 +485,9 @@ decides the target and garam ADR-0367 the client's side.
   `act.sub` goes; `org` where the bot is under one; and `cnf.jkt`.
 - **One exchange for every audience.** `subject_token` is the device's
   access token, a desktop's session's at the issuer's token endpoint
-  or an instance's at this listener's, and `actor_token` the bot's
-  GRN. garam reads the owner from the bot's record. The opaque
+  or an instance's at this listener's, and `actor_token` a bot
+  assertion the device signs, naming the bot and the key to bind.
+  garam reads the owner from the bot's record. The opaque
   `garam_bt_` token, the second exchange behind it and the unbound
   service token go.
 - **Six checks before a token is signed**: the subject token and its
@@ -495,17 +496,19 @@ decides the target and garam ADR-0367 the client's side.
   answer is a credential event (§Credential events), which records no
   exchange today.
 - **The key is held outside the workspace.** The bot's egress gateway
-  makes it, its broker sends the public JWK, and no bot is pinned to
-  one key. The answer says whether the audience's app checks proofs.
+  makes it, its broker signs the public JWK into the bot assertion,
+  and no bot is pinned to one key. The answer says whether the audience's app checks proofs.
   The bot's runtime keeps its process's key for its own calls here.
 - **Three switches**: the owner stopped, the device cut, the one bot
   switched off. The exchange reads each, and garam's own routes read
   them on every request.
 - **An organization's bot is issued a token only for an audience that
   sends the actor**, which an app's record says ([apps.md](./apps.md)).
-- **A cluster proves its workloads itself.** Its connector checks a
-  workload's projected ServiceAccount token; garam hands a cluster no
-  SVID (§Programs inside our servers).
+- **A cluster's instance proves itself by a workload identity**, one
+  of two its registration names: a projected ServiceAccount token of
+  the cluster's own OIDC issuer, the operator's default, or a SPIFFE
+  SVID of the cluster's own trust domain. garam hands a cluster no
+  SVID of ours (§Programs inside our servers).
 
 ## The issuer
 
