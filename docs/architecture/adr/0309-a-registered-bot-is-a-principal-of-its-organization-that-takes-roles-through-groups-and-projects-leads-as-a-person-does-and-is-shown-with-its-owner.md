@@ -3,7 +3,10 @@
 > Status: accepted; superseded in part by
 > [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 > (decision 1: a registered bot is fed as an entity in every state,
-> and only an active one holds the worker link)
+> and only an active one holds the worker link); amended in part by
+> [ADR-0363](./0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md)
+> (decision 6: a team reaches a registered bot only while its owner
+> is in the same team)
 > Date: 2026-12-14
 
 Drafted for #2769, under #2460 and #2481. It completes decision 2 of
