@@ -68,6 +68,10 @@ type Claims struct {
 	// (OpenID Connect Core §2), carried only where set (garam ADR 0340).
 	AuthTime time.Time
 	Nonce    string
+	// ClientID and Scope are a delegation's `client_id` and `scope`
+	// (ADR-0362 decision 2), read and never written by [Key.Sign].
+	ClientID string
+	Scope    string
 }
 
 // payload is the token's JSON body. aud is a string, never an array.
@@ -84,6 +88,10 @@ type payload struct {
 	Act       *actor `json:"act,omitempty"`
 	AuthTime  int64  `json:"auth_time,omitempty"`
 	Nonce     string `json:"nonce,omitempty"`
+	// ClientID and Scope are read of a delegation and never written by
+	// [Key.Sign].
+	ClientID string `json:"client_id,omitempty"`
+	Scope    string `json:"scope,omitempty"`
 	// Cnf is read and never written: [Key.Sign] binds no key, and a
 	// delegation is signed from delegationPayload.
 	Cnf *confirmation `json:"cnf,omitempty"`
@@ -334,5 +342,7 @@ func (k *Key) verify(token string, now time.Time) (Claims, string, error) {
 		Org:       p.Org,
 		AuthTime:  authTime,
 		Nonce:     p.Nonce,
+		ClientID:  p.ClientID,
+		Scope:     p.Scope,
 	}, bound, nil
 }

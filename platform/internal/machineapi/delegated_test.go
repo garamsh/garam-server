@@ -1,0 +1,225 @@
+package machineapi_test
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/machineapi"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	botreg "github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/signer"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+const garamIdentifier = "https://garam.test/api"
+
+var (
+	deskOwner     = grn.New(grn.RootOwner, "user", "ada")
+	deskBot       = grn.New(grn.RootOwner, "bot", "pc-1")
+	deskDev       = grn.New("acme", "instance", "one")
+	deskOtherPeer = grn.New(grn.RootOwner, "bot", "peer-2")
+	deskPeer      = grn.New(grn.RootOwner, "bot", "peer-1")
+)
+
+type noRegistrations struct{}
+
+func (noRegistrations) Get(context.Context, grn.GRN) (*botreg.Bot, error) {
+	return nil, botreg.ErrBotNotFound
+}
+
+type noMembers struct{}
+
+func (noMembers) GetMember(context.Context, grn.GRN, grn.GRN) (*org.Membership, error) {
+	return nil, org.ErrMemberNotFound
+}
+
+// personalBots holds deskBot as deskOwner's, switched off where off.
+type personalBots struct{ off bool }
+
+func (p personalBots) GetPersonal(_ context.Context, g grn.GRN) (botrecord.PersonalBot, error) {
+	if g != deskBot {
+		return botrecord.PersonalBot{}, botrecord.ErrBotNotFound
+	}
+	return botrecord.PersonalBot{GRN: g, Owner: deskOwner}, nil
+}
+
+func (p personalBots) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) { return p.off, nil }
+
+// deskSessions holds the session a desktop's token stands behind, or
+// none where cut.
+type deskSessions struct{ cut bool }
+
+func (deskSessions) Get(context.Context, string) (*authn.Session, error) {
+	return nil, authn.ErrSessionNotFound
+}
+
+func (s deskSessions) GetByID(_ context.Context, id string) (*authn.Session, error) {
+	if s.cut || id != "sid-desk" {
+		return nil, authn.ErrSessionNotFound
+	}
+	return &authn.Session{User: deskOwner, ID: id, Kind: authn.SessionCLI, ExpiresAt: time.Now().Add(time.Hour)}, nil
+}
+
+// delegatedServer is the machine listener accepting the desktop's
+// delegated token, with the switches the test sets.
+type delegatedServer struct {
+	base     string
+	client   *http.Client
+	key      *dpoptest.Key
+	token    string
+	messages *messageService
+	events   *credentialEvents
+	policy   *decider
+}
+
+func serveDelegated(t *testing.T, sessions deskSessions, off bool) delegatedServer {
+	t.Helper()
+	signing := newMachineKey(t)
+	store := dpoptest.NewStore(nil)
+	proofs := dpop.NewVerifier(store, nil)
+	issuer, err := identity.NewIssuer(garamIdentifier, signing, sessions, nil,
+		identity.WithDPoP(proofs), identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{off: off}))
+	require.NoError(t, err)
+	key := dpoptest.NewKey(t)
+	// The token is issued while everything stands and read after the
+	// switches were set.
+	signedBy, err := identity.NewIssuer(garamIdentifier, signing, deskSessions{}, nil,
+		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}))
+	require.NoError(t, err)
+	issued, err := signedBy.IssueDelegation(context.Background(), identity.Delegation{
+		Owner: deskOwner, Bot: deskBot, Audience: garamIdentifier, Scope: []string{"iam:message.send"},
+		ClientID: deskDev.String(), SessionID: "sid-desk", KeyThumbprint: key.Thumbprint(t),
+		Lifetime: signer.MaxDelegationLifetime,
+	})
+	require.NoError(t, err)
+
+	messages, events := &messageService{}, &credentialEvents{}
+	recipient := deskPeer
+	policy := allowing([2]grn.GRN{deskOwner, recipient})
+	bots := &connectionClusters{}
+	srv := machineapi.NewServer(&botService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, stubKeyring{}).
+		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
+		WithIdentity(issuer, nil).
+		WithSendPolicy(policy, holding(recipient, deskOtherPeer)).
+		WithCredentialAudit(events)
+	base, client := serveTLS(t, srv, connectedGRN)
+	return delegatedServer{base: base, client: client, key: key, token: issued.Token,
+		messages: messages, events: events, policy: policy}
+}
+
+func newMachineKey(t *testing.T) *signer.Key {
+	t.Helper()
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(private)
+	require.NoError(t, err)
+	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	require.NoError(t, err)
+	return key
+}
+
+// do sends a request to path as the desktop's bot presents token, with
+// a proof by proving for path's URL at the listener's origin.
+func (d delegatedServer) do(t *testing.T, method, path, body string, proving *dpoptest.Key) (int, string, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, d.base+path, strings.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", dpop.TokenType+" "+d.token)
+	claims := dpoptest.Claims(method, mailboxOrigin+path, time.Now())
+	claims["ath"] = dpop.TokenHash(d.token)
+	req.Header.Set(dpop.Header, proving.Sign(t, proving.Header(t), claims))
+	resp, err := d.client.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, string(raw), resp.Header.Get("WWW-Authenticate")
+}
+
+// TestPollBotMailbox_AcceptsTheDelegatedTokenAsTheBot holds that the
+// mailbox takes the bot's delegated token beside a proof of its key
+// (ADR-0374 decision 1): the queue is polled as the bot, and a proof of
+// another key reaches nothing.
+func TestPollBotMailbox_AcceptsTheDelegatedTokenAsTheBot(t *testing.T) {
+	d := serveDelegated(t, deskSessions{}, false)
+	path := mailboxOf(deskBot)
+
+	status, _, challenge := d.do(t, http.MethodPost, path, "", dpoptest.NewKey(t))
+	assert.Equal(t, http.StatusUnauthorized, status, "a proof of another key")
+	assert.NotEmpty(t, challenge)
+	assert.Empty(t, d.messages.calls)
+
+	status, _, _ = d.do(t, http.MethodPost, path, "", d.key)
+	assert.Equal(t, http.StatusNoContent, status, "control: a proof of its key")
+	require.Len(t, d.messages.calls, 1)
+	assert.Equal(t, deskBot, d.messages.calls[0].caller)
+}
+
+// TestPollBotMailbox_RefusesADelegatedTokenWhoseSwitchWasThrown holds
+// the three switches, each read on the request (ADR-0374 decision 2),
+// and that the refusal is recorded as a refused use of the bot's
+// delegation naming its owner (decision 3).
+func TestPollBotMailbox_RefusesADelegatedTokenWhoseSwitchWasThrown(t *testing.T) {
+	for name, tc := range map[string]struct {
+		sessions deskSessions
+		off      bool
+	}{
+		"a cut device":       {deskSessions{cut: true}, false},
+		"a switched-off bot": {deskSessions{}, true},
+	} {
+		d := serveDelegated(t, tc.sessions, tc.off)
+		status, _, _ := d.do(t, http.MethodPost, mailboxOf(deskBot), "", d.key)
+		assert.Equal(t, http.StatusUnauthorized, status, name)
+		assert.Empty(t, d.messages.calls, name)
+		recorded := d.events.all()
+		require.Len(t, recorded, 1, name)
+		assert.Equal(t, deskBot, recorded[0].Subject(), name)
+		assert.Equal(t, audit.ActionUse, recorded[0].Action(), name)
+		assert.Equal(t, audit.OutcomeRefused, recorded[0].Outcome(), name)
+		named, ok := recorded[0].Delegation()
+		require.True(t, ok, name)
+		assert.Equal(t, deskOwner, named.Owner, name)
+	}
+}
+
+// TestPostMessage_AsksThePolicyOfTheOwnerWithTheBotAsActor holds that
+// a message the bot posts with its delegated token is asked with the
+// owner as subject and the bot as actor (ADR-0374 decision 4), and is
+// refused where the owner is denied.
+func TestPostMessage_AsksThePolicyOfTheOwnerWithTheBotAsActor(t *testing.T) {
+	d := serveDelegated(t, deskSessions{}, false)
+	recipient := deskPeer
+
+	status, body, _ := d.do(t, http.MethodPost, "/messages",
+		`{"recipient":"`+recipient.String()+`","idempotencyKey":"k-1","body":"hello"}`, d.key)
+	require.Equal(t, http.StatusCreated, status, body)
+	require.NotEmpty(t, d.policy.asked)
+	for _, q := range d.policy.asked {
+		assert.Equal(t, deskOwner, q.Subject)
+		assert.Equal(t, deskBot, q.Actor)
+	}
+	require.Len(t, d.messages.calls, 1)
+	assert.Equal(t, deskBot, d.messages.calls[0].caller)
+
+	status, body, _ = d.do(t, http.MethodPost, "/messages",
+		`{"recipient":"`+deskOtherPeer.String()+`","idempotencyKey":"k-2","body":"hello"}`, d.key)
+	assert.Equal(t, http.StatusForbidden, status, "an owner the policy denies: "+body)
+}

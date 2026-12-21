@@ -44,6 +44,11 @@ type User struct {
 	Preferences Preferences
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// OnBehalfOf is the person or organization a bot acts for where the
+	// bot is a *User only because it presented a delegated token, and
+	// zero for everyone else. Only the API's authentication of that
+	// token sets it; no store reads or writes it (ADR-0374 decision 4).
+	OnBehalfOf grn.GRN
 }
 
 // Preferences are what a person chose for themselves, kept with the

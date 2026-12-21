@@ -68,6 +68,13 @@ func (s *EventStore) ListSends(ctx context.Context, org grn.GRN, f listfilter.Fi
 			return nil, err
 		}
 		e.ID = row.ID
+		if row.OwnerGrn.Valid {
+			owner, err := grn.Parse(row.OwnerGrn.String)
+			if err != nil {
+				return nil, errorx.Wrap(err, "send event owner", errorx.KindInternal)
+			}
+			e.Send = e.Send.ForOwner(owner)
+		}
 		out = append(out, e)
 	}
 	return out, nil

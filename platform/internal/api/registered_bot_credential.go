@@ -21,6 +21,29 @@ import (
 // request presenting one is refused as unauthenticated. A credential of
 // another bot is not found here, so it cannot tell which bots exist.
 func (s *Server) botCall(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) (grn.GRN, error) {
+	held, _, err := s.botOrDelegated(r, orgSlug, slug)
+	return held, err
+}
+
+// botOrDelegated is botCall that also takes the bot's delegated token,
+// and answers the owner that token speaks for, zero for the bot's own
+// credential (ADR-0374 decision 1).
+func (s *Server) botOrDelegated(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) (grn.GRN, grn.GRN, error) {
+	if delegatedPresented(r) {
+		u, err := s.delegated(r)
+		if err != nil {
+			return grn.GRN{}, grn.GRN{}, err
+		}
+		if u.GRN != registration.NewBotGRN(orgGRN(orgSlug), slug) {
+			return grn.GRN{}, grn.GRN{}, registration.ErrBotNotFound
+		}
+		return u.GRN, u.OnBehalfOf, nil
+	}
+	held, err := s.botWithCredential(r, orgSlug, slug)
+	return held, grn.GRN{}, err
+}
+
+func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) (grn.GRN, error) {
 	if s.registrations == nil {
 		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}
@@ -220,6 +243,9 @@ func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
 // principal (ADR-0275). A route lists the credential among its
 // securitySchemes to be one a bot calls.
 func (s *Server) actor(r *http.Request) (*user.User, error) {
+	if delegatedPresented(r) {
+		return s.delegated(r)
+	}
 	if !botCredentialPresented(r) {
 		return s.currentUser(r)
 	}

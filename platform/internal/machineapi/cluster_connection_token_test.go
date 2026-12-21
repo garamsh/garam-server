@@ -67,6 +67,7 @@ func TestClusterConnection_IssuesTheTokenTheConnectionsAnswerForTheCallersBot(t 
 		"accessToken": "provider-access", "expiresAt": "2027-01-01T00:00:00Z",
 		"hosts":  []any{"api.tracker.example"},
 		"header": map[string]any{"name": "Authorization", "scheme": "Bearer"},
+		"kind":   "Bearer", "user_agent_comment": "garam-bot=grn:acme/iam/bot/decl-a",
 	}, body)
 	assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
 	require.NotNil(t, tokens.got)

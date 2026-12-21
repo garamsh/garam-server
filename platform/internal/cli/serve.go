@@ -165,7 +165,8 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
-			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)))...)
+			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
+			identity.WithDevices(apppg.New(pool)))...)
 	if err != nil {
 		return err
 	}
@@ -230,6 +231,7 @@ func serveAPI(cmd *cobra.Command) error {
 			TrustedProxies: trustedProxies,
 		},
 	).WithCredentialAudit(auditpg.NewCredentialStore(pool)).
+		WithCredentialRecorder(auditpg.NewCredentialStore(pool)).
 		WithEventAudit(auditpg.NewEventStore(pool)).
 		WithDeviceGrant(authnpg.NewDeviceStore(pool)).
 		WithIdentity(issuer).

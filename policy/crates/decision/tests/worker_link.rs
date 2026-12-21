@@ -74,8 +74,8 @@ fn the_worker_role_holds_nothing_else_of_a_members() {
 }
 
 /// It is a role as any other: a person linked to it reads and writes
-/// the organization's Cowork, and the actions only a bot is asked stay
-/// out of the question for them.
+/// the organization's Cowork, and is asked the actions a bot does as
+/// well, as the owner a bot acts for (ADR-0374 decision 4).
 #[test]
 fn a_person_linked_to_the_worker_role_holds_its_work() {
     let world = World::new();
@@ -87,13 +87,32 @@ fn a_person_linked_to_the_worker_role_holds_its_work() {
     let read = world.ask(&policies, KIM, "iam:document.write", ACME);
     assert_eq!(read.outcome, Outcome::Allow);
 
-    let tool = world.engine.request(&fixture::evaluation_in(
+    let tool = world.ask_in(
+        &policies,
         KIM,
         "iam:bot.tool-call",
         BOT,
         json!({"tool": "github"}),
-    ));
-    assert!(tool.is_err(), "a person is no principal of a tool call");
+    );
+    assert_eq!(tool.outcome, Outcome::Allow);
+}
+
+/// A person no role links is not the owner of anything: the owner side
+/// of a delegated bot's tool call is denied, so the bot's own allowance
+/// alone does not open it.
+#[test]
+fn a_person_with_no_role_is_denied_a_tool_call() {
+    let world = World::new();
+    let policies = world.compose(&[], &[]);
+
+    let tool = world.ask_in(
+        &policies,
+        KIM,
+        "iam:bot.tool-call",
+        BOT,
+        json!({"tool": "github"}),
+    );
+    assert_eq!(tool.outcome, Outcome::Deny);
 }
 
 /// The worker role is an organization's: a team's or a project's scope

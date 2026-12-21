@@ -2,10 +2,12 @@ package machineapi
 
 import (
 	"net/http"
+	"strings"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -88,30 +90,45 @@ func (s *Server) AckBotMailbox(w http.ResponseWriter, r *http.Request, botGRN ma
 
 // botCaller answers the bot token a request presents as DPoP once
 // its proof verified, and writes the refusal itself, with the
-// challenge RFC 9449 §7.1 names, where it does not.
-func (s *Server) botCaller(w http.ResponseWriter, r *http.Request) (bot.HeldBotToken, bool) {
+// challenge RFC 9449 §7.1 names, where it does not. The token is a
+// bot's delegated one (ADR-0374) unless it is a connector's opaque
+// one, which the old credential keeps until it is deleted.
+func (s *Server) botCaller(w http.ResponseWriter, r *http.Request) (heldCaller, bool) {
 	token, err := dpop.Presented(r.Header.Get("Authorization"))
 	if err == nil && len(r.Header.Values("Authorization")) > 1 {
 		err = dpop.ErrSchemeRefused
 	}
 	if err != nil {
 		refuseBotToken(w, err)
-		return bot.HeldBotToken{}, false
+		return heldCaller{}, false
 	}
 	if s.bots == nil || s.dpopProofs == nil || s.origin == "" {
 		writeError(w, errorx.New(errorx.KindUnavailable, "no bot token is accepted on this listener"))
-		return bot.HeldBotToken{}, false
+		return heldCaller{}, false
+	}
+	if !strings.HasPrefix(token, bot.BotTokenPrefix) {
+		accepted, ok := s.acceptDelegated(w, r, token)
+		return heldCaller{HeldBotToken: bot.HeldBotToken{Bot: accepted.Bot, KeyThumbprint: accepted.KeyThumbprint},
+			Delegated: &accepted}, ok
 	}
 	held, err := s.bots.ResolveBotToken(r.Context(), token)
 	if err != nil {
 		refuseBotToken(w, err)
-		return bot.HeldBotToken{}, false
+		return heldCaller{}, false
 	}
 	if err := s.dpopProofs.Bound(r.Context(), r, s.origin+r.URL.EscapedPath(), token, held.KeyThumbprint); err != nil {
 		refuseBotToken(w, err)
-		return bot.HeldBotToken{}, false
+		return heldCaller{}, false
 	}
-	return held, true
+	return heldCaller{HeldBotToken: held}, true
+}
+
+// heldCaller is the bot a request's token stands for, and where the
+// token is a bot's delegated one, what it was accepted as: the owner
+// the bot acts for (ADR-0374).
+type heldCaller struct {
+	bot.HeldBotToken
+	Delegated *identity.Accepted
 }
 
 // refuseBotToken answers a refused bot token or proof 401 with its

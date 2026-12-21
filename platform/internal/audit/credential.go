@@ -31,6 +31,9 @@ const (
 	ActionIssue CredentialAction = "issue"
 	// ActionRenew is a credential issued to replace the one presented.
 	ActionRenew CredentialAction = "renew"
+	// ActionUse is a credential presented at one of garam's routes
+	// (ADR-0374 decision 3).
+	ActionUse CredentialAction = "use"
 )
 
 // Outcome is what garam decided.
@@ -93,6 +96,16 @@ func DelegationIssued(bot grn.GRN, d Delegation, v Validity) Credential {
 // reason. bot is the device where the exchange named no bot garam read.
 func DelegationRefused(bot grn.GRN, d Delegation, reason errorx.Kind) Credential {
 	c := CredentialRefused(bot, CredentialBotDelegation, ActionIssue, reason)
+	c.delegation = &d
+	return c
+}
+
+// DelegationUseRefused is a bot's token garam refused at one of its
+// routes with a failure of reason, naming the owner the token spoke
+// for, the device that asked and the audience it was for (ADR-0374
+// decision 3).
+func DelegationUseRefused(bot grn.GRN, d Delegation, reason errorx.Kind) Credential {
+	c := CredentialRefused(bot, CredentialBotDelegation, ActionUse, reason)
 	c.delegation = &d
 	return c
 }

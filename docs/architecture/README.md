@@ -2905,3 +2905,16 @@ ADRs:
   not the subject's bot, by an `owner` the feed sends; garam's own
   routes do not read the switch yet; builds 0362 decisions 1 and 9;
   amends 0367 in decision 3; accepted
+- [0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)
+  — garam's own routes (the bot mailbox, a message post, the connection
+  token, and the browser-facing routes that read `actor`) take a bot's
+  delegated token under `DPoP` beside a proof of its key, with the
+  issuer's own identifier as `aud`; they read the owner's standing, the
+  device and the bot's switch on every request and record a refusal as
+  a `use` credential event; the policy question names the owner as
+  subject and the bot as actor, and `message.send`, `bot.tool-call`,
+  `bot.site-reach` and `bot.secret-use` apply to a user and to the
+  owner roles; the connection token's answer names `kind` and
+  `user_agent_comment`; an organization's token goes only to a level-2
+  deployment; introspection answers the actor beside a matching
+  `dpop_jkt`; amends 0372 decision 1; accepted

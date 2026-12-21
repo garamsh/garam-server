@@ -457,10 +457,21 @@ func (s *Server) allows(r *http.Request, c *caller, target grn.GRN, action strin
 // names included. The explanation reads them, and a pair's decision is
 // the one question allows asks.
 func (s *Server) asks(r *http.Request, c *caller, target grn.GRN, action string) (policydecision.Decision, error) {
-	return s.evaluate(r, policydecision.Question{
-		Subject: c.user.GRN, Action: action, Resource: askedOn(target), Probe: policydecision.IsProbe(r.Context()),
-		WithoutPermits: actionRules[action].withoutPermits,
-	})
+	q := partiesOf(c.user)
+	q.Action, q.Resource, q.Probe = action, askedOn(target), policydecision.IsProbe(r.Context())
+	q.WithoutPermits = actionRules[action].withoutPermits
+	return s.evaluate(r, q)
+}
+
+// partiesOf is who a question about u is asked of: u itself, or, for a
+// bot acting by a delegated token, the owner it acts for as the
+// subject with the bot as the actor, which the policy service allows
+// only where it allows both (ADR-0374 decision 4).
+func partiesOf(u *user.User) policydecision.Question {
+	if u.OnBehalfOf.IsZero() {
+		return policydecision.Question{Subject: u.GRN}
+	}
+	return policydecision.Question{Subject: u.OnBehalfOf, Actor: u.GRN}
 }
 
 // askedOn is the resource the policy service is asked about for a
