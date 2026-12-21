@@ -167,6 +167,23 @@ describe("command palette", () => {
     expect(screen.getByRole("option", { name: "Access log" })).toBeVisible();
   });
 
+  it("finds a section by what a person does there", async () => {
+    const user = userEvent.setup();
+    renderPalette();
+
+    await openPalette(user);
+    await user.type(screen.getByRole("combobox"), "invite");
+    expect(screen.getByRole("option", { name: "Members" })).toBeVisible();
+
+    await user.clear(screen.getByRole("combobox"));
+    await user.type(screen.getByRole("combobox"), "polic");
+    expect(screen.getByRole("option", { name: "Permissions" })).toBeVisible();
+
+    await user.clear(screen.getByRole("combobox"));
+    await user.type(screen.getByRole("combobox"), "kubernetes");
+    expect(screen.getByRole("option", { name: "Clusters" })).toBeVisible();
+  });
+
   it("matches what was typed as written, not scattered letters", async () => {
     const user = userEvent.setup();
     renderPalette();
