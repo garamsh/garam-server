@@ -22,6 +22,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
@@ -165,6 +166,12 @@ func serveMachine(cmd *cobra.Command) error {
 	go botpg.ListenAvailability(ctx, botpg.New(pool), availabilityWakes, warnAvailability)
 	go availability.Sweep(ctx, bot.AvailabilityRecheck, func(err error) {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
+	})
+
+	// A bot whose declaration went polls its chat no more, so its open
+	// turns are ended with a notice by a sweep instead (ADR-0364).
+	go chat.SweepOrphanedTurns(ctx, chatpg.New(pool), chat.OrphanSweep, func(err error) {
+		obs.logger.Warn("orphaned chat turn sweep failed", slog.String("error", err.Error()))
 	})
 
 	// A connector asks this listener for an app connection's token, so

@@ -144,15 +144,51 @@ DO UPDATE SET read_seq = GREATEST(org_chat_reads.read_seq, EXCLUDED.read_seq);
 -- name: InsertChatTurn :exec
 -- The turn of a message a person posted to a bot placed on a cluster
 -- (ADR-0360), written beside the message.
-INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, traceparent)
-VALUES (@org_grn, @bot_grn, @message_id, sqlc.narg('traceparent'));
+INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, message_seq, traceparent)
+VALUES (@org_grn, @bot_grn, @message_id, @message_seq, sqlc.narg('traceparent'));
 
--- name: CompleteChatTurn :execrows
+-- name: CompleteChatTurn :one
 -- Fenced by the claim, as the mailbox's completion is: a cursor whose
 -- turn was handed on matches no row, and completing twice keeps the
--- first completion.
-UPDATE bot_chat_turns SET completed_at = coalesce(completed_at, now())
-WHERE bot_grn = @bot_grn AND claim_id = @claim_id;
+-- first completion. It answers whether this completion ended a turn
+-- nobody answered, which is then answered with a notice.
+WITH target AS (
+    SELECT c.id, c.completed_at IS NULL AS opening FROM bot_chat_turns c
+    WHERE c.bot_grn = @bot_grn AND c.claim_id = @claim_id
+    FOR UPDATE
+)
+UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
+FROM target WHERE t.id = target.id
+RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL)::boolean AS unanswered;
+
+-- name: EndChatTurn :one
+-- Completes the turn id of the bot now, whatever holds it, answering
+-- whether it was still open and unanswered.
+WITH target AS (
+    SELECT c.id, c.completed_at IS NULL AS opening FROM bot_chat_turns c
+    WHERE c.bot_grn = @bot_grn AND c.id = @id
+    FOR UPDATE
+)
+UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
+FROM target WHERE t.id = target.id
+RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL)::boolean AS unanswered;
+
+-- name: SpentChatTurns :many
+-- The bot's turns that spent their attempts, their last hand-out lapsed
+-- and none acknowledged: no poll hands them out again.
+SELECT id FROM bot_chat_turns
+WHERE bot_grn = @bot_grn AND completed_at IS NULL
+  AND attempts >= @max_attempts AND claim_expires_at <= now()
+ORDER BY message_seq;
+
+-- name: InsertTurnNotice :one
+-- garam's notice, in the bot's name, answering the turn's message where
+-- the bot could not: kept as the turn's one answer.
+INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body, replied_to)
+SELECT t.org_grn, t.bot_grn, m.sender_grn, false, @body, t.message_id
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.id = @id
+RETURNING id;
 
 -- name: ReleaseChatTurns :exec
 -- Lapses the bot's live claims holder took, so the turn a lost answer
@@ -162,9 +198,11 @@ WHERE bot_grn = @bot_grn AND claim_holder = @holder
   AND completed_at IS NULL AND claim_expires_at > now();
 
 -- name: ClaimChatTurn :one
--- Hands the bot's oldest ready turn to holder, spending one of its
--- attempts, with the message it is. A turn whose message went is gone
--- with it, and one that spent its attempts is not picked again.
+-- Hands the bot's oldest ready turn, in the order the messages
+-- committed, to holder, spending one of its attempts, with the message
+-- it is. A turn whose message went is gone with it, one that spent its
+-- attempts is not picked again, and none is handed to a bot whose
+-- declaration went.
 UPDATE bot_chat_turns t SET
     claim_id         = @claim_id,
     claim_holder     = @holder,
@@ -177,7 +215,12 @@ WHERE m.id = t.message_id AND t.id = (
       AND r.completed_at IS NULL
       AND r.attempts < @max_attempts
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
-    ORDER BY r.created_at, r.id
+      -- The bot is still placed on a cluster of the turn's organization.
+      AND EXISTS (
+          SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+          WHERE i.org_grn = r.org_grn AND d.kind = 'Bot' AND NOT d.tombstoned AND d.id = grn_id(r.bot_grn)
+      )
+    ORDER BY r.message_seq
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
@@ -185,9 +228,10 @@ RETURNING t.id, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.b
 
 -- name: ChatTurnForReply :one
 -- The turn a bot answers, locked for the answer: who the conversation
--- is with, the message answered and the answer already kept. Only a
--- turn handed out to the bot is answered.
-SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, r.sent_at AS reply_sent_at
+-- is with, the message answered and the answer already kept, and
+-- whether that answer is garam's notice. Only a turn handed out to the
+-- bot is answered.
+SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at
 FROM bot_chat_turns t
 JOIN org_messages m ON m.id = t.message_id
 LEFT JOIN org_messages r ON r.id = t.reply_id
@@ -195,4 +239,27 @@ WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.attempts > 0
 FOR UPDATE OF t;
 
 -- name: SetChatTurnReply :exec
-UPDATE bot_chat_turns SET reply_id = @reply_id WHERE id = @id;
+-- Keeps the turn's answer, which is_notice tells as garam's notice or
+-- the bot's own.
+UPDATE bot_chat_turns SET reply_id = @reply_id, reply_is_notice = @is_notice WHERE id = @id;
+
+-- name: UnclaimChatTurn :exec
+-- Gives back the hand-out under claim_id as though it never happened,
+-- its attempt with it: the turn was not given to the bot.
+UPDATE bot_chat_turns SET
+    claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL,
+    attempts = greatest(attempts - 1, 0)
+WHERE bot_grn = @bot_grn AND claim_id = @claim_id AND completed_at IS NULL;
+
+-- name: OrphanedChatTurns :many
+-- Open turns whose bot no longer has a live declaration on a cluster of
+-- the turn's organization: no poll hands them out, so no poll ends
+-- them, oldest first.
+SELECT t.id, t.bot_grn FROM bot_chat_turns t
+WHERE t.completed_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+      WHERE i.org_grn = t.org_grn AND d.kind = 'Bot' AND NOT d.tombstoned AND d.id = grn_id(t.bot_grn)
+  )
+ORDER BY t.message_seq
+LIMIT @max;

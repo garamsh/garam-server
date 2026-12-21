@@ -1,11 +1,14 @@
 package machineapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -44,7 +47,7 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	if params.Cursor != nil {
 		cursor = *params.Cursor
 	}
-	t, err := chat.PollTurn(r.Context(), s.turns, bot, caller.KeyThumbprint, cursor, chat.TurnWait, chat.TurnPollInterval)
+	t, err := chat.PollTurn(r.Context(), s.turns, bot, caller.KeyThumbprint, cursor, chat.TurnWait, chat.TurnPollInterval, s.mayStillChat(bot))
 	if errorx.IsKind(err, errorx.KindNotFound) {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -60,6 +63,24 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 		turn.Traceparent = &t.Traceparent
 	}
 	writeJSON(w, http.StatusOK, machinegen.BotChatDelivery{Cursor: t.Cursor, Attempt: t.Attempt, Turn: turn})
+}
+
+// mayStillChat asks the policy service, as each turn is handed out,
+// whether its sender may still chat with bot (ADR-0303 decision 4,
+// asked again at delivery): a person who left the organization or was
+// forbidden the bot since they wrote is not given to it.
+func (s *Server) mayStillChat(bot grn.GRN) chat.Admit {
+	return func(ctx context.Context, t chat.Turn) (bool, error) {
+		sender, err := grn.Parse(t.Sender)
+		if err != nil {
+			return false, nil
+		}
+		d, err := s.decisions.Evaluate(ctx, policydecision.Question{Subject: sender, Action: org.ActionBotChat, Resource: bot})
+		if err != nil {
+			return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+		}
+		return d.Allowed, nil
+	}
 }
 
 // ReplyBotChat posts a bot's answer to a chat turn it was handed into
@@ -113,7 +134,7 @@ func (s *Server) chatBot(w http.ResponseWriter, caller grn.GRN, botGRN machinege
 		writeError(w, errNotTheBot)
 		return grn.GRN{}, false
 	}
-	if s.turns == nil {
+	if s.turns == nil || s.decisions == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "no chat is served on this listener"))
 		return grn.GRN{}, false
 	}

@@ -317,7 +317,8 @@ receives them
 
 What a person says to a bot placed on a cluster, and how the bot's
 process takes it and answers
-([ADR-0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)).
+([ADR-0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md),
+[ADR-0364](./adr/0364-a-chat-turn-left-unanswered-is-answered-with-a-notice-turns-are-handed-out-in-commit-order-and-the-sender-is-rechecked-at-delivery.md)).
 
 - **A turn is written with the chat message.** `Store.Post`
   (`platform/internal/chat/postgres/postgres.go`) keeps a person's
@@ -338,6 +339,26 @@ process takes it and answers
   `platform/internal/chat/turn.go`). Each replica bounds it apart from
   the mailbox (`bot.HoldChatPoll`, `bot.AdmitChatCall`), so the
   process holds one poll of each.
+- **Turns are handed out in commit order and rechecked.** A turn
+  carries its message's `seq` (`message_seq`,
+  `platform/migrations/000169_bot_chat_turn_order.up.sql`), and a claim
+  takes the oldest by it, only while the bot's declaration is live.
+  Before a turn is given, the poll asks whether its sender still holds
+  `iam:bot.chat` on the bot (`mayStillChat`,
+  `platform/internal/machineapi/bot_chat.go`); a refused turn is
+  completed with `chat.NoticeNotAllowed` and the poll claims the next.
+  A decision that cannot be had gives the turn back with its attempt
+  (`UnclaimTurn`).
+- **No turn ends in silence.** A turn acknowledged with no reply, or
+  one that spent its three attempts (`EndSpentTurns`, run by each poll
+  before it claims), is answered with `chat.NoticeUnanswered`. A notice
+  is the bot's message replying to the person's, written under
+  `LockOrgChat` in the transaction that completes the turn. An answer
+  the bot sends after a notice is kept after it and becomes the turn's
+  one answer (`reply_is_notice`). A bot whose declaration went polls no
+  more, so `chat.SweepOrphanedTurns`, run by `serve machine`
+  (`platform/internal/cli/machine.go`), ends its open turns with the
+  notice every 30 seconds.
 - **`replyBotChat` answers a turn** with the bot's message in its
   conversation, to the person and replying to their message, one per
   turn; a second reply answers the first. A reply writes no turn, and a

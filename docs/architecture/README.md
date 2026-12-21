@@ -2796,3 +2796,13 @@ ADRs:
   unused; three switches; supersedes 0209 and, in part, 0120, 0189,
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
   ADR-0367; accepted
+- [0364](./adr/0364-a-chat-turn-left-unanswered-is-answered-with-a-notice-turns-are-handed-out-in-commit-order-and-the-sender-is-rechecked-at-delivery.md)
+  — a chat turn acknowledged with no answer, or that spent its three
+  attempts, is answered with a notice in the bot's name; turns are
+  handed out in the order their messages committed; a claim takes a
+  turn only for a bot still declared, and a sender who no longer holds
+  `iam:bot.chat` is answered with a notice and the bot given the next
+  turn, while a decision that cannot be had gives the turn back with
+  its attempt; a sweep ends a withdrawn bot's turns with the notice; an
+  answer after a notice is kept after it; extends 0360; accepted,
+  Cupa's confirmation pending

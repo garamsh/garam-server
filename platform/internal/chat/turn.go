@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -23,6 +24,11 @@ const (
 	TurnWait = 30 * time.Second
 	// TurnPollInterval is how often a waiting poll reads the turns again.
 	TurnPollInterval = 250 * time.Millisecond
+	// OrphanSweep is how often a process ends the turns of bots whose
+	// declaration went (ADR-0364).
+	OrphanSweep = 30 * time.Second
+	// OrphanBatch is how many such turns one sweep ends at most.
+	OrphanBatch = 100
 )
 
 // Sentinel errors of a bot's chat turns.
@@ -32,6 +38,18 @@ var (
 	// ErrNoTurn is a poll that waited its time and found no turn, and a
 	// reply to a turn the bot was never handed.
 	ErrNoTurn = errorx.New(errorx.KindNotFound, "chat turn not found")
+)
+
+// The notices garam leaves in a turn's conversation, in the bot's name,
+// where the bot gives no answer, so a person's message is never lost
+// without a word.
+const (
+	// NoticeUnanswered answers a turn that was acknowledged with no
+	// answer, or spent its attempts.
+	NoticeUnanswered = "The bot could not answer this message."
+	// NoticeNotAllowed answers a turn whose sender may no longer chat
+	// with the bot when it is handed out, which the bot is not given.
+	NoticeNotAllowed = "This message was not given to the bot: you may no longer chat with it."
 )
 
 // Turn is a message a person posted to a bot placed on a cluster, as
@@ -64,8 +82,18 @@ type Reply struct {
 type Turns interface {
 	// CompleteTurn acknowledges the turn handed out under cursor, or
 	// answers ErrStaleTurn where it was handed out again since. One
-	// acknowledged before is not refused.
+	// acknowledged before is not refused. A turn acknowledged with no
+	// answer is answered with NoticeUnanswered.
 	CompleteTurn(ctx context.Context, bot grn.GRN, cursor string) error
+	// EndSpentTurns completes the bot's turns that spent their attempts
+	// with none acknowledged, each answered with NoticeUnanswered.
+	EndSpentTurns(ctx context.Context, bot grn.GRN) error
+	// RefuseTurn completes the turn without giving it to the bot,
+	// answered with NoticeNotAllowed.
+	RefuseTurn(ctx context.Context, bot grn.GRN, turn string) error
+	// UnclaimTurn gives back the hand-out under cursor with the attempt
+	// it spent, for a turn that was not given to the bot.
+	UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) error
 	// ReleaseTurns hands on the turns holder holds and did not
 	// acknowledge.
 	ReleaseTurns(ctx context.Context, bot grn.GRN, holder string) error
@@ -73,22 +101,58 @@ type Turns interface {
 	// ErrNoTurn.
 	ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (Turn, error)
 	// ReplyTurn keeps body, checked by Body, as the bot's answer to the
-	// turn in its conversation, and answers it and true; a turn answered
-	// before keeps its answer, answered with false. A turn the bot was
-	// not handed is ErrNoTurn.
+	// turn in its conversation, and answers it and true; a turn the bot
+	// answered before keeps its answer, answered with false. A turn
+	// garam answered with a notice takes the bot's answer after it. A
+	// turn the bot was not handed is ErrNoTurn.
 	ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (Reply, bool, error)
 }
 
+// Admit answers whether a turn's sender may still chat with the bot as
+// it is handed out.
+type Admit func(ctx context.Context, t Turn) (bool, error)
+
+// Orphans ends the turns of bots no longer placed on a cluster.
+type Orphans interface {
+	// EndOrphanedTurns completes open turns whose bot has no live
+	// declaration in the turn's organization, each answered with
+	// NoticeUnanswered.
+	EndOrphanedTurns(ctx context.Context) error
+}
+
+// SweepOrphanedTurns ends orphaned turns every until ctx is done, since
+// a bot whose declaration went polls no more and so ends none of its
+// own (ADR-0364). A failure is handed to warn and the sweep goes on.
+func SweepOrphanedTurns(ctx context.Context, o Orphans, every time.Duration, warn func(error)) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		if err := o.EndOrphanedTurns(ctx); err != nil && ctx.Err() == nil {
+			warn(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
 // PollTurn is a bot's long poll of its chat: it acknowledges cursor's
-// turn where one is named, hands on what holder was handed and did not
-// acknowledge, and claims the oldest ready turn, waiting up to wait for
-// one, reading again every interval, and answering ErrNoTurn when none
-// arrives.
-func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor string, wait, interval time.Duration) (Turn, error) {
+// turn where one is named, ends the turns that spent their attempts,
+// hands on what holder was handed and did not acknowledge, and claims
+// the oldest ready turn whose sender admit still allows, waiting up to
+// wait for one, reading again every interval, and answering ErrNoTurn
+// when none arrives. A turn admit refuses is refused rather than given,
+// and one admit cannot decide is given back with its attempt.
+func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor string, wait, interval time.Duration, admit Admit) (Turn, error) {
 	if cursor != "" {
 		if err := turns.CompleteTurn(ctx, bot, cursor); err != nil {
 			return Turn{}, err
 		}
+	}
+	if err := turns.EndSpentTurns(ctx, bot); err != nil {
+		return Turn{}, err
 	}
 	if err := turns.ReleaseTurns(ctx, bot, holder); err != nil {
 		return Turn{}, err
@@ -96,8 +160,23 @@ func PollTurn(ctx context.Context, turns Turns, bot grn.GRN, holder, cursor stri
 	deadline := time.Now().Add(wait)
 	for {
 		t, err := turns.ClaimTurn(ctx, bot, holder)
+		if err == nil {
+			allowed, err := admit(ctx, t)
+			if err != nil {
+				// A decision that could not be had is no failure of
+				// the turn's, so it costs the turn no attempt.
+				return Turn{}, errors.Join(err, turns.UnclaimTurn(context.WithoutCancel(ctx), bot, t.Cursor))
+			}
+			if allowed {
+				return t, nil
+			}
+			if err := turns.RefuseTurn(ctx, bot, t.ID); err != nil {
+				return Turn{}, err
+			}
+			continue
+		}
 		if !errorx.IsKind(err, errorx.KindNotFound) {
-			return t, err
+			return Turn{}, err
 		}
 		if !time.Now().Before(deadline) {
 			return Turn{}, ErrNoTurn
