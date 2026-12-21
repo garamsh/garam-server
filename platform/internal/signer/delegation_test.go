@@ -231,4 +231,14 @@ func TestVerifyBound_RefusesABoundTokenPast600SecondsOrWithAnEmptyKey(t *testing
 	empty := signRaw(t, private, key.ID(), claimsFor(time.Minute, ""))
 	_, err = key.Verify(empty, at)
 	assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "an empty cnf.jkt binds no bearer: %v", err)
+
+	for name, proof := range map[string]string{"an empty proof key": "", "a proof key": keyThumbprint} {
+		_, err = key.VerifyBound(empty, at, proof)
+		assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "an empty cnf.jkt beside %s: %v", name, err)
+	}
+
+	noIat := claimsFor(time.Minute, keyThumbprint)
+	delete(noIat, "iat")
+	_, err = key.VerifyBound(signRaw(t, private, key.ID(), noIat), at, keyThumbprint)
+	assert.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "a bound token without iat: %v", err)
 }

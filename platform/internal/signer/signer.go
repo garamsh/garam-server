@@ -286,32 +286,31 @@ var errInvalidToken = errorx.New(errorx.KindUnauthenticated, "signer: token does
 // it is bound to, empty for a bearer token. A bound token is a
 // delegation, which lives no longer than [MaxDelegationLifetime].
 func (k *Key) verify(token string, now time.Time) (Claims, string, error) {
-	invalid := errInvalidToken
 	parsed, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256})
 	if err != nil || len(parsed.Signatures) != 1 {
-		return Claims{}, "", invalid
+		return Claims{}, "", errInvalidToken
 	}
 	header := parsed.Signatures[0].Header
 	if header.KeyID != k.kid || header.ExtraHeaders[jose.HeaderType] != "JWT" {
-		return Claims{}, "", invalid
+		return Claims{}, "", errInvalidToken
 	}
 	body, err := parsed.Verify(&k.private.PublicKey)
 	if err != nil {
-		return Claims{}, "", invalid
+		return Claims{}, "", errInvalidToken
 	}
 	var p payload
 	if err := json.Unmarshal(body, &p); err != nil {
-		return Claims{}, "", invalid
+		return Claims{}, "", errInvalidToken
 	}
 	issued, expires := time.Unix(p.IssuedAt, 0), time.Unix(p.Expires, 0)
 	if p.Issuer == "" || p.Subject == "" || p.Audience == "" ||
 		!expires.After(issued) || issued.After(now) || !expires.After(now) {
-		return Claims{}, "", invalid
+		return Claims{}, "", errInvalidToken
 	}
 	var bound string
 	if p.Cnf != nil {
 		if p.Cnf.JKT == "" || expires.Sub(issued) > MaxDelegationLifetime {
-			return Claims{}, "", invalid
+			return Claims{}, "", errInvalidToken
 		}
 		bound = p.Cnf.JKT
 	}
