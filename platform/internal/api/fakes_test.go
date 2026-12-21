@@ -173,6 +173,11 @@ func (s *fakeSessionStore) Refresh(context.Context, string, authn.CLITokens) (*a
 	return nil, authn.ErrRefreshTokenNotLive
 }
 
+// RefreshDevice answers every refresh token not live, as Refresh does.
+func (s *fakeSessionStore) RefreshDevice(context.Context, string, string, string, authn.CLITokens) (*authn.Session, error) {
+	return nil, authn.ErrRefreshTokenNotLive
+}
+
 func (s *fakeSessionStore) List(_ context.Context, user grn.GRN) ([]*authn.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

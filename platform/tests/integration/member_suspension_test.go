@@ -2,12 +2,16 @@ package integration_test
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/audit"
+	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -37,6 +41,19 @@ func TestSuspendMember_KeepsTheRowAndRoleAndResumeGivesItBack(t *testing.T) {
 
 	_, err = orgs.SuspendMember(ctx, acme, grn.New(grn.RootOwner, "user", "nobody"), org.RoleMember)
 	assert.ErrorIs(t, err, org.ErrMemberNotFound)
+
+	got, err := auditpg.NewEventStore(connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)).ListChanges(ctx, acme, listfilter.Filter{})
+	require.NoError(t, err)
+	var kinds []audit.Change
+	for _, e := range got {
+		if e.Subject == ids["member"] {
+			kinds = append(kinds, e.Change)
+		}
+	}
+	assert.Equal(t, []audit.Change{audit.ChangeMemberResumed, audit.ChangeMemberSuspended, audit.ChangeMemberAdded},
+		kinds, "suspending twice records once; each change keeps the role")
+	assert.Equal(t, "member", got[0].RoleBefore)
+	assert.Equal(t, "member", got[0].RoleAfter)
 }
 
 func TestSuspendMember_ASuspendedOwnerIsNotTheOneLeft(t *testing.T) {

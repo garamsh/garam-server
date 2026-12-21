@@ -13,7 +13,9 @@
 --
 -- What this does to stored rows: org_members gains a nullable column,
 -- and no existing member is suspended. policy_outbox is read and
--- written only by the trigger below.
+-- written only by the trigger below. The audit log's change events gain
+-- member_suspended and member_resumed, each with the member's role in
+-- both role columns; no stored row changes.
 
 ALTER TABLE org_members ADD COLUMN suspended_at timestamptz;
 
@@ -173,3 +175,50 @@ CREATE TRIGGER policy_outbox_org_members_suspension
     FOR EACH ROW
     WHEN (OLD.suspended_at IS DISTINCT FROM NEW.suspended_at)
     EXECUTE FUNCTION policy_outbox_track_suspension();
+
+-- The change log records suspending and resuming (ADR-0201): the same
+-- trigger that records a role change writes the two new events, so a
+-- row commits with the change whichever path made it.
+ALTER TABLE audit_change_events
+    DROP CONSTRAINT audit_change_events_change,
+    DROP CONSTRAINT audit_change_events_roles;
+ALTER TABLE audit_change_events
+    ADD CONSTRAINT audit_change_events_change CHECK (
+        change IN ('org_created', 'member_added', 'member_removed', 'member_role_changed',
+                   'member_suspended', 'member_resumed')
+    ),
+    ADD CONSTRAINT audit_change_events_roles CHECK (
+        (change = 'org_created' AND role_before IS NULL AND role_after IS NULL)
+        OR (change = 'member_added' AND role_before IS NULL AND role_after IS NOT NULL)
+        OR (change = 'member_removed' AND role_before IS NOT NULL AND role_after IS NULL)
+        OR (change IN ('member_role_changed', 'member_suspended', 'member_resumed')
+            AND role_before IS NOT NULL AND role_after IS NOT NULL)
+    );
+
+CREATE OR REPLACE FUNCTION audit_member_changed() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO audit_change_events (org_grn, subject_grn, change, role_after)
+        VALUES (NEW.org_grn, NEW.user_grn, 'member_added', NEW.role);
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF NEW.role IS DISTINCT FROM OLD.role THEN
+            INSERT INTO audit_change_events (org_grn, subject_grn, change, role_before, role_after)
+            VALUES (NEW.org_grn, NEW.user_grn, 'member_role_changed', OLD.role, NEW.role);
+        END IF;
+        IF OLD.suspended_at IS NULL AND NEW.suspended_at IS NOT NULL THEN
+            INSERT INTO audit_change_events (org_grn, subject_grn, change, role_before, role_after)
+            VALUES (NEW.org_grn, NEW.user_grn, 'member_suspended', NEW.role, NEW.role);
+        ELSIF OLD.suspended_at IS NOT NULL AND NEW.suspended_at IS NULL THEN
+            INSERT INTO audit_change_events (org_grn, subject_grn, change, role_before, role_after)
+            VALUES (NEW.org_grn, NEW.user_grn, 'member_resumed', NEW.role, NEW.role);
+        END IF;
+    ELSE
+        -- A membership that goes because its organization does has
+        -- no organization left to reference.
+        INSERT INTO audit_change_events (org_grn, subject_grn, change, role_before)
+        SELECT OLD.org_grn, OLD.user_grn, 'member_removed', OLD.role
+        WHERE EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn);
+    END IF;
+    RETURN NULL;
+END
+$$;

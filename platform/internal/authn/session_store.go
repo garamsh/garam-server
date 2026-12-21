@@ -18,10 +18,17 @@ type SessionStore interface {
 	// session, the sign-in it was opened from, and every session a web
 	// client opened from that sign-in (garam ADR 0340).
 	Delete(ctx context.Context, token string) error
-	// Refresh spends a live CLI session's refresh token for next, both
+	// Refresh spends a live CLI session's refresh token, one no key is
+	// bound to, for next, both
 	// tokens replaced in one write, and answers the session, or
 	// ErrRefreshTokenNotLive (ADR-0120).
 	Refresh(ctx context.Context, refresh string, next CLITokens) (*Session, error)
+	// RefreshDevice spends a device session's refresh token for next,
+	// both tokens replaced and the last use moved in one write, but only
+	// where key is the thumbprint the session is bound to; a token
+	// presented with another key stays unspent. It answers the session,
+	// or ErrRefreshTokenNotLive (ADR-0362 decision 8).
+	RefreshDevice(ctx context.Context, refresh, client, key string, next CLITokens) (*Session, error)
 	// List answers the user's sessions anything is still live in,
 	// newest first.
 	List(ctx context.Context, user grn.GRN) ([]*Session, error)

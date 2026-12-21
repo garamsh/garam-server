@@ -2858,3 +2858,19 @@ ADRs:
   Chat message is drawn as Markdown; a source that answers 5xx is
   said in the banner and is not fatal; amends 0365 in decisions 2, 4
   and 5; accepted
+- [0370](./adr/0370-a-native-clients-session-is-bound-to-the-key-its-code-redemption-proved-refreshes-only-by-that-key-and-lapses-after-ninety-days-unused.md)
+  — a native client's code redemption and each refresh carry a DPoP
+  proof with a nonce garam issued; the session keeps the proof's key
+  and the device's name, a refresh by another key is refused and not
+  spent, the CLI's refresh no longer spends a bound session, and a
+  device's refresh token lapses 90 days after its last redemption or
+  refresh; the session list names the device and its last use; amends
+  0362; accepted
+- [0372](./adr/0372-a-desktop-exchanges-its-key-bound-session-for-a-bots-token-by-a-bot-assertion-its-session-key-signed-and-garam-answers-the-records-owner-as-sub.md)
+  — the issuer's token exchange takes an `actor_token`, a 60-second bot
+  assertion the session's key signed that names the bot and the key to
+  bind, with a required `scope`; the answer is the delegated token of
+  the bot's record owner for at most 600 seconds, the assertion's `jti`
+  is spent once, a session with no key, another key's assertion, a bot
+  the person does not own or whose registration ended, and a bot under
+  no organization are `invalid_grant`; amends 0362; accepted

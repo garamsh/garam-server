@@ -168,17 +168,17 @@ func TestIntrospect_AnswersForItsOwnAudienceWhileTheSessionRowLives(t *testing.T
 	got, err := issuer.Exchange(context.Background(), exchange("cli-access", identity.AudiencePolicy))
 	require.NoError(t, err)
 
-	claims, active, err := issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token)
+	claims, active, err := issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token, "")
 	require.NoError(t, err)
 	assert.True(t, active)
 	assert.Equal(t, "grn:root/iam/user/ada", claims.Subject)
 
-	_, active, err = issuer.Introspect(context.Background(), identity.AudienceCodehub, got.Token)
+	_, active, err = issuer.Introspect(context.Background(), identity.AudienceCodehub, got.Token, "")
 	require.NoError(t, err)
 	assert.False(t, active, "a service reads only the tokens made for it")
 
 	delete(store.byToken, "cli-access")
-	_, active, err = issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token)
+	_, active, err = issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token, "")
 	require.NoError(t, err)
 	assert.False(t, active, "revoking the session is deleting the row")
 }
@@ -188,7 +188,7 @@ func TestIntrospect_IsInactiveForWhatGaramDidNotIssue(t *testing.T) {
 	got, err := issuer.Exchange(context.Background(), exchange("cli-access", identity.AudiencePolicy))
 	require.NoError(t, err)
 
-	_, active, err := issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token+"x")
+	_, active, err := issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token+"x", "")
 	require.NoError(t, err)
 	assert.False(t, active, "a tampered token")
 
@@ -196,22 +196,22 @@ func TestIntrospect_IsInactiveForWhatGaramDidNotIssue(t *testing.T) {
 	require.NoError(t, err)
 	foreign, err := other.Exchange(context.Background(), exchange("cli-access", identity.AudiencePolicy))
 	require.NoError(t, err)
-	_, active, err = issuer.Introspect(context.Background(), identity.AudiencePolicy, foreign.Token)
+	_, active, err = issuer.Introspect(context.Background(), identity.AudiencePolicy, foreign.Token, "")
 	require.NoError(t, err)
 	assert.False(t, active, "another issuer's identity, though the key is the same")
 
-	_, active, err = issuer.Introspect(context.Background(), identity.AudiencePolicy, "cli-access")
+	_, active, err = issuer.Introspect(context.Background(), identity.AudiencePolicy, "cli-access", "")
 	require.NoError(t, err)
 	assert.False(t, active, "a session token is not a signed one")
 
 	later, err := identity.NewIssuer(issuerName, key, store, func() time.Time { return noon.Add(301 * time.Second) })
 	require.NoError(t, err)
-	_, active, err = later.Introspect(context.Background(), identity.AudiencePolicy, got.Token)
+	_, active, err = later.Introspect(context.Background(), identity.AudiencePolicy, got.Token, "")
 	require.NoError(t, err)
 	assert.False(t, active, "a token past its exp")
 
 	store.byToken["cli-access"].User = grn.New(grn.RootOwner, "user", "eve")
-	_, active, err = issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token)
+	_, active, err = issuer.Introspect(context.Background(), identity.AudiencePolicy, got.Token, "")
 	require.NoError(t, err)
 	assert.False(t, active, "a row that is another user's")
 }

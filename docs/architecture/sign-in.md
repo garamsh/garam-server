@@ -134,21 +134,31 @@ chart renders https alone.
 - **What it opens.** A `web` client's session is one more session of
   the sign-in (`sessions.signed_in_from`), ending with it, with no
   refresh token. A `native` client's is a
-  session of kind `cli`, named for the client, with the CLI's token
-  lifetimes, refreshed at `POST /oauth/token` under `refresh_token`.
+  session of kind `cli`, named for the client and bound to the key of
+  the proof its redemption carried, with an access token of an hour
+  and a refresh token of 90 days, refreshed at `POST /oauth/token`
+  under `refresh_token` (ADR-0370).
 - **What it answers.** `access_token` is the session's token. The ID
   token is RS256 under the issuer's key: `aud` the client, `sid` the
   session opened, `auth_time` the sign-in's time and the request's
   `nonce`. `GET` or `POST /oauth/userinfo` answers `sub` and `name`
   for any live session's token presented as a bearer.
 
-**Unbuilt: a native client's session is bound to a key.**
-[ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
-has the code redemption and each refresh carry a DPoP proof, the
-session row keep the key's thumbprint, and a refresh token unused for
-90 days lapse, where one lapses 30 days after its last use today
-(§The CLI's session). That session is the device a bot's token is
-obtained from, and revoking it cuts the device.
+- **A native client's session is bound to a key.**
+  [ADR-0370](./adr/0370-a-native-clients-session-is-bound-to-the-key-its-code-redemption-proved-refreshes-only-by-that-key-and-lapses-after-ninety-days-unused.md)
+  has the code redemption and each refresh of a native client carry a
+  DPoP proof with a nonce garam issued (`invalid_dpop_proof`,
+  `use_dpop_nonce` and `DPoP-Nonce` at `POST /oauth/token`). The session
+  row keeps the proof's key as `cnf_jkt`, the client's `device_name` and
+  `last_used_at`. A refresh names the key, so another key's refresh is
+  `invalid_grant` and spends nothing, and the CLI's refresh at the
+  device grant's endpoint reads no bound row. A device's refresh token
+  lapses 90 days after its last redemption or refresh, where the CLI's
+  keeps `CLIRefreshTTL`; `GET /v1/me/sessions` lists a device by its
+  name with `lastUsedAt`. That session is the device a bot's token is
+  obtained from, and revoking it cuts the device (ADR-0362 decision 8).
+  A native client's session opened before it has no key and is
+  refused at its next refresh.
 
 ## Sign in with Apple
 

@@ -1288,11 +1288,13 @@ const (
 	AuthorizationPending OAuthErrorError = "authorization_pending"
 	ExpiredToken         OAuthErrorError = "expired_token"
 	InvalidClient        OAuthErrorError = "invalid_client"
+	InvalidDpopProof     OAuthErrorError = "invalid_dpop_proof"
 	InvalidGrant         OAuthErrorError = "invalid_grant"
 	InvalidRequest       OAuthErrorError = "invalid_request"
 	InvalidTarget        OAuthErrorError = "invalid_target"
 	SlowDown             OAuthErrorError = "slow_down"
 	UnsupportedGrantType OAuthErrorError = "unsupported_grant_type"
+	UseDpopNonce         OAuthErrorError = "use_dpop_nonce"
 )
 
 // Valid indicates whether the value is a known member of the OAuthErrorError enum.
@@ -1306,6 +1308,8 @@ func (e OAuthErrorError) Valid() bool {
 		return true
 	case InvalidClient:
 		return true
+	case InvalidDpopProof:
+		return true
 	case InvalidGrant:
 		return true
 	case InvalidRequest:
@@ -1315,6 +1319,8 @@ func (e OAuthErrorError) Valid() bool {
 	case SlowDown:
 		return true
 	case UnsupportedGrantType:
+		return true
+	case UseDpopNonce:
 		return true
 	default:
 		return false
@@ -2011,6 +2017,21 @@ func (e SessionTokenTokenType) Valid() bool {
 	}
 }
 
+// Defines values for TokenExchangeRequestActorTokenType.
+const (
+	TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestActorTokenType = "urn:ietf:params:oauth:token-type:jwt"
+)
+
+// Valid indicates whether the value is a known member of the TokenExchangeRequestActorTokenType enum.
+func (e TokenExchangeRequestActorTokenType) Valid() bool {
+	switch e {
+	case TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TokenExchangeRequestAudience.
 const (
 	TokenExchangeRequestAudienceCodehub TokenExchangeRequestAudience = "codehub"
@@ -2046,13 +2067,13 @@ func (e TokenExchangeRequestGrantType) Valid() bool {
 
 // Defines values for TokenExchangeRequestRequestedTokenType.
 const (
-	UrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
+	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenExchangeRequestRequestedTokenType enum.
 func (e TokenExchangeRequestRequestedTokenType) Valid() bool {
 	switch e {
-	case UrnIetfParamsOauthTokenTypeJwt:
+	case TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
 		return false
@@ -2298,8 +2319,11 @@ type AuthorizationCodeTokenRequest struct {
 	Code string `json:"code"`
 
 	// CodeVerifier 43 to 128 characters of RFC 7636's unreserved set.
-	CodeVerifier string                                 `json:"code_verifier"`
-	GrantType    AuthorizationCodeTokenRequestGrantType `json:"grant_type"`
+	CodeVerifier string `json:"code_verifier"`
+
+	// DeviceName What a native client runs on, shown on the session it opens. A web client's is ignored.
+	DeviceName *string                                `json:"device_name,omitempty"`
+	GrantType  AuthorizationCodeTokenRequestGrantType `json:"grant_type"`
 
 	// RedirectUri The same `redirect_uri` the authorization request sent.
 	RedirectUri string `json:"redirect_uri"`
@@ -4411,7 +4435,7 @@ type NotificationsPatch struct {
 
 // OAuthError RFC 6749's error response, with RFC 8628's codes (ADR-0120).
 type OAuthError struct {
-	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
+	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340). `invalid_dpop_proof` and `use_dpop_nonce` are RFC 9449's, of a native client's token request (ADR-0370).
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
 
@@ -4419,7 +4443,7 @@ type OAuthError struct {
 	Interval *int `json:"interval,omitempty"`
 }
 
-// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
+// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340). `invalid_dpop_proof` and `use_dpop_nonce` are RFC 9449's, of a native client's token request (ADR-0370).
 type OAuthErrorError string
 
 // OAuthFormCallback defines model for OAuthFormCallback.
@@ -5567,7 +5591,10 @@ type Session struct {
 	Id        string      `json:"id"`
 	Kind      SessionKind `json:"kind"`
 
-	// Name What a CLI said it runs on, absent where it said nothing.
+	// LastUsedAt When a native client's session was last redeemed or refreshed, which its 90-day lapse counts from; absent for a browser's and a CLI's.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+
+	// Name What a CLI said it runs on, or the `device_name` a native client's session was opened with, absent where it said nothing.
 	Name *string `json:"name,omitempty"`
 }
 
@@ -5647,6 +5674,12 @@ type StoreProductList struct {
 
 // TokenExchangeRequest RFC 8693's token exchange request (ADR-0141).
 type TokenExchangeRequest struct {
+	// ActorToken A bot assertion signed with the session's key, which makes the exchange a desktop's for a bot (ADR-0372). Absent, the exchange is the CLI session's.
+	ActorToken *string `json:"actor_token,omitempty"`
+
+	// ActorTokenType Required with `actor_token`, read without it by nothing.
+	ActorTokenType *TokenExchangeRequestActorTokenType `json:"actor_token_type,omitempty"`
+
 	// Audience The one service the token is for.
 	Audience  TokenExchangeRequestAudience  `json:"audience"`
 	GrantType TokenExchangeRequestGrantType `json:"grant_type"`
@@ -5654,10 +5687,16 @@ type TokenExchangeRequest struct {
 	// RequestedTokenType Absent is the same.
 	RequestedTokenType *TokenExchangeRequestRequestedTokenType `json:"requested_token_type,omitempty"`
 
-	// SubjectToken The access token of a live CLI session.
+	// Scope The action names asked for, separated by spaces: at least one, required with an `actor_token` and refused without one.
+	Scope *string `json:"scope,omitempty"`
+
+	// SubjectToken The access token of a live session: a CLI session's, or with an `actor_token` a native client's session bound to a key.
 	SubjectToken     string                               `json:"subject_token"`
 	SubjectTokenType TokenExchangeRequestSubjectTokenType `json:"subject_token_type"`
 }
+
+// TokenExchangeRequestActorTokenType Required with `actor_token`, read without it by nothing.
+type TokenExchangeRequestActorTokenType string
 
 // TokenExchangeRequestAudience The one service the token is for.
 type TokenExchangeRequestAudience string
@@ -5676,7 +5715,7 @@ type TokenExchangeResponse struct {
 	// AccessToken The compact RS256 JWT.
 	AccessToken string `json:"access_token"`
 
-	// ExpiresIn Seconds the token lives: at most 300, and no more than the session has left.
+	// ExpiresIn Seconds the token lives: at most 300, at most 600 for a desktop's exchange for a bot, and no more than the session has left.
 	ExpiresIn       int                                  `json:"expires_in"`
 	IssuedTokenType TokenExchangeResponseIssuedTokenType `json:"issued_token_type"`
 
@@ -5933,6 +5972,12 @@ type AuthorizeParamsCodeChallengeMethod string
 // RequestIssuerTokenFormdataBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
 type RequestIssuerTokenFormdataBody struct {
 	union json.RawMessage
+}
+
+// RequestIssuerTokenParams defines parameters for RequestIssuerToken.
+type RequestIssuerTokenParams struct {
+	// DPoP RFC 9449's proof, required by a native client's `authorization_code` and `refresh_token` requests and read by no other grant.
+	DPoP *string `json:"DPoP,omitempty"`
 }
 
 // RequestIssuerToken200JSONResponseBody defines the 200 response body for RequestIssuerToken for application/json ContentType.
@@ -6811,7 +6856,7 @@ type ServerInterface interface {
 	GetIssuerKeys(w http.ResponseWriter, r *http.Request)
 	// RequestIssuerToken Redeem an authorization code, refresh a client's session, or exchange a CLI session's access token.
 	// (POST /oauth/token)
-	RequestIssuerToken(w http.ResponseWriter, r *http.Request)
+	RequestIssuerToken(w http.ResponseWriter, r *http.Request, params RequestIssuerTokenParams)
 	// GetUserInfo Read who a session's access token signs in.
 	// (GET /oauth/userinfo)
 	GetUserInfo(w http.ResponseWriter, r *http.Request)
@@ -7843,8 +7888,35 @@ func (siw *ServerInterfaceWrapper) GetIssuerKeys(w http.ResponseWriter, r *http.
 // RequestIssuerToken operation middleware
 func (siw *ServerInterfaceWrapper) RequestIssuerToken(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestIssuerTokenParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "DPoP" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("DPoP")]; found {
+		var DPoP string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "DPoP", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "DPoP", valueList[0], &DPoP, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "DPoP", Err: err})
+			return
+		}
+
+		params.DPoP = &DPoP
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RequestIssuerToken(w, r)
+		siw.Handler.RequestIssuerToken(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {

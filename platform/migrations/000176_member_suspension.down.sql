@@ -2,6 +2,41 @@
 -- service holds for a suspended member stay as the last delivery left
 -- them until the next mark of each, and a feed that starts again marks
 -- every member (docs/architecture/authz.md §Role links).
+-- The two events the log gained are removed with the column they record.
+CREATE OR REPLACE FUNCTION audit_member_changed() RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO audit_change_events (org_grn, subject_grn, change, role_after)
+        VALUES (NEW.org_grn, NEW.user_grn, 'member_added', NEW.role);
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF NEW.role IS DISTINCT FROM OLD.role THEN
+            INSERT INTO audit_change_events (org_grn, subject_grn, change, role_before, role_after)
+            VALUES (NEW.org_grn, NEW.user_grn, 'member_role_changed', OLD.role, NEW.role);
+        END IF;
+    ELSE
+        INSERT INTO audit_change_events (org_grn, subject_grn, change, role_before)
+        SELECT OLD.org_grn, OLD.user_grn, 'member_removed', OLD.role
+        WHERE EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn);
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+DELETE FROM audit_change_events WHERE change IN ('member_suspended', 'member_resumed');
+ALTER TABLE audit_change_events
+    DROP CONSTRAINT audit_change_events_change,
+    DROP CONSTRAINT audit_change_events_roles;
+ALTER TABLE audit_change_events
+    ADD CONSTRAINT audit_change_events_change CHECK (
+        change IN ('org_created', 'member_added', 'member_removed', 'member_role_changed')
+    ),
+    ADD CONSTRAINT audit_change_events_roles CHECK (
+        (change = 'org_created' AND role_before IS NULL AND role_after IS NULL)
+        OR (change = 'member_added' AND role_before IS NULL AND role_after IS NOT NULL)
+        OR (change = 'member_removed' AND role_before IS NOT NULL AND role_after IS NULL)
+        OR (change = 'member_role_changed' AND role_before IS NOT NULL AND role_after IS NOT NULL)
+    );
+
 DROP TRIGGER policy_outbox_org_members_suspension ON org_members;
 
 DROP FUNCTION policy_outbox_track_suspension();

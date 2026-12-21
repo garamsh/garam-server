@@ -19,4 +19,7 @@ type Session struct {
 	RefreshHash      pgtype.Text
 	RefreshExpiresAt pgtype.Timestamptz
 	SignedInFrom     pgtype.UUID
+	CnfJkt           pgtype.Text
+	DeviceName       pgtype.Text
+	LastUsedAt       pgtype.Timestamptz
 }

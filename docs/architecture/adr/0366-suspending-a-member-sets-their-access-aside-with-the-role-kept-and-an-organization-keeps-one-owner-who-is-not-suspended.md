@@ -31,7 +31,7 @@ the review of #147, which asked for suspend in the members table
    projects stay. Suspending a suspended member keeps the first time;
    resuming clears it.
 2. **A suspended member holds no access by any of the three paths.**
-   Migration 000173 makes `policy_role_link_state` answer nothing for
+   Migration 000176 makes `policy_role_link_state` answer nothing for
    them, takes their `Iam::OrgMembers` parent and their team and
    project parents from `policy_entity_state`, and makes
    `policy_bot_link_state` answer no worker link and no owner link for
@@ -73,9 +73,12 @@ the review of #147, which asked for suspend in the members table
 - A suspended member's sessions are not ended; their requests are
   refused by the policy decision once the marks are applied, which the
   suspending request waits for up to the usual 5 seconds.
-- The audit log's change-event enum has no value for suspend or resume,
-  so these two writes are not recorded there; adding one is a follow-up
-  and not part of this change.
+- The audit log records suspending and resuming as `member_suspended`
+  and `member_resumed`, written by the trigger that records a role
+  change, each with the member's role in both role columns. The
+  published `ChangeEvent` enum in garam's `openapi.yaml` names four
+  values, so the two reach a reader beyond it until garam's contract
+  names them.
 - A member list reads one more query for the inviters.
 
 ## Signs the decision was wrong

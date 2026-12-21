@@ -44,7 +44,8 @@ func TestReconstructSend_RefusesARowTheWriteSideCannotProduce(t *testing.T) {
 func TestReconstructChange_NamesOnlyTheChangesGaramWrites(t *testing.T) {
 	subject := grn.New("root", "user", "u")
 	for _, c := range []audit.Change{audit.ChangeOrgCreated, audit.ChangeMemberAdded,
-		audit.ChangeMemberRemoved, audit.ChangeMemberRoleChanged} {
+		audit.ChangeMemberRemoved, audit.ChangeMemberRoleChanged,
+		audit.ChangeMemberSuspended, audit.ChangeMemberResumed} {
 		_, err := audit.ReconstructChange(subject, c, "", "", time.Unix(1, 0))
 		assert.NoError(t, err, string(c))
 	}
