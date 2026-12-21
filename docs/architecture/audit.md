@@ -118,8 +118,10 @@ decides it. The platform's database holds none of it, and
   is not recorded.
 - **A record holds** when, the subject's GRN and the calling service,
   the action, the resource, the outcome and the ids of the policies in
-  the reasons. It holds no policy text beyond an id and a version, no
-  request context and no token.
+  the reasons, and for a denial asked for a bot the bot's GRN as its
+  actor (ADR-0367); a denial with an actor is a record apart from the
+  same denial without one. It holds no policy text beyond an id and a
+  version, no request context and no token.
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an

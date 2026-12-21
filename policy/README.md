@@ -296,6 +296,25 @@ one implementation of the decision and of the entity write.
   and `repo.write` declare `path`, a string, and a question about the
   whole repository omits it, so a rule on it names `context has path`
   first. A resource carrying `properties` is still refused.
+- **`context.actor` names the bot acting for the subject** (ADR-0362
+  decision 6, ADR-0367), in the form garam's `sandbox-capabilities`
+  1.0.0-rc.5 gives it: `{"type": "bot", "id": "<act.sub>",
+  "properties": {"iss": "<act.iss>"}}`, `properties` left out where
+  the `act` names no `iss`. The binding takes it out of the context
+  before the schema reads the rest and passes it as the contract's
+  `actor`, so Cedar's context never holds it; an actor holding any
+  other key is a 400. The service refuses an actor whose `type` is not
+  `bot`, whose `id` is not a bot's GRN, or whose `iss` is not the
+  issuer it verifies tokens against; an empty `iss` is not checked.
+  It does not check that the bot is the subject's, which the exchange
+  that issued the token did. An action's property named `actor` is a
+  400. A question with an actor is
+  decided with the subject and with the bot as principal, and allowed
+  where both are; for an outside service the bot is the caller its
+  registration names by the bot's GRN. An organization as the subject
+  asks only with an actor, and its side is that the resource lies in
+  it; alone it is refused as a principal the action does not apply
+  to. An entry's actor replaces the request's.
 - **Evaluations are decided one by one, in order.** Top-level
   `subject`, `action`, `resource` and `context` are the defaults of an
   entry that omits them, and entries that share a resource type and id
@@ -318,7 +337,7 @@ one implementation of the decision and of the entity write.
 |-------------|-------------|------|
 | `UNAUTHENTICATED` | 401 | no token, or a token that does not verify |
 | `PERMISSION_DENIED` | 403 | a `sub` the service does not serve, a scoped caller asking or writing outside what it is bound to, a type it does not own |
-| `INVALID_ARGUMENT` | 400 | a malformed body, a missing field, a GRN no manifest declares, a context the schema refuses, a request over its bound, an unserved semantic |
+| `INVALID_ARGUMENT` | 400 | a malformed body, a missing field, a GRN no manifest declares, a context the schema refuses, a refused actor, a request over its bound, an unserved semantic |
 | `UNAVAILABLE` | 503 | a store that cannot be read or written |
 | any other | 500 | the service could not decide |
 

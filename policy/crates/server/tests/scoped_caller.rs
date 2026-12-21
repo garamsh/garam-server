@@ -356,6 +356,7 @@ fn question(action: &str, resource_type: &str, resource: &str) -> EvaluateReques
         read: 0,
         probe: false,
         without_permits: false,
+        actor: None,
     }
 }
 
@@ -420,6 +421,7 @@ async fn one_question_out_of_scope_in_a_batch_refuses_the_batch() {
         }),
         probe: None,
         without_permits: None,
+        actor: None,
         context: None,
     };
     let batch = |evaluations| EvaluationsRequest {
@@ -434,6 +436,7 @@ async fn one_question_out_of_scope_in_a_batch_refuses_the_batch() {
         read: 0,
         probe: false,
         without_permits: false,
+        actor: None,
     };
 
     let own = entry("codehub:repo.write", "Codehub::Repo", REPO);

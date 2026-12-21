@@ -2824,7 +2824,8 @@ ADRs:
   actor; a device is a session bound to a key, lapsing after 90 days
   unused; three switches; supersedes 0209 and, in part, 0120, 0189,
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
-  ADR-0367; accepted
+  ADR-0367; where the policy service reads the actor and an
+  organization's side amended by 0367; accepted
 - [0365](./adr/0365-the-console-opens-a-bots-profile-from-bots-and-from-the-chat-header-and-bots-lists-every-bot-with-where-it-runs-while-start-and-pause-wait-for-the-place.md)
   — the console opens a bot's profile from Bots and from the Chat
   header; Bots lists every bot with where it runs, "Owner's PC" or
@@ -2832,3 +2833,14 @@ ADRs:
   the rows shown; Enter sends outside a composition; Start and Pause
   wait for the place's pause word (garamsh/garam#3246); the web's side
   of garam ADR-0365; amends 0116 and 0303; accepted
+- [0367](./adr/0367-the-policy-service-takes-context-actor-before-the-schema-decides-an-organizations-side-by-tenant-isolation-and-records-a-denials-actor.md)
+  — the policy service takes `context.actor` out of the context into
+  the contract's `actor` before the schema reads it, refuses an actor
+  that is not a bot named by its GRN or names another issuer, trusts
+  the actor as far as the caller's authentication until the bot records
+  carry their owner, asks the
+  bot as `Iam::Bot` or, for an outside service, as the caller named by
+  its GRN, decides an organization's own side by whether the resource
+  lies in it, so the schema does not admit `Iam::Org`, refuses an
+  organization with no actor as a principal the action does not apply
+  to, and records a denial's actor; amends 0362; accepted

@@ -194,6 +194,7 @@ mod tests {
             subject: "grn:acme/iam/user/lee",
             action: "iam:bot.read",
             resource: "grn:acme/iam/bot/bot",
+            actor: None,
             policies: &[],
         };
         assert_eq!(recorder.note(&denial), Noted::Queued);

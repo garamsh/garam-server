@@ -58,6 +58,7 @@ fn denial<'a>(subject: &'a str, policies: &'a [String]) -> Denial<'a> {
         subject,
         action: "iam:bot.watch",
         resource: BOT,
+        actor: None,
         policies,
     }
 }
@@ -92,6 +93,61 @@ async fn a_denial_leaves_a_record_naming_the_policies_of_its_reasons_by_id(pool:
         ids(&[FAULT, "grn:acme/iam/policy/no-watch"])
     );
     assert_eq!(record.count, 1);
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_denial_asked_for_a_bot_names_the_bot_as_its_actor(pool: PgPool) {
+    hold(&pool, ACME).await;
+    let recorder = Recorder::new(pool);
+    let none = ids(&[]);
+    let actor = "grn:acme/iam/bot/helper";
+
+    assert_eq!(
+        recorder
+            .deny(&Denial {
+                actor: Some(actor),
+                ..denial(LEE, &none)
+            })
+            .await,
+        Recorded::Stored
+    );
+    // The control: the same denial with no actor is a record of its
+    // own, which names none.
+    assert_eq!(recorder.deny(&denial(LEE, &none)).await, Recorded::Stored);
+
+    let all = records(&recorder, ACME).await;
+    let mut actors: Vec<Option<&str>> = all.iter().map(|r| r.actor.as_deref()).collect();
+    actors.sort_unstable();
+    assert_eq!(actors, [None, Some(actor)]);
+    assert!(all.iter().all(|r| r.subject.as_deref() == Some(LEE)));
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_denial_for_one_bot_does_not_collapse_into_another_bots(pool: PgPool) {
+    hold(&pool, ACME).await;
+    let recorder = Recorder::new(pool);
+    let none = ids(&[]);
+    let for_bot = |actor| Denial {
+        actor: Some(actor),
+        ..denial(LEE, &none)
+    };
+
+    assert_eq!(
+        recorder.deny(&for_bot("grn:acme/iam/bot/a")).await,
+        Recorded::Stored
+    );
+    assert_eq!(
+        recorder.deny(&for_bot("grn:acme/iam/bot/b")).await,
+        Recorded::Stored
+    );
+    // The control: the same bot again collapses.
+    assert_eq!(
+        recorder.deny(&for_bot("grn:acme/iam/bot/a")).await,
+        Recorded::Collapsed
+    );
+    assert_eq!(records(&recorder, ACME).await.len(), 2);
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -391,11 +447,15 @@ async fn a_denial_with_a_field_past_the_bound_is_answered_and_left_unrecorded(po
             resource: &format!("grn:acme/iam/bot/{long}"),
             ..denial(LEE, &none)
         },
+        Denial {
+            actor: Some(&format!("grn:acme/iam/bot/{long}")),
+            ..denial(LEE, &none)
+        },
     ] {
         assert_eq!(recorder.deny(&denial).await, Recorded::Omitted);
     }
 
-    assert_eq!(recorder.omitted(), 3);
+    assert_eq!(recorder.omitted(), 4);
     assert_eq!(records(&recorder, ACME).await.len(), 1);
 }
 
@@ -418,6 +478,47 @@ async fn the_store_itself_refuses_a_denial_field_past_the_bound(pool: PgPool) {
     .await;
 
     assert!(inserted.is_err());
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn the_store_holds_an_actor_on_a_denial_alone_and_within_the_bound(pool: PgPool) {
+    hold(&pool, ACME).await;
+    let insert = |kind: &'static str, actor: String| {
+        let pool = pool.clone();
+        async move {
+            let (outcome, identity, bucket) = match kind {
+                "denial" => ("deny", Some("x"), Some(0_i64)),
+                _ => ("created", None, None),
+            };
+            sqlx::query(
+                "INSERT INTO audit_records
+                     (org_grn, kind, service, subject, action, resource,
+                      outcome, identity, bucket, actor)
+                 VALUES ($1, $2, 'platform', $3, 'iam:bot.read', $4, $5, $6, $7, $8)",
+            )
+            .bind(ACME)
+            .bind(kind)
+            .bind(LEE)
+            .bind(BOT)
+            .bind(outcome)
+            .bind(identity)
+            .bind(bucket)
+            .bind(actor)
+            .execute(&pool)
+            .await
+        }
+    };
+    let within = "a".repeat(MAX_FIELD_BYTES);
+
+    assert!(
+        insert("write", "grn:acme/iam/bot/bot".to_owned())
+            .await
+            .is_err()
+    );
+    assert!(insert("denial", format!("{within}a")).await.is_err());
+    // The control: a denial's actor within the bound is held.
+    assert!(insert("denial", within).await.is_ok());
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]

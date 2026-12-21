@@ -1,6 +1,7 @@
 # ADR 0362: A bot's token names its owner as `sub` and the bot as `act`, is issued by exchange for one audience and ten minutes, and a decision asks the owner and the bot
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0367](./0367-the-policy-service-takes-context-actor-before-the-schema-decides-an-organizations-side-by-tenant-isolation-and-records-a-denials-actor.md)
 > Date: 2026-12-21
 
 Decision (sauce, 2026-12-21, cupa summary). A bot's authority is

@@ -145,6 +145,45 @@ async fn a_resource_of_another_organization_is_refused_before_any_store_is_read(
     assert_eq!(reply.status, 403, "{}", reply.body);
 }
 
+/// The actor is `context.actor` alone, in the spec's form, built from
+/// the outermost `act` only (sandbox-capabilities 1.0.0-rc.5): an
+/// action's property named `actor`, and an actor carrying a nested
+/// `act`, are refused before any store is read.
+#[tokio::test]
+async fn an_actor_anywhere_but_the_context_or_with_a_nested_act_is_refused() {
+    let service = serving(unreachable_pool()).await;
+    let helper = json!({"type": "bot", "id": "grn:acme/iam/bot/helper",
+                        "properties": {"iss": ISSUER}});
+    let with_actor = |actor: Value| {
+        let mut body = question("c1", "sandbox.wake", "acme-ns/box");
+        body["context"]["actor"] = actor;
+        body
+    };
+
+    let mut in_action = question("c1", "sandbox.wake", "acme-ns/box");
+    in_action["action"]["properties"] = json!({"actor": helper});
+    let mut nested_in_properties = helper.clone();
+    nested_in_properties["properties"]["act"] = json!({"sub": "grn:acme/iam/bot/other"});
+    let mut nested_beside = helper.clone();
+    nested_beside["act"] = json!({"sub": "grn:acme/iam/bot/other"});
+    for (case, body) in [
+        ("action.properties.actor", in_action),
+        (
+            "a nested act in properties",
+            with_actor(nested_in_properties),
+        ),
+        ("a nested act beside the actor", with_actor(nested_beside)),
+    ] {
+        let reply = ask(&service, "mvmd-node", EVALUATION, &body).await;
+        assert_eq!(reply.status, 400, "{case}: {}", reply.body);
+    }
+
+    // The control: the spec's own form is past every check, and
+    // reaches the store that is out of reach.
+    let reply = ask(&service, "mvmd-node", EVALUATION, &with_actor(helper)).await;
+    assert_eq!(reply.status, 503, "{}", reply.body);
+}
+
 #[tokio::test]
 async fn an_outside_service_writes_no_entity() {
     let service = serving(unreachable_pool()).await;

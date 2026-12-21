@@ -6,7 +6,7 @@ use cedar_policy::{
 };
 use manifest::Manifests;
 
-use crate::decision::Decision;
+use crate::decision::{Decision, Outcome, Reason};
 use crate::entity_source::{EntitySlice, EntitySource};
 use crate::error::Error;
 use crate::policy_source::{OrgGrn, OrgPolicies, PolicySource};
@@ -20,6 +20,10 @@ const NO_PERMIT: [&str; 1] = ["Iam::Operator"];
 /// The action that sends, the one a send across organizations is
 /// asked as (ADR-0147).
 const MESSAGE_SEND: &str = "iam:message.send";
+
+/// The system policy whose rule an organization's side of a bot's
+/// question is: a principal reaches only its own organization.
+const TENANT_ISOLATION: &str = "tenant-isolation";
 
 /// An entity as a caller names it.
 #[derive(Debug, Clone, Copy)]
@@ -223,6 +227,40 @@ impl Engine {
         .concat();
         let composed = self.compose_for(principal, &org_policies.links, &own)?;
         Ok(self.decide(&request, &composed, &slice.entities))
+    }
+
+    /// Decides an organization's side of a question its bot asks: it is
+    /// permitted what lies inside it, and nothing else, which is tenant
+    /// isolation alone (ADR-0362 decision 6, ADR-0366). No permit is
+    /// read, so the bot's side is what limits the bot; a resource the
+    /// store does not hold lies inside no organization.
+    pub async fn evaluate_org_owner<E: EntitySource>(
+        &self,
+        entities: &E,
+        owner: &OrgGrn,
+        resource: EntityRef<'_>,
+    ) -> Result<Decision, Error> {
+        let refused = |error: Box<dyn std::error::Error + Send + Sync>| Error::Evaluation(error);
+        let principal = entity_uid(EntityRef {
+            entity_type: "Iam::Org",
+            id: owner.as_str(),
+        })
+        .map_err(refused)?;
+        let resource = entity_uid(resource).map_err(refused)?;
+        let slice = entities
+            .slice(&principal, &resource)
+            .await
+            .map_err(Error::EntityRead)?;
+        if slice.org.as_ref() == Some(owner) {
+            return Ok(Decision {
+                outcome: Outcome::Allow,
+                reasons: Vec::new(),
+            });
+        }
+        Ok(Decision {
+            outcome: Outcome::Deny,
+            reasons: vec![Reason::Policy(PolicyId::new(TENANT_ISOLATION))],
+        })
     }
 
     /// The sender's organization, where the request is a send across

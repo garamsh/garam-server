@@ -176,6 +176,7 @@ fn question(who: Named, name: &str, what: Named) -> EvaluateRequest {
         read: 0,
         probe: false,
         without_permits: false,
+        actor: None,
     }
 }
 
@@ -261,6 +262,7 @@ async fn evaluations_with_no_entries_answer_the_question_the_defaults_state(pool
         read: 0,
         probe: false,
         without_permits: false,
+        actor: None,
         evaluations: vec![],
     };
 
@@ -301,6 +303,7 @@ async fn a_bad_entry_is_denied_where_it_stands_and_the_rest_are_answered(pool: P
         context: None,
         probe: None,
         without_permits: None,
+        actor: None,
     };
 
     let answers = client
@@ -312,6 +315,7 @@ async fn a_bad_entry_is_denied_where_it_stands_and_the_rest_are_answered(pool: P
             read: 0,
             probe: false,
             without_permits: false,
+            actor: None,
             evaluations: vec![
                 entry(LEE),
                 entry(("Nope", "x")),
@@ -343,6 +347,7 @@ async fn a_batch_past_the_bound_is_refused(pool: PgPool) {
         read: 0,
         probe: false,
         without_permits: false,
+        actor: None,
         evaluations: vec![
             Evaluation {
                 subject: None,
@@ -351,6 +356,7 @@ async fn a_batch_past_the_bound_is_refused(pool: PgPool) {
                 context: None,
                 probe: None,
                 without_permits: None,
+                actor: None,
             };
             entries
         ],
@@ -414,6 +420,7 @@ async fn mia_may_read(client: &mut PolicyServiceClient<Channel>) -> bool {
             read: 0,
             probe: false,
             without_permits: false,
+            actor: None,
         }))
         .await
         .unwrap()
@@ -610,6 +617,7 @@ async fn evaluations_answer_in_order_and_take_the_requests_defaults(pool: PgPool
         context: None,
         probe: None,
         without_permits: None,
+        actor: None,
     };
 
     let answers = client
@@ -621,6 +629,7 @@ async fn evaluations_answer_in_order_and_take_the_requests_defaults(pool: PgPool
             read: 0,
             probe: false,
             without_permits: false,
+            actor: None,
             evaluations: vec![entry(MIA), entry(LEE), entry(MIA)],
         }))
         .await

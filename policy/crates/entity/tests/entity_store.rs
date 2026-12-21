@@ -189,6 +189,43 @@ async fn a_resource_the_store_does_not_hold_has_no_organization(pool: PgPool) {
     assert!(holds(&slice, LEE));
 }
 
+/// An organization asking as a bot's owner (ADR-0367) is read as a
+/// principal of the slice. One the store holds no row of is no fault:
+/// the slice is the resource's, and its organization is read from it.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn an_organization_principal_with_no_row_reads_the_resources_slice(pool: PgPool) {
+    let store = store(pool).await;
+    let ghost: Named = ("Iam::Org", "grn:root/iam/org/ghost");
+
+    let slice = store.read_slice(&uid(ghost), &uid(REPO)).await.unwrap();
+
+    assert!(!holds(&slice, ghost), "no row is read as an entity");
+    assert_eq!(slice.org, Some(OrgGrn::new(ACME)));
+    assert!(holds(&slice, REPO));
+    // The decision on it: the organization with no row owns nothing
+    // here, and the one the resource names owns it.
+    let engine = Engine::load().unwrap();
+    let repo = EntityRef {
+        entity_type: REPO.0,
+        id: REPO.1,
+    };
+    let owner = |grn: &str| OrgGrn::new(grn);
+    let ghost_side = engine
+        .evaluate_org_owner(&store, &owner(ghost.1), repo)
+        .await
+        .unwrap();
+    assert_eq!(ghost_side.outcome, Outcome::Deny);
+    let acme_side = engine
+        .evaluate_org_owner(&store, &owner(ACME), repo)
+        .await
+        .unwrap();
+    assert_eq!(acme_side.outcome, Outcome::Allow);
+    // A resource with no row either lies in no organization.
+    let gone = store.read_slice(&uid(ghost), &uid(GONE)).await.unwrap();
+    assert_eq!(gone.org, None);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_replayed_delivery_changes_nothing(pool: PgPool) {
