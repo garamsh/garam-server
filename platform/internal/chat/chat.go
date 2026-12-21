@@ -155,14 +155,14 @@ type Store interface {
 // one of its two ends and goes to no group (ADR-0321), and answers
 // ErrEnds otherwise.
 func Ends(sender, to string, toGroup bool) error {
-	if toGroup || person(sender) == person(to) {
+	if toGroup || Person(sender) == Person(to) {
 		return ErrEnds
 	}
 	return nil
 }
 
-// person says who names a member, a user of garam.
-func person(who string) bool {
+// Person says who names a member, a user of garam.
+func Person(who string) bool {
 	g, err := grn.Parse(who)
 	return err == nil && g.Service == "iam" && g.ServiceType == "user"
 }

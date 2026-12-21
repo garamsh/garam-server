@@ -5212,7 +5212,7 @@ type ProductLimits struct {
 	// BotHoursPerMonth The most hours the organization's bots spend on orders in the period; absent when the organization set none.
 	BotHoursPerMonth *int `json:"botHoursPerMonth,omitempty"`
 
-	// BotMinutes The whole minutes the organization's bots spent on orders in the period
+	// BotMinutes The whole minutes the organization's bots spent on orders in the period, counted from an order's item reaching a process a bot owns to its leaving it.
 	BotMinutes int `json:"botMinutes"`
 
 	// OrdersPerMonth The most orders the products receive in the period; absent when the organization set none.

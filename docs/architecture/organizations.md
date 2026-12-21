@@ -271,7 +271,10 @@ Members and bots of an organization talk in its chat
   (`/v1/orgs/{org}/chat/bots`, under `iam:chat.read`) lists the ones the
   caller may chat with, each with its instance, the instance's name
   ([ADR-0303](./adr/0303-a-person-chats-with-the-bots-an-organization-placed-on-a-cluster-that-iam-bot-chat-allows-through-the-organizations-chat.md)).
-  How such a bot reads and answers its chat is not built.
+  A person's message to it is that bot's chat turn, which its process
+  takes as the person's instruction and answers into the same
+  conversation ([messaging.md](./messaging.md) §A cluster bot's chat
+  turns, [ADR-0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)).
 - A conversation with someone who has since left stays readable to the
   other, and is closed to writing.
 - Unread is a per-reader mark that only moves forward and stops at the

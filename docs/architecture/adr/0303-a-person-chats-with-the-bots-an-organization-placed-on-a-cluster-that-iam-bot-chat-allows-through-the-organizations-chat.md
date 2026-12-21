@@ -1,6 +1,6 @@
 # ADR 0303: A person chats with the bots an organization placed on a cluster that `iam:bot.chat` allows, through the organization's chat
 
-> Status: accepted; extends ADR-0274 and ADR-0289
+> Status: accepted; extends ADR-0274 and ADR-0289; decision 6 superseded by ADR-0360
 > Date: 2026-12-14
 
 Drafted for #2534, which the Chat screen of #2460 (section 3, mockup 14

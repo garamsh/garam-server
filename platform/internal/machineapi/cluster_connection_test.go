@@ -142,6 +142,10 @@ func (c *connectionClusters) AdmitMailboxAck(grn.GRN) error {
 	return c.holdErr
 }
 
+func (c *connectionClusters) HoldChatPoll(g grn.GRN) (func(), error) { return c.HoldMailboxPoll(g) }
+
+func (c *connectionClusters) AdmitChatCall(g grn.GRN) error { return c.AdmitMailboxAck(g) }
+
 func (c *connectionClusters) Rotate(_ context.Context, caller grn.GRN, jwk []byte, _, _ string) (app.Rotation, error) {
 	c.caller, c.jwk = caller, jwk
 	return app.Rotation{KID: "successor", PredecessorRetiresAt: time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC)}, c.err
