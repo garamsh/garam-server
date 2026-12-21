@@ -66,7 +66,7 @@ describe("audit page", () => {
 
     const denial = screen.getByRole("row", { name: /iam:project\.delete/ });
     expect(within(denial).getByText("user/bob")).toBeInTheDocument();
-    expect(within(denial).getByText("project/frontend")).toBeInTheDocument();
+    expect(within(denial).getByText("Frontend")).toBeInTheDocument();
     expect(
       within(denial).queryByText("grn:acme/iam/project/frontend"),
     ).toBeNull();
@@ -125,7 +125,7 @@ describe("audit page", () => {
             {
               ...collapsedDenial,
               id: 77,
-              subject: "grn:acme/installation/codehub",
+              subject: "grn:acme/iam/installation/codehub",
               action: "iam:bot.host",
             },
             guardrailCreated,

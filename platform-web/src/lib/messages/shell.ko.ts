@@ -50,4 +50,8 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.bots.new": "새 봇",
   "shell.chat.chat": "채팅",
   "shell.products.products": "제품",
+  "shell.admin.groupPeople": "사람",
+  "shell.admin.groupAccess": "접근",
+  "shell.admin.groupRunning": "운영",
+  "shell.admin.groupOrganization": "조직",
 };

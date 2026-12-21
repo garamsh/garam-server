@@ -21,6 +21,13 @@ export type ShellItem = {
   segment: string;
   /** The lists one level down under this item, shown beneath it. */
   children?: readonly ShellItem[];
+  /** A heading set above this item, opening a group of the list. */
+  group?: MessageKey;
+  /**
+   * The item whose row stands for this page: it has no row of its own,
+   * and its parent's row is marked while it is on screen.
+   */
+  under?: string;
 };
 
 /** One entry of an organization's menu (mockup 8, decision 3). */
@@ -36,6 +43,8 @@ export type ShellEntry = {
   action?: { label: MessageKey; segment: string };
   /** Shown to administrators only (decision 3). */
   adminOnly?: boolean;
+  /** Always unfolded, with no fold button, wherever the page on screen is. */
+  expanded?: boolean;
   /** Opens the second group, set a little apart from the first. */
   apart?: boolean;
 };
@@ -100,22 +109,46 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     icon: Settings,
     home: "overview",
     adminOnly: true,
+    expanded: true,
     items: [
       { label: "shell.admin.overview", segment: "overview" },
-      { label: "shell.admin.members", segment: "members" },
-      { label: "shell.admin.registeredBots", segment: "registered-bots" },
+      {
+        label: "shell.admin.members",
+        segment: "members",
+        group: "shell.admin.groupPeople",
+      },
+      {
+        label: "shell.admin.registeredBots",
+        segment: "registered-bots",
+        under: "members",
+      },
+      { label: "shell.admin.groups", segment: "teams" },
+      {
+        label: "shell.admin.permissions",
+        segment: "permissions",
+        group: "shell.admin.groupAccess",
+      },
+      {
+        label: "shell.admin.projects",
+        segment: "projects",
+        under: "permissions",
+      },
+      { label: "shell.admin.audit", segment: "audit" },
+      {
+        label: "shell.admin.places",
+        segment: "clusters",
+        group: "shell.admin.groupRunning",
+      },
+      { label: "shell.admin.apps", segment: "apps" },
+      {
+        label: "shell.admin.connections",
+        segment: "connections",
+        under: "apps",
+      },
       {
         label: "shell.admin.settings",
         segment: "settings",
-        children: [
-          { label: "shell.admin.groups", segment: "teams" },
-          { label: "shell.admin.projects", segment: "projects" },
-          { label: "shell.admin.places", segment: "clusters" },
-          { label: "shell.admin.apps", segment: "apps" },
-          { label: "shell.admin.connections", segment: "connections" },
-          { label: "shell.admin.permissions", segment: "permissions" },
-          { label: "shell.admin.audit", segment: "audit" },
-        ],
+        group: "shell.admin.groupOrganization",
       },
     ],
   },

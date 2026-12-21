@@ -49,4 +49,8 @@ export const shellEn = {
   "shell.bots.new": "New bot",
   "shell.chat.chat": "Chat",
   "shell.products.products": "Products",
+  "shell.admin.groupPeople": "People",
+  "shell.admin.groupAccess": "Access",
+  "shell.admin.groupRunning": "Running",
+  "shell.admin.groupOrganization": "Organization",
 } as const;

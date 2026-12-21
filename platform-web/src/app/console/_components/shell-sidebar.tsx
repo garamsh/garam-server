@@ -239,6 +239,11 @@ function ItemRow({
   );
   return (
     <li>
+      {item.group && !hidden.has(item.segment) && (
+        <p className="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+          {t(item.group)}
+        </p>
+      )}
       {!hidden.has(item.segment) && (
         <IntentLink
           href={itemHref(org, item)}
@@ -312,7 +317,8 @@ function EntryNode({
     entry.home === "" ? segment === "" : entryOf(segment)?.id === entry.id;
   // The entry that holds the page on screen is always unfolded, so the
   // page's row is always in view; any other one as the caller left it.
-  const open = sublist !== null && (inside || toggled === true);
+  const open =
+    sublist !== null && (inside || entry.expanded === true || toggled === true);
   const label = t(entry.label);
 
   return (
@@ -335,13 +341,13 @@ function EntryNode({
             <UnreadBadge count={shell?.chats?.unread ?? 0} />
           )}
         </IntentLink>
-        {sublist !== null && inside && (
+        {sublist !== null && inside && !entry.expanded && (
           <ChevronRight
             aria-hidden
             className="pointer-events-none absolute top-2 right-2 size-4 rotate-90 text-muted-foreground"
           />
         )}
-        {sublist !== null && !inside && (
+        {sublist !== null && !inside && !entry.expanded && (
           <button
             type="button"
             aria-expanded={open}
@@ -405,12 +411,16 @@ function EntryNode({
                       ? (item.children ?? [])
                       : [item],
                   )
+                  .filter((item) => item.under === undefined)
                   .map((item) => (
                     <ItemRow
                       key={item.segment}
                       item={item}
                       org={org}
-                      current={segment}
+                      current={
+                        entry.items.find((own) => own.segment === segment)
+                          ?.under ?? segment
+                      }
                       hidden={hidden}
                       depth={0}
                       onNavigate={onNavigate}

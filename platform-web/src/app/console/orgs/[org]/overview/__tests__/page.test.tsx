@@ -3,7 +3,7 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import OverviewPage from "@/app/console/orgs/[org]/overview/page";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, aliceMembership } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
@@ -143,9 +143,7 @@ describe("Admin's overview", () => {
     ]);
     expect(links[1]).toHaveAttribute("href", "/console/orgs/acme/clusters");
     // One member: there is no one to mail, so the button is not there.
-    expect(
-      screen.queryByRole("button", { name: "Mail everyone" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mail everyone" })).toBeNull();
   });
 
   it("checks a step once it is done", async () => {
@@ -355,6 +353,16 @@ describe("Admin's overview", () => {
     language.value = "en";
     answer();
     server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        HttpResponse.json([
+          aliceMembership,
+          {
+            ...aliceMembership,
+            userGrn: "grn:root/iam/user/bob",
+            role: "member",
+          },
+        ]),
+      ),
       http.get(`${API_URL}/v1/orgs/acme/events`, () =>
         HttpResponse.json({
           events: [

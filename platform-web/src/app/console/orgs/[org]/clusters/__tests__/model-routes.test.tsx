@@ -48,7 +48,8 @@ describe("model routes", () => {
       />,
     );
     const view = within(container);
-    const items = view.getAllByRole("listitem");
+    // The three steps are a list of their own; the routes are the rest.
+    const items = view.getAllByRole("listitem").slice(3);
     expect(items).toHaveLength(5);
     expect(items[0]).toHaveTextContent(
       /claude.*prod · anthropic · claude-sonnet-4-5.*Ready/,

@@ -62,6 +62,33 @@ describe("the organization's menu", () => {
     expect(entryOf("operators")).toBeUndefined();
   });
 
+  it("lists Admin as one level under four headings, with no row for a page that is a view of another", () => {
+    const admin = SHELL_MENU.find((entry) => entry.id === "admin");
+    expect(admin?.expanded).toBe(true);
+    expect(flatItems(admin?.items ?? [])).toHaveLength(
+      admin?.items.length ?? -1,
+    );
+    expect(
+      admin?.items.filter((item) => item.group).map((item) => item.group),
+    ).toEqual([
+      "shell.admin.groupPeople",
+      "shell.admin.groupAccess",
+      "shell.admin.groupRunning",
+      "shell.admin.groupOrganization",
+    ]);
+    expect(
+      Object.fromEntries(
+        (admin?.items ?? [])
+          .filter((item) => item.under)
+          .map((item) => [item.segment, item.under]),
+      ),
+    ).toEqual({
+      "registered-bots": "members",
+      projects: "permissions",
+      connections: "apps",
+    });
+  });
+
   it("shows Admin to owners and admins alone", () => {
     expect(mayAdminister("owner")).toBe(true);
     expect(mayAdminister("admin")).toBe(true);
