@@ -2836,7 +2836,9 @@ ADRs:
 - [0367](./adr/0367-the-policy-service-takes-context-actor-before-the-schema-decides-an-organizations-side-by-tenant-isolation-and-records-a-denials-actor.md)
   — the policy service takes `context.actor` out of the context into
   the contract's `actor` before the schema reads it, refuses an actor
-  that is not a bot named by its GRN or names another issuer, asks the
+  that is not a bot named by its GRN or names another issuer, trusts
+  the actor as far as the caller's authentication until the bot records
+  carry their owner, asks the
   bot as `Iam::Bot` or, for an outside service, as the caller named by
   its GRN, decides an organization's own side by whether the resource
   lies in it, so the schema does not admit `Iam::Org`, refuses an

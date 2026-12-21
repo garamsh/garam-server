@@ -1076,9 +1076,15 @@ decides where each part is read.
 - **An actor is a bot garam issued for.** Its `type` is `bot`, its id
   a bot's GRN, and its `iss`, where it names one, the issuer the
   service verifies tokens against; any other refuses the question.
-  For an outside service the bot is the caller its registration names
-  by the bot's GRN. `platform/internal/policydecision` sends one as
-  `Question.Actor`.
+  An actor naming no `iss` is read on its type and id alone. For an
+  outside service the bot is the caller its registration names by the
+  bot's GRN. `platform/internal/policydecision` sends one as
+  `Question.Actor`, which no route fills yet.
+- **The actor is trusted as far as the caller's authentication.** The
+  service does not check that the bot is the subject's: its store holds
+  no owner of a bot. The exchange checks the pair when it issues the
+  token (ADR-0362 decision 4); the policy service's own check waits for
+  the bot records to carry their owner.
 - **An organization as owner** is permitted what lies inside it: its
   side is that the resource's organization is the subject, decided
   beside Cedar and naming `tenant-isolation` when it denies, so the

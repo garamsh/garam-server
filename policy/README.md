@@ -305,7 +305,10 @@ one implementation of the decision and of the entity write.
   `actor`, so Cedar's context never holds it; an actor holding any
   other key is a 400. The service refuses an actor whose `type` is not
   `bot`, whose `id` is not a bot's GRN, or whose `iss` is not the
-  issuer it verifies tokens against. A question with an actor is
+  issuer it verifies tokens against; an empty `iss` is not checked.
+  It does not check that the bot is the subject's, which the exchange
+  that issued the token did. An action's property named `actor` is a
+  400. A question with an actor is
   decided with the subject and with the bot as principal, and allowed
   where both are; for an outside service the bot is the caller its
   registration names by the bot's GRN. An organization as the subject

@@ -55,16 +55,29 @@ names no `iss`, and the subject unchanged.
 2. **An actor is refused unless it names a bot garam issued for.**
    `type` is `bot`; `id` is a GRN whose type is `Iam::Bot`; and `iss`,
    where it is not empty, is the issuer the service verifies its
-   callers' tokens against. A refused actor refuses the question, as a
-   missing field does, so a batch answers it in its entry.
-3. **The bot's side is the question asked with the bot as principal**,
+   callers' tokens against. An empty `iss` is not checked at all: the
+   spec leaves `properties` out where the `act` names no issuer, so
+   such an actor is read on its `type` and `id` alone. A refused actor
+   refuses the question, as a missing field does, so a batch answers
+   it in its entry. An action's property named `actor` is refused too,
+   so an outside service's action cannot carry one into the context.
+3. **The actor is trusted as far as the caller's authentication.** The
+   service does not check that the bot belongs to the subject: its
+   store holds a bot's organization and no owner, and a bot under
+   `root` has no record at all until the bot records gain their owner
+   (S4 of the plan). The issuer checks the owner at the exchange
+   (ADR-0362 decision 4, check 3), so an `act` passed on from a token
+   garam signed already names the owner's bot; a caller that builds an
+   actor itself is answered on its word. Checking the pair here waits
+   for S4.
+4. **The bot's side is the question asked with the bot as principal**,
    against the same stores, permits and `without_permits` as the
    subject's: `Iam::Bot` named by its GRN, or, for an outside service,
    the caller the registration names by the bot's GRN, so an
    organization's permit for a bot on a Sandbox names that caller. The
    two answers join as one: an allow names the permits of both, a deny
    the reasons of each side that denied.
-4. **An organization's own side is tenant isolation alone, decided
+5. **An organization's own side is tenant isolation alone, decided
    beside Cedar.** Where the subject is an `Iam::Org`, or an outside
    service's caller named by an organization's GRN, its side allows
    where the resource's organization is that organization and denies
@@ -73,17 +86,17 @@ names no `iss`, and the subject unchanged.
    guardrails reach the bot's side. The schema does not admit
    `Iam::Org` as a principal, which amends ADR-0362's consequence that
    it does.
-5. **An organization with no actor is refused as a principal no action
+6. **An organization with no actor is refused as a principal no action
    applies to** (ADR-0167), which is what an `Iam::Org` subject was
    already answered, and now for an outside service's caller named by
    an organization's GRN too.
-6. **A denial's record names its actor.** `audit_records.actor` holds
+7. **A denial's record names its actor.** `audit_records.actor` holds
    the bot's GRN, on a denial alone and within the bound of its other
    fields, and the read answers it. A denial with an actor is a record
    of its own; one with none keeps the identity it had, so the
    records of the hour the migration lands in still collapse.
-7. **A question with no actor is answered as before**, the organization
-   of decision 5 aside.
+8. **A question with no actor is answered as before**, the organization
+   of decision 6 aside.
 
 ## Rejected alternatives
 
@@ -99,6 +112,9 @@ names no `iss`, and the subject unchanged.
 - **Name the bot as `Iam::Bot` for an outside service too.** No sandbox
   action applies to `Iam::Bot`, so every question with an actor would
   be refused.
+- **Check the bot's owner in the service now.** The store holds no
+  owner, and inferring one from the role links would pass a declared
+  bot and a registered bot of the same organization alike.
 - **Accept an actor of any issuer.** A node passes on whatever `act`
   its caller's token carries; an `act` another issuer wrote names a bot
   garam never declared.
@@ -117,5 +133,7 @@ names no `iss`, and the subject unchanged.
 
 - An organization wants to narrow what it does as an owner apart from
   what its bots hold, which needs it as a Cedar principal after all.
+- An actor reaches the service for a bot its subject does not own,
+  which says the pair must be checked here before S4.
 - A node sends an actor whose `iss` is garam's under another spelling,
   and questions are refused that should be decided.

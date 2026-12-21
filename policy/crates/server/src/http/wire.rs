@@ -236,7 +236,9 @@ fn action(
 
 /// The context of a question: what it states, and for an outside
 /// service the action's properties beside it, which is where AuthZEN
-/// puts a file's path or a port.
+/// puts a file's path or a port. An action's property named `actor` is
+/// refused: the actor is the context's alone, and a property would
+/// otherwise stand in the context once the actor is taken out of it.
 fn context(
     context: Option<Map<String, Value>>,
     action: Option<&Action>,
@@ -246,14 +248,12 @@ fn context(
         return Ok(context.map(structure));
     }
     let mut merged = context.unwrap_or_default();
-    {
-        for (key, value) in action
-            .and_then(|a| a.properties.as_ref())
-            .into_iter()
-            .flatten()
-        {
-            merged.entry(key.clone()).or_insert_with(|| value.clone());
-        }
+    let properties = action.and_then(|a| a.properties.as_ref());
+    if properties.is_some_and(|properties| properties.contains_key(ACTOR)) {
+        return Err(ServiceError::Grounds("an action property named actor"));
+    }
+    for (key, value) in properties.into_iter().flatten() {
+        merged.entry(key.clone()).or_insert_with(|| value.clone());
     }
     Ok((!merged.is_empty()).then(|| structure(merged)))
 }
@@ -637,6 +637,39 @@ mod tests {
         }
         // The control: the spec's own form.
         assert!(proto_of(SPEC_EXAMPLE).is_ok());
+    }
+
+    /// The schema would refuse an `actor` an action's property carried
+    /// into the context too; this refuses it as the binding's own rule,
+    /// whatever the schema later declares.
+    #[test]
+    fn an_outside_services_action_property_named_actor_is_refused() {
+        let manifests = Manifests::load().unwrap();
+        let registration: Registration = serde_json::from_str(
+            r#"{"sub": "mvmd-node", "service": "sandbox", "org": "acme", "namespaces": ["acme-ns"]}"#,
+        )
+        .unwrap();
+        let names = Names {
+            manifests: &manifests,
+            outside: Some(&registration),
+        };
+        let ask = |properties: &str| {
+            let body = format!(
+                r#"{{"action": {{"name": "sandbox.file.read", "properties": {properties}}}}}"#
+            );
+            read::<Evaluation>(body.as_bytes())?.into_proto(&names)
+        };
+
+        let refused = ask(r#"{"actor": {"type": "bot", "id": "grn:acme/iam/bot/b"}}"#);
+        assert!(
+            matches!(refused, Err(ServiceError::Grounds(_))),
+            "{refused:?}"
+        );
+        // The control: another property is carried into the context.
+        let path = ask(r#"{"path": "/etc"}"#).unwrap();
+        let keys: Vec<String> = path.context.unwrap().fields.into_keys().collect();
+        assert_eq!(keys, ["path"]);
+        assert_eq!(path.actor, None);
     }
 
     #[test]
