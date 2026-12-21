@@ -3,9 +3,8 @@
 > Status: accepted
 > Date: 2026-12-21
 
-Drafted from the review of how finished garam.sh's first screens look
-(`/var/tmp/garam/uiux-review/garamsh-aesthetics/report.md`, 52 of 70),
-which measured the landing, the download page, the sign-in pages, the
+Drafted from a review of how finished garam.sh's first screens look
+(52 of 70, 2026-12-21), which measured the landing, the download page, the sign-in pages, the
 console's first screen and the legal pages against Linear, Raycast,
 Vercel and Arc. The lead decided its two open questions on 2026-12-21:
 the filled button, and the language of the site's pages. It amends
@@ -58,6 +57,14 @@ in how an empty section's icon is drawn and how the landing is set.
    fetched at the width the layout needs, one of the four.
 4. **An empty section's icon sits on a neutral plate**, 64 pixels, the
    muted surface and text, and its action is 36 pixels tall.
+5. **The site's Latin letters come from a preloaded face, and text
+   waits for it.** Pretendard's Latin subset, the one file every page
+   needs, is also loaded through `next/font` at `display: block` and
+   heads the site's font stack (`site-web/src/styles/latin.css`); the
+   package's dynamic-subset stylesheet still carries the Hangul
+   subsets. Text set first in a fallback and reset in Pretendard
+   reflowed the download page at 390 pixels (CLS 0.175 in half the
+   loads).
 
 ## Consequences
 
@@ -71,12 +78,18 @@ in how an empty section's icon is drawn and how the landing is set.
   button rather than Google's image, so it takes the form's width and
   the page's language.
 
+- On a slow first visit the site's text appears when its 38 KB Latin
+  face has arrived rather than before, in a fallback; a later visit
+  has it cached.
+
 ## Signs the decision was wrong
 
 - A person cannot tell the primary action from the outlined ones on a
   screen that has both.
 - A visitor whose browser names Korean asks for the English pages, or
   the reverse, often enough that a choice on the site is wanted.
+- The site's text is measured invisible past its first second on a
+  real connection.
 
 ## Rejected alternatives
 
@@ -86,3 +99,7 @@ in how an empty section's icon is drawn and how the landing is set.
 - **Rewriting the pages under a `[lang]` segment** so each stays
   static. It moves every route of the site for one attribute, and a
   per-request render of these pages costs a few milliseconds.
+- **The Latin face at `display: swap` with a fallback sized to it.**
+  Where the sized fallback (Arial) is not installed, as on Linux, the
+  browser set the text in the package's face for the same file and
+  fetched it twice.

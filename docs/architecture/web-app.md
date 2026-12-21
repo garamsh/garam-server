@@ -628,7 +628,9 @@ it is under Roster.
     way, and status is always a dot plus a label.
 
   Pretendard Variable is the UI face and Geist Mono the face for
-  identifiers, keys, JSON and timestamps. Radius grows from control to
+  identifiers, keys, JSON and timestamps. The site preloads
+  Pretendard's Latin subset and sets no text before it arrives
+  (ADR-0361). Radius grows from control to
   card to dialog, density is 36px rows and 32px controls, icons are
   Lucide at a 1.5 stroke, and motion is short, transform and opacity
   only, and off under reduced motion. Page titles are 24px, tables and
