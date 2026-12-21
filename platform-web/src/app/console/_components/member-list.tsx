@@ -35,6 +35,12 @@ import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "./action-dialog";
+import {
+  BotProfilePanel,
+  PlaceTag,
+  useBotProfile,
+  type BotProfile,
+} from "./bot-profile";
 import { InactiveButton } from "./inactive-button";
 import { roleLabel, type OrgRole } from "./role-label";
 import { sendSuspension } from "./suspension";
@@ -74,6 +80,8 @@ export type MemberRow = {
   invitationId?: string;
   /** Whether the caller may cancel this invitation. */
   cancellable?: boolean;
+  /** Present on a bot the table opens a profile for instead of a page. */
+  profile?: BotProfile;
 };
 
 /** A value a filter or a dialog offers, and how it is named. */
@@ -332,9 +340,11 @@ function RowActions({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem asChild>
-          <Link href={row.href}>{t("console.memberList.open")}</Link>
-        </DropdownMenuItem>
+        {!row.profile && (
+          <DropdownMenuItem asChild>
+            <Link href={row.href}>{t("console.memberList.open")}</Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => addToTeam([row])}>
           {t("console.memberList.addToGroupItem")}
         </DropdownMenuItem>
@@ -350,6 +360,8 @@ function columns(
   kind: ListKind,
   addToTeam: (rows: MemberRow[]) => void,
   hide: (id: string, hidden: boolean) => void,
+  openProfile: (row: MemberRow, from: HTMLElement) => void,
+  profileOpen: string | null,
   t: Translate,
 ): ColumnDef<MemberRow, unknown>[] {
   const name: ColumnDef<MemberRow, unknown> = {
@@ -373,12 +385,26 @@ function columns(
           <MemberMark kind={row.kind} name={row.name} />
           {/* An identifier is on its owner's own page; the search still
             matches it. */}
-          <Link
-            href={row.href}
-            className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:underline"
-          >
-            {row.name}
-          </Link>
+          {row.profile ? (
+            // The row's one stop that opens its profile; the pointer may
+            // use the whole name.
+            <button
+              type="button"
+              data-bot-opener={row.grn}
+              aria-expanded={profileOpen === row.grn}
+              onClick={(event) => openProfile(row, event.currentTarget)}
+              className="min-w-0 rounded-sm text-left font-medium wrap-anywhere underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {row.name}
+            </button>
+          ) : (
+            <Link
+              href={row.href}
+              className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:underline"
+            >
+              {row.name}
+            </Link>
+          )}
           {kind === "mixed" && row.kind === "agent" && (
             <span className="shrink-0 rounded-sm border px-1 text-xs text-muted-foreground">
               {t("console.memberList.botTag")}
@@ -425,7 +451,17 @@ function columns(
       header: t("console.memberList.columnRunsOn"),
       accessorFn: (row) => row.runsOn?.label ?? "",
       cell: ({ row: { original: row } }) =>
-        row.runsOn ? (
+        row.profile ? (
+          <span className="flex flex-col items-start gap-1">
+            <PlaceTag place={row.profile.place} />
+            {/* A cluster is told by name too; a PC is its owner's. */}
+            {row.profile.place === "cluster" && row.runsOn && (
+              <span className="text-xs text-muted-foreground">
+                {row.runsOn.label}
+              </span>
+            )}
+          </span>
+        ) : row.runsOn ? (
           row.runsOn.label
         ) : (
           <span className="text-muted-foreground">—</span>
@@ -600,6 +636,7 @@ export function MemberList({
   filters,
   teamChoices,
   empty,
+  openIdentifier,
 }: {
   org: string;
   kind: ListKind;
@@ -608,6 +645,8 @@ export function MemberList({
   /** The teams the server does not deny the caller adding to. */
   teamChoices: Choice[];
   empty: React.ReactNode;
+  /** The bot whose profile is open as the page loads, by identifier. */
+  openIdentifier?: string;
 }) {
   const t = useTranslator();
   const router = useRouter();
@@ -626,6 +665,12 @@ export function MemberList({
   const shown = rows.filter(
     (row) => !row.invitationId || !hidden.has(row.invitationId),
   );
+  const panel = useBotProfile(
+    rows.find((row) => row.identifier === openIdentifier)?.grn ?? null,
+  );
+  // The open profile is read from the rows now listed, so one that left
+  // the list, or another organization's, closes itself.
+  const opened = rows.find((row) => row.grn === panel.grn)?.profile;
 
   function setFilter(name: "team" | "runs" | "role", value: string) {
     const next = new URLSearchParams();
@@ -664,92 +709,114 @@ export function MemberList({
   const nothing = rows.length === 0 && !filtered;
 
   return (
-    <div className="flex flex-col gap-4">
-      <DataTable
-        label={
-          kind === "agent"
-            ? t("console.memberList.tableBots")
-            : t("console.memberList.tablePeople")
-        }
-        columns={columns(org, kind, setAdding, hide, t)}
-        data={shown}
-        getRowId={(row) => row.grn}
-        empty={empty}
-        filters={
-          nothing ? undefined : (
+    <div className="flex items-start gap-6">
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <DataTable
+          label={
+            kind === "agent"
+              ? t("console.memberList.tableBots")
+              : t("console.memberList.tablePeople")
+          }
+          columns={columns(
+            org,
+            kind,
+            setAdding,
+            hide,
+            (row, from) => panel.open(row.grn, from),
+            opened ? panel.grn : null,
+            t,
+          )}
+          isOpen={(row) => opened !== undefined && row.grn === panel.grn}
+          data={shown}
+          getRowId={(row) => row.grn}
+          empty={empty}
+          filters={
+            nothing ? undefined : (
+              <>
+                {/* An organization with no group has none to narrow to. */}
+                {(filters.teams.length > 0 || filters.team !== "") && (
+                  <FilterSelect
+                    label={t("console.memberList.group")}
+                    value={filters.team}
+                    choices={filters.teams}
+                    onChange={(value) => setFilter("team", value)}
+                  />
+                )}
+                {filters.roles && (
+                  <FilterSelect
+                    label={t("console.memberList.columnRole")}
+                    value={filters.role ?? ""}
+                    choices={filters.roles}
+                    onChange={(value) => setFilter("role", value)}
+                  />
+                )}
+                {filters.runsOn && (
+                  <FilterSelect
+                    label={t("console.memberList.columnRunsOn")}
+                    value={filters.runs}
+                    choices={filters.runsOn}
+                    onChange={(value) => setFilter("runs", value)}
+                  />
+                )}
+              </>
+            )
+          }
+          search={
+            nothing
+              ? undefined
+              : { placeholder: t("console.memberList.search") }
+          }
+          selection={{
+            name: (row) => t("console.memberList.select", { name: row.name }),
+            enabled: (row) => row.kind !== "invitation",
+            actions: bulk,
+          }}
+        />
+        <ActionDialog<AddMembersToTeamState>
+          open={adding !== null}
+          onOpenChange={(open) => !open && setAdding(null)}
+          title={t("console.memberList.addToGroupTitle", {
+            who: whom(target, kind, t),
+          })}
+          description={<p>{t("console.memberList.addToGroupBody")}</p>}
+          action={addMembersToTeam}
+          initialState={{ status: "idle" }}
+          fields={{ org }}
+          confirmLabel={t("console.memberList.addToGroup")}
+          pendingLabel={t("console.membership.adding")}
+          done={(state) =>
+            state.status === "done" && state.refused.length === 0
+          }
+          outcome={(state) =>
+            state.status === "done"
+              ? state.added === 1
+                ? t("console.memberList.addedOne")
+                : t("console.memberList.addedMany", { count: state.added })
+              : null
+          }
+        >
+          {(state) => (
             <>
-              {/* An organization with no group has none to narrow to. */}
-              {(filters.teams.length > 0 || filters.team !== "") && (
-                <FilterSelect
-                  label={t("console.memberList.group")}
-                  value={filters.team}
-                  choices={filters.teams}
-                  onChange={(value) => setFilter("team", value)}
-                />
-              )}
-              {filters.roles && (
-                <FilterSelect
-                  label={t("console.memberList.columnRole")}
-                  value={filters.role ?? ""}
-                  choices={filters.roles}
-                  onChange={(value) => setFilter("role", value)}
-                />
-              )}
-              {filters.runsOn && (
-                <FilterSelect
-                  label={t("console.memberList.columnRunsOn")}
-                  value={filters.runs}
-                  choices={filters.runsOn}
-                  onChange={(value) => setFilter("runs", value)}
-                />
+              <ChoiceField
+                name="team"
+                label={t("console.memberList.group")}
+                choices={teamChoices}
+              />
+              <MemberFields rows={target} />
+              {state.status === "done" && (
+                <Refused rows={target} refused={state.refused} />
               )}
             </>
-          )
-        }
-        search={
-          nothing ? undefined : { placeholder: t("console.memberList.search") }
-        }
-        selection={{
-          name: (row) => t("console.memberList.select", { name: row.name }),
-          enabled: (row) => row.kind !== "invitation",
-          actions: bulk,
-        }}
-      />
-      <ActionDialog<AddMembersToTeamState>
-        open={adding !== null}
-        onOpenChange={(open) => !open && setAdding(null)}
-        title={t("console.memberList.addToGroupTitle", {
-          who: whom(target, kind, t),
-        })}
-        description={<p>{t("console.memberList.addToGroupBody")}</p>}
-        action={addMembersToTeam}
-        initialState={{ status: "idle" }}
-        fields={{ org }}
-        confirmLabel={t("console.memberList.addToGroup")}
-        pendingLabel={t("console.membership.adding")}
-        done={(state) => state.status === "done" && state.refused.length === 0}
-        outcome={(state) =>
-          state.status === "done"
-            ? state.added === 1
-              ? t("console.memberList.addedOne")
-              : t("console.memberList.addedMany", { count: state.added })
-            : null
-        }
-      >
-        {(state) => (
-          <>
-            <ChoiceField
-              name="team"
-              label={t("console.memberList.group")}
-              choices={teamChoices}
-            />
-            <MemberFields rows={target} />
-            {state.status === "done" && (
-              <Refused rows={target} refused={state.refused} />
-            )}
-          </>
-        )}
-      </ActionDialog>
+          )}
+        </ActionDialog>
+      </div>
+      {opened && (
+        <BotProfilePanel
+          key={opened.grn}
+          profile={opened}
+          onClose={panel.close}
+        />
+      )}
     </div>
   );
 }

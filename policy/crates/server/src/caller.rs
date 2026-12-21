@@ -503,10 +503,16 @@ pub struct Verifier {
     keys: Arc<KeyStore>,
     wanted: Option<Arc<Notify>>,
     validation: Validation,
+    issuer: String,
     outside: Registry,
 }
 
 impl Verifier {
+    /// The issuer whose tokens this verifier accepts.
+    pub fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
     /// A verifier of `issuer`'s tokens whose keys the returned fetcher
     /// brings from the issuer's discovery document, over https (or http
     /// on a localhost name), at `fetch_url` where the issuer's name is
@@ -532,6 +538,7 @@ impl Verifier {
             keys,
             wanted: Some(wanted),
             validation: validation(issuer),
+            issuer: issuer.to_owned(),
             outside: Registry::none(),
         };
         Ok((verifier, fetcher))
@@ -550,6 +557,7 @@ impl Verifier {
             keys: Arc::new(keys),
             wanted: None,
             validation: validation(issuer),
+            issuer: issuer.to_owned(),
             outside: Registry::none(),
         })
     }

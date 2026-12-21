@@ -7,7 +7,7 @@ require (
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
 	github.com/garamsh/garam/api v0.0.0-20261221094308-2d826f299669
-	github.com/garamsh/garam/bot/api v0.21.1-0.20261221055300-7e0832f03a9a
+	github.com/garamsh/garam/bot/api v0.21.1-0.20261221091242-071e7ceed903
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261221094308-2d826f299669
 	github.com/garamsh/garam/lib/grn v0.0.0-20261221094308-2d826f299669
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261221094308-2d826f299669

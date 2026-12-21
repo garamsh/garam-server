@@ -1,6 +1,8 @@
 # ADR 0291: The desktop Cowork is a node tree in the column, with pins on top and the memory and trash below, and a drawer shown as cards, a table, a board or a calendar
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0356](./0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+> (decisions 6 and 7: the type picker and a drawer's views)
 > Date: 2026-12-13
 
 Drafted for #2883, under #2460 and the owner's mockup 14 (screens `03`,

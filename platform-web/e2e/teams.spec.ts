@@ -161,9 +161,12 @@ test.describe("teams", () => {
       "Agent",
     );
     await page.goto(`/console/orgs/${signedIn.orgSlug}/agents`);
-    // With no name, the agent's link is its identifier (ADR-0119).
+    // With no name, the agent's button is its identifier (ADR-0119).
     await expect(
-      page.getByRole("link", { name: signedIn.agentIdentifier, exact: true }),
+      page.getByRole("button", {
+        name: signedIn.agentIdentifier,
+        exact: true,
+      }),
     ).toBeVisible();
   });
 

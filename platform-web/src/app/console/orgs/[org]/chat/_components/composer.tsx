@@ -58,7 +58,10 @@ export function Composer({
           if (
             event.key === "Enter" &&
             !event.shiftKey &&
-            !event.nativeEvent.isComposing
+            !event.nativeEvent.isComposing &&
+            // Safari reports the Enter that ends a composition with
+            // isComposing already false and this key code.
+            event.keyCode !== 229
           ) {
             event.preventDefault();
             form.current?.requestSubmit();

@@ -26,7 +26,9 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/tests/loopback"
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -54,8 +56,9 @@ const usage = `usage: clusterfixture <subcommand> [arguments]
   latest-report GRN
   expire-cursors GRN
   usage GRN
+  workload-identity GRN
   trust-policy GRN FILE   FILE is a TrustPolicy spec, or null for none
-environment: ` + envAPIURL + `, ` + envSessionToken + `, ` + envOrg + `, and ` + envDatabaseURL + ` for --expired, expire-cursors and usage`
+environment: ` + envAPIURL + `, ` + envSessionToken + `, ` + envOrg + `, and ` + envDatabaseURL + ` for --expired, expire-cursors, usage and workload-identity`
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
@@ -140,7 +143,7 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string) (a
 			return nil, &refusal{Code: "invalid_request", Message: "the trust-policy file could not be read"}
 		}
 		return f.trustPolicy(ctx, g, read)
-	case "revoke-keys", "delete-cluster", "expire-cursors", "latest-report", "usage":
+	case "revoke-keys", "delete-cluster", "expire-cursors", "latest-report", "usage", "workload-identity":
 		if len(rest) != 1 {
 			return nil, errUsage
 		}
@@ -157,6 +160,8 @@ func dispatch(ctx context.Context, args []string, getenv func(string) string) (a
 			return f.latestReport(ctx, g)
 		case "usage":
 			return f.usage(ctx, g, getenv(envDatabaseURL))
+		case "workload-identity":
+			return f.workloadIdentity(ctx, g, getenv(envDatabaseURL))
 		}
 		return f.expireCursors(ctx, g, getenv(envDatabaseURL))
 	}
@@ -607,5 +612,44 @@ func (f *fixture) usage(ctx context.Context, g grn.GRN, databaseURL string) (usa
 	if rows.Err() != nil {
 		return usageAnswer{}, errors.New("the record's usage could not be read")
 	}
+	return answer, nil
+}
+
+// heldIdentity is what workload-identity prints: the identity g holds,
+// null where it holds none.
+type heldIdentity struct {
+	Cluster          string                       `json:"cluster"`
+	WorkloadIdentity *connection.WorkloadIdentity `json:"workloadIdentity"`
+}
+
+// workloadIdentity reads the workload identity g holds (REG-9, WID-3).
+// No browser route answers it, since only the bot-token exchange reads
+// it, so the read is the database's.
+func (f *fixture) workloadIdentity(ctx context.Context, g grn.GRN, databaseURL string) (heldIdentity, error) {
+	cfg, err := localDatabase(databaseURL)
+	if err != nil {
+		return heldIdentity{}, err
+	}
+	if err := f.call(ctx, http.MethodGet, recordPath(g), "", nil, http.StatusOK); err != nil {
+		return heldIdentity{}, err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return heldIdentity{}, errors.New("the database could not be reached")
+	}
+	defer pool.Close()
+	answer := heldIdentity{Cluster: g.String()}
+	id, err := apppg.New(pool).WorkloadIdentity(ctx, g)
+	if errors.Is(err, app.ErrWorkloadIdentityNotFound) {
+		return answer, nil
+	}
+	if err != nil {
+		return heldIdentity{}, errors.New("the record's workload identity could not be read")
+	}
+	wire, err := id.Wire()
+	if err != nil {
+		return heldIdentity{}, errors.New("the record's workload identity could not be read")
+	}
+	answer.WorkloadIdentity = &wire
 	return answer, nil
 }

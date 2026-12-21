@@ -46,6 +46,13 @@ func (s *CredentialStore) RecordCredential(ctx context.Context, c audit.Credenti
 	if reason, ok := c.Reason(); ok {
 		params.Reason = optionalText(reason)
 	}
+	if d, ok := c.Delegation(); ok {
+		params.DeviceGrn = optionalText(d.Device.String())
+		params.Audience = optionalText(d.Audience)
+		if !d.Owner.IsZero() {
+			params.OwnerGrn = optionalText(d.Owner.String())
+		}
+	}
 	return pgxerr.Classify(s.q.RecordCredential(ctx, params), "record credential event", nil, nil)
 }
 

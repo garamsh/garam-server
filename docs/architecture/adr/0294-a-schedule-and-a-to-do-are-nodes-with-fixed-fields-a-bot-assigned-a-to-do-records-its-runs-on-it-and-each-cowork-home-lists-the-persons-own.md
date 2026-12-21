@@ -3,7 +3,9 @@
 > Status: accepted; superseded in part by
 > [ADR-0336](./0336-a-to-do-s-accountable-is-a-participant-a-person-or-a-bot-the-assignee-by-default.md)
 > (decision 2's "accountable is never a bot" and its default; the
-> fields, the runs, mine and the views stand)
+> fields, the runs, mine and the views stand); and by
+> [ADR-0356](./0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+> (decisions 1 to 3: schedule and to-do as types with columns)
 > Date: 2026-12-13
 
 Drafted for #2886, under #2460 and the owner's mockup 14 (screens `03`,

@@ -1093,7 +1093,8 @@ ADRs:
   what is not self-evident, a consequence lives in the dialog that
   confirms it, and a page has one primary action; supersedes 0113 in
   part; its sidebar is superseded by 0204; how an empty state is
-  drawn amended by 0358
+  drawn amended by 0358; what Bots lists and where a row leads
+  amended by 0365
 - [0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)
   — garam keeps no legacy path no live deployment uses: a policy is
   deleted rather than archived; the operator enrollment token and
@@ -2384,12 +2385,12 @@ ADRs:
   — an organization keeps its Cowork as a tree of typed nodes in
   drawers three deep, each drawer a schema for what it holds, with a
   trash, the bots' memory, a version per change, scoped search and a
-  size limit; extends 0277; accepted (#2881)
+  size limit; extends 0277; accepted (#2881); superseded in part by 0356
 - [0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)
   — an organization pins Cowork nodes, reads its whole tree at once, and
   the web console draws its Cowork as mockup 14 does: the tree, pins,
   trash and memory in the list column, the root drawer as home;
-  extends 0287; accepted (#2884)
+  extends 0287; accepted (#2884); superseded in part by 0356
 - [0289](./adr/0289-the-desktop-inbox-holds-messages-in-a-thread-for-each-counterpart-and-notifications-and-chat-lists-only-the-bots-i-run.md)
   — the desktop's Inbox holds messages, a thread for each counterpart,
   and notifications that point to where something happened, what needs
@@ -2400,13 +2401,14 @@ ADRs:
   — a personal space keeps its Cowork on this PC as markdown node
   files with properties on top, in the organization's node format whose
   rules the desktop copies, with a history, a trash and the bots'
-  memory; counterpart of 0287; accepted (#2882)
+  memory; counterpart of 0287; accepted (#2882);
+  superseded in part by 0356
 - [0291](./adr/0291-the-desktop-cowork-is-a-node-tree-in-the-column-with-pins-on-top-and-the-memory-and-trash-below-and-a-drawer-shown-as-cards-a-table-a-board-or-a-calendar.md)
   — the desktop Cowork is a node tree in the column with pins on top
   and the bots' memory and the trash below, a type picker with the
   drawer's default first, and a drawer shown as cards, a table, a board
   or a calendar; pins are kept on the PC; extends 0261 and 0290;
-  accepted (#2883)
+  accepted (#2883); superseded in part by 0356
 - [0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md)
   — a space's menu is Chat, Inbox, Cowork and Bots for the person and
   Cowork, Products, Bots and People for an organization, Admin apart;
@@ -2426,7 +2428,7 @@ ADRs:
   the person's own schedule and to-dos, and the views read the fixed
   fields first; extends 0287 and 0290, amends 0291; accepted (#2886);
   superseded in part by 0336, on decision 2: the accountable may be a
-  bot and the default is the assignee
+  bot and the default is the assignee; superseded in part by 0356
 - [0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)
   — a bot finds, acts, wakes and remembers in Cowork through fifteen
   hub tools, in the personal Cowork as a participant and in its
@@ -2453,20 +2455,21 @@ ADRs:
   the person's own schedule and to-dos, and the views read the fixed
   fields first; extends 0287 and 0290, amends 0291; accepted (#2886);
   superseded in part by 0336, on decision 2: the accountable may be a
-  bot and the default is the assignee
+  bot and the default is the assignee; superseded in part by 0356
 - [0298](./adr/0298-a-cowork-body-links-a-node-by-id-and-mentions-someone-by-id-as-markdown-links-typed-with-hash-and-at-and-every-node-lists-what-links-it.md)
   — a Cowork body links a node as `[name](node:<id>)` and mentions a
   person or a bot as `[@name](person:<id>)`, typed with `#` and `@` in
   every editor and drawn as chips, `# ` at a line's start staying a
   heading; every node lists the nodes whose body links it, by an index
   on the platform (migration 000128); extends 0287 and 0290, amends
-  0293; accepted (#2887)
+  0293; accepted (#2887); superseded in part by 0356
 - [0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md)
   — a page, schedule or to-do is shared with people and bots to comment
   or edit; an organization's page is published at a public link; a
   shared personal page keeps a copy on the platform that the PC keeps
   in step, merging a recipient's edits; any page exports to Markdown,
-  HTML or PDF (printed); extends 0287 and 0290; accepted (#2888)
+  HTML or PDF (printed); extends 0287 and 0290; accepted (#2888);
+  superseded in part by 0356
 - [0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)
   — an organization's documents and folders become Cowork pages,
   canvases and drawers in migration 000130 and the PC's at the app's
@@ -2489,7 +2492,8 @@ ADRs:
   ones the caller may chat with and where each runs, and a post to one
   asks the action; the desktop lists them through `MessageService` and
   chats with one by its GRN; extends 0274 and 0289; accepted (#2534);
-  decision 6 superseded by 0360
+  decision 6 superseded by 0360; where a cluster bot's row leads
+  amended by 0365
 - [0302](./adr/0302-the-work-tab-lists-the-items-of-a-bots-workers-and-subagents-as-the-daemon-reports-them.md)
   — a bot's Work tab lists the items of its workers and subagents as the
   daemon reports them (interface 12 release 0.19.0, garam-bot ADR 0088):
@@ -2680,7 +2684,7 @@ ADRs:
   does; editors exchange updates and catch up by state vector, and a
   whole text written over a version is merged by `rebase`, then made
   one update; an editor's pushes make a version a minute; nodes are
-  seeded on first use; accepted (garam#2960)
+  seeded on first use; accepted (garam#2960); superseded in part by 0356
 - [0341](./adr/0341-garam-keeps-each-model-usage-event-a-clusters-connector-reports-once-for-a-bot-placed-on-it-and-shows-the-months-totals-as-information.md)
   — each LLM usage and limit event a cluster's connector reports
   (cluster-connection REP-14) is kept once by instance, source and id
@@ -2752,6 +2756,22 @@ ADRs:
   are set at a normal density, and Home shows counts and its bots as
   cards; supersedes 0260 in part, amends 0272 and 0354; accepted
   (garam#3189); what Home shows amended by 0358
+- [0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+  — every Cowork node is a page under a parent, any depth; a parent
+  defines its children's properties beside seven built-in ones, and a
+  table, board or calendar of them is filtered and sorted in the
+  server's memory after it opens them; search, backlinks and the agenda
+  open the pages the caller may read, and no plaintext index is kept;
+  every page is sealed with AES-GCM under an HKDF key of its
+  organization's key, which the Transit key `cowork-root` wraps, and
+  the PC's under a key in the OS keychain; a page is an `Iam::Document`
+  shared by view, comment, edit and manage roles to people, bots and
+  teams, with "only those listed" a forbid and no page left without a
+  manager; migration reshapes in SQL, seals in Go and drops key
+  version 0; edits land at once, kept safe by versions, restores and
+  take-backs per principal, bots' writing marks and write limits;
+  implements garam#3186; supersedes 0287, 0288, 0290, 0291, 0294, 0298,
+  0299 and 0338 in part; accepted
 - [0357](./adr/0357-an-invitation-link-is-not-a-key-so-the-console-shows-it-with-copy-first-and-no-acknowledgement-and-keeps-the-last-one-on-the-page.md)
   — an invitation link is not a key: it admits one person once and can
   be revoked and made again, so the invitation dialog shows it with Copy
@@ -2804,7 +2824,26 @@ ADRs:
   actor; a device is a session bound to a key, lapsing after 90 days
   unused; three switches; supersedes 0209 and, in part, 0120, 0189,
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
-  ADR-0367; accepted
+  ADR-0367; where the policy service reads the actor and an
+  organization's side amended by 0367; accepted
+- [0365](./adr/0365-the-console-opens-a-bots-profile-from-bots-and-from-the-chat-header-and-bots-lists-every-bot-with-where-it-runs-while-start-and-pause-wait-for-the-place.md)
+  — the console opens a bot's profile from Bots and from the Chat
+  header; Bots lists every bot with where it runs, "Owner's PC" or
+  "Org cluster", a read that failed is said and a table's selection is
+  the rows shown; Enter sends outside a composition; Start and Pause
+  wait for the place's pause word (garamsh/garam#3246); the web's side
+  of garam ADR-0365; amends 0116 and 0303; accepted
+- [0367](./adr/0367-the-policy-service-takes-context-actor-before-the-schema-decides-an-organizations-side-by-tenant-isolation-and-records-a-denials-actor.md)
+  — the policy service takes `context.actor` out of the context into
+  the contract's `actor` before the schema reads it, refuses an actor
+  that is not a bot named by its GRN or names another issuer, trusts
+  the actor as far as the caller's authentication until the bot records
+  carry their owner, asks the
+  bot as `Iam::Bot` or, for an outside service, as the caller named by
+  its GRN, decides an organization's own side by whether the resource
+  lies in it, so the schema does not admit `Iam::Org`, refuses an
+  organization with no actor as a principal the action does not apply
+  to, and records a denial's actor; amends 0362; accepted
 - [0366](./adr/0366-suspending-a-member-sets-their-access-aside-with-the-role-kept-and-an-organization-keeps-one-owner-who-is-not-suspended.md)
   — suspending a member is a timestamp beside their role that stops
   their role link, their place under the organization's members, teams

@@ -21,7 +21,7 @@ pub const QUEUE_CAPACITY: usize = 4096;
 /// behind it by no more than this and holds no connection longer.
 pub const RECORD_BOUND: Duration = Duration::from_secs(2);
 
-/// The longest a denial's subject, action or resource may be, in
+/// The longest a denial's subject, actor, action or resource may be, in
 /// bytes: what an entity id is held to at the service's door. A
 /// denial with a longer one is answered and left unrecorded.
 pub const MAX_FIELD_BYTES: usize = 512;
@@ -45,6 +45,9 @@ pub struct Denial<'a> {
     pub action: &'a str,
     /// The resource's GRN.
     pub resource: &'a str,
+    /// The GRN of the bot the question was asked for, where it named
+    /// one (ADR-0362 decision 6).
+    pub actor: Option<&'a str>,
     /// The policies of the decision's reasons, by id, with
     /// [`FAULT`] for a reason that is an evaluation fault.
     pub policies: &'a [String],
@@ -237,7 +240,8 @@ impl Store {
             return Ok(Recorded::Omitted);
         };
         if [denial.subject, denial.action, denial.resource]
-            .iter()
+            .into_iter()
+            .chain(denial.actor)
             .any(|field| field.len() > MAX_FIELD_BYTES)
         {
             return Ok(Recorded::Omitted);
@@ -245,7 +249,9 @@ impl Store {
         let mut policies = denial.policies.to_vec();
         policies.sort();
         policies.dedup();
-        let identity = [
+        // A question with no actor keeps the identity it had before
+        // actors were recorded, so its hour's record still collapses.
+        let mut identity = [
             org.as_str(),
             denial.subject,
             denial.action,
@@ -253,6 +259,10 @@ impl Store {
             &policies.join("\u{1f}"),
         ]
         .join("\u{1e}");
+        if let Some(actor) = denial.actor {
+            identity.push('\u{1e}');
+            identity.push_str(actor);
+        }
         // A repeated denial is one statement and takes no transaction,
         // so a flood of them neither waits on a lock nor holds a
         // connection across round trips.
@@ -365,11 +375,11 @@ async fn insert(
     sqlx::query(concat!(
         "INSERT INTO audit_records
              (org_grn, kind, service, subject, action, resource, outcome,
-              policy_ids, identity, bucket)
+              policy_ids, identity, bucket, actor)
          VALUES ($1, 'denial', $2, $3, $4, $5, 'deny', $6,
                  encode(sha256(convert_to($7, 'UTF8')), 'hex'), ",
         hour!(),
-        ")"
+        ", $8)"
     ))
     .bind(org)
     .bind(denial.service)
@@ -378,6 +388,7 @@ async fn insert(
     .bind(denial.resource)
     .bind(policies)
     .bind(identity)
+    .bind(denial.actor)
     .execute(&mut **transaction)
     .await
     .map_err(Error::Store)?;

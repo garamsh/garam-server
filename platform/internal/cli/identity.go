@@ -149,19 +149,20 @@ func identityServiceKeys(logger *slog.Logger) (identity.KeySource, error) {
 	return identity.NewJWKSKeys(identity.JWKSConfig{URLs: urls, Other: fromFile, Logger: logger}), nil
 }
 
-// clusterRotationURLs derives the key rotation route's absolute URLs,
-// one of which a rotation's two JWSs name as aud (ROT-1): the one
-// beside the configured token URL, and the one under issuer, which a
-// caller that reaches this listener by that name signs (ADR-0214). A
-// token URL of another shape serves no rotation.
-func clusterRotationURLs(tokenURL, issuer string) []string {
+// clusterRouteURLs derives the absolute URLs of the cluster-connection
+// route at path that a signed request names as aud: the key rotation
+// route (ROT-1) and the workload identity route (WID-2). They are the
+// one beside the configured token URL, and the one under issuer, which
+// a caller that reaches this listener by that name signs (ADR-0214). A
+// token URL of another shape serves neither route.
+func clusterRouteURLs(tokenURL, issuer, path string) []string {
 	origin, ok := strings.CutSuffix(tokenURL, machineTokenPath)
 	if !ok {
 		return nil
 	}
-	urls := []string{origin + clusterRotationPath}
+	urls := []string{origin + path}
 	if issuer != "" && issuer != origin {
-		urls = append(urls, issuer+clusterRotationPath)
+		urls = append(urls, issuer+path)
 	}
 	return urls
 }

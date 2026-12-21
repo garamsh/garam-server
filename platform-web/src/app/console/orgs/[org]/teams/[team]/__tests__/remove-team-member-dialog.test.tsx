@@ -44,7 +44,7 @@ describe("remove team member dialog", () => {
         name: "Remove Alice from Engineering?",
       }),
     ).toHaveAccessibleDescription(
-      "Only this team membership goes. Nothing else changes in the organization or in other teams.",
+      "Only this team membership goes; nothing else changes.",
     );
     expect(removed).toEqual([]);
 

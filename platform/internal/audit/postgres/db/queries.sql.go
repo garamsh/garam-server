@@ -207,12 +207,13 @@ func (q *Queries) ListSends(ctx context.Context, arg ListSendsParams) ([]ListSen
 const recordCredential = `-- name: RecordCredential :exec
 INSERT INTO audit_credential_events (
     subject_grn, org_grn, credential, action, outcome, replay, reason,
-    serial, not_before, not_after, recorded_at
+    serial, not_before, not_after, owner_grn, device_grn, audience, recorded_at
 )
 VALUES (
     $1, $2, $3, $4,
     $5, $6, $7, $8,
-    $9, $10, clock_timestamp()
+    $9, $10, $11, $12,
+    $13, clock_timestamp()
 )
 `
 
@@ -227,6 +228,9 @@ type RecordCredentialParams struct {
 	Serial     pgtype.Text
 	NotBefore  pgtype.Timestamptz
 	NotAfter   pgtype.Timestamptz
+	OwnerGrn   pgtype.Text
+	DeviceGrn  pgtype.Text
+	Audience   pgtype.Text
 }
 
 // RecordCredential writes one machine credential event (ADR-0114),
@@ -243,6 +247,9 @@ func (q *Queries) RecordCredential(ctx context.Context, arg RecordCredentialPara
 		arg.Serial,
 		arg.NotBefore,
 		arg.NotAfter,
+		arg.OwnerGrn,
+		arg.DeviceGrn,
+		arg.Audience,
 	)
 	return err
 }

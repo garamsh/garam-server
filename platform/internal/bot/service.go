@@ -49,6 +49,9 @@ type Config struct {
 	// ServiceTokens signs a bot's token for an app's deployment; nil
 	// refuses every such exchange as unavailable.
 	ServiceTokens ServiceTokenIssuer
+	// Delegations signs a bot's token for its owner (ADR-0362); nil
+	// refuses every cluster exchange for one as unavailable.
+	Delegations DelegationIssuer
 	// Availability judges the bots of an instance on each report it
 	// keeps (ADR-0197 decision 4); nil judges none.
 	Availability *AvailabilityService
@@ -86,6 +89,10 @@ type Service interface {
 	// the bot whose token the exchange presents (ADR-0209). Past
 	// ServiceTokensPerBot it answers *operator.Exceeded.
 	MintServiceToken(ctx context.Context, exchange ServiceExchange) (*ServiceToken, error)
+	// MintDelegation answers a bot's token for its owner to the cluster
+	// device the exchange proves itself as (ADR-0362 decisions 4 and 8).
+	// Past BotTokensPerInstance it answers *operator.Exceeded.
+	MintDelegation(ctx context.Context, exchange DelegationExchange) (Delegated, error)
 	// ResolveBotToken answers the live bot token value is, with the
 	// bot and the key it is bound to, or ErrBotTokenInvalid. It proves
 	// nothing about the holder: a resource server verifies the proof

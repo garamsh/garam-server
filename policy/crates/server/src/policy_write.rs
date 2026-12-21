@@ -114,7 +114,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             .evaluate(policies, &self.entities, &asked)
             .await?;
         if let (Outcome::Deny, Some(principal)) = (decision.outcome, asked_by) {
-            self.note_denial(principal, &asked, &decision);
+            self.note_denial(principal, &asked, None, &decision);
         }
         Ok(decision.outcome == Outcome::Allow)
     }
@@ -143,6 +143,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             self.record_denial(
                 principal,
                 (&writer.id, action_for(kind, step), org.as_str()),
+                None,
                 &[],
             );
             return Err(ServiceError::Reserved(policy.to_owned()));
@@ -161,6 +162,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                 self.record_denial(
                     principal,
                     (&writer.id, action_for(kind, step), org.as_str()),
+                    None,
                     &[],
                 );
                 return Err(ServiceError::RoleNotHeld {
@@ -200,6 +202,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                         },
                         context: serde_json::json!({}),
                     },
+                    None,
                     &decision,
                 );
                 Err(grant::Error::PermitDenied { writer, decision }.into())
@@ -694,6 +697,7 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
         count: record.count,
         service: record.service.clone().unwrap_or_default(),
         subject: record.subject.clone().unwrap_or_default(),
+        actor: record.actor.clone().unwrap_or_default(),
         action: record.action.clone().unwrap_or_default(),
         resource: record.resource.clone().unwrap_or_default(),
         outcome: record.outcome.clone().unwrap_or_default(),

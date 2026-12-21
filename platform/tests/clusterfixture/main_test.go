@@ -295,6 +295,22 @@ func TestExpireCursors_RefusesADatabaseOffThisMachineBeforeAnything(t *testing.T
 	assert.Empty(t, api.requests, "a refused expire-cursors reached nothing")
 }
 
+// TestWorkloadIdentity_RefusesADatabaseOffThisMachineBeforeAnything
+// holds that workload-identity checks its database before it reaches
+// garam, as expire-cursors does. What it reads is held by the
+// conformance suite's run against garam.
+func TestWorkloadIdentity_RefusesADatabaseOffThisMachineBeforeAnything(t *testing.T) {
+	api := &browserAPI{}
+	srv := httptest.NewServer(api)
+	t.Cleanup(srv.Close)
+	code, answer, out := runFixture(t, srv.URL,
+		map[string]string{envDatabaseURL: "postgres://u:p@db.example.com:5432/garam"}, "workload-identity", testRecord)
+	assert.Equal(t, 1, code)
+	assert.Equal(t, "invalid_request", answer["error"])
+	assert.NotContains(t, out, "u:p", "the connection string is not repeated")
+	assert.Empty(t, api.requests, "a refused read reached nothing")
+}
+
 // TestTrustPolicy_KeepsTheFilesPolicyOrNoneForTheRecordsOrganization
 // holds that a spec is put and null deleted, each on the organization
 // of the record named, which is read first.

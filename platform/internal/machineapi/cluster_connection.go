@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/wire"
+	connectionspec "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -45,7 +46,8 @@ func NewClusterConnection(instances app.Service, bots bot.Service, endpoint oper
 }
 
 // Register spends the registration token and binds the connector's key
-// (REG-1 to REG-8). It reads no identity: a registration carries none.
+// and the workload identity it sends, where it sends one (REG-1 to
+// REG-9).
 func (c *ClusterConnection) Register(w http.ResponseWriter, r *http.Request) {
 	// The jwk is read as the connector sent it, here and in RotateKey:
 	// the generated PublicJwk keeps only the members it declares, so it
@@ -53,12 +55,13 @@ func (c *ClusterConnection) Register(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		RegistrationToken string          `json:"registrationToken"`
 		Jwk               json.RawMessage `json:"jwk"`
+		WorkloadIdentity  json.RawMessage `json:"workloadIdentity"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeConnectionError(w, errorx.New(errorx.KindInvalidArgument, "the body is not a registration request"))
 		return
 	}
-	g, err := c.instances.Register(r.Context(), sourceOf(r), body.RegistrationToken, body.Jwk)
+	g, err := c.instances.Register(r.Context(), sourceOf(r), body.RegistrationToken, body.Jwk, body.WorkloadIdentity)
 	if err != nil {
 		writeConnectionError(w, err)
 		return
@@ -92,6 +95,33 @@ func (c *ClusterConnection) RotateKey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, connectiongen.KeyRotation{
 		Kid: rotation.KID, PredecessorRetiresAt: rotation.PredecessorRetiresAt,
 	})
+}
+
+// SetWorkloadIdentity replaces what the caller's workload proves itself
+// by with the identity its live key signed (WID-1 to WID-3).
+func (c *ClusterConnection) SetWorkloadIdentity(w http.ResponseWriter, r *http.Request) {
+	caller, ok := connectedInstance(w, r, false)
+	if !ok {
+		return
+	}
+	var body connectiongen.WorkloadIdentityRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeConnectionError(w, errorx.New(errorx.KindInvalidArgument, "the body is not a workload identity request"))
+		return
+	}
+	id, err := c.instances.SetWorkloadIdentity(r.Context(), caller, body.Authorization)
+	if err != nil {
+		writeConnectionError(w, err)
+		return
+	}
+	wire, err := id.Wire()
+	if err != nil {
+		writeConnectionError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		WorkloadIdentity connectionspec.WorkloadIdentity `json:"workloadIdentity"`
+	}{wire})
 }
 
 // ReportPath is the report route's path, whose body is bounded at
@@ -227,6 +257,7 @@ var connectionCodes = []struct {
 }{
 	{app.ErrRegistrationRefused, "registration_refused", 0},
 	{app.ErrInvalidProof, "invalid_proof", 0},
+	{app.ErrWorkloadIdentityUnproved, "invalid_proof", 0},
 	{app.ErrTooManyKeys, "too_many_keys", 0},
 	// No kind maps to 410, which DECL-6 answers, or to 413, which REP-6
 	// answers.

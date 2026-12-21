@@ -23,6 +23,7 @@ import { controlEn } from "./control.en";
 import { navigationEn } from "./navigation.en";
 import { orgMailEn } from "./org-mail.en";
 import { peopleEn } from "./people.en";
+import { botProfileEn } from "./bot-profile.en";
 import { chatEn } from "./chat.en";
 import { coworkEn } from "./cowork.en";
 import { productsEn } from "./products.en";
@@ -39,6 +40,7 @@ export const en = {
   ...controlEn,
   ...registeredBotsEn,
   ...sharedEn,
+  ...botProfileEn,
   ...chatEn,
   ...coworkEn,
   ...productsEn,

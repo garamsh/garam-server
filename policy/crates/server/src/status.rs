@@ -18,6 +18,10 @@ pub(crate) enum ServiceError {
     /// A caller sent grounds a decision reads for itself (ADR-0130 §8).
     #[error("{0} is not accepted")]
     Grounds(&'static str),
+    /// A question's actor that is not a bot this service can name
+    /// (ADR-0366).
+    #[error("the actor is refused: {0}")]
+    Actor(&'static str),
     /// A write to an entity type another service owns (ADR-0130 §8).
     #[error("this caller does not own {0}")]
     NotOwned(String),
@@ -90,6 +94,7 @@ impl ServiceError {
             self,
             Self::Missing(_)
                 | Self::Grounds(_)
+                | Self::Actor(_)
                 | Self::Decision(
                     Error::Evaluation(_) | Error::PrincipalNotApplicable(_) | Error::Entities(_)
                 )
@@ -140,6 +145,7 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
         ServiceError::Missing(_)
         | ServiceError::Malformed(_)
         | ServiceError::Grounds(_)
+        | ServiceError::Actor(_)
         | ServiceError::TooManyEvaluations { .. }
         | ServiceError::TooManyChanges { .. }
         | ServiceError::Decision(Error::Evaluation(_) | Error::Entities(_)) => {

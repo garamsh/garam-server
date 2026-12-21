@@ -87,6 +87,7 @@ fn question() -> EvaluateRequest {
         read: 0,
         probe: false,
         without_permits: false,
+        actor: None,
     }
 }
 
