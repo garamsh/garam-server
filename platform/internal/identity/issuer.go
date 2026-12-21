@@ -270,6 +270,13 @@ type ExchangeRequest struct {
 	SubjectTokenType   string
 	Audience           string
 	RequestedTokenType string
+	// ActorToken is a bot assertion signed by the session's key, which
+	// makes the exchange a desktop's for a bot (ADR-0372); with it
+	// ActorTokenType is [TokenTypeJWT] and Scope names at least one
+	// action. Without it both are empty.
+	ActorToken     string
+	ActorTokenType string
+	Scope          string
 }
 
 // Exchanged is the exchange's answer.
@@ -286,6 +293,10 @@ type Exchanged struct {
 // ID token or a machine token, finds no row and is refused with the
 // rest as [ErrInvalidGrant]; a browser session is refused the same way,
 // because only a CLI's access token is a subject here.
+//
+// A request with an actor token is a desktop's for a bot (ADR-0372):
+// the answer is the bot's token of [Issuer.IssueDelegation], which
+// lives at most [signer.MaxDelegationLifetime].
 func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, error) {
 	switch {
 	case req.SubjectToken == "":
@@ -293,6 +304,10 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 	case req.SubjectTokenType != TokenTypeAccessToken:
 		return Exchanged{}, ErrInvalidRequest
 	case req.RequestedTokenType != "" && req.RequestedTokenType != TokenTypeJWT:
+		return Exchanged{}, ErrInvalidRequest
+	case req.ActorToken == "" && (req.ActorTokenType != "" || req.Scope != ""):
+		return Exchanged{}, ErrInvalidRequest
+	case req.ActorToken != "" && req.ActorTokenType != TokenTypeJWT:
 		return Exchanged{}, ErrInvalidRequest
 	case !knownAudience(req.Audience):
 		return Exchanged{}, ErrInvalidTarget
@@ -307,6 +322,9 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 		return Exchanged{}, ErrInvalidGrant
 	}
 	now := i.now()
+	if req.ActorToken != "" {
+		return i.exchangeForBot(ctx, req, session, now)
+	}
 	lifetime := min(signer.MaxLifetime, session.ExpiresAt.Sub(now)).Truncate(time.Second)
 	if lifetime < time.Second {
 		return Exchanged{}, ErrInvalidGrant

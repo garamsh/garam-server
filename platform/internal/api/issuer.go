@@ -216,7 +216,13 @@ func (s *Server) userInfo(w http.ResponseWriter, r *http.Request) {
 func (s *Server) exchangeSessionToken(w http.ResponseWriter, r *http.Request, form url.Values) {
 	// The profile takes none of RFC 8693's other parameters, and
 	// ignoring one would answer a token that is not the one asked for.
-	for _, name := range []string{"scope", "resource", "actor_token", "actor_token_type"} {
+	// The scope is a desktop's exchange for a bot's, which an actor
+	// token makes (ADR-0372).
+	refused := []string{"resource"}
+	if _, ok := form["actor_token"]; !ok {
+		refused = append(refused, "scope")
+	}
+	for _, name := range refused {
 		if _, ok := form[name]; ok {
 			writeOAuthError(w, oauthRefusal(apigen.InvalidRequest, name+" is not accepted"))
 			return
@@ -227,6 +233,9 @@ func (s *Server) exchangeSessionToken(w http.ResponseWriter, r *http.Request, fo
 		SubjectTokenType:   form.Get("subject_token_type"),
 		Audience:           form.Get("audience"),
 		RequestedTokenType: form.Get("requested_token_type"),
+		ActorToken:         form.Get("actor_token"),
+		ActorTokenType:     form.Get("actor_token_type"),
+		Scope:              form.Get("scope"),
 	})
 	switch {
 	case errors.Is(err, identity.ErrInvalidRequest):
@@ -236,7 +245,8 @@ func (s *Server) exchangeSessionToken(w http.ResponseWriter, r *http.Request, fo
 		writeOAuthError(w, oauthRefusal(apigen.InvalidTarget, "the audience is policy or codehub"))
 		return
 	case errors.Is(err, identity.ErrInvalidGrant):
-		writeOAuthError(w, oauthRefusal(apigen.InvalidGrant, "the subject token is not a live session's access token"))
+		writeOAuthError(w, oauthRefusal(apigen.InvalidGrant,
+			"the subject token is not a live session's access token, or the actor token is not an assertion of the session's key for a bot it owns"))
 		return
 	case err != nil:
 		writeError(w, err)
