@@ -146,7 +146,8 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	require.Len(t, f.store.mail, 1, "the mentioned bot is woken, the writer not")
 	assert.Equal(t, other.Grn, f.store.mail[0].Bot.String())
 	assert.Equal(t, bot.Grn, f.store.mail[0].Person.String(), "the mail is from the writer")
-	assert.Contains(t, f.store.mail[0].Body, "You are mentioned in \"Plan\"")
+	assert.NotContains(t, f.store.mail[0].Body, "Plan", "a bot that cannot read the page is not told its title")
+	assert.Contains(t, f.store.mail[0].Body, "You are mentioned in Cowork page")
 
 	todo := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Ship"}`, f.member)
 	require.Equal(t, http.StatusCreated, todo.Code, todo.Body.String())

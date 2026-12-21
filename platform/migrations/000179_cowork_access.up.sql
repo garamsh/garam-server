@@ -297,6 +297,15 @@ CREATE TRIGGER policy_outbox_org_default
 CREATE FUNCTION cowork_keep_a_manager() RETURNS trigger
 LANGUAGE plpgsql VOLATILE AS $$
 BEGIN
+    -- The pages the leaving member is named on are locked in one order,
+    -- before their managers are read, as a team's deletion locks them,
+    -- so the two leaving together cannot each see the other's manager.
+    PERFORM 1 FROM cowork_nodes n
+    WHERE n.org_grn = OLD.org_grn
+      AND EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id AND s.recipient_grn = OLD.user_grn)
+    ORDER BY n.id
+    FOR UPDATE OF n;
+
     DELETE FROM cowork_shares s USING cowork_nodes n
     WHERE n.id = s.node_id AND n.org_grn = OLD.org_grn AND s.recipient_grn = OLD.user_grn;
 
@@ -327,6 +336,11 @@ CREATE TRIGGER cowork_keep_a_manager
 INSERT INTO policy_outbox (entity_type, entity_id)
 SELECT t, id FROM (
     SELECT 'Iam::Document' AS t, cowork_document_grn(org_grn, id) AS id FROM cowork_nodes
+    UNION ALL SELECT 'Iam::Listing', cowork_listing_grn(org_grn, id) FROM cowork_nodes WHERE listed_only
+    UNION ALL SELECT 'Iam::DocumentAccess', 'restrict ' || cowork_document_grn(n.org_grn, n.id)
+        FROM cowork_nodes n
+        WHERE n.listed_only OR EXISTS (SELECT 1 FROM cowork_nodes m
+            WHERE m.id = n.parent_id AND m.reserved = 'memory')
     UNION ALL SELECT 'Iam::DocumentAccess', 'default ' || grn FROM orgs
     UNION ALL SELECT 'Iam::DocumentAccess', 'share ' || cowork_document_grn(n.org_grn, n.id) || ' ' || s.recipient_grn
         FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id

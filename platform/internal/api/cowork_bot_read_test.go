@@ -106,7 +106,7 @@ func TestCoworkBotRead_ThePolicyDecidesARegisteredBot(t *testing.T) {
 		f.do(t, "POST", f.path("/cowork/nodes/0e5f6a10-0000-4000-8000-000000000004/bot-read-checks"), ask, f.member).Code, "a node nobody holds")
 	assert.Equal(t, http.StatusBadRequest, f.do(t, "POST", path, `{"bot":""}`, f.member).Code, "an empty bot")
 	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", path, ask, f.nobody).Code, "a person outside the organization")
-	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", path, ask, f.reader).Code, "a member who does not read its documents")
+	assert.Equal(t, http.StatusNotFound, f.do(t, "POST", path, ask, f.reader).Code, "a member who does not read its documents is told the page is not there")
 }
 
 // TestCoworkBotRead_AnUnreachablePolicyIsUnavailable holds that a check

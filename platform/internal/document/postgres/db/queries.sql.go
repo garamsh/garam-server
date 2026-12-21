@@ -605,7 +605,7 @@ SELECT s.id, s.role, s.shared_at, s.node_id, s.copy_id, coalesce(n.org_grn, ''):
        coalesce(o.name, '')::text AS org_name, coalesce(n.kind, '')::text AS kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
        n.parent_id,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
-       (n.id IS NULL OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn)
+       (n.id IS NULL OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
           OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))::boolean AS reaches
 FROM cowork_shares s
 LEFT JOIN cowork_nodes n ON n.id = s.node_id
@@ -1904,7 +1904,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 }
 
 const listSharedWith = `-- name: ListSharedWith :many
-SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node,
+SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node, s.node_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
        coalesce(n.title, c.name)::text AS name, coalesce(n.version, c.version)::integer AS version,
@@ -1917,7 +1917,7 @@ LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
 WHERE s.recipient_grn = $1
   AND (s.copy_id IS NOT NULL OR (
         n.trashed_at IS NULL
-        AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn)
+        AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
           OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))))
 ORDER BY s.shared_at DESC, s.id
 LIMIT $2
@@ -1933,6 +1933,7 @@ type ListSharedWithRow struct {
 	Role      string
 	SharedAt  pgtype.Timestamptz
 	IsNode    bool
+	NodeID    pgtype.UUID
 	OrgGrn    string
 	OrgName   string
 	OwnerGrn  string
@@ -1959,6 +1960,7 @@ func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) 
 			&i.Role,
 			&i.SharedAt,
 			&i.IsNode,
+			&i.NodeID,
 			&i.OrgGrn,
 			&i.OrgName,
 			&i.OwnerGrn,
@@ -1970,6 +1972,123 @@ func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listedAncestorShares = `-- name: ListedAncestorShares :many
+WITH RECURSIVE up AS (
+    SELECT p.id, p.parent_id FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
+    WHERE c.org_grn = $1 AND c.id = $2
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT u.id AS ancestor, coalesce(s.recipient_grn, '')::text AS recipient_grn
+FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
+LEFT JOIN cowork_shares s ON s.node_id = u.id
+`
+
+type ListedAncestorSharesParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type ListedAncestorSharesRow struct {
+	Ancestor     pgtype.UUID
+	RecipientGrn string
+}
+
+// The principals each page above a page that is shared only to those
+// listed names: one row for each, the ancestor's ID beside it.
+func (q *Queries) ListedAncestorShares(ctx context.Context, arg ListedAncestorSharesParams) ([]ListedAncestorSharesRow, error) {
+	rows, err := q.db.Query(ctx, listedAncestorShares, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListedAncestorSharesRow
+	for rows.Next() {
+		var i ListedAncestorSharesRow
+		if err := rows.Scan(&i.Ancestor, &i.RecipientGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listedChain = `-- name: ListedChain :many
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id, c.listed_only, 1 AS depth FROM cowork_nodes c
+    WHERE c.org_grn = $1 AND c.id = $2
+    UNION ALL
+    SELECT p.id, p.parent_id, p.listed_only, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT id FROM up WHERE listed_only ORDER BY depth
+`
+
+type ListedChainParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// The pages shared only to those listed among a page and the pages
+// above it, the nearest first.
+func (q *Queries) ListedChain(ctx context.Context, arg ListedChainParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listedChain, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listedWithin = `-- name: ListedWithin :many
+WITH RECURSIVE sub AS (
+    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = $1 AND c.parent_id = $2
+    UNION ALL
+    SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
+)
+SELECT id FROM sub WHERE listed_only ORDER BY id
+`
+
+type ListedWithinParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// The pages shared only to those listed under a page, itself not
+// counted, outside no trash in particular.
+func (q *Queries) ListedWithin(ctx context.Context, arg ListedWithinParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listedWithin, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2549,6 +2668,26 @@ func (q *Queries) RefreshNodeSize(ctx context.Context, id pgtype.UUID) (int64, e
 	var size int64
 	err := row.Scan(&size)
 	return size, err
+}
+
+const revokeSubtreePublications = `-- name: RevokeSubtreePublications :exec
+WITH RECURSIVE sub AS (
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
+)
+DELETE FROM cowork_publications p USING sub WHERE p.node_id = sub.id AND p.org_grn = $1
+`
+
+type RevokeSubtreePublicationsParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// Takes a page and every page under it off their public links.
+func (q *Queries) RevokeSubtreePublications(ctx context.Context, arg RevokeSubtreePublicationsParams) error {
+	_, err := q.db.Exec(ctx, revokeSubtreePublications, arg.OrgGrn, arg.ID)
+	return err
 }
 
 const roomMessages = `-- name: RoomMessages :many

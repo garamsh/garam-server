@@ -97,7 +97,26 @@ func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*
 // DeleteGroup removes the Group with the given GRN.
 func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete group", org.ErrGroupNotFound,
-		func(q *db.Queries) (int64, error) { return q.DeleteGroup(ctx, g.String()) })
+		func(q *db.Queries) (int64, error) {
+			// The pages the team is named on lose it with it, and a page
+			// shared only to those listed is never left without a person
+			// or team to manage it: the team is not deleted while it is
+			// the one (ADR-0373, cowork.no_manager).
+			if err := q.LockGroupSharedPages(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			last, err := q.GroupIsLastManager(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if last {
+				return 0, org.ErrGroupManagesPage
+			}
+			if err := q.DeleteGroupShares(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			return q.DeleteGroup(ctx, g.String())
+		})
 }
 
 // AddGroupMember adds a member to the Group, or returns

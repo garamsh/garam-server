@@ -227,8 +227,11 @@ const (
 // slug of the organization of a node; Owner is who shared it: the
 // copy's owner, or who shared the node.
 type SharedPage struct {
-	Share     string
-	Kind      SharedKind
+	Share string
+	Kind  SharedKind
+	// Node is the ID of the organization's page a node share names, and
+	// empty for a copy: what the policy service is asked on.
+	Node      string
 	Org       string
 	OrgName   string
 	Owner     string
@@ -263,6 +266,13 @@ type ShareStore interface {
 	// Own answers which of the pages ids hold access of their own: the
 	// ones shared with someone or shared only to those listed.
 	Own(ctx context.Context, org grn.GRN, ids []string) (map[string]bool, error)
+	// ListedAbove answers the pages shared only to those listed among the
+	// page id and the pages above it, the nearest first: the restrictions
+	// that reach the page. The top, the empty ID, has none.
+	ListedAbove(ctx context.Context, org grn.GRN, id string) ([]string, error)
+	// ListedUnder answers the pages shared only to those listed under the
+	// page id, itself not counted.
+	ListedUnder(ctx context.Context, org grn.GRN, id string) ([]string, error)
 	// Publish publishes a page, or answers it as it was published.
 	Publish(ctx context.Context, org grn.GRN, by, id string) (Publication, error)
 	// Unpublish takes a page off its public link.
@@ -406,4 +416,14 @@ func NewToken() (string, error) {
 		return "", errorx.Wrap(err, "draw a public link", errorx.KindInternal)
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// ErrOutsideList is a share of a page under one shared only to those
+// listed with recipients that list does not name: a page under a
+// restricted one is shared only to the principals of its list
+// (ADR-0356 decision 9). It names the recipients that are not.
+func ErrOutsideList(recipients []string) error {
+	return errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.outside_list",
+		"a page under one shared only to those listed is shared only to those on that list",
+		map[string]string{"recipients": strings.Join(recipients, ",")})
 }

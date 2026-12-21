@@ -7,7 +7,9 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // Sharing, publishing and exporting a Cowork page (ADR-0299). A member
@@ -400,8 +402,17 @@ func (s *Server) ListCoworkRecipients(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, apigen.CoworkRecipientList{Recipients: recipientsToAPI(out)})
 }
 
+// sharedWith lists what is shared with recipient. A page of an
+// organization is listed where the policy service lets recipient read
+// it: a share is no other road to a page than the page's own routes
+// (ADR-0373).
 func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient string) {
 	pages, err := s.cowork.SharedWith(r.Context(), recipient)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	pages, err = s.readableShared(r, recipient, pages)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -413,8 +424,69 @@ func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient st
 	writeJSON(w, http.StatusOK, out)
 }
 
+// sharedSubject is recipient as the policy service is asked about it.
+func sharedSubject(recipient string) (*user.User, error) {
+	g, err := grn.Parse(recipient)
+	if err != nil {
+		return nil, errorx.New(errorx.KindPermissionDenied, "not a member of this org")
+	}
+	return &user.User{GRN: g}, nil
+}
+
+// readableShared keeps the shared pages recipient may read: a copy, and
+// a page of an organization the policy service lets recipient read.
+func (s *Server) readableShared(r *http.Request, recipient string, pages []document.SharedPage) ([]document.SharedPage, error) {
+	who, err := sharedSubject(recipient)
+	if err != nil {
+		return nil, err
+	}
+	byOrg := map[string][]document.SharedPage{}
+	for _, p := range pages {
+		if p.Kind == document.SharedNode {
+			byOrg[p.Org] = append(byOrg[p.Org], p)
+		}
+	}
+	allowed := map[string]bool{}
+	for slug, group := range byOrg {
+		c := &caller{org: orgGRN(slug), user: who}
+		kept, err := visible(s, r, c, org.ActionDocumentRead, group, func(p document.SharedPage) grn.GRN {
+			return docOf(c.org, p.Node)
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range kept {
+			allowed[p.Share] = true
+		}
+	}
+	out := make([]document.SharedPage, 0, len(pages))
+	for _, p := range pages {
+		if p.Kind != document.SharedNode || allowed[p.Share] {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// mayOnShared refuses unless the policy service lets recipient take
+// action on the organization's page a share names, as it does on the
+// page's own routes. A copy is the owner's own and is not asked.
+func (s *Server) mayOnShared(r *http.Request, recipient string, p document.SharedPage, action string) error {
+	if p.Kind != document.SharedNode {
+		return nil
+	}
+	who, err := sharedSubject(recipient)
+	if err != nil {
+		return err
+	}
+	return s.mayOn(r, &caller{org: orgGRN(p.Org), user: who}, p.Node, action)
+}
+
 func (s *Server) sharedPage(w http.ResponseWriter, r *http.Request, recipient, share string) {
 	p, err := s.cowork.SharedPage(r.Context(), recipient, share)
+	if err == nil {
+		err = s.mayOnShared(r, recipient, p, org.ActionDocumentRead)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -425,6 +497,14 @@ func (s *Server) sharedPage(w http.ResponseWriter, r *http.Request, recipient, s
 func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient, share string) {
 	var body apigen.CoworkSharedChange
 	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	cur, err := s.cowork.SharedPage(r.Context(), recipient, share)
+	if err == nil {
+		err = s.mayOnShared(r, recipient, cur, org.ActionDocumentWrite)
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -439,6 +519,14 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient,
 func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient, share string) {
 	var body apigen.CoworkCommentDraft
 	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	cur, err := s.cowork.SharedPage(r.Context(), recipient, share)
+	if err == nil {
+		err = s.mayOnShared(r, recipient, cur, org.ActionDocumentComment)
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -498,6 +586,9 @@ func (s *Server) ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	p, err := s.cowork.SharedPage(r.Context(), me, share)
+	if err == nil {
+		err = s.mayOnShared(r, me, p, org.ActionDocumentRead)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

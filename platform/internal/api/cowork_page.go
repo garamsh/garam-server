@@ -439,7 +439,7 @@ func (s *Server) MoveCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	if err := s.mayUnder(r, c, chatQuery(body.Parent), org.ActionDocumentWrite); err != nil {
+	if err := s.mayMove(r, c, id, chatQuery(body.Parent)); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -464,6 +464,10 @@ func (s *Server) TrashCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	if err := s.mayDeleteUnder(r, c, id); err != nil {
+		writeError(w, err)
+		return
+	}
 	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id)
 	if err != nil {
 		writeError(w, err)
@@ -474,8 +478,12 @@ func (s *Server) TrashCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug
 
 // RestoreCoworkPage brings a page back from the trash.
 func (s *Server) RestoreCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.mayRestore(r, c, id); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -638,6 +646,10 @@ func (s *Server) SearchCoworkPages(w http.ResponseWriter, r *http.Request, orgSl
 	}
 	keep := func(n document.Node) bool { return document.Matches(n, q) }
 	if under := chatQuery(params.Under); under != "" {
+		if err := s.mayOn(r, c, under, org.ActionDocumentRead); err != nil {
+			writeError(w, err)
+			return
+		}
 		inside, err := s.descendants(r.Context(), c, under)
 		if err != nil {
 			writeError(w, err)
@@ -855,8 +867,8 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 // authorized, and answer 501 cowork.unavailable, so a client finds
 // out rather than meeting a 404.
 
-func (s *Server) unavailable(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, action string) {
-	if _, err := s.coworkBotCall(r, orgSlug, action); err != nil {
+func (s *Server) unavailable(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id, action string) {
+	if _, err := s.coworkBotCallOn(r, orgSlug, action, id); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -864,28 +876,28 @@ func (s *Server) unavailable(w http.ResponseWriter, r *http.Request, orgSlug api
 }
 
 // ListCoworkPageBlocks is not served yet.
-func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID) {
-	s.unavailable(w, r, orgSlug, org.ActionDocumentRead)
+func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	s.unavailable(w, r, orgSlug, id, org.ActionDocumentRead)
 }
 
 // EditCoworkPage is not served yet.
-func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID) {
-	s.unavailable(w, r, orgSlug, org.ActionDocumentWrite)
+func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	s.unavailable(w, r, orgSlug, id, org.ActionDocumentWrite)
 }
 
 // RevertCoworkPage is not served yet.
-func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID) {
-	s.unavailable(w, r, orgSlug, org.ActionDocumentWrite)
+func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	s.unavailable(w, r, orgSlug, id, org.ActionDocumentWrite)
 }
 
 // TakeBackCoworkPageChanges is not served yet.
-func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID) {
-	s.unavailable(w, r, orgSlug, org.ActionDocumentWrite)
+func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	s.unavailable(w, r, orgSlug, id, org.ActionDocumentWrite)
 }
 
 // NameCoworkPageVersion is not served yet.
-func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID, _ int) {
-	s.unavailable(w, r, orgSlug, org.ActionDocumentWrite)
+func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, _ int) {
+	s.unavailable(w, r, orgSlug, id, org.ActionDocumentWrite)
 }
 
 // agendaNodes are the pages of an agenda's entries.

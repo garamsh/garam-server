@@ -10,12 +10,13 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
 // liveKeepAlive is how often a live stream with nothing on it writes a
 // comment, so a reader can tell it from a connection that is gone.
-const liveKeepAlive = 15 * time.Second
+var liveKeepAlive = 15 * time.Second
 
 // WithLive gives the server the Yjs state of the organizations' pages
 // and canvases and the feed of the updates kept to it (ADR-0338). A
@@ -146,6 +147,12 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			}
 			flusher.Flush()
 		case <-keepAlive.C:
+			// What was allowed when the stream opened may not be now: the
+			// share was taken, the page listed, the member suspended. A
+			// stream that is no longer allowed is closed.
+			if err := s.mayOn(r.WithContext(policydecision.AsProbe(r.Context())), c, id, org.ActionDocumentRead); err != nil {
+				return
+			}
 			if _, err := io.WriteString(w, keepAliveComment); err != nil {
 				return
 			}

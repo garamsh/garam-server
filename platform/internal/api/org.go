@@ -372,6 +372,9 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 // Whether the resource exists is read only after a denial.
 func (s *Server) denial(r *http.Request, c *caller, orgGRN, target grn.GRN, action string) error {
 	denied := errorx.New(errorx.KindPermissionDenied, "insufficient role")
+	if target.ServiceType == serviceTypeDocument && target != orgGRN {
+		return s.pageDenial(r, c, orgGRN, target, action, denied)
+	}
 	found, err := s.resourceExists(r.Context(), orgGRN, target)
 	if err != nil {
 		return err
@@ -387,6 +390,29 @@ func (s *Server) denial(r *http.Request, c *caller, orgGRN, target grn.GRN, acti
 		return denied
 	}
 	return errorx.New(errorx.KindNotFound, "resource not found")
+}
+
+// pageDenial is the error a denied question on a page answers. A page
+// the caller may not read answers not found, as a page that is not there
+// does, so a refusal does not tell a caller that a page exists; one they
+// may read but not act on is refused (ADR-0373).
+func (s *Server) pageDenial(r *http.Request, c *caller, orgGRN, target grn.GRN, action string, denied error) error {
+	missing := errorx.New(errorx.KindNotFound, "resource not found")
+	found, err := s.resourceExists(r.Context(), orgGRN, target)
+	if err != nil {
+		return err
+	}
+	if !found || action == org.ActionDocumentRead {
+		return missing
+	}
+	readable, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, target, org.ActionDocumentRead)
+	if err != nil {
+		return err
+	}
+	if !readable {
+		return missing
+	}
+	return denied
 }
 
 // resourceExists reports whether target, a resource of orgGRN, is

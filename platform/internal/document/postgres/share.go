@@ -231,6 +231,9 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 			return document.ErrNoManager
 		}
 		ids := recipientIDs(shares)
+		if err := withinListedAncestors(ctx, q, org, pid, ids); err != nil {
+			return err
+		}
 		if len(ids) > 0 {
 			found, err := q.SharePrincipals(ctx, db.SharePrincipalsParams{OrgGrn: org.String(), Ids: ids})
 			if err != nil {
@@ -238,6 +241,15 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 			}
 			if len(found) != len(ids) {
 				return document.ErrRecipient
+			}
+		}
+		if listed && !was {
+			// A page that was open to whoever held its link is no longer:
+			// the public links of it and of what is under it are taken
+			// back with the restriction, and a manager publishes again
+			// what is to be public.
+			if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
+				return pgxerr.Classify(err, "take back the public links", nil, nil)
 			}
 		}
 		if listed != was {
@@ -259,6 +271,73 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 		return err
 	})
 	return out, err
+}
+
+// withinListedAncestors refuses recipients that a page above the page
+// pid, shared only to those listed, does not list: what is under a
+// restricted page is shared only to the principals of its list.
+func withinListedAncestors(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, recipients []string) error {
+	rows, err := q.ListedAncestorShares(ctx, db.ListedAncestorSharesParams{OrgGrn: org.String(), ID: pid})
+	if err != nil {
+		return pgxerr.Classify(err, "read the lists above the page", nil, nil)
+	}
+	listed := map[pgtype.UUID]map[string]bool{}
+	for _, r := range rows {
+		if listed[r.Ancestor] == nil {
+			listed[r.Ancestor] = map[string]bool{}
+		}
+		listed[r.Ancestor][r.RecipientGrn] = true
+	}
+	var outside []string
+	for _, list := range listed {
+		for _, id := range recipients {
+			if !list[id] && !slices.Contains(outside, id) {
+				outside = append(outside, id)
+			}
+		}
+	}
+	if len(outside) > 0 {
+		slices.Sort(outside)
+		return document.ErrOutsideList(outside)
+	}
+	return nil
+}
+
+// ListedAbove implements document.ShareStore.
+func (s *Store) ListedAbove(ctx context.Context, org grn.GRN, id string) ([]string, error) {
+	if id == "" {
+		return nil, nil
+	}
+	pid, err := nodeID(id)
+	if err != nil {
+		return nil, document.ErrUnknownNode
+	}
+	rows, err := s.q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: pid})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
+	}
+	return uuidStrings(rows), nil
+}
+
+// ListedUnder implements document.ShareStore.
+func (s *Store) ListedUnder(ctx context.Context, org grn.GRN, id string) ([]string, error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return nil, document.ErrUnknownNode
+	}
+	rows, err := s.q.ListedWithin(ctx, db.ListedWithinParams{OrgGrn: org.String(), ID: pid})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the restrictions under the page", nil, nil)
+	}
+	return uuidStrings(rows), nil
+}
+
+func uuidStrings(ids []pgtype.UUID) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, uuidString(id))
+	}
+	return out
 }
 
 // Own implements document.ShareStore.
@@ -654,12 +733,12 @@ func (s *Store) SharedWith(ctx context.Context, recipient string) ([]document.Sh
 	}
 	out := make([]document.SharedPage, 0, len(rows))
 	for _, r := range rows {
-		kind := document.SharedCopy
+		kind, node := document.SharedCopy, ""
 		if r.IsNode {
-			kind = document.SharedNode
+			kind, node = document.SharedNode, uuidString(r.NodeID)
 		}
 		out = append(out, document.SharedPage{
-			Share: uuidString(r.ID), Kind: kind, Org: orgSlug(r.OrgGrn), OrgName: r.OrgName, Owner: r.OwnerGrn,
+			Share: uuidString(r.ID), Kind: kind, Node: node, Org: orgSlug(r.OrgGrn), OrgName: r.OrgName, Owner: r.OwnerGrn,
 			OwnerName: r.OwnerName, Name: r.Name, Version: int(r.Version), Role: document.ShareRole(r.Role),
 			ChangedAt: r.ChangedAt.Time, SharedAt: r.SharedAt.Time, Comments: []document.Comment{},
 		})
@@ -708,7 +787,7 @@ func sharedPage(ctx context.Context, q *db.Queries, row db.GetShareOfRow) (docum
 		if err != nil {
 			return document.SharedPage{}, pgxerr.Classify(err, "read the shared page", document.ErrUnknownShare, nil)
 		}
-		out.Kind, out.Name, out.Body, out.Version, out.ChangedAt = document.SharedNode, n.Title, n.Body, int(n.Version), n.ChangedAt.Time
+		out.Kind, out.Node, out.Name, out.Body, out.Version, out.ChangedAt = document.SharedNode, uuidString(row.NodeID), n.Title, n.Body, int(n.Version), n.ChangedAt.Time
 		out.Comments, err = nodeComments(ctx, q, row.NodeID)
 		return out, err
 	}
@@ -745,7 +824,11 @@ func (s *Store) ChangeShared(ctx context.Context, recipient, share, body string,
 		if err != nil {
 			return err
 		}
-		if document.ShareRole(row.Role) != document.RoleEdit {
+		// A copy is written by an edit share alone. A page of an
+		// organization is written by whoever the policy service lets
+		// write it, which the route has asked (ADR-0373), and the role of
+		// the share is no part of it.
+		if !row.NodeID.Valid && document.ShareRole(row.Role) != document.RoleEdit {
 			return document.ErrReadOnly
 		}
 		if row.NodeID.Valid {

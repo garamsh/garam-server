@@ -111,6 +111,35 @@ say.
 7. **The default role.** `orgs.cowork_default_role` is `view`, `comment`
    or `edit`, `edit` by default, set by `updateOrg` as
    `coworkDefaultRole`, which answers after the permit is written.
+8. **What the review of the first cut added.**
+   - `/me/cowork/shared` asks the policy like a page route: reading and
+     exporting ask `document.read`, a comment `document.comment`, a
+     change `document.write`, so a manager edits through it and a
+     member who is suspended, or who the page is restricted away from,
+     is refused.
+   - A page under one shared only to those listed is shared only with
+     principals on that list, else 400 `cowork.outside_list`.
+   - A meeting is started, and a page it names as default parent is
+     written to, only where the page is checked as any page is; an
+     action item needs `document.write` on the meeting's page.
+   - A stream is asked `document.read` again at each keep-alive and is
+     closed when the answer is no.
+   - Deleting a team that is the one to manage a listed page is 400
+     `cowork.no_manager`; otherwise its shares go in the same
+     transaction. A member's leaving locks those pages first.
+   - A move or a restore that changes the restricted ancestors of a
+     page asks `document.manage`; a restore to the top asks what
+     creating at the top asks. Trashing or purging a page with a
+     restricted page under it that the caller may not delete is
+     refused, with no title in the answer.
+   - Restricting a page revokes the public links of its subtree in the
+     same transaction.
+   - The feed sends a restriction before the entities of its pass.
+   - A page the caller cannot read answers 404 as a missing one does,
+     and one the caller reads but may not write 403. A tree, a search
+     and a bot's wake mail name a title only for a reader.
+   - The migration's way down stops with an error while a listed page
+     or a view share remains, since going down would widen access.
 
 ## Rejected alternatives
 

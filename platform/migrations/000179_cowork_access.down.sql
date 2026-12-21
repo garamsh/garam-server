@@ -2,12 +2,27 @@
 -- the page's entities, the mark kind and what delivers it go, the
 -- default role and the listing flag go with their columns, and a share
 -- of the roles view and manage, or to a team, goes back to what the
--- earlier model holds: a view share is a comment share, a manage share an
--- edit share, and a share to a team is deleted. The permits and forbids
+-- earlier model holds: a manage share is an edit share, and a share to a
+-- team is deleted. A page shared only to those listed and a view share
+-- are not turned into what the earlier model has, which would open the
+-- page or widen the share: either one stops the down with an error, and
+-- the pages are opened, or the shares set to comment, by those who own
+-- them first. The permits and forbids
 -- the policy service holds stay there until it is rebuilt from the
 -- platform, as a member's link stays under migration 000075's down.
 
 LOCK TABLE cowork_nodes, cowork_shares, orgs IN SHARE MODE;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM cowork_nodes WHERE listed_only) THEN
+        RAISE EXCEPTION 'a page is shared only to those listed: the earlier model has no such page, and going back would open it to the organization';
+    END IF;
+    IF EXISTS (SELECT 1 FROM cowork_shares WHERE role = 'view') THEN
+        RAISE EXCEPTION 'a page is shared with the role view: the earlier model has none, and going back would widen it to comment';
+    END IF;
+END
+$$;
 
 DELETE FROM policy_outbox
 WHERE entity_type IN ('Iam::Document', 'Iam::Listing', 'Iam::DocumentAccess');
@@ -140,7 +155,6 @@ DROP FUNCTION cowork_listing_grn(text, uuid);
 DROP FUNCTION cowork_document_grn(text, uuid);
 
 DELETE FROM cowork_shares WHERE split_part(recipient_grn, '/', 3) NOT IN ('user', 'bot');
-UPDATE cowork_shares SET role = 'comment' WHERE role = 'view';
 UPDATE cowork_shares SET role = 'edit' WHERE role = 'manage';
 
 ALTER TABLE cowork_shares DROP CONSTRAINT cowork_shares_role_check;

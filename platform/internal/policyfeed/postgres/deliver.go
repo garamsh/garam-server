@@ -109,6 +109,22 @@ func deliver(
 	result.Marks = len(marks)
 
 	entityMarks, linkMarks, scopedMarks, botMarks, teamMarks, docMarks := splitMarks(marks)
+	// A restriction goes before the entities of the pass. A page the
+	// service learns of before the forbid that shuts it is open to
+	// whoever the organization's default role and its roles reach, for as
+	// long as it takes the pass to reach the restriction, or forever
+	// where the pass is cut; a forbid it learns first holds a page it does
+	// not yet know, and a listing it does not yet know denies all.
+	restrictMarks, docMarks := splitRestrictions(docMarks)
+	restrictions, err := readDocumentAccess(ctx, tx, restrictMarks)
+	if err != nil {
+		return result, err
+	}
+	if len(restrictions) > 0 {
+		if err := sender.SendDocumentAccess(ctx, restrictions); err != nil {
+			return result, err
+		}
+	}
 	entries, err := readEntries(ctx, tx, entityMarks)
 	if err != nil {
 		return result, err
@@ -167,6 +183,19 @@ func deliver(
 		}
 	}
 	return result, settleMarks(ctx, tx, marks, result)
+}
+
+// splitRestrictions separates the marks of a page's restriction from
+// the other marks of a page's access.
+func splitRestrictions(marks []mark) (restrict, others []mark) {
+	for _, m := range marks {
+		if strings.HasPrefix(m.entity.ID, policyfeed.DocumentRestrict+" ") {
+			restrict = append(restrict, m)
+		} else {
+			others = append(others, m)
+		}
+	}
+	return restrict, others
 }
 
 // refusal is why the service refused a link, which a mark is kept for.

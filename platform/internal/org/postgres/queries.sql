@@ -78,6 +78,30 @@ UPDATE groups SET
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
 
+-- name: LockGroupSharedPages :exec
+-- Locks the pages a group is named in the shares of, in one order, so a
+-- person who leaves the organization and a team deleted together see
+-- one another's managers.
+SELECT n.id FROM cowork_nodes n
+WHERE EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id AND s.recipient_grn = @group_grn::text)
+ORDER BY n.id
+FOR UPDATE OF n;
+
+-- name: GroupIsLastManager :one
+-- Whether a page shared only to those listed has the group and no other
+-- person or team to manage it (cowork.no_manager).
+SELECT EXISTS (
+    SELECT 1 FROM cowork_nodes n JOIN cowork_shares g ON g.node_id = n.id
+    WHERE g.recipient_grn = @group_grn::text AND n.listed_only
+      AND NOT EXISTS (
+          SELECT 1 FROM cowork_shares o
+          WHERE o.node_id = n.id AND o.role = 'manage' AND o.recipient_grn <> @group_grn::text
+            AND split_part(o.recipient_grn, '/', 3) IN ('user', 'group'))
+)::boolean AS last_manager;
+
+-- name: DeleteGroupShares :exec
+DELETE FROM cowork_shares WHERE recipient_grn = @group_grn::text;
+
 -- name: DeleteGroup :execrows
 DELETE FROM groups WHERE grn = $1;
 

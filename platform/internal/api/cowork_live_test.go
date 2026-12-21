@@ -4,15 +4,18 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
@@ -53,7 +56,9 @@ const liveID = "0e5f6a10-0000-4000-8000-0000000000a1"
 func newLiveFixture(t *testing.T) (*registrationFixture, *liveStub, feedStub) {
 	t.Helper()
 	f := newRegistrationFixture(t)
-	f.server.WithCowork(newBotCowork())
+	store := newBotCowork()
+	store.nodes[liveID] = document.Node{ID: liveID, Title: "Plan", Kind: document.NodePage}
+	f.server.WithCowork(store)
 	stub, feed := &liveStub{}, feedStub{events: make(chan document.LiveEvent, 4)}
 	f.server.WithLive(stub, feed)
 	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentRead}] = true
@@ -106,8 +111,13 @@ func TestCoworkLive_ARefusalKeepsItsCodeAndWritingIsRequired(t *testing.T) {
 		{"POST", base + "/since", `{"stateVector":"BQ=="}`}, {"GET", base + "/stream", ""},
 	} {
 		rec = f.do(t, c.method, c.path, c.body, f.reader)
-		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s needs iam:document.read, and the push iam:document.write", c.method, c.path)
+		assert.Equal(t, http.StatusNotFound, rec.Code, "%s %s needs iam:document.read, and a page the caller may not read is not found", c.method, c.path)
 	}
+
+	f.allowed[permission{userGRNOf("reader-sub"), org.ActionDocumentRead}] = true
+	rec = f.do(t, "POST", base+"/updates", `{"update":"AwQ="}`, f.reader)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "a page the caller may read and not write is refused its push")
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", base, "", f.reader).Code)
 }
 
 func TestCoworkLive_TheStreamWritesEachUpdateWithItsRevision(t *testing.T) {
@@ -144,4 +154,29 @@ func TestCoworkLive_TheStreamWritesEachUpdateWithItsRevision(t *testing.T) {
 	var got apigen.CoworkLiveEvent
 	require.NoError(t, json.Unmarshal([]byte(data), &got))
 	assert.Equal(t, apigen.CoworkLiveEvent{Update: []byte{7, 8}, Revision: 6}, got)
+}
+
+// TestCoworkLive_AStreamIsClosedWhenTheReaderLosesThePage holds that a
+// stream open when the page's read is taken from the reader ends at the
+// next keep-alive instead of carrying the page's updates on.
+func TestCoworkLive_AStreamIsClosedWhenTheReaderLosesThePage(t *testing.T) {
+	f, _, _ := newLiveFixture(t)
+	prev := api.SetLiveKeepAlive(20 * time.Millisecond)
+	t.Cleanup(func() { api.SetLiveKeepAlive(prev) })
+	srv := httptest.NewServer(f.handler)
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+versioned(f.path("/cowork/nodes/"+liveID+"/live/stream")), nil)
+	require.NoError(t, err)
+	req.AddCookie(f.member)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+
+	delete(f.allowed, permission{userGRNOf("member-sub"), org.ActionDocumentRead})
+	_, err = io.Copy(io.Discard, res.Body)
+	assert.NoError(t, err, "the server ends the stream; the reader did not give up")
+	assert.NoError(t, ctx.Err(), "and it did so before the test's own deadline")
 }

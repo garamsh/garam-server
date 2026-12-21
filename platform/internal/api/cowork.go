@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"mime"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -154,6 +156,10 @@ func (s *Server) PurgeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	if err := s.mayDeleteUnder(r, c, id); err != nil {
+		writeError(w, err)
+		return
+	}
 	manager, err := s.manages(r, c, id)
 	if err != nil {
 		writeError(w, err)
@@ -229,4 +235,110 @@ func (s *Server) pinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// sameSet says whether a and b hold the same IDs.
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			return false
+		}
+	}
+	return true
+}
+
+// mayMove refuses unless the caller may write the page id and where it
+// goes: parent, the empty ID for the top. A move that changes which
+// restricted pages are above the page opens it to those the old ones
+// shut out, or shuts out those the new ones do, which is the page's
+// to decide: it asks for document.manage on the page and not for
+// document.write (ADR-0373).
+func (s *Server) mayMove(r *http.Request, c *caller, id, parent string) error {
+	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
+		return err
+	}
+	if err := s.mayUnder(r, c, parent, org.ActionDocumentWrite); err != nil {
+		return err
+	}
+	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil {
+		return err
+	}
+	return s.mayReach(r, c, id, n.Parent, parent)
+}
+
+// mayReach asks for document.manage on the page id where the restricted
+// pages above its place from differ from those above to.
+func (s *Server) mayReach(r *http.Request, c *caller, id, from, to string) error {
+	was, err := s.cowork.ListedAbove(r.Context(), c.org, from)
+	if err != nil {
+		return err
+	}
+	now, err := s.cowork.ListedAbove(r.Context(), c.org, to)
+	if err != nil {
+		return err
+	}
+	if sameSet(was, now) {
+		return nil
+	}
+	return s.mayOn(r, c, id, org.ActionDocumentManage)
+}
+
+// mayRestore refuses unless the caller may write the page id, and, where
+// its parent is in the trash too, so that it comes back at the top, may
+// make a page at the top and, if the restricted pages above it were
+// others, manage it.
+func (s *Server) mayRestore(r *http.Request, c *caller, id string) error {
+	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
+		return err
+	}
+	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil || n.Parent == "" {
+		return err
+	}
+	p, err := s.cowork.Node(r.Context(), c.org, n.Parent)
+	if err != nil {
+		return err
+	}
+	if p.TrashedAt == nil {
+		return nil
+	}
+	if err := s.mayUnder(r, c, "", org.ActionDocumentWrite); err != nil {
+		return err
+	}
+	return s.mayReach(r, c, id, n.Parent, "")
+}
+
+// mayDeleteUnder refuses unless the caller may write every page shared
+// only to those listed under the page id: a subtree that goes to the
+// trash or is purged takes them with it, and a page the caller may not
+// write is not theirs to delete. The answer names no title.
+func (s *Server) mayDeleteUnder(r *http.Request, c *caller, id string) error {
+	listed, err := s.cowork.ListedUnder(r.Context(), c.org, id)
+	if err != nil || len(listed) == 0 {
+		return err
+	}
+	kept, err := visible(s, r, c, org.ActionDocumentWrite, listed, func(id string) grn.GRN { return docOf(c.org, id) })
+	if err != nil {
+		return err
+	}
+	if len(kept) != len(listed) {
+		return errorx.New(errorx.KindPermissionDenied, "a page under it is one you may not delete")
+	}
+	return nil
+}
+
+// reads says whether the policy service lets who read the page, a
+// question whose denial is no attempt.
+func (s *Server) reads(ctx context.Context, who, page grn.GRN) (bool, error) {
+	d, err := s.decisions.Evaluate(ctx, policydecision.Question{
+		Subject: who, Action: org.ActionDocumentRead, Resource: page, Probe: true,
+	})
+	if err != nil {
+		return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+	}
+	return d.Allowed, nil
 }

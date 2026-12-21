@@ -66,9 +66,15 @@ func childOf(parent string, title string, list func(parent string) ([]document.N
 }
 
 // resolve answers the ID of the page a path names, ” for the top.
+// A page the caller may not read is not on the path: it answers as a
+// page that is not there.
 func (s *Server) resolve(r *http.Request, c *caller, path string) (string, error) {
 	return walk(path, func(parent string) ([]document.Node, error) {
-		return s.cowork.AllChildren(r.Context(), c.org, parent)
+		kids, err := s.cowork.AllChildren(r.Context(), c.org, parent)
+		if err != nil {
+			return nil, err
+		}
+		return s.visible(r, c)(r.Context(), kids)
 	})
 }
 
@@ -705,6 +711,10 @@ func (s *Server) TrashCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	if err := s.mayDeleteUnder(r, c, id); err != nil {
+		writeError(w, err)
+		return
+	}
 	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id)
 	if err != nil {
 		writeError(w, err)
@@ -715,8 +725,12 @@ func (s *Server) TrashCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 
 // RestoreCoworkNode brings a node back from the trash.
 func (s *Server) RestoreCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.mayRestore(r, c, id); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -754,7 +768,7 @@ func (s *Server) MoveCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug 
 			writeError(w, err)
 			return
 		}
-		if err := s.mayUnder(r, c, parentID, org.ActionDocumentWrite); err != nil {
+		if err := s.mayMove(r, c, id, parentID); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -1080,11 +1094,11 @@ func (s *Server) StartCoworkMeeting(w http.ResponseWriter, r *http.Request, orgS
 			writeError(w, err)
 			return
 		}
-		if err := s.mayUnder(r, c, parent, org.ActionDocumentWrite); err != nil {
-			writeError(w, err)
-			return
-		}
 		d.Parent = &parent
+	}
+	if err := s.mayStartMeeting(r, c, id, d.Parent); err != nil {
+		writeError(w, err)
+		return
 	}
 	ctx, raised := s.recording(r.Context())
 	m, err := s.cowork.StartMeeting(ctx, c.org, c.user.GRN.String(), id, d)
@@ -1096,7 +1110,7 @@ func (s *Server) StartCoworkMeeting(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, s.meetings(r.Context(), c, []document.Meeting{m})[0])
+	writeJSON(w, http.StatusCreated, s.meetings(r, c, []document.Meeting{m})[0])
 }
 
 // AddCoworkMeetingTodo makes an action item of a meeting.
@@ -1125,11 +1139,11 @@ func (s *Server) AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, or
 			writeError(w, err)
 			return
 		}
-		if err := s.mayUnder(r, c, parent, org.ActionDocumentWrite); err != nil {
-			writeError(w, err)
-			return
-		}
 		a.Parent = &parent
+	}
+	if err := s.mayAddActionItem(r, c, id, meeting, a.Parent); err != nil {
+		writeError(w, err)
+		return
 	}
 	ctx, raised := s.recording(r.Context())
 	n, err := s.cowork.AddActionItem(ctx, c.org, c.user.GRN.String(), id, meeting, a)
