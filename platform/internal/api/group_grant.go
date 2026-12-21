@@ -262,7 +262,9 @@ func accessEntryToAPI(e org.AccessEntry) (apigen.AccessEntry, error) {
 	case org.AccessOwnerNotInTeam:
 		standing = apigen.AccessOwnerNotInTeam
 	case org.AccessOwnerNotInProject:
-		standing = apigen.AccessOwnerNotInProject
+		// The pinned spec's enum does not name it yet; the pin that
+		// carries it replaces the conversion with its constant.
+		standing = apigen.AccessEntryStanding("ownerNotInProject")
 	default:
 		return apigen.AccessEntry{}, errorx.New(errorx.KindInternal, "access entry standing is unknown")
 	}

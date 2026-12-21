@@ -18,10 +18,8 @@ import (
 
 // Defines values for AccessEntryStanding.
 const (
-	AccessHeld              AccessEntryStanding = "held"
-	AccessOwnerNotInProject AccessEntryStanding = "ownerNotInProject"
-	AccessOwnerNotInTeam    AccessEntryStanding = "ownerNotInTeam"
-	AccessSuspended         AccessEntryStanding = "suspended"
+	AccessHeld           AccessEntryStanding = "held"
+	AccessOwnerNotInTeam AccessEntryStanding = "ownerNotInTeam"
 )
 
 // Valid indicates whether the value is a known member of the AccessEntryStanding enum.
@@ -29,11 +27,7 @@ func (e AccessEntryStanding) Valid() bool {
 	switch e {
 	case AccessHeld:
 		return true
-	case AccessOwnerNotInProject:
-		return true
 	case AccessOwnerNotInTeam:
-		return true
-	case AccessSuspended:
 		return true
 	default:
 		return false
@@ -2211,11 +2205,11 @@ type AccessEntry struct {
 	Role         Role         `json:"role"`
 	Source       AccessSource `json:"source"`
 
-	// Standing `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and from a project `ownerNotInProject`, and not held, while its owner is not in that team or project (garam-server ADR-0363). `suspended` is every entry of a suspended member, and of a registered bot whose owner is suspended, none of which is held until the member is resumed.
+	// Standing `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and not held, while its owner is not in that team (garam-server ADR-0363).
 	Standing AccessEntryStanding `json:"standing"`
 }
 
-// AccessEntryStanding `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and from a project `ownerNotInProject`, and not held, while its owner is not in that team or project (garam-server ADR-0363). `suspended` is every entry of a suspended member, and of a registered bot whose owner is suspended, none of which is held until the member is resumed.
+// AccessEntryStanding `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and not held, while its owner is not in that team (garam-server ADR-0363).
 type AccessEntryStanding string
 
 // AccessSource defines model for AccessSource.

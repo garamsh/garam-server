@@ -86,5 +86,4 @@ export const peopleEn = {
   "people.access.open.group": "Open team ›",
   "people.access.open.project": "Open project ›",
   "people.access.ownerNotInTeam": "Held back: its owner is not in this team",
-    "Held back: its owner is not in this project",
 } as const;
