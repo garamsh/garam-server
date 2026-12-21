@@ -2017,6 +2017,21 @@ func (e SessionTokenTokenType) Valid() bool {
 	}
 }
 
+// Defines values for TokenExchangeRequestActorTokenType.
+const (
+	TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestActorTokenType = "urn:ietf:params:oauth:token-type:jwt"
+)
+
+// Valid indicates whether the value is a known member of the TokenExchangeRequestActorTokenType enum.
+func (e TokenExchangeRequestActorTokenType) Valid() bool {
+	switch e {
+	case TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TokenExchangeRequestAudience.
 const (
 	TokenExchangeRequestAudienceCodehub TokenExchangeRequestAudience = "codehub"
@@ -2052,13 +2067,13 @@ func (e TokenExchangeRequestGrantType) Valid() bool {
 
 // Defines values for TokenExchangeRequestRequestedTokenType.
 const (
-	UrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
+	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenExchangeRequestRequestedTokenType enum.
 func (e TokenExchangeRequestRequestedTokenType) Valid() bool {
 	switch e {
-	case UrnIetfParamsOauthTokenTypeJwt:
+	case TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
 		return false
@@ -5653,6 +5668,12 @@ type StoreProductList struct {
 
 // TokenExchangeRequest RFC 8693's token exchange request (ADR-0141).
 type TokenExchangeRequest struct {
+	// ActorToken A bot assertion signed with the session's key, which makes the exchange a desktop's for a bot (ADR-0372). Absent, the exchange is the CLI session's.
+	ActorToken *string `json:"actor_token,omitempty"`
+
+	// ActorTokenType Required with `actor_token`, read without it by nothing.
+	ActorTokenType *TokenExchangeRequestActorTokenType `json:"actor_token_type,omitempty"`
+
 	// Audience The one service the token is for.
 	Audience  TokenExchangeRequestAudience  `json:"audience"`
 	GrantType TokenExchangeRequestGrantType `json:"grant_type"`
@@ -5660,10 +5681,16 @@ type TokenExchangeRequest struct {
 	// RequestedTokenType Absent is the same.
 	RequestedTokenType *TokenExchangeRequestRequestedTokenType `json:"requested_token_type,omitempty"`
 
-	// SubjectToken The access token of a live CLI session.
+	// Scope The action names asked for, separated by spaces: at least one, required with an `actor_token` and refused without one.
+	Scope *string `json:"scope,omitempty"`
+
+	// SubjectToken The access token of a live session: a CLI session's, or with an `actor_token` a native client's session bound to a key.
 	SubjectToken     string                               `json:"subject_token"`
 	SubjectTokenType TokenExchangeRequestSubjectTokenType `json:"subject_token_type"`
 }
+
+// TokenExchangeRequestActorTokenType Required with `actor_token`, read without it by nothing.
+type TokenExchangeRequestActorTokenType string
 
 // TokenExchangeRequestAudience The one service the token is for.
 type TokenExchangeRequestAudience string
@@ -5682,7 +5709,7 @@ type TokenExchangeResponse struct {
 	// AccessToken The compact RS256 JWT.
 	AccessToken string `json:"access_token"`
 
-	// ExpiresIn Seconds the token lives: at most 300, and no more than the session has left.
+	// ExpiresIn Seconds the token lives: at most 300, at most 600 for a desktop's exchange for a bot, and no more than the session has left.
 	ExpiresIn       int                                  `json:"expires_in"`
 	IssuedTokenType TokenExchangeResponseIssuedTokenType `json:"issued_token_type"`
 
