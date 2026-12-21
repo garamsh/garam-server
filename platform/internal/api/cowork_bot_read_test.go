@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,21 +38,23 @@ func (s readCheckCowork) Node(_ context.Context, orgID grn.GRN, id string) (docu
 	return n.node, nil
 }
 
+var trashedAt = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
 func newReadCheckFixture(t *testing.T) (*registrationFixture, apigen.RegisteredBot, string) {
 	t.Helper()
 	f := newRegistrationFixture(t)
 	f.server.WithCowork(readCheckCowork{nodes: map[string]readCheckNode{
-		"plan":   {f.slug, document.Node{ID: "plan", Name: "Plan", Path: "Plan", Type: document.NodePage}},
-		"binned": {f.slug, document.Node{ID: "binned", Name: "Old", Path: document.TrashPath + "/Old", Type: document.NodePage}},
-		"theirs": {"other", document.Node{ID: "theirs", Name: "Theirs", Path: "Theirs", Type: document.NodePage}},
+		"plan":   {f.slug, document.Node{ID: "plan", Title: "Plan", Kind: document.NodePage}},
+		"binned": {f.slug, document.Node{ID: "binned", Title: "Old", Kind: document.NodePage, TrashedAt: &trashedAt}},
+		"theirs": {"other", document.Node{ID: "theirs", Title: "Theirs", Kind: document.NodePage}},
 	}})
 	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentRead}] = true
 	active, _ := f.activeBot(t)
 	return f, active, active.Grn[len("grn:"+f.slug+"/iam/bot/"):]
 }
 
-// TestCoworkBotRead_ThePolicyDecidesARegisteredBot holds ADR-0319 at the
-// route: a member who reads the organization's documents asks for a
+// TestCoworkBotRead_ThePolicyDecidesARegisteredBot holds ADR-0319 at
+// the route: a member who reads the organization's documents asks for a
 // registered bot, the policy is asked iam:document.read on the
 // organization with the bot as principal, and the answer is its allow
 // or deny, never its reason. A personal bot named by no bot is allowed,

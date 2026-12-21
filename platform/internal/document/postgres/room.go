@@ -24,7 +24,7 @@ func room(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.
 	if err != nil {
 		return document.Node{}, pgtype.UUID{}, err
 	}
-	if n.Type != document.NodeChatRoom {
+	if n.Kind != document.NodeChatRoom {
 		return document.Node{}, pgtype.UUID{}, document.ErrNotRoom
 	}
 	pid, _ := nodeID(n.ID)
@@ -34,7 +34,7 @@ func room(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.
 // open locks a room that is written to: one in the trash is not.
 func open(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.Node, pgtype.UUID, error) {
 	n, pid, err := room(ctx, q, org, id)
-	if err == nil && document.InTrash(n.Path) {
+	if err == nil && n.TrashedAt != nil {
 		err = document.ErrReserved
 	}
 	return n, pid, err
@@ -42,7 +42,7 @@ func open(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.
 
 func meetingFrom(r db.ListMeetingsRow) document.Meeting {
 	m := document.Meeting{
-		ID: uuidString(r.ID), Room: uuidString(r.RoomID), Page: uuidString(r.PageID), PagePath: r.Path, Name: r.Name,
+		ID: uuidString(r.ID), Room: uuidString(r.RoomID), Page: uuidString(r.PageID), Title: r.Title,
 		NoteTaker: r.NoteTaker, StartedBy: r.StartedBy, StartedAt: r.StartedAt.Time,
 	}
 	if r.EndedAt.Valid {
@@ -232,7 +232,7 @@ func (s *Store) PostRoomMessage(ctx context.Context, org grn.GRN, id, sender, bo
 }
 
 // StartMeeting implements document.RoomStore. The meeting page is made
-// in the room's drawer unless the draft names another, and a meeting
+// under the room's parent unless the draft names another, and a meeting
 // already on in the room refuses a second.
 func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string, d document.MeetingDraft) (document.Meeting, error) {
 	var out document.Meeting
@@ -246,7 +246,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 		if d.Parent != nil {
 			page.Parent = *d.Parent
 		}
-		page.Type = document.NodePage
+		page.Kind = document.NodePage
 		taker := pgtype.Text{}
 		if d.NoteTaker != "" {
 			if err := participants(ctx, q, org, []string{d.NoteTaker}); err != nil {
@@ -270,7 +270,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 			return pgxerr.Classify(err, "start meeting", nil, document.ErrMeetingLive)
 		}
 		out = document.Meeting{
-			ID: uuidString(row.ID), Room: r.ID, Page: made.ID, PagePath: made.Path, Name: made.Name,
+			ID: uuidString(row.ID), Room: r.ID, Page: made.ID, Title: made.Title,
 			NoteTaker: d.NoteTaker, StartedBy: editor, StartedAt: row.StartedAt.Time,
 		}
 		return nil
@@ -317,9 +317,9 @@ func (s *Store) EndMeeting(ctx context.Context, org grn.GRN, roomID, meetingID s
 	return out, err
 }
 
-// AddActionItem implements document.RoomStore. The to-do is made in the
-// meeting page's drawer unless the item names another, and the page's
-// body gains the line that links it, as a version of the page.
+// AddActionItem implements document.RoomStore. The to-do is made under
+// the meeting page's parent unless the item names another, and the
+// page's body gains the line that links it, as a version of the page.
 func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, meetingID string, a document.ActionItem) (document.Node, error) {
 	var out document.Node
 	err := s.tx(ctx, org, "add action item", func(q *db.Queries) error {
@@ -340,12 +340,12 @@ func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, 
 		if a.Parent != nil {
 			todo.Parent = *a.Parent
 		}
-		todo.Type = document.NodeTodo
+		todo.Kind = document.NodePage
 		if out, err = create(ctx, q, org, editor, todo, ""); err != nil {
 			return err
 		}
 		body := document.AppendLine(page.Body, document.ActionItemLine(out))
-		_, err = s.changeHeld(ctx, q, org, editor, page, document.NodeChange{Body: &body}, "")
+		_, err = s.changeHeld(ctx, q, org, editor, page, document.NodeChange{Body: &body})
 		return err
 	})
 	return out, err

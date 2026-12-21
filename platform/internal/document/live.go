@@ -128,7 +128,7 @@ type LivePush struct {
 
 // Live reports whether a node of type t keeps its body as Yjs state:
 // a page and a canvas do (ADR-0338 decision 4).
-func Live(t NodeType) bool { return t == NodePage || t == NodeCanvas }
+func Live(t NodeKind) bool { return t == NodePage || t == NodeCanvas }
 
 // LiveState is a node's Yjs state as kept: the folded state, the
 // updates after it in order, and the revision of the last of them,
@@ -174,7 +174,7 @@ func open(e Engine, s LiveState) (LiveDoc, error) {
 // update is merged into s. It refuses an update Yjs cannot read or that
 // waits on edits s does not hold, and one that leaves a body the node
 // may not keep.
-func ApplyUpdate(e Engine, t NodeType, s LiveState, update []byte) (string, error) {
+func ApplyUpdate(e Engine, t NodeKind, s LiveState, update []byte) (string, error) {
 	if !Live(t) {
 		return "", ErrNotLive
 	}

@@ -2,6 +2,8 @@ package integration_test
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,100 +12,131 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam/lib/cowork"
 )
 
 func text(s string) *string { return &s }
 
-// TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema holds
-// ADR-0287 against the schema: drawers nest three deep and enforce their
-// fields, a move carries a subtree, the trash restores and deletes for
-// good, every change is a version, and the search and the bots' memory
-// keep to their scope.
-func TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema(t *testing.T) {
+// value is a property value as the store keeps it.
+func value(t *testing.T, v cowork.Value) json.RawMessage {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	return raw
+}
+
+func titles(pages []document.Node) []string {
+	out := make([]string, 0, len(pages))
+	for _, p := range pages {
+		out = append(out, p.Title)
+	}
+	return out
+}
+
+// TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema holds
+// ADR-0356 against the schema: every page has a parent and a position,
+// a move or an insert after a sibling reorders, the trash marks a page
+// and everything under it and restores it, every change is a version,
+// a file page keeps one file, and the tree, the pins and the usage keep
+// to their scope.
+func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkflow")
 	store := documentpg.New(w.pool, yjsEngine(t))
 	ada, bob := w.owner.String(), w.sender.String()
 
-	top, err := store.Children(ctx, w.org, "", listfilter.Filter{})
+	top, err := store.Children(ctx, w.org, "", document.Cursor{}, document.ChildrenPerPage)
 	require.NoError(t, err)
-	require.Len(t, top, 2, "the trash and the memory are made on first use")
+	require.Len(t, top, 1, "the bots' memory is made on first use")
 	assert.Equal(t, document.ReservedMemory, top[0].Reserved)
-	assert.Equal(t, document.ReservedTrash, top[1].Reserved)
-	_, err = store.Children(ctx, w.org, document.MemoryPath, listfilter.Filter{})
-	assert.Error(t, err, "the bots' memory is not open to members")
+	memory := top[0]
+	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: memory.ID, Title: "Mine"})
+	assert.Error(t, err, "nobody makes a page under the bots' memory")
 
-	tasks, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{
-		Name: "Tasks", Type: document.NodeDrawer, Drawer: &document.Drawer{
-			DefaultType: document.NodeTodo, Template: "- [ ] ",
-			Fields: []document.Field{{Name: "State", Kind: document.FieldSelect, Options: []string{"open", "shut"}}},
-		},
-	})
+	work, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Work", Body: text("plans\n")})
 	require.NoError(t, err)
-	_, err = store.CreateNode(ctx, w.org, bob, document.NodeDraft{Name: "Tasks"})
-	assert.ErrorIs(t, err, document.ErrTaken)
+	assert.Equal(t, document.NodePage, work.Kind, "a page is the default kind")
+	assert.Equal(t, 1, work.Version)
+	assert.NotEmpty(t, work.Position)
+	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: strings.Repeat("x", 101)})
+	assert.ErrorIs(t, err, cowork.ErrTitle)
+	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "no-such-page", Title: "Lost"})
+	assert.ErrorIs(t, err, document.ErrUnknownParent)
 
-	one, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Tasks", Name: "One", Properties: document.Properties{"State": "open"}})
+	one, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: work.ID, Title: "One", Body: text("- [ ] done?\n")})
 	require.NoError(t, err)
-	assert.Equal(t, "Tasks/One", one.Path)
-	assert.Equal(t, document.NodeTodo, one.Type)
-	assert.Equal(t, "- [ ] ", one.Body)
-	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Tasks", Name: "Two", Properties: document.Properties{"State": "gone"}})
-	assert.ErrorIs(t, err, document.ErrProperty)
-	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Tasks/One", Name: "Under"})
-	assert.ErrorIs(t, err, document.ErrNotDrawer)
+	two, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: work.ID, Title: "Two"})
+	require.NoError(t, err)
+	first, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: work.ID, Title: "First", After: ""})
+	require.NoError(t, err)
+	kids, err := store.AllChildren(ctx, w.org, work.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"First", "Two", "One"}, titles(kids), "a new page goes first where it names no sibling")
 
-	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Tasks", Name: "B", Type: document.NodeDrawer})
+	moved, err := store.MoveNode(ctx, w.org, ada, first.ID, document.NodeMove{Parent: work.ID, After: one.ID})
 	require.NoError(t, err)
-	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Tasks/B", Name: "C", Type: document.NodeDrawer})
+	assert.Equal(t, work.ID, moved.Parent)
+	kids, err = store.AllChildren(ctx, w.org, work.ID)
 	require.NoError(t, err)
-	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Tasks/B/C", Name: "D", Type: document.NodeDrawer})
-	assert.ErrorIs(t, err, document.ErrDepth)
+	assert.Equal(t, []string{"Two", "One", "First"}, titles(kids), "a page goes after the sibling it names")
+	_, err = store.MoveNode(ctx, w.org, ada, first.ID, document.NodeMove{Parent: work.ID, After: top[0].ID})
+	assert.ErrorIs(t, err, document.ErrUnknownAfter)
+	_, err = store.MoveNode(ctx, w.org, ada, work.ID, document.NodeMove{Parent: two.ID})
+	assert.ErrorIs(t, err, document.ErrIntoSelf, "a page does not go under a page of its own")
+	_, err = store.MoveNode(ctx, w.org, ada, work.ID, document.NodeMove{Parent: work.ID})
+	assert.ErrorIs(t, err, document.ErrIntoSelf)
+	nested, err := store.MoveNode(ctx, w.org, ada, two.ID, document.NodeMove{Parent: one.ID})
+	require.NoError(t, err)
+	assert.Equal(t, one.ID, nested.Parent, "a page nests as deep as it is moved")
+	trail, err := store.Trail(ctx, w.org, two.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Work", "One", "Two"}, trail)
 
-	changed, err := store.ChangeNode(ctx, w.org, bob, one.ID, document.NodeChange{Body: text("- [x] done\n")})
+	changed, err := store.ChangeNode(ctx, w.org, bob, one.ID, document.NodeChange{Body: text("- [x] done\n"), Version: 1})
 	require.NoError(t, err)
-	assert.Equal(t, 2, changed.Version)
 	assert.Equal(t, bob, changed.Editor)
-
-	moved, err := store.MoveNode(ctx, w.org, ada, tasks.ID, document.NodeMove{Name: "Work"})
+	assert.Greater(t, changed.Version, 1)
+	renamed, err := store.ChangeNode(ctx, w.org, ada, one.ID, document.NodeChange{Title: text("Uno"), Version: changed.Version})
 	require.NoError(t, err)
-	assert.Equal(t, "Work", moved.Path)
-	inner, err := store.Node(ctx, w.org, one.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Work/One", inner.Path, "a move carries what the drawer holds")
-	_, err = store.MoveNode(ctx, w.org, ada, tasks.ID, document.NodeMove{Parent: "Work/B", Name: "Work"})
-	assert.ErrorIs(t, err, document.ErrIntoItself)
-
-	found, err := store.Search(ctx, w.org, "", "done")
-	require.NoError(t, err)
-	require.Len(t, found, 1)
-	assert.Equal(t, one.ID, found[0].ID)
+	assert.Equal(t, "Uno", renamed.Title)
 
 	trashed, err := store.TrashNode(ctx, w.org, bob, one.ID)
 	require.NoError(t, err)
-	assert.Equal(t, ".trash/One", trashed.Path)
-	_, err = store.ChangeNode(ctx, w.org, bob, one.ID, document.NodeChange{Body: text("x")})
-	assert.ErrorIs(t, err, document.ErrReserved, "a node in the trash is restored before it changes")
-	found, err = store.Search(ctx, w.org, "", "done")
+	require.NotNil(t, trashed.TrashedAt)
+	under, err := store.Node(ctx, w.org, two.ID)
 	require.NoError(t, err)
-	assert.Empty(t, found, "the search leaves the trash out")
+	require.NotNil(t, under.TrashedAt, "what is under a page goes to the trash with it")
+	_, err = store.ChangeNode(ctx, w.org, bob, one.ID, document.NodeChange{Body: text("x"), Version: renamed.Version})
+	assert.ErrorIs(t, err, document.ErrTrashed, "a page in the trash is restored before it changes")
+	kids, err = store.AllChildren(ctx, w.org, work.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"First"}, titles(kids), "the trash is outside a page's children")
+	bin, err := store.Trash(ctx, w.org)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Uno"}, titles(bin), "the trash lists the pages whose parent is not in it")
 	restored, err := store.RestoreNode(ctx, w.org, ada, one.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "Work/One", restored.Path)
-	assert.Equal(t, "open", restored.Properties["State"])
+	assert.Nil(t, restored.TrashedAt)
+	under, err = store.Node(ctx, w.org, two.ID)
+	require.NoError(t, err)
+	assert.Nil(t, under.TrashedAt, "what went with it comes back with it")
+	_, err = store.RestoreNode(ctx, w.org, ada, one.ID)
+	assert.ErrorIs(t, err, document.ErrNotTrashed)
 
 	versions, err := store.Versions(ctx, w.org, one.ID)
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, len(versions), 4, "create, edit, move, trash and restore are versions")
-	first, err := store.Version(ctx, w.org, one.ID, 1)
+	require.GreaterOrEqual(t, len(versions), 4, "create, edit, rename, trash and restore are versions")
+	v1, err := store.Version(ctx, w.org, one.ID, 1)
 	require.NoError(t, err)
-	assert.Equal(t, "- [ ] ", first.Body)
+	assert.Equal(t, "- [ ] done?\n", v1.Body)
+	assert.Equal(t, "One", v1.Title)
 
-	file, err := store.CreateNode(ctx, w.org, bob, document.NodeDraft{Name: "notes.txt", Type: document.NodeFile})
+	file, err := store.CreateNode(ctx, w.org, bob, document.NodeDraft{Parent: work.ID, Title: "notes.txt", Kind: document.NodeFile})
 	require.NoError(t, err)
 	_, _, err = store.File(ctx, w.org, file.ID)
 	assert.ErrorIs(t, err, document.ErrNoFile)
+	_, err = store.PutFile(ctx, w.org, bob, one.ID, []byte("no"))
+	assert.ErrorIs(t, err, document.ErrNotFile)
 	put, err := store.PutFile(ctx, w.org, bob, file.ID, []byte("hello"))
 	require.NoError(t, err)
 	require.NotNil(t, put.File)
@@ -122,16 +155,16 @@ func TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema(t *testin
 
 	tree, err := store.Tree(ctx, w.org)
 	require.NoError(t, err)
-	paths := make([]string, 0, len(tree))
+	got := make([]string, 0, len(tree))
 	for _, n := range tree {
-		paths = append(paths, n.Path)
+		got = append(got, n.Title)
 		assert.Empty(t, n.Body, "a tree carries no bodies")
 	}
-	assert.Equal(t, []string{".memory", ".trash", "Work", "Work/B", "Work/B/C", "Work/One"}, paths)
+	assert.ElementsMatch(t, []string{memory.Title, "Work", "Uno", "First", "Two"}, got)
 
 	require.NoError(t, store.Pin(ctx, w.org, one.ID, true))
 	require.NoError(t, store.Pin(ctx, w.org, one.ID, true), "pinning twice is one pin")
-	assert.ErrorIs(t, store.Pin(ctx, w.org, top[1].ID, true), document.ErrReserved)
+	assert.ErrorIs(t, store.Pin(ctx, w.org, memory.ID, true), document.ErrReserved)
 	pins, err := store.Pins(ctx, w.org)
 	require.NoError(t, err)
 	require.Len(t, pins, 1)
@@ -141,107 +174,150 @@ func TestCoworkStore_DrawersTrashVersionsAndSearchHoldAgainstTheSchema(t *testin
 	require.NoError(t, err)
 	assert.Empty(t, pins)
 
+	scanned, err := store.Scan(ctx, w.org, document.Cursor{}, document.ScanBatch)
+	require.NoError(t, err)
+	assert.Len(t, scanned, 4, "a scan reads the pages outside the trash and the memory, with their bodies")
+
 	used, err := store.Usage(ctx, w.org)
 	require.NoError(t, err)
 	assert.Positive(t, used)
 }
 
-// TestCoworkStore_SchedulesAndTodosHoldAgainstTheSchema holds ADR-0294
-// against the schema: a schedule and a to-do keep their own fields and a
-// version of them, a schedule's room is a chat room, the home reads the
-// caller's own from the whole space, and only the assignee bot records
-// a run.
-func TestCoworkStore_SchedulesAndTodosHoldAgainstTheSchema(t *testing.T) {
+// TestCoworkStore_SheetsPropertiesAndRunsHoldAgainstTheSchema holds
+// ADR-0356 and ADR-0294 against the schema: a sheet on a page defines
+// what its children hold, a value is kept on the child by property ID
+// and checked against it, the agenda is read from the pages' built-in
+// values, and only the assignee bot records a run.
+func TestCoworkStore_SheetsPropertiesAndRunsHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkagenda")
 	store := documentpg.New(w.pool, yjsEngine(t))
 	ada, bob := w.owner.String(), w.sender.String()
 	loa := grnOf("bot", "coworkagenda-loa").String()
 
-	_, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Work", Type: document.NodeDrawer})
+	work, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Work"})
 	require.NoError(t, err)
-	room, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Work", Name: "Launch chat", Type: document.NodeChatRoom})
+	sheet := cowork.NewSheet()
+	sheet.Properties = []cowork.Definition{{ID: "area", Name: "Area", Kind: cowork.KindSelect, Options: []cowork.Option{
+		{ID: "ops", Name: "Ops", Color: cowork.ColorGreen}, {ID: "dev", Name: "Dev", Color: cowork.ColorGray},
+	}}}
+	withSheet, err := store.ChangeSheet(ctx, w.org, ada, work.ID, sheet, work.Version)
 	require.NoError(t, err)
-	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: "Work", Name: "Notes"})
-	require.NoError(t, err)
+	require.NotNil(t, withSheet.Sheet)
+	assert.Equal(t, "Area", withSheet.Sheet.Properties[0].Name)
+	_, err = store.ChangeSheet(ctx, w.org, ada, work.ID, sheet, work.Version)
+	assert.Error(t, err, "a sheet changes over the latest version")
 
-	start := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Minute)
-	sync, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{
-		Parent: "Work", Name: "Weekly sync", Type: document.NodeSchedule,
-		Schedule: &document.Schedule{Start: start, Attendees: []string{bob, loa}, Room: room.ID},
+	due := value(t, cowork.DateValue(cowork.Date{Start: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC), Day: true}))
+	task, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{
+		Parent: work.ID, Title: "Receive page copy",
+		Properties: document.Properties{"area": json.RawMessage(`"ops"`), "assignee": value(t, cowork.Person(loa)), "due": due},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, start, sync.Schedule.Start)
+	assert.JSONEq(t, `"ops"`, string(task.Properties["area"]))
 	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{
-		Name: "Wrong room", Type: document.NodeSchedule, Schedule: &document.Schedule{Start: start, Room: page.ID},
+		Parent: work.ID, Title: "Bad", Properties: document.Properties{"area": json.RawMessage(`"gone"`)},
 	})
-	assert.ErrorIs(t, err, document.ErrRoom)
-	alone, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Dentist", Type: document.NodeSchedule})
-	require.NoError(t, err)
-	assert.True(t, alone.Schedule.Start.After(time.Now()), "a schedule with no time starts at the next hour")
-	over := time.Now().Add(-48 * time.Hour).UTC()
+	assert.ErrorIs(t, err, cowork.ErrProperty, "an option the property lacks")
 	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{
-		Name: "Last week", Type: document.NodeSchedule, Schedule: &document.Schedule{Start: over, Attendees: []string{bob}},
+		Title: "Elsewhere", Properties: document.Properties{"area": json.RawMessage(`"ops"`)},
+	})
+	assert.ErrorIs(t, err, cowork.ErrProperty, "at the top no sheet defines it")
+	plain, err := store.CreateNode(ctx, w.org, bob, document.NodeDraft{Parent: work.ID, Title: "Restore steps"})
+	require.NoError(t, err)
+
+	set, err := store.SetProperties(ctx, w.org, bob, plain.ID, map[string]json.RawMessage{
+		"status": json.RawMessage(`"doing"`), "assignee": value(t, cowork.Person(bob)),
 	})
 	require.NoError(t, err)
+	assert.Equal(t, "doing", set.Status())
+	assert.Equal(t, bob, set.Assignee())
+	assert.Equal(t, bob, set.Editor)
+	cleared, err := store.SetProperties(ctx, w.org, bob, plain.ID, map[string]json.RawMessage{"status": json.RawMessage(`null`)})
+	require.NoError(t, err)
+	assert.Empty(t, cleared.Status(), "null clears a value")
+	_, err = store.SetProperties(ctx, w.org, bob, plain.ID, map[string]json.RawMessage{"nope": json.RawMessage(`"x"`)})
+	assert.ErrorIs(t, err, cowork.ErrProperty)
 
-	mine, err := store.MySchedule(ctx, w.org, bob, time.Now())
+	pages, err := store.Scan(ctx, w.org, document.Cursor{}, document.ScanBatch)
 	require.NoError(t, err)
-	require.Len(t, mine, 1, "an attendee's, not over, and nobody else's")
-	assert.Equal(t, sync.ID, mine[0].ID)
-	assert.Equal(t, []string{bob, loa}, mine[0].Schedule.Attendees)
-	mine, err = store.MySchedule(ctx, w.org, ada, time.Now())
-	require.NoError(t, err)
-	require.Len(t, mine, 1, "what ada made naming no attendee")
-	assert.Equal(t, alone.ID, mine[0].ID)
+	mine := document.Assigned(pages, loa)
+	require.Len(t, mine, 1, "a bot's agenda is the pages assigned to it")
+	assert.Equal(t, task.ID, mine[0].Node.ID)
+	mine = document.Assigned(pages, ada)
+	assert.Empty(t, mine, "who made the page neither does it nor answers for it")
 
-	copyTodo, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{
-		Parent: "Work", Name: "Receive page copy", Type: document.NodeTodo,
-		Todo: &document.Todo{Assignee: loa, Due: "2026-12-17"},
-	})
-	require.NoError(t, err)
-	assert.Equal(t, loa, copyTodo.Todo.Accountable, "a bot given a to-do answers for it by default (ADR-0336)")
-	plain, err := store.CreateNode(ctx, w.org, bob, document.NodeDraft{Name: "Restore steps", Type: document.NodeTodo})
-	require.NoError(t, err)
-	assert.Equal(t, document.Todo{Accountable: bob, Status: document.TodoPlanned, Runs: []document.TodoRun{}}, *plain.Todo)
-
-	todos, err := store.MyTodos(ctx, w.org, loa)
-	require.NoError(t, err)
-	require.Len(t, todos, 1, "a bot's mine is the to-dos it is assigned or answers for")
-	assert.Equal(t, copyTodo.ID, todos[0].ID)
-	todos, err = store.MyTodos(ctx, w.org, ada)
-	require.NoError(t, err)
-	assert.Empty(t, todos, "who assigned the to-do neither does it nor answers for it")
-
-	_, err = store.RecordRun(ctx, w.org, grnOf("bot", "coworkagenda-other").String(), copyTodo.ID, document.TodoRun{Outcome: document.RunDone})
+	_, err = store.RecordRun(ctx, w.org, grnOf("bot", "coworkagenda-other").String(), task.ID, document.Run{Outcome: document.RunDone})
 	assert.ErrorIs(t, err, document.ErrNotAssignee)
-	ran, err := store.RecordRun(ctx, w.org, loa, copyTodo.ID, document.TodoRun{At: time.Now(), Outcome: document.RunFailed, Note: "no copy yet"})
+	ran, err := store.RecordRun(ctx, w.org, loa, task.ID, document.Run{At: time.Now(), Outcome: document.RunFailed, Note: "no copy yet"})
 	require.NoError(t, err)
-	require.Len(t, ran.Todo.Runs, 1)
+	require.Len(t, ran.Runs, 1)
 	assert.Equal(t, loa, ran.Editor)
-
-	done, err := store.ChangeNode(ctx, w.org, ada, copyTodo.ID, document.NodeChange{
-		Todo: &document.Todo{Assignee: loa, Accountable: ada, Status: document.TodoDone, Due: "2026-12-17"},
-	})
+	done, err := store.SetProperties(ctx, w.org, ada, task.ID, map[string]json.RawMessage{"status": json.RawMessage(`"done"`)})
 	require.NoError(t, err)
-	assert.Len(t, done.Todo.Runs, 1, "a member's write keeps the runs")
-	todos, err = store.MyTodos(ctx, w.org, ada)
-	require.NoError(t, err)
-	assert.Empty(t, todos, "what is done is off the list")
+	assert.Len(t, done.Runs, 1, "a member's write keeps the runs")
 
-	versions, err := store.Versions(ctx, w.org, copyTodo.ID)
+	versions, err := store.Versions(ctx, w.org, task.ID)
 	require.NoError(t, err)
 	require.Len(t, versions, 3)
 	assert.Equal(t, "run", versions[1].Kind)
-	first, err := store.Version(ctx, w.org, copyTodo.ID, 1)
+	v1, err := store.Version(ctx, w.org, task.ID, 1)
 	require.NoError(t, err)
-	assert.Equal(t, document.TodoPlanned, first.Todo.Status)
+	assert.Empty(t, v1.Properties["status"])
 
-	_, err = store.ChangeNode(ctx, w.org, ada, page.ID, document.NodeChange{Todo: &document.Todo{}})
-	assert.ErrorIs(t, err, document.ErrTodo)
-	_, err = store.TrashNode(ctx, w.org, ada, sync.ID)
+	got, err := store.Node(ctx, w.org, work.ID)
 	require.NoError(t, err)
-	mine, err = store.MySchedule(ctx, w.org, bob, time.Now())
+	assert.Equal(t, "Area", got.SheetOf().Properties[0].Name)
+	assert.ErrorIs(t, func() error {
+		_, err := store.RecordRun(ctx, w.org, loa, work.ID, document.Run{Outcome: document.RunDone})
+		return err
+	}(), document.ErrNotAssignee)
+}
+
+// TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage
+// holds ADR-0356 against the schema: taking a property out of a sheet
+// removes its values from the children, and a page's children are read
+// a page at a time by position.
+func TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "coworksheet")
+	store := documentpg.New(w.pool, yjsEngine(t))
+	ada := w.owner.String()
+
+	board, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Board"})
 	require.NoError(t, err)
-	assert.Empty(t, mine, "what is in the trash is no one's")
+	sheet := cowork.NewSheet()
+	sheet.Properties = []cowork.Definition{{ID: "points", Name: "Points", Kind: cowork.KindNumber}}
+	board, err = store.ChangeSheet(ctx, w.org, ada, board.ID, sheet, board.Version)
+	require.NoError(t, err)
+	card, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{
+		Parent: board.ID, Title: "Card", Properties: document.Properties{"points": json.RawMessage(`3`)},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `3`, string(card.Properties["points"]))
+
+	sheet.Properties = []cowork.Definition{}
+	_, err = store.ChangeSheet(ctx, w.org, ada, board.ID, sheet, board.Version)
+	require.NoError(t, err)
+	card, err = store.Node(ctx, w.org, card.ID)
+	require.NoError(t, err)
+	assert.NotContains(t, card.Properties, "points", "a value of a property the sheet no longer has is dropped")
+
+	for i := range 5 {
+		_, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: board.ID, Title: "Page " + string(rune('A'+i))})
+		require.NoError(t, err)
+	}
+	first, err := store.Children(ctx, w.org, board.ID, document.Cursor{}, 4)
+	require.NoError(t, err)
+	require.Len(t, first, 4)
+	last := first[len(first)-1]
+	rest, err := store.Children(ctx, w.org, board.ID, document.Cursor{Position: last.Position, ID: last.ID}, 4)
+	require.NoError(t, err)
+	require.Len(t, rest, 2, "the card and the first page made are the two after the fourth")
+	seen := map[string]bool{}
+	for _, n := range append(first, rest...) {
+		assert.False(t, seen[n.ID], "no page is on both reads")
+		seen[n.ID] = true
+	}
+	assert.Len(t, seen, 6)
 }

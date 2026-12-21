@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
@@ -50,7 +49,7 @@ func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgS
 			return
 		}
 	}
-	if document.InTrash(n.Path) || document.InMemory(n.Path) {
+	if n.TrashedAt != nil {
 		allowed = false
 	}
 	decision := apigen.CoworkBotReadCheckAnswerDecisionDeny

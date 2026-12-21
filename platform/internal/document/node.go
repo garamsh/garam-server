@@ -4,209 +4,160 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// An organization's Cowork is a tree of nodes (ADR-0287). Every node is
-// a markdown body plus properties, and its path, the names from the top
-// joined by "/", is its key. Only a drawer holds children; a drawer is a
-// folder and a database at once, whose fields its children's properties
-// follow.
+// An organization's Cowork is a tree of pages (ADR-0356). A page is a
+// title, a body, values of its parent's properties and a sheet that
+// says what its own children have, and it sits under a parent page, or
+// at the top, at a position among its siblings. Its ID is its name
+// everywhere; nothing addresses a page by path.
 
-// NodeType is what a node is. The seven are fixed for the first release.
-type NodeType string
+// NodeKind is what a page's body is: any kind holds children, values
+// and a sheet.
+type NodeKind = cowork.PageKind
 
-// The types of node.
+// The kinds of page.
 const (
-	NodeDrawer   NodeType = "drawer"
-	NodePage     NodeType = "page"
-	NodeChatRoom NodeType = "chat_room"
-	NodeSchedule NodeType = "schedule"
-	NodeTodo     NodeType = "todo"
-	NodeFile     NodeType = "file"
-	NodeCanvas   NodeType = "canvas"
+	NodePage     = cowork.PageKindPage
+	NodeCanvas   = cowork.PageKindCanvas
+	NodeFile     = cowork.PageKindFile
+	NodeChatRoom = cowork.PageKindChatRoom
 )
 
-// NodeTypes are the types a node may be.
-var NodeTypes = []NodeType{NodeDrawer, NodePage, NodeChatRoom, NodeSchedule, NodeTodo, NodeFile, NodeCanvas}
-
-// Reserved names a drawer the platform keeps at the top of every
-// organization's Cowork; a member neither makes, moves, renames nor
-// trashes one.
+// Reserved names the one top page garam keeps for every organization;
+// a member neither makes, moves, renames nor trashes it.
 type Reserved string
 
-// The reserved drawers.
-const (
-	// ReservedTrash holds what was deleted until it is deleted for good
-	// or restored.
-	ReservedTrash Reserved = "trash"
-	// ReservedMemory holds the bots' memory. A member reaches nothing
-	// under it: a bot's memory is the bot's and its owner's (#2889).
-	ReservedMemory Reserved = "memory"
-)
+// ReservedMemory holds the bots' memory, a home page for each bot. A
+// member reaches nothing under it: a bot's memory is the bot's and its
+// owner's (#2889).
+const ReservedMemory Reserved = "memory"
 
-// The paths of the reserved drawers. A name a member gives never starts
-// with a dot, so neither can be taken.
-const (
-	TrashPath  = ".trash"
-	MemoryPath = ".memory"
-)
-
-// ReservedPaths are the reserved drawers by path.
-var ReservedPaths = map[string]Reserved{TrashPath: ReservedTrash, MemoryPath: ReservedMemory}
-
-// FieldKind is what a drawer field holds.
-type FieldKind string
-
-// The kinds of field.
-const (
-	FieldText     FieldKind = "text"
-	FieldNumber   FieldKind = "number"
-	FieldDate     FieldKind = "date"
-	FieldPerson   FieldKind = "person"
-	FieldSelect   FieldKind = "select"
-	FieldCheckbox FieldKind = "checkbox"
-)
-
-// FieldKinds are the kinds a field may be.
-var FieldKinds = []FieldKind{FieldText, FieldNumber, FieldDate, FieldPerson, FieldSelect, FieldCheckbox}
-
-// View is how a drawer shows its children.
-type View string
-
-// The views of a drawer.
-const (
-	ViewList     View = "list"
-	ViewTable    View = "table"
-	ViewBoard    View = "board"
-	ViewCalendar View = "calendar"
-)
-
-// Views are the views a drawer may have.
-var Views = []View{ViewList, ViewTable, ViewBoard, ViewCalendar}
+// MemoryTitle is the title of the reserved top page.
+const MemoryTitle = ".memory"
 
 // The limits of the tree, beside MaxContentBytes for a body.
 const (
-	// MaxDrawerDepth is how deep drawers nest: a drawer at the top is
-	// at depth 1, and none is deeper than 3. The reserved trash is not
-	// counted, so a deleted drawer keeps what it held.
-	MaxDrawerDepth  = 3
-	MaxNameRunes    = 100
-	MaxFields       = 30
-	MaxFieldRunes   = 50
-	MaxOptions      = 50
-	MaxOptionRunes  = 50
-	MaxTextRunes    = 1000
-	MaxFileBytes    = 8 << 20
-	MaxSearchRunes  = 200
-	ChildrenPerPage = 200
+	MaxFileBytes   = 8 << 20
+	MaxSearchRunes = 200
+	// ChildrenPerPage is how many pages a list of children answers.
+	ChildrenPerPage = cowork.PageSize
 	SearchResults   = 50
 	// SpaceLimitBytes is what an organization's Cowork may hold: the
-	// bytes of its nodes, their versions and their files.
+	// bytes of its pages, their versions and their files.
 	SpaceLimitBytes = 1 << 30
-	// TreeNodes is the most nodes a tree answers (ADR-0288).
+	// TreeNodes is the most pages a tree answers (ADR-0288).
 	TreeNodes = 2000
-	// MaxPins is the most nodes an organization pins (ADR-0288).
+	// MaxPins is the most pages an organization pins (ADR-0288).
 	MaxPins = 20
+	// ScanBatch is how many pages a search, a backlink read or the
+	// agenda opens at a time.
+	ScanBatch = 500
 )
 
 // Sentinel errors.
 var (
-	ErrNodeName = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.name",
-		fmt.Sprintf("a name is 1 to %d characters on one line, with no \"/\", and does not start with \".\"", MaxNameRunes),
-		map[string]string{"max": strconv.Itoa(MaxNameRunes)})
-	ErrNodeType  = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.type", "a node is a drawer, page, chat_room, schedule, todo, file or canvas", nil)
-	ErrNodeBody  = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.body", "this type of node keeps no body", nil)
-	ErrPath      = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.path", "a path is names joined by \"/\"", nil)
-	ErrNotDrawer = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_drawer", "only a drawer holds other nodes", nil)
-	ErrDepth     = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.depth",
-		fmt.Sprintf("drawers nest at most %d deep", MaxDrawerDepth), map[string]string{"max": strconv.Itoa(MaxDrawerDepth)})
-	ErrIntoItself = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.into_itself", "a drawer does not move into itself or what it holds", nil)
-	ErrField      = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.field",
-		fmt.Sprintf("a drawer has at most %d fields, each with a name of 1 to %d characters unique in the drawer and a kind of text, number, date, person, select or checkbox; a select has 1 to %d options", MaxFields, MaxFieldRunes, MaxOptions), nil)
-	ErrView     = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.view", "a drawer's view is list, table, board or calendar", nil)
-	ErrProperty = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.property",
-		"a property is one of the drawer's fields and holds what its kind holds", nil)
+	ErrNodeKind = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.page_kind", "a page is a page, canvas, file or chat_room", nil)
+	ErrNodeBody = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.body", "this kind of page keeps no body", nil)
+	ErrIntoSelf = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.into_itself", "a page does not move into itself or a page under it", nil)
 	ErrQuery    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.query", fmt.Sprintf("a search is 1 to %d characters", MaxSearchRunes), nil)
 	ErrReserved = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.reserved",
-		"the trash and the bots' memory are kept by garam: they are not made, moved, renamed or deleted, "+
-			"nothing is filed in the memory here, and what is in the trash is restored before it is changed", nil)
-	ErrUnknownNode = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown", "no such node", nil)
-	ErrUnknownPath = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_parent", "no drawer at this path", nil)
-	ErrTaken       = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.taken", "the drawer holds a node of this name", nil)
-	ErrNotTrashed  = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_trashed", "only a node in the trash is restored or deleted for good", nil)
-	ErrNotFile     = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_file", "only a file node keeps a file", nil)
-	ErrFileSize    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.file_size",
+		"the bots' memory is kept by garam: it is not made, moved, renamed or deleted, "+
+			"nothing is filed in it here, and what is in the trash is restored before it is changed", nil)
+	ErrUnknownNode   = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown", "no such page", nil)
+	ErrUnknownParent = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_parent", "no such page to go under", nil)
+	ErrUnknownAfter  = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_after", "the page to follow is not among its new siblings", nil)
+	ErrNotTrashed    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_trashed", "only a page in the trash is restored or deleted for good", nil)
+	ErrTrashed       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.trashed", "a page in the trash is restored before it is changed", nil)
+	ErrNotFile       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_file", "only a file page keeps a file", nil)
+	ErrFileSize      = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.file_size",
 		fmt.Sprintf("a file is at most %d MiB", MaxFileBytes>>20), map[string]string{"mib": strconv.Itoa(MaxFileBytes >> 20)})
-	ErrNoFile = errorx.NewWithCode(errorx.KindNotFound, "cowork.no_file", "the file node has no file yet", nil)
+	ErrNoFile = errorx.NewWithCode(errorx.KindNotFound, "cowork.no_file", "the file page has no file yet", nil)
 	ErrFull   = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.full",
 		fmt.Sprintf("the organization's Cowork holds at most %d GiB", SpaceLimitBytes>>30), map[string]string{"gib": strconv.Itoa(SpaceLimitBytes >> 30)})
+	// ErrPageFull is a page holding as many children as one query may
+	// open (ADR-0356 decision 5).
+	ErrPageFull = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.page_full",
+		fmt.Sprintf("a page holds at most %d children", cowork.MaxChildren), map[string]string{"max": strconv.Itoa(cowork.MaxChildren)})
 	// ErrNotYours is deleting for good what another member made without
 	// managing documents.
 	ErrNotYours = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.not_yours",
 		"only who made it or an administrator deletes it for good", nil)
 	ErrPins = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.pins",
-		fmt.Sprintf("an organization pins at most %d nodes", MaxPins), nil)
+		fmt.Sprintf("an organization pins at most %d pages", MaxPins), nil)
+	// ErrUnavailable is an operation whose work is another release's.
+	ErrUnavailable = errorx.NewWithCode(errorx.KindUnimplemented, "cowork.unavailable",
+		"this operation is not served yet", nil)
 )
 
-// Field is one column of a drawer's children.
-type Field struct {
-	Name    string    `json:"name"`
-	Kind    FieldKind `json:"kind"`
-	Options []string  `json:"options,omitempty"`
+// Properties are a page's values by property ID, each as JSON in the
+// form its property's kind gives it, as they are kept (ADR-0363
+// decision 4). A page holds a value only for a property it has.
+type Properties map[string]json.RawMessage
+
+// Values reads the properties as the values of the definitions defs:
+// a value that is not of its property's kind is left out.
+func (p Properties) Values(defs cowork.Defined) cowork.Values {
+	out := cowork.Values{}
+	for id, raw := range p {
+		def, ok := defs[cowork.PropertyID(id)]
+		if !ok {
+			continue
+		}
+		if v, ok := def.Parse(raw); ok {
+			out[def.ID] = v
+		}
+	}
+	return out
 }
 
-// Drawer is what a drawer node says of its children: the fields their
-// properties follow, the type and the template a new child takes where
-// it names none, and how it shows them.
-type Drawer struct {
-	Fields      []Field  `json:"fields"`
-	DefaultType NodeType `json:"defaultType"`
-	Template    string   `json:"template"`
-	View        View     `json:"view"`
+// PropertiesOf keeps values as properties.
+func PropertiesOf(v cowork.Values) Properties {
+	out := Properties{}
+	for id, value := range v {
+		raw, err := json.Marshal(value)
+		if err == nil {
+			out[string(id)] = raw
+		}
+	}
+	return out
 }
 
-// DefaultDrawer is the drawer a new drawer is when it says nothing of
-// itself: no fields, pages, no template, a list.
-func DefaultDrawer() Drawer {
-	return Drawer{Fields: []Field{}, DefaultType: NodePage, View: ViewList}
-}
-
-// Properties are a node's values of its drawer's fields, by field name.
-type Properties map[string]any
-
-// Node is one node of an organization's Cowork.
+// Node is one page of an organization's Cowork.
 type Node struct {
-	ID     string
-	Path   string
+	ID string
+	// Parent is the ID of the page it is under, '' at the top.
 	Parent string
-	Name   string
-	Type   NodeType
-	// Reserved is set on the two drawers garam keeps.
+	// Position orders it among its siblings, compared as text.
+	Position string
+	Title    string
+	Kind     NodeKind
+	// Reserved is set on the one page garam keeps.
 	Reserved   Reserved
 	Body       string
 	Properties Properties
-	// Drawer is set on a drawer and on nothing else.
-	Drawer *Drawer
-	// TrashedFrom is the path of the drawer it was in before it went to
-	// the trash, '' for the top; set on what was deleted and on nothing
-	// under it.
-	TrashedFrom *string
-	// File is set on a file node that holds a file.
+	// Sheet is what the page says of its children, nil where it was
+	// never given one.
+	Sheet *cowork.Sheet
+	// Links are the IDs of the pages and views its body links.
+	Links []string
+	// TrashedAt is set on a page in the trash and on everything under
+	// it.
+	TrashedAt *time.Time
+	// File is set on a file page that holds a file.
 	File *FileInfo
-	// Schedule is set on a schedule and Todo on a to-do, and neither on
-	// anything else (ADR-0294).
-	Schedule  *Schedule
-	Todo      *Todo
+	// Runs are the runs of the bots it was assigned to, the oldest
+	// first, read where the page is read alone.
+	Runs      []Run
 	Author    string
 	Editor    string
 	Version   int
@@ -215,137 +166,154 @@ type Node struct {
 	ChangedAt time.Time
 }
 
-// FileInfo is what a file node's file is.
+// FileInfo is what a file page's file is.
 type FileInfo struct {
 	MediaType string
 	Bytes     int
 }
 
-// NodeVersion is one version of a node.
+// NodeVersion is one version of a page.
 type NodeVersion struct {
 	Version    int
 	Kind       string
-	Path       string
+	Title      string
+	Parent     string
 	Body       string
 	Properties Properties
-	Drawer     *Drawer
-	Schedule   *Schedule
-	Todo       *Todo
+	Sheet      *cowork.Sheet
 	Editor     string
 	At         time.Time
 }
 
-// NodeDraft is a node to be made in the drawer at Parent.
+// NodeDraft is a page to be made under Parent.
 type NodeDraft struct {
+	// Parent is the ID of the page it goes under, '' for the top.
 	Parent string
-	Name   string
-	// Type is the drawer's default type where empty.
-	Type NodeType
-	// Body is the drawer's template where nil.
+	// After is the ID of the sibling it follows, '' to be first.
+	After string
+	Title string
+	// Kind is a page where empty.
+	Kind NodeKind
+	// Body is the parent's template where nil.
 	Body       *string
 	Properties Properties
-	// Drawer is what a new drawer says of its children, the default
-	// drawer where nil.
-	Drawer *Drawer
-	// Schedule is a new schedule's, from the next whole hour where nil;
-	// Todo a new to-do's, planned and its author's where nil.
-	Schedule *Schedule
-	Todo     *Todo
+	// Sheet is what the new page says of its children.
+	Sheet *cowork.Sheet
 }
 
-// NodeChange is a change to a node: each field that is set is changed.
-// A body written over Version, an earlier version, is merged into what
-// others wrote since.
+// NodeChange is a change to a page's title and body: each field that
+// is set is changed. A body written over Version, an earlier version,
+// is merged into what others wrote since.
 type NodeChange struct {
-	Body       *string
-	Version    int
-	Properties Properties
-	Drawer     *Drawer
-	// Schedule and Todo replace a schedule's or a to-do's own fields
-	// whole; a to-do's runs are kept.
-	Schedule *Schedule
-	Todo     *Todo
+	Title   *string
+	Body    *string
+	Version int
 }
 
-// NodeMove names where a node goes: a drawer and the name it takes
-// there, its own where empty.
+// NodeMove names where a page goes: under Parent, ” for the top,
+// after the sibling After, ” to be first.
 type NodeMove struct {
 	Parent string
-	Name   string
+	After  string
 }
 
-// NodeStore keeps the organizations' Cowork nodes. Every method is
-// scoped to one organization, and a node of another answers as unknown.
+// Cursor is where a page of a list ended: the last page's position and
+// ID, or its change time and ID for a scan.
+type Cursor struct {
+	Position string
+	At       time.Time
+	ID       string
+}
+
+// Visible keeps the pages a caller may read, the policy's answer
+// (ADR-0356 decision 9). A list, a view, a search and the agenda
+// open pages and keep what it lets through.
+type Visible func(ctx context.Context, pages []Node) ([]Node, error)
+
+// Everything is the Visible of a caller who reads every page of the
+// organization.
+func Everything(_ context.Context, pages []Node) ([]Node, error) { return pages, nil }
+
+// NodeStore keeps the organizations' Cowork pages. Every method is
+// scoped to one organization, and a page of another answers as unknown.
 type NodeStore interface {
 	RoomStore
 	ShareStore
-	// Children answers a page of the nodes in the drawer at parent, ''
-	// for the top, by name; after is the name the page before ended at.
-	Children(ctx context.Context, org grn.GRN, parent string, f listfilter.Filter) ([]Node, error)
-	// Node answers a node with its body.
+	// Children answers a page of the children of the page parent, '' for
+	// the top, outside the trash, by position, after the cursor.
+	Children(ctx context.Context, org grn.GRN, parent string, after Cursor, limit int) ([]Node, error)
+	// AllChildren answers every child of parent outside the trash, with
+	// no body, for a view to filter and sort.
+	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
+	// Trash answers the pages in the trash whose parent is not.
+	Trash(ctx context.Context, org grn.GRN) ([]Node, error)
+	// Node answers a page with its body and its runs.
 	Node(ctx context.Context, org grn.GRN, id string) (Node, error)
 	CreateNode(ctx context.Context, org grn.GRN, author string, d NodeDraft) (Node, error)
+	// ChangeNode changes the title and the body over a version.
 	ChangeNode(ctx context.Context, org grn.GRN, editor, id string, c NodeChange) (Node, error)
+	// SetProperties sets and clears values over the latest version,
+	// without a conflict: null clears one.
+	SetProperties(ctx context.Context, org grn.GRN, editor, id string, patch map[string]json.RawMessage) (Node, error)
+	// ChangeSheet replaces a page's sheet over a version.
+	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int) (Node, error)
 	MoveNode(ctx context.Context, org grn.GRN, editor, id string, m NodeMove) (Node, error)
-	// TrashNode moves a node and what it holds to the trash.
+	// TrashNode marks a page and everything under it trashed.
 	TrashNode(ctx context.Context, org grn.GRN, editor, id string) (Node, error)
-	// RestoreNode moves a node in the trash back to where it was, or to
-	// the top where that drawer is gone.
+	// RestoreNode clears the mark on a page in the trash and on what is
+	// under it.
 	RestoreNode(ctx context.Context, org grn.GRN, editor, id string) (Node, error)
-	// PurgeNode deletes for good a node in the trash and what it holds.
+	// PurgeNode deletes for good a page in the trash and what it holds.
 	// privileged lets it delete what another member made.
 	PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool) error
 	Versions(ctx context.Context, org grn.GRN, id string) ([]NodeVersion, error)
 	Version(ctx context.Context, org grn.GRN, id string, version int) (NodeVersion, error)
-	// Search answers the nodes under the path under, '' for the whole
-	// space, whose name or body holds query, the latest change first.
-	Search(ctx context.Context, org grn.GRN, under, query string) ([]Node, error)
+	// Scan answers up to max pages outside the trash and the bots'
+	// memory, the latest change first, after the cursor, with their
+	// bodies: what a search, a backlink read and the agenda open.
+	Scan(ctx context.Context, org grn.GRN, after Cursor, max int) ([]Node, error)
 	PutFile(ctx context.Context, org grn.GRN, editor, id string, data []byte) (Node, error)
 	File(ctx context.Context, org grn.GRN, id string) (Node, []byte, error)
 	// Usage answers the bytes the organization's Cowork holds.
 	Usage(ctx context.Context, org grn.GRN) (int64, error)
-	// Tree answers every node outside the trash and the memory, by path,
-	// without bodies; the two reserved drawers are in it, what they hold
-	// is not.
+	// Tree answers every page outside the trash and the memory, by
+	// position, without bodies; the reserved page is in it, what it
+	// holds is not.
 	Tree(ctx context.Context, org grn.GRN) ([]Node, error)
-	// Pins answers the pinned nodes outside the trash, first pinned first.
+	// Trail answers the titles of the pages from the top down to the
+	// page id, itself last.
+	Trail(ctx context.Context, org grn.GRN, id string) ([]string, error)
+	// Pins answers the pinned pages outside the trash, first pinned first.
 	Pins(ctx context.Context, org grn.GRN) ([]Node, error)
-	// Pin pins a node, or unpins it with on false; neither is a version.
+	// Pin pins a page, or unpins it with on false; neither is a version.
 	Pin(ctx context.Context, org grn.GRN, id string, on bool) error
-	// MySchedule answers the schedules outside the trash and the memory
-	// that me attends, or made naming no attendee, not over by now, the
-	// earliest first (ADR-0294).
-	MySchedule(ctx context.Context, org grn.GRN, me string, now time.Time) ([]Node, error)
-	// MyTodos answers the to-dos outside the trash and the memory that
-	// are not done and are assigned to me or that me answers for, the
-	// earliest due first and the undated last.
-	MyTodos(ctx context.Context, org grn.GRN, me string) ([]Node, error)
-	// RecordRun records a run of bot on the to-do id assigned to it.
-	RecordRun(ctx context.Context, org grn.GRN, bot, id string, r TodoRun) (Node, error)
-	// Backlinks answers the nodes outside the trash and the memory whose
-	// body links the node id, by path (ADR-0295).
-	Backlinks(ctx context.Context, org grn.GRN, id string) ([]Node, error)
+	// RecordRun records a run of bot on the page id assigned to it.
+	RecordRun(ctx context.Context, org grn.GRN, bot, id string, r Run) (Node, error)
 	// TakeWakes takes up to max of the meetings' wakes whose time came,
 	// each once whichever process takes it (ADR-0295).
 	TakeWakes(ctx context.Context, max int) ([]PlannedWake, error)
 	MemoryStore
 }
 
-// MemoryStore keeps each bot's own drawer in the bots' memory, at
-// MemoryOf its identifier, made the first time it is reached. A path it
-// is given is in that drawer, empty for the drawer itself, and a node
-// outside it answers as unknown (ADR-0295).
+// MemoryStore keeps each bot's own home page under the bots' memory,
+// made the first time it is reached. A page it is given is the home or
+// under it, and any other answers as unknown (ADR-0295).
 type MemoryStore interface {
-	// Memory answers the nodes in the drawer at parent of the bot's
-	// memory, by name and without their bodies, or those under it whose
-	// name or body holds query where query is not empty.
-	Memory(ctx context.Context, org, bot grn.GRN, parent, query string) ([]Node, error)
+	// Home answers the ID of the bot's home page, made if it is not.
+	Home(ctx context.Context, org, bot grn.GRN) (string, error)
+	// Memory answers the pages under the page parent of the bot's
+	// memory, the home where parent is empty, by position and without
+	// their bodies.
+	Memory(ctx context.Context, org, bot grn.GRN, parent string) ([]Node, error)
+	// SearchMemory answers the pages of the bot's memory whose title or
+	// body holds query, the latest change first.
+	SearchMemory(ctx context.Context, org, bot grn.GRN, query string) ([]Node, error)
 	MemoryNode(ctx context.Context, org, bot grn.GRN, id string) (Node, error)
-	// Remember makes a node in the bot's memory, of which the bot is the
+	// Remember makes a page in the bot's memory, of which the bot is the
 	// author.
 	Remember(ctx context.Context, org, bot grn.GRN, d NodeDraft) (Node, error)
 	ChangeMemory(ctx context.Context, org, bot grn.GRN, id string, c NodeChange) (Node, error)
-	// Forget deletes a node of the bot's memory and what it holds for
+	// Forget deletes a page of the bot's memory and what it holds for
 	// good: the memory has no trash, which members read.
 	Forget(ctx context.Context, org, bot grn.GRN, id string) error
 }
@@ -359,237 +327,27 @@ type PlannedWake struct {
 	At   time.Time
 }
 
-// MemoryOf is the path of a bot's own drawer in the bots' memory.
-func MemoryOf(bot string) string { return Join(MemoryPath, bot) }
-
-// Reaches says whether a call that reaches the memory drawer reach,
-// empty for none, reaches the path p: anything outside the bots'
-// memory, and in it reach and what reach holds.
-func Reaches(p, reach string) bool {
-	return !InMemory(p) || reach != "" && Within(p, reach)
-}
-
-// NodeName checks a name a member gives a node.
-func NodeName(s string) (string, error) {
+// Title checks a title a member gives a page: empty is allowed.
+func Title(s string) (string, error) {
 	s = strings.TrimSpace(s)
-	if s == "" || utf8.RuneCountInString(s) > MaxNameRunes || strings.ContainsAny(s, "/\n\r\t") ||
-		strings.HasPrefix(s, ".") || !text(s) {
-		return "", ErrNodeName
+	if err := cowork.CheckTitle(s); err != nil || !text(s) {
+		return "", cowork.ErrTitle
 	}
 	return s, nil
 }
 
-// CleanPath checks a path a caller names: ” for the top, or names
-// joined by "/". A reserved drawer's path is a path.
-func CleanPath(p string) (string, error) {
-	p = strings.Trim(p, "/")
-	if p == "" {
-		return "", nil
-	}
-	if utf8.RuneCountInString(p) > 1000 {
-		return "", ErrPath
-	}
-	for i, seg := range strings.Split(p, "/") {
-		if i == 0 && ReservedPaths[seg] != "" {
-			continue
-		}
-		if n, err := NodeName(seg); err != nil || n != seg {
-			return "", ErrPath
-		}
-	}
-	return p, nil
-}
-
-// Join is the path of name in the drawer at parent.
-func Join(parent, name string) string {
-	if parent == "" {
-		return name
-	}
-	return parent + "/" + name
-}
-
-// Depth is how many names a path has.
-func Depth(p string) int {
-	if p == "" {
-		return 0
-	}
-	return strings.Count(p, "/") + 1
-}
-
-// Within says whether p is under or at the path at.
-func Within(p, at string) bool {
-	return at == "" || p == at || strings.HasPrefix(p, at+"/")
-}
-
-// InTrash says whether a path is the trash or under it.
-func InTrash(p string) bool { return Within(p, TrashPath) }
-
-// InMemory says whether a path is the bots' memory or under it.
-func InMemory(p string) bool { return Within(p, MemoryPath) }
-
-// CheckDrawerDepth refuses a drawer at path p whose own drawers reach
-// height more below it (0 for a drawer holding none). The trash counts
-// nothing.
-func CheckDrawerDepth(p string, height int) error {
-	if InTrash(p) {
-		return nil
-	}
-	if Depth(p)+height > MaxDrawerDepth {
-		return ErrDepth
+// Valid checks a kind of page.
+func ValidKind(k NodeKind) error {
+	if !slices.Contains(cowork.PageKinds, k) {
+		return ErrNodeKind
 	}
 	return nil
 }
 
-// Valid checks a node type.
-func (t NodeType) Valid() error {
-	if !slices.Contains(NodeTypes, t) {
-		return ErrNodeType
-	}
-	return nil
-}
-
-// Valid checks a drawer and answers it with its names trimmed and its
-// defaults filled.
-func (d Drawer) Valid() (Drawer, error) {
-	if d.DefaultType == "" {
-		d.DefaultType = NodePage
-	}
-	if err := d.DefaultType.Valid(); err != nil {
-		return Drawer{}, err
-	}
-	if d.View == "" {
-		d.View = ViewList
-	}
-	if !slices.Contains(Views, d.View) {
-		return Drawer{}, ErrView
-	}
-	if err := BodyOf(d.DefaultType, d.Template); err != nil {
-		return Drawer{}, err
-	}
-	if len(d.Fields) > MaxFields {
-		return Drawer{}, ErrField
-	}
-	fields := make([]Field, 0, len(d.Fields))
-	seen := map[string]bool{}
-	for _, f := range d.Fields {
-		f.Name = strings.TrimSpace(f.Name)
-		if f.Name == "" || utf8.RuneCountInString(f.Name) > MaxFieldRunes || !text(f.Name) || seen[f.Name] ||
-			!slices.Contains(FieldKinds, f.Kind) {
-			return Drawer{}, ErrField
-		}
-		seen[f.Name] = true
-		if f.Kind == FieldSelect {
-			if len(f.Options) == 0 || len(f.Options) > MaxOptions {
-				return Drawer{}, ErrField
-			}
-			for _, o := range f.Options {
-				if o == "" || utf8.RuneCountInString(o) > MaxOptionRunes || !text(o) {
-					return Drawer{}, ErrField
-				}
-			}
-		} else if len(f.Options) > 0 {
-			return Drawer{}, ErrField
-		}
-		fields = append(fields, f)
-	}
-	d.Fields = fields
-	return d, nil
-}
-
-// field is the drawer's field of that name.
-func (d Drawer) field(name string) (Field, bool) {
-	i := slices.IndexFunc(d.Fields, func(f Field) bool { return f.Name == name })
-	if i < 0 {
-		return Field{}, false
-	}
-	return d.Fields[i], true
-}
-
-// Check refuses properties that name no field of the drawer or hold
-// what their field does not. A nil drawer, the top's, has no fields.
-func (d *Drawer) Check(p Properties) error {
-	for k, v := range p {
-		if d == nil {
-			return ErrProperty
-		}
-		f, ok := d.field(k)
-		if !ok || !f.holds(v) {
-			return ErrProperty
-		}
-	}
-	return nil
-}
-
-// Fit keeps the properties the drawer's fields hold and drops the rest,
-// for a node moved into it or a drawer whose fields changed.
-func (d *Drawer) Fit(p Properties) Properties {
-	out := Properties{}
-	if d == nil {
-		return out
-	}
-	for k, v := range p {
-		if f, ok := d.field(k); ok && f.holds(v) {
-			out[k] = v
-		}
-	}
-	return out
-}
-
-// holds says whether a value decoded from JSON is one the field keeps.
-// A null is no value, and a field without one is absent rather than
-// null, so null is refused.
-func (f Field) holds(v any) bool {
-	switch f.Kind {
-	case FieldText:
-		s, ok := v.(string)
-		return ok && utf8.RuneCountInString(s) <= MaxTextRunes && text(s)
-	case FieldNumber:
-		n, ok := number(v)
-		return ok && !math.IsNaN(n) && !math.IsInf(n, 0)
-	case FieldDate:
-		s, ok := v.(string)
-		if !ok {
-			return false
-		}
-		if _, err := time.Parse(time.DateOnly, s); err == nil {
-			return true
-		}
-		_, err := time.Parse(time.RFC3339, s)
-		return err == nil
-	case FieldPerson:
-		s, ok := v.(string)
-		if !ok {
-			return false
-		}
-		_, err := grn.Parse(s)
-		return err == nil
-	case FieldSelect:
-		s, ok := v.(string)
-		return ok && slices.Contains(f.Options, s)
-	case FieldCheckbox:
-		_, ok := v.(bool)
-		return ok
-	}
-	return false
-}
-
-// number reads a JSON number, which arrives as a float64 or, from a
-// decoder that keeps numbers, a json.Number.
-func number(v any) (float64, bool) {
-	switch n := v.(type) {
-	case float64:
-		return n, true
-	case json.Number:
-		f, err := n.Float64()
-		return f, err == nil
-	}
-	return 0, false
-}
-
-// BodyOf checks a body for a node of type t: a file keeps none, a
+// BodyOf checks a body for a page of kind k: a file keeps none, a
 // canvas is a canvas, and the rest are markdown.
-func BodyOf(t NodeType, body string) error {
-	switch t {
+func BodyOf(k NodeKind, body string) error {
+	switch k {
 	case NodeFile:
 		if body != "" {
 			return ErrNodeBody
@@ -604,69 +362,156 @@ func BodyOf(t NodeType, body string) error {
 	return Content(FormatMarkdown, body)
 }
 
-// Prepare checks a draft author wrote at now against the drawer it goes
-// into, whose drawer is in, and answers it with the defaults filled: the
-// drawer's type and its template as body, a new drawer's own default
-// drawer, and a new schedule's or to-do's own fields.
-func (d NodeDraft) Prepare(in *Drawer, author string, now time.Time) (NodeDraft, error) {
-	name, err := NodeName(d.Name)
+// SheetOf is the sheet of a page whose sheet may be nil: its own, or
+// the sheet of a page nobody has given one.
+func (n Node) SheetOf() cowork.Sheet {
+	if n.Sheet != nil {
+		return *n.Sheet
+	}
+	return cowork.NewSheet()
+}
+
+// Defined are the properties the children of the page in have: the
+// built-in ones and what its sheet defines. A nil page is the top.
+func Defined(in *Node) cowork.Defined {
+	if in == nil {
+		return cowork.Definitions(nil)
+	}
+	return cowork.Definitions(in.Sheet)
+}
+
+// Prepare checks a draft author wrote against the page it goes under,
+// in, nil for the top, and answers it with the defaults filled: the
+// parent's template as body.
+func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
+	title, err := Title(d.Title)
 	if err != nil {
 		return NodeDraft{}, err
 	}
-	d.Name = name
-	if d.Type == "" {
-		d.Type = NodePage
-		if in != nil {
-			d.Type = in.DefaultType
-		}
+	d.Title = title
+	if d.Kind == "" {
+		d.Kind = NodePage
 	}
-	if err := d.Type.Valid(); err != nil {
+	if err := ValidKind(d.Kind); err != nil {
 		return NodeDraft{}, err
 	}
 	if d.Body == nil {
 		body := ""
-		if in != nil && in.DefaultType == d.Type {
-			body = in.Template
+		if in != nil && in.Sheet != nil && d.Kind == NodePage {
+			body = in.Sheet.Template
 		}
 		d.Body = &body
 	}
-	if err := BodyOf(d.Type, *d.Body); err != nil {
+	if err := BodyOf(d.Kind, *d.Body); err != nil {
 		return NodeDraft{}, err
 	}
-	if d.Properties == nil {
-		d.Properties = Properties{}
-	}
-	if err := in.Check(d.Properties); err != nil {
+	props, err := checkValues(Defined(in), nil, d.Properties)
+	if err != nil {
 		return NodeDraft{}, err
 	}
-	switch {
-	case d.Type == NodeDrawer && d.Drawer == nil:
-		dr := DefaultDrawer()
-		d.Drawer = &dr
-	case d.Type == NodeDrawer:
-		dr, err := d.Drawer.Valid()
-		if err != nil {
+	d.Properties = props
+	if d.Sheet != nil {
+		if err := d.Sheet.Check(nil); err != nil {
 			return NodeDraft{}, err
 		}
-		d.Drawer = &dr
-	case d.Drawer != nil:
-		return NodeDraft{}, ErrNotDrawer
-	}
-	if err := d.prepareItem(author, now); err != nil {
-		return NodeDraft{}, err
 	}
 	return d, nil
 }
 
-// ApplyNode answers cur with c applied by editor, its drawer being in,
-// and whether anything changed. old answers what a version of its body
-// said, for a body written over an earlier version.
-func ApplyNode(cur Node, in *Drawer, editor string, c NodeChange, old func(version int) (string, error)) (Node, error) {
-	if cur.Reserved != "" || InTrash(cur.Path) {
+// checkValues applies a patch of values over cur by the properties
+// defs: null clears one, and anything else is checked by its kind. cur
+// is not changed.
+func checkValues(defs cowork.Defined, cur Properties, patch map[string]json.RawMessage) (Properties, error) {
+	raws := make(map[cowork.PropertyID]json.RawMessage, len(patch))
+	for k, v := range patch {
+		raws[cowork.PropertyID(k)] = v
+	}
+	next, err := defs.Patch(cur.Values(defs), raws)
+	if err != nil {
+		return nil, err
+	}
+	out := PropertiesOf(next)
+	// A value the page keeps that its definitions no longer read stays
+	// as it was: only a move or a sheet change drops it.
+	for id, raw := range cur {
+		if _, known := defs[cowork.PropertyID(id)]; !known {
+			out[id] = raw
+		}
+	}
+	return out, nil
+}
+
+// ApplyProperties answers the page cur with patch applied by editor,
+// its parent in, and whether anything changed.
+func ApplyProperties(cur Node, in *Node, editor string, patch map[string]json.RawMessage) (Node, error) {
+	if cur.Reserved != "" || cur.TrashedAt != nil {
 		return Node{}, ErrReserved
+	}
+	props, err := checkValues(Defined(in), cur.Properties, patch)
+	if err != nil {
+		return Node{}, err
+	}
+	if sameJSON(props, cur.Properties) {
+		return Node{}, ErrNoChange
+	}
+	next := cur
+	next.Properties = props
+	next.Editor = editor
+	next.Version = cur.Version + 1
+	return next, nil
+}
+
+// ApplySheet answers the page cur with its sheet replaced over
+// version, the page in the sheet's children's properties being cur's.
+func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node, error) {
+	if cur.Reserved != "" || cur.TrashedAt != nil {
+		return Node{}, ErrReserved
+	}
+	if version != cur.Version {
+		return Node{}, ErrConflict
+	}
+	if err := sheet.Check(cur.Sheet); err != nil {
+		return Node{}, err
+	}
+	if cur.Sheet != nil && sameJSON(sheet, *cur.Sheet) {
+		return Node{}, ErrNoChange
+	}
+	next := cur
+	next.Sheet = &sheet
+	next.Editor = editor
+	next.Version = cur.Version + 1
+	return next, nil
+}
+
+// Fit keeps the values of v that the properties the children of in
+// have hold, for a page moved under another page or a page whose sheet
+// changed.
+func Fit(in *Node, v Properties) Properties {
+	defs := Defined(in)
+	return PropertiesOf(defs.Fit(v.Values(defs)))
+}
+
+// ApplyNode answers cur with c applied by editor, and whether anything
+// changed. old answers what a version of its body said, for a body
+// written over an earlier version.
+func ApplyNode(cur Node, editor string, c NodeChange, old func(version int) (string, error)) (Node, error) {
+	if cur.Reserved != "" {
+		return Node{}, ErrReserved
+	}
+	if cur.TrashedAt != nil {
+		return Node{}, ErrTrashed
 	}
 	next := cur
 	changed := false
+	if c.Title != nil {
+		title, err := Title(*c.Title)
+		if err != nil {
+			return Node{}, err
+		}
+		if title != cur.Title {
+			next.Title, changed = title, true
+		}
+	}
 	if c.Body != nil {
 		merged := *c.Body
 		if c.Version != 0 && c.Version != cur.Version {
@@ -682,39 +527,16 @@ func ApplyNode(cur Node, in *Drawer, editor string, c NodeChange, old func(versi
 			}
 		}
 		if merged != cur.Body {
-			if err := BodyOf(cur.Type, merged); err != nil {
+			if err := BodyOf(cur.Kind, merged); err != nil {
 				return Node{}, err
 			}
 			next.Body, changed = merged, true
 		}
 	}
-	if c.Properties != nil {
-		if err := in.Check(c.Properties); err != nil {
-			return Node{}, err
-		}
-		if !sameJSON(c.Properties, cur.Properties) {
-			next.Properties, changed = c.Properties, true
-		}
-	}
-	if c.Drawer != nil {
-		if cur.Type != NodeDrawer {
-			return Node{}, ErrNotDrawer
-		}
-		dr, err := c.Drawer.Valid()
-		if err != nil {
-			return Node{}, err
-		}
-		if !sameJSON(dr, cur.Drawer) {
-			next.Drawer, changed = &dr, true
-		}
-	}
-	itemChanged, err := applyItem(&next, editor, c)
-	if err != nil {
-		return Node{}, err
-	}
-	if !changed && !itemChanged {
+	if !changed {
 		return Node{}, ErrNoChange
 	}
+	next.Links = Links(next.Body)
 	next.Editor = editor
 	next.Version = cur.Version + 1
 	return next, nil

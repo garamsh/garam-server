@@ -33,7 +33,7 @@ func TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchem
 	store := documentpg.New(w.pool, engine)
 	ada, bot := w.owner.String(), w.sender.String()
 
-	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Plan", Type: document.NodePage, Body: text("one\n")})
+	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Plan", Kind: document.NodePage, Body: text("one\n")})
 	require.NoError(t, err)
 
 	joined, err := store.JoinLive(ctx, w.org, page.ID)
@@ -85,7 +85,7 @@ func TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchem
 	require.NoError(t, err)
 	assert.Equal(t, changed.Body, got)
 
-	todo, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Chore", Type: document.NodeTodo})
+	todo, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Chore", Kind: document.NodeFile})
 	require.NoError(t, err)
 	_, err = store.JoinLive(ctx, w.org, todo.ID)
 	assert.ErrorIs(t, err, document.ErrNotLive)

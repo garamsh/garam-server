@@ -230,11 +230,11 @@ func (s *Server) ExportCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	if err := document.Shareable(n.Type, n.Path); err != nil {
+	if err := document.Shareable(n.Kind, n.TrashedAt != nil, false); err != nil {
 		writeError(w, err)
 		return
 	}
-	writeExport(w, n.Name, n.Body, params.Format)
+	writeExport(w, n.Title, n.Body, params.Format)
 }
 
 // GetPublishedCoworkPage answers a published page to whoever holds its

@@ -24,10 +24,10 @@ func lockLive(ctx context.Context, q *db.Queries, org grn.GRN, id string) (docum
 	if err != nil {
 		return document.Node{}, err
 	}
-	if n.Reserved != "" || document.InTrash(n.Path) {
+	if n.Reserved != "" || n.TrashedAt != nil {
 		return document.Node{}, document.ErrReserved
 	}
-	if !document.Live(n.Type) {
+	if !document.Live(n.Kind) {
 		return document.Node{}, document.ErrNotLive
 	}
 	return n, nil
@@ -99,7 +99,7 @@ func (s *Store) keepLive(ctx context.Context, q *db.Queries, id pgtype.UUID, st 
 // update, where it has a state: one without makes it from the body when
 // an editor first joins.
 func (s *Store) liveText(ctx context.Context, q *db.Queries, n document.Node) error {
-	if !document.Live(n.Type) {
+	if !document.Live(n.Kind) {
 		return nil
 	}
 	pid, _ := nodeID(n.ID)
@@ -180,7 +180,7 @@ func (s *Store) PushLive(ctx context.Context, org grn.GRN, editor, id string, up
 		if err != nil {
 			return err
 		}
-		body, err := document.ApplyUpdate(s.engine, cur.Type, st, update)
+		body, err := document.ApplyUpdate(s.engine, cur.Kind, st, update)
 		if err != nil {
 			return err
 		}

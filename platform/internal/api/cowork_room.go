@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -24,9 +26,11 @@ func roomMembersToAPI(ms []document.RoomMember) []apigen.CoworkRoomMember {
 	return out
 }
 
-func meetingToAPI(m document.Meeting) apigen.CoworkMeeting {
+// meetingToAPI shows a meeting; path is the titles from the top down
+// to its page.
+func meetingToAPI(m document.Meeting, path []string) apigen.CoworkMeeting {
 	out := apigen.CoworkMeeting{
-		Id: m.ID, Room: m.Room, Page: m.Page, PagePath: m.PagePath, Name: m.Name, StartedBy: m.StartedBy,
+		Id: m.ID, Room: m.Room, Page: m.Page, PagePath: "/" + strings.Join(path, "/"), Name: m.Title, StartedBy: m.StartedBy,
 		StartedAt: m.StartedAt, EndedAt: m.EndedAt,
 	}
 	if m.NoteTaker != "" {
@@ -36,16 +40,27 @@ func meetingToAPI(m document.Meeting) apigen.CoworkMeeting {
 	return out
 }
 
-func roomToAPI(r document.Room) apigen.CoworkRoom {
+// meetings shows meetings with the path of each one's page; a page
+// that is gone leaves its path to its title.
+func (s *Server) meetings(ctx context.Context, c *caller, ms []document.Meeting) []apigen.CoworkMeeting {
+	out := make([]apigen.CoworkMeeting, 0, len(ms))
+	for _, m := range ms {
+		path, err := s.cowork.Trail(ctx, c.org, m.Page)
+		if err != nil {
+			path = []string{m.Title}
+		}
+		out = append(out, meetingToAPI(m, path))
+	}
+	return out
+}
+
+func (s *Server) roomToAPI(ctx context.Context, c *caller, r document.Room) apigen.CoworkRoom {
 	out := apigen.CoworkRoom{
 		Members: roomMembersToAPI(r.Members), Joinable: roomMembersToAPI(r.Joinable),
-		Meetings: make([]apigen.CoworkMeeting, 0, len(r.Meetings)),
-	}
-	for _, m := range r.Meetings {
-		out.Meetings = append(out.Meetings, meetingToAPI(m))
+		Meetings: s.meetings(ctx, c, r.Meetings),
 	}
 	if r.Live != nil {
-		live := meetingToAPI(*r.Live)
+		live := s.meetings(ctx, c, []document.Meeting{*r.Live})[0]
 		out.Live = &live
 	}
 	return out
@@ -63,13 +78,11 @@ func roomMessageToAPI(m document.RoomMessage) apigen.CoworkRoomMessage {
 	return apigen.CoworkRoomMessage{Id: m.ID, Sender: m.Sender, Body: m.Body, SentAt: m.SentAt}
 }
 
-// draftOf reads a node draft of a meeting page or an action item.
-func draftOf(name string, body *string, props *apigen.CoworkProperties) document.NodeDraft {
-	d := document.NodeDraft{Name: name, Body: body}
-	if props != nil {
-		d.Properties = document.Properties(*props)
-	}
-	return d
+// propsDraft reads the properties a meeting page or an action item is
+// made with.
+func propsDraft(title *string, body *string, props *apigen.CoworkPropertyValues) (document.NodeDraft, error) {
+	p, err := propertiesFromAPI(props)
+	return document.NodeDraft{Title: chatQuery(title), Body: body, Properties: p}, err
 }
 
 // GetCoworkRoom answers who is in a room and its meetings.
@@ -84,7 +97,7 @@ func (s *Server) GetCoworkRoom(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, roomToAPI(room))
+	writeJSON(w, http.StatusOK, s.roomToAPI(r.Context(), c, room))
 }
 
 // SetCoworkRoomMembers sets who is in a room.
@@ -109,7 +122,7 @@ func (s *Server) SetCoworkRoomMembers(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, roomToAPI(room))
+	writeJSON(w, http.StatusOK, s.roomToAPI(r.Context(), c, room))
 }
 
 // ListCoworkRoomMessages reads a room.
@@ -215,28 +228,30 @@ func (s *Server) PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request
 	s.postRoomMessage(w, r, who, id, false)
 }
 
-// StartCoworkMeeting starts a meeting in a room.
-func (s *Server) StartCoworkMeeting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
+// StartCoworkPageMeeting starts a meeting in a room.
+func (s *Server) StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
 	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkMeetingDraft
+	var body apigen.CoworkPageMeetingDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	d := document.MeetingDraft{Page: draftOf(body.Name, body.Body, body.Properties), Parent: body.Parent}
-	if body.NoteTaker != nil {
-		d.NoteTaker = *body.NoteTaker
+	page, err := propsDraft(body.Title, body.Body, body.Properties)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
+	d := document.MeetingDraft{Page: page, Parent: body.Parent, NoteTaker: chatQuery(body.NoteTaker)}
 	m, err := s.cowork.StartMeeting(r.Context(), c.org, c.user.GRN.String(), id, d)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, meetingToAPI(m))
+	writeJSON(w, http.StatusCreated, s.meetings(r.Context(), c, []document.Meeting{m})[0])
 }
 
 // EndCoworkMeeting ends a meeting of a room.
@@ -251,26 +266,30 @@ func (s *Server) EndCoworkMeeting(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, meetingToAPI(m))
+	writeJSON(w, http.StatusOK, s.meetings(r.Context(), c, []document.Meeting{m})[0])
 }
 
-// AddCoworkMeetingTodo makes an action item of a meeting.
-func (s *Server) AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, meeting apigen.CoworkMeetingID) {
+// AddCoworkPageActionItem makes an action item of a meeting.
+func (s *Server) AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, meeting apigen.CoworkMeetingID) {
 	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkActionItem
+	var body apigen.CoworkPageActionItem
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	a := document.ActionItem{Todo: draftOf(body.Name, body.Body, body.Properties), Parent: body.Parent}
-	n, err := s.cowork.AddActionItem(r.Context(), c.org, c.user.GRN.String(), id, meeting, a)
+	todo, err := propsDraft(body.Title, body.Body, body.Properties)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, nodeToAPI(n, true))
+	n, err := s.cowork.AddActionItem(r.Context(), c.org, c.user.GRN.String(), id, meeting, document.ActionItem{Todo: todo, Parent: body.Parent})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePage(w, r, c, http.StatusCreated, n)
 }

@@ -1,0 +1,803 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"time"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
+)
+
+// The page operations of Cowork (ADR-0356, ADR-0363): every node is a
+// page, addressed by its ID, under a parent at a position, with the
+// sheet that says what its children have.
+
+// access is what the caller may do with a page: the policy service's
+// answer to the document actions, as the role the strongest of them
+// makes (ADR-0363 decision 9). Until pages carry access of their own
+// the answer is the organization's, so it is the same for every page
+// and asked once a request.
+func (s *Server) access(r *http.Request, c *caller) (apigen.CoworkPageAccess, error) {
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	write, err := s.allows(probe, c, c.org, org.ActionDocumentWrite)
+	if err != nil {
+		return apigen.CoworkPageAccess{}, err
+	}
+	manage := false
+	if write {
+		if manage, err = s.allows(probe, c, c.org, org.ActionDocumentManage); err != nil {
+			return apigen.CoworkPageAccess{}, err
+		}
+	}
+	role, _ := cowork.RoleFrom(func(a cowork.Action) bool {
+		switch a {
+		case cowork.ActionRead:
+			return true
+		case cowork.ActionManage:
+			return manage
+		}
+		return write
+	})
+	return apigen.CoworkPageAccess{Role: apigen.CoworkShareRole(role)}, nil
+}
+
+// visible is the pages the caller may read. Access is the
+// organization's until pages carry shares of their own, so every page
+// is visible.
+func (s *Server) visible(*http.Request, *caller) document.Visible { return document.Everything }
+
+// convert carries a value across two types that spell it the same in
+// JSON, as the API's sheet and the library's are.
+func convert[To any](from any) (To, error) {
+	var to To
+	raw, err := json.Marshal(from)
+	if err != nil {
+		return to, errorx.Wrap(err, "encode the value", errorx.KindInternal)
+	}
+	if err := json.Unmarshal(raw, &to); err != nil {
+		return to, errorx.Wrap(err, "the value is not well formed", errorx.KindInvalidArgument)
+	}
+	return to, nil
+}
+
+func sheetToAPI(sheet cowork.Sheet) apigen.CoworkSheet {
+	out, err := convert[apigen.CoworkSheet](sheet)
+	if err != nil {
+		return apigen.CoworkSheet{Properties: []apigen.CoworkPropertyDefinition{}, Views: []apigen.CoworkPageView{}}
+	}
+	if out.Properties == nil {
+		out.Properties = []apigen.CoworkPropertyDefinition{}
+	}
+	if out.Views == nil {
+		out.Views = []apigen.CoworkPageView{}
+	}
+	return out
+}
+
+func sheetFromAPI(sheet apigen.CoworkSheet) (cowork.Sheet, error) {
+	return convert[cowork.Sheet](sheet)
+}
+
+func propertyValues(p document.Properties) apigen.CoworkPropertyValues {
+	out := apigen.CoworkPropertyValues{}
+	for id, raw := range p {
+		out[id] = raw
+	}
+	return out
+}
+
+// propertiesFromAPI keeps values as the JSON they were sent in; the
+// store reads each as its property's kind.
+func propertiesFromAPI(p *apigen.CoworkPropertyValues) (document.Properties, error) {
+	if p == nil {
+		return nil, nil
+	}
+	out := make(document.Properties, len(*p))
+	for id, v := range *p {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, errorx.Wrap(err, "a property value", errorx.KindInvalidArgument)
+		}
+		out[id] = raw
+	}
+	return out, nil
+}
+
+// pageToAPI shows a page; withBody leaves the body out, as a list does.
+func pageToAPI(n document.Node, a apigen.CoworkPageAccess, withBody bool) apigen.CoworkPage {
+	out := apigen.CoworkPage{
+		Id: n.ID, Parent: optional(n.Parent), Position: n.Position, Title: n.Title, Kind: apigen.CoworkPageKind(n.Kind),
+		Properties: propertyValues(n.Properties), Sheet: sheetToAPI(n.SheetOf()), Access: a, TrashedAt: n.TrashedAt,
+		Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size, CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt,
+	}
+	if n.Reserved != "" {
+		r := apigen.CoworkPageReserved(n.Reserved)
+		out.Reserved = &r
+	}
+	if withBody {
+		body := n.Body
+		out.Body = &body
+	}
+	if n.File != nil {
+		out.File = &apigen.CoworkFile{MediaType: n.File.MediaType, Bytes: n.File.Bytes}
+	}
+	if len(n.Runs) > 0 {
+		runs := make([]apigen.CoworkRun, 0, len(n.Runs))
+		for _, run := range n.Runs {
+			runs = append(runs, apigen.CoworkRun{Bot: run.Bot, At: run.At, Outcome: apigen.CoworkRunOutcome(run.Outcome), Note: optional(run.Note)})
+		}
+		out.Runs = &runs
+	}
+	return out
+}
+
+func pagesToAPI(nodes []document.Node, a apigen.CoworkPageAccess) []apigen.CoworkPage {
+	out := make([]apigen.CoworkPage, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, pageToAPI(n, a, false))
+	}
+	return out
+}
+
+func versionToPageAPI(v document.NodeVersion, withBody bool) apigen.CoworkPageVersion {
+	out := apigen.CoworkPageVersion{
+		Version: v.Version, Kind: apigen.CoworkPageVersionKind(v.Kind), Title: v.Title, Parent: optional(v.Parent),
+		Properties: propertyValues(v.Properties), Editor: v.Editor, Authors: []string{v.Editor}, At: v.At,
+	}
+	if v.Sheet != nil {
+		sheet := sheetToAPI(*v.Sheet)
+		out.Sheet = &sheet
+	}
+	if withBody {
+		body := v.Body
+		out.Body = &body
+	}
+	return out
+}
+
+func pageDraftFromAPI(body apigen.CoworkPageDraft) (document.NodeDraft, error) {
+	props, err := propertiesFromAPI(body.Properties)
+	if err != nil {
+		return document.NodeDraft{}, err
+	}
+	d := document.NodeDraft{
+		Parent: chatQuery(body.Parent), After: chatQuery(body.After), Title: chatQuery(body.Title), Body: body.Body,
+		Properties: props,
+	}
+	if body.Kind != nil {
+		d.Kind = document.NodeKind(*body.Kind)
+	}
+	return d, nil
+}
+
+func pageChangeFromAPI(body apigen.CoworkPageChange) document.NodeChange {
+	return document.NodeChange{Title: body.Title, Body: body.Body, Version: body.Version}
+}
+
+// ListCoworkPages lists the children of a page, or the trash.
+func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkPagesParams) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	a, err := s.access(r, c)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if params.Trashed != nil && *params.Trashed {
+		nodes, err := s.cowork.Trash(r.Context(), c.org)
+		if err == nil {
+			nodes, err = s.visible(r, c)(r.Context(), nodes)
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, apigen.CoworkPageList{Pages: pagesToAPI(nodes, a)})
+		return
+	}
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.ChildrenPerPage)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	f := p.Filter()
+	nodes, err := s.cowork.Children(r.Context(), c.org, chatQuery(params.Parent), document.Cursor{Position: f.After.Key, ID: f.After.ID}, f.Limit)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	nodes, next := listfilter.Cut(nodes, p, func(n document.Node) listfilter.Cursor {
+		return listfilter.Cursor{Key: n.Position, ID: n.ID}
+	})
+	if nodes, err = s.visible(r, c)(r.Context(), nodes); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkPageList{Pages: pagesToAPI(nodes, a), NextPageToken: next})
+}
+
+// CreateCoworkPage makes a page.
+func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.CoworkPageDraft
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	d, err := pageDraftFromAPI(body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.CreateNode(r.Context(), c.org, c.user.GRN.String(), d)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.wakeCowork(r.Context(), c, n, document.Wakes(nil, n))
+	s.writePage(w, r, c, http.StatusCreated, n)
+}
+
+// writePage answers a page with its body and the caller's access.
+func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node) {
+	a, err := s.access(r, c)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, status, pageToAPI(n, a, true))
+}
+
+// GetCoworkPage reads a page.
+func (s *Server) GetCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePage(w, r, c, http.StatusOK, n)
+}
+
+// ChangeCoworkPage changes a page's title and body.
+func (s *Server) ChangeCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.CoworkPageChange
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	// What the page said before is read to wake only whom the change
+	// newly calls on; one that cannot be read leaves the change to
+	// answer for itself.
+	before, beforeErr := s.cowork.Node(r.Context(), c.org, id)
+	n, err := s.cowork.ChangeNode(r.Context(), c.org, c.user.GRN.String(), id, pageChangeFromAPI(body))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if beforeErr == nil {
+		s.wakeCowork(r.Context(), c, n, document.Wakes(&before, n))
+	}
+	s.writePage(w, r, c, http.StatusOK, n)
+}
+
+// SetCoworkPageProperties sets or clears some of a page's values.
+func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.CoworkPropertyPatch
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	patch := make(map[string]json.RawMessage, len(body.Properties))
+	for id, v := range body.Properties {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			writeError(w, errorx.Wrap(err, "a property value", errorx.KindInvalidArgument))
+			return
+		}
+		patch[id] = raw
+	}
+	before, beforeErr := s.cowork.Node(r.Context(), c.org, id)
+	n, err := s.cowork.SetProperties(r.Context(), c.org, c.user.GRN.String(), id, patch)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if beforeErr == nil {
+		s.wakeCowork(r.Context(), c, n, document.Wakes(&before, n))
+	}
+	s.writePage(w, r, c, http.StatusOK, n)
+}
+
+// ChangeCoworkPageSheet replaces what a page says of its children.
+func (s *Server) ChangeCoworkPageSheet(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.CoworkSheetChange
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	sheet, err := sheetFromAPI(body.Sheet)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.ChangeSheet(r.Context(), c.org, c.user.GRN.String(), id, sheet, body.Version)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePage(w, r, c, http.StatusOK, n)
+}
+
+// MoveCoworkPage moves a page under another, or reorders it.
+func (s *Server) MoveCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.CoworkPageMove
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.MoveNode(r.Context(), c.org, c.user.GRN.String(), id,
+		document.NodeMove{Parent: chatQuery(body.Parent), After: chatQuery(body.After)})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePage(w, r, c, http.StatusOK, n)
+}
+
+// TrashCoworkPage moves a page and what is under it to the trash.
+func (s *Server) TrashCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePage(w, r, c, http.StatusOK, n)
+}
+
+// RestoreCoworkPage brings a page back from the trash.
+func (s *Server) RestoreCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.RestoreNode(r.Context(), c.org, c.user.GRN.String(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePage(w, r, c, http.StatusOK, n)
+}
+
+// QueryCoworkView reads the children of a page through one of its
+// views.
+func (s *Server) QueryCoworkView(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, view apigen.CoworkViewID) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.CoworkViewQuery
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	read := document.ViewRead{Me: c.user.GRN.String(), From: body.From, To: body.To, After: chatQuery(body.PageToken)}
+	if read.Location, err = time.LoadLocation(body.TimeZone); err != nil || body.TimeZone == "" {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "timeZone is an IANA time zone, such as Asia/Seoul"))
+		return
+	}
+	if body.Filter != nil {
+		f, err := convert[[]cowork.Condition](*body.Filter)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		read.Filter = &f
+	}
+	if body.Sort != nil {
+		k, err := convert[[]cowork.SortKey](*body.Sort)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		read.Sort = &k
+	}
+	parent, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	children, err := s.cowork.AllChildren(r.Context(), c.org, id)
+	if err == nil {
+		children, err = s.visible(r, c)(r.Context(), children)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	ans, err := document.QueryView(parent, view, children, read)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	a, err := s.access(r, c)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.CoworkViewAnswer{Pages: pagesToAPI(ans.Rows, a), NextPageToken: optional(ans.Next)}
+	if ans.Layout == cowork.LayoutBoard {
+		groups := make([]apigen.CoworkViewGroup, 0, len(ans.Groups))
+		for _, g := range ans.Groups {
+			groups = append(groups, apigen.CoworkViewGroup{Key: optional(g.Key), Count: g.Count})
+		}
+		out.Groups = &groups
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ListCoworkPageVersions lists a page's versions.
+func (s *Server) ListCoworkPageVersions(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	versions, err := s.cowork.Versions(r.Context(), c.org, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.CoworkPageVersionList{Versions: make([]apigen.CoworkPageVersion, 0, len(versions))}
+	for _, v := range versions {
+		out.Versions = append(out.Versions, versionToPageAPI(v, false))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetCoworkPageVersion reads one version of a page.
+func (s *Server) GetCoworkPageVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, version int) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	v, err := s.cowork.Version(r.Context(), c.org, id, version)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, versionToPageAPI(v, true))
+}
+
+// PutCoworkPageFile keeps a file in a file page.
+func (s *Server) PutCoworkPageFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, document.MaxFileBytes+1))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, errBodyTooLarge)
+			return
+		}
+		writeError(w, errorx.Wrap(err, "request body", errorx.KindInvalidArgument))
+		return
+	}
+	n, err := s.cowork.PutFile(r.Context(), c.org, c.user.GRN.String(), id, data)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	a, err := s.access(r, c)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pageToAPI(n, a, false))
+}
+
+// SearchCoworkPages searches the pages in memory, a title by the start
+// of a word and a body by whole words.
+func (s *Server) SearchCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.SearchCoworkPagesParams) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	q, err := document.Query(params.Q)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	keep := func(n document.Node) bool { return document.Matches(n, q) }
+	if under := chatQuery(params.Under); under != "" {
+		inside, err := s.descendants(r.Context(), c, under)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		keep = func(n document.Node) bool { return inside[n.ID] && document.Matches(n, q) }
+	}
+	found, err := document.Find(r.Context(), s.cowork, c.org, s.visible(r, c), keep, document.SearchResults)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePages(w, r, c, found)
+}
+
+// descendants are the IDs of the pages under the page id, outside the
+// trash.
+func (s *Server) descendants(ctx context.Context, c *caller, id string) (map[string]bool, error) {
+	if _, err := s.cowork.Node(ctx, c.org, id); err != nil {
+		return nil, err
+	}
+	all, err := s.cowork.Tree(ctx, c.org)
+	if err != nil {
+		return nil, err
+	}
+	under := map[string]bool{id: true}
+	for grew := true; grew; {
+		grew = false
+		for _, n := range all {
+			if !under[n.ID] && under[n.Parent] {
+				under[n.ID] = true
+				grew = true
+			}
+		}
+	}
+	delete(under, id)
+	return under, nil
+}
+
+func (s *Server) writePages(w http.ResponseWriter, r *http.Request, c *caller, nodes []document.Node) {
+	a, err := s.access(r, c)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkPageList{Pages: pagesToAPI(nodes, a)})
+}
+
+// ListCoworkPageBacklinks lists the pages that link a page, found by
+// reading the links of the pages in memory.
+func (s *Server) ListCoworkPageBacklinks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if _, err := s.cowork.Node(r.Context(), c.org, id); err != nil {
+		writeError(w, err)
+		return
+	}
+	found, err := document.Find(r.Context(), s.cowork, c.org, s.visible(r, c),
+		func(n document.Node) bool { return n.ID != id && n.LinksTo(id) }, document.SearchResults)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePages(w, r, c, found)
+}
+
+// GetCoworkPageTree answers every page outside the trash and the
+// memory.
+func (s *Server) GetCoworkPageTree(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	nodes, err := s.cowork.Tree(r.Context(), c.org)
+	if err == nil {
+		nodes, err = s.visible(r, c)(r.Context(), nodes)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePages(w, r, c, nodes)
+}
+
+// ListPinnedCoworkPages answers the organization's pinned pages.
+func (s *Server) ListPinnedCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	nodes, err := s.cowork.Pins(r.Context(), c.org)
+	if err == nil {
+		nodes, err = s.visible(r, c)(r.Context(), nodes)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writePages(w, r, c, nodes)
+}
+
+func (s *Server) writeAgenda(w http.ResponseWriter, r *http.Request, c *caller, entries []document.AgendaEntry, size *int32, token *string) {
+	var n int
+	if size != nil {
+		n = int(*size)
+	}
+	page, next, err := document.AgendaPage(entries, n, chatQuery(token))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	a, err := s.access(r, c)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := apigen.CoworkAgenda{Entries: make([]apigen.CoworkAgendaEntry, 0, len(page)), NextPageToken: optional(next)}
+	for _, e := range page {
+		roles := make([]apigen.CoworkAgendaRole, 0, len(e.Roles))
+		for _, role := range e.Roles {
+			roles = append(roles, apigen.CoworkAgendaRole(role))
+		}
+		out.Entries = append(out.Entries, apigen.CoworkAgendaEntry{Page: pageToAPI(e.Node, a, false), Roles: roles})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ListMyAssignedCoworkPages answers the pages assigned to the caller,
+// or whose accountable they are, not done.
+func (s *Server) ListMyAssignedCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListMyAssignedCoworkPagesParams) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	me := c.user.GRN.String()
+	found, err := document.Find(r.Context(), s.cowork, c.org, s.visible(r, c),
+		func(n document.Node) bool { return document.Names(n, me) }, document.MaxScan)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeAgenda(w, r, c, document.Assigned(found, me), params.PageSize, params.PageToken)
+}
+
+// ListMyScheduledCoworkPages answers the pages the caller is named on
+// that fall within a span.
+func (s *Server) ListMyScheduledCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListMyScheduledCoworkPagesParams) {
+	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	me := c.user.GRN.String()
+	found, err := document.Find(r.Context(), s.cowork, c.org, s.visible(r, c),
+		func(n document.Node) bool { return document.Names(n, me) }, document.MaxScan)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	entries, err := document.Scheduled(found, me, params.From, params.To)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeAgenda(w, r, c, entries, params.PageSize, params.PageToken)
+}
+
+// RecordCoworkPageRun records a run of the registered bot that presents
+// its credential on the page assigned to it. The credential is the
+// whole of its authority, as for its chat (ADR-0294).
+func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id apigen.CoworkPageID) {
+	if s.cowork == nil {
+		writeError(w, errorx.New(errorx.KindUnavailable, "Cowork is not configured"))
+		return
+	}
+	held, err := s.botCall(r, orgSlug, bot)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.CoworkRunReport
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.String(), id, document.Run{
+		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pageToAPI(n, apigen.CoworkPageAccess{Role: apigen.CoworkShareEdit}, false))
+}
+
+// The operations whose work is a later release's: the blocks of a
+// page, an edit by block ID, taking a page back, taking one
+// principal's changes back and naming a version. They are routed and
+// authorized, and answer 501 cowork.unavailable, so a client finds
+// out rather than meeting a 404.
+
+func (s *Server) unavailable(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, action string) {
+	if _, err := s.coworkBotCall(r, orgSlug, action); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeError(w, document.ErrUnavailable)
+}
+
+// ListCoworkPageBlocks is not served yet.
+func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID) {
+	s.unavailable(w, r, orgSlug, org.ActionDocumentRead)
+}
+
+// EditCoworkPage is not served yet.
+func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID) {
+	s.unavailable(w, r, orgSlug, org.ActionDocumentWrite)
+}
+
+// RevertCoworkPage is not served yet.
+func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID) {
+	s.unavailable(w, r, orgSlug, org.ActionDocumentWrite)
+}
+
+// TakeBackCoworkPageChanges is not served yet.
+func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID) {
+	s.unavailable(w, r, orgSlug, org.ActionDocumentWrite)
+}
+
+// NameCoworkPageVersion is not served yet.
+func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.CoworkPageID, _ int) {
+	s.unavailable(w, r, orgSlug, org.ActionDocumentWrite)
+}

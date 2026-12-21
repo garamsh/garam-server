@@ -1,7 +1,7 @@
 package document_test
 
 import (
-	"strings"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -25,129 +25,87 @@ func TestIsPerson_TellsAMemberFromABot(t *testing.T) {
 	assert.False(t, document.IsPerson("alice"))
 }
 
-func TestNodeDraftPrepare_GivesAScheduleAndATodoTheirOwnFields(t *testing.T) {
-	d, err := document.NodeDraft{Name: "Weekly sync", Type: document.NodeSchedule}.Prepare(nil, alice, now)
-	require.NoError(t, err)
-	require.NotNil(t, d.Schedule)
-	assert.Equal(t, time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC), d.Schedule.Start)
-	assert.Empty(t, d.Schedule.Attendees)
-	assert.Nil(t, d.Todo)
-
-	d, err = document.NodeDraft{Name: "Copy", Type: document.NodeTodo}.Prepare(nil, alice, now)
-	require.NoError(t, err)
-	require.NotNil(t, d.Todo)
-	assert.Equal(t, document.Todo{Accountable: alice, Status: document.TodoPlanned, Runs: []document.TodoRun{}}, *d.Todo)
-
-	_, err = document.NodeDraft{Name: "p", Schedule: &document.Schedule{Start: now}}.Prepare(nil, alice, now)
-	assert.ErrorIs(t, err, document.ErrSchedule)
-	_, err = document.NodeDraft{Name: "p", Todo: &document.Todo{}}.Prepare(nil, alice, now)
-	assert.ErrorIs(t, err, document.ErrTodo)
-}
-
-func TestScheduleValid_RefusesWhatNoScheduleHolds(t *testing.T) {
-	end := now.Add(time.Hour)
-	in := time.FixedZone("KST", 9*3600)
-	s, err := document.Schedule{Start: now.In(in), End: &end, Attendees: []string{alice, loa}}.Valid()
-	require.NoError(t, err)
-	assert.Equal(t, time.UTC, s.Start.Location())
-	assert.Equal(t, []string{alice, loa}, s.Attendees)
-
-	early := now.Add(-time.Minute)
-	many := make([]string, document.MaxAttendees+1)
-	for i := range many {
-		many[i] = grn.New(grn.RootOwner, "user", strings.Repeat("a", i+1)).String()
+// page is a page holding the built-in values props.
+func page(id string, props map[string]any) document.Node {
+	p := document.Properties{}
+	for k, v := range props {
+		b, _ := json.Marshal(v)
+		p[k] = b
 	}
-	for name, bad := range map[string]document.Schedule{
-		"no start":           {},
-		"ends before":        {Start: now, End: &early},
-		"twice":              {Start: now, Attendees: []string{alice, alice}},
-		"not a participant":  {Start: now, Attendees: []string{"alice"}},
-		"too many attendees": {Start: now, Attendees: many},
-	} {
-		_, err := bad.Valid()
-		assert.ErrorIs(t, err, document.ErrSchedule, name)
-	}
-}
-
-func TestTodoPrepare_TheAssigneeAnswersByDefault(t *testing.T) {
-	td, err := document.Todo{Assignee: bob}.Prepare(alice, nil)
-	require.NoError(t, err)
-	assert.Equal(t, bob, td.Accountable, "a member assigned answers for it")
-
-	td, err = document.Todo{Assignee: loa, Due: "2026-12-17"}.Prepare(alice, nil)
-	require.NoError(t, err)
-	assert.Equal(t, loa, td.Accountable, "a bot assigned answers for it")
-
-	td, err = document.Todo{Due: "2026-12-17"}.Prepare(alice, nil)
-	require.NoError(t, err)
-	assert.Equal(t, alice, td.Accountable, "where it is assigned to no one its writer answers")
-
-	td, err = document.Todo{Accountable: loa}.Prepare(alice, nil)
-	require.NoError(t, err)
-	assert.Equal(t, loa, td.Accountable, "the participant the editor names stays")
-
-	_, err = document.Todo{Accountable: "alice"}.Prepare(alice, nil)
-	assert.ErrorIs(t, err, document.ErrAccountable, "an accountable is a participant by GRN")
-
-	for name, bad := range map[string]document.Todo{
-		"status":   {Status: "later"},
-		"due":      {Due: "Thursday"},
-		"assignee": {Assignee: "bob"},
-	} {
-		_, err := bad.Prepare(alice, nil)
-		assert.ErrorIs(t, err, document.ErrTodo, name)
-	}
-}
-
-func TestApplyNode_ChangesAScheduleOrATodoAndKeepsTheRuns(t *testing.T) {
-	runs := []document.TodoRun{{Bot: loa, At: now, Outcome: document.RunDone}}
-	cur := document.Node{
-		Path: "t", Name: "t", Type: document.NodeTodo, Version: 1, Properties: document.Properties{},
-		Todo: &document.Todo{Assignee: loa, Accountable: alice, Status: document.TodoPlanned, Runs: runs},
-	}
-	next, err := document.ApplyNode(cur, nil, bob, document.NodeChange{Todo: &document.Todo{Assignee: loa, Accountable: alice, Status: document.TodoDone}}, noOld)
-	require.NoError(t, err)
-	assert.Equal(t, document.TodoDone, next.Todo.Status)
-	assert.Equal(t, runs, next.Todo.Runs)
-	assert.Equal(t, 2, next.Version)
-
-	_, err = document.ApplyNode(cur, nil, bob, document.NodeChange{Todo: &document.Todo{Assignee: loa, Accountable: alice}}, noOld)
-	assert.ErrorIs(t, err, document.ErrNoChange)
-	_, err = document.ApplyNode(cur, nil, bob, document.NodeChange{Schedule: &document.Schedule{Start: now}}, noOld)
-	assert.ErrorIs(t, err, document.ErrSchedule)
-
-	meeting := document.Node{Path: "m", Name: "m", Type: document.NodeSchedule, Version: 1, Properties: document.Properties{}}
-	next, err = document.ApplyNode(meeting, nil, bob, document.NodeChange{Schedule: &document.Schedule{Start: now, Attendees: []string{bob}}}, noOld)
-	require.NoError(t, err)
-	assert.Equal(t, []string{bob}, next.Schedule.Attendees)
+	return document.Node{ID: id, Title: id, Kind: document.NodePage, Properties: p, ChangedAt: now}
 }
 
 func TestApplyRun_TakesTheAssigneeBotsRunsOnly(t *testing.T) {
-	cur := document.Node{
-		Path: "t", Name: "t", Type: document.NodeTodo, Version: 3,
-		Todo: &document.Todo{Assignee: loa, Accountable: alice, Status: document.TodoDoing, Runs: []document.TodoRun{}},
-	}
-	next, err := document.ApplyRun(cur, loa, document.TodoRun{At: now, Outcome: document.RunFailed, Note: "registry refused"})
+	cur := page("t", map[string]any{"assignee": loa, "status": "doing"})
+	run, err := document.ApplyRun(cur, loa, document.Run{At: now, Outcome: document.RunFailed, Note: "registry refused"})
 	require.NoError(t, err)
-	assert.Equal(t, 4, next.Version)
-	assert.Equal(t, loa, next.Editor)
-	assert.Equal(t, []document.TodoRun{{Bot: loa, At: now, Outcome: document.RunFailed, Note: "registry refused"}}, next.Todo.Runs)
+	assert.Equal(t, document.Run{Bot: loa, At: now, Outcome: document.RunFailed, Note: "registry refused"}, run)
 
-	_, err = document.ApplyRun(cur, grn.New("acme", "bot", "other").String(), document.TodoRun{Outcome: document.RunDone})
+	other := grn.New("acme", "bot", "other").String()
+	_, err = document.ApplyRun(cur, other, document.Run{Outcome: document.RunDone})
 	assert.ErrorIs(t, err, document.ErrNotAssignee)
-	_, err = document.ApplyRun(cur, loa, document.TodoRun{Outcome: "maybe"})
+	_, err = document.ApplyRun(cur, loa, document.Run{Outcome: "maybe"})
 	assert.ErrorIs(t, err, document.ErrRun)
-	trashed := cur
-	trashed.Path = ".trash/t"
-	_, err = document.ApplyRun(trashed, loa, document.TodoRun{Outcome: document.RunDone})
-	assert.ErrorIs(t, err, document.ErrReserved)
+	_, err = document.ApplyRun(page("u", nil), loa, document.Run{Outcome: document.RunDone})
+	assert.ErrorIs(t, err, document.ErrNotAssignee, "a page assigned to no one takes no run")
+	person := page("v", map[string]any{"assignee": alice})
+	_, err = document.ApplyRun(person, alice, document.Run{Outcome: document.RunDone})
+	assert.ErrorIs(t, err, document.ErrNotAssignee, "a person records no run")
 
-	full := cur
-	full.Todo = &document.Todo{Assignee: loa, Accountable: alice, Status: document.TodoDoing}
-	for i := range document.MaxRuns + 1 {
-		full, err = document.ApplyRun(full, loa, document.TodoRun{At: now.Add(time.Duration(i) * time.Minute), Outcome: document.RunDone})
-		require.NoError(t, err)
+	at := now
+	trashed := cur
+	trashed.TrashedAt = &at
+	_, err = document.ApplyRun(trashed, loa, document.Run{Outcome: document.RunDone})
+	assert.ErrorIs(t, err, document.ErrReserved)
+}
+
+func TestAssigned_NotDoneNamingMeEarliestDueFirstUndatedLast(t *testing.T) {
+	late := page("late", map[string]any{"assignee": alice, "due": map[string]any{"start": "2026-12-20"}})
+	soon := page("soon", map[string]any{"accountable": alice, "due": map[string]any{"start": "2026-12-15"}, "status": "doing"})
+	undated := page("undated", map[string]any{"assignee": alice})
+	done := page("done", map[string]any{"assignee": alice, "status": "done"})
+	notMine := page("bobs", map[string]any{"assignee": bob})
+	attending := page("meeting", map[string]any{"attendees": []string{alice}})
+
+	got := document.Assigned([]document.Node{undated, late, done, notMine, soon, attending}, alice)
+	require.Len(t, got, 3)
+	assert.Equal(t, []string{"soon", "late", "undated"}, []string{got[0].Node.ID, got[1].Node.ID, got[2].Node.ID})
+	assert.Equal(t, []document.AgendaRole{document.AgendaAccountable}, got[0].Roles)
+	assert.Equal(t, []document.AgendaRole{document.AgendaAssignee}, got[1].Roles)
+}
+
+func TestScheduled_MeetingsOfTheSpanNamingMeByAttendanceOrAssignment(t *testing.T) {
+	meet := func(id, start string, who ...string) document.Node {
+		return page(id, map[string]any{"when": map[string]any{"start": start}, "attendees": who})
 	}
-	assert.Len(t, full.Todo.Runs, document.MaxRuns)
-	assert.Equal(t, now.Add(time.Minute), full.Todo.Runs[0].At, "the oldest run is dropped")
+	in := meet("in", "2026-12-15T10:00:00Z", alice)
+	out := meet("out", "2027-01-15T10:00:00Z", alice)
+	other := meet("other", "2026-12-15T10:00:00Z", bob)
+	assigned := page("assigned", map[string]any{"when": map[string]any{"start": "2026-12-14T08:00:00Z"}, "assignee": alice})
+
+	from, to := now.Add(-24*time.Hour), now.Add(7*24*time.Hour)
+	got, err := document.Scheduled([]document.Node{in, out, other, assigned}, alice, from, to)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, "assigned", got[0].Node.ID, "the earliest first")
+	assert.Equal(t, []document.AgendaRole{document.AgendaAttendee}, got[1].Roles)
+
+	_, err = document.Scheduled(nil, alice, to, from)
+	assert.ErrorIs(t, err, document.ErrAgendaSpan)
+}
+
+func TestAgendaPage_CutsByTheTokenAndRefusesAForeignOne(t *testing.T) {
+	entries := make([]document.AgendaEntry, 5)
+	first, next, err := document.AgendaPage(entries, 2, "")
+	require.NoError(t, err)
+	assert.Len(t, first, 2)
+	assert.Equal(t, "2", next)
+	last, next, err := document.AgendaPage(entries, 2, "4")
+	require.NoError(t, err)
+	assert.Len(t, last, 1)
+	assert.Empty(t, next)
+	for _, bad := range []string{"x", "-1", "9"} {
+		_, _, err := document.AgendaPage(entries, 2, bad)
+		assert.ErrorIs(t, err, document.ErrAgendaToken, bad)
+	}
 }

@@ -31,7 +31,7 @@ func (s *liveStub) JoinLive(_ context.Context, _ grn.GRN, _ string) (document.Li
 
 func (s *liveStub) PushLive(_ context.Context, _ grn.GRN, editor, id string, update []byte) (document.LivePush, error) {
 	s.pushed, s.editor = update, editor
-	return document.LivePush{Node: document.Node{ID: id, Name: "Plan", Type: document.NodePage, Body: "hi"}, Revision: 5}, s.refused
+	return document.LivePush{Node: document.Node{ID: id, Title: "Plan", Kind: document.NodePage, Body: "hi"}, Revision: 5}, s.refused
 }
 
 func (s *liveStub) LiveSince(_ context.Context, _ grn.GRN, _ string, vector []byte) (document.LiveSync, error) {

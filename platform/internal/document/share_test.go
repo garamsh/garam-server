@@ -10,12 +10,12 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 )
 
-func TestShareable_PagesSchedulesAndTodosOutsideTheTrash(t *testing.T) {
-	assert.NoError(t, document.Shareable(document.NodePage, "Ops/Recovery"))
-	assert.NoError(t, document.Shareable(document.NodeTodo, "Ops/Check"))
-	assert.ErrorIs(t, document.Shareable(document.NodeDrawer, "Ops"), document.ErrNotShareable)
-	assert.ErrorIs(t, document.Shareable(document.NodeFile, "Ops/a.csv"), document.ErrNotShareable)
-	assert.ErrorIs(t, document.Shareable(document.NodePage, ".trash/Recovery"), document.ErrNotShareable)
+func TestShareable_PagesOutsideTheTrashAndTheMemory(t *testing.T) {
+	assert.NoError(t, document.Shareable(document.NodePage, false, false))
+	assert.ErrorIs(t, document.Shareable(document.NodeFile, false, false), document.ErrNotShareable)
+	assert.ErrorIs(t, document.Shareable(document.NodeCanvas, false, false), document.ErrNotShareable)
+	assert.ErrorIs(t, document.Shareable(document.NodePage, true, false), document.ErrNotShareable)
+	assert.ErrorIs(t, document.Shareable(document.NodePage, false, true), document.ErrNotShareable)
 }
 
 func TestShareDrafts_EachRecipientOnceNeverTheSharer(t *testing.T) {
@@ -52,6 +52,8 @@ func TestCopySourceAndComment_AreChecked(t *testing.T) {
 	_, err = document.CommentBody(strings.Repeat("x", document.MaxCommentBytes+1))
 	assert.ErrorIs(t, err, document.ErrComment)
 	_, err = document.CopyWrite{Name: "", Body: "x"}.Valid()
+	assert.NoError(t, err, "a title may be empty")
+	_, err = document.CopyWrite{Name: strings.Repeat("x", 101), Body: "x"}.Valid()
 	assert.Error(t, err)
 }
 

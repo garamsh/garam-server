@@ -1,40 +1,25 @@
 package document
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// A schedule and a to-do carry fixed fields beside the properties their
-// drawer gives them (ADR-0294, ADR-0336): a schedule its time, its
-// attendees and the chat room it is held in, a to-do who does it, who
-// answers for it, where it stands, when it is due and what the bot
-// doing it ran. Every node of the type has them, so the home gathers
-// the caller's own from the whole space without knowing any drawer's
-// fields.
+// The built-in properties of a page are what an item is (ADR-0356
+// decision 2): who does it, who answers for it, where it stands, when
+// it is due, when it is held and who attends. They are the only ones
+// the agenda lists and the wakes read. A bot's runs on a page assigned
+// to it are kept beside the page (ADR-0294).
 
-// TodoStatus is where a to-do stands.
-type TodoStatus string
-
-// The statuses of a to-do.
-const (
-	TodoPlanned TodoStatus = "planned"
-	TodoDoing   TodoStatus = "doing"
-	TodoWaiting TodoStatus = "waiting"
-	TodoDone    TodoStatus = "done"
-)
-
-// TodoStatuses are the statuses a to-do may have, in the order a board
-// shows them.
-var TodoStatuses = []TodoStatus{TodoPlanned, TodoDoing, TodoWaiting, TodoDone}
-
-// RunOutcome is how a bot's run on a to-do ended.
+// RunOutcome is how a bot's run on a page ended.
 type RunOutcome string
 
 // The outcomes of a run.
@@ -43,72 +28,35 @@ const (
 	RunFailed RunOutcome = "failed"
 )
 
-// The limits of a schedule and a to-do.
+// The limits of a run and the agenda.
 const (
-	MaxAttendees = 50
-	// MaxRuns is how many runs a to-do keeps; an older one is dropped.
+	// MaxRuns is how many runs a page keeps; an older one is dropped.
 	MaxRuns      = 50
 	MaxNoteRunes = 1000
-	// MyItems is the most schedules, and the most to-dos, a caller's
-	// own answer.
+	// MyItems is the most entries one agenda list answers.
 	MyItems = 50
 )
 
-// Sentinel errors of a schedule and a to-do.
+// Sentinel errors of the agenda and the runs.
 var (
-	ErrSchedule = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.schedule",
-		fmt.Sprintf("a schedule node has a start, an end not before it and at most %d attendees, each a member or a bot once", MaxAttendees),
-		map[string]string{"max": strconv.Itoa(MaxAttendees)})
 	ErrRoom = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.room",
-		"a schedule's room is a chat room of the same Cowork, outside the trash", nil)
-	ErrTodo = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.todo",
-		"a to-do node is planned, doing, waiting or done, is due on a YYYY-MM-DD date, and is assigned to a member or a bot", nil)
-	ErrAccountable = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.accountable",
-		"a to-do keeps a participant accountable: a member or a bot", nil)
+		"a page's room is a chat room page of the same Cowork, outside the trash", nil)
 	ErrNotAssignee = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.not_assignee",
-		"only the bot a to-do is assigned to records a run on it", nil)
+		"only the bot a page is assigned to records a run on it", nil)
 	ErrRun = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.run",
 		fmt.Sprintf("a run is done or failed, with a note of at most %d characters", MaxNoteRunes), nil)
+	ErrAgendaSpan = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.span",
+		"a span starts before it ends", nil)
+	ErrAgendaToken = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.token",
+		"the token is not one this list answered", nil)
 )
 
-// Schedule is what a schedule node says of itself.
-type Schedule struct {
-	Start time.Time  `json:"start"`
-	End   *time.Time `json:"end,omitempty"`
-	// Attendees are the members and bots it is for, by GRN.
-	Attendees []string `json:"attendees"`
-	// Room is the ID of the chat room node it is held in, if any.
-	Room string `json:"room,omitempty"`
-}
-
-// TodoRun is one run of a bot on the to-do assigned to it.
-type TodoRun struct {
-	Bot     string     `json:"bot"`
-	At      time.Time  `json:"at"`
-	Outcome RunOutcome `json:"outcome"`
-	Note    string     `json:"note,omitempty"`
-}
-
-// Todo is what a to-do node says of itself.
-type Todo struct {
-	// Assignee is the member or bot doing it, by GRN, if anyone.
-	Assignee string `json:"assignee,omitempty"`
-	// Accountable is the participant who answers for it, a member or a
-	// bot, the assignee by default (ADR-0336).
-	Accountable string     `json:"accountable"`
-	Status      TodoStatus `json:"status"`
-	// Due is a YYYY-MM-DD date, if it has one.
-	Due string `json:"due,omitempty"`
-	// Runs are the assignee bots' runs, the oldest first. A member's
-	// write keeps them as they are.
-	Runs []TodoRun `json:"runs"`
-}
-
-// participant says whether who names someone a schedule or a to-do can
-// be for: a member or a bot, by GRN.
-func participant(who string) bool {
-	_, err := grn.Parse(who)
-	return err == nil
+// Run is one run of a bot on the page assigned to it.
+type Run struct {
+	Bot     string
+	At      time.Time
+	Outcome RunOutcome
+	Note    string
 }
 
 // IsPerson says whether who is a member rather than a bot.
@@ -117,169 +65,166 @@ func IsPerson(who string) bool {
 	return err == nil && g.Service == "iam" && g.ServiceType == "user"
 }
 
-// DefaultSchedule is a new schedule's when it says nothing of itself:
-// from the next whole hour after now, for no one yet.
-func DefaultSchedule(now time.Time) Schedule {
-	return Schedule{Start: now.UTC().Truncate(time.Hour).Add(time.Hour), Attendees: []string{}}
-}
-
-// Valid checks a schedule and answers it in UTC. Whether its room is a
-// chat room is the store's to check.
-func (s Schedule) Valid() (Schedule, error) {
-	if s.Start.IsZero() || s.End != nil && s.End.Before(s.Start) || len(s.Attendees) > MaxAttendees {
-		return Schedule{}, ErrSchedule
-	}
-	s.Start = s.Start.UTC()
-	if s.End != nil {
-		end := s.End.UTC()
-		s.End = &end
-	}
-	attendees := make([]string, 0, len(s.Attendees))
-	for _, a := range s.Attendees {
-		if !participant(a) || slices.Contains(attendees, a) {
-			return Schedule{}, ErrSchedule
-		}
-		attendees = append(attendees, a)
-	}
-	s.Attendees = attendees
-	return s, nil
-}
-
-// Prepare checks a to-do editor wrote and answers it with its defaults
-// filled: planned where it names no status, and accountable the
-// participant it names, else its assignee, a member or a bot alike,
-// else the editor (ADR-0336). runs are the runs it already has, which
-// a write never changes.
-func (t Todo) Prepare(editor string, runs []TodoRun) (Todo, error) {
-	if t.Status == "" {
-		t.Status = TodoPlanned
-	}
-	if !slices.Contains(TodoStatuses, t.Status) || t.Assignee != "" && !participant(t.Assignee) {
-		return Todo{}, ErrTodo
-	}
-	if t.Due != "" {
-		if _, err := time.Parse(time.DateOnly, t.Due); err != nil {
-			return Todo{}, ErrTodo
-		}
-	}
-	if t.Accountable == "" {
-		t.Accountable = t.Assignee
-		if t.Accountable == "" {
-			t.Accountable = editor
-		}
-	}
-	if !participant(t.Accountable) {
-		return Todo{}, ErrAccountable
-	}
-	if runs == nil {
-		runs = []TodoRun{}
-	}
-	t.Runs = runs
-	return t, nil
-}
-
-// Record answers the to-do with r appended, the oldest run dropped past
-// MaxRuns. Only the bot it is assigned to records one.
-func (t Todo) Record(r TodoRun) (Todo, error) {
-	if t.Assignee == "" || r.Bot != t.Assignee || IsPerson(r.Bot) {
-		return Todo{}, ErrNotAssignee
-	}
+// Check refuses a run that is not a bot's, done or failed.
+func (r Run) Check() error {
 	if r.Outcome != RunDone && r.Outcome != RunFailed || utf8.RuneCountInString(r.Note) > MaxNoteRunes || !text(r.Note) {
-		return Todo{}, ErrRun
-	}
-	r.At = r.At.UTC()
-	runs := append(slices.Clone(t.Runs), r)
-	t.Runs = runs[max(0, len(runs)-MaxRuns):]
-	return t, nil
-}
-
-// prepareItem fills and checks a new node's schedule or to-do: one of
-// its type is made where it names none, and neither is taken by a node
-// of another type.
-func (d *NodeDraft) prepareItem(author string, now time.Time) error {
-	switch d.Type {
-	case NodeSchedule:
-		s := DefaultSchedule(now)
-		if d.Schedule != nil {
-			s = *d.Schedule
-		}
-		s, err := s.Valid()
-		if err != nil {
-			return err
-		}
-		d.Schedule = &s
-	case NodeTodo:
-		var t Todo
-		if d.Todo != nil {
-			t = *d.Todo
-		}
-		t, err := t.Prepare(author, nil)
-		if err != nil {
-			return err
-		}
-		d.Todo = &t
-	}
-	if d.Schedule != nil && d.Type != NodeSchedule {
-		return ErrSchedule
-	}
-	if d.Todo != nil && d.Type != NodeTodo {
-		return ErrTodo
+		return ErrRun
 	}
 	return nil
 }
 
-// applyItem applies a change's schedule or to-do to next, and says
-// whether it changed anything.
-func applyItem(next *Node, editor string, c NodeChange) (bool, error) {
-	changed := false
-	if c.Schedule != nil {
-		if next.Type != NodeSchedule {
-			return false, ErrSchedule
-		}
-		s, err := c.Schedule.Valid()
-		if err != nil {
-			return false, err
-		}
-		if !sameJSON(s, next.Schedule) {
-			next.Schedule, changed = &s, true
-		}
-	}
-	if c.Todo != nil {
-		if next.Type != NodeTodo {
-			return false, ErrTodo
-		}
-		var runs []TodoRun
-		if next.Todo != nil {
-			runs = next.Todo.Runs
-		}
-		t, err := c.Todo.Prepare(editor, runs)
-		if err != nil {
-			return false, err
-		}
-		if !sameJSON(t, next.Todo) {
-			next.Todo, changed = &t, true
-		}
-	}
-	return changed, nil
-}
+var builtins = cowork.Definitions(nil)
 
-// ApplyRun answers cur, a to-do, with bot's run r recorded as a new
-// version by bot.
-func ApplyRun(cur Node, bot string, r TodoRun) (Node, error) {
-	if cur.Type != NodeTodo || cur.Todo == nil {
-		return Node{}, ErrTodo
+// Built reads a page's built-in values.
+func (n Node) Built() cowork.Values { return n.Properties.Values(builtins) }
+
+// Assignee is whom the page is assigned to, ” where no one.
+func (n Node) Assignee() string { return n.Built()[cowork.PropertyAssignee].String() }
+
+// Status is where the page stands, ” where it says nothing.
+func (n Node) Status() string { return n.Built()[cowork.PropertyStatus].String() }
+
+// ApplyRun checks bot's run r on cur: the page is assigned to the bot.
+func ApplyRun(cur Node, bot string, r Run) (Run, error) {
+	if cur.TrashedAt != nil || cur.Reserved != "" {
+		return Run{}, ErrReserved
 	}
-	if InTrash(cur.Path) || InMemory(cur.Path) {
-		return Node{}, ErrReserved
+	if cur.Assignee() == "" || cur.Assignee() != bot || IsPerson(bot) {
+		return Run{}, ErrNotAssignee
 	}
 	r.Bot = bot
-	t, err := cur.Todo.Record(r)
-	if err != nil {
-		return Node{}, err
+	r.At = r.At.UTC()
+	if err := r.Check(); err != nil {
+		return Run{}, err
 	}
-	next := cur
-	next.Todo = &t
-	next.Editor = bot
-	next.Version = cur.Version + 1
-	return next, nil
+	return r, nil
+}
+
+// AgendaRole is how a page names the caller.
+type AgendaRole string
+
+// The ways a page names someone.
+const (
+	AgendaAssignee    AgendaRole = "assignee"
+	AgendaAccountable AgendaRole = "accountable"
+	AgendaAttendee    AgendaRole = "attendee"
+)
+
+// AgendaEntry is a page that names the caller, and by which roles.
+type AgendaEntry struct {
+	Node  Node
+	Roles []AgendaRole
+}
+
+// rolesOf are the roles by which the built-in values name me.
+func rolesOf(v cowork.Values, me string) []AgendaRole {
+	var out []AgendaRole
+	if v[cowork.PropertyAssignee].String() == me {
+		out = append(out, AgendaAssignee)
+	}
+	if v[cowork.PropertyAccountable].String() == me {
+		out = append(out, AgendaAccountable)
+	}
+	if slices.Contains(v[cowork.PropertyAttendees].People(), me) {
+		out = append(out, AgendaAttendee)
+	}
+	return out
+}
+
+// Assigned answers, of the pages opened, those not done that name me as
+// assignee or as accountable, the earliest due first and the undated
+// last (ADR-0363 decision 6).
+func Assigned(pages []Node, me string) []AgendaEntry {
+	var out []AgendaEntry
+	for _, n := range pages {
+		v := n.Built()
+		if v[cowork.PropertyStatus].String() == string(cowork.StatusDone) {
+			continue
+		}
+		var roles []AgendaRole
+		for _, r := range rolesOf(v, me) {
+			if r != AgendaAttendee {
+				roles = append(roles, r)
+			}
+		}
+		if len(roles) > 0 {
+			out = append(out, AgendaEntry{Node: n, Roles: roles})
+		}
+	}
+	slices.SortFunc(out, func(a, b AgendaEntry) int {
+		da, db := dueOf(a.Node), dueOf(b.Node)
+		switch {
+		case da.IsZero() != db.IsZero():
+			if da.IsZero() {
+				return 1
+			}
+			return -1
+		case !da.Equal(db):
+			return da.Compare(db)
+		}
+		return cmp.Or(b.Node.ChangedAt.Compare(a.Node.ChangedAt), cmp.Compare(a.Node.ID, b.Node.ID))
+	})
+	return out
+}
+
+func dueOf(n Node) time.Time { return n.Built()[cowork.PropertyDue].Date().Start }
+
+// Scheduled answers, of the pages opened, those whose `when` meets the
+// span and that name me as attendee or as assignee, the earliest first.
+func Scheduled(pages []Node, me string, from, to time.Time) ([]AgendaEntry, error) {
+	if to.Before(from) {
+		return nil, ErrAgendaSpan
+	}
+	var out []AgendaEntry
+	for _, n := range pages {
+		v := n.Built()
+		when := v[cowork.PropertyWhen]
+		if when.Empty() {
+			continue
+		}
+		var roles []AgendaRole
+		for _, r := range rolesOf(v, me) {
+			if r != AgendaAccountable {
+				roles = append(roles, r)
+			}
+		}
+		if len(roles) == 0 {
+			continue
+		}
+		start, end := when.Date().Start, when.Date().End
+		if end.IsZero() {
+			end = start
+		}
+		if !start.After(to) && !end.Before(from) {
+			out = append(out, AgendaEntry{Node: n, Roles: roles})
+		}
+	}
+	slices.SortFunc(out, func(a, b AgendaEntry) int {
+		sa, sb := a.Node.Built()[cowork.PropertyWhen].Date().Start, b.Node.Built()[cowork.PropertyWhen].Date().Start
+		return cmp.Or(sa.Compare(sb), cmp.Compare(a.Node.ID, b.Node.ID))
+	})
+	return out, nil
+}
+
+// AgendaPage cuts a page of at most size entries, from the offset the
+// token names, and answers the token of the next page, ” after the
+// last.
+func AgendaPage(entries []AgendaEntry, size int, token string) ([]AgendaEntry, string, error) {
+	if size <= 0 || size > MyItems {
+		size = MyItems
+	}
+	at := 0
+	if token != "" {
+		n, err := strconv.Atoi(token)
+		if err != nil || n < 0 || n > len(entries) {
+			return nil, "", ErrAgendaToken
+		}
+		at = n
+	}
+	end := min(at+size, len(entries))
+	next := ""
+	if end < len(entries) {
+		next = strconv.Itoa(end)
+	}
+	return entries[at:end], next, nil
 }

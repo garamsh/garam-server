@@ -1,6 +1,7 @@
 package document_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -8,141 +9,166 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam/lib/cowork"
 )
 
-func TestNodeName_TrimsAndRefusesWhatAPathCannotHold(t *testing.T) {
-	n, err := document.NodeName("  Plan ")
+func raw(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+func TestTitle_TrimsAndAllowsEmpty(t *testing.T) {
+	got, err := document.Title("  Plan ")
 	require.NoError(t, err)
-	assert.Equal(t, "Plan", n)
-	for _, bad := range []string{"", "   ", "a/b", "a\nb", ".trash", ".hidden", strings.Repeat("x", document.MaxNameRunes+1)} {
-		_, err := document.NodeName(bad)
-		assert.ErrorIs(t, err, document.ErrNodeName, bad)
-	}
-}
-
-func TestCleanPath_AllowsAReservedFirstSegmentOnly(t *testing.T) {
-	for in, want := range map[string]string{"": "", "/": "", "a/b/": "a/b", ".trash/x": ".trash/x", ".memory": ".memory"} {
-		got, err := document.CleanPath(in)
-		require.NoError(t, err, in)
-		assert.Equal(t, want, got, in)
-	}
-	for _, bad := range []string{"a/.trash", "a//b", "a/ b"} {
-		_, err := document.CleanPath(bad)
-		assert.ErrorIs(t, err, document.ErrPath, bad)
-	}
-}
-
-func TestPaths_JoinDepthAndWithin(t *testing.T) {
-	assert.Equal(t, "a", document.Join("", "a"))
-	assert.Equal(t, "a/b", document.Join("a", "b"))
-	assert.Equal(t, 0, document.Depth(""))
-	assert.Equal(t, 3, document.Depth("a/b/c"))
-	assert.True(t, document.Within("a/b", "a"))
-	assert.False(t, document.Within("ab", "a"))
-	assert.True(t, document.InTrash(".trash/x"))
-	assert.True(t, document.InMemory(".memory"))
-}
-
-func TestCheckDrawerDepth_StopsAtThreeAndSparesTheTrash(t *testing.T) {
-	require.NoError(t, document.CheckDrawerDepth("a/b/c", 0))
-	assert.ErrorIs(t, document.CheckDrawerDepth("a/b/c/d", 0), document.ErrDepth)
-	assert.ErrorIs(t, document.CheckDrawerDepth("a/b", 2), document.ErrDepth)
-	require.NoError(t, document.CheckDrawerDepth(".trash/a/b/c/d", 3))
-}
-
-func TestDrawerValid_FillsDefaultsAndRefusesBadFields(t *testing.T) {
-	d, err := document.Drawer{Fields: []document.Field{{Name: " Due ", Kind: document.FieldDate}}}.Valid()
+	assert.Equal(t, "Plan", got)
+	got, err = document.Title("   ")
 	require.NoError(t, err)
-	assert.Equal(t, document.NodePage, d.DefaultType)
-	assert.Equal(t, document.ViewList, d.View)
-	assert.Equal(t, "Due", d.Fields[0].Name)
-
-	bad := []document.Drawer{
-		{View: "grid"},
-		{DefaultType: "folder"},
-		{Fields: []document.Field{{Name: "a", Kind: document.FieldText}, {Name: "a", Kind: document.FieldText}}},
-		{Fields: []document.Field{{Name: "s", Kind: document.FieldSelect}}},
-		{Fields: []document.Field{{Name: "t", Kind: document.FieldText, Options: []string{"x"}}}},
-		{Fields: []document.Field{{Name: "k", Kind: "color"}}},
-		{DefaultType: document.NodeFile, Template: "body"},
-	}
-	for i, b := range bad {
-		_, err := b.Valid()
-		assert.Error(t, err, i)
+	assert.Empty(t, got, "a title may be empty")
+	for _, bad := range []string{"a\nb", strings.Repeat("x", cowork.MaxTitleRunes+1)} {
+		_, err := document.Title(bad)
+		assert.ErrorIs(t, err, cowork.ErrTitle, bad)
 	}
 }
 
-func TestDrawerCheckAndFit_HoldOnlyWhatTheFieldsTake(t *testing.T) {
-	d, err := document.Drawer{Fields: []document.Field{
-		{Name: "Due", Kind: document.FieldDate},
-		{Name: "Done", Kind: document.FieldCheckbox},
-		{Name: "Size", Kind: document.FieldNumber},
-		{Name: "State", Kind: document.FieldSelect, Options: []string{"open", "shut"}},
-	}}.Valid()
+func TestNodeDraftPrepare_TakesTheParentsTemplateAndChecksValues(t *testing.T) {
+	sheet := cowork.NewSheet()
+	sheet.Template = "- [ ] "
+	parent := &document.Node{ID: "p", Sheet: &sheet}
+
+	d, err := document.NodeDraft{Title: " Task "}.Prepare(parent)
 	require.NoError(t, err)
-
-	good := document.Properties{"Due": "2026-12-13", "Done": true, "Size": 3.5, "State": "open"}
-	require.NoError(t, d.Check(good))
-	for _, p := range []document.Properties{
-		{"Due": "tomorrow"}, {"Done": "yes"}, {"State": "gone"}, {"Other": "x"}, {"Size": nil},
-	} {
-		assert.ErrorIs(t, d.Check(p), document.ErrProperty, p)
-	}
-	var top *document.Drawer
-	assert.ErrorIs(t, top.Check(document.Properties{"a": "b"}), document.ErrProperty)
-	require.NoError(t, top.Check(nil))
-
-	fit := d.Fit(document.Properties{"Due": "2026-12-13", "State": "gone", "Other": 1})
-	assert.Equal(t, document.Properties{"Due": "2026-12-13"}, fit)
-	assert.Empty(t, top.Fit(good))
-}
-
-func TestNodeDraftPrepare_TakesTheDrawersDefaults(t *testing.T) {
-	in := &document.Drawer{DefaultType: document.NodeTodo, Template: "- [ ] ", View: document.ViewBoard}
-	d, err := document.NodeDraft{Name: " Task "}.Prepare(in, alice, now)
-	require.NoError(t, err)
-	assert.Equal(t, "Task", d.Name)
-	assert.Equal(t, document.NodeTodo, d.Type)
+	assert.Equal(t, "Task", d.Title)
+	assert.Equal(t, document.NodePage, d.Kind)
 	assert.Equal(t, "- [ ] ", *d.Body)
 
-	d, err = document.NodeDraft{Name: "Box", Type: document.NodeDrawer}.Prepare(nil, alice, now)
+	d, err = document.NodeDraft{Title: "Box", Kind: document.NodeCanvas}.Prepare(parent)
 	require.NoError(t, err)
-	require.NotNil(t, d.Drawer)
-	assert.Equal(t, document.DefaultDrawer(), *d.Drawer)
+	assert.Empty(t, *d.Body, "the template is a page's alone")
 
-	_, err = document.NodeDraft{Name: "p", Drawer: &document.Drawer{}}.Prepare(nil, alice, now)
-	assert.ErrorIs(t, err, document.ErrNotDrawer)
-	_, err = document.NodeDraft{Name: "f", Type: document.NodeFile, Body: ptr("x")}.Prepare(nil, alice, now)
+	d, err = document.NodeDraft{Title: "t", Properties: document.Properties{"status": raw("doing")}}.Prepare(nil)
+	require.NoError(t, err)
+	assert.JSONEq(t, `"doing"`, string(d.Properties["status"]))
+
+	_, err = document.NodeDraft{Title: "f", Kind: document.NodeFile, Body: ptr("x")}.Prepare(nil)
 	assert.ErrorIs(t, err, document.ErrNodeBody)
-	_, err = document.NodeDraft{Name: "p", Properties: document.Properties{"a": "b"}}.Prepare(nil, alice, now)
-	assert.ErrorIs(t, err, document.ErrProperty)
+	_, err = document.NodeDraft{Title: "f", Kind: "folder"}.Prepare(nil)
+	assert.ErrorIs(t, err, document.ErrNodeKind)
+	_, err = document.NodeDraft{Title: "p", Properties: document.Properties{"nope": raw("x")}}.Prepare(nil)
+	assert.ErrorIs(t, err, cowork.ErrProperty, "a page holds a value only for a property it has")
+	_, err = document.NodeDraft{Title: "p", Properties: document.Properties{"status": raw("someday")}}.Prepare(nil)
+	assert.ErrorIs(t, err, cowork.ErrProperty)
+}
+
+func TestApplyProperties_SetsClearsAndRefusesWhatNoPropertyTakes(t *testing.T) {
+	cur := document.Node{ID: "n", Version: 2, Properties: document.Properties{"status": raw("planned")}}
+
+	next, err := document.ApplyProperties(cur, nil, alice, map[string]json.RawMessage{"status": raw("done"), "assignee": raw(loa)})
+	require.NoError(t, err)
+	assert.Equal(t, 3, next.Version)
+	assert.Equal(t, alice, next.Editor)
+	assert.Equal(t, "done", next.Status())
+	assert.Equal(t, loa, next.Assignee())
+
+	cleared, err := document.ApplyProperties(next, nil, alice, map[string]json.RawMessage{"status": raw(nil)})
+	require.NoError(t, err)
+	assert.Empty(t, cleared.Status(), "null clears a value")
+
+	_, err = document.ApplyProperties(cur, nil, alice, map[string]json.RawMessage{"status": raw("planned")})
+	assert.ErrorIs(t, err, document.ErrNoChange)
+	_, err = document.ApplyProperties(cur, nil, alice, map[string]json.RawMessage{"mood": raw("x")})
+	assert.ErrorIs(t, err, cowork.ErrProperty)
+
+	trashed := cur
+	at := now
+	trashed.TrashedAt = &at
+	_, err = document.ApplyProperties(trashed, nil, alice, map[string]json.RawMessage{"status": raw("done")})
+	assert.ErrorIs(t, err, document.ErrReserved)
+}
+
+func TestApplyProperties_ValuesOfTheParentsSheet(t *testing.T) {
+	sheet := cowork.NewSheet()
+	sheet.Properties = []cowork.Definition{
+		{ID: "pnote", Name: "Note", Kind: cowork.KindText},
+		{ID: "ppri", Name: "Priority", Kind: cowork.KindSelect, Options: []cowork.Option{{ID: "o1", Name: "High", Color: cowork.ColorRed}}},
+	}
+	parent := &document.Node{ID: "p", Sheet: &sheet}
+	cur := document.Node{ID: "n", Parent: "p", Properties: document.Properties{}}
+
+	next, err := document.ApplyProperties(cur, parent, alice, map[string]json.RawMessage{"pnote": raw("hi"), "ppri": raw("o1")})
+	require.NoError(t, err)
+	assert.JSONEq(t, `"hi"`, string(next.Properties["pnote"]))
+
+	_, err = document.ApplyProperties(cur, parent, alice, map[string]json.RawMessage{"ppri": raw("o9")})
+	assert.ErrorIs(t, err, cowork.ErrProperty, "an option the property lacks")
+	_, err = document.ApplyProperties(cur, nil, alice, map[string]json.RawMessage{"pnote": raw("hi")})
+	assert.ErrorIs(t, err, cowork.ErrProperty, "at the top no sheet defines it")
+
+	fit := document.Fit(nil, next.Properties)
+	assert.Empty(t, fit, "a page moved to the top keeps only the built-in values")
+	fit = document.Fit(parent, next.Properties)
+	assert.Len(t, fit, 2)
+}
+
+func TestApplySheet_NeedsTheVersionAndACheckedSheet(t *testing.T) {
+	cur := document.Node{ID: "n", Version: 3}
+	sheet := cowork.NewSheet()
+	sheet.Properties = []cowork.Definition{{ID: "pnote", Name: "Note", Kind: cowork.KindText}}
+
+	next, err := document.ApplySheet(cur, alice, sheet, 3)
+	require.NoError(t, err)
+	assert.Equal(t, 4, next.Version)
+	require.NotNil(t, next.Sheet)
+	assert.Len(t, next.Sheet.Properties, 1)
+
+	_, err = document.ApplySheet(cur, alice, sheet, 2)
+	assert.ErrorIs(t, err, document.ErrConflict)
+	_, err = document.ApplySheet(next, alice, sheet, 4)
+	assert.ErrorIs(t, err, document.ErrNoChange)
+
+	bad := cowork.NewSheet()
+	bad.Properties = []cowork.Definition{{ID: "status", Name: "Status", Kind: cowork.KindText}}
+	_, err = document.ApplySheet(cur, alice, bad, 3)
+	assert.Error(t, err, "a defined property does not take a built-in's ID")
 }
 
 func TestApplyNode_MergesBumpsAndRefuses(t *testing.T) {
-	cur := document.Node{Path: "p", Name: "p", Type: document.NodePage, Body: "a\nb\nc\n", Version: 2, Properties: document.Properties{}}
+	cur := document.Node{ID: "p", Title: "p", Kind: document.NodePage, Body: "a\nb\nc\n", Version: 2}
 	old := func(v int) (string, error) {
 		require.Equal(t, 1, v)
 		return "a\nb\n", nil
 	}
 
-	next, err := document.ApplyNode(cur, nil, "grn:u", document.NodeChange{Body: ptr("z\na\nb\n"), Version: 1}, old)
+	next, err := document.ApplyNode(cur, "grn:u", document.NodeChange{Body: ptr("z\na\nb\n"), Version: 1}, old)
 	require.NoError(t, err)
 	assert.Equal(t, "z\na\nb\nc\n", next.Body)
 	assert.Equal(t, 3, next.Version)
 	assert.Equal(t, "grn:u", next.Editor)
 
-	_, err = document.ApplyNode(cur, nil, "grn:u", document.NodeChange{Body: ptr(cur.Body)}, old)
+	renamed, err := document.ApplyNode(cur, "grn:u", document.NodeChange{Title: ptr(" New ")}, old)
+	require.NoError(t, err)
+	assert.Equal(t, "New", renamed.Title)
+	assert.Equal(t, cur.Body, renamed.Body)
+
+	linked, err := document.ApplyNode(cur, "grn:u", document.NodeChange{Body: ptr("see [x](node:n9)")}, old)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"n9"}, linked.Links, "a body's links are kept beside it")
+
+	_, err = document.ApplyNode(cur, "grn:u", document.NodeChange{Body: ptr(cur.Body)}, old)
 	assert.ErrorIs(t, err, document.ErrNoChange)
+	_, err = document.ApplyNode(cur, "grn:u", document.NodeChange{Body: ptr("x"), Version: 9}, old)
+	assert.ErrorIs(t, err, document.ErrVersion)
 
-	_, err = document.ApplyNode(cur, nil, "grn:u", document.NodeChange{Drawer: &document.Drawer{}}, old)
-	assert.ErrorIs(t, err, document.ErrNotDrawer)
+	file := document.Node{Kind: document.NodeFile, Version: 1}
+	_, err = document.ApplyNode(file, "grn:u", document.NodeChange{Body: ptr("x")}, old)
+	assert.ErrorIs(t, err, document.ErrNodeBody)
 
+	at := now
 	trashed := cur
-	trashed.Path = ".trash/p"
-	_, err = document.ApplyNode(trashed, nil, "grn:u", document.NodeChange{Body: ptr("x")}, old)
-	assert.ErrorIs(t, err, document.ErrReserved)
+	trashed.TrashedAt = &at
+	_, err = document.ApplyNode(trashed, "grn:u", document.NodeChange{Body: ptr("x")}, old)
+	assert.ErrorIs(t, err, document.ErrTrashed)
 
-	reserved := document.Node{Path: ".trash", Type: document.NodeDrawer, Reserved: document.ReservedTrash}
-	_, err = document.ApplyNode(reserved, nil, "grn:u", document.NodeChange{Drawer: &document.Drawer{}}, old)
+	memory := document.Node{Title: ".memory", Reserved: document.ReservedMemory}
+	_, err = document.ApplyNode(memory, "grn:u", document.NodeChange{Title: ptr("x")}, old)
 	assert.ErrorIs(t, err, document.ErrReserved)
 }
