@@ -469,6 +469,47 @@ and its place's connector obtains its token. The claims are garam-bot's
   which lives no longer than it (ADR-0141), and bound to the same key
   (ADR-0191 decision 1, #2027). Each waits for the first consumer.
 
+## A bot's delegated token
+
+**Unbuilt.** Nothing below is implemented; until it is, a bot's tokens
+are §A declared bot's token's, which name the bot as `sub`.
+[ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+decides the target and garam ADR-0367 the client's side.
+
+- **The owner is `sub` and the bot is `act`.** The token is the
+  issuer's JWT: `sub` the owner's GRN, a person's or an
+  organization's; `act` the bot's GRN under the issuer, a nested `act`
+  a record no decision reads; one `aud`; at most 600 seconds; `scope`
+  of the audience's action names; `client_id` the device that asked,
+  an instance or a desktop's client, which is where the place that was
+  `act.sub` goes; `org` where the bot is under one; and `cnf.jkt`.
+- **One exchange for every audience.** `subject_token` is the device's
+  access token, a desktop's session's at the issuer's token endpoint
+  or an instance's at this listener's, and `actor_token` a bot
+  assertion the device signs, naming the bot and the key to bind.
+  garam reads the owner from the bot's record. The opaque
+  `garam_bt_` token, the second exchange behind it and the unbound
+  service token go.
+- **Six checks before a token is signed**: the subject token and its
+  owner's standing, the device, the bot switched on and of that owner
+  at that device, the audience, each scope, and a key to bind. Each
+  answer is a credential event (§Credential events), which records no
+  exchange today.
+- **The key is held outside the workspace.** The bot's egress gateway
+  makes it, its broker signs the public JWK into the bot assertion,
+  and no bot is pinned to one key. The answer says whether the audience's app checks proofs.
+  The bot's runtime keeps its process's key for its own calls here.
+- **Three switches**: the owner stopped, the device cut, the one bot
+  switched off. The exchange reads each, and garam's own routes read
+  them on every request.
+- **An organization's bot is issued a token only for an audience that
+  sends the actor**, which an app's record says ([apps.md](./apps.md)).
+- **A cluster's instance proves itself by a workload identity**, one
+  of two its registration names: a projected ServiceAccount token of
+  the cluster's own OIDC issuer, the operator's default, or a SPIFFE
+  SVID of the cluster's own trust domain. garam hands a cluster no
+  SVID of ours (§Programs inside our servers).
+
 ## The issuer
 
 **Built for a CLI session (#1757).**

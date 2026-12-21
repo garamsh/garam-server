@@ -142,6 +142,14 @@ chart renders https alone.
   `nonce`. `GET` or `POST /oauth/userinfo` answers `sub` and `name`
   for any live session's token presented as a bearer.
 
+**Unbuilt: a native client's session is bound to a key.**
+[ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+has the code redemption and each refresh carry a DPoP proof, the
+session row keep the key's thumbprint, and a refresh token unused for
+90 days lapse, where one lapses 30 days after its last use today
+(§The CLI's session). That session is the device a bot's token is
+obtained from, and revoking it cuts the device.
+
 ## Sign in with Apple
 
 Apple is a provider with three differences, each decided in ADR-0235.

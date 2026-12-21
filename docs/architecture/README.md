@@ -1879,7 +1879,7 @@ ADRs:
   for a JWT of a registered deployment's audience that its declaration
   names, living at most an hour and bound to no key; accepted, built
   (#2189); supersedes ADR-0191 decision 1 and ADR-0141 decisions 3, 5
-  and 6 in part
+  and 6 in part; superseded by 0362
 - [0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)
   — the host connector starts `connector/` before the import, on
   garam-bot's released interface 4; accepted, built in part (#2207);
@@ -2716,7 +2716,8 @@ ADRs:
   (`bot.watch`, the new `bot.pc-host`, `bot.register`); the four
   `bot-*` system permits and the platform's owner checks are gone;
   a registered bot is an entity in every state; migration 000166
-  feeds both links and backfills them; accepted (garam#3155)
+  feeds both links and backfills them; accepted (garam#3155);
+  superseded in part by 0362
 - [0352](./adr/0352-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)
   — the policy service's manifest for a sandbox executor is
   `sandbox.cedarschema`, with `Sandbox::Caller`, `Sandbox::Sandbox` and
@@ -2765,3 +2766,14 @@ ADRs:
   due; an empty section is centred; titles are bold and a page's
   headings sized; the landing shows the app; the desktop's side is
   garam ADR-0364; amends 0116, 0354 and 0355; accepted
+- [0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+  — a bot's token names its owner, a person or an organization, as
+  `sub` and the bot as `act`, with one `aud`, at most 600 seconds, a
+  scope, the device as `client_id` and `cnf.jkt` of a key its egress
+  gateway holds; one RFC 8693 exchange issues it after six checks; a
+  decision asks the owner and the bot and permits where both do; an
+  organization's bot is issued one only for an audience that sends the
+  actor; a device is a session bound to a key, lapsing after 90 days
+  unused; three switches; supersedes 0209 and, in part, 0120, 0189,
+  0191, 0192, 0255, 0334 and 0351; the client's side is garam
+  ADR-0367; accepted

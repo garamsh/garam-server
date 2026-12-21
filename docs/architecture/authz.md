@@ -14,6 +14,7 @@ The platform's earlier engine, `garam serve authz`, is removed
 - Policy persistence
 - Managing policies over HTTP
 - Policy attachment
+- A decision for a bot
 - A bot on the browser-facing listener
 - Components
 - Roles vs policies
@@ -1044,6 +1045,26 @@ In the policy service a grant names its principal, a guardrail is a
 the resource's organization lifts, so no caller establishes it
 (ADR-0137, ADR-0146 item 7).
 
+
+## A decision for a bot
+
+**Unbuilt.** Today a bot is the one principal of its request, decided
+by its role links and its organization's policies (ADR-0351).
+[ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+keeps those as the bot's limit and adds the owner's side.
+
+- **Two questions, permitted where both permit.** A caller sends the
+  token's `sub`, the owner, as the subject and the bot as
+  `context.actor`. The service evaluates the action on the resource
+  with the owner as principal and again with the bot, and denies where
+  either does. `context.actor` is not passed into Cedar's context.
+- **An organization as owner** is permitted what lies inside it, which
+  tenant isolation states. An organization as a subject with no actor
+  is denied.
+- **A question about a bot keeps the bot as its subject**: the
+  desktop's check of what an organization allows a registered bot
+  (ADR-0248) asks the limit alone.
+- **A denial's record names the actor.**
 
 ## A bot on the browser-facing listener
 

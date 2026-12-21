@@ -3,6 +3,9 @@
 > Status: accepted; superseded in part by
 > [ADR-0192](./0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
 > (decision 2's actor)
+> ; superseded in part by
+> [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+> (decision 2's subject and actor)
 > Date: 2026-11-25
 
 Append-only: once merged, the body below is not rewritten. A fact later
