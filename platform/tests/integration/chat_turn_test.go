@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -20,17 +21,31 @@ import (
 // the organization of w registered, and answers its GRN.
 func placeClusterBot(t *testing.T, w registrationWorld, id string) grn.GRN {
 	t.Helper()
+	return declareClusterBot(t, w, instancesOf(t, w.pool, installConnector(t, w), 1)[0], id)
+}
+
+// installConnector installs the connector in the organization of w,
+// whose instances are its clusters.
+func installConnector(t *testing.T, w registrationWorld) *app.Installation {
+	t.Helper()
 	ctx := context.Background()
-	slug := w.org.Identifier
 	apps := apppg.New(w.pool)
 	connector, err := apps.GetApp(ctx, grn.New(grn.RootOwner, app.AppType, connectorSlug))
 	require.NoError(t, err)
-	installation, err := app.NewInstallation(w.org, connector, scopedGRN(slug, "user", "ada"), app.Scope{})
+	installation, err := app.NewInstallation(w.org, connector, scopedGRN(w.org.Identifier, "user", "ada"), app.Scope{})
 	require.NoError(t, err)
 	installed, err := apps.CreateInstallation(ctx, installation)
 	require.NoError(t, err)
-	instance := instancesOf(t, w.pool, installed, 1)[0]
-	_, err = w.pool.Exec(ctx, `INSERT INTO bot_declaration_ids (id) VALUES ($1)`, id)
+	return installed
+}
+
+// declareClusterBot writes a live bot declaration named id on the cluster
+// instance, and answers its GRN.
+func declareClusterBot(t *testing.T, w registrationWorld, instance grn.GRN, id string) grn.GRN {
+	t.Helper()
+	ctx := context.Background()
+	slug := w.org.Identifier
+	_, err := w.pool.Exec(ctx, `INSERT INTO bot_declaration_ids (id) VALUES ($1)`, id)
 	require.NoError(t, err)
 	_, err = w.pool.Exec(ctx, `INSERT INTO bot_declarations (id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at)
 		VALUES ($1, $2, 1, 'Bot', $3, $1, '{}'::jsonb, 1, false, now(), now())`, id, instance.String(), "org-"+slug)
@@ -168,9 +183,16 @@ func TestChatTurns_ATurnLeftUnansweredIsAnsweredWithANotice(t *testing.T) {
 	assert.Equal(t, chat.NoticeUnanswered, said[1].Body)
 	assert.Equal(t, bot.String(), said[1].Sender)
 	assert.Equal(t, acked.ID, said[1].RepliedTo)
-	_, _, err = store.ReplyTurn(ctx, bot, turn.ID, "late")
+	_, sent, err := store.ReplyTurn(ctx, bot, turn.ID, "late")
 	require.NoError(t, err)
-	assert.Len(t, conversation(t, w, store, ada, bot.String()), 2, "the notice is the turn's one answer")
+	assert.True(t, sent, "an answer after the notice is kept")
+	_, sent, err = store.ReplyTurn(ctx, bot, turn.ID, "later")
+	require.NoError(t, err)
+	assert.False(t, sent, "the bot's answer, once kept, is the turn's one answer")
+	said = conversation(t, w, store, ada, bot.String())
+	require.Len(t, said, 3)
+	assert.Equal(t, "late", said[2].Body, "the bot's late answer follows the notice")
+	assert.Equal(t, acked.ID, said[2].RepliedTo)
 
 	spent, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: "second"})
 	require.NoError(t, err)
@@ -183,9 +205,9 @@ func TestChatTurns_ATurnLeftUnansweredIsAnsweredWithANotice(t *testing.T) {
 	_, err = chat.PollTurn(ctx, store, bot, "key-2", "", 0, time.Millisecond, admitAll)
 	assert.ErrorIs(t, err, chat.ErrNoTurn)
 	said = conversation(t, w, store, ada, bot.String())
-	require.Len(t, said, 4)
-	assert.Equal(t, chat.NoticeUnanswered, said[3].Body)
-	assert.Equal(t, spent.ID, said[3].RepliedTo, "a turn that spent its attempts is answered too")
+	require.Len(t, said, 5)
+	assert.Equal(t, chat.NoticeUnanswered, said[4].Body)
+	assert.Equal(t, spent.ID, said[4].RepliedTo, "a turn that spent its attempts is answered too")
 }
 
 // TestChatTurns_ARefusedSenderIsToldAndTheBotIsGivenTheNextTurn holds
@@ -263,4 +285,73 @@ func TestChatTurns_NoTurnCrossesOrganizationsOrReachesABotWhoseDeclarationWent(t
 	require.NoError(t, err)
 	_, err = chat.PollTurn(ctx, store, bot, "key-1", "", 0, time.Millisecond, admitAll)
 	assert.ErrorIs(t, err, chat.ErrNoTurn, "a bot whose declaration went is handed nothing")
+}
+
+// TestChatTurns_ATurnOfABotWhoseDeclarationOrClusterWentIsEndedWithANotice
+// holds ADR-0364's sweep: a bot whose declaration was tombstoned, or
+// whose cluster was removed, polls no more, and its open turn is still
+// answered with a notice, while the turn of a bot still declared is
+// left to its poll.
+func TestChatTurns_ATurnOfABotWhoseDeclarationOrClusterWentIsEndedWithANotice(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatorphan")
+	store := chatpg.New(w.pool)
+	clusters := instancesOf(t, w.pool, installConnector(t, w), 2)
+	tombstoned := declareClusterBot(t, w, clusters[0], "decl-chatorphan-gone")
+	placed := declareClusterBot(t, w, clusters[0], "decl-chatorphan-placed")
+	unplaced := declareClusterBot(t, w, clusters[1], "decl-chatorphan-unplaced")
+	ada := w.owner.String()
+	asked := map[grn.GRN]chat.Message{}
+	for _, b := range []grn.GRN{tombstoned, unplaced, placed} {
+		m, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: b.String(), Body: "ping"})
+		require.NoError(t, err)
+		asked[b] = m
+	}
+	require.Equal(t, 3, turnCount(t, w))
+
+	_, err := w.pool.Exec(ctx, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, tombstoned.Identifier)
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `DELETE FROM instances WHERE grn = $1`, clusters[1].String())
+	require.NoError(t, err)
+	var gone int
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT count(*) FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn WHERE d.id = $1`, unplaced.Identifier).Scan(&gone))
+	require.Zero(t, gone, "the cluster of the unplaced bot is gone")
+
+	require.NoError(t, store.EndOrphanedTurns(ctx))
+	for _, b := range []grn.GRN{tombstoned, unplaced} {
+		said := conversation(t, w, store, ada, b.String())
+		require.Len(t, said, 2, b.String())
+		assert.Equal(t, chat.NoticeUnanswered, said[1].Body, b.String())
+		assert.Equal(t, b.String(), said[1].Sender)
+		assert.Equal(t, asked[b].ID, said[1].RepliedTo)
+	}
+	require.NoError(t, store.EndOrphanedTurns(ctx))
+	assert.Len(t, conversation(t, w, store, ada, tombstoned.String()), 2, "a turn ended once is answered once")
+
+	assert.Len(t, conversation(t, w, store, ada, placed.String()), 1, "a still declared bot's turn is not ended")
+	turn, err := chat.PollTurn(ctx, store, placed, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
+	require.NoError(t, err)
+	assert.Equal(t, asked[placed].ID, turn.Message)
+}
+
+// TestChatTurns_ATurnWhoseSenderCouldNotBeCheckedIsGivenBackWithItsAttempt
+// holds that a failed decision costs the turn nothing: the poll fails,
+// and the next hands the same turn out as its first attempt.
+func TestChatTurns_ATurnWhoseSenderCouldNotBeCheckedIsGivenBackWithItsAttempt(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatunclaim")
+	store := chatpg.New(w.pool)
+	bot := placeClusterBot(t, w, "decl-chatunclaim-pong")
+	asked, err := store.Post(ctx, w.org, w.owner.String(), false, chat.Draft{To: bot.String(), Body: "ping"})
+	require.NoError(t, err)
+
+	undecided := errors.New("policy service unreachable")
+	failing := func(context.Context, chat.Turn) (bool, error) { return false, undecided }
+	_, err = chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, failing)
+	require.ErrorIs(t, err, undecided)
+
+	turn, err := chat.PollTurn(ctx, store, bot, "key-1", "", time.Second, 10*time.Millisecond, admitAll)
+	require.NoError(t, err)
+	assert.Equal(t, asked.ID, turn.Message)
+	assert.Equal(t, 1, turn.Attempt, "the failed decision spent no attempt")
 }

@@ -2802,4 +2802,7 @@ ADRs:
   handed out in the order their messages committed; a claim takes a
   turn only for a bot still declared, and a sender who no longer holds
   `iam:bot.chat` is answered with a notice and the bot given the next
-  turn; extends 0360; accepted, Cupa's confirmation pending
+  turn, while a decision that cannot be had gives the turn back with
+  its attempt; a sweep ends a withdrawn bot's turns with the notice; an
+  answer after a notice is kept after it; extends 0360; accepted,
+  Cupa's confirmation pending

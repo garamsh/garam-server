@@ -228,9 +228,10 @@ RETURNING t.id, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.b
 
 -- name: ChatTurnForReply :one
 -- The turn a bot answers, locked for the answer: who the conversation
--- is with, the message answered and the answer already kept. Only a
--- turn handed out to the bot is answered.
-SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, r.sent_at AS reply_sent_at
+-- is with, the message answered and the answer already kept, and
+-- whether that answer is garam's notice. Only a turn handed out to the
+-- bot is answered.
+SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at
 FROM bot_chat_turns t
 JOIN org_messages m ON m.id = t.message_id
 LEFT JOIN org_messages r ON r.id = t.reply_id
@@ -238,4 +239,27 @@ WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.attempts > 0
 FOR UPDATE OF t;
 
 -- name: SetChatTurnReply :exec
-UPDATE bot_chat_turns SET reply_id = @reply_id WHERE id = @id;
+-- Keeps the turn's answer, which is_notice tells as garam's notice or
+-- the bot's own.
+UPDATE bot_chat_turns SET reply_id = @reply_id, reply_is_notice = @is_notice WHERE id = @id;
+
+-- name: UnclaimChatTurn :exec
+-- Gives back the hand-out under claim_id as though it never happened,
+-- its attempt with it: the turn was not given to the bot.
+UPDATE bot_chat_turns SET
+    claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL,
+    attempts = greatest(attempts - 1, 0)
+WHERE bot_grn = @bot_grn AND claim_id = @claim_id AND completed_at IS NULL;
+
+-- name: OrphanedChatTurns :many
+-- Open turns whose bot no longer has a live declaration on a cluster of
+-- the turn's organization: no poll hands them out, so no poll ends
+-- them, oldest first.
+SELECT t.id, t.bot_grn FROM bot_chat_turns t
+WHERE t.completed_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+      WHERE i.org_grn = t.org_grn AND d.kind = 'Bot' AND NOT d.tombstoned AND d.id = grn_id(t.bot_grn)
+  )
+ORDER BY t.message_seq
+LIMIT @max;

@@ -347,12 +347,18 @@ process takes it and answers
   `iam:bot.chat` on the bot (`mayStillChat`,
   `platform/internal/machineapi/bot_chat.go`); a refused turn is
   completed with `chat.NoticeNotAllowed` and the poll claims the next.
+  A decision that cannot be had gives the turn back with its attempt
+  (`UnclaimTurn`).
 - **No turn ends in silence.** A turn acknowledged with no reply, or
   one that spent its three attempts (`EndSpentTurns`, run by each poll
   before it claims), is answered with `chat.NoticeUnanswered`. A notice
   is the bot's message replying to the person's, written under
-  `LockOrgChat` in the transaction that completes the turn, and is the
-  turn's one answer.
+  `LockOrgChat` in the transaction that completes the turn. An answer
+  the bot sends after a notice is kept after it and becomes the turn's
+  one answer (`reply_is_notice`). A bot whose declaration went polls no
+  more, so `chat.SweepOrphanedTurns`, run by `serve machine`
+  (`platform/internal/cli/machine.go`), ends its open turns with the
+  notice every 30 seconds.
 - **`replyBotChat` answers a turn** with the bot's message in its
   conversation, to the person and replying to their message, one per
   turn; a second reply answers the first. A reply writes no turn, and a

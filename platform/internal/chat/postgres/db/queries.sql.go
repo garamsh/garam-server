@@ -12,7 +12,7 @@ import (
 )
 
 const chatTurnForReply = `-- name: ChatTurnForReply :one
-SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, r.sent_at AS reply_sent_at
+SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at
 FROM bot_chat_turns t
 JOIN org_messages m ON m.id = t.message_id
 LEFT JOIN org_messages r ON r.id = t.reply_id
@@ -26,16 +26,18 @@ type ChatTurnForReplyParams struct {
 }
 
 type ChatTurnForReplyRow struct {
-	OrgGrn      string
-	SenderGrn   string
-	MessageID   pgtype.UUID
-	ReplyID     pgtype.UUID
-	ReplySentAt pgtype.Timestamptz
+	OrgGrn        string
+	SenderGrn     string
+	MessageID     pgtype.UUID
+	ReplyID       pgtype.UUID
+	ReplyIsNotice bool
+	ReplySentAt   pgtype.Timestamptz
 }
 
 // The turn a bot answers, locked for the answer: who the conversation
-// is with, the message answered and the answer already kept. Only a
-// turn handed out to the bot is answered.
+// is with, the message answered and the answer already kept, and
+// whether that answer is garam's notice. Only a turn handed out to the
+// bot is answered.
 func (q *Queries) ChatTurnForReply(ctx context.Context, arg ChatTurnForReplyParams) (ChatTurnForReplyRow, error) {
 	row := q.db.QueryRow(ctx, chatTurnForReply, arg.BotGrn, arg.ID)
 	var i ChatTurnForReplyRow
@@ -44,6 +46,7 @@ func (q *Queries) ChatTurnForReply(ctx context.Context, arg ChatTurnForReplyPara
 		&i.SenderGrn,
 		&i.MessageID,
 		&i.ReplyID,
+		&i.ReplyIsNotice,
 		&i.ReplySentAt,
 	)
 	return i, err
@@ -624,6 +627,45 @@ func (q *Queries) MarkConversationRead(ctx context.Context, arg MarkConversation
 	return result.RowsAffected(), nil
 }
 
+const orphanedChatTurns = `-- name: OrphanedChatTurns :many
+SELECT t.id, t.bot_grn FROM bot_chat_turns t
+WHERE t.completed_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+      WHERE i.org_grn = t.org_grn AND d.kind = 'Bot' AND NOT d.tombstoned AND d.id = grn_id(t.bot_grn)
+  )
+ORDER BY t.message_seq
+LIMIT $1
+`
+
+type OrphanedChatTurnsRow struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+// Open turns whose bot no longer has a live declaration on a cluster of
+// the turn's organization: no poll hands them out, so no poll ends
+// them, oldest first.
+func (q *Queries) OrphanedChatTurns(ctx context.Context, max int32) ([]OrphanedChatTurnsRow, error) {
+	rows, err := q.db.Query(ctx, orphanedChatTurns, max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrphanedChatTurnsRow
+	for rows.Next() {
+		var i OrphanedChatTurnsRow
+		if err := rows.Scan(&i.ID, &i.BotGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseChatTurns = `-- name: ReleaseChatTurns :exec
 UPDATE bot_chat_turns SET claim_expires_at = now()
 WHERE bot_grn = $1 AND claim_holder = $2
@@ -666,16 +708,19 @@ func (q *Queries) ResolvesParticipant(ctx context.Context, arg ResolvesParticipa
 }
 
 const setChatTurnReply = `-- name: SetChatTurnReply :exec
-UPDATE bot_chat_turns SET reply_id = $1 WHERE id = $2
+UPDATE bot_chat_turns SET reply_id = $1, reply_is_notice = $2 WHERE id = $3
 `
 
 type SetChatTurnReplyParams struct {
-	ReplyID pgtype.UUID
-	ID      pgtype.UUID
+	ReplyID  pgtype.UUID
+	IsNotice bool
+	ID       pgtype.UUID
 }
 
+// Keeps the turn's answer, which is_notice tells as garam's notice or
+// the bot's own.
 func (q *Queries) SetChatTurnReply(ctx context.Context, arg SetChatTurnReplyParams) error {
-	_, err := q.db.Exec(ctx, setChatTurnReply, arg.ReplyID, arg.ID)
+	_, err := q.db.Exec(ctx, setChatTurnReply, arg.ReplyID, arg.IsNotice, arg.ID)
 	return err
 }
 
@@ -738,4 +783,23 @@ func (q *Queries) TotalUnread(ctx context.Context, arg TotalUnreadParams) (int32
 	var unread int32
 	err := row.Scan(&unread)
 	return unread, err
+}
+
+const unclaimChatTurn = `-- name: UnclaimChatTurn :exec
+UPDATE bot_chat_turns SET
+    claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL,
+    attempts = greatest(attempts - 1, 0)
+WHERE bot_grn = $1 AND claim_id = $2 AND completed_at IS NULL
+`
+
+type UnclaimChatTurnParams struct {
+	BotGrn  string
+	ClaimID pgtype.UUID
+}
+
+// Gives back the hand-out under claim_id as though it never happened,
+// its attempt with it: the turn was not given to the bot.
+func (q *Queries) UnclaimChatTurn(ctx context.Context, arg UnclaimChatTurnParams) error {
+	_, err := q.db.Exec(ctx, unclaimChatTurn, arg.BotGrn, arg.ClaimID)
+	return err
 }

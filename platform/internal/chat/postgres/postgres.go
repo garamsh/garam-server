@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -339,7 +340,7 @@ func notice(ctx context.Context, q *db.Queries, due bool, org string, id pgtype.
 	if err != nil {
 		return pgxerr.Classify(err, "post chat turn notice", nil, nil)
 	}
-	if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: reply, ID: id}); err != nil {
+	if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: reply, IsNotice: true, ID: id}); err != nil {
 		return pgxerr.Classify(err, "keep chat turn notice", nil, nil)
 	}
 	return nil
@@ -357,6 +358,37 @@ func (s *Store) inTx(ctx context.Context, op string, fn func(q *db.Queries) erro
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return pgxerr.Classify(err, "commit "+op, nil, nil)
+	}
+	return nil
+}
+
+// UnclaimTurn implements chat.Turns.
+func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) error {
+	u, err := uuid.Parse(cursor)
+	if err != nil {
+		return chat.ErrStaleTurn
+	}
+	if err := s.q.UnclaimChatTurn(ctx, db.UnclaimChatTurnParams{BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true}}); err != nil {
+		return pgxerr.Classify(err, "unclaim chat turn", nil, nil)
+	}
+	return nil
+}
+
+// EndOrphanedTurns implements chat.Orphans, ending at most
+// chat.OrphanBatch turns a call.
+func (s *Store) EndOrphanedTurns(ctx context.Context) error {
+	orphans, err := s.q.OrphanedChatTurns(ctx, chat.OrphanBatch)
+	if err != nil {
+		return pgxerr.Classify(err, "read orphaned chat turns", nil, nil)
+	}
+	for _, o := range orphans {
+		bot, err := grn.Parse(o.BotGrn)
+		if err != nil {
+			return errorx.Wrap(err, "orphaned chat turn's bot")
+		}
+		if err := s.endTurn(ctx, bot, o.ID, chat.NoticeUnanswered); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -388,7 +420,8 @@ func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat
 
 // ReplyTurn implements chat.Turns. The turn is locked for the answer,
 // and the organization's chat for the message, in that order, so two
-// replies to one turn keep one answer.
+// replies to one turn keep one answer. An answer that comes after
+// garam's notice is kept after it and becomes the turn's answer.
 func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (chat.Reply, bool, error) {
 	id, err := uuid.Parse(turn)
 	if err != nil {
@@ -404,7 +437,7 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (
 	if err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "read chat turn", chat.ErrNoTurn, nil)
 	}
-	if t.ReplyID.Valid {
+	if t.ReplyID.Valid && !t.ReplyIsNotice {
 		return chat.Reply{ID: uuid.UUID(t.ReplyID.Bytes).String(), SentAt: t.ReplySentAt.Time}, false, nil
 	}
 	if err := q.LockOrgChat(ctx, t.OrgGrn); err != nil {

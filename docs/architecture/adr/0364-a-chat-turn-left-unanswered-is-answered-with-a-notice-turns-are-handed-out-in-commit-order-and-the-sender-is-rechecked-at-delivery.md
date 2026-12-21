@@ -37,7 +37,11 @@ chat turns.
    replying to their message, written under `LockOrgChat` in the
    transaction that completes the turn. A reply that failed three times
    in the runtime is this case, since the runtime then acknowledges the
-   turn.
+   turn. The lease is not extended while the runtime works, so a turn
+   it is still working on can be noticed as spent; an answer the bot
+   sends after the notice is kept after it, replying to the person's
+   message, and becomes the turn's one answer, which a further reply
+   does not replace.
 2. **Turns are handed out in the order their messages committed.** A
    turn carries its message's `seq` (`message_seq`, migration 000169,
    backfilled from `org_messages`), and a claim takes the bot's oldest
@@ -48,9 +52,17 @@ chat turns.
    `iam:bot.chat` on the bot now. A sender it refuses is answered
    `This message was not given to the bot: you may no longer chat with
    it.`, the turn completes without reaching the bot, and the same poll
-   claims the next. A bot whose declaration went is handed nothing, and
-   its turns stay as they are.
-4. **A poll the runtime stops waiting on keeps its turn.** The runtime
+   claims the next. A decision the policy service cannot give is no
+   failure of the turn's: the poll fails and the turn is given back
+   with the attempt its hand-out spent.
+4. **A turn of a bot whose declaration went is ended by a sweep.** Such
+   a bot is handed nothing and polls no more, so no poll of its own
+   would end its turns. Every `serve machine` process ends, every 30
+   seconds, the open turns whose bot has no live declaration on a
+   cluster of the turn's organization (its declaration tombstoned or
+   its cluster removed), each answered with the notice of decision 1.
+   Two processes ending one turn answer it once.
+5. **A poll the runtime stops waiting on keeps its turn.** The runtime
    lets a chat poll it no longer waits on finish and gives what it
    claimed at its next ask, so a turn garam claimed is not left to
    spend an attempt on a lease nobody holds (garam-bot ADR 0105,
@@ -66,6 +78,17 @@ chat turns.
 - **A sequence of the turns' own.** It orders turns by when their rows
   were written, which is the order `created_at` gave; the order the
   person reads is the chat's `seq`, which the turn now copies.
+- **End a withdrawn bot's turns where its declaration is tombstoned or
+  its cluster removed.** Those writes are in other domains and more
+  than one path (a declaration's record, an installation's or
+  instance's removal), and each would have to take the organization's
+  chat lock; a sweep reads the state they leave.
+- **Extend the lease while the runtime holds a turn.** It needs a
+  heartbeat route the runtime calls during its work; keeping the late
+  answer gives the person the bot's words without it.
+- **Count only delivery failures by recording why an attempt ended.**
+  Giving the attempt back where the turn was never given is the same
+  outcome with no new column.
 - **Drop a refused turn silently.** The person would read their message
   with nothing after it, which is the silence decision 1 removes.
 
@@ -76,11 +99,13 @@ chat turns.
 - A notice is a bot's message, so by ADR-0360 decision 6 it writes no
   turn.
 - A sender whose permission was revoked learns it from the notice; a
-  bot whose declaration went answers nothing until it is declared
-  again.
+  bot whose declaration went has its open turns answered with a notice
+  within a sweep, and is handed nothing until it is declared again.
+- A person may read a notice and then the bot's late answer to the
+  same message.
 
 ## Signs the decision was wrong
 
 - People read a notice as the bot's own words and act on it.
-- Turns of a withdrawn bot pile up in the queue with no process left to
-  poll them.
+- People are confused by a notice followed by the bot's answer, and
+  want the lease kept alive while the bot works instead.
