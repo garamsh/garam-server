@@ -38,7 +38,7 @@ var feedClassification = map[string]string{
 	"createOrg": waitsForDelivery, "deleteOrg": waitsForDelivery,
 	"createGroup": waitsForDelivery, "deleteGroup": waitsForDelivery,
 	"addGroupMember": waitsForDelivery, "removeGroupMember": waitsForDelivery,
-	"updateOrgMember": waitsForDelivery, "removeOrgMember": waitsForDelivery, "leaveOrg": waitsForDelivery, "transferOrgOwnership": waitsForDelivery,
+	"updateOrgMember": waitsForDelivery, "removeOrgMember": waitsForDelivery, "suspendOrgMember": waitsForDelivery, "resumeOrgMember": waitsForDelivery, "leaveOrg": waitsForDelivery, "transferOrgOwnership": waitsForDelivery,
 	"createProject": waitsForDelivery, "deleteProject": waitsForDelivery,
 	"addProjectMember": waitsForDelivery, "removeProjectMember": waitsForDelivery,
 	"updateGroup":      waitsForDelivery + " when the body writes roles",
