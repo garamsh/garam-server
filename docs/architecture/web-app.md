@@ -113,7 +113,7 @@ probes and the `/api/*` proxy rewrite.
 
 | Path                        | For                                                                                                                                                                                                                                                                                                                                                    | Served by | Reached by                          |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- | ----------------------------------- |
-| `/`                         | the public landing page: one sentence and the one Download button                                                                                                                                                                                                                                                                                      | site      | anyone                              |
+| `/`                         | the public landing page: one sentence, the one Download button and the desktop app at work, in the browser's language ([ADR-0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md))                                                                                                              | site      | anyone                              |
 | `/login`                    | sign in — a button per provider the backend answers with, Apple's above Google's, the password form behind a link under them (shown directly where it answers none), and the way to register under all; signing in lands on the console path the visitor was sent here from, and a visitor already holding a session is sent on to it                  | site      | anyone                              |
 | `/register`                 | create a password account, open to anyone ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)); from an invitation link it carries the token and lands in the organization joined, says a spent one instead of the form, and without one joins nothing                                      | site      | anyone                              |
 | `/abuse`                    | where to report phishing, malware or other abuse on `garam.run`, the domain serving what users and bots make; it names `security@garam.sh` and the answer time                                                                                                                                                                                         | site      | anyone                              |
@@ -131,12 +131,21 @@ offer a door the backend would answer 404 for
 (`site-web/src/app/(auth)/login/page.tsx`, reading through
 `site-web/src/features/auth/api/list-providers.ts`). Where it answers
 with a provider, the buttons come first and the password form is behind
-a "Sign in with password" link under them, revealed on the same page, so
+a "Sign in with password" button under them, as wide as they are and
+revealed on the same page, so
 an account that holds only a password can still sign in; the link to
 `/register` is left off (#2460 §9, #2604). A deployment that
 registers none, and a read that fails, yields no names, so the password
 form stays the way in. Which ADR holds that decision is open
 (§Not established).
+
+The landing, `/download`, `/login` and `/register` are in the
+browser's language, Korean or English, and the privacy page and the
+terms in their address's; the site's proxy resolves it per request
+and the root layout writes it to `<html lang>`
+([ADR-0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md),
+`site-web/src/proxy.ts`). `/download` offers the newest release first,
+a button per package format, and folds the earlier ones.
 
 A signed-in visitor belonging to no organization, as a new account
 does, meets on `/console/orgs` the two ways into one side by side:
@@ -610,7 +619,11 @@ it is under Roster.
   and no raw server string on screen.
 - **Tokens.** These are oklch tokens on `@theme`, in light and dark:
   - cool-grey neutrals;
-  - one indigo accent;
+  - one indigo accent, on the focus ring and the brand; a screen's
+    one filled button is near-black on light and near-white on dark,
+    `--primary` set to the foreground in each app's
+    `src/styles/primary.css`
+    ([ADR-0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md));
   - ok, warn, danger and info status colours, the accent for work under
     way, and status is always a dot plus a label.
 
@@ -906,7 +919,13 @@ These decide the application itself:
   a menu click keeps the screen; Inbox is the members' mail; Home is the
   caller's today, or Chat; empty states are centred; the landing shows
   the app; the desktop's side is garam ADR-0364; it amends ADR-0116,
-  ADR-0354 and ADR-0355
+  ADR-0354 and ADR-0355; how an empty section's icon is drawn and how
+  the landing is set are amended by ADR-0361
+- [ADR-0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md)
+  — a screen's one filled button takes no colour; the landing,
+  download, sign-in and registration pages follow the browser's
+  language; the landing shows the desktop at work; an empty section's
+  icon sits on a neutral plate; it amends ADR-0103 and ADR-0358
 - [ADR-0260](./adr/0260-the-console-shell-is-a-rail-of-organizations-and-a-list-column-that-drills-from-the-organizations-menu.md)
   — the shell is a rail of organization badges and a list column that
   opens on the organization's menu (Bots, People, Admin) and drills into
