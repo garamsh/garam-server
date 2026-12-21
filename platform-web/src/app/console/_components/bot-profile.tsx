@@ -1,12 +1,12 @@
 "use client";
 
-import { Monitor, Server, X } from "lucide-react";
+import { MessageSquare, Monitor, Server, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { MemberMark } from "@/components/member-mark";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { Button } from "@garam/design/ui/button";
 
 /**
@@ -33,17 +33,46 @@ export type BotProfile = {
   settingsHref: string | null;
 };
 
-/** Where a bot runs as a small attribute beside its state. */
-export function PlaceTag({ place }: { place: BotPlace }) {
+/**
+ * The character a bot is drawn as: the one its name picks, as the desktop
+ * draws it, so a bot is the same character wherever it is listed.
+ */
+export function BotLookAvatar({ name, size }: { name: string; size: number }) {
+  return <BotAvatar botId={name} size={size} />;
+}
+
+/** Where a bot runs in words: its kind, and the cluster's name. */
+export function placeText(
+  place: BotPlace,
+  name: string | null,
+  t: ReturnType<typeof useTranslator>,
+): string {
+  const kind = t(
+    place === "pc" ? "botProfile.place.pc" : "botProfile.place.cluster",
+  );
+  return name ? `${kind} · ${name}` : kind;
+}
+
+/**
+ * Where a bot runs as one small chip beside its state: its kind, and
+ * the cluster's name where it is one ("Org cluster · home-lab").
+ */
+export function PlaceTag({
+  place,
+  name,
+}: {
+  place: BotPlace;
+  name?: string | null;
+}) {
   const t = useTranslator();
   const Icon = place === "pc" ? Monitor : Server;
   return (
     <span
       data-place={place}
-      className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground"
+      className="inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-full bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground"
     >
-      <Icon aria-hidden className="size-3" />
-      {t(place === "pc" ? "botProfile.place.pc" : "botProfile.place.cluster")}
+      <Icon aria-hidden className="size-3 shrink-0" />
+      <span className="truncate">{placeText(place, name ?? null, t)}</span>
     </span>
   );
 }
@@ -72,89 +101,93 @@ export function BotProfilePanel({
     panel.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (event.isComposing) return;
+      if (event.isComposing || event.keyCode === 229) return;
+      // An Escape in a field is the field's, as on the desktop.
+      const from = event.target;
+      if (
+        from instanceof HTMLElement &&
+        from.closest("input, textarea, select, [contenteditable]")
+      ) {
+        return;
+      }
       close.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  // A PC bot's tag already says where it runs; a cluster's is named.
-  const where =
-    profile.place === "cluster"
-      ? (profile.placeName ?? t("botProfile.place.cluster"))
-      : null;
   return (
-    <aside
-      ref={panel}
-      tabIndex={-1}
-      aria-label={`${t("botProfile.title")}: ${profile.name}`}
-      className="fixed inset-0 z-40 flex flex-col gap-5 overflow-y-auto bg-background p-4 outline-none lg:static lg:inset-auto lg:z-auto lg:w-80 lg:shrink-0 lg:self-start lg:rounded-xl lg:border"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-muted-foreground">
+    <>
+      {/* Where the screen is wide enough the panel stands beside the
+          list, which keeps its room; narrower, it covers it. */}
+      <div aria-hidden className="hidden w-80 shrink-0 xl:block" />
+      <aside
+        ref={panel}
+        tabIndex={-1}
+        aria-label={`${t("botProfile.title")}: ${profile.name}`}
+        className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l bg-background shadow-xl outline-none sm:w-90 xl:shadow-none"
+      >
+        <div className="flex h-12 shrink-0 items-center justify-between border-b pr-2 pl-5 text-sm font-semibold">
           {t("botProfile.title")}
-        </h2>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("botProfile.close")}
-          onClick={onClose}
-        >
-          <X aria-hidden />
-        </Button>
-      </div>
-      <div className="flex flex-col items-center gap-2 text-center">
-        <MemberMark
-          kind="agent"
-          name={profile.name}
-          className="size-14 text-lg"
-        />
-        <p className="text-lg font-semibold wrap-anywhere">{profile.name}</p>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <StatusDot {...profile.state} />
-          <PlaceTag place={profile.place} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="max-sm:size-11"
+            aria-label={t("botProfile.close")}
+            title={t("botProfile.close")}
+            onClick={onClose}
+          >
+            <X aria-hidden />
+          </Button>
         </div>
-        {profile.detail && (
-          <p className="text-sm text-muted-foreground">{profile.detail}</p>
-        )}
-      </div>
-      {(profile.chatHref || profile.settingsHref) && (
-        <div className="flex flex-wrap justify-center gap-2">
-          {profile.chatHref && (
-            <Button asChild size="sm">
-              <Link href={profile.chatHref}>{t("botProfile.chat")}</Link>
-            </Button>
-          )}
-          {profile.settingsHref && (
-            <Button asChild size="sm" variant="outline">
-              <Link href={profile.settingsHref}>
-                {t("botProfile.settings")}
-              </Link>
-            </Button>
-          )}
-        </div>
-      )}
-      {(where || profile.owner) && (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 border-t pt-4 text-sm">
-          {where && (
-            <>
-              <dt className="text-muted-foreground">
-                {t("botProfile.runsOn")}
-              </dt>
-              <dd className="wrap-anywhere">{where}</dd>
-            </>
-          )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex flex-col items-center gap-1.5 border-b px-5 pt-5 pb-4 text-center">
+            <BotLookAvatar name={profile.name} size={72} />
+            <h2 className="mt-1 text-lg font-semibold wrap-anywhere">
+              {profile.name}
+            </h2>
+            <div className="flex max-w-full flex-wrap items-center justify-center gap-2 text-[13px] text-muted-foreground">
+              <StatusDot {...profile.state} className="text-[13px]" />
+              <PlaceTag place={profile.place} name={profile.placeName} />
+            </div>
+            {profile.detail && (
+              <p className="text-sm text-muted-foreground">{profile.detail}</p>
+            )}
+            {(profile.chatHref || profile.settingsHref) && (
+              <div className="mt-2 flex flex-wrap justify-center gap-2">
+                {profile.chatHref && (
+                  <Button asChild size="sm" className="max-sm:h-11">
+                    <Link href={profile.chatHref}>
+                      <MessageSquare aria-hidden />
+                      {t("botProfile.chat")}
+                    </Link>
+                  </Button>
+                )}
+                {profile.settingsHref && (
+                  <Button
+                    asChild
+                    size="sm"
+                    variant="outline"
+                    className="max-sm:h-11"
+                  >
+                    <Link href={profile.settingsHref}>
+                      {t("botProfile.settings")}
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
           {profile.owner && (
-            <>
+            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 px-5 py-4 text-sm">
               <dt className="text-muted-foreground">{t("botProfile.owner")}</dt>
               <dd className="wrap-anywhere">{profile.owner}</dd>
-            </>
+            </dl>
           )}
-        </dl>
-      )}
-    </aside>
+        </div>
+      </aside>
+    </>
   );
 }
 

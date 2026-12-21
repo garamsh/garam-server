@@ -595,6 +595,11 @@ export async function refusableRead<T>(
     if (error instanceof GaramApiError && error.status === 403) {
       return { status: "forbidden" };
     }
+    // A source that answered with a server error, or never answered, is
+    // one read that is missing, not a page that cannot be drawn.
+    if (error instanceof GaramApiError && error.status >= 500) {
+      return { status: "unreachable" };
+    }
     return orgRead(Promise.reject(error));
   }
 }

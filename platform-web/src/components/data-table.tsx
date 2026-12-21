@@ -8,6 +8,7 @@ import {
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
+  type RowData,
   type RowSelectionState,
   type SortingState,
 } from "@tanstack/react-table";
@@ -16,6 +17,7 @@ import { useState } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
+import { cn } from "@garam/design/lib/utils";
 import { Input } from "@garam/design/ui/input";
 import {
   Table,
@@ -27,6 +29,15 @@ import {
 } from "@garam/design/ui/table";
 
 export type { ColumnDef } from "@tanstack/react-table";
+
+declare module "@tanstack/react-table" {
+  // The generics are the interface's own, so they cannot be left out.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface ColumnMeta<TData extends RowData, TValue> {
+    /** Classes of the column's header and cells, as a breakpoint hides it. */
+    className?: string;
+  }
+}
 
 /** Fewer rows than this are read at a glance, so no search is offered. */
 export const SEARCH_FROM = 6;
@@ -232,7 +243,10 @@ export function DataTable<TData>({
                     <TableHead
                       key={header.id}
                       aria-sort={sorted ? ARIA_SORT[sorted] : undefined}
-                      className="h-10 px-3 text-xs font-medium text-muted-foreground"
+                      className={cn(
+                        "h-10 px-3 text-xs font-medium text-muted-foreground",
+                        header.column.columnDef.meta?.className,
+                      )}
                     >
                       {header.isPlaceholder ? null : header.column.getCanSort() ? (
                         <button
@@ -297,7 +311,13 @@ export function DataTable<TData>({
                     </TableCell>
                   )}
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="h-12 px-3">
+                    <TableCell
+                      key={cell.id}
+                      className={cn(
+                        "h-12 px-3",
+                        cell.column.columnDef.meta?.className,
+                      )}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

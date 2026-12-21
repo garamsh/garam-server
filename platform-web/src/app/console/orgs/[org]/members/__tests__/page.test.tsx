@@ -49,9 +49,7 @@ const ALICE_ROW: MemberRow = {
   name: "Alice",
   href: "/console/orgs/acme/people/alice",
   status: { tone: "neutral", label: "Owner" },
-  detail: null,
   runsOn: null,
-  lastSeen: null,
 };
 const BOB_ROW: MemberRow = {
   ...ALICE_ROW,

@@ -8,7 +8,6 @@ import { useId, useState } from "react";
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { MemberMark } from "@/components/member-mark";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
-import { Time } from "@/components/time";
 import { Button } from "@garam/design/ui/button";
 import {
   DropdownMenu,
@@ -33,6 +32,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "./action-dialog";
 import {
+  BotLookAvatar,
   BotProfilePanel,
   PlaceTag,
   useBotProfile,
@@ -49,12 +49,8 @@ export type MemberRow = {
   href: string;
   /** A person's role, or an agent's one derived state. */
   status: { tone: StatusTone; label: string };
-  /** What makes an agent's state so; none for a person. */
-  detail: string | null;
   /** What holds an agent, keyed for the filter; none for a person. */
   runsOn: { key: string; label: string } | null;
-  /** When an agent last reported; none for a person or before any. */
-  lastSeen: string | null;
   /** Present on a bot the table opens a profile for instead of a page. */
   profile?: BotProfile;
 };
@@ -89,29 +85,43 @@ function columns(
     // The identifier is searched too: names repeat and it does not.
     accessorFn: (row) => `${row.name} ${row.identifier}`,
     cell: ({ row: { original: row } }) => (
-      <div className="flex min-w-0 items-center gap-2.5">
-        <MemberMark kind={row.kind} name={row.name} />
-        {/* An identifier is on its owner's own page; the search still
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex max-w-90 min-w-0 items-center gap-2.5">
+          {row.profile ? (
+            <BotLookAvatar name={row.name} size={28} />
+          ) : (
+            <MemberMark kind={row.kind} name={row.name} />
+          )}
+          {/* An identifier is on its owner's own page; the search still
             matches it. */}
-        {row.profile ? (
-          // The row's one stop that opens its profile; the pointer may
-          // use the whole name.
-          <button
-            type="button"
-            data-bot-opener={row.grn}
-            aria-expanded={profileOpen === row.grn}
-            onClick={(event) => openProfile(row, event.currentTarget)}
-            className="min-w-0 rounded-sm text-left font-medium wrap-anywhere underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            {row.name}
-          </button>
-        ) : (
-          <Link
-            href={row.href}
-            className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline focus-visible:underline"
-          >
-            {row.name}
-          </Link>
+          {row.profile ? (
+            // The row's one stop that opens its profile; the pointer may
+            // use the whole name.
+            <button
+              type="button"
+              data-bot-opener={row.grn}
+              aria-expanded={profileOpen === row.grn}
+              onClick={(event) => openProfile(row, event.currentTarget)}
+              className="min-w-0 truncate rounded-sm text-left font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11"
+            >
+              {row.name}
+            </button>
+          ) : (
+            <Link
+              href={row.href}
+              className="min-w-0 truncate font-medium underline-offset-4 hover:underline focus-visible:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
+            >
+              {row.name}
+            </Link>
+          )}
+        </div>
+        {/* Where the status and place columns are not drawn, they
+            stand under the name, so one row says all three. */}
+        {row.profile && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1 pl-[38px] sm:hidden">
+            <StatusDot {...row.status} />
+            <PlaceTag place={row.profile.place} name={row.profile.placeName} />
+          </div>
         )}
       </div>
     ),
@@ -123,48 +133,25 @@ function columns(
         ? t("console.memberList.columnRole")
         : t("console.memberList.columnStatus"),
     accessorFn: (row) => row.status.label,
-    cell: ({ row: { original: row } }) => (
-      <div className="flex flex-col gap-0.5">
-        <StatusDot {...row.status} />
-        {row.detail && (
-          <span className="text-xs text-muted-foreground">{row.detail}</span>
-        )}
-      </div>
-    ),
+    meta: { className: kind === "agent" ? "max-sm:hidden" : undefined },
+    cell: ({ row: { original: row } }) => <StatusDot {...row.status} />,
   };
   const agentColumns: ColumnDef<MemberRow, unknown>[] = [
     {
       id: "runs",
       header: t("console.memberList.columnRunsOn"),
       accessorFn: (row) => row.runsOn?.label ?? "",
+      meta: { className: "max-sm:hidden" },
       cell: ({ row: { original: row } }) =>
         row.profile ? (
-          <span className="flex flex-col items-start gap-1">
-            <PlaceTag place={row.profile.place} />
-            {/* A cluster is told by name too; a PC is its owner's. */}
-            {row.profile.place === "cluster" && row.runsOn && (
-              <span className="text-xs text-muted-foreground">
-                {row.runsOn.label}
-              </span>
-            )}
-          </span>
+          <PlaceTag
+            place={row.profile.place}
+            name={row.profile.place === "cluster" ? row.runsOn?.label : null}
+          />
         ) : row.runsOn ? (
           row.runsOn.label
         ) : (
           <span className="text-muted-foreground">—</span>
-        ),
-    },
-    {
-      id: "seen",
-      header: t("console.memberList.columnLastReport"),
-      accessorFn: (row) => row.lastSeen ?? "",
-      cell: ({ row: { original: row } }) =>
-        row.lastSeen ? (
-          <Time value={row.lastSeen} />
-        ) : (
-          <span className="text-muted-foreground">
-            {t("console.memberList.never")}
-          </span>
         ),
     },
   ];
@@ -181,6 +168,7 @@ function columns(
             type="button"
             variant="ghost"
             size="icon"
+            className="max-sm:size-11"
             aria-label={t("console.memberList.actionsFor", { name: row.name })}
           >
             <MoreHorizontal aria-hidden />
@@ -364,6 +352,7 @@ export function MemberList({
               ? t("console.memberList.tablePeople")
               : t("console.memberList.tableBots")
           }
+
           columns={columns(
             kind,
             setAdding,

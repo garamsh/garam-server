@@ -8,14 +8,12 @@ import {
   directoryAgents,
   getOrg,
   lookupAgents,
-  lookupBotAvailability,
   lookupChatBots,
   lookupOperators,
   lookupPresence,
   lookupRegisteredBots,
   slugFromGrn,
   type ChatBot,
-  type PresenceStatus,
   type RegisteredBot,
 } from "@/features/orgs";
 import { Banner } from "@garam/design/components/banner";
@@ -28,7 +26,6 @@ import {
   isFailingHealth,
 } from "../../../_components/agent-status";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import type { BotProfile } from "../../../_components/bot-profile";
 import { EmptyState } from "../../../_components/empty-state";
 import { InactiveButton } from "../../../_components/inactive-button";
 import { readMemberChoices } from "../../../_components/member-choices";
@@ -36,7 +33,10 @@ import { MemberList, type MemberRow } from "../../../_components/member-list";
 import { chatHref, orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
-import { availabilityState } from "../apps/[app]/[instance]/_components/declared-bot-state";
+import {
+  clusterBotState,
+  registeredBotState,
+} from "../../../_components/bot-states";
 
 /** Head metadata for the agents route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -139,12 +139,10 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       name: agentDisplayName(entry),
       href: orgHref(org, `agents/${entry.identifier}`),
       status: { tone: health.tone, label: health.label },
-      detail: health.detail,
       runsOn:
         holder === null
           ? { key: NOWHERE, label: t("agentPage.list.nowhere") }
           : { key: slugFromGrn(assignee), label: holder.name },
-      lastSeen: agent?.updatedAt ?? null,
       profile: {
         grn: entry.grn,
         name: agentDisplayName(entry),
@@ -259,22 +257,15 @@ async function clusterBotRow(
   mayPost: boolean,
   t: ReturnType<typeof translator>,
 ): Promise<MemberRow> {
-  const identifier = slugFromGrn(bot.grn);
-  const state = availabilityState(
-    await lookupBotAvailability(org, identifier),
-    bot.instanceName,
-    t,
-  );
+  const state = await clusterBotState(org, bot, t);
   return {
     kind: "agent",
     grn: bot.grn,
-    identifier,
+    identifier: slugFromGrn(bot.grn),
     name: bot.name,
     href: chatHref(org, bot.grn),
     status: { tone: state.tone, label: state.label },
-    detail: state.sentence,
     runsOn: { key: slugFromGrn(bot.instance), label: bot.instanceName },
-    lastSeen: null,
     profile: {
       grn: bot.grn,
       name: bot.name,
@@ -289,12 +280,6 @@ async function clusterBotRow(
   };
 }
 
-const PRESENCE_TONE = {
-  online: "ok",
-  away: "warn",
-  offline: "neutral",
-} as const satisfies Record<PresenceStatus, BotProfile["state"]["tone"]>;
-
 /**
  * A bot a member registered from their PC, as a row: it reports only
  * whether it is online (ADR-0278), which is the state it is shown in.
@@ -306,28 +291,19 @@ function registeredBotRow(
   mayPost: boolean,
   t: ReturnType<typeof translator>,
 ): MemberRow {
-  const status = presence.status === "ok" ? presence.data.get(bot.grn) : null;
-  const state =
-    presence.status !== "ok"
-      ? { tone: "neutral" as const, label: t("console.agentStatus.notChecked") }
-      : {
-          tone: PRESENCE_TONE[status ?? "offline"],
-          label: t(`people.presence.${status ?? "offline"}`),
-        };
+  const { tone, label } = registeredBotState(bot, presence, t);
   return {
     kind: "agent",
     grn: bot.grn,
     identifier: slugFromGrn(bot.grn),
     name: bot.name,
     href: chatHref(org, bot.grn),
-    status: state,
-    detail: null,
+    status: { tone, label },
     runsOn: { key: "owner-pc", label: t("botProfile.place.pc") },
-    lastSeen: null,
     profile: {
       grn: bot.grn,
       name: bot.name,
-      state,
+      state: { tone, label },
       detail: null,
       place: "pc",
       placeName: null,
