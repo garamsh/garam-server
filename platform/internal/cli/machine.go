@@ -21,6 +21,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -130,7 +131,7 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
-		identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)))
+		identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)))
 	if err != nil {
 		return err
 	}

@@ -579,3 +579,30 @@ func TestPolicyDelivery_ABatchHoldsAtMostTheLimit(t *testing.T) {
 	assert.Len(t, outboxMarks(t, p), 4)
 	assert.Len(t, fake.received()[0].GetChanges(), 3)
 }
+
+// TestPolicyDelivery_ARegisteredBotIsSentWithItsOwnerAndAnOrganizationsBotWithNone
+// holds what the policy service reads to refuse a question whose actor
+// is not the subject's bot (ADR-0367 decision 3): the member who
+// registered a bot is its owner, and a bot the organization declares
+// has none.
+func TestPolicyDelivery_ARegisteredBotIsSentWithItsOwnerAndAnOrganizationsBotWithNone(t *testing.T) {
+	p := pool(t)
+	fake, key := newFake(t)
+	d := newDeliverer(t, p, fake, key)
+	startFeed(t, p)
+	seedOutboxOrg(t, p)
+	registered := "grn:acme/iam/bot/registered"
+	execSQL(t, p, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+		VALUES ($1, $2, $3, 'Bot', 'active', 'on_this_pc', 'Reads.', 1)`, registered, outboxOrg, outboxUser)
+
+	_, err := d.pass(t)
+	require.NoError(t, err)
+
+	calls := fake.received()
+	require.Len(t, calls, 1)
+	changes := changesByEntity(calls[0])
+	owner := changes["Iam::Bot "+registered].GetUpsert().GetOwner()
+	assert.Equal(t, "Iam::User", owner.GetType())
+	assert.Equal(t, outboxUser, owner.GetId())
+	assert.Nil(t, changes["Iam::Bot "+outboxBot].GetUpsert().GetOwner(), "the organization's own bot has no owner")
+}

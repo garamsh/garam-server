@@ -2894,3 +2894,14 @@ ADRs:
   is spent once, a session with no key, another key's assertion, a bot
   the person does not own or whose registration ended, and a bot under
   no organization are `invalid_grant`; amends 0362; accepted
+- [0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)
+  — a person's bot is a record under `root`, `pb-` and 32 hex digits
+  garam draws, at most 50 a person, read and changed by that person
+  alone; one bot of an organization is switched off and on under
+  `iam:bot.register` on it; the exchange refuses a bot switched off;
+  a declared bot's GRN stays its declaration's id; the exchange reads
+  a registrant's suspension; a switch is read under its organization
+  and goes with its bot; the policy service refuses an actor that is
+  not the subject's bot, by an `owner` the feed sends; garam's own
+  routes do not read the switch yet; builds 0362 decisions 1 and 9;
+  amends 0367 in decision 3; accepted

@@ -318,6 +318,7 @@ fn with_attributes(
             members: None,
             parents,
             operations: operations.into_iter().map(str::to_owned).collect(),
+            ..EntityUpsert::default()
         })),
     }
 }

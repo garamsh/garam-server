@@ -44,6 +44,10 @@ ORDER BY entity_type, entity_id LIMIT $1`
 const readState = `SELECT org, members, parent_types, parent_ids,
 	operations FROM policy_entity_state($1, $2)`
 
+// readBotOwner is the member a registered bot acts for. A bot with no
+// registration is declared by its organization and has no owner.
+const readBotOwner = `SELECT owner_grn FROM registered_bots WHERE grn = $1`
+
 const nextSequence = `SELECT nextval('policy_feed_sequence')`
 
 // dropMarks deletes each mark still at the generation the pass read.
@@ -375,7 +379,29 @@ func readEntries(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyfeed.Ent
 		}
 		entries = append(entries, policyfeed.Entry{Entity: m.entity, State: state})
 	}
-	return entries, pgxerr.Classify(results.Close(), "read entity state", nil, nil)
+	if err := pgxerr.Classify(results.Close(), "read entity state", nil, nil); err != nil {
+		return nil, err
+	}
+	return entries, readBotOwners(ctx, tx, entries)
+}
+
+// readBotOwners states the owner of each live bot among entries.
+func readBotOwners(ctx context.Context, tx pgx.Tx, entries []policyfeed.Entry) error {
+	for i := range entries {
+		e := &entries[i]
+		if e.Entity.Type != policyfeed.BotType || e.State == nil {
+			continue
+		}
+		var owner string
+		switch err := tx.QueryRow(ctx, readBotOwner, e.Entity.ID).Scan(&owner); {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return pgxerr.Classify(err, "read bot owner", nil, nil)
+		default:
+			e.State.Owner = &policyfeed.Entity{Type: policyfeed.UserType, ID: owner}
+		}
+	}
+	return nil
 }
 
 // scanState reads policy_entity_state's row. No row is an entity the

@@ -320,3 +320,40 @@ func TestExchange_AnActionOfAnotherServiceIsNotAskedForCodehub(t *testing.T) {
 
 	assert.ErrorIs(t, err, identity.ErrInvalidRequest)
 }
+
+// desktopIssuer is assertionFixture with the bot owners given.
+func desktopIssuer(t *testing.T, d desktop, owners identity.Option) *identity.Issuer {
+	t.Helper()
+	issuer, err := identity.NewIssuer(issuerName, newKey(t),
+		&sessions{byToken: map[string]*authn.Session{desktopToken: d.session}}, func() time.Time { return noon },
+		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(func() time.Time { return noon }), func() time.Time { return noon })),
+		owners)
+	require.NoError(t, err)
+	return issuer
+}
+
+func TestExchange_RefusesABotSwitchedOffAsInvalidGrant(t *testing.T) {
+	d := newDesktop(t, ada)
+	for name, owners := range map[string]identity.Option{
+		"switched off": botOwnersWith([]grn.GRN{regBot}),
+		"control":      botOwnersWith(nil),
+	} {
+		_, err := desktopIssuer(t, d, owners).Exchange(t.Context(),
+			botExchange(desktopToken, d.assertion(t, regBot, dpoptest.NewKey(t))))
+		if name == "control" {
+			require.NoError(t, err, name)
+			continue
+		}
+		assert.ErrorIs(t, err, identity.ErrInvalidGrant, name)
+		assert.NotErrorIs(t, err, identity.ErrBotSwitchedOff, "a desktop is not told which bots are off")
+	}
+}
+
+func TestExchange_RefusesABotOfASuspendedOwner(t *testing.T) {
+	d := newDesktop(t, ada)
+
+	_, err := desktopIssuer(t, d, botOwnersWith(nil, ada)).Exchange(t.Context(),
+		botExchange(desktopToken, d.assertion(t, regBot, dpoptest.NewKey(t))))
+
+	assert.ErrorIs(t, err, identity.ErrInvalidGrant)
+}

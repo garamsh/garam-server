@@ -166,10 +166,11 @@ func (i *Issuer) exchangeForBot(ctx context.Context, req ExchangeRequest, sessio
 	return issued, refuseNotDelegable(err)
 }
 
-// refuseNotDelegable is err, with [ErrNotDelegable] answered as
-// [ErrInvalidGrant].
+// refuseNotDelegable is err, with [ErrNotDelegable] and
+// [ErrBotSwitchedOff] answered as [ErrInvalidGrant], so a desktop
+// learns nothing of which bots exist or which are off.
 func refuseNotDelegable(err error) error {
-	if errors.Is(err, ErrNotDelegable) {
+	if errors.Is(err, ErrNotDelegable) || errors.Is(err, ErrBotSwitchedOff) {
 		return ErrInvalidGrant
 	}
 	return err

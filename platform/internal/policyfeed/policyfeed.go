@@ -40,6 +40,11 @@ type State struct {
 	// Operations are the action names, in their wire form, that an
 	// Operator's current delegation holds (ADR-0146 §A).
 	Operations []string
+	// Owner is the person a bot a member registered acts for, nil for
+	// a bot of the organization's own, which acts for its Org. The
+	// policy service refuses a question whose actor is not the
+	// subject's bot by it (ADR-0367 decision 3).
+	Owner *Entity
 }
 
 // The mark kinds of the entities themselves, as policy_outbox_track

@@ -22,6 +22,7 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
@@ -163,7 +164,7 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	issuer, err := identityIssuer(sessions, obs.logger,
-		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)),
+		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)))...)
 	if err != nil {
 		return err
@@ -238,6 +239,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotUsage(bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(pool)).
+		WithBotRecords(botrecordpg.New(pool), bots).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
 		WithOrgEvents(orgeventpg.New(pool)).
