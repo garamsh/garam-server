@@ -37,6 +37,7 @@ function answer(chat: () => Response | Promise<Response>, seen: string[] = []) {
             orgGrn: "grn:root/iam/org/acme",
             name: "Engineers",
             roles: [],
+            grants: [],
           },
         ],
       }),

@@ -108,6 +108,92 @@ WHERE g.org_grn = sqlc.arg('org_grn') AND m.member_grn = sqlc.arg('member_grn')
 ORDER BY g.grn
 LIMIT sqlc.narg('row_limit');
 
+-- PutGroupGrant gives the group a role on the resource, or replaces the
+-- one it holds there (ADR-0363). The resource is the group's
+-- organization or a project of it; any other writes no row.
+-- name: PutGroupGrant :execrows
+INSERT INTO group_grants (group_grn, resource_grn, project_grn, role, granted_by, granted_at)
+SELECT g.grn, sqlc.arg('resource_grn'), p.grn, sqlc.arg('role'), sqlc.arg('granted_by'), sqlc.arg('granted_at')
+FROM groups g
+    LEFT JOIN projects p ON p.grn = sqlc.arg('resource_grn') AND p.org_grn = g.org_grn
+WHERE g.grn = sqlc.arg('group_grn')
+  AND (g.org_grn = sqlc.arg('resource_grn') OR p.grn IS NOT NULL)
+ON CONFLICT (group_grn, resource_grn) DO UPDATE SET
+    role       = EXCLUDED.role,
+    granted_by = EXCLUDED.granted_by,
+    granted_at = EXCLUDED.granted_at;
+
+-- name: DeleteGroupGrant :execrows
+DELETE FROM group_grants WHERE group_grn = $1 AND resource_grn = $2;
+
+-- ListGroupGrants answers the grants of the groups named, with the name
+-- of the organization or project each is on.
+-- name: ListGroupGrants :many
+SELECT gg.group_grn, gg.resource_grn, gg.role, gg.granted_by, gg.granted_at,
+       coalesce(p.name, o.name)::text AS resource_name
+FROM group_grants gg
+    LEFT JOIN projects p ON p.grn = gg.project_grn
+    LEFT JOIN orgs o ON o.grn = gg.resource_grn
+WHERE gg.group_grn = ANY (sqlc.arg('group_grns')::text[])
+ORDER BY gg.group_grn, gg.resource_grn;
+
+-- ListMemberAccess answers every role the member holds in the
+-- organization and where it comes from: the membership's own role,
+-- each grant of a group it is in, each such group's own roles, and
+-- each project's own roles. A registered bot's entry from a group or a
+-- project is held only while its owner is in it, as policy_entity_state
+-- feeds it (ADR-0363).
+-- name: ListMemberAccess :many
+WITH bot AS (
+    SELECT r.owner_grn FROM registered_bots r
+    WHERE r.grn = sqlc.arg('member_grn') AND r.org_grn = sqlc.arg('org_grn')
+), suspended AS (
+    SELECT principal_suspended(sqlc.arg('org_grn'), sqlc.arg('member_grn')) AS now
+), in_group AS (
+    SELECT g.grn, g.name, g.roles,
+           CASE
+               WHEN (SELECT now FROM suspended) THEN 'suspended'
+               WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
+               WHEN NOT EXISTS (
+                   SELECT 1 FROM group_members o
+                   WHERE o.group_grn = g.grn AND o.member_grn = (SELECT owner_grn FROM bot))
+                   THEN 'owner_not_in_team'
+               ELSE 'held'
+           END AS standing
+    FROM groups g JOIN group_members m ON m.group_grn = g.grn
+    WHERE g.org_grn = sqlc.arg('org_grn') AND m.member_grn = sqlc.arg('member_grn')
+)
+SELECT o.grn::text AS resource_grn, o.name::text AS resource_name, m.role::text AS role,
+       'membership'::text AS source_kind, o.grn::text AS source_grn, o.name::text AS source_name,
+       CASE WHEN (SELECT now FROM suspended) THEN 'suspended' ELSE 'held' END::text AS standing
+FROM org_members m JOIN orgs o ON o.grn = m.org_grn
+WHERE m.org_grn = sqlc.arg('org_grn') AND m.user_grn = sqlc.arg('member_grn')
+UNION ALL
+SELECT gg.resource_grn, coalesce(p.name, o.name), gg.role,
+       'group', ig.grn, ig.name, ig.standing
+FROM in_group ig
+    JOIN group_grants gg ON gg.group_grn = ig.grn
+    LEFT JOIN projects p ON p.grn = gg.project_grn
+    LEFT JOIN orgs o ON o.grn = gg.resource_grn
+UNION ALL
+SELECT ig.grn, ig.name, r.role, 'group', ig.grn, ig.name, ig.standing
+FROM in_group ig, unnest(ig.roles) AS r(role)
+UNION ALL
+SELECT p.grn, p.name, r.role, 'project', p.grn, p.name,
+       CASE
+           WHEN (SELECT now FROM suspended) THEN 'suspended'
+           WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
+           WHEN NOT EXISTS (
+               SELECT 1 FROM project_members o
+               WHERE o.project_grn = p.grn AND o.member_grn = (SELECT owner_grn FROM bot))
+               THEN 'owner_not_in_project'
+           ELSE 'held'
+       END
+FROM projects p JOIN project_members m ON m.project_grn = p.grn,
+     unnest(p.roles) AS r(role)
+WHERE p.org_grn = sqlc.arg('org_grn') AND m.member_grn = sqlc.arg('member_grn')
+ORDER BY 1, 5, 3;
+
 -- name: CreateProject :exec
 INSERT INTO projects (grn, org_grn, name, roles, policies, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7);

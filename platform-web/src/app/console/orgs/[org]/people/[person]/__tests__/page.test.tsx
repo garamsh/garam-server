@@ -67,6 +67,19 @@ describe("a person's page", () => {
     expect(panel).toHaveTextContent("Your organization role owner");
   });
 
+  it("says on its Access tab where each of the person's roles comes from (ADR-0363)", async () => {
+    const user = userEvent.setup();
+    await renderPerson();
+
+    await user.click(screen.getByRole("tab", { name: "Access" }));
+
+    // The fixture's one entry: Alice's own membership of Acme.
+    expect(screen.getByText("Direct, from the membership")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Where each role comes from" }),
+    ).toBeVisible();
+  });
+
   it("answers not found for someone the organization does not hold", async () => {
     await expect(renderPerson("nobody")).rejects.toThrow("NEXT_NOT_FOUND");
   });

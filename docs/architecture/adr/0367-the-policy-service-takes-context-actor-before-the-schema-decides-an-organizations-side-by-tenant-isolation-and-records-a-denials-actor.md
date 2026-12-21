@@ -69,7 +69,7 @@ names no `iss`, and the subject unchanged.
    (ADR-0362 decision 4, check 3), so an `act` passed on from a token
    garam signed already names the owner's bot; a caller that builds an
    actor itself is answered on its word. Checking the pair here waits
-   for S4.
+   for S4; ADR-0368 decision 7 does it.
 4. **The bot's side is the question asked with the bot as principal**,
    against the same stores, permits and `without_permits` as the
    subject's: `Iam::Bot` named by its GRN, or, for an outside service,

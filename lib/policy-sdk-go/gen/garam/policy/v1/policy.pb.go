@@ -1199,7 +1199,13 @@ type EntityUpsert struct {
 	// `iam:bot.activate` (ADR-0146). Each is an action `Iam::Operator`
 	// may be the principal of, and an upsert of any other type that
 	// holds one is refused. Left empty, the `Operator` holds none.
-	Operations    []string `protobuf:"bytes,5,rep,name=operations,proto3" json:"operations,omitempty"`
+	Operations []string `protobuf:"bytes,5,rep,name=operations,proto3" json:"operations,omitempty"`
+	// owner is the `User` a `Bot` registered with an organization acts
+	// for. A `Bot` with none is the organization's own, which acts for
+	// its `org`; the service refuses a question whose actor is not the
+	// subject's bot by this (garam ADR-0362 decision 4, ADR-0367 decision
+	// 3). Only a `Bot` may carry one.
+	Owner         *EntityRef `protobuf:"bytes,7,opt,name=owner,proto3" json:"owner,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1258,6 +1264,13 @@ func (x *EntityUpsert) GetParents() []*EntityRef {
 func (x *EntityUpsert) GetOperations() []string {
 	if x != nil {
 		return x.Operations
+	}
+	return nil
+}
+
+func (x *EntityUpsert) GetOwner() *EntityRef {
+	if x != nil {
+		return x.Owner
 	}
 	return nil
 }
@@ -3096,14 +3109,15 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\vevaluations\x18\x01 \x03(\v2!.garam.policy.v1.EvaluateResponseR\vevaluations\"/\n" +
 	"\tEntityRef\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xe3\x01\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\x95\x02\n" +
 	"\fEntityUpsert\x12,\n" +
 	"\x03org\x18\x01 \x01(\v2\x1a.garam.policy.v1.EntityRefR\x03org\x124\n" +
 	"\amembers\x18\x02 \x01(\v2\x1a.garam.policy.v1.EntityRefR\amembers\x124\n" +
 	"\aparents\x18\x03 \x03(\v2\x1a.garam.policy.v1.EntityRefR\aparents\x12\x1e\n" +
 	"\n" +
 	"operations\x18\x05 \x03(\tR\n" +
-	"operationsJ\x04\b\x04\x10\x05J\x04\b\x06\x10\aR\bconsentsR\x03bot\"\x0e\n" +
+	"operations\x120\n" +
+	"\x05owner\x18\a \x01(\v2\x1a.garam.policy.v1.EntityRefR\x05ownerJ\x04\b\x04\x10\x05J\x04\b\x06\x10\aR\bconsentsR\x03bot\"\x0e\n" +
 	"\fEntityDelete\"\xdd\x01\n" +
 	"\fEntityChange\x122\n" +
 	"\x06entity\x18\x01 \x01(\v2\x1a.garam.policy.v1.EntityRefR\x06entity\x12\x1a\n" +
@@ -3357,68 +3371,69 @@ var file_garam_policy_v1_policy_proto_depIdxs = []int32{
 	17, // 22: garam.policy.v1.EntityUpsert.org:type_name -> garam.policy.v1.EntityRef
 	17, // 23: garam.policy.v1.EntityUpsert.members:type_name -> garam.policy.v1.EntityRef
 	17, // 24: garam.policy.v1.EntityUpsert.parents:type_name -> garam.policy.v1.EntityRef
-	17, // 25: garam.policy.v1.EntityChange.entity:type_name -> garam.policy.v1.EntityRef
-	18, // 26: garam.policy.v1.EntityChange.upsert:type_name -> garam.policy.v1.EntityUpsert
-	19, // 27: garam.policy.v1.EntityChange.delete:type_name -> garam.policy.v1.EntityDelete
-	20, // 28: garam.policy.v1.ApplyEntityChangesRequest.changes:type_name -> garam.policy.v1.EntityChange
-	22, // 29: garam.policy.v1.ApplyEntityChangesResponse.refusals:type_name -> garam.policy.v1.EntityChangeRefusal
-	1,  // 30: garam.policy.v1.RoleLink.role:type_name -> garam.policy.v1.Role
-	2,  // 31: garam.policy.v1.RoleLink.scope:type_name -> garam.policy.v1.RoleScope
-	17, // 32: garam.policy.v1.RoleLink.principal:type_name -> garam.policy.v1.EntityRef
-	17, // 33: garam.policy.v1.RoleLink.resource:type_name -> garam.policy.v1.EntityRef
-	24, // 34: garam.policy.v1.PolicyBody.role_link:type_name -> garam.policy.v1.RoleLink
-	25, // 35: garam.policy.v1.PolicyVersion.body:type_name -> garam.policy.v1.PolicyBody
-	4,  // 36: garam.policy.v1.PolicySummary.status:type_name -> garam.policy.v1.PolicyStatus
-	3,  // 37: garam.policy.v1.PolicySummary.kind:type_name -> garam.policy.v1.PolicyKind
-	6,  // 38: garam.policy.v1.CreatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	25, // 39: garam.policy.v1.CreatePolicyRequest.body:type_name -> garam.policy.v1.PolicyBody
-	6,  // 40: garam.policy.v1.AppendPolicyVersionRequest.writer:type_name -> garam.policy.v1.Subject
-	25, // 41: garam.policy.v1.AppendPolicyVersionRequest.body:type_name -> garam.policy.v1.PolicyBody
-	6,  // 42: garam.policy.v1.ActivatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	6,  // 43: garam.policy.v1.RollBackPolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	6,  // 44: garam.policy.v1.DeletePolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	6,  // 45: garam.policy.v1.PurgePoliciesRequest.actor:type_name -> garam.policy.v1.Subject
-	17, // 46: garam.policy.v1.PurgePoliciesRequest.entities:type_name -> garam.policy.v1.EntityRef
-	6,  // 47: garam.policy.v1.GetPolicyRequest.writer:type_name -> garam.policy.v1.Subject
-	27, // 48: garam.policy.v1.GetPolicyResponse.policy:type_name -> garam.policy.v1.PolicySummary
-	26, // 49: garam.policy.v1.GetPolicyResponse.versions:type_name -> garam.policy.v1.PolicyVersion
-	6,  // 50: garam.policy.v1.ListPoliciesRequest.writer:type_name -> garam.policy.v1.Subject
-	27, // 51: garam.policy.v1.ListPoliciesResponse.policies:type_name -> garam.policy.v1.PolicySummary
-	5,  // 52: garam.policy.v1.AuditRecord.kind:type_name -> garam.policy.v1.AuditRecordKind
-	48, // 53: garam.policy.v1.AuditRecord.first_at:type_name -> google.protobuf.Timestamp
-	48, // 54: garam.policy.v1.AuditRecord.last_at:type_name -> google.protobuf.Timestamp
-	48, // 55: garam.policy.v1.AuditRecord.day:type_name -> google.protobuf.Timestamp
-	6,  // 56: garam.policy.v1.ListAuditRecordsRequest.writer:type_name -> garam.policy.v1.Subject
-	44, // 57: garam.policy.v1.ListAuditRecordsResponse.records:type_name -> garam.policy.v1.AuditRecord
-	10, // 58: garam.policy.v1.PolicyService.Evaluate:input_type -> garam.policy.v1.EvaluateRequest
-	15, // 59: garam.policy.v1.PolicyService.Evaluations:input_type -> garam.policy.v1.EvaluationsRequest
-	21, // 60: garam.policy.v1.PolicyService.ApplyEntityChanges:input_type -> garam.policy.v1.ApplyEntityChangesRequest
-	28, // 61: garam.policy.v1.PolicyService.CreatePolicy:input_type -> garam.policy.v1.CreatePolicyRequest
-	30, // 62: garam.policy.v1.PolicyService.AppendPolicyVersion:input_type -> garam.policy.v1.AppendPolicyVersionRequest
-	32, // 63: garam.policy.v1.PolicyService.ActivatePolicy:input_type -> garam.policy.v1.ActivatePolicyRequest
-	34, // 64: garam.policy.v1.PolicyService.RollBackPolicy:input_type -> garam.policy.v1.RollBackPolicyRequest
-	36, // 65: garam.policy.v1.PolicyService.DeletePolicy:input_type -> garam.policy.v1.DeletePolicyRequest
-	38, // 66: garam.policy.v1.PolicyService.PurgePolicies:input_type -> garam.policy.v1.PurgePoliciesRequest
-	40, // 67: garam.policy.v1.PolicyService.GetPolicy:input_type -> garam.policy.v1.GetPolicyRequest
-	42, // 68: garam.policy.v1.PolicyService.ListPolicies:input_type -> garam.policy.v1.ListPoliciesRequest
-	45, // 69: garam.policy.v1.PolicyService.ListAuditRecords:input_type -> garam.policy.v1.ListAuditRecordsRequest
-	13, // 70: garam.policy.v1.PolicyService.Evaluate:output_type -> garam.policy.v1.EvaluateResponse
-	16, // 71: garam.policy.v1.PolicyService.Evaluations:output_type -> garam.policy.v1.EvaluationsResponse
-	23, // 72: garam.policy.v1.PolicyService.ApplyEntityChanges:output_type -> garam.policy.v1.ApplyEntityChangesResponse
-	29, // 73: garam.policy.v1.PolicyService.CreatePolicy:output_type -> garam.policy.v1.CreatePolicyResponse
-	31, // 74: garam.policy.v1.PolicyService.AppendPolicyVersion:output_type -> garam.policy.v1.AppendPolicyVersionResponse
-	33, // 75: garam.policy.v1.PolicyService.ActivatePolicy:output_type -> garam.policy.v1.ActivatePolicyResponse
-	35, // 76: garam.policy.v1.PolicyService.RollBackPolicy:output_type -> garam.policy.v1.RollBackPolicyResponse
-	37, // 77: garam.policy.v1.PolicyService.DeletePolicy:output_type -> garam.policy.v1.DeletePolicyResponse
-	39, // 78: garam.policy.v1.PolicyService.PurgePolicies:output_type -> garam.policy.v1.PurgePoliciesResponse
-	41, // 79: garam.policy.v1.PolicyService.GetPolicy:output_type -> garam.policy.v1.GetPolicyResponse
-	43, // 80: garam.policy.v1.PolicyService.ListPolicies:output_type -> garam.policy.v1.ListPoliciesResponse
-	46, // 81: garam.policy.v1.PolicyService.ListAuditRecords:output_type -> garam.policy.v1.ListAuditRecordsResponse
-	70, // [70:82] is the sub-list for method output_type
-	58, // [58:70] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	17, // 25: garam.policy.v1.EntityUpsert.owner:type_name -> garam.policy.v1.EntityRef
+	17, // 26: garam.policy.v1.EntityChange.entity:type_name -> garam.policy.v1.EntityRef
+	18, // 27: garam.policy.v1.EntityChange.upsert:type_name -> garam.policy.v1.EntityUpsert
+	19, // 28: garam.policy.v1.EntityChange.delete:type_name -> garam.policy.v1.EntityDelete
+	20, // 29: garam.policy.v1.ApplyEntityChangesRequest.changes:type_name -> garam.policy.v1.EntityChange
+	22, // 30: garam.policy.v1.ApplyEntityChangesResponse.refusals:type_name -> garam.policy.v1.EntityChangeRefusal
+	1,  // 31: garam.policy.v1.RoleLink.role:type_name -> garam.policy.v1.Role
+	2,  // 32: garam.policy.v1.RoleLink.scope:type_name -> garam.policy.v1.RoleScope
+	17, // 33: garam.policy.v1.RoleLink.principal:type_name -> garam.policy.v1.EntityRef
+	17, // 34: garam.policy.v1.RoleLink.resource:type_name -> garam.policy.v1.EntityRef
+	24, // 35: garam.policy.v1.PolicyBody.role_link:type_name -> garam.policy.v1.RoleLink
+	25, // 36: garam.policy.v1.PolicyVersion.body:type_name -> garam.policy.v1.PolicyBody
+	4,  // 37: garam.policy.v1.PolicySummary.status:type_name -> garam.policy.v1.PolicyStatus
+	3,  // 38: garam.policy.v1.PolicySummary.kind:type_name -> garam.policy.v1.PolicyKind
+	6,  // 39: garam.policy.v1.CreatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	25, // 40: garam.policy.v1.CreatePolicyRequest.body:type_name -> garam.policy.v1.PolicyBody
+	6,  // 41: garam.policy.v1.AppendPolicyVersionRequest.writer:type_name -> garam.policy.v1.Subject
+	25, // 42: garam.policy.v1.AppendPolicyVersionRequest.body:type_name -> garam.policy.v1.PolicyBody
+	6,  // 43: garam.policy.v1.ActivatePolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	6,  // 44: garam.policy.v1.RollBackPolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	6,  // 45: garam.policy.v1.DeletePolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	6,  // 46: garam.policy.v1.PurgePoliciesRequest.actor:type_name -> garam.policy.v1.Subject
+	17, // 47: garam.policy.v1.PurgePoliciesRequest.entities:type_name -> garam.policy.v1.EntityRef
+	6,  // 48: garam.policy.v1.GetPolicyRequest.writer:type_name -> garam.policy.v1.Subject
+	27, // 49: garam.policy.v1.GetPolicyResponse.policy:type_name -> garam.policy.v1.PolicySummary
+	26, // 50: garam.policy.v1.GetPolicyResponse.versions:type_name -> garam.policy.v1.PolicyVersion
+	6,  // 51: garam.policy.v1.ListPoliciesRequest.writer:type_name -> garam.policy.v1.Subject
+	27, // 52: garam.policy.v1.ListPoliciesResponse.policies:type_name -> garam.policy.v1.PolicySummary
+	5,  // 53: garam.policy.v1.AuditRecord.kind:type_name -> garam.policy.v1.AuditRecordKind
+	48, // 54: garam.policy.v1.AuditRecord.first_at:type_name -> google.protobuf.Timestamp
+	48, // 55: garam.policy.v1.AuditRecord.last_at:type_name -> google.protobuf.Timestamp
+	48, // 56: garam.policy.v1.AuditRecord.day:type_name -> google.protobuf.Timestamp
+	6,  // 57: garam.policy.v1.ListAuditRecordsRequest.writer:type_name -> garam.policy.v1.Subject
+	44, // 58: garam.policy.v1.ListAuditRecordsResponse.records:type_name -> garam.policy.v1.AuditRecord
+	10, // 59: garam.policy.v1.PolicyService.Evaluate:input_type -> garam.policy.v1.EvaluateRequest
+	15, // 60: garam.policy.v1.PolicyService.Evaluations:input_type -> garam.policy.v1.EvaluationsRequest
+	21, // 61: garam.policy.v1.PolicyService.ApplyEntityChanges:input_type -> garam.policy.v1.ApplyEntityChangesRequest
+	28, // 62: garam.policy.v1.PolicyService.CreatePolicy:input_type -> garam.policy.v1.CreatePolicyRequest
+	30, // 63: garam.policy.v1.PolicyService.AppendPolicyVersion:input_type -> garam.policy.v1.AppendPolicyVersionRequest
+	32, // 64: garam.policy.v1.PolicyService.ActivatePolicy:input_type -> garam.policy.v1.ActivatePolicyRequest
+	34, // 65: garam.policy.v1.PolicyService.RollBackPolicy:input_type -> garam.policy.v1.RollBackPolicyRequest
+	36, // 66: garam.policy.v1.PolicyService.DeletePolicy:input_type -> garam.policy.v1.DeletePolicyRequest
+	38, // 67: garam.policy.v1.PolicyService.PurgePolicies:input_type -> garam.policy.v1.PurgePoliciesRequest
+	40, // 68: garam.policy.v1.PolicyService.GetPolicy:input_type -> garam.policy.v1.GetPolicyRequest
+	42, // 69: garam.policy.v1.PolicyService.ListPolicies:input_type -> garam.policy.v1.ListPoliciesRequest
+	45, // 70: garam.policy.v1.PolicyService.ListAuditRecords:input_type -> garam.policy.v1.ListAuditRecordsRequest
+	13, // 71: garam.policy.v1.PolicyService.Evaluate:output_type -> garam.policy.v1.EvaluateResponse
+	16, // 72: garam.policy.v1.PolicyService.Evaluations:output_type -> garam.policy.v1.EvaluationsResponse
+	23, // 73: garam.policy.v1.PolicyService.ApplyEntityChanges:output_type -> garam.policy.v1.ApplyEntityChangesResponse
+	29, // 74: garam.policy.v1.PolicyService.CreatePolicy:output_type -> garam.policy.v1.CreatePolicyResponse
+	31, // 75: garam.policy.v1.PolicyService.AppendPolicyVersion:output_type -> garam.policy.v1.AppendPolicyVersionResponse
+	33, // 76: garam.policy.v1.PolicyService.ActivatePolicy:output_type -> garam.policy.v1.ActivatePolicyResponse
+	35, // 77: garam.policy.v1.PolicyService.RollBackPolicy:output_type -> garam.policy.v1.RollBackPolicyResponse
+	37, // 78: garam.policy.v1.PolicyService.DeletePolicy:output_type -> garam.policy.v1.DeletePolicyResponse
+	39, // 79: garam.policy.v1.PolicyService.PurgePolicies:output_type -> garam.policy.v1.PurgePoliciesResponse
+	41, // 80: garam.policy.v1.PolicyService.GetPolicy:output_type -> garam.policy.v1.GetPolicyResponse
+	43, // 81: garam.policy.v1.PolicyService.ListPolicies:output_type -> garam.policy.v1.ListPoliciesResponse
+	46, // 82: garam.policy.v1.PolicyService.ListAuditRecords:output_type -> garam.policy.v1.ListAuditRecordsResponse
+	71, // [71:83] is the sub-list for method output_type
+	59, // [59:71] is the sub-list for method input_type
+	59, // [59:59] is the sub-list for extension type_name
+	59, // [59:59] is the sub-list for extension extendee
+	0,  // [0:59] is the sub-list for field type_name
 }
 
 func init() { file_garam_policy_v1_policy_proto_init() }

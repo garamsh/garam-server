@@ -282,45 +282,20 @@ test.describe("permissions", () => {
     await expect(page.getByText("Active", { exact: true })).toBeVisible();
   });
 
-  test("creates a role link with a team principal over the organization", async ({
+  test("offers no role link and points to the groups, whose pages give a role", async ({
     page,
     signedIn,
   }) => {
-    const base = `/console/orgs/${signedIn.orgSlug}/permissions`;
-    await page.goto(`${base}/new`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions/new`);
     await expectHydrated(page);
 
-    await page.getByRole("radio", { name: /Role link/ }).check();
-    await page.getByLabel("Name", { exact: true }).fill("Engineering admins");
-    await page.getByRole("combobox", { name: "Role", exact: true }).click();
-    await page.getByRole("option", { name: "Admin", exact: true }).click();
-    // A person is not offered over the organization: its role there is
-    // its membership's.
-    await page.getByRole("combobox", { name: "Team, agent or bot" }).click();
-    await expect(page.getByRole("group", { name: "Teams" })).toHaveCount(1);
+    // A team is given a role on its own page (ADR-0363).
+    await expect(page.getByRole("radio", { name: /Role link/ })).toHaveCount(0);
     await expect(
-      page.getByRole("option", { name: new RegExp(signedIn.nickname) }),
-    ).toHaveCount(0);
-    await page
-      .getByRole("option", { name: `${signedIn.groupName} (engineering)` })
-      .click();
-    await page.getByRole("button", { name: "Create policy" }).click();
-
-    await expect(page).toHaveURL(new RegExp(`${base}/p-[0-9a-f]+$`));
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Engineering admins" }),
-    ).toBeVisible();
-    await expect(page.getByText("Role link", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText(
-        formatGrn(signedIn.orgSlug, "iam", "group", "engineering"),
-        { exact: true },
-      ),
-    ).toBeVisible();
-    // A role link takes no new version.
-    await expect(page.getByRole("link", { name: "New version" })).toHaveCount(
-      0,
-    );
+      page.getByRole("link", { name: "Open teams", exact: true }),
+    ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/teams`);
+    // The control: the kinds the page writes are offered.
+    await expect(page.getByRole("radio", { name: /Guardrail/ })).toBeVisible();
   });
 
   test("deletes a policy once its name is typed, and opens the list without it", async ({

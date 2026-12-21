@@ -22,6 +22,9 @@ type Result struct {
 	// BotSetAside holds the bots' links the service refused for good,
 	// whose marks the pass kept as it kept SetAside's.
 	BotSetAside []BotLinkRefusal
+	// TeamSetAside holds the teams' grants the service refused for
+	// good, whose marks the pass kept as it kept SetAside's.
+	TeamSetAside []TeamLinkRefusal
 }
 
 // LinkState is where the marks of a role link stand in the outbox.
@@ -70,6 +73,10 @@ type Store interface {
 	// BotLinkState reports where the outbox's mark of the links of the
 	// bot stands, as LinkState does for a member's.
 	BotLinkState(ctx context.Context, bot string) (LinkState, error)
+	// TeamLinkState reports where the outbox's mark of a team's grant,
+	// named as TeamLinkType names it, stands, as LinkState does for a
+	// member's.
+	TeamLinkState(ctx context.Context, id string) (LinkState, error)
 	// EntityPending reports whether the outbox holds a mark of the
 	// entity. A mark is deleted only after the service applied the
 	// entity or refused it for good (ADR-0140 item 11), so none is a

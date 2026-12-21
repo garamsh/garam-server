@@ -2550,7 +2550,8 @@ ADRs:
   it joins and loses them when its registration ends, leads as a
   product's manager or a process's owner as a person does, gets its
   work in its mailbox, and is shown with its owner; completes 0251
-  decision 2 of #2481; accepted (#2769)
+  decision 2 of #2481; accepted (#2769); a team reaching it only
+  beside its owner amended by 0363
 - [0320](./adr/0320-an-automation-is-a-resource-with-a-spec-and-a-status-kept-as-a-markdown-file-whose-head-is-the-spec-and-its-signals-come-in-a-cloudevents-envelope.md)
   — an automation is a resource with a spec and a status, kept as
   `automations/<id>.md` beside `hub.db` with the spec in a head of
@@ -2826,6 +2827,25 @@ ADRs:
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
   ADR-0367; where the policy service reads the actor and an
   organization's side amended by 0367; accepted
+- [0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md)
+  — a team is given `admin` or `member` on its organization or a
+  project from its own Access tab, written by the platform as a link
+  under the reserved `link-team-` identifier, and the Permissions page
+  no longer makes role links; a person's bot takes a team's roles only
+  beside its owner; a member's page reads where each role comes from;
+  a team may be a share's recipient; a directory provisions people and
+  teams by SCIM 2.0 under `/scim/v2/` (unbuilt); amends 0309 in part;
+  accepted
+- [0364](./adr/0364-a-chat-turn-left-unanswered-is-answered-with-a-notice-turns-are-handed-out-in-commit-order-and-the-sender-is-rechecked-at-delivery.md)
+  — a chat turn acknowledged with no answer, or that spent its three
+  attempts, is answered with a notice in the bot's name; turns are
+  handed out in the order their messages committed; a claim takes a
+  turn only for a bot still declared, and a sender who no longer holds
+  `iam:bot.chat` is answered with a notice and the bot given the next
+  turn, while a decision that cannot be had gives the turn back with
+  its attempt; a sweep ends a withdrawn bot's turns with the notice; an
+  answer after a notice is kept after it; extends 0360; accepted,
+  Cupa's confirmation pending
 - [0365](./adr/0365-the-console-opens-a-bots-profile-from-bots-and-from-the-chat-header-and-bots-lists-every-bot-with-where-it-runs-while-start-and-pause-wait-for-the-place.md)
   — the console opens a bot's profile from Bots and from the Chat
   header; Bots lists every bot with where it runs, "Owner's PC" or
@@ -2879,5 +2899,9 @@ ADRs:
   garam draws, at most 50 a person, read and changed by that person
   alone; one bot of an organization is switched off and on under
   `iam:bot.register` on it; the exchange refuses a bot switched off;
-  a declared bot's GRN stays its declaration's id; garam's own routes
-  do not read the switch yet; builds 0362 decisions 1 and 9; accepted
+  a declared bot's GRN stays its declaration's id; the exchange reads
+  a registrant's suspension; a switch is read under its organization
+  and goes with its bot; the policy service refuses an actor that is
+  not the subject's bot, by an `owner` the feed sends; garam's own
+  routes do not read the switch yet; builds 0362 decisions 1 and 9;
+  amends 0367 in decision 3; accepted

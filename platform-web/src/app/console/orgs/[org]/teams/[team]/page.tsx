@@ -6,13 +6,16 @@ import {
   getOrg,
   listGroupMembers,
   lookupAgents,
+  lookupProjects,
   lookupRegisteredBots,
   lookupOrgMembers,
   memberLabel,
   memberName,
   resolveTeamMembers,
+  slugFromGrn,
   teamCandidates,
 } from "@/features/orgs";
+import { parseGrn } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -31,6 +34,11 @@ import {
 } from "../../../../_components/membership/add-member-form";
 import { DeleteTeamDialog } from "./_components/delete-team-dialog";
 import { RenameTeamForm } from "./_components/rename-team-form";
+import {
+  TeamAccess,
+  type GrantRow,
+  type GrantTarget,
+} from "./_components/team-access";
 import { MemberTable } from "../../../../_components/membership/member-table";
 
 /** Head metadata for a team's route, in the request's language. */
@@ -41,8 +49,9 @@ export async function generateMetadata(): Promise<Metadata> {
 type Params = { params: Promise<{ org: string; team: string }> };
 
 /**
- * One team: who is in it and who can be added, then its settings, with
- * deleting it in the danger zone.
+ * One team: who is in it and who can be added, the roles it gives them
+ * (its Access tab, ADR-0363), then its settings, with deleting it in
+ * the danger zone.
  *
  * The organization's members and agents are read beside the team so
  * each membership, which is a bare GRN, can be shown by name and type.
@@ -82,17 +91,31 @@ export default async function TeamPage({ params }: Params) {
       label: t("teams.access.delete"),
       check: { action: "iam:group.delete", resource: group },
     },
+    {
+      key: "give",
+      label: t("teams.access.give"),
+      check: { action: "iam:policy.attach" },
+    },
   ]);
-  const [organization, read, members, people, agents, registered, readings] =
-    await Promise.all([
-      getOrg(org),
-      getGroup(org, team),
-      listGroupMembers(org, team),
-      lookupOrgMembers(org),
-      lookupAgents(org),
-      lookupRegisteredBots(org),
-      access,
-    ]);
+  const [
+    organization,
+    read,
+    members,
+    people,
+    agents,
+    registered,
+    projects,
+    readings,
+  ] = await Promise.all([
+    getOrg(org),
+    getGroup(org, team),
+    listGroupMembers(org, team),
+    lookupOrgMembers(org),
+    lookupAgents(org),
+    lookupRegisteredBots(org),
+    lookupProjects(org),
+    access,
+  ]);
   const may = accessDecisions(readings);
 
   if (
@@ -169,6 +192,46 @@ export default async function TeamPage({ params }: Params) {
     </>
   );
 
+  // A giver is named from the organization's people where listed, and
+  // by identifier otherwise; a project the caller cannot list is not
+  // offered, and the organization always is.
+  const names = new Map(
+    people.status === "ok"
+      ? people.data.map((person) => [person.userGrn, person.nickname])
+      : [],
+  );
+  const grants: GrantRow[] = read.data.grants.map((grant) => ({
+    ...grant,
+    kind:
+      parseGrn(grant.resourceGrn)?.serviceType === "project"
+        ? "project"
+        : "organization",
+    grantedByName: names.get(grant.grantedBy) ?? slugFromGrn(grant.grantedBy),
+  }));
+  const targets: GrantTarget[] = [
+    {
+      grn: organization.data.grn,
+      name: organization.data.name,
+      kind: "organization",
+    },
+    ...(projects.status === "ok"
+      ? projects.data.map((project) => ({
+          grn: project.grn,
+          name: project.name,
+          kind: "project" as const,
+        }))
+      : []),
+  ];
+  const accessTab = (
+    <TeamAccess
+      org={org}
+      team={team}
+      grants={grants}
+      targets={targets}
+      writable={may.get("give") !== "denied"}
+    />
+  );
+
   const settings = may.get("rename") !== "denied" && (
     <section
       aria-labelledby="rename-title"
@@ -196,8 +259,13 @@ export default async function TeamPage({ params }: Params) {
         tabs={[
           {
             value: "overview",
-            label: t("teams.page.overview"),
+            label: t("teams.page.members"),
             content: overview,
+          },
+          {
+            value: "access",
+            label: t("teams.page.access"),
+            content: accessTab,
           },
           ...(settings || deletable
             ? [

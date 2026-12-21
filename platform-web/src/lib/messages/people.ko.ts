@@ -73,6 +73,25 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.member.leaveBody":
     "팀과 프로젝트에서 빠지며, 돌아오려면 새 초대가 필요합니다.",
   "people.member.leaving": "떠나는 중…",
+  "people.member.access": "접근 권한",
+  "people.access.title": "역할마다 어디서 오는지",
+  "people.access.note":
+    "자원마다 가장 높은 역할이 적용됩니다. 역할이 허용해도 가드레일이 막을 수 있습니다.",
+  "people.access.unreachable":
+    "garam에 연결하지 못해 역할을 보여 줄 수 없습니다.",
+  "people.access.refused": "이 구성원의 역할을 읽을 수 있는 정책이 없습니다.",
+  "people.access.empty": "이 조직에서 가진 역할이 없습니다.",
+  "people.access.kind.organization": "조직",
+  "people.access.kind.project": "프로젝트",
+  "people.access.kind.group": "팀",
+  "people.access.direct": "직접, 조직 소속에서",
+  "people.access.from.group": "{name} 팀에서",
+  "people.access.from.project": "{name} 프로젝트에서",
+  "people.access.open.group": "팀 열기 ›",
+  "people.access.open.project": "프로젝트 열기 ›",
+  "people.access.ownerNotInTeam": "보류됨: 주인이 이 팀에 없습니다",
+  "people.access.ownerNotInProject": "보류됨: 주인이 이 프로젝트에 없습니다",
+  "people.access.suspended": "보류됨: 멤버가 정지되었습니다",
   "people.member.onlyOwner":
     "소유자가 나 하나뿐입니다. 먼저 소유권을 넘기세요.",
 };

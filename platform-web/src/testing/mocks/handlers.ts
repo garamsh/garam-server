@@ -52,6 +52,7 @@ export const engineering: Group = {
   name: "Engineering",
   orgGrn: acme.grn,
   roles: ["member"],
+  grants: [],
 };
 
 /** The single project Acme owns. */
@@ -398,6 +399,23 @@ export const acmeDeletionPreview: OrgDeletionPreview = {
 };
 
 /**
+ * Where Alice's roles in Acme come from: her membership alone, which
+ * the members fixture gives her.
+ */
+export const aliceAccess: components["schemas"]["MemberAccess"] = {
+  memberGrn: alice.grn,
+  entries: [
+    {
+      resourceGrn: acme.grn,
+      resourceName: acme.name,
+      role: "owner",
+      source: { kind: "membership", grn: acme.grn, name: acme.name },
+      standing: "held",
+    },
+  ],
+};
+
+/**
  * Every route the fixtures model: what it answers signed in, and
  * whether the backend guards it. The split is the one
  * `platform/api/openapi.yaml` records — an operation carrying
@@ -466,6 +484,11 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     body: [{ memberGrn: alice.grn }],
   },
   { path: "/orgs/acme/members", guarded: true, body: [aliceMembership] },
+  {
+    path: `/orgs/acme/members/${encodeURIComponent(alice.grn)}/access`,
+    guarded: true,
+    body: aliceAccess,
+  },
   {
     path: "/orgs/acme/invitations",
     guarded: true,

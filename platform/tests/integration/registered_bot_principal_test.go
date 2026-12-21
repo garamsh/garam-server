@@ -37,8 +37,9 @@ func registeredBotTeams(t *testing.T, w registrationWorld, b grn.GRN) (group, pr
 // bot's, a member of its organization under the teams and projects it
 // joined, so the roles they carry reach it. What it may do as a
 // principal is its worker link's, which only an active registration
-// holds: an approval marks the link, not the entity. A start of the
-// feed marks every registration and the links of each.
+// holds: an approval marks the link, not the entity. A team reaches
+// it, and a project, only beside its owner (ADR-0363 decision 6). A
+// start of the feed marks every registration and the links of each.
 func TestPolicyOutbox_ARegisteredBotIsFedAsAPrincipalOfItsOrganizationFromItsRequest(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "acme")
@@ -65,12 +66,26 @@ func TestPolicyOutbox_ARegisteredBotIsFedAsAPrincipalOfItsOrganizationFromItsReq
 		"and not the bot, which the approval leaves as it was")
 	group, project := registeredBotTeams(t, w, b.GRN)
 	assert.Equal(t, &entityState{
+		org:     &orgID,
+		parents: []string{"Iam::Org " + orgID, "Iam::OrgMembers " + orgID},
+	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()),
+		"a team and a project its owner is not in give the bot nothing (ADR-0363)")
+	require.NoError(t, w.orgs.AddProjectMember(ctx, project, w.owner))
+	assert.Equal(t, &entityState{
+		org: &orgID,
+		parents: []string{
+			"Iam::Org " + orgID, "Iam::OrgMembers " + orgID,
+			"Iam::Project " + project.String(),
+		},
+	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()), "beside its owner the project reaches it")
+	require.NoError(t, w.orgs.AddGroupMember(ctx, group, w.owner))
+	assert.Equal(t, &entityState{
 		org: &orgID,
 		parents: []string{
 			"Iam::Org " + orgID, "Iam::OrgMembers " + orgID,
 			"Iam::Project " + project.String(), "Iam::Team " + group.String(),
 		},
-	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()))
+	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()), "beside its owner the team reaches it")
 	assert.NotNil(t, readEntityState(t, w.pool, "Iam::User", w.owner.String()), "the owner stays a principal of their own")
 
 	_, err = w.pool.Exec(ctx, `DELETE FROM policy_outbox`)

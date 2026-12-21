@@ -293,6 +293,52 @@ test.describe("teams", () => {
     );
   });
 
+  test("gives the team a role from its Access tab and takes it back (ADR-0363)", async ({
+    page,
+    signedIn,
+  }) => {
+    await page.goto(teamUrl(signedIn.orgSlug));
+    await expectHydrated(page);
+    await page.getByRole("tab", { name: "Access", exact: true }).click();
+    await expect(
+      page.getByText("This team has been given no access.", { exact: true }),
+    ).toBeVisible();
+
+    const dialog = page.getByRole("alertdialog");
+    await expect(async () => {
+      await page
+        .getByRole("button", { name: "Give access", exact: true })
+        .click();
+      await expect(dialog).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+    // The organization is chosen until another is; Admin is picked.
+    await dialog.getByRole("combobox", { name: "Role", exact: true }).click();
+    await page.getByRole("option", { name: "Admin", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Give access", exact: true })
+      .click();
+
+    const role = page.getByRole("combobox", {
+      name: `Role on ${signedIn.orgName}`,
+      exact: true,
+    });
+    await expect(role).toHaveText("Admin");
+
+    await page
+      .getByRole("button", {
+        name: `Remove access on ${signedIn.orgName}`,
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Remove access", exact: true })
+      .click();
+    await expect(
+      page.getByText("This team has been given no access.", { exact: true }),
+    ).toBeVisible();
+  });
+
   test("offers a member none of the writes the server denies them", async ({
     page,
     context,
@@ -337,10 +383,18 @@ test.describe("teams", () => {
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("tab", { name: "Overview", exact: true }),
+      page.getByRole("tab", { name: "Members", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("combobox", { name: "Member or agent", exact: true }),
+    ).toBeHidden();
+    // A member reads the team's access and is offered no way to give it.
+    await page.getByRole("tab", { name: "Access", exact: true }).click();
+    await expect(
+      page.getByText("This team has been given no access.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Give access", exact: true }),
     ).toBeHidden();
     await expect(
       page.getByRole("tab", { name: "Settings", exact: true }),
