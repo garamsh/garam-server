@@ -103,6 +103,7 @@ impl Platform {
             read: 0,
             probe: false,
             without_permits: false,
+            actor: None,
         });
         self.grpc
             .evaluate(request)

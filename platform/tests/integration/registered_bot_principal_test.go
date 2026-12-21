@@ -66,7 +66,7 @@ func TestPolicyOutbox_ARegisteredBotIsFedAsAPrincipalOfItsOrganizationFromItsReq
 		"and not the bot, which the approval leaves as it was")
 	group, project := registeredBotTeams(t, w, b.GRN)
 	assert.Equal(t, &entityState{
-		org: &orgID,
+		org:     &orgID,
 		parents: []string{"Iam::Org " + orgID, "Iam::OrgMembers " + orgID},
 	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()),
 		"a team and a project its owner is not in give the bot nothing (ADR-0363)")
