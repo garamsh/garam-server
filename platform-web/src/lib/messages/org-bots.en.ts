@@ -7,7 +7,6 @@ export const orgBotsEn = {
   // form and the refusal after it read the same.
   "orgBots.noModelRoute":
     "Register a model route and its key on the cluster first. The bot reaches its model through them, so it isn't made without one.",
-  "orgBots.routesGuide": "How to register a route on the cluster",
   "orgBots.noKeyForEngine":
     "No model route of this cluster is for {harness}. Pick the other engine, or register a route for it on the cluster.",
   "orgBots.place": "Cluster",

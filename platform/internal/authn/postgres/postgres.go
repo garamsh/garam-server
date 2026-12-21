@@ -26,6 +26,17 @@ import (
 // the database.
 type SessionStore struct {
 	q *db.Queries
+	// native is the registered native clients' ids, the names a
+	// session refreshed without a key never carries (ADR-0370).
+	native []string
+}
+
+// WithNativeClients answers the store that refuses, on the key-less
+// refresh, a session named for one of the native client ids: a native
+// client's session made before it was bound to a key is signed out,
+// not refreshed as the CLI's.
+func (s *SessionStore) WithNativeClients(ids []string) *SessionStore {
+	return &SessionStore{q: s.q, native: append([]string{}, ids...)}
 }
 
 // Compile-time check that SessionStore satisfies SessionStore.
@@ -33,7 +44,7 @@ var _ authn.SessionStore = (*SessionStore)(nil)
 
 // NewSessionStore constructs a Postgres-backed SessionStore.
 func NewSessionStore(pool *pgxpool.Pool) *SessionStore {
-	return &SessionStore{q: db.New(pool)}
+	return &SessionStore{q: db.New(pool), native: []string{}}
 }
 
 // Create persists a new session for the raw token, and deletes the
@@ -83,7 +94,28 @@ func rowToSession(row db.Session) (*authn.Session, error) {
 	}
 	return &authn.Session{User: g, CreatedAt: row.CreatedAt.Time, ExpiresAt: row.ExpiresAt.Time,
 		ID: uuid.UUID(row.ID.Bytes).String(), Kind: authn.SessionKind(row.Kind), Name: row.Name.String,
-		RefreshExpiresAt: row.RefreshExpiresAt.Time}, nil
+		RefreshExpiresAt: row.RefreshExpiresAt.Time, Key: row.CnfJkt.String, DeviceName: row.DeviceName.String,
+		LastUsedAt: row.LastUsedAt.Time}, nil
+}
+
+// RefreshDevice spends a device session's refresh token for next, for
+// the key the session is bound to. As Refresh, the update is the whole
+// decision, and it names the key, so a refresh token presented with
+// another key's proof updates no row.
+func (s *SessionStore) RefreshDevice(ctx context.Context, refresh, client, key string, next authn.CLITokens) (*authn.Session, error) {
+	row, err := s.q.RefreshDeviceSession(ctx, db.RefreshDeviceSessionParams{
+		TokenHash:        authn.HashToken(next.Access),
+		ExpiresAt:        pgxtype.Timestamptz(next.AccessExpiresAt),
+		NextRefreshHash:  pgtype.Text{String: authn.HashToken(next.Refresh), Valid: true},
+		RefreshExpiresAt: pgxtype.Timestamptz(next.RefreshExpiresAt),
+		RefreshHash:      pgtype.Text{String: authn.HashToken(refresh), Valid: true},
+		CnfJkt:           pgtype.Text{String: key, Valid: true},
+		Name:             pgtype.Text{String: client, Valid: true},
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "refresh device session", authn.ErrRefreshTokenNotLive, nil)
+	}
+	return rowToSession(row)
 }
 
 // Refresh spends a live CLI session's refresh token for next. The
@@ -96,6 +128,7 @@ func (s *SessionStore) Refresh(ctx context.Context, refresh string, next authn.C
 		NextRefreshHash:  pgtype.Text{String: authn.HashToken(next.Refresh), Valid: true},
 		RefreshExpiresAt: pgxtype.Timestamptz(next.RefreshExpiresAt),
 		RefreshHash:      pgtype.Text{String: authn.HashToken(refresh), Valid: true},
+		NativeClients:    s.native,
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "refresh cli session", authn.ErrRefreshTokenNotLive, nil)
@@ -534,23 +567,26 @@ func (s *AuthorizationCodeStore) OpenOfSignIn(ctx context.Context, signIn, token
 	return rowToSession(row)
 }
 
-// OpenCLI stores a CLI session of user and reads it back for its id.
-func (s *AuthorizationCodeStore) OpenCLI(ctx context.Context, user grn.GRN, name string,
+// OpenDevice stores a device's session of user, bound to key, and
+// reads it back for its id.
+func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, client, key, deviceName string,
 	tokens authn.CLITokens) (*authn.Session, error) {
-	if err := s.q.CreateCLISession(ctx, db.CreateCLISessionParams{
+	if err := s.q.CreateDeviceSession(ctx, db.CreateDeviceSessionParams{
 		TokenHash:        authn.HashToken(tokens.Access),
 		UserGrn:          user.String(),
 		CreatedAt:        pgxtype.Timestamptz(time.Now().UTC()),
 		ExpiresAt:        pgxtype.Timestamptz(tokens.AccessExpiresAt),
 		RefreshHash:      pgtype.Text{String: authn.HashToken(tokens.Refresh), Valid: true},
 		RefreshExpiresAt: pgxtype.Timestamptz(tokens.RefreshExpiresAt),
-		Name:             pgtype.Text{String: name, Valid: name != ""},
+		Name:             pgtype.Text{String: client, Valid: true},
+		CnfJkt:           pgtype.Text{String: key, Valid: true},
+		DeviceName:       pgtype.Text{String: deviceName, Valid: deviceName != ""},
 	}); err != nil {
-		return nil, pgxerr.Classify(err, "open cli session", nil, nil)
+		return nil, pgxerr.Classify(err, "open device session", nil, nil)
 	}
 	row, err := s.q.GetSession(ctx, authn.HashToken(tokens.Access))
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read cli session", authn.ErrSessionNotFound, nil)
+		return nil, pgxerr.Classify(err, "read device session", authn.ErrSessionNotFound, nil)
 	}
 	return rowToSession(row)
 }

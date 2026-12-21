@@ -36,7 +36,7 @@ describe("registerOperator", () => {
     await expect(
       registerOperator({ status: "idle" }, form({ identifier: "field-one" })),
     ).rejects.toThrow(
-      "NEXT_REDIRECT:/console/orgs/acme/places/field-one/connect",
+      "NEXT_REDIRECT:/console/orgs/acme/clusters/field-one/connect",
     );
     // No name is sent, so the API calls the operator by its identifier
     // (ADR-0074).
@@ -77,7 +77,7 @@ describe("registerOperator", () => {
         }),
       ),
     ).rejects.toThrow(
-      "NEXT_REDIRECT:/console/orgs/acme/places/field-one/connect",
+      "NEXT_REDIRECT:/console/orgs/acme/clusters/field-one/connect",
     );
     expect(posted).toEqual([
       {

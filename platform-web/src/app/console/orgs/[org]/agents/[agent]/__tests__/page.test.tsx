@@ -141,7 +141,7 @@ describe("agent page", () => {
     expect(status).toHaveTextContent("Nothing runs it now.");
     expect(status).not.toHaveTextContent("1c3d5e7f90a2b4c6");
     expect(within(status).getByRole("group")).toHaveAttribute("open");
-    expect(status).toHaveTextContent(/Setup on its place\s*Failed/);
+    expect(status).toHaveTextContent(/Setup on its cluster\s*Failed/);
     expect(status).toHaveTextContent(/Connection\s*Lost/);
     expect(
       within(status).queryByRole("link", { name: /^Open / }),
@@ -266,9 +266,9 @@ describe("agent page", () => {
     expect(
       screen.getByText(/No control service is registered/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open places" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open clusters" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/places",
+      "/console/orgs/acme/clusters",
     );
   });
 
@@ -277,7 +277,7 @@ describe("agent page", () => {
     const listed = await renderAgent();
     await openTab("Execution");
     expect(
-      screen.getByRole("link", { name: "Open places" }),
+      screen.getByRole("link", { name: "Open clusters" }),
     ).toBeInTheDocument();
     listed.unmount();
 
@@ -324,7 +324,7 @@ describe("agent page", () => {
     expect(within(status).getByRole("group")).not.toHaveAttribute("open");
     expect(
       within(status).getByRole("link", { name: "Open Field cluster one" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/places/field-one");
+    ).toHaveAttribute("href", "/console/orgs/acme/clusters/field-one");
   });
 
   describe("details", () => {

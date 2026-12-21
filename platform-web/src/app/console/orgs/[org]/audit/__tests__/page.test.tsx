@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -65,12 +66,83 @@ describe("audit page", () => {
 
     const denial = screen.getByRole("row", { name: /iam:project\.delete/ });
     expect(within(denial).getByText("user/bob")).toBeInTheDocument();
-    expect(within(denial).getByText("project/frontend")).toBeInTheDocument();
+    expect(within(denial).getAllByText("Frontend").length).toBeGreaterThan(0);
     expect(
       within(denial).queryByText("grn:acme/iam/project/frontend"),
     ).toBeNull();
     expect(
-      within(denial).getByTitle("grn:acme/iam/project/frontend"),
+      within(denial).getAllByTitle("grn:acme/iam/project/frontend").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("names who asked and what was asked about, with the identifier behind a copy button", async () => {
+    server.use(
+      http.get(RECORDS, () =>
+        HttpResponse.json({
+          records: [
+            {
+              ...collapsedDenial,
+              subject: "grn:root/iam/user/alice",
+              resource: "grn:acme/iam/org/acme",
+            },
+          ],
+        }),
+      ),
+    );
+
+    await renderAudit();
+
+    const row = screen.getByRole("row", { name: /iam:project\.delete/ });
+    expect(within(row).getAllByText("Alice").length).toBeGreaterThan(0);
+    expect(within(row).getAllByText("Acme").length).toBeGreaterThan(0);
+    expect(within(row).queryByText("user/alice")).toBeNull();
+    expect(
+      within(row).getAllByTitle("grn:root/iam/user/alice").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("says System where a record names no one who asked", async () => {
+    server.use(
+      http.get(RECORDS, () =>
+        HttpResponse.json({
+          records: [{ ...guardrailCreated, subject: "" }],
+        }),
+      ),
+    );
+
+    await renderAudit();
+
+    const row = screen.getByRole("row", { name: /iam:policy\.create/ });
+    expect(within(row).getAllByText("System").length).toBeGreaterThan(0);
+    expect(within(row).queryByText("Not recorded")).toBeNull();
+  });
+
+  it("folds the checks an app made until they are asked for", async () => {
+    server.use(
+      http.get(RECORDS, () =>
+        HttpResponse.json({
+          records: [
+            {
+              ...collapsedDenial,
+              id: 77,
+              subject: "grn:acme/iam/installation/codehub",
+              action: "iam:bot.host",
+            },
+            guardrailCreated,
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+
+    await renderAudit();
+
+    expect(screen.queryByRole("row", { name: /iam:bot\.host/ })).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Show 1 checks made by apps" }),
+    );
+    expect(
+      screen.getByRole("row", { name: /iam:bot\.host/ }),
     ).toBeInTheDocument();
   });
 

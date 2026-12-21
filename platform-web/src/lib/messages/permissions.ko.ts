@@ -53,7 +53,7 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
     "기본 버전 v{version}이 저장된 버전 중에 없습니다.",
   "permissions.page.delete": "이 정책 삭제",
   "permissions.body.scopeOrganization": "조직",
-  "permissions.body.scopeTeamOrProject": "그룹 또는 프로젝트",
+  "permissions.body.scopeTeamOrProject": "팀 또는 프로젝트",
   "permissions.body.role": "역할",
   "permissions.body.scope": "범위",
   "permissions.body.principal": "주체",

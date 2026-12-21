@@ -48,7 +48,7 @@ function fact(term: string) {
     .nextElementSibling as HTMLElement;
 }
 
-describe("instance page", () => {
+describe("cluster page", () => {
   it("titles the page with its name and offers its identifier to copy, with no GRN", async () => {
     const { container } = await renderPage();
 
@@ -75,7 +75,7 @@ describe("instance page", () => {
     expect(fact("Created")).toHaveTextContent("by Alice");
   });
 
-  it("says never where the instance has made no contact", async () => {
+  it("says never where the cluster has made no contact", async () => {
     server.use(
       http.get(`${INSTANCE}/report`, () =>
         HttpResponse.json({ lastContactAt: null, report: null }),
@@ -153,7 +153,7 @@ describe("instance page", () => {
       screen.queryByRole("button", { name: "Revoke" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Delete place" }),
+      screen.queryByRole("button", { name: "Delete cluster" }),
     ).not.toBeInTheDocument();
   });
 
@@ -210,7 +210,7 @@ describe("instance page", () => {
   });
 });
 
-describe("instance page, declared bots", () => {
+describe("cluster page, declared bots", () => {
   const declaration = (id: string, name: string, kind = "Bot") => ({
     id,
     instance: fieldBot.grn,
@@ -287,7 +287,7 @@ describe("instance page, declared bots", () => {
     [
       "Unknown",
       "PlaceUnreachable",
-      "Place offline",
+      "Cluster offline",
       "Field bot has stopped contacting garam.",
     ],
     [

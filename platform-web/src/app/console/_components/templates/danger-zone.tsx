@@ -35,7 +35,7 @@ export function DangerZone({ actions }: { actions: readonly DangerAction[] }) {
             className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 last:border-b-0"
           >
             <span className="font-medium">{action.title}</span>
-            <div className="shrink-0">{action.control}</div>
+            <div className="max-w-full min-w-0">{action.control}</div>
           </li>
         ))}
       </ul>

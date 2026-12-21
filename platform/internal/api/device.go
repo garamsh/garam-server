@@ -207,8 +207,18 @@ func (s *Server) ListMySessions(w http.ResponseWriter, r *http.Request) {
 			Id: sess.ID, Kind: apigen.SessionKind(sess.Kind), CreatedAt: sess.CreatedAt,
 			ExpiresAt: expires, Current: sess.ID == current.session.ID,
 		}
-		if name := sess.Name; name != "" {
+		// A device is named by what it said it runs on; the client it
+		// opened for names it only where it said nothing.
+		name := sess.Name
+		if sess.DeviceName != "" {
+			name = sess.DeviceName
+		}
+		if name != "" {
 			item.Name = &name
+		}
+		if !sess.LastUsedAt.IsZero() {
+			lastUsed := sess.LastUsedAt
+			item.LastUsedAt = &lastUsed
 		}
 		out = append(out, item)
 	}

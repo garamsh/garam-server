@@ -18,7 +18,7 @@ test.describe("console navigation prefetch", () => {
     await page.goto(`${base}/settings`);
     const sections = page.getByRole("list", { name: "Admin", exact: true });
     await expect(
-      sections.getByRole("link", { name: "Projects", exact: true }),
+      sections.getByRole("link", { name: "Permissions", exact: true }),
     ).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(
@@ -26,11 +26,13 @@ test.describe("console navigation prefetch", () => {
       "no section or crumb is prefetched for being on screen",
     ).toEqual([]);
 
-    await sections.getByRole("link", { name: "Projects", exact: true }).hover();
+    await sections
+      .getByRole("link", { name: "Permissions", exact: true })
+      .hover();
 
     await expect
       .poll(() => prefetched, { message: "the pointed-at section is" })
-      .toContain(`${base}/projects`);
+      .toContain(`${base}/permissions`);
     expect(prefetched, "a section nobody pointed at is not").not.toContain(
       `${base}/audit`,
     );

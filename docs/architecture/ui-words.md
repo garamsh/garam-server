@@ -4,8 +4,8 @@ The words the web applications show for what garam's code, API and
 documents call by other names, and the words a bot's state is shown in.
 
 **The glossary is built in part.** The bot state words below are on the
-console's bot list and detail, as are "Setup on its place" and
-"Connection" there, and the Places, Bots and Audit
+console's bot list and detail, as are "Setup on its cluster" and
+"Connection" there, and the Clusters, Bots and Audit
 log words on its menu, its settings navigation and the pages they name
 (ADR-0204). A screen takes the other words when it
 is rebuilt; until then it shows the word it showed before.
@@ -17,11 +17,11 @@ is rebuilt; until then it shows the word it showed before.
 | Agent (the console's code, until #2460) | Bot ([ADR-0179](./adr/0179-garam-renames-agent-to-bot-and-agent-means-the-harness.md)) |
 | Operator | Cluster |
 | Host | PC |
-| Operators and Hosts pages | Places |
-| Supervisor | Not shown; "runs on <place>" |
+| Operators and Hosts pages | Clusters |
+| Supervisor | Not shown; "runs on <cluster>" |
 | Enrollment, approval | Join request; Approve is "Let it join", Withdraw is "Cancel" |
 | Activation | Not shown |
-| Provisioning state | Setup on its place |
+| Provisioning state | Setup on its cluster |
 | Runtime state | Connection |
 | GRN | ID, in the detail side panel, with a copy control |
 | Controller binding | Not shown; "Connected to garam" |
@@ -30,7 +30,7 @@ is rebuilt; until then it shows the word it showed before.
 | Audit | Audit log |
 | Delegation | Not shown; "Run by <org>" where another organization runs the place |
 | Installation | App |
-| Instance | Place |
+| Instance | Cluster |
 | Replacing a host | Move to another PC |
 | Standalone host | PC; a bot "Joined from the PC <name>" |
 | Bot hosting | Can run bots |

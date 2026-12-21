@@ -268,7 +268,7 @@ describe("invite dialog where garam mails invitations", () => {
 
     const sent = await screen.findByRole("dialog", { name: "Invitation sent" });
     expect(sent).toHaveAccessibleDescription(
-      "garam mailed ada@example.com an invitation to join as Member. Its link works once, until it expires.",
+      "garam mailed ada@example.com an invitation as Member; its link works once.",
     );
     expect(within(sent).getByRole("button", { name: "Done" })).toHaveFocus();
     expect(body).toEqual({ role: "member", email: "ada@example.com" });

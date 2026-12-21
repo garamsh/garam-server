@@ -61,7 +61,7 @@ describe("apps list", () => {
     ).toBeInTheDocument();
   });
 
-  it("says how many instances each app runs", async () => {
+  it("says how many clusters each app runs", async () => {
     await renderPage();
 
     expect(rowOf("Bot connector")).toHaveTextContent("Many");

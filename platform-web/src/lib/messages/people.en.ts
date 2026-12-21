@@ -55,19 +55,19 @@ export const peopleEn = {
   "people.member.roleInOrg": "Role in this organization",
   "people.member.removeAria": "Remove {name} from the organization",
   "people.member.removeButton": "Remove member",
-  "people.member.removeTitle": "Remove {name} from the organization?",
-  "people.member.removeBody":
-    "They lose their place in every team and project of this organization at once. Their other organizations stay as they are.",
-  "people.member.removing": "Removing…",
+  "people.member.suspendButton": "Suspend member",
+  "people.member.resumeButton": "Resume member",
+  "people.member.status": "Status",
+  "people.member.activeFact": "Active",
   "people.member.transferButton": "Transfer ownership",
   "people.member.transferTitle": "Hand your ownership to {name}?",
   "people.member.transferBody":
-    "{name} becomes an owner and you take the role they hold now. Other owners stay as they are.",
+    "{name} becomes an owner and you take their role.",
   "people.member.transferring": "Transferring…",
   "people.member.leaveButton": "Leave organization",
   "people.member.leaveTitle": "Leave this organization?",
   "people.member.leaveBody":
-    "You lose your place in its teams and projects and cannot return without a new invitation. The last owner cannot leave.",
+    "You lose your teams and projects here and need a new invitation to return.",
   "people.member.leaving": "Leaving…",
   "people.member.access": "Access",
   "people.access.title": "Where each role comes from",
@@ -86,4 +86,6 @@ export const peopleEn = {
   "people.access.open.group": "Open team ›",
   "people.access.open.project": "Open project ›",
   "people.access.ownerNotInTeam": "Held back: its owner is not in this team",
+  "people.member.onlyOwner":
+    "You're the only owner. Hand over ownership first.",
 } as const;

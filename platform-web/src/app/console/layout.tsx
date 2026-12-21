@@ -7,6 +7,7 @@ import { ConsoleCommand } from "./_components/console-command";
 import { ConsoleShell } from "./_components/console-shell";
 import { ShellSidebarFallback } from "./_components/shell-sidebar";
 import { SkipLink } from "./_components/skip-link";
+import { UndoToasts } from "./_components/undo-toast";
 
 /**
  * The authenticated shell (ADR-0011): a link past the shell to the
@@ -23,24 +24,26 @@ export default function ConsoleLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex min-h-svh flex-col md:flex-row">
-        <SkipLink />
-        <Suspense fallback={<ShellSidebarFallback />}>
-          <ConsoleShell />
-        </Suspense>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Suspense fallback={<CommandPalette orgs={[]} />}>
-            <ConsoleCommand />
+      <UndoToasts>
+        <div className="flex min-h-svh flex-col md:flex-row">
+          <SkipLink />
+          <Suspense fallback={<ShellSidebarFallback />}>
+            <ConsoleShell />
           </Suspense>
-          <main
-            id="main"
-            tabIndex={-1}
-            className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 focus:outline-none"
-          >
-            {children}
-          </main>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Suspense fallback={<CommandPalette orgs={[]} />}>
+              <ConsoleCommand />
+            </Suspense>
+            <main
+              id="main"
+              tabIndex={-1}
+              className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 focus:outline-none"
+            >
+              {children}
+            </main>
+          </div>
         </div>
-      </div>
+      </UndoToasts>
     </TooltipProvider>
   );
 }

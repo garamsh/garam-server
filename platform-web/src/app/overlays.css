@@ -19,3 +19,20 @@
   --tw-enter-scale: 0.96;
   --tw-exit-scale: 0.96;
 }
+
+/*
+ * The primary button is monochrome, one filled button to a screen: ink
+ * on white, and white-ish on near-black in the dark theme. The ring
+ * keeps the package's blue, so a focused control is told apart from a
+ * pressed or selected one. The package's own `--primary` stays as it is
+ * for the other applications.
+ */
+:root {
+  --primary: #17181b;
+  --primary-foreground: #ffffff;
+}
+
+.dark {
+  --primary: #f2f3f6;
+  --primary-foreground: #17181b;
+}

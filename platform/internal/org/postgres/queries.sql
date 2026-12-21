@@ -257,6 +257,28 @@ DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2;
 -- name: SetOrgMemberRole :one
 UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING *;
 
+-- name: SuspendOrgMember :one
+UPDATE org_members SET suspended_at = COALESCE(suspended_at, sqlc.arg('at'))
+WHERE org_grn = sqlc.arg('org_grn') AND user_grn = sqlc.arg('user_grn') RETURNING *;
+
+-- name: ResumeOrgMember :one
+UPDATE org_members SET suspended_at = NULL
+WHERE org_grn = sqlc.arg('org_grn') AND user_grn = sqlc.arg('user_grn') RETURNING *;
+
+-- name: CountOtherActiveOwners :one
+SELECT count(*)::int FROM org_members
+WHERE org_grn = sqlc.arg('org_grn') AND role = 'owner' AND suspended_at IS NULL
+  AND user_grn <> sqlc.arg('user_grn');
+
+-- name: ListInviters :many
+-- Who issued the invitation each member of the org joined by: the
+-- latest accepted one, for a user who accepted more than one. One user
+-- when user_grn is given, every one when it is not.
+SELECT DISTINCT ON (accepted_by) accepted_by, created_by FROM invitations
+WHERE org_grn = sqlc.arg('org_grn') AND accepted_by IS NOT NULL
+  AND (sqlc.narg('user_grn')::text IS NULL OR accepted_by = sqlc.narg('user_grn'))
+ORDER BY accepted_by, accepted_at DESC;
+
 -- name: RemoveGroupMembershipsInOrg :exec
 DELETE FROM group_members
 WHERE member_grn = sqlc.arg('member_grn')

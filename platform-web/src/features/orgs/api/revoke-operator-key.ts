@@ -46,6 +46,6 @@ export async function revokeOperatorKey(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/places/${operator}`, "layout");
+  revalidatePath(`/console/orgs/${org}/clusters/${operator}`, "layout");
   return { status: "revoked", kid };
 }

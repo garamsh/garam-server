@@ -31,6 +31,7 @@ import {
   ChangeRole,
   LeaveOrganization,
   RemoveMember,
+  SuspendMember,
   TransferOwnership,
 } from "./_components/member-controls";
 
@@ -129,15 +130,32 @@ export default async function PersonPage({ params }: Params) {
           member={member.userGrn}
           name={name}
           role={candidate}
+          from={member.role}
         />
       ))}
+      {mayChange && (
+        <SuspendMember
+          org={org}
+          member={member.userGrn}
+          name={name}
+          suspended={member.suspendedAt !== undefined}
+        />
+      )}
     </>
   );
   const danger: DangerAction[] = [];
   if (isSelf) {
     danger.push({
       title: t("people.member.leave"),
-      control: <LeaveOrganization org={org} />,
+      control: (
+        <LeaveOrganization
+          org={org}
+          onlyOwner={
+            member.role === "owner" &&
+            members.data.filter((other) => other.role === "owner").length === 1
+          }
+        />
+      ),
     });
   } else {
     if (mayOwn && member.role !== "owner") {
@@ -194,6 +212,18 @@ export default async function PersonPage({ params }: Params) {
         dangerZone={danger.length > 0 ? danger : undefined}
         facts={[
           { term: t("people.member.role"), description: role.label },
+          {
+            term: t("people.member.status"),
+            description:
+              member.suspendedAt !== undefined ? (
+                <>
+                  {t("console.memberList.suspendedChip")}{" "}
+                  <Time value={member.suspendedAt} />
+                </>
+              ) : (
+                t("people.member.activeFact")
+              ),
+          },
           {
             term: t("people.member.since"),
             description: <Time value={member.since} />,

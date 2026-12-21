@@ -113,6 +113,17 @@ type Store interface {
 	// no Membership and ErrLastOwner when it would demote the org's only
 	// owner. authorizedAs is as for RemoveMember.
 	SetMemberRole(ctx context.Context, orgGRN, userGRN grn.GRN, role, authorizedAs Role) (*Membership, error)
+	// SuspendMember sets a member's access aside while they keep their
+	// role, teams and projects (ADR-0366), and returns the Membership as
+	// it now stands. Suspending one already suspended changes nothing. It
+	// returns ErrMemberNotFound for a pair that names no Membership and
+	// ErrLastOwner when it would leave the org no owner who is not
+	// suspended. authorizedAs is as for RemoveMember.
+	SuspendMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs Role) (*Membership, error)
+	// ResumeMember ends a suspension and returns the Membership as it now
+	// stands; resuming one who is not suspended changes nothing.
+	// authorizedAs is as for RemoveMember.
+	ResumeMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs Role) (*Membership, error)
 	// TransferOwnership swaps the roles of from, an owner, and to, in one
 	// transaction: to becomes an owner and from takes the role to held.
 	// It returns ErrMemberNotFound when either is not a member,

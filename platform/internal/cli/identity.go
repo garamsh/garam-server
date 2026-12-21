@@ -68,6 +68,15 @@ func identityIssuer(sessions identity.Sessions, logger *slog.Logger, extra ...id
 // request as an unknown client.
 func identityClients(codes authn.AuthorizationCodeStore, refresher identity.Refresher,
 	users identity.Users) ([]identity.Option, error) {
+	clients, err := registeredClients()
+	if err != nil || clients == nil {
+		return nil, err
+	}
+	return []identity.Option{identity.WithClients(clients, codes, refresher, users)}, nil
+}
+
+// registeredClients reads GARAM_IDENTITY_CLIENTS; unset answers none.
+func registeredClients() ([]identity.Client, error) {
 	raw := envOr(envIdentityClients, "")
 	if raw == "" {
 		return nil, nil
@@ -76,7 +85,24 @@ func identityClients(codes authn.AuthorizationCodeStore, refresher identity.Refr
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envIdentityClients))
 	}
-	return []identity.Option{identity.WithClients(clients, codes, refresher, users)}, nil
+	return clients, nil
+}
+
+// nativeClientIDs is the ids of the registered native clients: the
+// names a session of the CLI's device grant never carries as its own
+// (ADR-0370).
+func nativeClientIDs() ([]string, error) {
+	clients, err := registeredClients()
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, c := range clients {
+		if c.Kind == identity.ClientNative {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids, nil
 }
 
 // identitySecondKey reads the key the issuer publishes beside its

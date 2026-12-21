@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
@@ -55,17 +57,19 @@ func (c *codes) OpenOfSignIn(_ context.Context, signIn, _ string) (*authn.Sessio
 	return opened, nil
 }
 
-func (c *codes) OpenCLI(_ context.Context, u grn.GRN, name string, tokens authn.CLITokens) (*authn.Session, error) {
-	opened := &authn.Session{ID: "native-session", User: u, Kind: authn.SessionCLI, Name: name,
-		CreatedAt: noon, ExpiresAt: tokens.AccessExpiresAt}
+func (c *codes) OpenDevice(_ context.Context, u grn.GRN, client, key, deviceName string,
+	tokens authn.CLITokens) (*authn.Session, error) {
+	opened := &authn.Session{ID: "native-session", User: u, Kind: authn.SessionCLI, Name: client,
+		CreatedAt: noon, ExpiresAt: tokens.AccessExpiresAt, RefreshExpiresAt: tokens.RefreshExpiresAt,
+		Key: key, DeviceName: deviceName}
 	c.opened = append(c.opened, opened)
 	return opened, nil
 }
 
 type refresher struct{ session *authn.Session }
 
-func (r refresher) Refresh(_ context.Context, refresh string, _ authn.CLITokens) (*authn.Session, error) {
-	if refresh != "live-refresh" || r.session == nil {
+func (r refresher) RefreshDevice(_ context.Context, refresh, client, key string, _ authn.CLITokens) (*authn.Session, error) {
+	if refresh != "live-refresh" || r.session == nil || r.session.Key != key || r.session.Name != client {
 		return nil, authn.ErrRefreshTokenNotLive
 	}
 	return r.session, nil
@@ -89,6 +93,21 @@ func challengeOf(v string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
+// withProofs gives an issuer the verifier of the DPoP proofs a native
+// client's token requests carry, over a store in memory.
+func withProofs() identity.Option {
+	return identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil))
+}
+
+// proofFor is the proof key makes of a token request, with the nonce
+// the issuer currently accepts.
+func proofFor(t *testing.T, issuer *identity.Issuer, key *dpoptest.Key) string {
+	t.Helper()
+	nonce, err := issuer.Nonce(t.Context())
+	require.NoError(t, err)
+	return key.Proof(t, "POST", issuerName+identity.TokenPath, nonce, "")
+}
+
 func codeFixture(t *testing.T) (*identity.Issuer, *codes) {
 	t.Helper()
 	store := &codes{live: map[string]authn.AuthorizationCode{}, signIn: &authn.Session{
@@ -96,7 +115,7 @@ func codeFixture(t *testing.T) (*identity.Issuer, *codes) {
 		ExpiresAt: noon.Add(24 * time.Hour)}}
 	issuer, err := identity.NewIssuer(issuerName, newKey(t), &sessions{byToken: map[string]*authn.Session{
 		"site-cookie": store.signIn}}, func() time.Time { return noon },
-		identity.WithClients(testClients, store, refresher{}, users{}))
+		identity.WithClients(testClients, store, refresher{}, users{}), withProofs())
 	require.NoError(t, err)
 	return issuer, store
 }
@@ -249,16 +268,23 @@ func TestRedeemCode_AWebClientGetsTheSignInsSessionAndAnIDTokenOnce(t *testing.T
 }
 
 func TestRedeemCode_AWrongVerifierClientOrRedirectIsRefusedAndSpendsTheCode(t *testing.T) {
-	for name, change := range map[string]func(*identity.CodeRequest){
-		"wrong verifier": func(r *identity.CodeRequest) { r.CodeVerifier = strings.Repeat("a", 43) },
-		"other client":   func(r *identity.CodeRequest) { r.ClientID = "desktop" },
-		"other redirect": func(r *identity.CodeRequest) { r.RedirectURI = "https://console.garam.test/other" },
+	for name, change := range map[string]func(*testing.T, *identity.Issuer, *identity.CodeRequest){
+		"wrong verifier": func(_ *testing.T, _ *identity.Issuer, r *identity.CodeRequest) {
+			r.CodeVerifier = strings.Repeat("a", 43)
+		},
+		"other client": func(t *testing.T, issuer *identity.Issuer, r *identity.CodeRequest) {
+			r.ClientID = "desktop"
+			r.Proof = proofFor(t, issuer, dpoptest.NewKey(t))
+		},
+		"other redirect": func(_ *testing.T, _ *identity.Issuer, r *identity.CodeRequest) {
+			r.RedirectURI = "https://console.garam.test/other"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			issuer, store := codeFixture(t)
 			req := identity.CodeRequest{ClientID: "console", Code: codeOf(t, issuer, request()),
 				RedirectURI: "https://console.garam.test/auth/callback", CodeVerifier: verifier}
-			change(&req)
+			change(t, issuer, &req)
 			_, err := issuer.RedeemCode(t.Context(), req)
 			assert.ErrorIs(t, err, identity.ErrInvalidGrant)
 			assert.Empty(t, store.live, "the code is spent")
@@ -279,41 +305,125 @@ func TestRedeemCode_RefusesAMissingVerifierAndAnUnknownClientWithoutSpending(t *
 	assert.Contains(t, store.live, code)
 }
 
-func TestRedeemCode_ANativeClientGetsACLISessionWithARefreshToken(t *testing.T) {
-	issuer, store := codeFixture(t)
+// nativeCode is a code of the desktop client, redeemable by a request
+// presenting verifier.
+func nativeCode(t *testing.T, issuer *identity.Issuer) identity.CodeRequest {
+	t.Helper()
 	q := request()
 	q.Set("client_id", "desktop")
 	q.Set("redirect_uri", "http://127.0.0.1:40000/callback")
-	tokens, err := issuer.RedeemCode(t.Context(), identity.CodeRequest{ClientID: "desktop",
-		Code: codeOf(t, issuer, q), RedirectURI: "http://127.0.0.1:40000/callback", CodeVerifier: verifier})
+	return identity.CodeRequest{ClientID: "desktop", Code: codeOf(t, issuer, q),
+		RedirectURI: "http://127.0.0.1:40000/callback", CodeVerifier: verifier}
+}
+
+func TestRedeemCode_ANativeClientsSessionIsBoundToTheKeyOfItsProofAndLastsNinetyDaysUnused(t *testing.T) {
+	issuer, store := codeFixture(t)
+	key := dpoptest.NewKey(t)
+	req := nativeCode(t, issuer)
+	req.Proof, req.DeviceName = proofFor(t, issuer, key), "Ada's laptop"
+	tokens, err := issuer.RedeemCode(t.Context(), req)
 	require.NoError(t, err)
 	assert.NotEmpty(t, tokens.RefreshToken)
 	assert.Equal(t, int(authn.CLIAccessTTL/time.Second), tokens.ExpiresIn)
 	require.Len(t, store.opened, 1)
-	assert.Equal(t, authn.SessionCLI, store.opened[0].Kind)
-	assert.Equal(t, "desktop", store.opened[0].Name)
+	opened := store.opened[0]
+	assert.Equal(t, authn.SessionCLI, opened.Kind)
+	assert.Equal(t, "desktop", opened.Name)
+	assert.Equal(t, key.Thumbprint(t), opened.Key, "the session keeps the thumbprint of the proof's key")
+	assert.Equal(t, "Ada's laptop", opened.DeviceName)
+	assert.Equal(t, noon.Add(90*24*time.Hour), opened.RefreshExpiresAt, "the refresh token lapses after 90 days")
 }
 
-func TestRefreshClient_OnlyANativeClientsOwnSessionRefreshes(t *testing.T) {
+func TestRedeemCode_ANativeClientWithoutAProofIsRefusedAndKeepsItsCode(t *testing.T) {
+	issuer, store := codeFixture(t)
+	key := dpoptest.NewKey(t)
+	req := nativeCode(t, issuer)
+
+	_, err := issuer.RedeemCode(t.Context(), req)
+	assert.ErrorIs(t, err, dpop.ErrProofInvalid, "a native client's redemption needs a proof")
+
+	req.Proof = key.Proof(t, "POST", issuerName+identity.TokenPath, "", "")
+	_, err = issuer.RedeemCode(t.Context(), req)
+	assert.ErrorIs(t, err, dpop.ErrNonceRequired, "the proof carries the nonce garam issued")
+
+	req.Proof = proofFor(t, issuer, key)
+	_, err = issuer.RedeemCode(t.Context(), req)
+	require.NoError(t, err, "a refused proof left the code unspent")
+	assert.Len(t, store.opened, 1)
+}
+
+func TestRedeemCode_ADeviceNameIsTextOfOneToHundredCharactersAndNotBlank(t *testing.T) {
+	for name, deviceName := range map[string]string{
+		"blank":           "   \t ",
+		"a control":       "Ada\x00's laptop",
+		"a newline":       "Ada\nlaptop",
+		"over a hundred":  strings.Repeat("a", 101),
+		"not valid UTF-8": "ada\xff",
+	} {
+		t.Run(name, func(t *testing.T) {
+			issuer, store := codeFixture(t)
+			req := nativeCode(t, issuer)
+			req.Proof, req.DeviceName = proofFor(t, issuer, dpoptest.NewKey(t)), deviceName
+			_, err := issuer.RedeemCode(t.Context(), req)
+			assert.ErrorIs(t, err, identity.ErrInvalidRequest)
+			assert.Empty(t, store.opened)
+		})
+	}
+	issuer, store := codeFixture(t)
+	req := nativeCode(t, issuer)
+	req.Proof, req.DeviceName = proofFor(t, issuer, dpoptest.NewKey(t)), "  Ada's laptop \t"
+	_, err := issuer.RedeemCode(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, "Ada's laptop", store.opened[0].DeviceName, "the name is kept trimmed")
+}
+
+func TestRedeemCode_AWebClientNeedsNoProof(t *testing.T) {
+	issuer, _ := codeFixture(t)
+	_, err := issuer.RedeemCode(t.Context(), identity.CodeRequest{ClientID: "console", Code: codeOf(t, issuer, request()),
+		RedirectURI: "https://console.garam.test/auth/callback", CodeVerifier: verifier})
+	require.NoError(t, err)
+}
+
+func TestNewIssuer_ANativeClientNeedsTheProofVerifier(t *testing.T) {
+	_, err := identity.NewIssuer(issuerName, newKey(t), &sessions{}, nil,
+		identity.WithClients(testClients, &codes{}, refresher{}, users{}))
+	assert.Error(t, err)
+}
+
+func TestRefreshClient_OnlyANativeClientsOwnSessionRefreshesWithTheKeyItIsBoundTo(t *testing.T) {
 	store := &codes{live: map[string]authn.AuthorizationCode{}}
-	own := &authn.Session{ID: "s", User: ada, Kind: authn.SessionCLI, Name: "desktop"}
+	key := dpoptest.NewKey(t)
+	own := &authn.Session{ID: "s", User: ada, Kind: authn.SessionCLI, Name: "desktop", Key: key.Thumbprint(t)}
 	issuer, err := identity.NewIssuer(issuerName, newKey(t), &sessions{}, func() time.Time { return noon },
-		identity.WithClients(testClients, store, refresher{session: own}, users{}))
+		identity.WithClients(testClients, store, refresher{session: own}, users{}), withProofs())
 	require.NoError(t, err)
 
-	tokens, err := issuer.RefreshClient(t.Context(), "desktop", "live-refresh")
+	tokens, err := issuer.RefreshClient(t.Context(), "desktop", "live-refresh", proofFor(t, issuer, key))
 	require.NoError(t, err)
 	assert.NotEmpty(t, tokens.AccessToken)
 	assert.NotEmpty(t, tokens.RefreshToken)
 	assert.Empty(t, tokens.IDToken)
 
-	_, err = issuer.RefreshClient(t.Context(), "console", "live-refresh")
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", "")
+	assert.ErrorIs(t, err, dpop.ErrProofInvalid, "a refresh needs a proof")
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh",
+		key.Proof(t, "POST", issuerName+identity.TokenPath, "", ""))
+	assert.ErrorIs(t, err, dpop.ErrNonceRequired, "a proof without garam's nonce is told to take it")
+	replayed := proofFor(t, issuer, key)
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", replayed)
+	require.NoError(t, err)
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", replayed)
+	assert.ErrorIs(t, err, dpop.ErrProofInvalid, "a proof is good for one request: its jti is spent")
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", proofFor(t, issuer, dpoptest.NewKey(t)))
+	assert.ErrorIs(t, err, identity.ErrInvalidGrant, "another key's refresh is refused")
+
+	_, err = issuer.RefreshClient(t.Context(), "console", "live-refresh", proofFor(t, issuer, key))
 	assert.ErrorIs(t, err, identity.ErrInvalidGrant)
-	_, err = issuer.RefreshClient(t.Context(), "desktop", "spent")
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "spent", proofFor(t, issuer, key))
 	assert.ErrorIs(t, err, identity.ErrInvalidGrant)
 
 	own.Name = "garam-cli"
-	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh")
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", proofFor(t, issuer, key))
 	assert.ErrorIs(t, err, identity.ErrInvalidGrant, "a session another client opened")
 }
 

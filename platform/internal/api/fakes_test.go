@@ -173,6 +173,11 @@ func (s *fakeSessionStore) Refresh(context.Context, string, authn.CLITokens) (*a
 	return nil, authn.ErrRefreshTokenNotLive
 }
 
+// RefreshDevice answers every refresh token not live, as Refresh does.
+func (s *fakeSessionStore) RefreshDevice(context.Context, string, string, string, authn.CLITokens) (*authn.Session, error) {
+	return nil, authn.ErrRefreshTokenNotLive
+}
+
 func (s *fakeSessionStore) List(_ context.Context, user grn.GRN) ([]*authn.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -721,7 +726,7 @@ func (s *fakeOrgStore) SetMemberRole(_ context.Context, orgGRN, userGRN grn.GRN,
 	if authorizedAs != "" && m.Role != authorizedAs {
 		return nil, org.ErrRoleChanged
 	}
-	if m.Role == org.RoleOwner && role != org.RoleOwner && s.ownersLocked(orgGRN) <= 1 {
+	if m.Role == org.RoleOwner && role != org.RoleOwner && m.SuspendedAt == nil && s.ownersLocked(orgGRN) <= 1 {
 		return nil, org.ErrLastOwner
 	}
 	next := *m
@@ -740,7 +745,7 @@ func (s *fakeOrgStore) RemoveMember(_ context.Context, orgGRN, userGRN grn.GRN, 
 	if authorizedAs != "" && m.Role != authorizedAs {
 		return org.ErrRoleChanged
 	}
-	if m.Role == org.RoleOwner && s.ownersLocked(orgGRN) <= 1 {
+	if m.Role == org.RoleOwner && m.SuspendedAt == nil && s.ownersLocked(orgGRN) <= 1 {
 		return org.ErrLastOwner
 	}
 	delete(s.members, memberKey(orgGRN, userGRN))
@@ -771,14 +776,54 @@ func (s *fakeOrgStore) TransferOwnership(_ context.Context, orgGRN, from, to grn
 	return nil
 }
 
+// ownersLocked counts the org's owners who are not suspended, as the
+// store does: the last of them cannot go.
 func (s *fakeOrgStore) ownersLocked(orgGRN grn.GRN) int {
 	n := 0
 	for _, m := range s.members {
-		if m.Organization == orgGRN && m.Role == org.RoleOwner {
+		if m.Organization == orgGRN && m.Role == org.RoleOwner && m.SuspendedAt == nil {
 			n++
 		}
 	}
 	return n
+}
+
+func (s *fakeOrgStore) SuspendMember(_ context.Context, orgGRN, userGRN grn.GRN, authorizedAs org.Role) (*org.Membership, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.members[memberKey(orgGRN, userGRN)]
+	if !ok {
+		return nil, org.ErrMemberNotFound
+	}
+	if authorizedAs != "" && m.Role != authorizedAs {
+		return nil, org.ErrRoleChanged
+	}
+	if m.Role == org.RoleOwner && m.SuspendedAt == nil && s.ownersLocked(orgGRN) <= 1 {
+		return nil, org.ErrLastOwner
+	}
+	next := *m
+	if next.SuspendedAt == nil {
+		at := time.Now().UTC()
+		next.SuspendedAt = &at
+	}
+	s.members[memberKey(orgGRN, userGRN)] = &next
+	return &next, nil
+}
+
+func (s *fakeOrgStore) ResumeMember(_ context.Context, orgGRN, userGRN grn.GRN, authorizedAs org.Role) (*org.Membership, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.members[memberKey(orgGRN, userGRN)]
+	if !ok {
+		return nil, org.ErrMemberNotFound
+	}
+	if authorizedAs != "" && m.Role != authorizedAs {
+		return nil, org.ErrRoleChanged
+	}
+	next := *m
+	next.SuspendedAt = nil
+	s.members[memberKey(orgGRN, userGRN)] = &next
+	return &next, nil
 }
 
 func (s *fakeOrgStore) CreateInvitation(_ context.Context, inv *org.Invitation) error {

@@ -9,7 +9,7 @@ import AppsPage from "@/app/console/orgs/[org]/apps/page";
 import ConnectionsPage from "@/app/console/orgs/[org]/connections/page";
 import AuditPage from "@/app/console/orgs/[org]/audit/page";
 import PermissionsPage from "@/app/console/orgs/[org]/permissions/page";
-import PlacesPage from "@/app/console/orgs/[org]/places/page";
+import PlacesPage from "@/app/console/orgs/[org]/clusters/page";
 import ProjectsPage from "@/app/console/orgs/[org]/projects/page";
 import OrgSettingsPage from "@/app/console/orgs/[org]/settings/page";
 import TeamsPage from "@/app/console/orgs/[org]/teams/page";
@@ -57,9 +57,9 @@ function asMember() {
 const ROUTES = [
   ["overview", () => OverviewPage(params), "this organization's overview"],
   ["members", () => MembersPage(withSearch), "this organization's members"],
-  ["teams", () => TeamsPage(params), "this organization's groups"],
+  ["teams", () => TeamsPage(params), "this organization's teams"],
   ["projects", () => ProjectsPage(params), "this organization's projects"],
-  ["places", () => PlacesPage(withSearch), "this organization's clusters"],
+  ["clusters", () => PlacesPage(withSearch), "this organization's clusters"],
   ["apps", () => AppsPage(params), "this organization's apps"],
   [
     "connections",

@@ -83,7 +83,7 @@ test.describe("Home", () => {
 
     // Admin is not offered to a member at all, so the page of one of its
     // sections does not draw its list either.
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/places`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/clusters`);
     await expect(
       page.getByRole("list", { name: "Admin", exact: true }),
     ).toHaveCount(0);
@@ -168,7 +168,7 @@ test.describe("command palette", () => {
     // that tab is the page.
     await page.getByRole("tab", { name: "Settings", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Delete group", exact: true }),
+      page.getByRole("button", { name: "Delete team", exact: true }),
     ).toBeVisible();
 
     await page.keyboard.press(".");
@@ -176,9 +176,9 @@ test.describe("command palette", () => {
       name: "Actions on this page",
     });
     await expect(palette).toContainText(
-      "Removes the group and its memberships, for good; its members stay.",
+      "Removes the team and its memberships, for good; its members stay.",
     );
-    await palette.getByRole("option", { name: /^Delete group/ }).click();
+    await palette.getByRole("option", { name: /^Delete team/ }).click();
 
     await expect(
       page.getByRole("alertdialog", {

@@ -1,9 +1,10 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import PersonPage from "@/app/console/orgs/[org]/people/[person]/page";
+import { UndoToasts } from "@/app/console/_components/undo-toast";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import {
@@ -14,6 +15,7 @@ import {
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -23,12 +25,24 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/people/alice",
+  useRouter: () => ({ push: () => {}, refresh: () => {} }),
 }));
+
+/** The undo time, short enough for a test to wait it out. */
+const UNDO = 150;
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <TooltipProvider>
+      <UndoToasts delay={UNDO}>{children}</UndoToasts>
+    </TooltipProvider>
+  );
+}
 
 function renderPerson(person = "alice") {
   return renderServerComponent(
     PersonPage({ params: Promise.resolve({ org: "acme", person }) }),
-    { wrapper: TooltipProvider },
+    { wrapper: Shell },
   );
 }
 
@@ -117,6 +131,60 @@ describe("a person's page", () => {
       expect(button(/Leave organization/)).not.toBeInTheDocument();
     });
 
+    it("changes a role at once and takes it back with Undo", async () => {
+      people();
+      const sent: string[] = [];
+      server.use(
+        http.patch(
+          `${API_URL}/v1/orgs/acme/members/:member`,
+          async ({ request }) => {
+            sent.push(((await request.json()) as { role: string }).role);
+            return HttpResponse.json({});
+          },
+        ),
+      );
+      const user = userEvent.setup();
+      await renderPerson("bob");
+
+      await user.click(screen.getByRole("button", { name: "Make admin" }));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Bob is now admin.",
+        ),
+      );
+      expect(sent).toEqual(["admin"]);
+
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(sent).toEqual(["admin", "member"]));
+    });
+
+    it("removes a member only after the undo time, and not when it is undone", async () => {
+      people();
+      let removed = 0;
+      server.use(
+        http.delete(`${API_URL}/v1/orgs/acme/members/:member`, () => {
+          removed += 1;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      const user = userEvent.setup();
+      await renderPerson("bob");
+
+      await user.click(screen.getByRole("button", { name: /Remove Bob/ }));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Bob will be removed.",
+      );
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      await new Promise((r) => setTimeout(r, UNDO * 3));
+      expect(removed).toBe(0);
+
+      await user.click(screen.getByRole("button", { name: /Remove Bob/ }));
+      await new Promise((r) => setTimeout(r, UNDO * 2));
+      await waitFor(() => expect(removed).toBe(1));
+    });
+
     it("leaves an owner's role and removal to an owner alone", async () => {
       people();
       server.use(
@@ -144,6 +212,21 @@ describe("a person's page", () => {
       expect(button(/Leave organization/)).toBeInTheDocument();
       expect(button(/^Make /)).not.toBeInTheDocument();
       expect(button(/Remove Alice/)).not.toBeInTheDocument();
+    });
+
+    it("turns Leave off for the only owner and says what to do first", async () => {
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+          HttpResponse.json([aliceMembership, bob]),
+        ),
+      );
+
+      await renderPerson("alice");
+
+      expect(button(/Leave organization/)).toBeDisabled();
+      expect(
+        screen.getByText("You're the only owner. Hand over ownership first."),
+      ).toBeInTheDocument();
     });
   });
 });

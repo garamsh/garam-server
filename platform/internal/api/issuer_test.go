@@ -112,10 +112,15 @@ func TestExchangeSessionToken_RefusesWithTheCodeEachDefectEarns(t *testing.T) {
 		body string
 		code apigen.OAuthErrorError
 	}{
-		"another grant":       {exchangeForm(url.Values{"grant_type": {"password"}}), apigen.UnsupportedGrantType},
-		"a scope":             {exchangeForm(url.Values{"scope": {"x"}}), apigen.InvalidRequest},
-		"a resource":          {exchangeForm(url.Values{"resource": {"x"}}), apigen.InvalidRequest},
-		"an actor token":      {exchangeForm(url.Values{"actor_token": {"x"}}), apigen.InvalidRequest},
+		"another grant":  {exchangeForm(url.Values{"grant_type": {"password"}}), apigen.UnsupportedGrantType},
+		"a scope":        {exchangeForm(url.Values{"scope": {"x"}}), apigen.InvalidRequest},
+		"a resource":     {exchangeForm(url.Values{"resource": {"x"}}), apigen.InvalidRequest},
+		"an actor token": {exchangeForm(url.Values{"actor_token": {"x"}}), apigen.InvalidRequest},
+		"an actor token without its type": {exchangeForm(url.Values{"actor_token": {"x"}, "scope": {"codehub:repo.read"}}),
+			apigen.InvalidRequest},
+		"a resource beside an actor token": {exchangeForm(url.Values{"actor_token": {"x"},
+			"actor_token_type": {identity.TokenTypeJWT}, "scope": {"codehub:repo.read"}, "resource": {"x"}}),
+			apigen.InvalidRequest},
 		"a repeated audience": {exchangeForm(nil) + "&audience=codehub", apigen.InvalidRequest},
 		"a subject token type": {exchangeForm(url.Values{
 			"subject_token_type": {"urn:ietf:params:oauth:token-type:refresh_token"}}), apigen.InvalidRequest},
@@ -135,4 +140,15 @@ func TestIssuer_ServesItsDocumentsAsJSON(t *testing.T) {
 		assert.Equal(t, "application/json", rec.Header().Get("Content-Type"), path)
 		assert.True(t, json.Valid(rec.Body.Bytes()), path)
 	}
+}
+
+func TestExchangeSessionToken_AnIssuerFaultAnswersAGenericServerError(t *testing.T) {
+	h := issuerHandler(t)
+
+	rec := post(h, exchangeForm(url.Values{"actor_token": {"x"}, "actor_token_type": {identity.TokenTypeJWT},
+		"scope": {"codehub:repo.read"}}))
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "DPoP")
+	assert.NotContains(t, rec.Body.String(), "jti")
 }

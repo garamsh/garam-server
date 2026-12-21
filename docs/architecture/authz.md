@@ -261,7 +261,10 @@ true of the platform.
   membership, as the caller `platform` and with no writer, and the
   outbox carries it, so a rebuild rewrites it. Built for an
   organization membership (#1878), by the rules of §Role links under
-  Delivery. A group's and a project's roles are written the same way
+  Delivery. A member whose membership is suspended
+  (ADR-0366) has no role link, no place under the organization's members,
+  teams or projects, and no link on a bot they registered, until they
+  are resumed. A group's and a project's roles are written the same way
   as scoped links (#1896, ADR-0162), and a user holds no role of its
   own: `users.roles` is removed.
 - **A writer reads its own write.** A request that changes an entity, a
@@ -704,7 +707,7 @@ roles is answered by what the service then says.
 **A team's grant is a link the platform writes, under an identifier
 reserved to it**
 ([ADR-0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md),
-migration 000172). A grant is a row of `group_grants`: a team, a
+migration 000177). A grant is a row of `group_grants`: a team, a
 resource that is its organization or one of its projects, and one
 role, `admin` or `member`, with who gave it and when; `owner` is a
 person's alone. It is the link with the team as principal and that

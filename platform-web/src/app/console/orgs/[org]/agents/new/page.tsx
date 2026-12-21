@@ -127,7 +127,7 @@ export default async function NewAgentPage({ params }: Params) {
                 <a href={siteUrl("/download")}>{t("agentPage.new.download")}</a>
               </Button>
               <Button asChild variant="ghost">
-                <Link href={orgHref(org, "places")}>
+                <Link href={orgHref(org, "clusters")}>
                   {t("places.register")}
                 </Link>
               </Button>

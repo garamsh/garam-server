@@ -33,7 +33,7 @@ class Navigation extends Component<
   }
 }
 
-describe("delete instance form", () => {
+describe("delete cluster form", () => {
   it("deletes once the identifier is typed, and returns to the installation", async () => {
     const deleted: string[] = [];
     server.use(
@@ -58,12 +58,12 @@ describe("delete instance form", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: "Delete place" }),
+      await screen.findByRole("button", { name: "Delete cluster" }),
     );
     const dialog = within(
       screen.getByRole("alertdialog", { name: "Delete Field bot?" }),
     );
-    const confirm = dialog.getByRole("button", { name: "Delete place" });
+    const confirm = dialog.getByRole("button", { name: "Delete cluster" });
     expect(confirm).toBeDisabled();
     await enter(
       user,

@@ -6,12 +6,13 @@ import { Skeleton } from "@garam/design/ui/skeleton";
 const LIST_ROWS = [0, 1, 2, 3, 4];
 
 /**
- * A skeleton fades in after a moment rather than at once: a page read
+ * A skeleton fades in after 300 ms rather than at once: a page read
  * quickly is drawn without a flash of grey in between, and one read
- * slowly shows its shape before it settles.
+ * slowly shows its shape before it settles. The menu row that was
+ * pressed is marked selected from the press (`IntentLink`).
  */
 const APPEAR =
-  "flex flex-col gap-6 animate-in fade-in fill-mode-both delay-150 duration-300";
+  "flex flex-col gap-6 animate-in fade-in fill-mode-both delay-300 duration-300";
 const DETAIL_FACTS = [0, 1, 2, 3];
 
 /**

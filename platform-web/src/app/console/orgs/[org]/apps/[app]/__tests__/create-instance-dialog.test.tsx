@@ -54,13 +54,13 @@ async function open() {
     { wrapper: TooltipProvider },
   );
   await user.click(
-    await screen.findByRole("button", { name: "Create an instance" }),
+    await screen.findByRole("button", { name: "Create a cluster" }),
   );
   return { user, dialog: within(screen.getByRole("dialog")) };
 }
 
-describe("create instance dialog", () => {
-  it("asks a cluster's name alone where Places registers one", async () => {
+describe("create cluster dialog", () => {
+  it("asks a cluster's name alone where Clusters registers one", async () => {
     const bodies = answerCreate();
     const user = userEvent.setup();
     render(
@@ -86,7 +86,7 @@ describe("create instance dialog", () => {
     expect(dialog.queryByLabelText(/^Description/)).not.toBeInTheDocument();
 
     await enter(user, name, "Field cluster");
-    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+    await user.click(dialog.getByRole("button", { name: "Create cluster" }));
 
     expect(
       await screen.findByRole("alertdialog", { name: "Registration token" }),
@@ -100,7 +100,7 @@ describe("create instance dialog", () => {
 
     await enter(user, dialog.getByLabelText("Name"), "Field bot");
     await enter(user, dialog.getByLabelText(/^Kind/), "Any Text ✓");
-    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+    await user.click(dialog.getByRole("button", { name: "Create cluster" }));
 
     const reveal = await screen.findByRole("alertdialog", {
       name: "Registration token",
@@ -119,7 +119,7 @@ describe("create instance dialog", () => {
     answerCreate();
     const { user, dialog } = await open();
 
-    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+    await user.click(dialog.getByRole("button", { name: "Create cluster" }));
 
     const reveal = await screen.findByRole("alertdialog", {
       name: "Registration token",
@@ -130,12 +130,12 @@ describe("create instance dialog", () => {
   it("keeps garam's refusal in the dialog", async () => {
     server.use(
       http.post(INSTANCES, () =>
-        problem(409, "failed_precondition", "an instance already exists"),
+        problem(409, "failed_precondition", "a cluster already exists"),
       ),
     );
     const { user, dialog } = await open();
 
-    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+    await user.click(dialog.getByRole("button", { name: "Create cluster" }));
 
     expect(await dialog.findByText(/already exists/)).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -145,7 +145,7 @@ describe("create instance dialog", () => {
     answerCreate(CONNECTION);
     const { user, dialog } = await open();
 
-    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+    await user.click(dialog.getByRole("button", { name: "Create cluster" }));
 
     const reveal = await screen.findByRole("alertdialog", {
       name: "Registration token",
@@ -166,7 +166,7 @@ describe("create instance dialog", () => {
     answerCreate();
     const { user, dialog } = await open();
 
-    await user.click(dialog.getByRole("button", { name: "Create instance" }));
+    await user.click(dialog.getByRole("button", { name: "Create cluster" }));
 
     const reveal = await screen.findByRole("alertdialog", {
       name: "Registration token",

@@ -50,7 +50,7 @@ export const permissionsEn = {
     "Its default version, v{version}, is not among the versions it holds.",
   "permissions.page.delete": "Delete this policy",
   "permissions.body.scopeOrganization": "Organization",
-  "permissions.body.scopeTeamOrProject": "Group or project",
+  "permissions.body.scopeTeamOrProject": "Team or project",
   "permissions.body.role": "Role",
   "permissions.body.scope": "Scope",
   "permissions.body.principal": "Principal",
