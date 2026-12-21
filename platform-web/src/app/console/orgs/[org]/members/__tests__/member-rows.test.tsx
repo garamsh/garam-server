@@ -220,4 +220,87 @@ describe("members table rows", () => {
     expect(await screen.findByText(/keeps at least one owner/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Bob" })).toBeInTheDocument();
   });
+
+  it("marks a suspended member with a chip and offers Resume, not Suspend", async () => {
+    const user = userEvent.setup();
+    renderRows([{ ...BOB_ROW, suspended: true, suspendable: true }]);
+
+    expect(screen.getByText("Suspended")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    expect(
+      await screen.findByRole("menuitem", { name: "Resume" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("menuitem", { name: "Suspend" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers no Suspend where the caller may not suspend the person", async () => {
+    const user = userEvent.setup();
+    renderRows([BOB_ROW]);
+
+    expect(screen.queryByText("Suspended")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    await screen.findByRole("menuitem", { name: "Remove from organization" });
+    expect(
+      screen.queryByRole("menuitem", { name: "Suspend" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sends the suspension at once, and Undo sends the resumption", async () => {
+    const sent: string[] = [];
+    server.use(
+      http.put(`${MEMBER_URL}/suspension`, () => {
+        sent.push("PUT");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete(`${MEMBER_URL}/suspension`, () => {
+        sent.push("DELETE");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRows([{ ...BOB_ROW, suspendable: true }]);
+
+    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Suspend" }));
+    await waitFor(() => expect(sent).toEqual(["PUT"]));
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent).toEqual(["PUT", "DELETE"]));
+  });
+
+  it("sends Resume as a DELETE and Undo suspends again", async () => {
+    const sent: string[] = [];
+    server.use(
+      http.put(`${MEMBER_URL}/suspension`, () => {
+        sent.push("PUT");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete(`${MEMBER_URL}/suspension`, () => {
+        sent.push("DELETE");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRows([{ ...BOB_ROW, suspended: true, suspendable: true }]);
+
+    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Resume" }));
+    await waitFor(() => expect(sent).toEqual(["DELETE"]));
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent).toEqual(["DELETE", "PUT"]));
+  });
+
+  it("says why where the server refuses a suspension", async () => {
+    server.use(http.put(`${MEMBER_URL}/suspension`, lastOwner));
+    const user = userEvent.setup();
+    renderRows([{ ...BOB_ROW, suspendable: true }]);
+
+    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Suspend" }));
+
+    expect(await screen.findByText(/keeps at least one owner/)).toBeVisible();
+  });
 });

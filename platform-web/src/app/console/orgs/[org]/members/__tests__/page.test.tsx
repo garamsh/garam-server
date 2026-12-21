@@ -12,7 +12,11 @@ import MembersPage from "@/app/console/orgs/[org]/members/page";
 import { UndoToasts } from "@/app/console/_components/undo-toast";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
-import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
+import {
+  API_URL,
+  aliceMembership,
+  answerPermissionChecks,
+} from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
@@ -167,6 +171,40 @@ describe("members", () => {
     expect(
       screen.getByRole("button", { name: "Invite a member" }),
     ).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("names who invited a member and marks a suspended one, offering Resume", async () => {
+    const BOB = "grn:root/iam/user/bob";
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        HttpResponse.json([
+          aliceMembership,
+          {
+            userGrn: BOB,
+            nickname: "Bob",
+            role: "member",
+            since: "2026-01-03T03:04:05Z",
+            invitedBy: aliceMembership.userGrn,
+            suspendedAt: "2026-02-03T03:04:05Z",
+          },
+        ]),
+      ),
+    );
+    const user = userEvent.setup();
+
+    await renderPeople();
+
+    const row = screen.getByRole("link", { name: "Bob" }).closest("tr")!;
+    expect(within(row).getByText("Invited by Alice")).toBeVisible();
+    expect(within(row).getByText("Suspended")).toBeVisible();
+    const alice = screen.getByRole("link", { name: "Alice" }).closest("tr")!;
+    expect(within(alice).queryByText("Suspended")).not.toBeInTheDocument();
+    await user.click(
+      within(row).getByRole("button", { name: "Actions for Bob" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Resume" }),
+    ).toBeVisible();
   });
 
   describe("pending invitations", () => {

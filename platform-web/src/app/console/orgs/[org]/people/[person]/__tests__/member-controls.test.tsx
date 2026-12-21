@@ -7,6 +7,7 @@ import { UndoToasts } from "@/app/console/_components/undo-toast";
 import {
   ChangeRole,
   RemoveMember,
+  SuspendMember,
 } from "@/app/console/orgs/[org]/people/[person]/_components/member-controls";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -93,5 +94,74 @@ describe("a person's role and removal", () => {
 
     expect(await screen.findByText(/keeps at least one owner/)).toBeVisible();
     expect(route.push).not.toHaveBeenCalled();
+  });
+
+  it("suspends at once, and Undo resumes", async () => {
+    const sent: string[] = [];
+    server.use(
+      http.put(`${URL_OF}/suspension`, () => {
+        sent.push("PUT");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete(`${URL_OF}/suspension`, () => {
+        sent.push("DELETE");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <UndoToasts delay={UNDO}>
+        <SuspendMember org="acme" member={BOB} name="Bob" suspended={false} />
+      </UndoToasts>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Suspend member" }),
+    );
+    await waitFor(() => expect(sent).toEqual(["PUT"]));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent).toEqual(["PUT", "DELETE"]));
+  });
+
+  it("resumes a suspended member with a DELETE", async () => {
+    const sent: string[] = [];
+    server.use(
+      http.delete(`${URL_OF}/suspension`, () => {
+        sent.push("DELETE");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <UndoToasts delay={UNDO}>
+        <SuspendMember org="acme" member={BOB} name="Bob" suspended />
+      </UndoToasts>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Resume member" }),
+    );
+    await waitFor(() => expect(sent).toEqual(["DELETE"]));
+  });
+
+  it("says why where the server refuses a suspension, and lets it be tried again", async () => {
+    server.use(http.put(`${URL_OF}/suspension`, lastOwner));
+    const user = userEvent.setup();
+    render(
+      <UndoToasts delay={UNDO}>
+        <SuspendMember org="acme" member={BOB} name="Bob" suspended={false} />
+      </UndoToasts>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Suspend member" }),
+    );
+
+    expect(await screen.findByText(/keeps at least one owner/)).toBeVisible();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Suspend member" }),
+      ).toBeEnabled(),
+    );
   });
 });
