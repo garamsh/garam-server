@@ -111,11 +111,11 @@ test.describe("an agent as a member", () => {
       .getByRole("button", { name: "Add to team", exact: true })
       .click();
     const row = page.getByRole("row", { name: new RegExp(identifier) });
-    await expect(row).toContainText("Agent");
+    await expect(row).toContainText("Bot");
     await page.reload();
     await expect(
       page.getByRole("row", { name: new RegExp(identifier) }),
-    ).toContainText("Agent");
+    ).toContainText("Bot");
   });
 });
 
@@ -125,6 +125,7 @@ test.describe("agents", () => {
     signedIn,
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/agents`);
+    await expectHydrated(page);
 
     // The seeded agent reported a failed provisioning and a lost
     // connection, so it leads and reads as failing, with one sentence
@@ -141,10 +142,16 @@ test.describe("agents", () => {
       }),
     ).toBeVisible();
     await expect(
-      first.getByText("Setup failed", { exact: true }),
+      first.getByText("Setup failed", { exact: true }).first(),
     ).toBeVisible();
+    // The sentence under the state is in the bot's profile.
+    await first
+      .getByRole("button", { name: signedIn.agentIdentifier, exact: true })
+      .click();
     await expect(
-      first.getByText("Nothing runs it now.", { exact: true }),
+      page
+        .getByRole("complementary")
+        .getByText("Nothing runs it now.", { exact: true }),
     ).toBeVisible();
   });
 });

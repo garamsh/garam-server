@@ -80,8 +80,15 @@ test.describe("signed in", () => {
       page.getByText(signedIn.groupName, { exact: true }),
     ).toBeVisible();
 
-    await admin.getByRole("link", { name: "Projects", exact: true }).click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/projects`);
+    // Projects has no row of its own: its page marks Permissions.
+    await admin.getByRole("link", { name: "Permissions", exact: true }).click();
+    await expect(page).toHaveURL(
+      `/console/orgs/${signedIn.orgSlug}/permissions`,
+    );
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/projects`);
+    await expect(
+      admin.getByRole("link", { name: "Permissions", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByText(signedIn.projectName, { exact: true }),
     ).toBeVisible();

@@ -97,7 +97,7 @@ test.describe("people", () => {
       .click();
     const dialog = page.getByRole("alertdialog");
     expect(await axeViolations(page, ['[role="alertdialog"]'])).toEqual([]);
-    await dialog.getByRole("combobox", { name: "Group" }).click();
+    await dialog.getByRole("combobox", { name: "Team" }).click();
     await page
       .getByRole("option", { name: signedIn.groupName, exact: true })
       .click();
