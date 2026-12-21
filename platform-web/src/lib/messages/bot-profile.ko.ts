@@ -12,7 +12,8 @@ export const botProfileKo: Record<keyof typeof botProfileEn, string> = {
   "botProfile.owner": "소유자",
   "botProfile.place.pc": "소유자의 PC",
   "botProfile.place.cluster": "조직 클러스터",
-  "botProfile.missing": "{what}을(를) 읽지 못해 목록에서 빠졌습니다.",
+  "botProfile.unreadable": "{what}을(를) 읽지 못했습니다.",
+  "botProfile.refused": "{what}을(를) 볼 권한이 없습니다.",
   "botProfile.missing.cluster": "조직 클러스터의 봇",
   "botProfile.missing.registered": "구성원이 등록한 봇",
 } as const;

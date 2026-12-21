@@ -265,6 +265,8 @@ function Thread({
     })}`;
   return (
     <ThreadFrame
+      // Another conversation starts with its profile closed.
+      key={withGrn}
       name={name}
       heading={group ? `#${name}` : name}
       caption={group ? t("chat.group") : null}

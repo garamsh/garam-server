@@ -46,16 +46,19 @@ in where a cluster bot's row leads.
 2. **One profile panel, from Bots and from Chat.** The panel
    (`platform-web/src/app/console/_components/bot-profile.tsx`) shows
    the name, the state and where it runs, the sentence saying what
-   makes the state so, and Runs on and Owner. Its Chat button leads to
+   makes the state so, Runs on for a cluster's bot and Owner for a
+   PC's, whose tag says where it runs. Its Chat button leads to
    the conversation and is left out on Chat, which holds it; its
    Settings button leads to a bot's page where it has one. In Chat the
-   header's name opens and closes it beside the conversation. It is a
+   header's name opens and closes it beside the conversation, and
+   another conversation starts with it closed. It is a
    side column from `lg` and the whole screen below it. The page's
    `bot` address opens the bot's profile as it loads, which People's
    links to registered and cluster bots use.
 3. **The panel is keyboard-complete.** It takes focus as it opens;
-   Escape closes it unless a field, a dialog, a menu or a list has the
-   key; focus returns to the name that opened it, found again by its
+   Escape closes it unless a dialog or a menu over it took the key (they
+   prevent its default as they close) or an input method's composition
+   has it; focus returns to the name that opened it, found again by its
    bot where the table redrew the cell. The open profile is read from
    the rows now listed, so one whose row left the list closes, and the
    list is keyed by organization so another organization's list starts
@@ -67,7 +70,10 @@ in where a cluster bot's row leads.
    not run on the caller's PC.
 5. **A read that failed is said.** Where the cluster bots or the
    registered bots could not be read, a banner names what is missing
-   above the table, which lists the rest. Bots has a loading boundary
+   above the table, which lists the rest, apart for a refusal ("You
+   can't view …", info) and a read that was not answered ("Couldn't
+   read …", warning). A conversation is offered from a row and the
+   profile only where `iam:chat.post` is not denied. Bots has a loading boundary
    in the table's shape.
 6. **The table's selection is what is shown.** It acts on the chosen
    rows the search still shows, drops a row that left the list, and

@@ -87,6 +87,57 @@ describe("the People directory", () => {
     expect(within(list).getAllByText(/^Owner:/)).toHaveLength(1);
   });
 
+  it("lists a bot declared on a cluster among the bots, opening its profile", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        HttpResponse.json({
+          bots: [
+            {
+              grn: "grn:acme/iam/bot/decl-0123456789abcdef",
+              name: "Scout",
+              namespace: "research",
+              instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+              instanceName: "Lab cluster",
+            },
+          ],
+        }),
+      ),
+    );
+    await render("bots");
+
+    expect(
+      within(screen.getByRole("list")).getByRole("link", { name: /Scout/ }),
+    ).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/agents?bot=decl-0123456789abcdef",
+    );
+  });
+
+  it("says a refused read of the cluster's bots, and an unanswered one apart", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+    await render("bots");
+    expect(
+      screen.getByText("You can't view this organization's bots."),
+    ).toBeInTheDocument();
+  });
+
+  it("says an unanswered read of the cluster's bots is not an empty list", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () => HttpResponse.error()),
+    );
+    await render("bots");
+    expect(
+      screen.getByText("garam didn't answer. Try again in a moment."),
+    ).toBeInTheDocument();
+  });
+
   it("shows people alone, or bots alone, by the address", async () => {
     await render("people");
     expect(screen.queryByText("Bot")).toBeNull();

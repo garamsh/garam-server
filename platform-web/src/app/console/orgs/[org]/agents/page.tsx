@@ -80,10 +80,13 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     lookupOperators(org),
     readMemberChoices(org, query.team, {
       create: { action: "iam:bot.create" },
+      post: { action: "iam:chat.post" },
     }),
     readLocale(),
   ]);
   const t = translator(locale);
+  // Where the server denies posting, no row leads to a conversation.
+  const mayPost = choices.may.get("post") !== "denied";
 
   const create =
     choices.may.get("create") === "denied" ? (
@@ -150,7 +153,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
         place: "cluster",
         placeName: holder?.name ?? null,
         owner: null,
-        chatHref: chatHref(org, entry.grn),
+        chatHref: mayPost ? chatHref(org, entry.grn) : null,
         settingsHref: orgHref(org, `agents/${entry.identifier}`),
       },
     };
@@ -161,16 +164,19 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   const owned = registered.status === "ok" ? registered.data : [];
   const all = [
     ...records.filter((row) => !owned.some((bot) => bot.grn === row.grn)),
-    ...(await Promise.all(declared.map((bot) => clusterBotRow(org, bot, t)))),
+    ...(await Promise.all(
+      declared.map((bot) => clusterBotRow(org, bot, mayPost, t)),
+    )),
     ...owned
       .filter((bot) => bot.state === "active")
-      .map((bot) => registeredBotRow(org, bot, presence, t)),
+      .map((bot) => registeredBotRow(org, bot, presence, mayPost, t)),
   ];
   // What a read could not give is said, never left looking like no bot.
+  // A refusal (403) is told from a source that did not answer.
   const missing = [
-    chatBots.status !== "ok" && t("botProfile.missing.cluster"),
-    registered.status !== "ok" && t("botProfile.missing.registered"),
-  ].filter((what): what is string => what !== false);
+    { read: chatBots, what: t("botProfile.missing.cluster") },
+    { read: registered, what: t("botProfile.missing.registered") },
+  ].filter(({ read }) => read.status !== "ok");
   // Failing agents lead, each group in the lists' order.
   const ordered = [
     ...all.filter((row) => isFailingHealth(row.status)),
@@ -190,11 +196,16 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       count={all.length}
       primaryAction={all.length === 0 ? undefined : create}
     >
-      {missing.map((what) => (
+      {missing.map(({ read, what }) => (
         <Banner
           key={what}
-          tone="info"
-          title={t("botProfile.missing", { what })}
+          tone={read.status === "unreachable" ? "warn" : "info"}
+          title={t(
+            read.status === "unreachable"
+              ? "botProfile.unreadable"
+              : "botProfile.refused",
+            { what },
+          )}
         />
       ))}
       {choices.teamUnread && (
@@ -245,6 +256,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
 async function clusterBotRow(
   org: string,
   bot: ChatBot,
+  mayPost: boolean,
   t: ReturnType<typeof translator>,
 ): Promise<MemberRow> {
   const identifier = slugFromGrn(bot.grn);
@@ -271,7 +283,7 @@ async function clusterBotRow(
       place: "cluster",
       placeName: bot.instanceName,
       owner: null,
-      chatHref: chatHref(org, bot.grn),
+      chatHref: mayPost ? chatHref(org, bot.grn) : null,
       settingsHref: null,
     },
   };
@@ -291,6 +303,7 @@ function registeredBotRow(
   org: string,
   bot: RegisteredBot,
   presence: Awaited<ReturnType<typeof lookupPresence>>,
+  mayPost: boolean,
   t: ReturnType<typeof translator>,
 ): MemberRow {
   const status = presence.status === "ok" ? presence.data.get(bot.grn) : null;
@@ -319,7 +332,7 @@ function registeredBotRow(
       place: "pc",
       placeName: null,
       owner: bot.owner.name,
-      chatHref: chatHref(org, bot.grn),
+      chatHref: mayPost ? chatHref(org, bot.grn) : null,
       settingsHref: null,
     },
   };

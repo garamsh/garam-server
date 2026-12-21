@@ -463,6 +463,100 @@ describe("the organization's Chat", () => {
     expect(name).toHaveFocus();
   });
 
+  it("opens a registered bot's profile with its presence and owner, and no Chat button", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "hello")], canPost: true },
+      [],
+      [bot(BOT, "Helper", "active")],
+    );
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+        HttpResponse.json({
+          entries: [
+            { who: BOT, status: "online", seenAt: "2026-12-13T09:00:00Z" },
+          ],
+        }),
+      ),
+    );
+    await render(BOT);
+
+    await user.click(screen.getByRole("button", { name: "Helper" }));
+
+    const panel = screen.getByRole("complementary", {
+      name: "Profile: Helper",
+    });
+    expect(within(panel).getByText("Online")).toBeVisible();
+    expect(within(panel).getByText("Owner's PC")).toBeVisible();
+    expect(within(panel).getByText("Alice")).toBeVisible();
+    expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
+  });
+
+  it("says a registered bot is not checked where presence could not be read", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "hello")], canPost: true },
+      [],
+      [bot(BOT, "Helper", "active")],
+    );
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () => HttpResponse.error()),
+    );
+    await render(BOT);
+
+    await user.click(screen.getByRole("button", { name: "Helper" }));
+
+    expect(screen.getByRole("complementary")).toHaveTextContent("Not checked");
+  });
+
+  it("opens an operator's bot's profile with its state and a Settings button", async () => {
+    const user = userEvent.setup();
+    const grn = "grn:acme/iam/bot/1c3d5e7f90a2b4c6";
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", grn, ALICE, "hello")], canPost: true },
+    );
+    await render(grn);
+
+    await user.click(screen.getByRole("button", { name: "1c3d5e7f90a2b4c6" }));
+
+    const panel = screen.getByRole("complementary");
+    expect(panel).toHaveTextContent("Setup failed");
+    expect(panel).toHaveTextContent("Nothing runs it now.");
+    expect(
+      within(panel).getByRole("link", { name: "Settings" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
+    expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
+  });
+
+  it("starts another conversation with its profile closed, and a return to the first does not reopen it", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", CLUSTER_BOT, ALICE, "ready")], canPost: true },
+    );
+    answerClusterBots([clusterBot]);
+    const { rerender } = await render(CLUSTER_BOT);
+    await user.click(screen.getByRole("button", { name: "Researcher" }));
+    expect(screen.getByRole("complementary")).toBeVisible();
+
+    // The other conversation, then back to the first.
+    for (const withGrn of [ALICE, CLUSTER_BOT]) {
+      rerender(
+        await ChatPage({
+          params: Promise.resolve({ org: "acme" }),
+          searchParams: Promise.resolve({ with: withGrn }),
+        }),
+      );
+      expect(screen.queryByRole("complementary")).toBeNull();
+    }
+    expect(
+      screen.getByRole("button", { name: "Researcher", expanded: false }),
+    ).toBeVisible();
+  });
+
   it("gives a person's header no profile to open", async () => {
     answer(
       { conversations: [], unread: 0 },

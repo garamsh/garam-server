@@ -9,7 +9,8 @@ export const botProfileEn = {
   "botProfile.owner": "Owner",
   "botProfile.place.pc": "Owner's PC",
   "botProfile.place.cluster": "Org cluster",
-  "botProfile.missing": "{what} couldn't be read, so the list is without them.",
-  "botProfile.missing.cluster": "The bots on the organization's clusters",
-  "botProfile.missing.registered": "The bots members registered",
+  "botProfile.unreadable": "Couldn't read {what}.",
+  "botProfile.refused": "You can't view {what}.",
+  "botProfile.missing.cluster": "the bots on the organization's clusters",
+  "botProfile.missing.registered": "the bots members registered",
 } as const;

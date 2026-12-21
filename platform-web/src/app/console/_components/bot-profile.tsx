@@ -48,20 +48,12 @@ export function PlaceTag({ place }: { place: BotPlace }) {
   );
 }
 
-/** Whether a key press is meant for a field the person is typing in. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target.closest("input, textarea, select, [role='combobox']") !== null
-  );
-}
-
 /**
  * The panel a bot's name opens, beside the table or the conversation
  * (garam ADR-0365): the same one from either. It takes focus as it
- * opens, and Escape outside a field closes it, unless something over
- * it (a menu, a dialog) took the key first.
+ * opens, and Escape closes it, unless something over it (a menu, a
+ * dialog) took the key first: those prevent its default as they close,
+ * and a key that ends an input method's composition is theirs too.
  */
 export function BotProfilePanel({
   profile,
@@ -80,23 +72,18 @@ export function BotProfilePanel({
     panel.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (event.isComposing || isTyping(event.target)) return;
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.closest("[role='dialog'], [role='menu'], [role='listbox']")
-      ) {
-        return;
-      }
+      if (event.isComposing) return;
       close.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  // A PC bot's tag already says where it runs; a cluster's is named.
   const where =
     profile.place === "cluster"
       ? (profile.placeName ?? t("botProfile.place.cluster"))
-      : t("botProfile.place.pc");
+      : null;
   return (
     <aside
       ref={panel}
@@ -149,16 +136,24 @@ export function BotProfilePanel({
           )}
         </div>
       )}
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 border-t pt-4 text-sm">
-        <dt className="text-muted-foreground">{t("botProfile.runsOn")}</dt>
-        <dd className="wrap-anywhere">{where}</dd>
-        {profile.owner && (
-          <>
-            <dt className="text-muted-foreground">{t("botProfile.owner")}</dt>
-            <dd className="wrap-anywhere">{profile.owner}</dd>
-          </>
-        )}
-      </dl>
+      {(where || profile.owner) && (
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 border-t pt-4 text-sm">
+          {where && (
+            <>
+              <dt className="text-muted-foreground">
+                {t("botProfile.runsOn")}
+              </dt>
+              <dd className="wrap-anywhere">{where}</dd>
+            </>
+          )}
+          {profile.owner && (
+            <>
+              <dt className="text-muted-foreground">{t("botProfile.owner")}</dt>
+              <dd className="wrap-anywhere">{profile.owner}</dd>
+            </>
+          )}
+        </dl>
+      )}
     </aside>
   );
 }
@@ -171,6 +166,13 @@ export function BotProfilePanel({
  */
 export function useBotProfile(initial: string | null = null) {
   const [grn, setGrn] = useState<string | null>(initial);
+  // The address names the bot to open (`?bot=`): a change of it opens
+  // that one, or closes the panel where it names none.
+  const [named, setNamed] = useState(initial);
+  if (named !== initial) {
+    setNamed(initial);
+    setGrn(initial);
+  }
   const opener = useRef<{ grn: string; element: HTMLElement } | null>(null);
   const giveBack = useRef(false);
   // Focus goes back once the panel, which held it, has left the page. A
