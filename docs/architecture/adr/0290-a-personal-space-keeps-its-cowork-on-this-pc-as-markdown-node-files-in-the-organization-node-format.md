@@ -1,6 +1,9 @@
 # ADR 0290: A personal space keeps its Cowork on this PC as markdown node files, in the organization's node format
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0356](./0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+> (decisions 1 to 3: the copied rules and the plaintext file named by
+> path)
 > Date: 2026-12-13
 
 Drafted for #2882, under #2460 and the owner's mockup 14 (screens `03`

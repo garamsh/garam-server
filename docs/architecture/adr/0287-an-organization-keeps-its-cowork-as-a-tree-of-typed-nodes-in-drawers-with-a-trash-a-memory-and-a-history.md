@@ -1,6 +1,10 @@
 # ADR 0287: An organization keeps its Cowork as a tree of typed nodes in drawers, with a trash, a memory and a history
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0356](./0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+> (decisions 2 to 5, 7 and 10's paths: typed nodes, unique paths,
+> drawers three deep, the drawer as schema, the trash as a drawer and
+> search by name)
 > Date: 2026-12-13
 
 Drafted for #2881, under #2460 and the owner's mockup 14 (screens `06`

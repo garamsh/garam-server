@@ -316,6 +316,15 @@ true of the platform.
   with a forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
+- **Accepted and not built: a Cowork page is an `Iam::Document`.**
+  `document.read`, `document.comment`, `document.write` and
+  `document.manage` apply to a page as to the organization, a share is
+  a permit naming a person, a bot or an `Iam::Team`, "only those
+  listed" and a bot's home are forbids, and no page is left without a
+  principal holding `document.manage`; until it is built, the bullet
+  above holds
+  ([ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+  decision 9).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by
   the policy service for the organization of the resource, and an

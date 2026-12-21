@@ -118,12 +118,12 @@ type's names.
 | `iam` | `model-provider` | a provider a bot's model calls reach through ai-gateway (planned, ADR-0189) | `grn:acme/iam/model-provider/openrouter` |
 | `iam` | `workspace` | the workspace a bot runs in (planned, ADR-0189, ADR-0180) | `grn:acme/iam/workspace/game-team` |
 | `iam` | `policy` | stored policy document | `grn:acme/iam/policy/a1b2c3d4` |
+| `iam` | `document` | a Cowork page, its parent page or organization its parent in policy (accepted and not built, ADR-0356) | `grn:acme/iam/document/0f8e2c4a-5b1d-4e7a-9c3f-2d6b8a1e7f40` |
 | `codehub` | `repo` | a repository codehub stores, owned by an organization, or by a project as `project/<id>/repo/<id>` once that step is taken (ADR-0141, ADR-0149; declared by the `Codehub` manifest) | `grn:acme/codehub/repo/4821` |
-| not decided | `doc` | permissioned document (planned) | `grn:acme/docs/project/frontend/doc/readme` |
 | not decided | `secret` | reference to a value an external store holds, never the value (planned, ADR-0036) | `grn:acme/iam/secret/model-api-key` |
 
-The owner of `doc` and `secret` is not decided, so the service names
-in their examples are illustrative.
+The owner of `secret` is not decided, so the service name in its
+example is illustrative.
 
 **Built, and not built.**
 [ADR-0143](./adr/0143-a-service-is-declared-by-one-manifest-that-is-its-cedar-schema-and-garam-serves-what-the-manifests-say.md)

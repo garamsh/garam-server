@@ -319,6 +319,31 @@ became its pages, canvases and drawers in migration `000130`, each with
 its ID, authors, times and versions, and their tables and operations
 went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)).
 
+Accepted and not built: [ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+replaces the list below once its migrations land. Until then, the list
+below is the Cowork. What it decides:
+
+- Every node is a page under a parent, any depth, named by its ID; a
+  parent defines its children's properties beside the built-in ones,
+  and shows them as a table, a board and a calendar.
+- Everything a page stores is sealed under a key derived from its
+  organization's space key, which the Transit key `cowork-root`
+  wraps; the PC's personal Cowork seals under a key in the OS
+  keychain. No index holds a title, body, property value or link in
+  plaintext: views, search, backlinks, 받은 일 and 내 일정 open the
+  pages the caller may read and decide in memory. A pending wake's
+  page and minute are the only time kept in plaintext.
+- A page is an `Iam::Document`. Shares name view, comment, edit or
+  manage for a person, a bot or a team; "only those listed" is a
+  forbid on the page and those under it; no page is left without a
+  manager; a bot's home is its owner's and its own, its memory always.
+  An organization sets the role its members hold by default.
+- Every edit lands at once. Versions record who changed what and why,
+  and a page or a subtree goes back to a version, or one principal's
+  changes since it are taken back, as new changes.
+- Rows written before it start at key version 0; a release seals them
+  and reports what is left, and a later migration refuses version 0.
+
 - A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
   or `canvas` at a path unique in the organization; a rename is a move.
 - Only a drawer holds nodes, three deep. A drawer names its nodes'
