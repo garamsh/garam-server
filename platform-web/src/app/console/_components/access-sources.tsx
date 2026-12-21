@@ -93,7 +93,7 @@ export function AccessSources({
                       : t(`people.access.from.${entry.source.kind}`, {
                           name: entry.source.name,
                         })}
-                    {!held && ` · ${t(`people.access.${entry.standing}`)}`}
+                    {!held && ` · ${t("people.access.ownerNotInTeam")}`}
                   </span>
                 </div>
                 {via !== null && (

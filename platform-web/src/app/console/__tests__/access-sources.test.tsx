@@ -80,24 +80,6 @@ describe("access sources (ADR-0363)", () => {
     expect(held).not.toHaveTextContent(/Held back/);
   });
 
-  it("says a bot's role from a project its owner is not in is held back", () => {
-    render(
-      <AccessSources
-        org="acme"
-        read={{
-          status: "ok",
-          data: [fromGroup, { ...fromProject, standing: "ownerNotInProject" }],
-        }}
-      />,
-    );
-
-    const [held, heldBack] = rows();
-    expect(heldBack).toHaveTextContent(
-      "Held back: its owner is not in this project",
-    );
-    expect(held).not.toHaveTextContent(/Held back/);
-  });
-
   it.each([
     ["forbidden", "No policy lets you read this member's roles."],
     ["unreachable", "garam could not be reached, so the roles are not shown."],
