@@ -73,8 +73,8 @@ in where a cluster bot's row leads.
    above the table, which lists the rest, apart for a refusal ("You
    can't view …", info) and a read that was not answered ("Couldn't
    read …", warning). A conversation is offered from a row and the
-   profile only where `iam:chat.post` is not denied. Bots has a loading boundary
-   in the table's shape.
+   profile only where `iam:chat.post` is not denied. Bots has a
+   loading boundary in the table's shape.
 6. **The table's selection is what is shown.** It acts on the chosen
    rows the search still shows, drops a row that left the list, and
    does not take it back; select-all is indeterminate while only some
