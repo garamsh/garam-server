@@ -40,12 +40,14 @@ bot whose record names no person yet, and what is spent.
    `urn:ietf:params:oauth:token-type:jwt` is a desktop's exchange for a
    bot. Its `subject_token` is the access token of a session bound to a
    key, `audience` is `policy` or `codehub`, and `scope` is required,
-   at least one action name. Without `actor_token` the exchange is what
+   one to 32 distinct action names of garam's catalogue (`grn.Actions`),
+   those of `codehub` for that audience and any service's for `policy`. Without `actor_token` the exchange is what
    it was: 300 seconds, `sub` the person, and `scope` and `resource`
    refused. `resource` is refused with it too.
 2. **The actor token is a bot assertion the session's key signed.** An
-   ES256 compact JWS whose header carries the signing key as `jwk`, as
-   a DPoP proof's does, and whose claims are `sub` (the bot's GRN),
+   ES256 compact JWS whose header has `typ` `bot-assertion+jwt`, so no
+   other ES256 JWT passes as one, and carries the signing key as `jwk`,
+   as a DPoP proof's does, and whose claims are `sub` (the bot's GRN),
    `aud` (the token endpoint's URL), `iat`, `exp`, `jti` and
    `cnf.jwk`, the public P-256 key the answer is bound to. `iat` is
    within 60 seconds of garam's clock and `exp` at most 60 seconds
@@ -79,10 +81,19 @@ bot whose record names no person yet, and what is spent.
    no key, an assertion malformed, lapsed, early, for another audience,
    by another key or with a `cnf.jwk` that is not a public P-256 key,
    a spent `jti`, and a bot that is not the person's. A missing or
-   misnamed `actor_token_type`, a missing `scope`, and a `scope` or
+   misnamed `actor_token_type`, a `scope` that is empty, longer than 32
+   names, repeats one or names no action of the audience,  and a `scope` or
    `actor_token_type` without an `actor_token` are `invalid_request`.
    An issuer without the DPoP verifier refuses the exchange as a server
    fault and not as a grant.
+
+7. **The scope is asked and not granted.** The exchange refuses a name
+   garam does not know and signs the rest as asked; what the bot may do
+   with the token is decided when it is used, by the policy service,
+   which evaluates the owner and the bot both and allows only when both
+   allow (ADR-0367). No record of the actions a bot declared exists yet,
+   so the scope is not intersected with one, and this decision builds
+   none.
 
 ## Rejected alternatives
 

@@ -141,3 +141,14 @@ func TestIssuer_ServesItsDocumentsAsJSON(t *testing.T) {
 		assert.True(t, json.Valid(rec.Body.Bytes()), path)
 	}
 }
+
+func TestExchangeSessionToken_AnIssuerFaultAnswersAGenericServerError(t *testing.T) {
+	h := issuerHandler(t)
+
+	rec := post(h, exchangeForm(url.Values{"actor_token": {"x"}, "actor_token_type": {identity.TokenTypeJWT},
+		"scope": {"codehub:repo.read"}}))
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "DPoP")
+	assert.NotContains(t, rec.Body.String(), "jti")
+}

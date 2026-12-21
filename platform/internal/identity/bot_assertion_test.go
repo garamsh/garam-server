@@ -1,6 +1,11 @@
 package identity_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +60,13 @@ func assertionFixture(t *testing.T, desktops ...desktop) *identity.Issuer {
 // assertion is the bot assertion d signs for bot, binding bound.
 func (d desktop) assertion(t *testing.T, bot grn.GRN, bound *dpoptest.Key, edit ...func(map[string]any)) string {
 	t.Helper()
+	return d.assertionWith(t, bot, bound, nil, edit...)
+}
+
+// assertionWith is [desktop.assertion] with its header edited too.
+func (d desktop) assertionWith(t *testing.T, bot grn.GRN, bound *dpoptest.Key, header func(map[string]any),
+	edit ...func(map[string]any)) string {
+	t.Helper()
 	claims := map[string]any{
 		"sub": bot.String(), "aud": issuerName + identity.TokenPath, "jti": "assertion-1",
 		"iat": noon.Unix(), "exp": noon.Add(60 * time.Second).Unix(),
@@ -63,12 +75,16 @@ func (d desktop) assertion(t *testing.T, bot grn.GRN, bound *dpoptest.Key, edit 
 	for _, change := range edit {
 		change(claims)
 	}
-	return d.key.Sign(t, map[string]any{"alg": "ES256", "jwk": d.key.PublicJWK(t)}, claims)
+	head := map[string]any{"typ": identity.AssertionType, "alg": "ES256", "jwk": d.key.PublicJWK(t)}
+	if header != nil {
+		header(head)
+	}
+	return d.key.Sign(t, head, claims)
 }
 
 func botExchange(token, assertion string) identity.ExchangeRequest {
 	req := exchange(token, identity.AudienceCodehub)
-	req.ActorToken, req.ActorTokenType, req.Scope = assertion, identity.TokenTypeJWT, "codehub:repo.read"
+	req.ActorToken, req.ActorTokenType, req.Scope = assertion, identity.TokenTypeJWT, "codehub:repo.read codehub:repo.create"
 	return req
 }
 
@@ -88,7 +104,7 @@ func TestExchange_ADesktopsAssertionIsAnsweredTheDelegatedTokenOfTheBotsOwner(t 
 	assert.Equal(t, "garam-desktop", claims["client_id"])
 	assert.Equal(t, "sid-desktop", claims["sid"])
 	assert.Equal(t, "codehub", claims["aud"])
-	assert.Equal(t, "codehub:repo.read", claims["scope"])
+	assert.Equal(t, "codehub:repo.read codehub:repo.create", claims["scope"])
 	assert.Equal(t, float64(600), claims["exp"].(float64)-claims["iat"].(float64))
 }
 
@@ -211,4 +227,96 @@ func TestExchange_AnIssuerWithoutADPoPVerifierRefusesADesktopsExchange(t *testin
 
 	assert.Error(t, err)
 	assert.NotErrorIs(t, err, identity.ErrInvalidGrant)
+}
+
+// p384JWK is a public P-384 key, which no assertion may use.
+func p384JWK(t *testing.T) map[string]any {
+	t.Helper()
+	private, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	raw, err := private.PublicKey.Bytes()
+	require.NoError(t, err)
+	return map[string]any{"kty": "EC", "crv": "P-384",
+		"x": base64.RawURLEncoding.EncodeToString(raw[1:49]), "y": base64.RawURLEncoding.EncodeToString(raw[49:])}
+}
+
+func TestExchange_RefusesAnAssertionWhoseHeaderIsNotABotAssertionsByTheSessionsKey(t *testing.T) {
+	d := newDesktop(t, ada)
+	issuer := assertionFixture(t, d)
+	bound := dpoptest.NewKey(t)
+	for name, edit := range map[string]func(map[string]any){
+		"another typ":                 func(h map[string]any) { h["typ"] = "JWT" },
+		"no typ":                      func(h map[string]any) { delete(h, "typ") },
+		"an alg other than ES256":     func(h map[string]any) { h["alg"] = "RS256" },
+		"no jwk":                      func(h map[string]any) { delete(h, "jwk") },
+		"a jwk not P-256":             func(h map[string]any) { h["jwk"] = p384JWK(t) },
+		"a jwk with a private member": func(h map[string]any) { h["jwk"] = d.key.PrivateJWK(t) },
+	} {
+		_, err := issuer.Exchange(t.Context(), botExchange(desktopToken, d.assertionWith(t, regBot, bound, edit)))
+		assert.ErrorIs(t, err, identity.ErrInvalidGrant, name)
+	}
+}
+
+func TestExchange_RefusesAnAssertionBindingAKeyNotP256(t *testing.T) {
+	d := newDesktop(t, ada)
+	issuer := assertionFixture(t, d)
+
+	_, err := issuer.Exchange(t.Context(), botExchange(desktopToken, d.assertion(t, regBot, dpoptest.NewKey(t),
+		func(c map[string]any) { c["cnf"] = map[string]any{"jwk": p384JWK(t)} })))
+
+	assert.ErrorIs(t, err, identity.ErrInvalidGrant)
+}
+
+func TestExchange_RefusesARevokedOrExpiredSession(t *testing.T) {
+	d := newDesktop(t, ada)
+	issuer := assertionFixture(t, d)
+	assertion := d.assertion(t, regBot, dpoptest.NewKey(t))
+
+	_, err := issuer.Exchange(t.Context(), botExchange("revoked-access", assertion))
+	assert.ErrorIs(t, err, identity.ErrInvalidGrant, "revoked")
+
+	d.session.ExpiresAt = noon
+	_, err = issuer.Exchange(t.Context(), botExchange(desktopToken, assertion))
+	assert.ErrorIs(t, err, identity.ErrInvalidGrant, "expired")
+}
+
+func TestExchange_RefusesAScopeThatIsNotKnownActionsOfTheAudience(t *testing.T) {
+	d := newDesktop(t, ada)
+	issuer := assertionFixture(t, d)
+	names := make([]string, 0, 33)
+	for _, action := range grn.Actions() {
+		names = append(names, action.Name)
+	}
+	require.GreaterOrEqual(t, len(names), 33)
+	for name, scope := range map[string]string{
+		"an unknown name":           "codehub:repo.read codehub:nothing.do",
+		"a repeated name":           "codehub:repo.read codehub:repo.read",
+		"a name of another service": "codehub:repo.read sandbox:" + "x",
+		"more than 32 names":        strings.Join(names[:33], " "),
+		"only blanks":               "  ",
+	} {
+		req := botExchange(desktopToken, d.assertion(t, regBot, dpoptest.NewKey(t),
+			func(c map[string]any) { c["jti"] = name }))
+		req.Scope = scope
+		_, err := issuer.Exchange(t.Context(), req)
+		assert.ErrorIs(t, err, identity.ErrInvalidRequest, name)
+	}
+}
+
+func TestExchange_AnActionOfAnotherServiceIsNotAskedForCodehub(t *testing.T) {
+	d := newDesktop(t, ada)
+	issuer := assertionFixture(t, d)
+	var other string
+	for _, action := range grn.Actions() {
+		if !strings.HasPrefix(action.Name, "codehub:") {
+			other = action.Name
+			break
+		}
+	}
+	req := botExchange(desktopToken, d.assertion(t, regBot, dpoptest.NewKey(t)))
+	req.Scope = other
+
+	_, err := issuer.Exchange(t.Context(), req)
+
+	assert.ErrorIs(t, err, identity.ErrInvalidRequest)
 }

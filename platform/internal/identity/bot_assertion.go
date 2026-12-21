@@ -22,6 +22,13 @@ import (
 // `iat` may be from garam's clock (ADR-0372 decision 2).
 const assertionWindow = 60 * time.Second
 
+// AssertionType is the `typ` of a bot assertion's header, which keeps
+// another ES256 JWT from passing as one (ADR-0372 decision 2).
+const AssertionType = "bot-assertion+jwt"
+
+// maxScope is the most action names one exchange asks for.
+const maxScope = 32
+
 // assertionJTIPrefix keeps an assertion's `jti` from meeting a DPoP
 // proof's in the store both are spent in.
 const assertionJTIPrefix = "bot-assertion:"
@@ -62,7 +69,11 @@ func verifyAssertion(token, audience string, now time.Time) (botAssertion, error
 	if err != nil || len(signed.Signatures) != 1 || len(token) > dpop.MaxProofLength {
 		return botAssertion{}, ErrInvalidGrant
 	}
-	header := signed.Signatures[0].Protected.JSONWebKey
+	protected := signed.Signatures[0].Protected
+	if typ, _ := protected.ExtraHeaders[jose.HeaderType].(string); typ != AssertionType {
+		return botAssertion{}, ErrInvalidGrant
+	}
+	header := protected.JSONWebKey
 	if header == nil {
 		return botAssertion{}, ErrInvalidGrant
 	}
@@ -109,7 +120,7 @@ func verifyAssertion(token, audience string, now time.Time) (botAssertion, error
 
 // errNoProofs is an issuer built without [WithDPoP] asked for a
 // desktop's exchange.
-var errNoProofs = errorx.New(errorx.KindFailedPrecondition,
+var errNoProofs = errorx.New(errorx.KindInternal,
 	"identity: the issuer holds no store to spend an assertion's jti in")
 
 // exchangeForBot answers a desktop's exchange for a bot's token
@@ -125,7 +136,7 @@ func (i *Issuer) exchangeForBot(ctx context.Context, req ExchangeRequest, sessio
 		return Exchanged{}, errNoProofs
 	}
 	scope := strings.Fields(req.Scope)
-	if len(scope) == 0 {
+	if !askedActions(req.Audience, scope) {
 		return Exchanged{}, ErrInvalidRequest
 	}
 	if session.Key == "" {
@@ -162,4 +173,33 @@ func refuseNotDelegable(err error) error {
 		return ErrInvalidGrant
 	}
 	return err
+}
+
+// askedActions reports whether scope is one to maxScope distinct names
+// of actions in the catalogue of the service audience stands for: the
+// policy audience for any service's, codehub for its own. It decides
+// what may be asked and not what is allowed, which the policy service
+// decides at use for the owner and the bot both (ADR-0372 decision 3).
+func askedActions(audience string, scope []string) bool {
+	if len(scope) == 0 || len(scope) > maxScope {
+		return false
+	}
+	prefix := ""
+	if audience == AudienceCodehub {
+		prefix = AudienceCodehub + ":"
+	}
+	known := map[string]bool{}
+	for _, action := range grn.Actions() {
+		if strings.HasPrefix(action.Name, prefix) {
+			known[action.Name] = true
+		}
+	}
+	seen := map[string]bool{}
+	for _, name := range scope {
+		if !known[name] || seen[name] {
+			return false
+		}
+		seen[name] = true
+	}
+	return true
 }
