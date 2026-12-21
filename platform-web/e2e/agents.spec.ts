@@ -142,9 +142,10 @@ test.describe("agents", () => {
       }),
     ).toBeVisible();
     await expect(
-      first.getByText("Setup failed", { exact: true }).first(),
+      first.getByText("Setup failed", { exact: true }).last(),
     ).toBeVisible();
-    // The sentence under the state is in the bot's profile.
+    // The state is in the row twice, under the name on a phone and in
+    // its column; the sentence under it is in the bot's profile.
     await first
       .getByRole("button", { name: signedIn.agentIdentifier, exact: true })
       .click();
