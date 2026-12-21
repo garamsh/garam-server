@@ -33,15 +33,13 @@ export function policyRefusal(
   return refusal(error);
 }
 
-/**
- * What is written: a guardrail or permit's Cedar, a link, a version.
- */
-export type PolicyWrite = "create-cedar" | "create-link" | "version";
+/** What is written: a guardrail or permit's Cedar, or a version. */
+export type PolicyWrite = "create-cedar" | "version";
 
 /**
  * What a write of a policy or a version returns for an error. `at`
- * says where the form shows it: the name, the body (the Cedar editor
- * or the role form's fields), or beside the submit.
+ * says where the form shows it: the name, the body (the Cedar
+ * editor), or beside the submit.
  */
 export type PolicyWriteError = {
   status: "error";
@@ -52,7 +50,6 @@ export type PolicyWriteError = {
 /** What each write says of the policy service refusing the caller. */
 const WRITE_FORBIDDEN: Record<PolicyWrite, string> = {
   "create-cedar": "You can't create this kind of policy in this organization.",
-  "create-link": "You can't write a role link in this organization.",
   version: "You can't add a version to this policy.",
 };
 
@@ -63,7 +60,6 @@ const WRITE_FORBIDDEN: Record<PolicyWrite, string> = {
 const WRITE_CONFLICT: Record<PolicyWrite, string> = {
   "create-cedar":
     "The policy service holds a policy that conflicts with this one.",
-  "create-link": "The policy service already holds this role link.",
   version:
     "The policy changed since this page was read. Reload the page and try again.",
 };

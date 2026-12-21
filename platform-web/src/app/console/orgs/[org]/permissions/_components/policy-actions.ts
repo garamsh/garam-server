@@ -1,21 +1,23 @@
 import type { IamPolicyKind } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
+/**
+ * The kinds the create form writes. A role link is not one of them: a
+ * team is given a role on its own page (ADR-0363), and a role link
+ * written before stays listed, readable and deletable here.
+ */
+export type CreatableKind = Exclude<IamPolicyKind, "role-link">;
+
 /** The kinds in the order the create form offers them. */
-export const CREATE_KINDS: readonly IamPolicyKind[] = [
-  "guardrail",
-  "permit",
-  "role-link",
-];
+export const CREATE_KINDS: readonly CreatableKind[] = ["guardrail", "permit"];
 
 /**
  * The action that creates each kind, asked on the organization: a
  * policy that does not exist yet has no other resource to be asked on.
  */
-export const CREATE_ACTION: Record<IamPolicyKind, string> = {
+export const CREATE_ACTION: Record<CreatableKind, string> = {
   guardrail: "iam:policy.create",
   permit: "iam:permit.write",
-  "role-link": "iam:policy.attach",
 };
 
 /** The kinds the caller is not known to be denied creating. */

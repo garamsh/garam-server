@@ -20,8 +20,6 @@ export const permissionsEn = {
   "permissions.kindNote.guardrail": "Cedar that forbids, whoever else permits.",
   "permissions.kindNote.permit":
     "Cedar that permits. Only an owner writes one.",
-  "permissions.kindNote.role-link":
-    "Who holds a role over the organization, a group or a project.",
   "permissions.new.pageTitle": "New policy — garam",
   "permissions.new.title": "New policy",
   "permissions.new.description":
@@ -29,42 +27,18 @@ export const permissionsEn = {
   "permissions.new.section": "Policy",
   "permissions.new.denied": "No policy lets you create policies",
   "permissions.new.kind": "Kind",
+  "permissions.new.roleNote":
+    "A role is given to a group, from the group's Access tab.",
+  "permissions.new.roleNoteLink": "Open groups",
   "permissions.new.name": "Name",
   "permissions.new.placeholder": "Deny project deletion",
   "permissions.new.creating": "Creating…",
   "permissions.cedar.label": "Cedar text",
   "permissions.cedar.hint":
     "One or more Cedar policies. The policy service checks them when you save.",
-  "permissions.choice.placeholder": "Choose…",
-  "permissions.choice.unlisted":
-    "This organization's {kinds} are not listed to you, so none of them can be chosen here.",
-  "permissions.choice.group.Groups": "Groups",
-  "permissions.choice.group.Agents": "Agents",
-  "permissions.choice.group.Bots": "Bots",
-  "permissions.choice.group.Members": "Members",
-  "permissions.choice.group.Projects": "Projects",
-  "permissions.choice.kind.groups": "groups",
-  "permissions.choice.kind.agents": "agents",
-  "permissions.choice.kind.bots": "bots",
-  "permissions.choice.kind.members": "members",
-  "permissions.choice.kind.projects": "projects",
-  "permissions.choice.noName": "No name on record",
-  "permissions.link.role": "Role",
   "permissions.link.role.owner": "Owner",
   "permissions.link.role.admin": "Admin",
   "permissions.link.role.member": "Member",
-  "permissions.link.scope.organization":
-    "An agent, a bot or a group over the organization",
-  "permissions.link.scope.team-or-project":
-    "A member over a group or a project",
-  "permissions.link.whoHolds": "Who holds it",
-  "permissions.link.principalOrg": "Group, agent or bot",
-  "permissions.link.principalScoped": "Member",
-  "permissions.link.resource": "Group or project",
-  "permissions.link.emptyOrg": "The organization holds no group, agent or bot.",
-  "permissions.link.emptyMember": "The organization holds no member.",
-  "permissions.link.emptyResource":
-    "The organization holds no group or project.",
   "permissions.page.pageTitle": "Policy — garam",
   "permissions.page.title": "Policy",
   "permissions.page.subject": "this policy",

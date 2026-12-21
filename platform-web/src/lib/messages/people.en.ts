@@ -69,4 +69,21 @@ export const peopleEn = {
   "people.member.leaveBody":
     "You lose your place in its teams and projects and cannot return without a new invitation. The last owner cannot leave.",
   "people.member.leaving": "Leaving…",
+  "people.member.access": "Access",
+  "people.access.title": "Where each role comes from",
+  "people.access.note":
+    "The highest role on each resource is the one that counts. A guardrail can still forbid what a role permits.",
+  "people.access.unreachable":
+    "garam could not be reached, so the roles are not shown.",
+  "people.access.refused": "No policy lets you read this member's roles.",
+  "people.access.empty": "No role is held in this organization.",
+  "people.access.kind.organization": "organization",
+  "people.access.kind.project": "project",
+  "people.access.kind.group": "group",
+  "people.access.direct": "Direct, from the membership",
+  "people.access.from.group": "From group {name}",
+  "people.access.from.project": "From project {name}",
+  "people.access.open.group": "Open group ›",
+  "people.access.open.project": "Open project ›",
+  "people.access.ownerNotInTeam": "Held back: its owner is not in this group",
 } as const;

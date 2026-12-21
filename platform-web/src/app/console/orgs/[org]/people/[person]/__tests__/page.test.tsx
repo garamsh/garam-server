@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -50,6 +51,19 @@ describe("a person's page", () => {
     const panel = screen.getByRole("region", { name: "Your access" });
     expect(panel).toHaveTextContent("Invite a member");
     expect(panel).toHaveTextContent("Your organization role owner");
+  });
+
+  it("says on its Access tab where each of the person's roles comes from (ADR-0363)", async () => {
+    const user = userEvent.setup();
+    await renderPerson();
+
+    await user.click(screen.getByRole("tab", { name: "Access" }));
+
+    // The fixture's one entry: Alice's own membership of Acme.
+    expect(screen.getByText("Direct, from the membership")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Where each role comes from" }),
+    ).toBeVisible();
   });
 
   it("answers not found for someone the organization does not hold", async () => {

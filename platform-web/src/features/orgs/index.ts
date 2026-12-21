@@ -120,9 +120,12 @@ export {
   lookupPendingInvitations,
   readPendingInvitations,
   lookupProjects,
+  lookupMemberAccess,
   type Agent,
   type AgentEvent,
   type Group,
+  type GroupGrant,
+  type AccessEntry,
   type GroupMember,
   type Member,
   type Operator,
@@ -155,13 +158,6 @@ export {
   type PolicyStatus,
 } from "./api/policies";
 export { parseGrn, slugFromGrn } from "@/lib/grn";
-export {
-  roleLinkChoices,
-  type ListedKind,
-  type RoleLinkChoice,
-  type RoleLinkChoices,
-  type RoleLinkSources,
-} from "./role-link-choices";
 export {
   memberLabel,
   memberName,

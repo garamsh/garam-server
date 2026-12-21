@@ -130,6 +130,11 @@ export {
   type RegisterOperatorState,
 } from "./api/register-operator";
 export {
+  deleteGroupGrant,
+  putGroupGrant,
+  type GroupGrantState,
+} from "./api/group-grants";
+export {
   removeGroupMember,
   type RemoveGroupMemberState,
 } from "./api/remove-group-member";
