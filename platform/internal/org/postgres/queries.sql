@@ -140,8 +140,8 @@ ORDER BY gg.group_grn, gg.resource_grn;
 -- ListMemberAccess answers every role the member holds in the
 -- organization and where it comes from: the membership's own role,
 -- each grant of a group it is in, each such group's own roles, and
--- each project's own roles. A registered bot's entry from a group is
--- held only while its owner is in the group, as policy_entity_state
+-- each project's own roles. A registered bot's entry from a group or a
+-- project is held only while its owner is in it, as policy_entity_state
 -- feeds it (ADR-0363).
 -- name: ListMemberAccess :many
 WITH bot AS (
@@ -176,7 +176,15 @@ UNION ALL
 SELECT ig.grn, ig.name, r.role, 'group', ig.grn, ig.name, ig.standing
 FROM in_group ig, unnest(ig.roles) AS r(role)
 UNION ALL
-SELECT p.grn, p.name, r.role, 'project', p.grn, p.name, 'held'
+SELECT p.grn, p.name, r.role, 'project', p.grn, p.name,
+       CASE
+           WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
+           WHEN NOT EXISTS (
+               SELECT 1 FROM project_members o
+               WHERE o.project_grn = p.grn AND o.member_grn = (SELECT owner_grn FROM bot))
+               THEN 'owner_not_in_project'
+           ELSE 'held'
+       END
 FROM projects p JOIN project_members m ON m.project_grn = p.grn,
      unnest(p.roles) AS r(role)
 WHERE p.org_grn = sqlc.arg('org_grn') AND m.member_grn = sqlc.arg('member_grn')

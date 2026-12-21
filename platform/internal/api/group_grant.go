@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -108,7 +110,8 @@ func (s *Server) GetMemberAccess(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	o := orgGRN(orgSlug)
-	if err := s.authorize(r, o, u, org.ActionOrgMemberList); err != nil {
+	c, err := s.authorizedCaller(r, o, o, u, org.ActionOrgMemberList)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -126,6 +129,11 @@ func (s *Server) GetMemberAccess(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	entries, err = s.readableEntries(r, c, entries)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.MemberAccess{MemberGrn: member.String(), Entries: make([]apigen.AccessEntry, 0, len(entries))}
 	for _, e := range entries {
 		entry, err := accessEntryToAPI(e)
@@ -136,6 +144,59 @@ func (s *Server) GetMemberAccess(w http.ResponseWriter, r *http.Request, orgSlug
 		out.Entries = append(out.Entries, entry)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// readableEntries drops the entries that name a team or a project c may
+// not read, asked as the lists ask (visible), so the answer names
+// none c could not otherwise see. An entry names the team or project
+// it comes through and, for a team's grant, the project it is on.
+func (s *Server) readableEntries(r *http.Request, c *caller, entries []org.AccessEntry) ([]org.AccessEntry, error) {
+	var teams, projects []grn.GRN
+	for _, e := range entries {
+		if e.Source == org.AccessFromGroup {
+			teams = append(teams, e.SourceGRN)
+		}
+		if e.Source == org.AccessFromProject {
+			projects = append(projects, e.SourceGRN)
+		}
+		if e.Resource.ServiceType == org.ServiceTypeProject {
+			projects = append(projects, e.Resource)
+		}
+	}
+	readTeams, err := readableSet(s, r, c, org.ActionGroupRead, teams)
+	if err != nil {
+		return nil, err
+	}
+	readProjects, err := readableSet(s, r, c, org.ActionProjectRead, projects)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(entries, func(e org.AccessEntry) bool {
+		switch {
+		case e.Source == org.AccessFromGroup && !readTeams[e.SourceGRN]:
+			return true
+		case e.Source == org.AccessFromProject && !readProjects[e.SourceGRN]:
+			return true
+		case e.Resource.ServiceType == org.ServiceTypeProject && !readProjects[e.Resource]:
+			return true
+		}
+		return false
+	}), nil
+}
+
+// readableSet answers which of the GRNs c may take action on.
+func readableSet(s *Server, r *http.Request, c *caller, action string, grns []grn.GRN) (map[grn.GRN]bool, error) {
+	slices.SortFunc(grns, func(a, b grn.GRN) int { return strings.Compare(a.String(), b.String()) })
+	grns = slices.Compact(grns)
+	allowed, err := visible(s, r, c, action, grns, func(g grn.GRN) grn.GRN { return g })
+	if err != nil {
+		return nil, err
+	}
+	set := make(map[grn.GRN]bool, len(allowed))
+	for _, g := range allowed {
+		set[g] = true
+	}
+	return set, nil
 }
 
 // memberOf answers ErrMemberNotFound unless member is a person who is a
@@ -200,6 +261,8 @@ func accessEntryToAPI(e org.AccessEntry) (apigen.AccessEntry, error) {
 		standing = apigen.AccessHeld
 	case org.AccessOwnerNotInTeam:
 		standing = apigen.AccessOwnerNotInTeam
+	case org.AccessOwnerNotInProject:
+		standing = apigen.AccessOwnerNotInProject
 	default:
 		return apigen.AccessEntry{}, errorx.New(errorx.KindInternal, "access entry standing is unknown")
 	}

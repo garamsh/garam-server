@@ -228,7 +228,9 @@ func (s *Server) ListGroupMembers(w http.ResponseWriter, r *http.Request, orgSlu
 	writeJSON(w, http.StatusOK, memberRefs(members))
 }
 
-// AddGroupMember adds a member to a group. Requires the admin role.
+// AddGroupMember adds a member to a group. Requires iam:group.member-add
+// on the group, and iam:policy.attach on the organization where the group
+// holds grants.
 func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
 	u, err := s.currentUser(r)
 	if err != nil {
@@ -248,6 +250,21 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	// A member holds every grant the team holds, so adding one to a
+	// team that holds a grant gives those grants: it asks the action
+	// that gives a grant, for the caller adding themself too
+	// (ADR-0363 item 4).
+	grants, err := s.orgs.ListGroupGrants(r.Context(), groupGRN(orgSlug, groupSlug))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if len(grants) > 0 {
+		if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionPolicyAttach); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	if err := s.orgs.AddGroupMember(r.Context(), groupGRN(orgSlug, groupSlug), member); err != nil {
 		writeError(w, err)

@@ -54,6 +54,9 @@ const (
 	// AccessOwnerNotInTeam is a Group's role a registered bot would
 	// hold were its owner in the Group (ADR-0363 decision 6).
 	AccessOwnerNotInTeam AccessStanding = "owner_not_in_team"
+	// AccessOwnerNotInProject is a Project's role a registered bot
+	// would hold were its owner in the Project (ADR-0363 decision 6).
+	AccessOwnerNotInProject AccessStanding = "owner_not_in_project"
 )
 
 // AccessEntry is one role a member holds, or is held back from, on the

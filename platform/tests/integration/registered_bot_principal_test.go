@@ -38,8 +38,8 @@ func registeredBotTeams(t *testing.T, w registrationWorld, b grn.GRN) (group, pr
 // joined, so the roles they carry reach it. What it may do as a
 // principal is its worker link's, which only an active registration
 // holds: an approval marks the link, not the entity. A team reaches
-// it only beside its owner (ADR-0363 decision 6). A start of the feed
-// marks every registration and the links of each.
+// it, and a project, only beside its owner (ADR-0363 decision 6). A
+// start of the feed marks every registration and the links of each.
 func TestPolicyOutbox_ARegisteredBotIsFedAsAPrincipalOfItsOrganizationFromItsRequest(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "acme")
@@ -67,12 +67,17 @@ func TestPolicyOutbox_ARegisteredBotIsFedAsAPrincipalOfItsOrganizationFromItsReq
 	group, project := registeredBotTeams(t, w, b.GRN)
 	assert.Equal(t, &entityState{
 		org: &orgID,
+		parents: []string{"Iam::Org " + orgID, "Iam::OrgMembers " + orgID},
+	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()),
+		"a team and a project its owner is not in give the bot nothing (ADR-0363)")
+	require.NoError(t, w.orgs.AddProjectMember(ctx, project, w.owner))
+	assert.Equal(t, &entityState{
+		org: &orgID,
 		parents: []string{
 			"Iam::Org " + orgID, "Iam::OrgMembers " + orgID,
 			"Iam::Project " + project.String(),
 		},
-	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()),
-		"a team its owner is not in gives the bot nothing (ADR-0363)")
+	}, readEntityState(t, w.pool, "Iam::Bot", b.GRN.String()), "beside its owner the project reaches it")
 	require.NoError(t, w.orgs.AddGroupMember(ctx, group, w.owner))
 	assert.Equal(t, &entityState{
 		org: &orgID,

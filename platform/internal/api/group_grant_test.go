@@ -10,6 +10,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -118,6 +119,7 @@ func TestMemberAccess_SaysWhereEachRoleComesFrom(t *testing.T) {
 		permission{ownerGRN, org.ActionGroupMemberAdd},
 		permission{ownerGRN, org.ActionPolicyAttach},
 		permission{ownerGRN, org.ActionOrgMemberList},
+		permission{ownerGRN, org.ActionGroupRead},
 	)
 	orgGRN := grn.Org(slug)
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRN, memberGRN, org.RoleMember)))
@@ -144,4 +146,93 @@ func TestMemberAccess_SaysWhereEachRoleComesFrom(t *testing.T) {
 	otherBot := "grn:globex/iam/bot/b"
 	rec = f.do(t, "GET", "/orgs/"+slug+"/members/"+url.PathEscape(otherBot)+"/access", "", owner)
 	assert.Equal(t, http.StatusNotFound, rec.Code, "another organization's bot")
+}
+
+// TestAddGroupMember_AsksPolicyAttachWhereTheTeamHoldsAGrant reads each
+// refusal against the accepted add of the same member: a member added
+// to a team holds its grants, so a writer of the team's membership
+// alone, adding anyone or themself, is refused where the team holds a
+// grant and is not where it holds none (ADR-0363).
+func TestAddGroupMember_AsksPolicyAttachWhereTheTeamHoldsAGrant(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
+	writerGRN := grn.New("root", user.ServiceType, "writer-sub")
+	targetGRN := grn.New("root", user.ServiceType, "target-sub")
+	f.permit(
+		permission{ownerGRN, org.ActionGroupCreate},
+		permission{ownerGRN, org.ActionGroupMemberAdd},
+		permission{ownerGRN, org.ActionPolicyAttach},
+		permission{writerGRN, org.ActionGroupMemberAdd},
+	)
+	writer := f.sessionCookieFor(t, "writer-sub", "Writer")
+	orgGRN := grn.Org(slug)
+	for _, m := range []grn.GRN{writerGRN, targetGRN} {
+		require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRN, m, org.RoleMember)))
+	}
+	plain := createGroup(t, f, owner, slug, "plain")
+	granted := createGroup(t, f, owner, slug, "granted")
+	rec := f.do(t, "PUT", "/orgs/"+slug+"/groups/"+granted+"/grants", `{"resourceGrn":"`+orgGRN.String()+`","role":"admin"}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	add := func(team string, member grn.GRN, cookie *http.Cookie) int {
+		return f.do(t, "POST", "/orgs/"+slug+"/groups/"+team+"/members", `{"memberGrn":"`+member.String()+`"}`, cookie).Code
+	}
+	assert.Equal(t, http.StatusNoContent, add(plain, targetGRN, writer), "control: a team with no grant asks the first action alone")
+	assert.Equal(t, http.StatusForbidden, add(granted, targetGRN, writer), "a person added to a team that holds a grant")
+	assert.Equal(t, http.StatusForbidden, add(granted, writerGRN, writer), "the caller adding themself")
+	assert.Equal(t, http.StatusNoContent, add(granted, targetGRN, owner), "with policy.attach as well")
+}
+
+// TestMemberAccess_LeavesOutWhatTheCallerMayNotRead reads a member's
+// entries as a caller who reads one team and no other: the entry of a
+// team the caller may not read, and of a grant on a project the caller
+// may not read, is left out, and the entries of what they read stay.
+func TestMemberAccess_LeavesOutWhatTheCallerMayNotRead(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
+	listerGRN := grn.New("root", user.ServiceType, "lister-sub")
+	memberGRN := grn.New("root", user.ServiceType, "member-sub")
+	orgGRN := grn.Org(slug)
+	seenGRN := ""
+	f.answers(func(q policydecision.Question) (bool, error) {
+		switch q.Action {
+		case org.ActionOrgMemberList:
+			return q.Subject == listerGRN, nil
+		case org.ActionGroupRead:
+			return q.Subject == listerGRN && q.Resource.String() == seenGRN, nil
+		case org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionPolicyAttach:
+			return q.Subject == ownerGRN, nil
+		}
+		return false, nil
+	})
+	for _, m := range []grn.GRN{listerGRN, memberGRN} {
+		require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRN, m, org.RoleMember)))
+	}
+	seen := createGroup(t, f, owner, slug, "seen")
+	seenGRN = grn.New(slug, org.ServiceTypeGroup, seen).String()
+	hidden := createGroup(t, f, owner, slug, "hidden")
+	project := grn.New(slug, org.ServiceTypeProject, "secret")
+	require.NoError(t, f.orgs.CreateProject(testCtx(t), org.NewProject(project, "Secret", orgGRN)))
+	for _, team := range []string{seen, hidden} {
+		rec := f.do(t, "POST", "/orgs/"+slug+"/groups/"+team+"/members", `{"memberGrn":"`+memberGRN.String()+`"}`, owner)
+		require.Equal(t, http.StatusNoContent, rec.Code)
+		rec = f.do(t, "PUT", "/orgs/"+slug+"/groups/"+team+"/grants", `{"resourceGrn":"`+orgGRN.String()+`","role":"member"}`, owner)
+		require.Equal(t, http.StatusOK, rec.Code)
+	}
+	rec := f.do(t, "PUT", "/orgs/"+slug+"/groups/"+seen+"/grants", `{"resourceGrn":"`+project.String()+`","role":"member"}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	lister := f.sessionCookieFor(t, "lister-sub", "Lister")
+	rec = f.do(t, "GET", "/orgs/"+slug+"/members/"+url.PathEscape(memberGRN.String())+"/access", "", lister)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var via []string
+	for _, e := range decodeBody[apigen.MemberAccess](t, rec).Entries {
+		via = append(via, e.Source.Name+":"+e.ResourceName)
+	}
+	assert.Equal(t, []string{slug + ":" + slug, "seen:" + slug}, via,
+		"neither the team the caller may not read nor the project it may not read is named")
 }

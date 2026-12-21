@@ -183,3 +183,112 @@ func TestMemberAccess_NamesEachSourceAndWhatHoldsABotBack(t *testing.T) {
 	require.Len(t, entries, 2)
 	assert.Equal(t, org.AccessHeld, entries[1].Standing, "beside its owner the bot holds the team's grant")
 }
+
+// TestGroupGrants_ReachARegisteredBotOnlyBesideItsOwnerInAProject holds
+// the same rule for a project: its registered bot is fed with the
+// project as a parent only while its owner is in it, and the owner
+// joining or leaving marks the bot. The organization's bot is the
+// control.
+func TestGroupGrants_ReachARegisteredBotOnlyBesideItsOwnerInAProject(t *testing.T) {
+	p := pool(t)
+	seedWithFeedOn(t, p)
+	seedRegisteredBot(t, p)
+	execSQL(t, p, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2)`, outboxProject, grantBot)
+	execSQL(t, p, `DELETE FROM policy_outbox`)
+	project := "Iam::Project " + outboxProject
+
+	assert.NotContains(t, readEntityState(t, p, "Iam::Bot", grantBot).parents, project,
+		"the owner is not in the project")
+	assert.Contains(t, readEntityState(t, p, "Iam::Bot", outboxBot).parents, project,
+		"control: the organization's bot is")
+
+	execSQL(t, p, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2)`, outboxProject, grantOwner)
+	assert.Contains(t, markKeys(outboxMarks(t, p)), "Iam::Bot "+grantBot, "the owner joining marks the bot")
+	assert.Contains(t, readEntityState(t, p, "Iam::Bot", grantBot).parents, project)
+
+	execSQL(t, p, `DELETE FROM policy_outbox`)
+	execSQL(t, p, `DELETE FROM project_members WHERE project_grn = $1 AND member_grn = $2`, outboxProject, grantOwner)
+	assert.Contains(t, markKeys(outboxMarks(t, p)), "Iam::Bot "+grantBot, "the owner leaving marks the bot")
+	assert.NotContains(t, readEntityState(t, p, "Iam::Bot", grantBot).parents, project)
+}
+
+// TestMemberAccess_HoldsABotBackFromAProjectItsOwnerIsNotIn reads a
+// registered bot's project entry as ownerNotInProject until its owner
+// is in the project, and the owner's own entry as held.
+func TestMemberAccess_HoldsABotBackFromAProjectItsOwnerIsNotIn(t *testing.T) {
+	p := pool(t)
+	seedOutboxOrg(t, p)
+	seedRegisteredBot(t, p)
+	execSQL(t, p, `UPDATE projects SET roles = '{admin}' WHERE grn = $1`, outboxProject)
+	execSQL(t, p, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2)`, outboxProject, grantBot)
+	s := orgpg.New(p)
+	ctx := t.Context()
+	orgGRN := mustGRN(t, outboxOrg)
+	bot := mustGRN(t, grantBot)
+
+	entries, err := s.ListMemberAccess(ctx, orgGRN, bot)
+	require.NoError(t, err)
+	var project []org.AccessEntry
+	for _, e := range entries {
+		if e.Source == org.AccessFromProject {
+			project = append(project, e)
+		}
+	}
+	require.Len(t, project, 1)
+	assert.Equal(t, org.AccessOwnerNotInProject, project[0].Standing)
+
+	execSQL(t, p, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2)`, outboxProject, grantOwner)
+	entries, err = s.ListMemberAccess(ctx, orgGRN, bot)
+	require.NoError(t, err)
+	for _, e := range entries {
+		if e.Source == org.AccessFromProject {
+			assert.Equal(t, org.AccessHeld, e.Standing, "beside its owner the bot holds the project's role")
+		}
+	}
+}
+
+// TestGroupGrants_RemovingAMemberTakesTheGrantAway gives a team a role
+// and puts a person in it: the person is fed with the team as a parent,
+// which is how the grant reaches them, and removing them from the team
+// marks them and feeds them without it.
+func TestGroupGrants_RemovingAMemberTakesTheGrantAway(t *testing.T) {
+	p := pool(t)
+	seedWithFeedOn(t, p)
+	seedRegisteredBot(t, p)
+	s := orgpg.New(p)
+	ctx := t.Context()
+	team := "Iam::Team " + outboxTeam
+	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxOrg, org.RoleAdmin)))
+	require.NoError(t, s.AddGroupMember(ctx, mustGRN(t, outboxTeam), mustGRN(t, grantOwner)))
+	assert.Contains(t, readEntityState(t, p, "Iam::User", grantOwner).parents, team, "in the team, they hold its grant")
+
+	execSQL(t, p, `DELETE FROM policy_outbox`)
+	require.NoError(t, s.RemoveGroupMember(ctx, mustGRN(t, outboxTeam), mustGRN(t, grantOwner)))
+	assert.Contains(t, markKeys(outboxMarks(t, p)), "Iam::User "+grantOwner, "removing them marks them")
+	assert.NotContains(t, readEntityState(t, p, "Iam::User", grantOwner).parents, team, "out of the team, the grant is not theirs")
+	assert.Equal(t, "admin", teamLinkState(t, p, outboxTeam, outboxOrg), "the team keeps its grant")
+}
+
+// TestGroupGrants_DeletingATeamTakesItsGrantsAndMarksThem deletes a
+// team that holds a grant on the organization and one on its project:
+// both rows go, each is marked so a delivery removes the link, and the
+// state each then reads is no role.
+func TestGroupGrants_DeletingATeamTakesItsGrantsAndMarksThem(t *testing.T) {
+	p := pool(t)
+	seedWithFeedOn(t, p)
+	s := orgpg.New(p)
+	ctx := t.Context()
+	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxOrg, org.RoleAdmin)))
+	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxProject, org.RoleMember)))
+	execSQL(t, p, `DELETE FROM policy_outbox`)
+
+	require.NoError(t, s.DeleteGroup(ctx, mustGRN(t, outboxTeam)))
+	marks := markKeys(outboxMarks(t, p))
+	assert.Contains(t, marks, "Iam::TeamLink "+outboxTeam+" "+outboxOrg)
+	assert.Contains(t, marks, "Iam::TeamLink "+outboxTeam+" "+outboxProject)
+	assert.Empty(t, teamLinkState(t, p, outboxTeam, outboxOrg))
+	assert.Empty(t, teamLinkState(t, p, outboxTeam, outboxProject))
+	grants, err := s.ListGroupGrants(ctx, mustGRN(t, outboxTeam))
+	require.NoError(t, err)
+	assert.Empty(t, grants)
+}

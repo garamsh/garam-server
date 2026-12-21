@@ -1,11 +1,11 @@
 -- The team grants, their mark kind, function and triggers go, and a
--- registered bot is fed with its teams whatever its owner's teams, as
+-- registered bot is fed with its teams and projects whatever its owner's, as
 -- before (ADR-0363). The grants the policy service
 -- holds are not removed here: a team's grant stays in the policy
 -- service until it is rebuilt from the platform, as a member's link
 -- stays under migration 000075's down.
 
-LOCK TABLE group_members, registered_bots IN SHARE MODE;
+LOCK TABLE group_members, project_members, registered_bots IN SHARE MODE;
 
 DELETE FROM policy_outbox WHERE entity_type = 'Iam::TeamLink';
 
@@ -25,6 +25,8 @@ ALTER TABLE policy_outbox ADD CONSTRAINT policy_outbox_entity_type_check
                            'Iam::ScopedRoleLink', 'Iam::Supervisor', 'Iam::Installation',
                            'Iam::Instance', 'Iam::BotLink'));
 
+DROP TRIGGER policy_outbox_project_member_owners ON project_members;
+DROP FUNCTION policy_outbox_track_owner_project();
 DROP TRIGGER policy_outbox_group_member_owners ON group_members;
 DROP FUNCTION policy_outbox_track_owner_team();
 DROP TRIGGER policy_outbox_group_grants ON group_grants;
@@ -116,7 +118,9 @@ $function$;
 
 INSERT INTO policy_outbox (entity_type, entity_id)
 SELECT DISTINCT 'Iam::Bot', r.grn
-FROM registered_bots r JOIN group_members m ON m.member_grn = r.grn
+FROM registered_bots r
 WHERE (SELECT enabled FROM policy_feed)
+  AND (EXISTS (SELECT 1 FROM group_members m WHERE m.member_grn = r.grn)
+       OR EXISTS (SELECT 1 FROM project_members m WHERE m.member_grn = r.grn))
 ON CONFLICT (entity_type, entity_id)
 DO UPDATE SET generation = policy_outbox.generation + 1;

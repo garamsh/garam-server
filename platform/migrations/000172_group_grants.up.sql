@@ -4,22 +4,25 @@
 -- resource's with a space between them; policy_team_link_state answers
 -- the role the pair holds.
 --
--- A registered bot is fed with a team as a parent only while its owner
--- is in that team, so no role a team gives lifts a person's bot above
--- its owner (ADR-0363 decision 6). A registration that is not active is
+-- A registered bot is fed with a team or a project as a parent only
+-- while its owner is in that team or project, so no role a team or a
+-- project gives lifts a person's bot above its owner (ADR-0363
+-- decision 6). A registration that is not active is
 -- in no team already: adding one is refused and ending one removes its
 -- memberships (migration 000139). A user joining or leaving a team
--- marks their registered bots in it, so the bot's parents follow.
+-- marks their registered bots in it, and a user joining or leaving a
+-- project does the same, so the bot's parents follow.
 --
 -- What this does to stored rows: policy_outbox keeps every mark and its
--- two CHECKs only widen. group_members and registered_bots are read and
--- not written. A feed that is already on marks each registered bot in a
--- team, so its parents are delivered again under the new rule.
+-- two CHECKs only widen. group_members, project_members and
+-- registered_bots are read and not written. A feed that is already on
+-- marks each registered bot in a team or project, so its parents are
+-- delivered again under the new rule.
 
 -- The two tables are locked before policy_outbox, the order a writer of
 -- them takes (its row, then the mark its trigger writes) and `garam
 -- policy-feed start` takes (postgres.go lockSources).
-LOCK TABLE group_members, registered_bots IN SHARE MODE;
+LOCK TABLE group_members, project_members, registered_bots IN SHARE MODE;
 
 CREATE TABLE group_grants (
     group_grn    text NOT NULL REFERENCES groups (grn) ON DELETE CASCADE,
@@ -84,7 +87,8 @@ CREATE TRIGGER policy_outbox_group_grants
     FOR EACH ROW EXECUTE FUNCTION policy_outbox_track_team_link();
 
 -- A user joining or leaving a team marks each of their registered bots
--- in it, whose parents read the owner's membership.
+-- in it, whose parents read the owner's membership. A project's own
+-- trigger does the same below.
 CREATE FUNCTION policy_outbox_track_owner_team() RETURNS trigger
 LANGUAGE plpgsql VOLATILE AS $$
 DECLARE
@@ -106,8 +110,31 @@ CREATE TRIGGER policy_outbox_group_member_owners
     AFTER INSERT OR DELETE ON group_members
     FOR EACH ROW EXECUTE FUNCTION policy_outbox_track_owner_team();
 
--- policy_entity_state feeds a registered bot's team only while its
--- owner is in the team.
+-- A user joining or leaving a project marks each of their registered
+-- bots in it.
+CREATE FUNCTION policy_outbox_track_owner_project() RETURNS trigger
+LANGUAGE plpgsql VOLATILE AS $$
+DECLARE
+    v_row project_members%ROWTYPE;
+BEGIN
+    IF NOT (SELECT enabled FROM policy_feed) THEN
+        RETURN NULL;
+    END IF;
+    v_row := CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END;
+    PERFORM policy_outbox_mark('Iam::Bot', r.grn)
+    FROM registered_bots r
+        JOIN project_members b ON b.member_grn = r.grn AND b.project_grn = v_row.project_grn
+    WHERE r.owner_grn = v_row.member_grn;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER policy_outbox_project_member_owners
+    AFTER INSERT OR DELETE ON project_members
+    FOR EACH ROW EXECUTE FUNCTION policy_outbox_track_owner_project();
+
+-- policy_entity_state feeds a registered bot's team or project only
+-- while its owner is in it.
 DROP FUNCTION policy_entity_state(text, text);
 CREATE FUNCTION policy_entity_state(p_type text, p_id text)
  RETURNS TABLE(org text, members text, parent_types text[], parent_ids text[], operations text[])
@@ -185,6 +212,13 @@ AS $function$
         UNION ALL
         SELECT 'Iam::Project', m.project_grn FROM project_members m
             WHERE p_type IN ('Iam::User', 'Iam::Bot') AND m.member_grn = p_id
+              AND NOT EXISTS (
+                  SELECT 1 FROM registered_bots r
+                  WHERE r.grn = p_id
+                    AND NOT EXISTS (
+                        SELECT 1 FROM project_members o
+                        WHERE o.project_grn = m.project_grn
+                          AND o.member_grn = r.owner_grn))
     )
     SELECT s.org, s.members,
            COALESCE(array_agg(p.ptype ORDER BY p.ptype, p.pid)
@@ -197,11 +231,13 @@ AS $function$
 $function$;
 
 
--- A feed that is already on: each registered bot in a team is marked,
--- so its teams are delivered under the rule above.
+-- A feed that is already on: each registered bot in a team or a project
+-- is marked, so its parents are delivered under the rule above.
 INSERT INTO policy_outbox (entity_type, entity_id)
 SELECT DISTINCT 'Iam::Bot', r.grn
-FROM registered_bots r JOIN group_members m ON m.member_grn = r.grn
+FROM registered_bots r
 WHERE (SELECT enabled FROM policy_feed)
+  AND (EXISTS (SELECT 1 FROM group_members m WHERE m.member_grn = r.grn)
+       OR EXISTS (SELECT 1 FROM project_members m WHERE m.member_grn = r.grn))
 ON CONFLICT (entity_type, entity_id)
 DO UPDATE SET generation = policy_outbox.generation + 1;
