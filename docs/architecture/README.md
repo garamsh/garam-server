@@ -1093,7 +1093,8 @@ ADRs:
   what is not self-evident, a consequence lives in the dialog that
   confirms it, and a page has one primary action; supersedes 0113 in
   part; its sidebar is superseded by 0204; how an empty state is
-  drawn amended by 0358
+  drawn amended by 0358; what Bots lists and where a row leads
+  amended by 0365
 - [0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)
   — garam keeps no legacy path no live deployment uses: a policy is
   deleted rather than archived; the operator enrollment token and
@@ -2489,7 +2490,8 @@ ADRs:
   ones the caller may chat with and where each runs, and a post to one
   asks the action; the desktop lists them through `MessageService` and
   chats with one by its GRN; extends 0274 and 0289; accepted (#2534);
-  decision 6 superseded by 0360
+  decision 6 superseded by 0360; where a cluster bot's row leads
+  amended by 0365
 - [0302](./adr/0302-the-work-tab-lists-the-items-of-a-bots-workers-and-subagents-as-the-daemon-reports-them.md)
   — a bot's Work tab lists the items of its workers and subagents as the
   daemon reports them (interface 12 release 0.19.0, garam-bot ADR 0088):
@@ -2805,3 +2807,10 @@ ADRs:
   unused; three switches; supersedes 0209 and, in part, 0120, 0189,
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
   ADR-0367; accepted
+- [0365](./adr/0365-the-console-opens-a-bots-profile-from-bots-and-from-the-chat-header-and-bots-lists-every-bot-with-where-it-runs-while-start-and-pause-wait-for-the-place.md)
+  — the console opens a bot's profile from Bots and from the Chat
+  header; Bots lists every bot with where it runs, "Owner's PC" or
+  "Org cluster", a read that failed is said and a table's selection is
+  the rows shown; Enter sends outside a composition; Start and Pause
+  wait for the place's pause word (garamsh/garam#3246); the web's side
+  of garam ADR-0365; amends 0116 and 0303; accepted
