@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -350,4 +351,72 @@ func TestOIDCLogin_RefusesNoOrWrongPKCEAnUnregisteredRedirectAndACodeUsedTwice(t
 		location := resp.Header.Get("Location")
 		assert.True(t, strings.HasPrefix(location, strings.TrimSuffix(s.identifier, "/api")+"/login?continue="), location)
 	})
+}
+
+// postToken sends a refresh grant of the desktop client carrying proof
+// and answers the response, its body read and closed.
+func (s *oidcStack) postToken(t *testing.T, proof string) (*http.Response, string) {
+	t.Helper()
+	form := url.Values{"grant_type": {"refresh_token"}, "client_id": {"desktop"}, "refresh_token": {"not-a-live-one"}}
+	req, err := http.NewRequest(http.MethodPost, s.identifier+"/oauth/token", strings.NewReader(form.Encode()))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(dpop.Header, proof)
+	resp, err := s.client.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	var body strings.Builder
+	_, err = io.Copy(&body, resp.Body)
+	require.NoError(t, err)
+	return resp, body.String()
+}
+
+func TestOIDCLogin_ARequestWithoutGaramsNonceIsAnswered400WithTheNonceToTake(t *testing.T) {
+	s := newOIDCStack(t)
+	key := dpoptest.NewKey(t)
+	target := s.identifier + "/oauth/token"
+
+	resp, body := s.postToken(t, key.Proof(t, http.MethodPost, target, "", ""))
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, body, string(apigen.UseDpopNonce))
+	nonce := resp.Header.Get(dpop.NonceHeader)
+	require.NotEmpty(t, nonce, "the answer hands the client the nonce to send")
+
+	_, body = s.postToken(t, key.Proof(t, http.MethodPost, target, nonce, ""))
+	assert.Contains(t, body, string(apigen.InvalidGrant), "with the nonce the proof is accepted and the refresh token judged")
+}
+
+func TestOIDCLogin_AReplayedProofIsRefusedInvalidDPoPProof(t *testing.T) {
+	s := newOIDCStack(t)
+	key := dpoptest.NewKey(t)
+	target := s.identifier + "/oauth/token"
+	resp, _ := s.postToken(t, key.Proof(t, http.MethodPost, target, "", ""))
+	nonce := resp.Header.Get(dpop.NonceHeader)
+	require.NotEmpty(t, nonce)
+
+	proof := key.Proof(t, http.MethodPost, target, nonce, "")
+	_, first := s.postToken(t, proof)
+	assert.Contains(t, first, string(apigen.InvalidGrant), "the first use is judged on its refresh token")
+	resp, second := s.postToken(t, proof)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, second, string(apigen.InvalidDpopProof), "the same jti sent again")
+}
+
+func TestOIDCLogin_AWebClientIgnoresADPoPHeaderItIsSent(t *testing.T) {
+	s := newOIDCStack(t)
+	config, _ := s.config(t, "console", consoleCallback)
+	verifier := oauth2.GenerateVerifier()
+	back := s.authorize(t, config.AuthCodeURL("s", oauth2.S256ChallengeOption(verifier)))
+	ctx := oidc.ClientContext(context.Background(), &http.Client{Transport: headerTransport{base: s.client.Transport}})
+	_, err := config.Exchange(ctx, back.Get("code"), oauth2.VerifierOption(verifier))
+	require.NoError(t, err, "a web client's redemption is not judged by a proof it has no use for")
+}
+
+// headerTransport sends a DPoP header that is no proof on every request.
+type headerTransport struct{ base http.RoundTripper }
+
+func (h headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set(dpop.Header, "not.a.proof")
+	return h.base.RoundTrip(req)
 }

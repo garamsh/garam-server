@@ -1,7 +1,7 @@
 -- A native client's session is a device: bound to the key its code
 -- redemption proved (DPoP, RFC 9449), named by what the client said it
 -- runs on, and lapsing after 90 days unused (ADR-0362 decision 8,
--- ADR-0369).
+-- ADR-0370).
 --
 -- cnf_jkt is the RFC 7638 thumbprint of that key, which every refresh
 -- must prove again; a session without one is the CLI's, which the

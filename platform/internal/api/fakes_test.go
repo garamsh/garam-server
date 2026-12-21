@@ -174,7 +174,7 @@ func (s *fakeSessionStore) Refresh(context.Context, string, authn.CLITokens) (*a
 }
 
 // RefreshDevice answers every refresh token not live, as Refresh does.
-func (s *fakeSessionStore) RefreshDevice(context.Context, string, string, authn.CLITokens) (*authn.Session, error) {
+func (s *fakeSessionStore) RefreshDevice(context.Context, string, string, string, authn.CLITokens) (*authn.Session, error) {
 	return nil, authn.ErrRefreshTokenNotLive
 }
 

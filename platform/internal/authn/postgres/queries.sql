@@ -23,7 +23,7 @@ UPDATE sessions
 SET token_hash = sqlc.arg('token_hash'), expires_at = sqlc.arg('expires_at'),
     refresh_hash = sqlc.arg('next_refresh_hash'), refresh_expires_at = sqlc.arg('refresh_expires_at')
 WHERE refresh_hash = sqlc.arg('refresh_hash') AND refresh_expires_at > now() AND kind = 'cli'
-  AND cnf_jkt IS NULL
+  AND cnf_jkt IS NULL AND (name IS NULL OR name <> ALL(sqlc.arg('native_clients')::text[]))
 RETURNING *;
 
 -- A device's session is bound to a key (ADR-0362 decision 8): the
@@ -44,7 +44,7 @@ SET token_hash = sqlc.arg('token_hash'), expires_at = sqlc.arg('expires_at'),
     refresh_hash = sqlc.arg('next_refresh_hash'), refresh_expires_at = sqlc.arg('refresh_expires_at'),
     last_used_at = now()
 WHERE refresh_hash = sqlc.arg('refresh_hash') AND refresh_expires_at > now() AND kind = 'cli'
-  AND cnf_jkt = sqlc.arg('cnf_jkt')
+  AND cnf_jkt = sqlc.arg('cnf_jkt') AND name = sqlc.arg('name')
 RETURNING *;
 
 -- name: ListUserSessions :many

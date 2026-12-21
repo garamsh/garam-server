@@ -28,7 +28,7 @@ type SessionStore interface {
 	// where key is the thumbprint the session is bound to; a token
 	// presented with another key stays unspent. It answers the session,
 	// or ErrRefreshTokenNotLive (ADR-0362 decision 8).
-	RefreshDevice(ctx context.Context, refresh, key string, next CLITokens) (*Session, error)
+	RefreshDevice(ctx context.Context, refresh, client, key string, next CLITokens) (*Session, error)
 	// List answers the user's sessions anything is still live in,
 	// newest first.
 	List(ctx context.Context, user grn.GRN) ([]*Session, error)

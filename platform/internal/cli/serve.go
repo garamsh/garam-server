@@ -153,7 +153,11 @@ func serveAPI(cmd *cobra.Command) error {
 		}
 	}()
 
-	sessions := authnpg.NewSessionStore(pool)
+	native, err := nativeClientIDs()
+	if err != nil {
+		return err
+	}
+	sessions := authnpg.NewSessionStore(pool).WithNativeClients(native)
 	clients, err := identityClients(authnpg.NewAuthorizationCodeStore(pool), sessions, userpg.New(pool))
 	if err != nil {
 		return err

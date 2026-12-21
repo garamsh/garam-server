@@ -550,7 +550,7 @@ UPDATE sessions
 SET token_hash = $1, expires_at = $2,
     refresh_hash = $3, refresh_expires_at = $4
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
-  AND cnf_jkt IS NULL
+  AND cnf_jkt IS NULL AND (name IS NULL OR name <> ALL($6::text[]))
 RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
 `
 
@@ -560,6 +560,7 @@ type RefreshCLISessionParams struct {
 	NextRefreshHash  pgtype.Text
 	RefreshExpiresAt pgtype.Timestamptz
 	RefreshHash      pgtype.Text
+	NativeClients    []string
 }
 
 // Refreshing replaces both tokens of a live CLI session in one write,
@@ -571,6 +572,7 @@ func (q *Queries) RefreshCLISession(ctx context.Context, arg RefreshCLISessionPa
 		arg.NextRefreshHash,
 		arg.RefreshExpiresAt,
 		arg.RefreshHash,
+		arg.NativeClients,
 	)
 	var i Session
 	err := row.Scan(
@@ -597,7 +599,7 @@ SET token_hash = $1, expires_at = $2,
     refresh_hash = $3, refresh_expires_at = $4,
     last_used_at = now()
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
-  AND cnf_jkt = $6
+  AND cnf_jkt = $6 AND name = $7
 RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
 `
 
@@ -608,6 +610,7 @@ type RefreshDeviceSessionParams struct {
 	RefreshExpiresAt pgtype.Timestamptz
 	RefreshHash      pgtype.Text
 	CnfJkt           pgtype.Text
+	Name             pgtype.Text
 }
 
 func (q *Queries) RefreshDeviceSession(ctx context.Context, arg RefreshDeviceSessionParams) (Session, error) {
@@ -618,6 +621,7 @@ func (q *Queries) RefreshDeviceSession(ctx context.Context, arg RefreshDeviceSes
 		arg.RefreshExpiresAt,
 		arg.RefreshHash,
 		arg.CnfJkt,
+		arg.Name,
 	)
 	var i Session
 	err := row.Scan(

@@ -26,6 +26,17 @@ import (
 // the database.
 type SessionStore struct {
 	q *db.Queries
+	// native is the registered native clients' ids, the names a
+	// session refreshed without a key never carries (ADR-0370).
+	native []string
+}
+
+// WithNativeClients answers the store that refuses, on the key-less
+// refresh, a session named for one of the native client ids: a native
+// client's session made before it was bound to a key is signed out,
+// not refreshed as the CLI's.
+func (s *SessionStore) WithNativeClients(ids []string) *SessionStore {
+	return &SessionStore{q: s.q, native: append([]string{}, ids...)}
 }
 
 // Compile-time check that SessionStore satisfies SessionStore.
@@ -33,7 +44,7 @@ var _ authn.SessionStore = (*SessionStore)(nil)
 
 // NewSessionStore constructs a Postgres-backed SessionStore.
 func NewSessionStore(pool *pgxpool.Pool) *SessionStore {
-	return &SessionStore{q: db.New(pool)}
+	return &SessionStore{q: db.New(pool), native: []string{}}
 }
 
 // Create persists a new session for the raw token, and deletes the
@@ -91,7 +102,7 @@ func rowToSession(row db.Session) (*authn.Session, error) {
 // the key the session is bound to. As Refresh, the update is the whole
 // decision, and it names the key, so a refresh token presented with
 // another key's proof updates no row.
-func (s *SessionStore) RefreshDevice(ctx context.Context, refresh, key string, next authn.CLITokens) (*authn.Session, error) {
+func (s *SessionStore) RefreshDevice(ctx context.Context, refresh, client, key string, next authn.CLITokens) (*authn.Session, error) {
 	row, err := s.q.RefreshDeviceSession(ctx, db.RefreshDeviceSessionParams{
 		TokenHash:        authn.HashToken(next.Access),
 		ExpiresAt:        pgxtype.Timestamptz(next.AccessExpiresAt),
@@ -99,6 +110,7 @@ func (s *SessionStore) RefreshDevice(ctx context.Context, refresh, key string, n
 		RefreshExpiresAt: pgxtype.Timestamptz(next.RefreshExpiresAt),
 		RefreshHash:      pgtype.Text{String: authn.HashToken(refresh), Valid: true},
 		CnfJkt:           pgtype.Text{String: key, Valid: true},
+		Name:             pgtype.Text{String: client, Valid: true},
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "refresh device session", authn.ErrRefreshTokenNotLive, nil)
@@ -116,6 +128,7 @@ func (s *SessionStore) Refresh(ctx context.Context, refresh string, next authn.C
 		NextRefreshHash:  pgtype.Text{String: authn.HashToken(next.Refresh), Valid: true},
 		RefreshExpiresAt: pgxtype.Timestamptz(next.RefreshExpiresAt),
 		RefreshHash:      pgtype.Text{String: authn.HashToken(refresh), Valid: true},
+		NativeClients:    s.native,
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "refresh cli session", authn.ErrRefreshTokenNotLive, nil)

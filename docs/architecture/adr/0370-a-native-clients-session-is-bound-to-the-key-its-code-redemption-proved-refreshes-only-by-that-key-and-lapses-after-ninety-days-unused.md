@@ -70,11 +70,15 @@ as a use, what becomes of the sessions that exist and of the CLI's.
    /v1/me/sessions` answers `name` as the device's name where there is
    one, and `lastUsedAt` for a device alone; `expiresAt` of a device is
    its refresh token's lapse, as a CLI's is.
-7. **A session already open stays unbound and is not refreshed by a
-   device's proof.** A native client's session opened before this has no
-   key, so the refresh that must name one finds no row and answers
-   `invalid_grant`; the person signs in again. Its access token
-   lives out its hour.
+7. **A session already open stays unbound and is refreshed by no one.**
+   A native client's session opened before this has no key and the
+   client's id for its name. The refresh that must name a key finds no
+   row; the CLI's key-less refresh refuses a session named for a
+   registered native client (`GARAM_IDENTITY_CLIENTS`, kind native), so
+   neither door opens it and the person signs in again. Its access token
+   lives out its hour. A device's refresh also names its client in the
+   update, so a refresh token is not spent by a request for another
+   client.
 8. **Revoking is as it was.** Deleting the session row cuts the device
    with its key; nothing else holds it.
 
@@ -93,8 +97,9 @@ as a use, what becomes of the sessions that exist and of the CLI's.
   redeem a code later; the nonce is what the machine listener asks of a
   proof at its token endpoint too (ADR-0191 decision 5).
 - **Delete the unbound native sessions in the migration.** They are not
-  told from a CLI's by anything but the name, and their refresh is
-  refused at the next use anyway.
+  told from a CLI's by anything but the name, which the migration
+  cannot match to the clients a deployment registers; the refresh
+  refuses them by that name at the next use instead.
 
 ## Consequences
 

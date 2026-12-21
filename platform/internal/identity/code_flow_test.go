@@ -68,8 +68,8 @@ func (c *codes) OpenDevice(_ context.Context, u grn.GRN, client, key, deviceName
 
 type refresher struct{ session *authn.Session }
 
-func (r refresher) RefreshDevice(_ context.Context, refresh, key string, _ authn.CLITokens) (*authn.Session, error) {
-	if refresh != "live-refresh" || r.session == nil || r.session.Key != key {
+func (r refresher) RefreshDevice(_ context.Context, refresh, client, key string, _ authn.CLITokens) (*authn.Session, error) {
+	if refresh != "live-refresh" || r.session == nil || r.session.Key != key || r.session.Name != client {
 		return nil, authn.ErrRefreshTokenNotLive
 	}
 	return r.session, nil
@@ -352,6 +352,31 @@ func TestRedeemCode_ANativeClientWithoutAProofIsRefusedAndKeepsItsCode(t *testin
 	assert.Len(t, store.opened, 1)
 }
 
+func TestRedeemCode_ADeviceNameIsTextOfOneToHundredCharactersAndNotBlank(t *testing.T) {
+	for name, deviceName := range map[string]string{
+		"blank":           "   \t ",
+		"a control":       "Ada\x00's laptop",
+		"a newline":       "Ada\nlaptop",
+		"over a hundred":  strings.Repeat("a", 101),
+		"not valid UTF-8": "ada\xff",
+	} {
+		t.Run(name, func(t *testing.T) {
+			issuer, store := codeFixture(t)
+			req := nativeCode(t, issuer)
+			req.Proof, req.DeviceName = proofFor(t, issuer, dpoptest.NewKey(t)), deviceName
+			_, err := issuer.RedeemCode(t.Context(), req)
+			assert.ErrorIs(t, err, identity.ErrInvalidRequest)
+			assert.Empty(t, store.opened)
+		})
+	}
+	issuer, store := codeFixture(t)
+	req := nativeCode(t, issuer)
+	req.Proof, req.DeviceName = proofFor(t, issuer, dpoptest.NewKey(t)), "  Ada's laptop \t"
+	_, err := issuer.RedeemCode(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, "Ada's laptop", store.opened[0].DeviceName, "the name is kept trimmed")
+}
+
 func TestRedeemCode_AWebClientNeedsNoProof(t *testing.T) {
 	issuer, _ := codeFixture(t)
 	_, err := issuer.RedeemCode(t.Context(), identity.CodeRequest{ClientID: "console", Code: codeOf(t, issuer, request()),
@@ -382,8 +407,13 @@ func TestRefreshClient_OnlyANativeClientsOwnSessionRefreshesWithTheKeyItIsBoundT
 	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", "")
 	assert.ErrorIs(t, err, dpop.ErrProofInvalid, "a refresh needs a proof")
 	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh",
-		dpoptest.NewKey(t).Proof(t, "POST", issuerName+identity.TokenPath, "no-nonce", ""))
-	assert.Error(t, err, "a proof without garam's nonce is refused")
+		key.Proof(t, "POST", issuerName+identity.TokenPath, "", ""))
+	assert.ErrorIs(t, err, dpop.ErrNonceRequired, "a proof without garam's nonce is told to take it")
+	replayed := proofFor(t, issuer, key)
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", replayed)
+	require.NoError(t, err)
+	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", replayed)
+	assert.ErrorIs(t, err, dpop.ErrProofInvalid, "a proof is good for one request: its jti is spent")
 	_, err = issuer.RefreshClient(t.Context(), "desktop", "live-refresh", proofFor(t, issuer, dpoptest.NewKey(t)))
 	assert.ErrorIs(t, err, identity.ErrInvalidGrant, "another key's refresh is refused")
 

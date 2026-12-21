@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
@@ -64,12 +65,25 @@ const (
 	maxDeviceName = 100
 )
 
+// cleanDeviceName trims what a device says it runs on and reports
+// whether it is one: absent, or text of one to maxDeviceName
+// characters with no control character, not blank.
+func cleanDeviceName(sent string) (string, bool) {
+	if sent == "" {
+		return "", true
+	}
+	name := strings.TrimSpace(sent)
+	ok := name != "" && utf8.ValidString(name) && utf8.RuneCountInString(name) <= maxDeviceName &&
+		!strings.ContainsFunc(name, unicode.IsControl)
+	return name, ok
+}
+
 // Refresher spends a native client's refresh token.
 type Refresher interface {
 	// RefreshDevice spends a device session's refresh token for next
 	// where the session is bound to key, or answers
 	// authn.ErrRefreshTokenNotLive.
-	RefreshDevice(ctx context.Context, refresh, key string, next authn.CLITokens) (*authn.Session, error)
+	RefreshDevice(ctx context.Context, refresh, client, key string, next authn.CLITokens) (*authn.Session, error)
 }
 
 // Users is what the code flow reads a person through.
@@ -346,8 +360,8 @@ func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens,
 	if !ok {
 		return ClientTokens{}, ErrInvalidClient
 	}
-	if req.Code == "" || req.RedirectURI == "" || !validVerifier(req.CodeVerifier) ||
-		utf8.RuneCountInString(req.DeviceName) > maxDeviceName {
+	deviceName, ok := cleanDeviceName(req.DeviceName)
+	if req.Code == "" || req.RedirectURI == "" || !validVerifier(req.CodeVerifier) || !ok {
 		return ClientTokens{}, ErrInvalidRequest
 	}
 	key := ""
@@ -377,7 +391,7 @@ func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens,
 		if err != nil {
 			return ClientTokens{}, err
 		}
-		session, err = i.flow.codes.OpenDevice(ctx, spent.User, client.ID, key, req.DeviceName, tokens)
+		session, err = i.flow.codes.OpenDevice(ctx, spent.User, client.ID, key, deviceName, tokens)
 		if err != nil {
 			return ClientTokens{}, err
 		}
@@ -445,14 +459,12 @@ func (i *Issuer) RefreshClient(ctx context.Context, clientID, refresh, proof str
 	if err != nil {
 		return ClientTokens{}, err
 	}
-	session, err := i.flow.refresher.RefreshDevice(ctx, refresh, key, next)
+	_, err = i.flow.refresher.RefreshDevice(ctx, refresh, client.ID, key, next)
 	switch {
 	case errors.Is(err, authn.ErrRefreshTokenNotLive):
 		return ClientTokens{}, ErrInvalidGrant
 	case err != nil:
 		return ClientTokens{}, err
-	case session.Name != client.ID:
-		return ClientTokens{}, ErrInvalidGrant
 	}
 	return ClientTokens{AccessToken: next.Access, RefreshToken: next.Refresh,
 		ExpiresIn: int(authn.CLIAccessTTL / time.Second), Scope: ScopeOpenID}, nil

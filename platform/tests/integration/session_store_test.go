@@ -119,17 +119,17 @@ func TestSessionStore_ADevicesRefreshTokenBuysTheNextPairOnlyForItsKeyAndIsNotSp
 
 	next, err := authn.NewDeviceTokens(time.Now())
 	require.NoError(t, err)
-	_, err = s.RefreshDevice(ctx, tokens.Refresh, "key-b-"+strings.Repeat("b", 37), next)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", "key-b-"+strings.Repeat("b", 37), next)
 	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "another key's refresh")
 
 	_, err = s.Refresh(ctx, tokens.Refresh, next)
 	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "a bound session is not refreshed as a CLI's, without its key")
 
-	refreshed, err := s.RefreshDevice(ctx, tokens.Refresh, "key-a-"+strings.Repeat("a", 37), next)
+	refreshed, err := s.RefreshDevice(ctx, tokens.Refresh, "desktop", "key-a-"+strings.Repeat("a", 37), next)
 	require.NoError(t, err, "the refresh by the other key left the token unspent")
 	assert.Equal(t, "key-a-"+strings.Repeat("a", 37), refreshed.Key)
 
-	_, err = s.RefreshDevice(ctx, tokens.Refresh, "key-a-"+strings.Repeat("a", 37), next)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", "key-a-"+strings.Repeat("a", 37), next)
 	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "a refresh token is spent once")
 }
 
@@ -148,7 +148,7 @@ func TestSessionStore_ADeviceUnusedForNinetyDaysCannotRefresh(t *testing.T) {
 	require.NoError(t, err)
 	next, err := authn.NewDeviceTokens(time.Now())
 	require.NoError(t, err)
-	_, err = s.RefreshDevice(ctx, tokens.Refresh, key, next)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, next)
 	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
 }
 
@@ -169,10 +169,88 @@ func TestSessionStore_AListedDeviceAnswersItsNameAndLastUse(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	next, err := authn.NewDeviceTokens(time.Now())
 	require.NoError(t, err)
-	_, err = s.RefreshDevice(ctx, tokens.Refresh, key, next)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, next)
 	require.NoError(t, err)
 	listed, err = s.List(ctx, userGRN)
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 	assert.True(t, listed[0].LastUsedAt.After(opened), "a refresh moves the last use")
+}
+
+// A native client's session made before sessions were bound to a key has
+// the client's id for its name and no key. The CLI's refresh must not
+// carry it on, or the key binding is a door with a second, unlocked one.
+func TestSessionStore_ALegacyNativeSessionIsNotRefreshedWithoutAKey(t *testing.T) {
+	ctx := context.Background()
+	p, _, userGRN := deviceFixture(t)
+	s := authnpg.NewSessionStore(p).WithNativeClients([]string{"desktop"})
+
+	legacy, err := authn.NewCLITokens(time.Now())
+	require.NoError(t, err)
+	insertUnbound(t, p, userGRN, "desktop", legacy)
+	cli, err := authn.NewCLITokens(time.Now())
+	require.NoError(t, err)
+	insertUnbound(t, p, userGRN, "ada-laptop", cli)
+
+	next, err := authn.NewCLITokens(time.Now())
+	require.NoError(t, err)
+	_, err = s.Refresh(ctx, legacy.Refresh, next)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "a native client's unbound session is refused the key-less refresh")
+	_, err = s.RefreshDevice(ctx, legacy.Refresh, "desktop", "key-a-"+strings.Repeat("a", 37), next)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "and no key claims an unbound session")
+
+	_, err = s.Refresh(ctx, cli.Refresh, next)
+	assert.NoError(t, err, "the CLI's own session is refreshed as before")
+}
+
+func TestSessionStore_ADevicesRefreshTokenIsNotSpentForAnotherClient(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	key := "key-a-" + strings.Repeat("a", 37)
+	tokens, _ := openDevice(t, p, userGRN, key, "")
+	next, err := authn.NewDeviceTokens(time.Now())
+	require.NoError(t, err)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "other", key, next)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, next)
+	assert.NoError(t, err, "the other client's attempt left the token unspent")
+}
+
+func TestSessionStore_TwoRefreshesOfOneDeviceTokenSucceedOnceAndFailOnce(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	key := "key-a-" + strings.Repeat("a", 37)
+	tokens, _ := openDevice(t, p, userGRN, key, "")
+
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			next, err := authn.NewDeviceTokens(time.Now())
+			if err == nil {
+				_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, next)
+			}
+			errs <- err
+		}()
+	}
+	succeeded := 0
+	for range 2 {
+		if err := <-errs; err == nil {
+			succeeded++
+		} else {
+			assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
+		}
+	}
+	assert.Equal(t, 1, succeeded, "one refresh token buys one pair")
+}
+
+// insertUnbound stores a CLI session no key is bound to, as a native
+// client's was made before ADR-0370.
+func insertUnbound(t *testing.T, p *pgxpool.Pool, userGRN grn.GRN, name string, tokens authn.CLITokens) {
+	t.Helper()
+	_, err := p.Exec(context.Background(), `INSERT INTO sessions
+	  (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at)
+	  VALUES ($1, $2, now(), $3, 'cli', $4, $5, $6)`,
+		authn.HashToken(tokens.Access), userGRN.String(), tokens.AccessExpiresAt, name,
+		authn.HashToken(tokens.Refresh), tokens.RefreshExpiresAt)
+	require.NoError(t, err)
 }
