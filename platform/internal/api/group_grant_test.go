@@ -148,6 +148,48 @@ func TestMemberAccess_SaysWhereEachRoleComesFrom(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code, "another organization's bot")
 }
 
+// TestMemberAccess_NamesASuspendedMembersRolesSuspended reads a member's
+// access before and after the member is suspended: each entry is held,
+// then each is suspended on the wire (ADR-0363, ADR-0366).
+func TestMemberAccess_NamesASuspendedMembersRolesSuspended(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
+	memberGRN := grn.New("root", user.ServiceType, "member-sub")
+	f.permit(
+		permission{ownerGRN, org.ActionGroupCreate},
+		permission{ownerGRN, org.ActionGroupMemberAdd},
+		permission{ownerGRN, org.ActionPolicyAttach},
+		permission{ownerGRN, org.ActionOrgMemberList},
+		permission{ownerGRN, org.ActionGroupRead},
+	)
+	orgGRN := grn.Org(slug)
+	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(orgGRN, memberGRN, org.RoleMember)))
+	team := createGroup(t, f, owner, slug, "design")
+	rec := f.do(t, "POST", "/orgs/"+slug+"/groups/"+team+"/members", `{"memberGrn":"`+memberGRN.String()+`"}`, owner)
+	require.Equal(t, http.StatusNoContent, rec.Code)
+	rec = f.do(t, "PUT", "/orgs/"+slug+"/groups/"+team+"/grants", `{"resourceGrn":"`+orgGRN.String()+`","role":"admin"}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	access := "/orgs/" + slug + "/members/" + url.PathEscape(memberGRN.String()) + "/access"
+
+	rec = f.do(t, "GET", access, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	for _, e := range decodeBody[apigen.MemberAccess](t, rec).Entries {
+		assert.Equal(t, apigen.AccessHeld, e.Standing)
+	}
+
+	_, err := f.orgs.SuspendMember(testCtx(t), orgGRN, memberGRN, "")
+	require.NoError(t, err)
+	rec = f.do(t, "GET", access, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.MemberAccess](t, rec)
+	require.Len(t, got.Entries, 2)
+	for _, e := range got.Entries {
+		assert.Equal(t, apigen.AccessSuspended, e.Standing)
+	}
+}
+
 // TestAddGroupMember_AsksPolicyAttachWhereTheTeamHoldsAGrant reads each
 // refusal against the accepted add of the same member: a member added
 // to a team holds its grants, so a writer of the team's membership

@@ -358,6 +358,23 @@ func (q *Queries) DeleteGroup(ctx context.Context, grn string) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const deleteGroupGrant = `-- name: DeleteGroupGrant :execrows
+DELETE FROM group_grants WHERE group_grn = $1 AND resource_grn = $2
+`
+
+type DeleteGroupGrantParams struct {
+	GroupGrn    string
+	ResourceGrn string
+}
+
+func (q *Queries) DeleteGroupGrant(ctx context.Context, arg DeleteGroupGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGroupGrant, arg.GroupGrn, arg.ResourceGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteOrg = `-- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1
 `
@@ -501,6 +518,54 @@ func (q *Queries) InvitationExists(ctx context.Context, arg InvitationExistsPara
 	return exists, err
 }
 
+const listGroupGrants = `-- name: ListGroupGrants :many
+SELECT gg.group_grn, gg.resource_grn, gg.role, gg.granted_by, gg.granted_at,
+       coalesce(p.name, o.name)::text AS resource_name
+FROM group_grants gg
+    LEFT JOIN projects p ON p.grn = gg.project_grn
+    LEFT JOIN orgs o ON o.grn = gg.resource_grn
+WHERE gg.group_grn = ANY ($1::text[])
+ORDER BY gg.group_grn, gg.resource_grn
+`
+
+type ListGroupGrantsRow struct {
+	GroupGrn     string
+	ResourceGrn  string
+	Role         string
+	GrantedBy    string
+	GrantedAt    pgtype.Timestamptz
+	ResourceName string
+}
+
+// ListGroupGrants answers the grants of the groups named, with the name
+// of the organization or project each is on.
+func (q *Queries) ListGroupGrants(ctx context.Context, groupGrns []string) ([]ListGroupGrantsRow, error) {
+	rows, err := q.db.Query(ctx, listGroupGrants, groupGrns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupGrantsRow
+	for rows.Next() {
+		var i ListGroupGrantsRow
+		if err := rows.Scan(
+			&i.GroupGrn,
+			&i.ResourceGrn,
+			&i.Role,
+			&i.GrantedBy,
+			&i.GrantedAt,
+			&i.ResourceName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGroupMembers = `-- name: ListGroupMembers :many
 SELECT member_grn FROM group_members WHERE group_grn = $1 ORDER BY member_grn
 `
@@ -596,6 +661,107 @@ func (q *Queries) ListInviters(ctx context.Context, arg ListInvitersParams) ([]L
 	for rows.Next() {
 		var i ListInvitersRow
 		if err := rows.Scan(&i.AcceptedBy, &i.CreatedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMemberAccess = `-- name: ListMemberAccess :many
+WITH bot AS (
+    SELECT r.owner_grn FROM registered_bots r
+    WHERE r.grn = $1 AND r.org_grn = $2
+), suspended AS (
+    SELECT principal_suspended($2, $1) AS now
+), in_group AS (
+    SELECT g.grn, g.name, g.roles,
+           CASE
+               WHEN (SELECT now FROM suspended) THEN 'suspended'
+               WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
+               WHEN NOT EXISTS (
+                   SELECT 1 FROM group_members o
+                   WHERE o.group_grn = g.grn AND o.member_grn = (SELECT owner_grn FROM bot))
+                   THEN 'owner_not_in_team'
+               ELSE 'held'
+           END AS standing
+    FROM groups g JOIN group_members m ON m.group_grn = g.grn
+    WHERE g.org_grn = $2 AND m.member_grn = $1
+)
+SELECT o.grn::text AS resource_grn, o.name::text AS resource_name, m.role::text AS role,
+       'membership'::text AS source_kind, o.grn::text AS source_grn, o.name::text AS source_name,
+       CASE WHEN (SELECT now FROM suspended) THEN 'suspended' ELSE 'held' END::text AS standing
+FROM org_members m JOIN orgs o ON o.grn = m.org_grn
+WHERE m.org_grn = $2 AND m.user_grn = $1
+UNION ALL
+SELECT gg.resource_grn, coalesce(p.name, o.name), gg.role,
+       'group', ig.grn, ig.name, ig.standing
+FROM in_group ig
+    JOIN group_grants gg ON gg.group_grn = ig.grn
+    LEFT JOIN projects p ON p.grn = gg.project_grn
+    LEFT JOIN orgs o ON o.grn = gg.resource_grn
+UNION ALL
+SELECT ig.grn, ig.name, r.role, 'group', ig.grn, ig.name, ig.standing
+FROM in_group ig, unnest(ig.roles) AS r(role)
+UNION ALL
+SELECT p.grn, p.name, r.role, 'project', p.grn, p.name,
+       CASE
+           WHEN (SELECT now FROM suspended) THEN 'suspended'
+           WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
+           WHEN NOT EXISTS (
+               SELECT 1 FROM project_members o
+               WHERE o.project_grn = p.grn AND o.member_grn = (SELECT owner_grn FROM bot))
+               THEN 'owner_not_in_project'
+           ELSE 'held'
+       END
+FROM projects p JOIN project_members m ON m.project_grn = p.grn,
+     unnest(p.roles) AS r(role)
+WHERE p.org_grn = $2 AND m.member_grn = $1
+ORDER BY 1, 5, 3
+`
+
+type ListMemberAccessParams struct {
+	MemberGrn string
+	OrgGrn    string
+}
+
+type ListMemberAccessRow struct {
+	ResourceGrn  string
+	ResourceName string
+	Role         string
+	SourceKind   string
+	SourceGrn    string
+	SourceName   string
+	Standing     string
+}
+
+// ListMemberAccess answers every role the member holds in the
+// organization and where it comes from: the membership's own role,
+// each grant of a group it is in, each such group's own roles, and
+// each project's own roles. A registered bot's entry from a group or a
+// project is held only while its owner is in it, as policy_entity_state
+// feeds it (ADR-0363).
+func (q *Queries) ListMemberAccess(ctx context.Context, arg ListMemberAccessParams) ([]ListMemberAccessRow, error) {
+	rows, err := q.db.Query(ctx, listMemberAccess, arg.MemberGrn, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMemberAccessRow
+	for rows.Next() {
+		var i ListMemberAccessRow
+		if err := rows.Scan(
+			&i.ResourceGrn,
+			&i.ResourceName,
+			&i.Role,
+			&i.SourceKind,
+			&i.SourceGrn,
+			&i.SourceName,
+			&i.Standing,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -884,6 +1050,44 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 		return nil, err
 	}
 	return items, nil
+}
+
+const putGroupGrant = `-- name: PutGroupGrant :execrows
+INSERT INTO group_grants (group_grn, resource_grn, project_grn, role, granted_by, granted_at)
+SELECT g.grn, $1, p.grn, $2, $3, $4
+FROM groups g
+    LEFT JOIN projects p ON p.grn = $1 AND p.org_grn = g.org_grn
+WHERE g.grn = $5
+  AND (g.org_grn = $1 OR p.grn IS NOT NULL)
+ON CONFLICT (group_grn, resource_grn) DO UPDATE SET
+    role       = EXCLUDED.role,
+    granted_by = EXCLUDED.granted_by,
+    granted_at = EXCLUDED.granted_at
+`
+
+type PutGroupGrantParams struct {
+	ResourceGrn string
+	Role        string
+	GrantedBy   string
+	GrantedAt   pgtype.Timestamptz
+	GroupGrn    string
+}
+
+// PutGroupGrant gives the group a role on the resource, or replaces the
+// one it holds there (ADR-0363). The resource is the group's
+// organization or a project of it; any other writes no row.
+func (q *Queries) PutGroupGrant(ctx context.Context, arg PutGroupGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, putGroupGrant,
+		arg.ResourceGrn,
+		arg.Role,
+		arg.GrantedBy,
+		arg.GrantedAt,
+		arg.GroupGrn,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const releaseInvitationClaim = `-- name: ReleaseInvitationClaim :execrows

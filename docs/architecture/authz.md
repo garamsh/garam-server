@@ -744,7 +744,10 @@ registration is in a team, since ending one removes its memberships.
 and one on `project_members` mark each registered bot of a member who
 joins or leaves a team or project that holds it, so the next pass
 delivers its parents anew. `getMemberAccess` answers such an entry as
-`ownerNotInTeam` or `ownerNotInProject`.
+`ownerNotInTeam` or `ownerNotInProject`. A suspended member, and a bot
+whose owner is suspended, is fed with no team or project (ADR-0366),
+so a team's grant reaches neither until they are resumed, and every
+entry is `suspended`.
 
 **A person added to a team that holds a grant needs `iam:policy.attach`**
 (ADR-0363 decision 4). A member of a team holds every grant it holds,

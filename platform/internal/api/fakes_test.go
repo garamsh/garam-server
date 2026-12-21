@@ -532,17 +532,22 @@ func (s *fakeOrgStore) ListGroupGrants(_ context.Context, groups ...grn.GRN) ([]
 }
 
 // ListMemberAccess answers the membership's role and each grant of a
-// group the member is in, all held: the standing a registered bot's
-// entry takes is the store's, read against Postgres.
+// group the member is in, all held, or all suspended while the member
+// is: the standing a registered bot's entry takes is the store's, read
+// against Postgres.
 func (s *fakeOrgStore) ListMemberAccess(_ context.Context, orgGRN, member grn.GRN) ([]org.AccessEntry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []org.AccessEntry
+	standing := org.AccessHeld
+	if m, ok := s.members[memberKey(orgGRN, member)]; ok && m.SuspendedAt != nil {
+		standing = org.AccessSuspended
+	}
 	if m, ok := s.members[memberKey(orgGRN, member)]; ok {
 		out = append(out, org.AccessEntry{
 			Resource: orgGRN, ResourceName: orgGRN.Identifier, Role: m.Role,
 			Source: org.AccessFromMembership, SourceGRN: orgGRN, SourceName: orgGRN.Identifier,
-			Standing: org.AccessHeld,
+			Standing: standing,
 		})
 	}
 	for _, g := range s.grants {
@@ -550,7 +555,7 @@ func (s *fakeOrgStore) ListMemberAccess(_ context.Context, orgGRN, member grn.GR
 			out = append(out, org.AccessEntry{
 				Resource: g.Resource, ResourceName: g.ResourceName, Role: g.Role,
 				Source: org.AccessFromGroup, SourceGRN: g.Group, SourceName: s.groups[g.Group.String()].Name,
-				Standing: org.AccessHeld,
+				Standing: standing,
 			})
 		}
 	}

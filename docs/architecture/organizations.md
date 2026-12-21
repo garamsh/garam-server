@@ -214,7 +214,9 @@ the membership's, each grant and each own role of a team they are in,
 and each project's own role, each with its source, and leaves out the
 teams and projects the caller may not read. A registered bot's team
 entry is `ownerNotInTeam`, and its project entry `ownerNotInProject`,
-while its owner is not in that team or project. Adding a member to a
+while its owner is not in that team or project, and every entry of a
+suspended member, or of a bot whose owner is suspended, is
+`suspended`. Adding a member to a
 team that holds a grant asks `iam:policy.attach` as well.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363

@@ -56,6 +56,7 @@ export function AccessSources({
         <ul className="flex flex-col divide-y rounded-xl border">
           {read.data.map((entry) => {
             const held = entry.standing === "held";
+            const standing = entry.standing;
             const via =
               entry.source.kind === "group"
                 ? {
@@ -93,7 +94,8 @@ export function AccessSources({
                       : t(`people.access.from.${entry.source.kind}`, {
                           name: entry.source.name,
                         })}
-                    {!held && ` · ${t("people.access.ownerNotInTeam")}`}
+                    {standing !== "held" &&
+                      ` · ${t(`people.access.${standing}`)}`}
                   </span>
                 </div>
                 {via !== null && (

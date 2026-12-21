@@ -134,7 +134,8 @@ CREATE TRIGGER policy_outbox_project_member_owners
     FOR EACH ROW EXECUTE FUNCTION policy_outbox_track_owner_project();
 
 -- policy_entity_state feeds a registered bot's team or project only
--- while its owner is in it.
+-- while its owner is in it, on top of what migration 000176 holds back
+-- from a suspended member.
 DROP FUNCTION policy_entity_state(text, text);
 CREATE FUNCTION policy_entity_state(p_type text, p_id text)
  RETURNS TABLE(org text, members text, parent_types text[], parent_ids text[], operations text[])
@@ -193,15 +194,19 @@ AS $function$
         UNION ALL
         SELECT 'Iam::OrgMembers', s.org FROM self s
             WHERE p_type IN ('Iam::Bot', 'Iam::Operator', 'Iam::Installation')
+              AND NOT principal_suspended(s.org, p_id)
         UNION ALL
         SELECT 'Iam::Installation', i.installation_grn FROM instances i
             WHERE p_type = 'Iam::Instance' AND i.grn = p_id
         UNION ALL
         SELECT 'Iam::OrgMembers', m.org_grn FROM org_members m
             WHERE p_type = 'Iam::User' AND m.user_grn = p_id
+              AND m.suspended_at IS NULL
         UNION ALL
         SELECT 'Iam::Team', m.group_grn FROM group_members m
+            JOIN groups g ON g.grn = m.group_grn
             WHERE p_type IN ('Iam::User', 'Iam::Bot') AND m.member_grn = p_id
+              AND NOT principal_suspended(g.org_grn, p_id)
               AND NOT EXISTS (
                   SELECT 1 FROM registered_bots r
                   WHERE r.grn = p_id
@@ -211,7 +216,9 @@ AS $function$
                           AND o.member_grn = r.owner_grn))
         UNION ALL
         SELECT 'Iam::Project', m.project_grn FROM project_members m
+            JOIN projects pr ON pr.grn = m.project_grn
             WHERE p_type IN ('Iam::User', 'Iam::Bot') AND m.member_grn = p_id
+              AND NOT principal_suspended(pr.org_grn, p_id)
               AND NOT EXISTS (
                   SELECT 1 FROM registered_bots r
                   WHERE r.grn = p_id

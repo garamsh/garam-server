@@ -57,6 +57,10 @@ const (
 	// AccessOwnerNotInProject is a Project's role a registered bot
 	// would hold were its owner in the Project (ADR-0363 decision 6).
 	AccessOwnerNotInProject AccessStanding = "owner_not_in_project"
+	// AccessSuspended is a role of a member who is suspended, or whose
+	// registered bot's owner is: the member keeps it and holds none of
+	// it until resumed (ADR-0366).
+	AccessSuspended AccessStanding = "suspended"
 )
 
 // AccessEntry is one role a member holds, or is held back from, on the

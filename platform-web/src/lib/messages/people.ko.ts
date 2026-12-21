@@ -90,6 +90,8 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.access.open.group": "팀 열기 ›",
   "people.access.open.project": "프로젝트 열기 ›",
   "people.access.ownerNotInTeam": "보류됨: 주인이 이 팀에 없습니다",
+  "people.access.ownerNotInProject": "보류됨: 주인이 이 프로젝트에 없습니다",
+  "people.access.suspended": "보류됨: 멤버가 정지되었습니다",
   "people.member.onlyOwner":
     "소유자가 나 하나뿐입니다. 먼저 소유권을 넘기세요.",
 };

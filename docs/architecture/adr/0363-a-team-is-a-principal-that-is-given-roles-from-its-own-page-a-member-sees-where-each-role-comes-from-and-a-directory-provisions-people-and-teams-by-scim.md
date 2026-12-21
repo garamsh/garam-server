@@ -170,8 +170,11 @@ and §4.5, with the mock-ups `access-A` (a team's Access tab) and
    the page says so.
 9. **An entry a bot does not hold says why.** A team's entry for a
    registered bot is `ownerNotInTeam` where decision 6 holds it back,
-   a project's is `ownerNotInProject` on the same ground, and `held`
-   otherwise.
+   a project's is `ownerNotInProject` on the same ground, and every
+   entry of a suspended member, or of a bot whose owner is suspended
+   (ADR-0366), is `suspended`: the member keeps the roles and holds
+   none until resumed, which `policy_entity_state` reads as it does
+   the suspension's other parents. Otherwise it is `held`.
 10. **The console gives in one place and explains in another.** A
     team's page has the tabs Members, Access and Settings. Access lists
     each grant with its resource, its role, who gave it and when, and

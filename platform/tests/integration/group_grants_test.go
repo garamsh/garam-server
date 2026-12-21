@@ -292,3 +292,47 @@ func TestGroupGrants_DeletingATeamTakesItsGrantsAndMarksThem(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, grants)
 }
+
+// TestMemberAccess_NamesEachRoleOfASuspendedMemberSuspended suspends a
+// person who is in a team and whose registered bot is in it too: the person and the bot are fed with no team, and every
+// entry each is read with is suspended, the membership's included.
+// Resuming gives the team and the held standing back (ADR-0363,
+// ADR-0366).
+func TestMemberAccess_NamesEachRoleOfASuspendedMemberSuspended(t *testing.T) {
+	p := pool(t)
+	seedOutboxOrg(t, p)
+	seedRegisteredBot(t, p)
+	execSQL(t, p, `UPDATE groups SET roles = '{admin}' WHERE grn = $1`, outboxTeam)
+	execSQL(t, p, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, outboxTeam, grantOwner)
+	s := orgpg.New(p)
+	ctx := t.Context()
+	orgGRN := mustGRN(t, outboxOrg)
+	team := "Iam::Team " + outboxTeam
+
+	standings := func(member string) map[org.AccessStanding]int {
+		entries, err := s.ListMemberAccess(ctx, orgGRN, mustGRN(t, member))
+		require.NoError(t, err)
+		require.NotEmpty(t, entries)
+		got := map[org.AccessStanding]int{}
+		for _, e := range entries {
+			got[e.Standing]++
+		}
+		return got
+	}
+	assert.Zero(t, standings(grantOwner)[org.AccessSuspended])
+	assert.Contains(t, readEntityState(t, p, "Iam::User", grantOwner).parents, team)
+	assert.Contains(t, readEntityState(t, p, "Iam::Bot", grantBot).parents, team)
+
+	execSQL(t, p, `UPDATE org_members SET suspended_at = now() WHERE org_grn = $1 AND user_grn = $2`, outboxOrg, grantOwner)
+	for _, member := range []string{grantOwner, grantBot} {
+		got := standings(member)
+		assert.Len(t, got, 1, "nothing of %s is held: %v", member, got)
+		assert.Positive(t, got[org.AccessSuspended], "%s", member)
+	}
+	assert.NotContains(t, readEntityState(t, p, "Iam::User", grantOwner).parents, team)
+	assert.NotContains(t, readEntityState(t, p, "Iam::Bot", grantBot).parents, team, "the owner's suspension reaches its bot")
+
+	execSQL(t, p, `UPDATE org_members SET suspended_at = NULL WHERE org_grn = $1 AND user_grn = $2`, outboxOrg, grantOwner)
+	assert.Zero(t, standings(grantOwner)[org.AccessSuspended])
+	assert.Contains(t, readEntityState(t, p, "Iam::Bot", grantBot).parents, team, "resumed, the bot is fed with the team again")
+}

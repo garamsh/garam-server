@@ -81,6 +81,25 @@ describe("access sources (ADR-0363)", () => {
   });
 
   it.each([
+    ["ownerNotInProject", "Held back: its owner is not in this project"],
+    ["suspended", "Held back: the member is suspended"],
+  ] as const)("says why a %s role is held back", (standing, said) => {
+    render(
+      <AccessSources
+        org="acme"
+        read={{
+          status: "ok",
+          data: [{ ...fromProject, standing }, fromGroup],
+        }}
+      />,
+    );
+
+    const [heldBack, held] = rows();
+    expect(heldBack).toHaveTextContent(said);
+    expect(held).not.toHaveTextContent(/Held back/);
+  });
+
+  it.each([
     ["forbidden", "No policy lets you read this member's roles."],
     ["unreachable", "garam could not be reached, so the roles are not shown."],
   ] as const)("says a %s read rather than no roles", (status, said) => {

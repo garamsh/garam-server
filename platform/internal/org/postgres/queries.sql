@@ -147,9 +147,12 @@ ORDER BY gg.group_grn, gg.resource_grn;
 WITH bot AS (
     SELECT r.owner_grn FROM registered_bots r
     WHERE r.grn = sqlc.arg('member_grn') AND r.org_grn = sqlc.arg('org_grn')
+), suspended AS (
+    SELECT principal_suspended(sqlc.arg('org_grn'), sqlc.arg('member_grn')) AS now
 ), in_group AS (
     SELECT g.grn, g.name, g.roles,
            CASE
+               WHEN (SELECT now FROM suspended) THEN 'suspended'
                WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
                WHEN NOT EXISTS (
                    SELECT 1 FROM group_members o
@@ -162,7 +165,7 @@ WITH bot AS (
 )
 SELECT o.grn::text AS resource_grn, o.name::text AS resource_name, m.role::text AS role,
        'membership'::text AS source_kind, o.grn::text AS source_grn, o.name::text AS source_name,
-       'held'::text AS standing
+       CASE WHEN (SELECT now FROM suspended) THEN 'suspended' ELSE 'held' END::text AS standing
 FROM org_members m JOIN orgs o ON o.grn = m.org_grn
 WHERE m.org_grn = sqlc.arg('org_grn') AND m.user_grn = sqlc.arg('member_grn')
 UNION ALL
@@ -178,6 +181,7 @@ FROM in_group ig, unnest(ig.roles) AS r(role)
 UNION ALL
 SELECT p.grn, p.name, r.role, 'project', p.grn, p.name,
        CASE
+           WHEN (SELECT now FROM suspended) THEN 'suspended'
            WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
            WHEN NOT EXISTS (
                SELECT 1 FROM project_members o

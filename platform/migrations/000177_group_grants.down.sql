@@ -92,18 +92,24 @@ AS $function$
         UNION ALL
         SELECT 'Iam::OrgMembers', s.org FROM self s
             WHERE p_type IN ('Iam::Bot', 'Iam::Operator', 'Iam::Installation')
+              AND NOT principal_suspended(s.org, p_id)
         UNION ALL
         SELECT 'Iam::Installation', i.installation_grn FROM instances i
             WHERE p_type = 'Iam::Instance' AND i.grn = p_id
         UNION ALL
         SELECT 'Iam::OrgMembers', m.org_grn FROM org_members m
             WHERE p_type = 'Iam::User' AND m.user_grn = p_id
+              AND m.suspended_at IS NULL
         UNION ALL
         SELECT 'Iam::Team', m.group_grn FROM group_members m
+            JOIN groups g ON g.grn = m.group_grn
             WHERE p_type IN ('Iam::User', 'Iam::Bot') AND m.member_grn = p_id
+              AND NOT principal_suspended(g.org_grn, p_id)
         UNION ALL
         SELECT 'Iam::Project', m.project_grn FROM project_members m
+            JOIN projects pr ON pr.grn = m.project_grn
             WHERE p_type IN ('Iam::User', 'Iam::Bot') AND m.member_grn = p_id
+              AND NOT principal_suspended(pr.org_grn, p_id)
     )
     SELECT s.org, s.members,
            COALESCE(array_agg(p.ptype ORDER BY p.ptype, p.pid)
