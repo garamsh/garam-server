@@ -214,6 +214,44 @@ describe("the organization's Chat", () => {
     expect(screen.queryByRole("region", { name: "New chat" })).toBeNull();
   });
 
+  it("draws a message as Markdown, with HTML shown as text and no script link", async () => {
+    answer(
+      {
+        conversations: [
+          {
+            with: BOT,
+            group: false,
+            last: message("1", BOT, ALICE, "x"),
+            unread: 0,
+          },
+        ],
+        unread: 0,
+      },
+      {
+        messages: [
+          message(
+            "1",
+            BOT,
+            ALICE,
+            "**done** <img src=x onerror=alert(1)> [run](javascript:alert(1)) [docs](https://example.com/a)",
+          ),
+        ],
+        canPost: true,
+      },
+    );
+    await render(BOT);
+
+    const thread = screen.getByRole("region", { name: "Messages" });
+    expect(within(thread).getByText("done").closest("strong")).not.toBeNull();
+    expect(thread.querySelector("img")).toBeNull();
+    expect(thread.textContent).toContain("<img src=x onerror=alert(1)>");
+    expect(thread.querySelector('a[href^="javascript"]')).toBeNull();
+    expect(within(thread).getByRole("link", { name: "docs" })).toHaveAttribute(
+      "href",
+      "https://example.com/a",
+    );
+  });
+
   it("opens a conversation with its messages and a place to write", async () => {
     answer(
       {
@@ -453,7 +491,7 @@ describe("the organization's Chat", () => {
     });
     expect(panel).toHaveFocus();
     expect(name).toHaveAttribute("aria-expanded", "true");
-    expect(within(panel).getByText("Org cluster")).toBeVisible();
+    expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
     // The conversation is already open: the panel does not lead to it.
     expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
 
@@ -488,7 +526,7 @@ describe("the organization's Chat", () => {
       name: "Profile: Helper",
     });
     expect(within(panel).getByText("Online")).toBeVisible();
-    expect(within(panel).getByText("Owner's PC")).toBeVisible();
+    expect(within(panel).getAllByText("Owner's PC").length).toBeGreaterThan(0);
     expect(within(panel).getByText("Alice")).toBeVisible();
     expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
   });

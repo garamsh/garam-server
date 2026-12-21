@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { LocalTime } from "@/components/local-time";
 import { MemberMark } from "@/components/member-mark";
+import { Markdown } from "@/components/markdown";
 import { Button } from "@garam/design/ui/button";
 import { getSession } from "@/features/auth";
 import {
@@ -298,9 +299,9 @@ function Thread({
                     <LocalTime value={message.sentAt} locale={locale} />
                   </span>
                 </p>
-                <p className="wrap-anywhere whitespace-pre-wrap">
-                  {message.body}
-                </p>
+                <div className="wrap-anywhere">
+                  <Markdown text={message.body} />
+                </div>
               </div>
             </li>
           ))}

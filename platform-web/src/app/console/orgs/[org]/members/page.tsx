@@ -164,9 +164,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
       name: person.nickname ?? t("admin.members.noName"),
       href: orgHref(org, `people/${identifier}`),
       status: { tone: "neutral", label: roleLabel(t, person.role) },
-      detail: null,
       runsOn: null,
-      lastSeen: null,
     };
   });
   const rows = all.filter(
