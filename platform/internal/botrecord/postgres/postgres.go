@@ -111,8 +111,21 @@ func (s *Store) SwitchPersonal(ctx context.Context, owner, bot grn.GRN, off bool
 	return personalBot(row)
 }
 
-func (s *Store) SwitchOf(ctx context.Context, bot grn.GRN) (botrecord.Switch, error) {
-	at, err := s.q.GetBotSwitchOff(ctx, bot.String())
+// underOrganization is ErrBotNotFound unless bot is a bot under
+// organization, so a switch is never read or written under another
+// organization's name.
+func underOrganization(organization, bot grn.GRN) error {
+	if grn.Org(bot.Organization) != organization {
+		return botrecord.ErrBotNotFound
+	}
+	return nil
+}
+
+func (s *Store) SwitchOf(ctx context.Context, organization, bot grn.GRN) (botrecord.Switch, error) {
+	if err := underOrganization(organization, bot); err != nil {
+		return botrecord.Switch{}, err
+	}
+	at, err := s.q.GetBotSwitchOff(ctx, db.GetBotSwitchOffParams{BotGrn: bot.String(), OrgGrn: organization.String()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return botrecord.Switch{Bot: bot}, nil
 	}
@@ -124,23 +137,27 @@ func (s *Store) SwitchOf(ctx context.Context, bot grn.GRN) (botrecord.Switch, er
 
 // SetSwitch keeps the first time of a switch-off a repeat does not
 // move, so the answer says since when the bot is off.
-func (s *Store) SetSwitch(ctx context.Context, bot grn.GRN, off bool) (botrecord.Switch, error) {
+func (s *Store) SetSwitch(ctx context.Context, organization, bot grn.GRN, off bool) (botrecord.Switch, error) {
+	if err := underOrganization(organization, bot); err != nil {
+		return botrecord.Switch{}, err
+	}
 	var err error
 	if off {
-		err = s.q.SwitchOffBot(ctx, db.SwitchOffBotParams{
-			BotGrn: bot.String(), OrgGrn: grn.Org(bot.Organization).String(),
-		})
+		err = s.q.SwitchOffBot(ctx, db.SwitchOffBotParams{BotGrn: bot.String(), OrgGrn: organization.String()})
 	} else {
-		err = s.q.SwitchOnBot(ctx, bot.String())
+		err = s.q.SwitchOnBot(ctx, db.SwitchOnBotParams{BotGrn: bot.String(), OrgGrn: organization.String()})
 	}
 	if err != nil {
 		return botrecord.Switch{}, pgxerr.Classify(err, "set bot switch", nil, nil)
 	}
-	return s.SwitchOf(ctx, bot)
+	return s.SwitchOf(ctx, organization, bot)
 }
 
-func (s *Store) SwitchedOff(ctx context.Context, bot grn.GRN) (bool, error) {
-	off, err := s.q.BotSwitchedOff(ctx, bot.String())
+func (s *Store) SwitchedOff(ctx context.Context, organization, bot grn.GRN) (bool, error) {
+	if err := underOrganization(organization, bot); err != nil {
+		return false, err
+	}
+	off, err := s.q.BotSwitchedOff(ctx, db.BotSwitchedOffParams{BotGrn: bot.String(), OrgGrn: organization.String()})
 	if err != nil {
 		return false, pgxerr.Classify(err, "read bot switch", nil, nil)
 	}

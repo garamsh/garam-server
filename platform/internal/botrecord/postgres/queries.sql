@@ -32,11 +32,11 @@ RETURNING grn, owner_grn, name, created_at, switched_off_at;
 INSERT INTO bot_switch_offs (bot_grn, org_grn) VALUES ($1, $2) ON CONFLICT (bot_grn) DO NOTHING;
 
 -- name: SwitchOnBot :exec
-DELETE FROM bot_switch_offs WHERE bot_grn = $1;
+DELETE FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2;
 
 -- name: GetBotSwitchOff :one
-SELECT switched_off_at FROM bot_switch_offs WHERE bot_grn = $1;
+SELECT switched_off_at FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2;
 
 -- name: BotSwitchedOff :one
-SELECT EXISTS (SELECT 1 FROM bot_switch_offs WHERE bot_grn = $1)
+SELECT EXISTS (SELECT 1 FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2)
     OR EXISTS (SELECT 1 FROM personal_bots WHERE grn = $1 AND switched_off_at IS NOT NULL);

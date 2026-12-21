@@ -58,6 +58,38 @@ func (m members) GetMember(_ context.Context, organization, user grn.GRN) (*org.
 	return nil, org.ErrMemberNotFound
 }
 
+// suspendedMembers is members with the users given suspended.
+type suspendedMembers struct {
+	members
+	suspended map[grn.GRN]bool
+}
+
+func (m suspendedMembers) GetMember(ctx context.Context, organization, user grn.GRN) (*org.Membership, error) {
+	got, err := m.members.GetMember(ctx, organization, user)
+	if err == nil && m.suspended[user] {
+		at := noon
+		got.SuspendedAt = &at
+	}
+	return got, err
+}
+
+// botOwnersWith is [botOwners] with off switched off and suspended
+// suspended.
+func botOwnersWith(off []grn.GRN, suspended ...grn.GRN) identity.Option {
+	records := adasRecords()
+	records.off = map[grn.GRN]bool{}
+	for _, bot := range off {
+		records.off[bot] = true
+	}
+	held := map[grn.GRN]bool{}
+	for _, user := range suspended {
+		held[user] = true
+	}
+	return identity.WithBotOwners(registrations{
+		regBot: {GRN: regBot, Organization: acme, Owner: ada, State: registration.StateActive},
+	}, suspendedMembers{members: members{acme: {ada, ben}}, suspended: held}, records)
+}
+
 // botRecords holds personal bots by GRN and the bots switched off.
 type botRecords struct {
 	personal map[grn.GRN]grn.GRN
@@ -72,7 +104,7 @@ func (b botRecords) GetPersonal(_ context.Context, bot grn.GRN) (botrecord.Perso
 	return botrecord.PersonalBot{GRN: bot, Owner: owner}, nil
 }
 
-func (b botRecords) SwitchedOff(_ context.Context, bot grn.GRN) (bool, error) {
+func (b botRecords) SwitchedOff(_ context.Context, _, bot grn.GRN) (bool, error) {
 	return b.off[bot], nil
 }
 
@@ -361,3 +393,28 @@ func TestIntrospect_ABoundTokenIsActiveOnlyBesideAProofOfItsKey(t *testing.T) {
 }
 
 const otherThumbprint = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
+
+// TestIssueDelegation_ASuspendedOwnerIsRefusedAndResumedIsIssued holds
+// ADR-0366 at the issuer: the member who registered a bot is not its
+// owner while suspended, and is again once resumed.
+func TestIssueDelegation_ASuspendedOwnerIsRefusedAndResumedIsIssued(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opt  identity.Option
+		want error
+	}{
+		"suspended": {botOwnersWith(nil, ada), identity.ErrNotDelegable},
+		"resumed":   {botOwnersWith(nil), nil},
+		"another":   {botOwnersWith(nil, ben), nil},
+	} {
+		issuer, err := identity.NewIssuer(issuerName, newKey(t), liveSessions(), func() time.Time { return noon }, tc.opt)
+		require.NoError(t, err)
+		_, err = issuer.IssueDelegation(context.Background(), delegation(ada, regBot))
+		if tc.want == nil {
+			assert.NoError(t, err, name)
+		} else {
+			assert.ErrorIs(t, err, tc.want, name)
+		}
+		_, err = issuer.OwnerOf(context.Background(), regBot)
+		assert.Equal(t, tc.want == nil, err == nil, name)
+	}
+}

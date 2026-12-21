@@ -6,7 +6,9 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -71,13 +73,13 @@ func TestBotRecord_APersonsBotsAreTheirsAlone(t *testing.T) {
 	again, err := s.SwitchPersonal(ctx, ada, b.GRN, true)
 	require.NoError(t, err)
 	assert.Equal(t, off.SwitchedOffAt.UTC(), again.SwitchedOffAt.UTC(), "a repeat keeps when it was first switched off")
-	switched, err := s.SwitchedOff(ctx, b.GRN)
+	switched, err := s.SwitchedOff(ctx, grn.Org(grn.RootOwner), b.GRN)
 	require.NoError(t, err)
 	assert.True(t, switched)
 	on, err := s.SwitchPersonal(ctx, ada, b.GRN, false)
 	require.NoError(t, err)
 	assert.Nil(t, on.SwitchedOffAt)
-	switched, err = s.SwitchedOff(ctx, b.GRN)
+	switched, err = s.SwitchedOff(ctx, grn.Org(grn.RootOwner), b.GRN)
 	require.NoError(t, err)
 	assert.False(t, switched)
 
@@ -110,28 +112,29 @@ func TestBotRecord_AnOrganizationsBotSwitchIsKeptUntilUndone(t *testing.T) {
 	createOrgs(t, p, "acme")
 	s := botrecordpg.New(p)
 	reviewer := scopedGRN("acme", botrecord.ServiceType, "reviewer")
+	acme := orgRootGRN("acme")
 
-	sw, err := s.SwitchOf(ctx, reviewer)
+	sw, err := s.SwitchOf(ctx, acme, reviewer)
 	require.NoError(t, err)
 	assert.Nil(t, sw.SwitchedOffAt)
-	first, err := s.SetSwitch(ctx, reviewer, true)
+	first, err := s.SetSwitch(ctx, acme, reviewer, true)
 	require.NoError(t, err)
 	require.NotNil(t, first.SwitchedOffAt)
-	again, err := s.SetSwitch(ctx, reviewer, true)
+	again, err := s.SetSwitch(ctx, acme, reviewer, true)
 	require.NoError(t, err)
 	assert.Equal(t, first.SwitchedOffAt.UTC(), again.SwitchedOffAt.UTC())
-	off, err := s.SwitchedOff(ctx, reviewer)
+	off, err := s.SwitchedOff(ctx, acme, reviewer)
 	require.NoError(t, err)
 	assert.True(t, off)
 
-	on, err := s.SetSwitch(ctx, reviewer, false)
+	on, err := s.SetSwitch(ctx, acme, reviewer, false)
 	require.NoError(t, err)
 	assert.Nil(t, on.SwitchedOffAt)
-	off, err = s.SwitchedOff(ctx, reviewer)
+	off, err = s.SwitchedOff(ctx, acme, reviewer)
 	require.NoError(t, err)
 	assert.False(t, off)
 
-	_, err = s.SetSwitch(ctx, reviewer, true)
+	_, err = s.SetSwitch(ctx, acme, reviewer, true)
 	require.NoError(t, err)
 	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgRootGRN("acme")))
 	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM bot_switch_offs"), "a deleted organization's switches go with it")
@@ -169,7 +172,7 @@ func TestBotRecord_TheIssuerRefusesWhatTheRecordsRefuse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ada, owner, "a personal bot's owner is its person")
 
-	_, err = s.SetSwitch(ctx, declared, true)
+	_, err = s.SetSwitch(ctx, orgRootGRN("acme"), declared, true)
 	require.NoError(t, err)
 	_, err = issuer.OwnerOf(ctx, declared)
 	assert.ErrorIs(t, err, identity.ErrBotSwitchedOff)
@@ -185,4 +188,94 @@ func TestBotRecord_TheIssuerRefusesWhatTheRecordsRefuse(t *testing.T) {
 	require.NoError(t, users.Delete(ctx, ada))
 	_, err = issuer.OwnerOf(ctx, personal)
 	assert.ErrorIs(t, err, identity.ErrNotDelegable, "a deleted person's bot is no bot's")
+}
+
+// TestBotRecord_ASwitchGoesWithItsBot holds that a bot's switch does
+// not outlive the bot: a registration that ends or is deleted, and a
+// declaration that is tombstoned or deleted, take the switch with
+// them, so a bot declared again under a freed identifier starts on.
+func TestBotRecord_ASwitchGoesWithItsBot(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	createOrgs(t, p, "acme")
+	s := botrecordpg.New(p)
+	acme := orgRootGRN("acme")
+	ada := createPerson(t, userpg.New(p), "ada")
+	switches := func() int { return countRows(t, p, "SELECT count(*) FROM bot_switch_offs") }
+	off := func(bot grn.GRN) {
+		t.Helper()
+		_, err := s.SetSwitch(ctx, acme, bot, true)
+		require.NoError(t, err)
+	}
+
+	execSQL(t, p, `INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ($1, $2, 'member', now())`,
+		acme.String(), ada.String())
+	registered := scopedGRN("acme", botrecord.ServiceType, "registered")
+	execSQL(t, p, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+		VALUES ($1, $2, $3, 'Bot', 'active', 'on_this_pc', 'Reads.', 1)`, registered.String(), acme.String(), ada.String())
+	off(registered)
+	require.Equal(t, 1, switches())
+	execSQL(t, p, `UPDATE registered_bots SET state = 'ended', ended_at = now() WHERE grn = $1`, registered.String())
+	assert.Equal(t, 0, switches(), "an ended registration takes its switch")
+	off(registered)
+	execSQL(t, p, `DELETE FROM registered_bots WHERE grn = $1`, registered.String())
+	assert.Equal(t, 0, switches(), "a deleted registration takes its switch")
+
+	execSQL(t, p, `INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, kind)
+		VALUES ('grn:acme/iam/instance/i1', $1, 'grn:acme/iam/installation/codehub', $2, now(), 'i1', '')`,
+		acme.String(), ada.String())
+	declare := func(id string) {
+		execSQL(t, p, `INSERT INTO bot_declaration_ids (id) VALUES ($1)`, id)
+		execSQL(t, p, `INSERT INTO bot_declarations (id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at)
+			VALUES ($1, 'grn:acme/iam/instance/i1', 1, 'Bot', 'default', $1, '{}'::jsonb, 1, false, now(), now())`, id)
+	}
+	declare("tombstoned")
+	declare("deleted")
+	off(scopedGRN("acme", botrecord.ServiceType, "tombstoned"))
+	off(scopedGRN("acme", botrecord.ServiceType, "deleted"))
+	require.Equal(t, 2, switches())
+	execSQL(t, p, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = 'tombstoned'`)
+	assert.Equal(t, 1, switches(), "a tombstoned declaration takes its switch")
+	execSQL(t, p, `DELETE FROM bot_declarations WHERE id = 'deleted'`)
+	assert.Equal(t, 0, switches(), "a deleted declaration takes its switch")
+}
+
+// TestBotRecord_ConcurrentDeclarationsStopAtTheCap holds that the cap
+// is kept under concurrency: more declarations than a person may hold,
+// made at once, leave exactly botrecord.MaxPersonalBots.
+func TestBotRecord_ConcurrentDeclarationsStopAtTheCap(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := botrecordpg.New(p)
+	ada := createPerson(t, userpg.New(p), "ada")
+
+	const attempts = botrecord.MaxPersonalBots + 20
+	errs := make(chan error, attempts)
+	var wg sync.WaitGroup
+	for i := 0; i < attempts; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := botrecord.DeclarePersonal(ctx, s, ada, "bot")
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	declared, refused := 0, 0
+	for err := range errs {
+		switch {
+		case err == nil:
+			declared++
+		case errors.Is(err, botrecord.ErrTooManyBots):
+			refused++
+		default:
+			require.NoError(t, err)
+		}
+	}
+	assert.Equal(t, botrecord.MaxPersonalBots, declared)
+	assert.Equal(t, attempts-botrecord.MaxPersonalBots, refused)
+	assert.Equal(t, botrecord.MaxPersonalBots,
+		countRows(t, p, "SELECT count(*) FROM personal_bots WHERE owner_grn = $1", ada.String()))
 }

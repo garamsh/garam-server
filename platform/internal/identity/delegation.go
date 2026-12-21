@@ -60,7 +60,7 @@ type BotRecords interface {
 	// GetPersonal answers the personal bot, or botrecord.ErrBotNotFound.
 	GetPersonal(ctx context.Context, bot grn.GRN) (botrecord.PersonalBot, error)
 	// SwitchedOff reports whether bot is switched off.
-	SwitchedOff(ctx context.Context, bot grn.GRN) (bool, error)
+	SwitchedOff(ctx context.Context, organization, bot grn.GRN) (bool, error)
 }
 
 // botOwners holds the records [Issuer.IssueDelegation] reads a bot's
@@ -158,7 +158,8 @@ func (i *Issuer) checkOwner(ctx context.Context, owner, bot grn.GRN) error {
 //     organization itself, whose declared bot it is.
 //
 // A personal bot with no record, a registered bot that is not active,
-// is the record of another organization or whose registrant left, and
+// is the record of another organization or whose registrant left or is
+// suspended, and
 // a GRN that is no bot's are [ErrNotDelegable]. A bot switched off is
 // [ErrBotSwitchedOff].
 func (i *Issuer) OwnerOf(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
@@ -172,7 +173,7 @@ func (i *Issuer) OwnerOf(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	if err != nil {
 		return grn.GRN{}, err
 	}
-	off, err := i.botOwners.records.SwitchedOff(ctx, bot)
+	off, err := i.botOwners.records.SwitchedOff(ctx, grn.Org(bot.Organization), bot)
 	if err != nil {
 		return grn.GRN{}, err
 	}
@@ -205,12 +206,16 @@ func (i *Issuer) ownerOf(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 		!isGRNOf(registered.Owner, "user"):
 		return grn.GRN{}, ErrNotDelegable
 	}
-	_, err = i.botOwners.members.GetMember(ctx, organization, registered.Owner)
+	member, err := i.botOwners.members.GetMember(ctx, organization, registered.Owner)
 	switch {
 	case errors.Is(err, org.ErrMemberNotFound):
 		return grn.GRN{}, ErrNotDelegable
 	case err != nil:
 		return grn.GRN{}, err
+	case member.SuspendedAt != nil:
+		// A suspended member's access is set aside (ADR-0366), and the
+		// bots they registered with it.
+		return grn.GRN{}, ErrNotDelegable
 	}
 	return registered.Owner, nil
 }

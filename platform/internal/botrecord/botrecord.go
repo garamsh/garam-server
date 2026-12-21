@@ -88,14 +88,18 @@ type Store interface {
 	// false, and answers it; one owner does not hold is ErrBotNotFound.
 	// Switching it to the state it is in changes nothing.
 	SwitchPersonal(ctx context.Context, owner, bot grn.GRN, off bool) (PersonalBot, error)
-	// SwitchOf answers an organization's bot's switch.
-	SwitchOf(ctx context.Context, bot grn.GRN) (Switch, error)
-	// SetSwitch switches an organization's bot off, or on where off is
-	// false, and answers its switch. Switching it to the state it is
-	// in changes nothing.
-	SetSwitch(ctx context.Context, bot grn.GRN, off bool) (Switch, error)
-	// SwitchedOff reports whether bot, of any owner, is switched off.
-	SwitchedOff(ctx context.Context, bot grn.GRN) (bool, error)
+	// SwitchOf answers the switch of bot, a bot of organization. A bot
+	// that is not under organization is ErrBotNotFound.
+	SwitchOf(ctx context.Context, organization, bot grn.GRN) (Switch, error)
+	// SetSwitch switches bot, a bot of organization, off, or on where
+	// off is false, and answers its switch. Switching it to the state
+	// it is in changes nothing. A bot that is not under organization is
+	// ErrBotNotFound.
+	SetSwitch(ctx context.Context, organization, bot grn.GRN, off bool) (Switch, error)
+	// SwitchedOff reports whether bot, of any owner, is switched off,
+	// read in organization's switches for a bot under it and in the
+	// bot's own record for a personal one.
+	SwitchedOff(ctx context.Context, organization, bot grn.GRN) (bool, error)
 }
 
 // NewPersonalBotGRN draws a personal bot's GRN,

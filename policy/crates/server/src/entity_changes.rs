@@ -72,6 +72,7 @@ pub(crate) fn parse(engine: &Engine, change: &proto::EntityChange) -> Result<Ent
                 members: upsert.members.as_ref().map(uid).transpose()?,
                 parents: upsert.parents.iter().map(uid).collect::<Result<_, _>>()?,
                 operations: upsert.operations.clone(),
+                owner: upsert.owner.as_ref().map(uid).transpose()?,
             },
         )
         .map_err(Fault::Entity),
@@ -108,6 +109,7 @@ pub(crate) fn within(principal: &Principal, change: &proto::EntityChange) -> boo
     };
     upsert.org.as_ref().is_none_or(names_org)
         && upsert.members.as_ref().is_none_or(admitted)
+        && upsert.owner.as_ref().is_none_or(admitted)
         && upsert.parents.iter().all(admitted)
 }
 

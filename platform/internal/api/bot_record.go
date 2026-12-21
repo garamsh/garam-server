@@ -224,7 +224,7 @@ func (s *Server) GetBotSwitch(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	sw, err := s.botRecords.SwitchOf(r.Context(), g)
+	sw, err := s.botRecords.SwitchOf(r.Context(), orgGRN(orgSlug), g)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -249,7 +249,7 @@ func (s *Server) switchOrgBot(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	sw, err := s.botRecords.SetSwitch(r.Context(), g, off)
+	sw, err := s.botRecords.SetSwitch(r.Context(), orgGRN(orgSlug), g, off)
 	if err != nil {
 		writeError(w, err)
 		return

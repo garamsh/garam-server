@@ -12,12 +12,17 @@ import (
 )
 
 const botSwitchedOff = `-- name: BotSwitchedOff :one
-SELECT EXISTS (SELECT 1 FROM bot_switch_offs WHERE bot_grn = $1)
+SELECT EXISTS (SELECT 1 FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2)
     OR EXISTS (SELECT 1 FROM personal_bots WHERE grn = $1 AND switched_off_at IS NOT NULL)
 `
 
-func (q *Queries) BotSwitchedOff(ctx context.Context, botGrn string) (pgtype.Bool, error) {
-	row := q.db.QueryRow(ctx, botSwitchedOff, botGrn)
+type BotSwitchedOffParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+func (q *Queries) BotSwitchedOff(ctx context.Context, arg BotSwitchedOffParams) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, botSwitchedOff, arg.BotGrn, arg.OrgGrn)
 	var column_1 pgtype.Bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -52,11 +57,16 @@ func (q *Queries) DeletePersonalBot(ctx context.Context, arg DeletePersonalBotPa
 }
 
 const getBotSwitchOff = `-- name: GetBotSwitchOff :one
-SELECT switched_off_at FROM bot_switch_offs WHERE bot_grn = $1
+SELECT switched_off_at FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2
 `
 
-func (q *Queries) GetBotSwitchOff(ctx context.Context, botGrn string) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, getBotSwitchOff, botGrn)
+type GetBotSwitchOffParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+func (q *Queries) GetBotSwitchOff(ctx context.Context, arg GetBotSwitchOffParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getBotSwitchOff, arg.BotGrn, arg.OrgGrn)
 	var switched_off_at pgtype.Timestamptz
 	err := row.Scan(&switched_off_at)
 	return switched_off_at, err
@@ -189,11 +199,16 @@ func (q *Queries) SwitchOffPersonalBot(ctx context.Context, arg SwitchOffPersona
 }
 
 const switchOnBot = `-- name: SwitchOnBot :exec
-DELETE FROM bot_switch_offs WHERE bot_grn = $1
+DELETE FROM bot_switch_offs WHERE bot_grn = $1 AND org_grn = $2
 `
 
-func (q *Queries) SwitchOnBot(ctx context.Context, botGrn string) error {
-	_, err := q.db.Exec(ctx, switchOnBot, botGrn)
+type SwitchOnBotParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+func (q *Queries) SwitchOnBot(ctx context.Context, arg SwitchOnBotParams) error {
+	_, err := q.db.Exec(ctx, switchOnBot, arg.BotGrn, arg.OrgGrn)
 	return err
 }
 

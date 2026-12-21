@@ -88,7 +88,7 @@ func (m *memoryBotRecords) SwitchPersonal(_ context.Context, owner, g grn.GRN, o
 	return *b, nil
 }
 
-func (m *memoryBotRecords) SwitchOf(_ context.Context, g grn.GRN) (botrecord.Switch, error) {
+func (m *memoryBotRecords) SwitchOf(_ context.Context, _, g grn.GRN) (botrecord.Switch, error) {
 	at, ok := m.off[g]
 	if !ok {
 		return botrecord.Switch{Bot: g}, nil
@@ -96,7 +96,7 @@ func (m *memoryBotRecords) SwitchOf(_ context.Context, g grn.GRN) (botrecord.Swi
 	return botrecord.Switch{Bot: g, SwitchedOffAt: &at}, nil
 }
 
-func (m *memoryBotRecords) SetSwitch(ctx context.Context, g grn.GRN, off bool) (botrecord.Switch, error) {
+func (m *memoryBotRecords) SetSwitch(ctx context.Context, organization, g grn.GRN, off bool) (botrecord.Switch, error) {
 	if m.off == nil {
 		m.off = map[grn.GRN]time.Time{}
 	}
@@ -106,10 +106,10 @@ func (m *memoryBotRecords) SetSwitch(ctx context.Context, g grn.GRN, off bool) (
 	if !off {
 		delete(m.off, g)
 	}
-	return m.SwitchOf(ctx, g)
+	return m.SwitchOf(ctx, organization, g)
 }
 
-func (m *memoryBotRecords) SwitchedOff(_ context.Context, g grn.GRN) (bool, error) {
+func (m *memoryBotRecords) SwitchedOff(_ context.Context, _, g grn.GRN) (bool, error) {
 	_, off := m.off[g]
 	return off, nil
 }
@@ -236,7 +236,7 @@ func TestBotSwitch_AnOrganizationsBotIsSwitchedByWhoMayRegisterIt(t *testing.T) 
 		sw := decodeBody[apigen.BotSwitch](t, rec)
 		assert.Equal(t, g.String(), sw.Bot)
 		require.NotNil(t, sw.SwitchedOffAt, name)
-		off, err := records.SwitchedOff(testCtx(t), g)
+		off, err := records.SwitchedOff(testCtx(t), grn.Org(g.Organization), g)
 		require.NoError(t, err)
 		assert.True(t, off, name)
 		got := decodeBody[apigen.BotSwitch](t, f.do(t, "GET", path(g), "", f.admin))
