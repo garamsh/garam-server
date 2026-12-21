@@ -100,7 +100,7 @@ func ParseIssuer(raw string) (string, error) {
 // ClaimsSupported are the claims a token of the issuer may carry, as
 // the discovery document lists them (ADR-0334).
 var ClaimsSupported = []string{"iss", "sub", "aud", "iat", "exp", "jti", "sid", "org", "act",
-	"auth_time", "nonce", "name"}
+	"client_id", "scope", "cnf", "auth_time", "nonce", "name"}
 
 // ErrSameKey is a second key that is the signing key itself.
 var ErrSameKey = errorx.New(errorx.KindInvalidArgument,
@@ -352,6 +352,81 @@ func (i *Issuer) IssueDelegated(subject, actor grn.GRN, audience string,
 		JTI:      jti,
 		Org:      organizationOf(subject),
 	})
+}
+
+// Delegation is what a bot's token is issued for (ADR-0362 decision
+// 2). The exchange that asks has made decision 4's checks.
+type Delegation struct {
+	// Owner is the person or organization the bot acts for, read from
+	// the bot's record.
+	Owner grn.GRN
+	Bot   grn.GRN
+	// Audience is the one service the token is for.
+	Audience string
+	// Scope is the audience's action names granted, at least one.
+	Scope []string
+	// ClientID is the device that asked: a cluster's instance GRN or a
+	// desktop's registered client.
+	ClientID string
+	// SessionID is the desktop session the token is exchanged from,
+	// empty for a cluster.
+	SessionID string
+	// KeyThumbprint is the RFC 7638 thumbprint of the key to bind.
+	KeyThumbprint string
+	// Lifetime is at most [signer.MaxDelegationLifetime].
+	Lifetime time.Duration
+	// PriorActor is the `act` of the token exchanged from, where a bot
+	// acts for another bot.
+	PriorActor *signer.Actor
+}
+
+// ErrNotDelegable is a delegation whose owner is not a person or an
+// organization, or whose actor is not a bot.
+var ErrNotDelegable = errorx.New(errorx.KindInvalidArgument,
+	"identity: a bot's token is owned by a person or an organization and acted by a bot")
+
+// IssueDelegation answers a bot's token (ADR-0362 decision 2): `sub`
+// the owner, `act` the bot, bound to the key d names, and `org` the
+// organization the bot is under, none for a bot under the root owner.
+func (i *Issuer) IssueDelegation(d Delegation) (Exchanged, error) {
+	if !isOwner(d.Owner) || !isGRNOf(d.Bot, "bot") {
+		return Exchanged{}, ErrNotDelegable
+	}
+	jti, err := newJTI()
+	if err != nil {
+		return Exchanged{}, err
+	}
+	token, err := i.key.SignDelegation(signer.Delegation{
+		Issuer:        i.issuer,
+		Subject:       d.Owner.String(),
+		Audience:      d.Audience,
+		IssuedAt:      i.now(),
+		Lifetime:      d.Lifetime,
+		JTI:           jti,
+		ClientID:      d.ClientID,
+		SessionID:     d.SessionID,
+		Org:           organizationOf(d.Bot),
+		Scope:         d.Scope,
+		Actor:         d.Bot.String(),
+		PriorActor:    d.PriorActor,
+		KeyThumbprint: d.KeyThumbprint,
+	})
+	if err != nil {
+		return Exchanged{}, err
+	}
+	return Exchanged{Token: token, ExpiresIn: int(d.Lifetime / time.Second)}, nil
+}
+
+// isOwner reports whether owner may own a bot: a person or an
+// organization (ADR-0362 decision 1).
+func isOwner(owner grn.GRN) bool {
+	return isGRNOf(owner, "user") || isGRNOf(owner, grn.ServiceTypeOrg)
+}
+
+// isGRNOf reports whether g is a valid GRN of the iam type serviceType
+// with no locator.
+func isGRNOf(g grn.GRN, serviceType string) bool {
+	return g.Validate() == nil && g.Service == "iam" && g.ServiceType == serviceType && g.Locator == ""
 }
 
 // organizationOf is the `org` claim of a token whose subject is
