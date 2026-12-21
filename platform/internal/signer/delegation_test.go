@@ -102,7 +102,7 @@ func TestSignDelegation_RefusesWhatADelegationMayNotBe(t *testing.T) {
 			d.PriorActor.Actor.Issuer = ""
 		},
 		"cnf.jkt with trailing bits set": func(d *signer.Delegation) { d.KeyThumbprint = badTrailingBits },
-		"act five deep":              func(d *signer.Delegation) { d.PriorActor = actors(signer.MaxActorDepth) },
+		"act five deep":                  func(d *signer.Delegation) { d.PriorActor = actors(signer.MaxActorDepth) },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {

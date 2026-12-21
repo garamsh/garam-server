@@ -39,9 +39,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -125,7 +127,8 @@ func serveMachine(cmd *cobra.Command) error {
 		return errorx.Wrap(err, string(envMachineTrustedProxies))
 	}
 
-	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger)
+	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
+		identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)))
 	if err != nil {
 		return err
 	}

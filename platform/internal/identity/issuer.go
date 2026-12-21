@@ -125,6 +125,9 @@ type Issuer struct {
 	// flow is the authorization code flow, nil where no client is
 	// registered (garam ADR 0340).
 	flow *codeFlow
+	// botOwners reads who owns a bot under an organization, nil where
+	// the issuer is given none (ADR-0362 decision 1).
+	botOwners *botOwners
 }
 
 // Option is a setting of [NewIssuer] beyond what every issuer has.
@@ -352,93 +355,6 @@ func (i *Issuer) IssueDelegated(subject, actor grn.GRN, audience string,
 		JTI:      jti,
 		Org:      organizationOf(subject),
 	})
-}
-
-// Delegation is what a bot's token is issued for (ADR-0362 decision
-// 2). The exchange that asks has made decision 4's checks.
-type Delegation struct {
-	// Owner is the person or organization the bot acts for, read from
-	// the bot's record.
-	Owner grn.GRN
-	Bot   grn.GRN
-	// Audience is the one service the token is for.
-	Audience string
-	// Scope is the audience's action names granted, at least one.
-	Scope []string
-	// ClientID is the device that asked: a cluster's instance GRN or a
-	// desktop's registered client.
-	ClientID string
-	// SessionID is the desktop session the token is exchanged from,
-	// empty for a cluster.
-	SessionID string
-	// KeyThumbprint is the RFC 7638 thumbprint of the key to bind.
-	KeyThumbprint string
-	// Lifetime is at most [signer.MaxDelegationLifetime].
-	Lifetime time.Duration
-	// PriorActor is the `act` of the token exchanged from, where a bot
-	// acts for another bot.
-	PriorActor *signer.Actor
-}
-
-// ErrNotDelegable is a delegation whose actor is not a bot, or whose
-// owner is not the one the bot's scope admits: the organization for a
-// bot under an organization, and a person for a bot under the root
-// owner.
-var ErrNotDelegable = errorx.New(errorx.KindInvalidArgument,
-	"identity: a bot's token is acted by a bot and owned by the owner its scope admits")
-
-// IssueDelegation answers a bot's token (ADR-0362 decision 2): `sub`
-// the owner, `act` the bot, bound to the key d names, and `org` the
-// organization the bot is under, none for a bot under the root owner.
-// An audience outside [Audiences] is [ErrInvalidTarget].
-func (i *Issuer) IssueDelegation(d Delegation) (Exchanged, error) {
-	if !isGRNOf(d.Bot, "bot") || !owns(d.Owner, d.Bot) {
-		return Exchanged{}, ErrNotDelegable
-	}
-	if !knownAudience(d.Audience) {
-		return Exchanged{}, ErrInvalidTarget
-	}
-	jti, err := newJTI()
-	if err != nil {
-		return Exchanged{}, err
-	}
-	token, err := i.key.SignDelegation(signer.Delegation{
-		Issuer:        i.issuer,
-		Subject:       d.Owner.String(),
-		Audience:      d.Audience,
-		IssuedAt:      i.now(),
-		Lifetime:      d.Lifetime,
-		JTI:           jti,
-		ClientID:      d.ClientID,
-		SessionID:     d.SessionID,
-		Org:           organizationOf(d.Bot),
-		Scope:         d.Scope,
-		Actor:         d.Bot.String(),
-		PriorActor:    d.PriorActor,
-		KeyThumbprint: d.KeyThumbprint,
-	})
-	if err != nil {
-		return Exchanged{}, err
-	}
-	return Exchanged{Token: token, ExpiresIn: int(d.Lifetime / time.Second)}, nil
-}
-
-// owns reports whether owner is the owner bot's scope admits: a bot
-// under an organization is owned by that organization and a bot under
-// the root owner by a person, so no token carries one organization's
-// `sub` and another's `org`. Which person owns a personal bot is the
-// bot's record's, read by the exchange.
-func owns(owner, bot grn.GRN) bool {
-	if bot.Organization == grn.RootOwner {
-		return isGRNOf(owner, "user")
-	}
-	return isGRNOf(owner, grn.ServiceTypeOrg) && owner.Identifier == bot.Organization
-}
-
-// isGRNOf reports whether g is a valid GRN of the iam type serviceType
-// with no locator.
-func isGRNOf(g grn.GRN, serviceType string) bool {
-	return g.Validate() == nil && g.Service == "iam" && g.ServiceType == serviceType && g.Locator == ""
 }
 
 // organizationOf is the `org` claim of a token whose subject is

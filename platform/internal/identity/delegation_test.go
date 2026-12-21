@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -23,7 +26,54 @@ var (
 	orgBot     = grn.New("acme", "bot", "decl-1")
 	personsBot = grn.New(grn.RootOwner, "bot", "pc-1")
 	instance   = grn.New("acme", "instance", "one")
+	beta       = grn.Org("beta")
+	// regBot is a member's desktop bot ada registered with acme, and
+	// endedBot one whose registration ended.
+	regBot   = grn.New("acme", "bot", "reg-1")
+	endedBot = grn.New("acme", "bot", "reg-2")
+	ben      = grn.New(grn.RootOwner, "user", "ben")
+	carol    = grn.New(grn.RootOwner, "user", "carol")
 )
+
+// registrations holds acme's registered bots by GRN.
+type registrations map[grn.GRN]*registration.Bot
+
+func (r registrations) Get(_ context.Context, bot grn.GRN) (*registration.Bot, error) {
+	if row, ok := r[bot]; ok {
+		return row, nil
+	}
+	return nil, registration.ErrBotNotFound
+}
+
+// members holds each organization's members.
+type members map[grn.GRN][]grn.GRN
+
+func (m members) GetMember(_ context.Context, organization, user grn.GRN) (*org.Membership, error) {
+	for _, member := range m[organization] {
+		if member == user {
+			return &org.Membership{Organization: organization, User: user}, nil
+		}
+	}
+	return nil, org.ErrMemberNotFound
+}
+
+// botOwners is acme with ada and ben as members, regBot registered by
+// ada and active, and endedBot registered by ada and ended.
+func botOwners() identity.Option {
+	return identity.WithBotOwners(registrations{
+		regBot:   {GRN: regBot, Organization: acme, Owner: ada, State: registration.StateActive},
+		endedBot: {GRN: endedBot, Organization: acme, Owner: ada, State: registration.StateEnded},
+	}, members{acme: {ada, ben}})
+}
+
+// ownedIssuer is an issuer that reads bot owners from [botOwners].
+func ownedIssuer(t *testing.T) *identity.Issuer {
+	t.Helper()
+	issuer, err := identity.NewIssuer(issuerName, newKey(t), liveSessions(), func() time.Time { return noon },
+		botOwners())
+	require.NoError(t, err)
+	return issuer
+}
 
 func delegation(owner, bot grn.GRN) identity.Delegation {
 	return identity.Delegation{
@@ -47,13 +97,13 @@ func TestIssueDelegation_AServiceReadingTheIssuerSeesTheOwnerAsSub(t *testing.T)
 	at := &clock{at: noon}
 	key := newKey(t)
 	identifier, ctx := served(t, func(issuer string) *identity.Issuer {
-		built, err := identity.NewIssuer(issuer, key, liveSessions(), at.now)
+		built, err := identity.NewIssuer(issuer, key, liveSessions(), at.now, botOwners())
 		require.NoError(t, err)
 		return built
 	})
-	issuer, err := identity.NewIssuer(identifier, key, liveSessions(), at.now)
+	issuer, err := identity.NewIssuer(identifier, key, liveSessions(), at.now, botOwners())
 	require.NoError(t, err)
-	issued, err := issuer.IssueDelegation(delegation(acme, orgBot))
+	issued, err := issuer.IssueDelegation(context.Background(), delegation(acme, orgBot))
 	require.NoError(t, err)
 	assert.Equal(t, 600, issued.ExpiresIn)
 
@@ -71,10 +121,10 @@ func TestIssueDelegation_AServiceReadingTheIssuerSeesTheOwnerAsSub(t *testing.T)
 }
 
 func TestIssueDelegation_APersonsBotUnderTheRootOwnerNamesNoOrg(t *testing.T) {
-	issuer, _, _ := fixture(t)
+	issuer := ownedIssuer(t)
 	d := delegation(ada, personsBot)
 	d.SessionID = "sid-cli"
-	issued, err := issuer.IssueDelegation(d)
+	issued, err := issuer.IssueDelegation(context.Background(), d)
 	require.NoError(t, err)
 	claims := body(t, issued.Token)
 	assert.Equal(t, ada.String(), claims["sub"])
@@ -82,49 +132,74 @@ func TestIssueDelegation_APersonsBotUnderTheRootOwnerNamesNoOrg(t *testing.T) {
 	assert.NotContains(t, claims, "org")
 }
 
-func TestIssueDelegation_TheOwnerIsTheOneTheBotsScopeAdmits(t *testing.T) {
-	issuer, _, _ := fixture(t)
-	_, err := issuer.IssueDelegation(delegation(acme, orgBot))
-	require.NoError(t, err, "control: an organization's bot is delegated by that organization")
-	_, err = issuer.IssueDelegation(delegation(ada, personsBot))
-	require.NoError(t, err, "control: a personal bot is delegated by a person")
-
-	beta := grn.Org("beta")
+func TestIssueDelegation_TheOwnerIsTheBots(t *testing.T) {
+	issuer := ownedIssuer(t)
 	for name, d := range map[string]identity.Delegation{
-		"another organization owning an organization's bot": delegation(beta, orgBot),
-		"a person owning an organization's bot":             delegation(ada, orgBot),
-		"an organization owning a personal bot":             delegation(acme, personsBot),
-		"a cluster as owner":                                delegation(instance, orgBot),
-		"a bot as owner":                                    delegation(personsBot, orgBot),
-		"an instance as actor":                              delegation(acme, instance),
-		"a person as actor":                                 delegation(ada, ada),
-		"no bot":                                            delegation(ada, grn.GRN{}),
-		"a malformed owner":                                 delegation(grn.New("ACME", "user", "ada"), personsBot),
+		"a declared bot by its organization":      delegation(acme, orgBot),
+		"a registered bot by the member who did":  delegation(ada, regBot),
+		"a personal bot under root by its person": delegation(ada, personsBot),
+	} {
+		_, err := issuer.IssueDelegation(context.Background(), d)
+		require.NoError(t, err, "control: %s is issued", name)
+	}
+
+	for name, d := range map[string]identity.Delegation{
+		"a declared bot by another organization":    delegation(beta, orgBot),
+		"a declared bot by a member":                delegation(ada, orgBot),
+		"a registered bot by another member":        delegation(ben, regBot),
+		"a registered bot by a non-member":          delegation(carol, regBot),
+		"a registered bot by its organization":      delegation(acme, regBot),
+		"a registered bot whose registration ended": delegation(ada, endedBot),
+		"a personal bot by an organization":         delegation(acme, personsBot),
+		"a cluster as owner":                        delegation(instance, orgBot),
+		"a bot as owner":                            delegation(personsBot, orgBot),
+		"an instance as actor":                      delegation(acme, instance),
+		"a person as actor":                         delegation(ada, ada),
+		"no bot":                                    delegation(ada, grn.GRN{}),
+		"a malformed owner":                         delegation(grn.New("ACME", "user", "ada"), personsBot),
 		"an owner with a locator": delegation(grn.GRN{Organization: "root", Service: "iam",
 			ServiceType: "user", Identifier: "ada", Locator: "x"}, personsBot),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := issuer.IssueDelegation(d)
+			_, err := issuer.IssueDelegation(context.Background(), d)
 			require.ErrorIs(t, err, identity.ErrNotDelegable)
 			assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "%v", err)
 		})
 	}
 }
 
-func TestIssueDelegation_RefusesAnAudienceOutsideTheList(t *testing.T) {
+func TestIssueDelegation_ARegistrantWhoLeftTheOrganizationIsRefused(t *testing.T) {
+	issuer, err := identity.NewIssuer(issuerName, newKey(t), liveSessions(), func() time.Time { return noon },
+		identity.WithBotOwners(registrations{
+			regBot: {GRN: regBot, Organization: acme, Owner: carol, State: registration.StateActive},
+		}, members{acme: {ada}}))
+	require.NoError(t, err)
+	_, err = issuer.IssueDelegation(context.Background(), delegation(carol, regBot))
+	require.ErrorIs(t, err, identity.ErrNotDelegable, "the record names carol, who is no member")
+}
+
+func TestIssueDelegation_AnIssuerThatReadsNoOwnersIssuesNoBotUnderAnOrganization(t *testing.T) {
 	issuer, _, _ := fixture(t)
+	_, err := issuer.IssueDelegation(context.Background(), delegation(acme, orgBot))
+	assert.True(t, errorx.IsKind(err, errorx.KindFailedPrecondition), "%v", err)
+	_, err = issuer.IssueDelegation(context.Background(), delegation(ada, personsBot))
+	assert.NoError(t, err, "control: a bot under root needs no record here")
+}
+
+func TestIssueDelegation_RefusesAnAudienceOutsideTheList(t *testing.T) {
+	issuer := ownedIssuer(t)
 	d := delegation(ada, personsBot)
 	d.Audience = "elsewhere"
-	_, err := issuer.IssueDelegation(d)
+	_, err := issuer.IssueDelegation(context.Background(), d)
 	require.ErrorIs(t, err, identity.ErrInvalidTarget)
 	d.Audience = identity.AudiencePolicy
-	_, err = issuer.IssueDelegation(d)
+	_, err = issuer.IssueDelegation(context.Background(), d)
 	assert.NoError(t, err, "control: an audience on the list is issued")
 }
 
 func TestIssueDelegation_RefusesWhatTheSignerRefuses(t *testing.T) {
-	issuer, _, _ := fixture(t)
-	_, err := issuer.IssueDelegation(delegation(ada, personsBot))
+	issuer := ownedIssuer(t)
+	_, err := issuer.IssueDelegation(context.Background(), delegation(ada, personsBot))
 	require.NoError(t, err, "control: a whole delegation is issued")
 
 	nested := func(depth int) *signer.Actor {
@@ -147,13 +222,13 @@ func TestIssueDelegation_RefusesWhatTheSignerRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := delegation(ada, personsBot)
 			mutate(&d)
-			_, err := issuer.IssueDelegation(d)
+			_, err := issuer.IssueDelegation(context.Background(), d)
 			require.Error(t, err)
 			assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "%v", err)
 		})
 	}
 	d := delegation(ada, personsBot)
 	d.PriorActor = nested(signer.MaxActorDepth - 1)
-	_, err = issuer.IssueDelegation(d)
+	_, err = issuer.IssueDelegation(context.Background(), d)
 	assert.NoError(t, err, "control: four deep is issued")
 }
