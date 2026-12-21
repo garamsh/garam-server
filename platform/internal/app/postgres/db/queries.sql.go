@@ -366,6 +366,15 @@ func (q *Queries) DeleteInstanceTokens(ctx context.Context, instanceGrn string) 
 	return err
 }
 
+const deleteWorkloadIdentity = `-- name: DeleteWorkloadIdentity :exec
+DELETE FROM instance_workload_identities WHERE instance_grn = $1
+`
+
+func (q *Queries) DeleteWorkloadIdentity(ctx context.Context, instanceGrn string) error {
+	_, err := q.db.Exec(ctx, deleteWorkloadIdentity, instanceGrn)
+	return err
+}
+
 const getApp = `-- name: GetApp :one
 SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring FROM apps WHERE grn = $1
 `

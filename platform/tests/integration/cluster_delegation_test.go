@@ -40,21 +40,23 @@ func workloadIdentity(t *testing.T, kind workload.Kind, issuer, subject string, 
 }
 
 // TestClusterDelegation_AWorkloadIdentityIsRecordedReplacedAndRead
-// holds the registration's record of ADR-0362 decision 8: none is read
-// as none, a second replaces the first whole, and an instance that is
-// not recorded refuses one.
+// holds the record of ADR-0362 decision 8 (REG-9, WID-3): a
+// registration that sends none holds none, one that sends one holds
+// it, the route replaces it whole, and a registration again without
+// one holds none in place of it.
 func TestClusterDelegation_AWorkloadIdentityIsRecordedReplacedAndRead(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := apppg.New(p)
-	g := registeredCluster(t, p, s, connectorKeys(t)[0])
+	key := connectorKeys(t)[0]
+	g := registeredCluster(t, p, s, key)
 
 	_, err := s.WorkloadIdentity(ctx, g)
 	require.ErrorIs(t, err, app.ErrWorkloadIdentityNotFound)
 
 	first := workloadIdentity(t, workload.KindKubernetes, "https://oidc.cluster.test",
 		"system:serviceaccount:garam:connector", 1)
-	require.NoError(t, s.SetWorkloadIdentity(ctx, g, first))
+	require.NoError(t, s.BindKey(ctx, g, key, &first))
 	got, err := s.WorkloadIdentity(ctx, g)
 	require.NoError(t, err)
 	assert.Equal(t, first.Kind(), got.Kind())
@@ -64,15 +66,50 @@ func TestClusterDelegation_AWorkloadIdentityIsRecordedReplacedAndRead(t *testing
 
 	rotated := workloadIdentity(t, workload.KindSPIFFE, "spiffe://cluster.test",
 		"spiffe://cluster.test/ns/garam/sa/connector", 2)
-	require.NoError(t, s.SetWorkloadIdentity(ctx, g, rotated))
+	live := liveKey(t, s, g, key)
+	require.NoError(t, s.SetWorkloadIdentity(ctx, g, rotated, signed(t, g, live.ID, "wid-1")))
 	got, err = s.WorkloadIdentity(ctx, g)
 	require.NoError(t, err)
 	assert.Equal(t, workload.KindSPIFFE, got.Kind())
 	assertSameKeys(t, rotated, got)
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM instance_workload_identities WHERE instance_grn = $1", g.String()))
 
-	gone := grn.New(g.Organization, app.InstanceType, "0000000000000000")
-	assert.ErrorIs(t, s.SetWorkloadIdentity(ctx, gone, first), app.ErrInstanceNotFound)
+	require.NoError(t, s.BindKey(ctx, g, key, nil))
+	_, err = s.WorkloadIdentity(ctx, g)
+	assert.ErrorIs(t, err, app.ErrWorkloadIdentityNotFound, "a registration without one holds none")
+}
+
+// TestClusterDelegation_AWorkloadIdentityRequestIsAdmittedOnce holds
+// WID-2 at the store: the request's jti is spent once, a request signed
+// by a key the record no longer holds live and an untimely one are
+// refused unproved, and none of them replaces the identity.
+func TestClusterDelegation_AWorkloadIdentityRequestIsAdmittedOnce(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := apppg.New(p)
+	keys := connectorKeys(t)
+	g := registeredCluster(t, p, s, keys[0])
+	first := workloadIdentity(t, workload.KindKubernetes, "https://oidc.cluster.test",
+		"system:serviceaccount:garam:connector", 1)
+	other := workloadIdentity(t, workload.KindKubernetes, "https://oidc.cluster.test",
+		"system:serviceaccount:garam:other", 1)
+	live := liveKey(t, s, g, keys[0])
+
+	require.NoError(t, s.SetWorkloadIdentity(ctx, g, first, signed(t, g, live.ID, "wid-a")))
+	assert.ErrorIs(t, s.SetWorkloadIdentity(ctx, g, other, signed(t, g, live.ID, "wid-a")),
+		app.ErrWorkloadIdentityUnproved, "a repeated jti")
+
+	expired := signed(t, g, live.ID, "wid-b")
+	expired.IssuedAt, expired.ExpiresAt = time.Now().Add(-3*time.Minute), time.Now().Add(-2*time.Minute)
+	assert.ErrorIs(t, s.SetWorkloadIdentity(ctx, g, other, expired), app.ErrWorkloadIdentityUnproved, "an expired request")
+
+	require.NoError(t, s.BindKey(ctx, g, keys[1], &first))
+	assert.ErrorIs(t, s.SetWorkloadIdentity(ctx, g, other, signed(t, g, live.ID, "wid-c")),
+		app.ErrWorkloadIdentityUnproved, "a key withdrawn by the registration since")
+
+	got, err := s.WorkloadIdentity(ctx, g)
+	require.NoError(t, err)
+	assert.Equal(t, first.Subject(), got.Subject(), "no refused request replaced the identity")
 }
 
 func assertSameKeys(t *testing.T, want, got workload.Identity) {
@@ -93,8 +130,8 @@ func TestClusterDelegation_ABotAssertionsJTIIsSpentOncePerInstance(t *testing.T)
 	s := apppg.New(p)
 	records := declarationRecords(t, p, 2)
 	g, other := records[0], records[1]
-	require.NoError(t, s.BindKey(ctx, g, connectorKeys(t)[0]))
-	require.NoError(t, s.BindKey(ctx, other, connectorKeys(t)[1]))
+	require.NoError(t, s.BindKey(ctx, g, connectorKeys(t)[0], nil))
+	require.NoError(t, s.BindKey(ctx, other, connectorKeys(t)[1], nil))
 	until := time.Now().Add(time.Minute)
 
 	require.NoError(t, s.SpendJTI(ctx, g, "assertion-1", until))

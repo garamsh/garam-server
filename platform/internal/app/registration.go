@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/workload"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -24,7 +25,7 @@ func IssueRegistrationToken(ctx context.Context, credentials CredentialStore, g 
 	return token, expiresAt, nil
 }
 
-func (s *service) Register(ctx context.Context, source, token string, jwk []byte) (grn.GRN, error) {
+func (s *service) Register(ctx context.Context, source, token string, jwk, workloadIdentity []byte) (grn.GRN, error) {
 	// A listener with no exchange has nowhere to send the instance
 	// (REG-6), so it spends no token.
 	if !s.cfg.TokenEndpoint.Configured() {
@@ -48,10 +49,21 @@ func (s *service) Register(ctx context.Context, source, token string, jwk []byte
 	if err != nil {
 		return grn.GRN{}, err
 	}
+	// The identity is read after the spend too, so a malformed one
+	// costs the token as a malformed key does (REG-9). None sent holds
+	// none, in place of any the record held.
+	var id *workload.Identity
+	if len(workloadIdentity) > 0 && string(workloadIdentity) != "null" {
+		parsed, err := workload.ParseIdentity(workloadIdentity)
+		if err != nil {
+			return grn.GRN{}, ErrWorkloadIdentityInvalid
+		}
+		id = &parsed
+	}
 	// A record deleted between the spend and the bind is refused as a
 	// token that names no record is (REG-4), not answered 404, which
 	// the route does not declare.
-	if err := s.credentials.BindKey(ctx, g, key); errors.Is(err, ErrInstanceNotFound) {
+	if err := s.credentials.BindKey(ctx, g, key, id); errors.Is(err, ErrInstanceNotFound) {
 		return grn.GRN{}, ErrRegistrationRefused
 	} else if err != nil {
 		return grn.GRN{}, err

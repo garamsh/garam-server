@@ -30,6 +30,7 @@ their arguments and what they print keep the interface's names:
 | `latest-report <grn>` | reads the record's kept report and its `lastContactAt`, each `null` where there is none | `cluster`, `lastContactAt`, `report` | `getInstanceReport`, its `instance` printed as `cluster` |
 | `expire-cursors <grn>` | purges the record's log and every cursor answered so far: the purged position becomes the head, the head moves one past it, and the record's held polls are woken | `cluster` | `getInstance`, then the database |
 | `usage <grn>` | sums the usage events garam kept of the record's reports (REP-14), by declaration, route and model, `limits` counting the limit events | `cluster`, `usage` | `getInstance`, then the database |
+| `workload-identity <grn>` | reads the workload identity the record holds (REG-9, WID-3), `null` where it holds none | `cluster`, `workloadIdentity` | `getInstance`, then the database |
 | `trust-policy <grn> <file>` | has the record's organization keep the TrustPolicy spec the file holds as its trusted signers, or none where the file holds `null` (DECL-17) | `cluster`, `trustPolicy` | `getInstance`, then `putTrustPolicy` or `deleteTrustPolicy` |
 
 `declare`'s file is one JSON object: `cluster`, the record's GRN;
@@ -62,7 +63,8 @@ GARAM_FIXTURE_DATABASE_URL=postgres://... \
   organization.
 - `GARAM_FIXTURE_DATABASE_URL`: read by `--expired` and
   `expire-cursors`, the two writes no browser route makes, and by
-  `usage`, a read of one record no browser route answers. It
+  `usage` and `workload-identity`, reads of one record no browser
+  route answers. It
   must reach a Postgres on this machine (a loopback address,
   `localhost` or a unix socket, every dial checked), and the check runs
   before garam is reached.

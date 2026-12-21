@@ -10,18 +10,13 @@
 package workload
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rsa"
 	"encoding/json"
-	"net/url"
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -42,23 +37,26 @@ const (
 	AssertionTypeSPIFFE     = "urn:ietf:params:oauth:client-assertion-type:jwt-spiffe"
 )
 
-// MaxKeys bounds the keys an identity holds: the one that signs and
-// those it overlaps while the cluster replaces it.
-const MaxKeys = 8
+// ClockSkew is how far a proof's dates, and a bot assertion's beside
+// it, may be read from garam's clock: the cluster's clock is its own.
+const ClockSkew = 30 * time.Second
 
-// minRSABits is the smallest RSA modulus a key may have.
-const minRSABits = 2048
+// MaxProofLifetime bounds exp - iat of a proof (interface 4 WID-5). A
+// projected ServiceAccount token lives ten minutes at least, so this is
+// the shortest bound the default kind meets. A proof presented again
+// obtains nothing alone: the exchange also takes the instance key's
+// signature over a jti it spends once.
+const MaxProofLifetime = time.Hour
+
+// MaxKeys bounds the keys an identity holds: the one that signs and
+// those it overlaps while the cluster replaces it (WID-1).
+const MaxKeys = connection.MaxWorkloadKeys
 
 // algorithms are the signature algorithms a ServiceAccount token or a
 // JWT-SVID is signed by.
 var algorithms = []jose.SignatureAlgorithm{
 	jose.RS256, jose.RS384, jose.RS512, jose.PS256, jose.PS384, jose.PS512, jose.ES256, jose.ES384,
 }
-
-// serviceAccount is a ServiceAccount's subject,
-// system:serviceaccount:<namespace>:<name>.
-var serviceAccount = regexp.MustCompile(`^system:serviceaccount:[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?:` +
-	`[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
 
 // ErrIdentityInvalid is an identity a registration may not record.
 var ErrIdentityInvalid = errorx.New(errorx.KindInvalidArgument, "workload: not an identity a cluster may record")
@@ -84,67 +82,41 @@ type Identity struct {
 // tokens are checked against: one to [MaxKeys] public signing keys,
 // each named by kid.
 func NewIdentity(kind Kind, issuer, subject string, jwks []byte) (Identity, error) {
-	switch kind {
-	case KindKubernetes:
-		u, err := url.Parse(issuer)
-		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" ||
-			u.Fragment != "" || !serviceAccount.MatchString(subject) {
-			return Identity{}, ErrIdentityInvalid
-		}
-	case KindSPIFFE:
-		domain, ok := trustDomain(issuer)
-		if !ok || issuer != "spiffe://"+domain {
-			return Identity{}, ErrIdentityInvalid
-		}
-		if sub, ok := trustDomain(subject); !ok || sub != domain || subject == issuer {
-			return Identity{}, ErrIdentityInvalid
-		}
-	default:
+	// The form is interface 4's WID-1, checked by the specification's
+	// own check, so garam and every other server hold one form.
+	err := connection.CheckWorkloadIdentity(connection.WorkloadIdentity{
+		Kind: string(kind), Issuer: issuer, Subject: subject, JWKS: jwks,
+	})
+	if err != nil {
 		return Identity{}, ErrIdentityInvalid
 	}
 	var keys jose.JSONWebKeySet
-	if err := json.Unmarshal(jwks, &keys); err != nil || len(keys.Keys) == 0 || len(keys.Keys) > MaxKeys {
+	if err := json.Unmarshal(jwks, &keys); err != nil {
 		return Identity{}, ErrIdentityInvalid
-	}
-	seen := map[string]bool{}
-	for _, key := range keys.Keys {
-		if key.KeyID == "" || seen[key.KeyID] || !signingKey(key) {
-			return Identity{}, ErrIdentityInvalid
-		}
-		seen[key.KeyID] = true
 	}
 	return Identity{kind: kind, issuer: issuer, subject: subject, keys: keys}, nil
 }
 
-// trustDomain answers the trust domain of a SPIFFE ID or of a trust
-// domain's own name: a lower-case host with no port, user or query.
-func trustDomain(id string) (string, bool) {
-	rest, ok := strings.CutPrefix(id, "spiffe://")
-	if !ok {
-		return "", false
+// ParseIdentity reads raw as interface 4's WorkloadIdentity, the
+// member a registration or the workload identity route carries, and
+// parses it as [NewIdentity] does. Every failure is
+// [ErrIdentityInvalid].
+func ParseIdentity(raw json.RawMessage) (Identity, error) {
+	var wire connection.WorkloadIdentity
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return Identity{}, ErrIdentityInvalid
 	}
-	domain, path, _ := strings.Cut(rest, "/")
-	if domain == "" || domain != strings.ToLower(domain) || strings.ContainsAny(domain, ":@?#%") ||
-		strings.ContainsAny(path, "?#") || strings.HasSuffix(id, "/") || strings.Contains(path, "//") {
-		return "", false
-	}
-	return domain, true
+	return NewIdentity(Kind(wire.Kind), wire.Issuer, wire.Subject, wire.JWKS)
 }
 
-// signingKey reports whether key is the public half of an RSA key of
-// at least [minRSABits] or an EC key on P-256 or P-384, for signing.
-func signingKey(key jose.JSONWebKey) bool {
-	if !key.Valid() || !key.IsPublic() || (key.Use != "" && key.Use != "sig") {
-		return false
+// Wire is id in interface 4's WorkloadIdentity form, as a route
+// answers it.
+func (i Identity) Wire() (connection.WorkloadIdentity, error) {
+	jwks, err := i.JWKS()
+	if err != nil {
+		return connection.WorkloadIdentity{}, err
 	}
-	switch public := key.Key.(type) {
-	case *rsa.PublicKey:
-		return public.N.BitLen() >= minRSABits
-	case *ecdsa.PublicKey:
-		return public.Curve == elliptic.P256() || public.Curve == elliptic.P384()
-	default:
-		return false
-	}
+	return connection.WorkloadIdentity{Kind: string(i.kind), Issuer: i.issuer, Subject: i.subject, JWKS: jwks}, nil
 }
 
 // Kind, Issuer and Subject are what the registration recorded.
@@ -171,11 +143,13 @@ func (i Identity) AssertionType() string {
 }
 
 // Verify answers nil where token is a proof of this identity for
-// audience at now: signed by a key of the set its header names, of the
-// recorded subject, naming audience among its `aud`, with an `exp` that
-// has not passed. A ServiceAccount token also names the recorded
-// issuer; a JWT-SVID's subject is in the recorded trust domain by
-// [NewIdentity]. Every failure is [ErrProofRefused].
+// audience at now: signed by an asymmetric algorithm under a key of the
+// set its header names, of the recorded subject, naming audience among
+// its `aud`, with an `iat` and an `exp` at most [MaxProofLifetime]
+// after it that has not passed, each read within [ClockSkew]. A
+// ServiceAccount token also names the recorded issuer; a JWT-SVID's
+// subject is in the recorded trust domain by [NewIdentity]. Every
+// failure is [ErrProofRefused].
 func (i Identity) Verify(token, audience string, now time.Time) error {
 	parsed, err := jwt.ParseSigned(token, algorithms)
 	if err != nil || len(parsed.Headers) != 1 {
@@ -193,7 +167,9 @@ func (i Identity) Verify(token, audience string, now time.Time) error {
 	if i.kind == KindKubernetes {
 		expected.Issuer = i.issuer
 	}
-	if claims.Expiry == nil || claims.ValidateWithLeeway(expected, jwt.DefaultLeeway) != nil {
+	if claims.Expiry == nil || claims.IssuedAt == nil ||
+		claims.Expiry.Time().Sub(claims.IssuedAt.Time()) > MaxProofLifetime ||
+		claims.ValidateWithLeeway(expected, ClockSkew) != nil {
 		return ErrProofRefused
 	}
 	return nil

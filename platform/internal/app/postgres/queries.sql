@@ -260,6 +260,9 @@ WHERE n.grn = sqlc.arg('grn') AND a.grn = n.app_grn AND a.automatic_install;
 -- name: GetWorkloadIdentity :one
 SELECT kind, issuer, subject, jwks FROM instance_workload_identities WHERE instance_grn = $1;
 
+-- name: DeleteWorkloadIdentity :exec
+DELETE FROM instance_workload_identities WHERE instance_grn = $1;
+
 -- A row is replaced whole, and an instance no row holds writes none.
 -- name: SetWorkloadIdentity :execrows
 INSERT INTO instance_workload_identities (instance_grn, kind, issuer, subject, jwks)

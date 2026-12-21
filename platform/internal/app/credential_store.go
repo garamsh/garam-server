@@ -25,10 +25,11 @@ type CredentialStore interface {
 	// ErrRegistrationRefused where it was spent, expired or unknown
 	// (REG-3, REG-4).
 	SpendRegistrationToken(ctx context.Context, hash string) (grn.GRN, error)
-	// BindKey withdraws every key g held, deletes their tokens and
-	// binds key as g's only live key, in one transaction (REG-6).
+	// BindKey withdraws every key g held, deletes their tokens, binds
+	// key as g's only live key and holds id as g's workload identity,
+	// none where id is nil, in one transaction (REG-6, REG-9).
 	// ErrInstanceNotFound where the record went meanwhile.
-	BindKey(ctx context.Context, g grn.GRN, key PublicKey) error
+	BindKey(ctx context.Context, g grn.GRN, key PublicKey, id *workload.Identity) error
 	// VerificationKey answers g's live key kid, or
 	// operator.ErrClientInvalid where none is.
 	VerificationKey(ctx context.Context, g grn.GRN, kid string) (Key, error)
@@ -48,9 +49,13 @@ type CredentialStore interface {
 	// (ADR-0362 decision 8), or ErrWorkloadIdentityNotFound where its
 	// registration recorded none.
 	WorkloadIdentity(ctx context.Context, g grn.GRN) (workload.Identity, error)
-	// SetWorkloadIdentity replaces what g's workloads prove themselves
-	// by with id. ErrInstanceNotFound where no record is g.
-	SetWorkloadIdentity(ctx context.Context, g grn.GRN, id workload.Identity) error
+	// SetWorkloadIdentity replaces g's workload identity with id, in
+	// one transaction holding the live key that signed authorization,
+	// checking its dates at the database's time and spending its jti
+	// (WID-2, WID-3). A key withdrawn meanwhile, an untimely request
+	// and a spent jti each answer ErrWorkloadIdentityUnproved.
+	SetWorkloadIdentity(ctx context.Context, g grn.GRN, id workload.Identity,
+		authorization operator.VerifiedAssertion) error
 	// SpendJTI spends jti of an assertion g's key signed, kept until
 	// expiresAt, or answers ErrJTISpent where it was spent before.
 	SpendJTI(ctx context.Context, g grn.GRN, jti string, expiresAt time.Time) error

@@ -79,8 +79,9 @@ func (s *Store) SpendRegistrationToken(ctx context.Context, hash string) (grn.GR
 	return storedGRN(row.InstanceGrn)
 }
 
-// BindKey withdraws g's keys and its tokens, and binds key.
-func (s *Store) BindKey(ctx context.Context, g grn.GRN, key app.PublicKey) error {
+// BindKey withdraws g's keys and its tokens, binds key, and holds id
+// as g's workload identity, or none where id is nil.
+func (s *Store) BindKey(ctx context.Context, g grn.GRN, key app.PublicKey, id *workload.Identity) error {
 	jwk, err := key.JWK()
 	if err != nil {
 		return err
@@ -97,7 +98,13 @@ func (s *Store) BindKey(ctx context.Context, g grn.GRN, key app.PublicKey) error
 		}); err != nil {
 			return pgxerr.Classify(err, "bind instance key", nil, nil)
 		}
-		return nil
+		if id == nil {
+			if err := q.DeleteWorkloadIdentity(ctx, g.String()); err != nil {
+				return pgxerr.Classify(err, "delete workload identity", nil, nil)
+			}
+			return nil
+		}
+		return setWorkloadIdentity(ctx, q, g, *id)
 	})
 }
 
@@ -339,13 +346,29 @@ func (s *Store) WorkloadIdentity(ctx context.Context, g grn.GRN) (workload.Ident
 	return id, nil
 }
 
-// SetWorkloadIdentity replaces g's workload identity with id.
-func (s *Store) SetWorkloadIdentity(ctx context.Context, g grn.GRN, id workload.Identity) error {
+// SetWorkloadIdentity replaces g's workload identity with id, once
+// authorization's key is held live and its jti spent.
+func (s *Store) SetWorkloadIdentity(ctx context.Context, g grn.GRN, id workload.Identity,
+	authorization operator.VerifiedAssertion) error {
+	return s.inTx(ctx, g, app.ErrWorkloadIdentityUnproved, func(q *db.Queries, now time.Time) error {
+		if err := holdLiveKey(ctx, q, g, authorization.KeyID, app.ErrWorkloadIdentityUnproved); err != nil {
+			return err
+		}
+		if err := spend(ctx, q, g, now, []operator.VerifiedAssertion{authorization},
+			app.ErrWorkloadIdentityUnproved); err != nil {
+			return err
+		}
+		return setWorkloadIdentity(ctx, q, g, id)
+	})
+}
+
+// setWorkloadIdentity writes id as g's workload identity, whole.
+func setWorkloadIdentity(ctx context.Context, q *db.Queries, g grn.GRN, id workload.Identity) error {
 	jwks, err := id.JWKS()
 	if err != nil {
 		return err
 	}
-	n, err := s.q.SetWorkloadIdentity(ctx, db.SetWorkloadIdentityParams{
+	n, err := q.SetWorkloadIdentity(ctx, db.SetWorkloadIdentityParams{
 		InstanceGrn: g.String(), Kind: string(id.Kind()), Issuer: id.Issuer(), Subject: id.Subject(), Jwks: jwks,
 	})
 	if err != nil {

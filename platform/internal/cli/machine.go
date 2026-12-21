@@ -47,6 +47,7 @@ import (
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
+	connectionspec "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -431,7 +432,9 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// server serves.
 	authority := NewAuthorityService(pool, cfg.Decisions)
 	instances := app.NewService(appStore, app.Config{Now: cfg.Now, TokenEndpoint: endpoint,
-		RotationURLs: clusterRotationURLs(cfg.TokenURL, string(cfg.Issuer)), RegistrationLimit: cfg.InstanceRegistrationLimit})
+		RotationURLs:         clusterRouteURLs(cfg.TokenURL, string(cfg.Issuer), clusterRotationPath),
+		WorkloadIdentityURLs: clusterRouteURLs(cfg.TokenURL, string(cfg.Issuer), connectionspec.WorkloadIdentityPath),
+		RegistrationLimit:    cfg.InstanceRegistrationLimit})
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,

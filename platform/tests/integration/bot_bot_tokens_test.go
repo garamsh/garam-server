@@ -40,7 +40,7 @@ func connectedOn(t *testing.T, p *pgxpool.Pool, records []grn.GRN) []actor {
 	keys := connectorKeys(t)
 	out := make([]actor, 0, len(records))
 	for i, g := range records {
-		require.NoError(t, s.BindKey(ctx, g, keys[i]))
+		require.NoError(t, s.BindKey(ctx, g, keys[i], nil))
 		token := &app.Token{Instance: g, Value: "garam_ct_actor-" + g.Identifier}
 		require.NoError(t, s.RecordAssertionToken(ctx, signed(t, g, liveKey(t, s, g, keys[i]).ID, "jti-"+g.Identifier), token))
 		out = append(out, actor{g: g, kid: keys[i].KID(), token: token.Value})
@@ -165,7 +165,7 @@ func TestBotTokens_ATokenGoesWithWhatRevokesIt(t *testing.T) {
 	assert.ErrorIs(t, other.mint(ctx, s, "fourth", "garam_bt_late"), app.ErrTokenInvalid,
 		"an actor whose key is revoked mints nothing")
 
-	require.NoError(t, apppg.New(p).BindKey(ctx, a.g, connectorKeys(t)[2]))
+	require.NoError(t, apppg.New(p).BindKey(ctx, a.g, connectorKeys(t)[2], nil))
 	hashes()
 }
 

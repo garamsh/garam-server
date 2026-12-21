@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/signer"
+	"github.com/garamsh/garam-server/platform/internal/workload"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -31,9 +32,6 @@ const (
 	TokenTypeBotAssertion = TokenTypeJWT
 	// MaxBotAssertionLifetime is the longest a bot assertion lives.
 	MaxBotAssertionLifetime = 60 * time.Second
-	// assertionLeeway is the clock skew a bot assertion's dates are
-	// read with.
-	assertionLeeway = 5 * time.Second
 )
 
 var (
@@ -105,9 +103,12 @@ type botAssertion struct {
 // the device's, for this endpoint, not replayed and names a key; a live
 // declaration places the bot on the instance; the audience is a
 // deployment of a service that declaration names; and each scope is an
-// action of that service. The owner is the instance's organization,
-// whose declared bot it is, and the token is bound to the assertion's
-// key. Past BotTokensPerInstance it answers *operator.Exceeded.
+// action of that service. The owner is the bot's as the issuer reads
+// it: the member who registered a registered bot while they are still
+// a member, and the organization for its declared bot. A refusal read
+// before the bot names the organization as the owner. The token is
+// bound to the assertion's key. Past BotTokensPerInstance it answers
+// *operator.Exceeded.
 func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (Delegated, error) {
 	out := Delegated{Audience: ex.Audience}
 	if s.cfg.Delegations == nil || s.cfg.Installations == nil {
@@ -124,15 +125,19 @@ func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (De
 		return out, err
 	}
 	device := holder.Instance
-	out.Device, out.Owner = device, grn.Org(device.Organization)
+	organization := grn.Org(device.Organization)
+	out.Device, out.Owner = device, organization
+	// The workload proves the device before anything is counted or
+	// asked of it, so a caller holding only a stolen access token
+	// spends neither the device's bound nor a policy decision.
+	now := s.cfg.Now()
+	if err := s.proveWorkload(ctx, device, ex, now); err != nil {
+		return out, err
+	}
 	if err := s.botTokenLimit.Check(device.String()); err != nil {
 		return out, err
 	}
 	if err := Hosts(ctx, s.cfg.Decisions, holder.Installation, holder.RequestsBotHosting); err != nil {
-		return out, err
-	}
-	now := s.cfg.Now()
-	if err := s.proveWorkload(ctx, device, ex, now); err != nil {
 		return out, err
 	}
 	assertion, err := s.readBotAssertion(ctx, device, ex.BotAssertion, now)
@@ -148,7 +153,11 @@ func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (De
 	if err != nil {
 		return out, err
 	}
-	deployment, err := s.cfg.Deployments.Registered(ctx, s.cfg.Installations, out.Owner, ex.Audience)
+	if out.Owner, err = s.cfg.Delegations.OwnerOf(ctx, bot); err != nil {
+		out.Owner = organization
+		return out, err
+	}
+	deployment, err := s.cfg.Deployments.Registered(ctx, s.cfg.Installations, organization, ex.Audience)
 	if errors.Is(err, app.ErrDeploymentNotFound) {
 		return out, ErrServiceAudienceRefused
 	}
@@ -237,7 +246,7 @@ func (s *service) readBotAssertion(ctx context.Context, device grn.GRN, token st
 		claims.IssuedAt == nil || claims.Expiry == nil ||
 		claims.Expiry.Time().Sub(claims.IssuedAt.Time()) > MaxBotAssertionLifetime ||
 		!slices.ContainsFunc(claims.Audience, s.cfg.TokenEndpoint.Accepts) ||
-		claims.ValidateWithLeeway(jwt.Expected{Time: now}, assertionLeeway) != nil {
+		claims.ValidateWithLeeway(jwt.Expected{Time: now}, workload.ClockSkew) != nil {
 		return verifiedAssertion{}, ErrBotAssertionRefused
 	}
 	thumbprint, ok := bindableKey(extra.Cnf.JWK)
@@ -245,7 +254,7 @@ func (s *service) readBotAssertion(ctx context.Context, device grn.GRN, token st
 		return verifiedAssertion{}, ErrBotAssertionRefused
 	}
 	return verifiedAssertion{subject: claims.Subject, jti: claims.ID,
-		expiresAt: claims.Expiry.Time().Add(assertionLeeway), keyThumbprint: thumbprint}, nil
+		expiresAt: claims.Expiry.Time().Add(workload.ClockSkew), keyThumbprint: thumbprint}, nil
 }
 
 // bindableKey answers the RFC 7638 thumbprint of key where it is the

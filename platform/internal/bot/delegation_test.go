@@ -7,6 +7,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -111,10 +112,23 @@ func (s *delegationStore) IsInstallationLive(context.Context, grn.GRN) (bool, er
 	return s.installed, nil
 }
 
-// delegationIssuer records what it was asked to sign.
+// delegationIssuer records what it was asked to sign, and answers a
+// bot's owner from owners, the organization where it holds none.
 type delegationIssuer struct {
-	issued []identity.Delegation
-	err    error
+	issued   []identity.Delegation
+	err      error
+	owners   map[grn.GRN]grn.GRN
+	ownerErr error
+}
+
+func (d *delegationIssuer) OwnerOf(_ context.Context, bot grn.GRN) (grn.GRN, error) {
+	if d.ownerErr != nil {
+		return grn.GRN{}, d.ownerErr
+	}
+	if owner, ok := d.owners[bot]; ok {
+		return owner, nil
+	}
+	return grn.Org(bot.Organization), nil
 }
 
 func (d *delegationIssuer) IssueDelegation(_ context.Context, del identity.Delegation) (identity.Exchanged, error) {
@@ -333,6 +347,21 @@ func TestMintDelegation_Refuses(t *testing.T) {
 			claims.Expiry = jwt.NewNumericDate(now.Add(-2 * time.Minute))
 			e.WorkloadProof = sign(t, f.workload, workloadKeyID, claims)
 		}, bot.ErrWorkloadUnproved, false},
+		{"a token of another ServiceAccount", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims := serviceAccountClaims()
+			claims.Subject = "system:serviceaccount:garam:other"
+			e.WorkloadProof = sign(t, f.workload, workloadKeyID, claims)
+		}, bot.ErrWorkloadUnproved, false},
+		{"a token naming no audience", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims := serviceAccountClaims()
+			claims.Audience = nil
+			e.WorkloadProof = sign(t, f.workload, workloadKeyID, claims)
+		}, bot.ErrWorkloadUnproved, false},
+		{"a token without an expiry", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims := serviceAccountClaims()
+			claims.Expiry = nil
+			e.WorkloadProof = sign(t, f.workload, workloadKeyID, claims)
+		}, bot.ErrWorkloadUnproved, false},
 		{"another proof type", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.WorkloadProofType = workload.AssertionTypeSPIFFE
 		}, bot.ErrWorkloadUnproved, false},
@@ -341,6 +370,14 @@ func TestMintDelegation_Refuses(t *testing.T) {
 		{"an assertion by a key not the device's", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
 			claims, cnf := f.assertionClaims(t)
 			e.BotAssertion = sign(t, other, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an unsigned assertion (alg none)", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			e.BotAssertion = unsigned(t, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused, false},
+		{"an assertion HS256 keyed by the device's public key", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			e.BotAssertion = hmacSigned(t, &f.store.deviceKey.PublicKey, deviceKID, claims, cnf)
 		}, bot.ErrBotAssertionRefused, false},
 		{"an assertion under a kid not live", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
 			claims, cnf := f.assertionClaims(t)
@@ -400,6 +437,10 @@ func TestMintDelegation_Refuses(t *testing.T) {
 		{"a declaration withdrawn", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
 			f.store.tombstone = true
 		}, bot.ErrBotNotPlaced, true},
+		// The owner: a registered bot's registrant who left refuses it.
+		{"an owner the issuer refuses", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.issuer.ownerErr = identity.ErrNotDelegable
+		}, identity.ErrNotDelegable, true},
 		// Check 4: the audience is a deployment the declaration names.
 		{"an audience no deployment holds", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Audience = "tracker.test"
@@ -431,6 +472,7 @@ func TestMintDelegation_Refuses(t *testing.T) {
 				return
 			}
 			assert.Equal(t, self, got.Device)
+			assert.Equal(t, grn.Org(self.Organization), got.Owner, "a refusal names the organization")
 			assert.Equal(t, tc.bot, !got.Bot.IsZero(), "the bot is answered once read: %v", got.Bot)
 		})
 	}
@@ -483,4 +525,92 @@ func TestMintDelegation_IsUnavailableWithoutAnIssuer(t *testing.T) {
 	_, err := svc.MintDelegation(context.Background(), f.exchange(t))
 	assert.ErrorIs(t, err, bot.ErrDelegationsUnavailable)
 	assert.Empty(t, f.store.resolveHash, "nothing was read")
+}
+
+// TestMintDelegation_OwnsARegisteredBotByItsRegistrant holds the owner
+// the issuer reads for a registered bot as the token's subject.
+func TestMintDelegation_OwnsARegisteredBotByItsRegistrant(t *testing.T) {
+	f := newClusterFixture(t)
+	placed := bot.BotGRN(self.Organization, delegationBotID)
+	ada := grn.New(grn.RootOwner, "user", "ada")
+	f.issuer.owners = map[grn.GRN]grn.GRN{placed: ada}
+	got, err := f.svc.MintDelegation(context.Background(), f.exchange(t))
+	require.NoError(t, err)
+	assert.Equal(t, ada, got.Owner)
+	require.Len(t, f.issuer.issued, 1)
+	assert.Equal(t, ada, f.issuer.issued[0].Owner)
+}
+
+// TestMintDelegation_BindsTheKeyEachAssertionCarries holds cnf.jkt to
+// the assertion's own cnf.jwk: another key binds another thumbprint.
+func TestMintDelegation_BindsTheKeyEachAssertionCarries(t *testing.T) {
+	f := newClusterFixture(t)
+	first := thumbprintOf(t, f.proofKey)
+	_, err := f.svc.MintDelegation(context.Background(), f.exchange(t))
+	require.NoError(t, err)
+
+	f.proofKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	claims, cnf := f.assertionClaims(t)
+	claims.ID = "second-jti"
+	ex := f.exchange(t)
+	ex.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+	_, err = f.svc.MintDelegation(context.Background(), ex)
+	require.NoError(t, err)
+
+	require.Len(t, f.issuer.issued, 2)
+	assert.Equal(t, first, f.issuer.issued[0].KeyThumbprint)
+	assert.Equal(t, thumbprintOf(t, f.proofKey), f.issuer.issued[1].KeyThumbprint)
+	assert.NotEqual(t, f.issuer.issued[0].KeyThumbprint, f.issuer.issued[1].KeyThumbprint)
+}
+
+// TestMintDelegation_ProvesTheWorkloadBeforeCountingOrAsking holds that
+// an exchange whose workload proof fails neither asks the hosting
+// decision nor draws on the device's bound of BotTokensPerInstance.
+func TestMintDelegation_ProvesTheWorkloadBeforeCountingOrAsking(t *testing.T) {
+	f := newClusterFixture(t)
+	refused := f.exchange(t)
+	refused.WorkloadProofType = workload.AssertionTypeSPIFFE
+	for range bot.BotTokensPerInstance {
+		_, err := f.svc.MintDelegation(context.Background(), refused)
+		require.ErrorIs(t, err, bot.ErrWorkloadUnproved)
+	}
+	assert.Empty(t, f.hosts.asked, "no hosting decision is asked for an unproved workload")
+	_, err := f.svc.MintDelegation(context.Background(), f.exchange(t))
+	require.NoError(t, err, "the refused exchanges drew nothing on the bound")
+}
+
+// unsigned is claims under a header of `alg: none` naming kid, with an
+// empty signature.
+func unsigned(t *testing.T, kid string, claims ...any) string {
+	t.Helper()
+	header, err := json.Marshal(map[string]string{"alg": "none", "typ": "JWT", "kid": kid})
+	require.NoError(t, err)
+	payload := map[string]any{}
+	for _, c := range claims {
+		raw, err := json.Marshal(c)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(raw, &payload))
+	}
+	body, err := json.Marshal(payload)
+	require.NoError(t, err)
+	return base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(body) + "."
+}
+
+// hmacSigned is claims signed HS256 under the DER of public, which
+// anyone holding the device's public key can compute.
+func hmacSigned(t *testing.T, public *rsa.PublicKey, kid string, claims ...any) string {
+	t.Helper()
+	secret, err := x509.MarshalPKIXPublicKey(public)
+	require.NoError(t, err)
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256, Key: secret},
+		(&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", kid))
+	require.NoError(t, err)
+	builder := jwt.Signed(signer)
+	for _, c := range claims {
+		builder = builder.Claims(c)
+	}
+	token, err := builder.Serialize()
+	require.NoError(t, err)
+	return token
 }

@@ -5,6 +5,8 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"testing"
 	"time"
@@ -76,7 +78,7 @@ func sign(t *testing.T, key signingKey, claims jwt.Claims) string {
 // serviceAccountClaims are a projected token's for the connector.
 func serviceAccountClaims() jwt.Claims {
 	return jwt.Claims{Issuer: clusterIss, Subject: connector, Audience: jwt.Audience{tokenURL},
-		IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)), Expiry: jwt.NewNumericDate(now.Add(time.Hour))}
+		IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)), Expiry: jwt.NewNumericDate(now.Add(50 * time.Minute))}
 }
 
 // svidClaims are a JWT-SVID's for the connector.
@@ -109,7 +111,12 @@ func TestVerify_AProjectedServiceAccountTokenOfTheRecordedIssuerProvesTheCluster
 		"an expired token":               sign(t, current, withExpiry(serviceAccountClaims(), now.Add(-2*time.Minute))),
 		"no expiry":                      sign(t, current, withNoExpiry(serviceAccountClaims())),
 		"issued in the future":           sign(t, current, withIssued(serviceAccountClaims(), now.Add(10*time.Minute))),
-		"not a JWT":                      "not-a-token",
+		"no iat":                         sign(t, current, withNoIssued(serviceAccountClaims())),
+		"living past the lifetime cap": sign(t, current, withIssued(withExpiry(serviceAccountClaims(),
+			now.Add(time.Minute)), now.Add(time.Minute-workload.MaxProofLifetime-time.Second))),
+		"unsigned (alg none)":           unsigned(t, serviceAccountClaims(), "k2"),
+		"HS256 keyed by the public key": hmacSigned(t, current, serviceAccountClaims()),
+		"not a JWT":                     "not-a-token",
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := id.Verify(token, tokenURL, now)
@@ -130,8 +137,12 @@ func TestVerify_AJWTSVIDOfTheRecordedTrustDomainProvesTheCluster(t *testing.T) {
 		"a key of a bundle the registration does not name": sign(t, ecKey(t, "td-1"), svidClaims()),
 		"another workload of the trust domain": sign(t, bundle,
 			withSubject(svidClaims(), "spiffe://acme.example/ns/default/sa/x")),
-		"another audience": sign(t, bundle, withAudience(svidClaims(), "https://other.test")),
-		"an expired SVID":  sign(t, bundle, withExpiry(svidClaims(), now.Add(-2*time.Minute))),
+		"another audience":              sign(t, bundle, withAudience(svidClaims(), "https://other.test")),
+		"an expired SVID":               sign(t, bundle, withExpiry(svidClaims(), now.Add(-2*time.Minute))),
+		"no exp":                        sign(t, bundle, withNoExpiry(svidClaims())),
+		"no aud":                        sign(t, bundle, withNoAudience(svidClaims())),
+		"unsigned (alg none)":           unsigned(t, svidClaims(), "td-1"),
+		"HS256 keyed by the public key": hmacSigned(t, bundle, svidClaims()),
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.ErrorIs(t, id.Verify(token, tokenURL, now), workload.ErrProofRefused)
@@ -184,3 +195,31 @@ func withAudience(c jwt.Claims, aud string) jwt.Claims { c.Audience = jwt.Audien
 func withExpiry(c jwt.Claims, at time.Time) jwt.Claims { c.Expiry = jwt.NewNumericDate(at); return c }
 func withNoExpiry(c jwt.Claims) jwt.Claims             { c.Expiry = nil; return c }
 func withIssued(c jwt.Claims, at time.Time) jwt.Claims { c.IssuedAt = jwt.NewNumericDate(at); return c }
+func withNoIssued(c jwt.Claims) jwt.Claims             { c.IssuedAt = nil; return c }
+func withNoAudience(c jwt.Claims) jwt.Claims           { c.Audience = nil; return c }
+
+// unsigned is claims under a header of `alg: none` naming kid, with an
+// empty signature: the token an algorithm-confusion attack sends.
+func unsigned(t *testing.T, claims jwt.Claims, kid string) string {
+	t.Helper()
+	header, err := json.Marshal(map[string]string{"alg": "none", "typ": "JWT", "kid": kid})
+	require.NoError(t, err)
+	payload, err := json.Marshal(claims)
+	require.NoError(t, err)
+	return base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload) + "."
+}
+
+// hmacSigned is claims signed HS256 under the DER of key's public half,
+// which an attacker can read off the recorded set: the token that
+// passes where a verifier lets the header pick the algorithm.
+func hmacSigned(t *testing.T, key signingKey, claims jwt.Claims) string {
+	t.Helper()
+	secret, err := x509.MarshalPKIXPublicKey(key.public.Key)
+	require.NoError(t, err)
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256,
+		Key: jose.JSONWebKey{Key: secret, KeyID: key.public.KeyID}}, (&jose.SignerOptions{}).WithType("JWT"))
+	require.NoError(t, err)
+	token, err := jwt.Signed(signer).Claims(claims).Serialize()
+	require.NoError(t, err)
+	return token
+}
