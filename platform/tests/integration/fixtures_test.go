@@ -578,8 +578,14 @@ func (c *currentDecisions) Evaluate(ctx context.Context, q policydecision.Questi
 	if err != nil {
 		return policydecision.Decision{}, err
 	}
+	// A page is decided as its organization is: this fake knows roles and
+	// no shares, which the real service's cases below hold.
+	resource := q.Resource
+	if resource.ServiceType == "document" {
+		resource = grn.Org(owning)
+	}
 	return policydecision.Decision{Allowed: matchAny(m.Role.Actions(), q.Action) &&
-		matchAny([]string{grn.Org(owning).String(), grn.OrgPattern(owning)}, q.Resource.String())}, nil
+		matchAny([]string{grn.Org(owning).String(), grn.OrgPattern(owning)}, resource.String())}, nil
 }
 
 // matchAny reports whether value matches one of patterns, where `*`

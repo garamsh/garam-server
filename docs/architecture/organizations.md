@@ -354,7 +354,10 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
 
 Accepted and not built: [ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
 replaces the list below once its migrations land. Until then, the list
-below is the Cowork. What it decides:
+below is the Cowork, except that access is decided per page by the
+policy service ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md), [authz.md](./authz.md)) and an
+organization's `coworkDefaultRole` is the role its members hold on a
+page nothing narrows. What it decides:
 
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,

@@ -251,10 +251,10 @@ func assertReshaped175(ctx context.Context, t *testing.T, p *pgxpool.Pool) {
 
 	ship := page(mig175Ship)
 	assert.Equal(t, map[string]any{
-		"assignee":                  mig175Bob,
-		"accountable":               mig175Ada,
-		"status":                    "doing",
-		"due":                       map[string]any{"start": "2026-12-24"},
+		"assignee":                   mig175Bob,
+		"accountable":                mig175Ada,
+		"status":                     "doing",
+		"due":                        map[string]any{"start": "2026-12-24"},
 		defs["Notes"]["id"].(string): "soon",
 	}, ship["properties"], "a to-do's columns are built-in properties beside its field values")
 	runs := jsonRowsAt175(ctx, t, p, `SELECT to_jsonb(r) - 'id' - 'node_id' - 'note_sealed' FROM cowork_runs r WHERE node_id = $1 ORDER BY seq`, mig175Ship)

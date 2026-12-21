@@ -319,14 +319,24 @@ true of the platform.
   with a forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
-- **Accepted and not built: a Cowork page is an `Iam::Document`.**
-  `document.read`, `document.comment`, `document.write` and
-  `document.manage` apply to a page as to the organization, a share is
-  a permit naming a person, a bot or an `Iam::Team`, "only those
-  listed" and a bot's home are forbids, and no page is left without a
-  principal holding `document.manage`; until it is built, the bullet
-  above holds
-  ([ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+- **A Cowork page is an `Iam::Document`, and every page route asks the
+  policy service on the page.** `document.read`, `document.comment`,
+  `document.write` and `document.manage` apply to a page as to the
+  organization. The platform feeds each page, and writes as policies
+  with no writer, under the reserved prefix `doc-`: a share, which is a
+  permit naming a person, a bot or an `Iam::Team`, "only those listed",
+  which is a forbid `unless` the principal is in the page's
+  `Iam::Listing`, a bot's home, which is a forbid `unless` the principal
+  is the bot or its owner, and the organization's default role, which
+  is a permit for its members. A member's role holds `document.read`
+  alone. No page that is listed only is left without a user or a team
+  holding `document.manage` (`cowork.no_manager`). Not built: the owner
+  sharing a bot's home with the organization does not narrow the home's
+  forbid to its memory page, because no field of the share API says it;
+  the permission check asks `document.comment` on the organization only,
+  because `PermissionResourceType` has no `document`
+  ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md),
+  [ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
   decision 9).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by

@@ -8,6 +8,7 @@ require (
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
 	github.com/garamsh/garam/api v0.0.0-20261221213303-9a6ac35c6e88
 	github.com/garamsh/garam/bot/api v0.22.1-0.20261221213303-9a6ac35c6e88
+	github.com/garamsh/garam/lib/cowork v0.0.0-20261221213303-9a6ac35c6e88
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261221213303-9a6ac35c6e88
 	github.com/garamsh/garam/lib/grn v0.0.0-20261221213303-9a6ac35c6e88
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261221213303-9a6ac35c6e88
@@ -99,7 +100,6 @@ require (
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
 	github.com/garamsh/garam/garam-cli v0.0.0-20261221213303-9a6ac35c6e88 // indirect
-	github.com/garamsh/garam/lib/cowork v0.0.0-20261221213303-9a6ac35c6e88 // indirect
 	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261221213303-9a6ac35c6e88 // indirect
 	github.com/garamsh/garam/lib/session v0.0.0-20261221213303-9a6ac35c6e88 // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect

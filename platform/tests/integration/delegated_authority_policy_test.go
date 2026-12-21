@@ -120,8 +120,8 @@ var (
 // removePolicies removes every policy the service holds for the
 // organizations of the case's database, each as its owner, and fails
 // the case on a removal the service refuses, and unless the service
-// then lists nothing but role links. A role link the feed wrote is
-// removed as the platform does, naming no writer, after the rest, since
+// then lists nothing but role links. A role link the feed wrote, or a
+// policy it wrote for a page, is removed as the platform does, naming no writer, after the rest, since
 // the service lists for a writer only and the owner's own link is what
 // gives the owner standing. An organization with no owner is swept as
 // one of its administrators; one with neither holds nothing to list. The suites run one package at a time
@@ -147,8 +147,11 @@ func (r *realPolicy) removePolicies(t *testing.T) {
 	}
 	rows.Close()
 	require.NoError(t, rows.Err())
+	// A policy the platform wrote, a link or what it wrote for a Cowork
+	// page (ADR-0373), is removed as the platform removes it.
 	isLink := func(summary *policyv1.PolicySummary) bool {
-		return strings.HasPrefix(path.Base(summary.GetPolicy()), "link-")
+		name := path.Base(summary.GetPolicy())
+		return strings.HasPrefix(name, "link-") || strings.HasPrefix(name, "doc-")
 	}
 	for _, o := range all {
 		sweptMu.Lock()

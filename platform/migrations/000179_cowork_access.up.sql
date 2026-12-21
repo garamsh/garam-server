@@ -85,7 +85,7 @@ LANGUAGE sql STABLE AS $$
     SELECT cowork_default_role FROM orgs WHERE grn = split_part(p_id, ' ', 2)
 $$;
 
-CREATE FUNCTION policy_entity_state(p_type text, p_id text)
+CREATE OR REPLACE FUNCTION policy_entity_state(p_type text, p_id text)
  RETURNS TABLE(org text, members text, parent_types text[], parent_ids text[], operations text[])
  LANGUAGE sql
  STABLE

@@ -352,6 +352,11 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                     .activate_permit_pinned(&org, &request.policy, checked, &right)
                     .await?;
             }
+            None if writer.is_none() && grant::is_document_policy(&org, &request.policy) => {
+                store
+                    .activate_document_pinned(&org, &request.policy, checked)
+                    .await?;
+            }
             None => {
                 store
                     .activate_pinned(&org, &request.policy, checked)

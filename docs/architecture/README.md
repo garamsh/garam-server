@@ -2894,6 +2894,14 @@ ADRs:
   is spent once, a session with no key, another key's assertion, a bot
   the person does not own or whose registration ended, and a bot under
   no organization are `invalid_grant`; amends 0362; accepted
+- [0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md)
+  — a page is an `Iam::Document` the platform feeds, and its shares,
+  its "only those listed" forbid, a bot's home forbid and an
+  organization's default role are policies under the prefix `doc-` the
+  platform writes with no writer; every route that names a page asks
+  the policy service on it, and a list keeps the pages allowed
+  `document.read`; a member's role holds `document.read` alone; the
+  listed group is an `Iam::Listing`; builds 0356 decision 9; accepted
 - [0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)
   — a person's bot is a record under `root`, `pb-` and 32 hex digits
   garam draws, at most 50 a person, read and changed by that person

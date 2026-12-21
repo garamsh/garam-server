@@ -38,16 +38,23 @@ func TestCoworkSharing_PagesCopiesAndPublicationsHoldAgainstTheSchema(t *testing
 
 	_, err = store.Sharing(ctx, w.org, drawer.ID)
 	assert.ErrorIs(t, err, document.ErrNotShareable, "a chat room is not shared")
-	_, err = store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{{Recipient: "grn:elsewhere/iam/user/eve"}})
+	_, err = store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{{Recipient: "grn:elsewhere/iam/user/eve"}}, nil)
 	assert.ErrorIs(t, err, document.ErrRecipient, "only the organization's people and bots")
-	_, err = store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{{Recipient: ada}})
-	assert.ErrorIs(t, err, document.ErrRecipient, "never the sharer")
+	_, err = store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{{Recipient: reviewer, Role: document.RoleManage}}, nil)
+	assert.ErrorIs(t, err, document.ErrRole, "a bot never manages")
 	sharing, err := store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{
-		{Recipient: bob}, {Recipient: reviewer, Role: document.RoleEdit},
-	})
+		{Recipient: bob, Role: document.RoleComment}, {Recipient: reviewer, Role: document.RoleEdit},
+	}, nil)
 	require.NoError(t, err)
 	require.Len(t, sharing.Shares, 2)
-	assert.Equal(t, document.RoleComment, sharing.Shares[0].Role, "a recipient comments by default")
+	assert.Equal(t, document.RoleComment, sharing.Shares[0].Role)
+	defaulted, err := store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{{Recipient: bob}}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, document.RoleEdit, defaulted.Shares[0].Role, "a recipient of a page edits by default")
+	_, err = store.SetShares(ctx, w.org, ada, page.ID, []document.ShareDraft{
+		{Recipient: bob, Role: document.RoleComment}, {Recipient: reviewer, Role: document.RoleEdit},
+	}, nil)
+	require.NoError(t, err)
 	assert.NotEmpty(t, sharing.Recipients)
 
 	bobs, err := store.SharedWith(ctx, bob)

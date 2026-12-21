@@ -1,0 +1,167 @@
+# ADR 0373: A page is an `Iam::Document` the platform feeds, its shares, listed-only, home and default role are policies the platform writes, and every page route asks on the page
+
+> Status: accepted; builds ADR-0356 decision 9
+> Date: 2026-12-22
+
+Drafted by the worker building S3 of the Cowork pages plan. ADR-0356
+decision 9 says access to a page is IAM alone, decided per page, and
+leaves open what the schema names, how a share reaches the policy
+service, which routes ask on the page and which on the organization,
+and what stands in for the parts of the decision the API cannot yet
+say.
+
+## Contents
+- Context
+- Decision
+- Rejected alternatives
+- Consequences
+- Signs the decision was wrong
+
+## Context
+
+- **Until S2 every page route asked the organization.** `visible` in
+  `platform/internal/api/cowork_page.go` answered every page, and a
+  member's role held `iam:document.write`, so a page was as open as the
+  organization.
+- **The policy service holds entities and policies the platform feeds
+  it** through the outbox (`policy_outbox`), and it keeps three kinds of
+  policy: role links, guardrails and permits. A policy ID under the
+  organization with a reserved prefix is the platform's alone, and no
+  caller of the service may write one, as the `link-` prefix is.
+- **`group` is the GRN type of a team** (ADR-0363), so a second kind of
+  principal group cannot take it.
+- **The API a client reads is garam's.** `PermissionResourceType` has no
+  `document`, `AuditChangeEvent` has no event for a manager the platform
+  listed, and `CoworkShareList` has no field that shares a bot's home
+  with the organization.
+
+## Decision
+
+1. **The schema.** `Iam::Document in [Document, Org]` with an `org`
+   attribute, GRN type `document`, and `Iam::Listing in [Org]`, GRN type
+   `listing`, to which `User`, `Bot` and `Team` gain a parent. ADR-0356
+   decision 9 calls the listed group an `Iam::Group`; it is a
+   `Listing` here, because `group` is a team's type. `document.read`
+   is held by owner, admin, member and worker; `document.comment` and
+   `document.write` by owner, admin and worker; `document.manage` by
+   owner and admin. All four apply to the organization and to a
+   document. A member's role holds `document.read` alone: comment and
+   write reach a member through the organization's default role or a
+   share.
+2. **Policies the platform writes carry the prefix `doc-`.** Every
+   policy ID `grn:<org>/policy/doc-…` is written by the platform with
+   no writer, and a write of one by a caller is refused as reserved, as
+   a `link-` ID is. The service accepts a document permit or a forbid
+   only from the platform's caller. The names are:
+   - `doc-share-<role>-<hash>` for a share of one principal on one page,
+     hashed from the page and the principal, one permit whose
+     `principal` is the user, the bot or `in` the team, whose actions
+     are the role's, and whose resource is `in` the page. The platform
+     removes the permits of the other three roles of that pair.
+   - `doc-listed-<hash>` for "only those listed", a forbid for every
+     action on the page and what is under it `unless` the principal is
+     `in` the page's `Iam::Listing`.
+   - `doc-home-<hash>` for a bot's home, a forbid on the home and what
+     is under it `unless` the principal is the bot or its owner. The
+     text changes with the owner, so the platform creates it, and on
+     `AlreadyExists` appends a version and activates it.
+   - `doc-default-<role>-<hash>` for the organization's default role,
+     one permit for the members of the organization on the
+     organization. View, comment and edit are the roles it takes.
+3. **The feed.** The marks are the entity types `Iam::Document` and
+   `Iam::Listing` and a new `Iam::DocumentAccess` whose ids are
+   `share <page> <principal>`, `restrict <page>` and `default <org>`.
+   Triggers on `cowork_nodes`, `cowork_shares` and
+   `orgs.cowork_default_role` raise them; the delivery pass reads their
+   state with `policy_document_share_state`,
+   `policy_document_restrict_state` and `policy_document_default_state`
+   and sends them before it settles the marks. A write that raised
+   marks answers after the service holds them, as ADR-0165 item 3 does
+   for a delete. A refusal of a policy fails the pass and it retries;
+   no mark is set aside.
+4. **The routes ask on the page.** A route that names a page asks the
+   policy service the action on that page's `Iam::Document`, and the
+   organization's role gate no longer decides it. Creating a page, and
+   moving one, ask `document.write` on the parent, or on the
+   organization at the top. A comment and a message in a room ask
+   `document.comment`. Setting shares, publishing and unpublishing ask
+   `document.manage`. A tree, a view, a search, the agenda, the pins and
+   the trash keep the pages the service allows `document.read` on, one
+   batch of up to 1000 probes at a time, and a page's `access` is the
+   role its four probes make (`cowork.RoleFrom`), with `own` read from
+   `cowork_shares`. A page that is not allowed answers as `denial`
+   answers for every resource, so it does not say the page exists. A
+   bot that records a run holds `document.write` on the page. The bot
+   memory routes, keyed by bot, keep the organization's gate, because a
+   watcher of a bot is its owner.
+5. **Shares.** `cowork_shares` takes a user, a bot or a team, at most 50
+   to a page; the sharer may be among them. A bot is never a manager.
+   `view` and `manage` join `comment` and `edit` as roles, and an empty
+   role is `edit` (`cowork.ParseRole`).
+6. **`cowork.no_manager` and "only those listed".** A page that is
+   listed only needs a manage share to a user or a team, and a write
+   that would leave it with none is 400 `cowork.no_manager`. Turning
+   "only those listed" on adds the caller with manage. This is how this
+   ADR reads "a page holding policy of its own" of ADR-0356 decision 9:
+   a page that is only shared reaches the organization's owners and
+   admins by their role and so is never without a manager. The
+   migration lists the oldest owner of an organization with manage on
+   every listed page that is left with no user or team manager when a
+   member leaves it, as a share whose `shared_by` is the organization.
+7. **The default role.** `orgs.cowork_default_role` is `view`, `comment`
+   or `edit`, `edit` by default, set by `updateOrg` as
+   `coworkDefaultRole`, which answers after the permit is written.
+
+## Rejected alternatives
+
+- **Keep the organization's role gate and add the page's after it.**
+  A member could then not be refused a page by a share's absence,
+  since the role alone would answer.
+- **A group per page for "only those listed" under the `Group` type.**
+  A team has that type (ADR-0363), and two kinds of principal group
+  would share one GRN type.
+- **One policy per page holding every share.** A share is then a new
+  version of one text and two writers collide; one permit per pair is
+  written and removed alone.
+- **Extend `AuditChangeEvent` and `PermissionResourceType`.** They are
+  garam's API, and a field there is a change in the specification of
+  another repository.
+
+## Consequences
+
+- A person with no share and no role over a page is refused it on every
+  route, and the page is absent from every list.
+- A request that names a page is one more question to the policy
+  service, and a list is one more batch.
+- The audit log has no event for the owner the migration lists as a
+  manager when the last one leaves; the share's `shared_by` names the
+  organization, and the garam API has no event for it. The gap is for
+  garam's `AuditChangeEvent`.
+- ADR-0356 decision 9 says the owner sharing a bot's home with the
+  organization narrows the home forbid to the memory page. No field of
+  `CoworkShareList` says it, so the forbid stays on the whole home.
+- `PermissionResourceType` has no `document`, so the permission check
+  asks `iam:document.comment` on the organization only.
+- A memory page the platform creates for a bot reaches the service
+  with the next pass of the feed and not with the write that made it,
+  so a read of it within that pass is refused.
+- A permit under `doc-` is activated with no writer, the platform
+  being the only one that writes it; the service accepts that only for
+  a name under `doc-`, and any other permit still needs a right.
+- Deleting an organization raises no `default` mark, so the service
+  keeps the organization's `doc-default-*` policies until they are
+  removed by hand.
+- The policy service's Rust integration suite has one test,
+  `a_denial_asked_for_a_bot_is_recorded_naming_the_bot_as_its_actor`,
+  that fails on the base branch as it does here; it is not part of
+  this change.
+
+## Signs the decision was wrong
+
+- A person with no share reads a page, a title in a list, a search hit
+  or a page's existence in an error.
+- A share, a team member added or removed, a move or a purge does not
+  change what a reader sees by the time the write answers.
+- The 1000-probe batch of a tree or a search is the slowest part of a
+  request in an organization of tens of thousands of pages.
+- A `doc-` policy exists that the platform did not write.

@@ -327,8 +327,9 @@ func ShareDrafts(sharer string, in []ShareDraft) ([]ShareDraft, error) {
 }
 
 // PageShareDrafts checks who an organization's page is to be shared
-// with, each once, at most MaxShares, the sharer allowed among them, a role of a page's four and a bot never
-// manage. A recipient is a person, a bot or a team, told by its GRN.
+// with: each once, at most MaxShares, the sharer allowed among them,
+// a role of a page's four and a bot never manage. A recipient is a
+// person, a bot or a team, told by its GRN.
 func PageShareDrafts(in []ShareDraft) ([]ShareDraft, error) {
 	out := make([]ShareDraft, 0, len(in))
 	seen := map[string]bool{}
