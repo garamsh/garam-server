@@ -30,6 +30,7 @@ func TestConfineApps_AnInstanceReachesNoMachineRouteItsAppDoesNotList(t *testing
 		"ref":        "ref-1",
 		"activation": "00000000-0000-0000-0000-000000000001",
 		"approval":   "00000000-0000-0000-0000-000000000002",
+		"turn":       "00000000-0000-0000-0000-000000000003",
 	})
 	middlewares := []machinegen.MiddlewareFunc{machineapi.ConfineApps, machineapi.RecoverPanics}
 	srv := machineapi.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)

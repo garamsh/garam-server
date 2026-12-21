@@ -102,9 +102,9 @@ func fillPath(t *testing.T, path string, values map[string]string) string {
 	}
 }
 
-// The client assertion exchange, keySetRoute, introspectionRoute and
-// botMailboxRoute are the operations reached without a token (ADR-0100,
-// ADR-0101, ADR-0102, ADR-0141, ADR-0194). They are named here so that what a reader
+// The client assertion exchange, keySetRoute, introspectionRoute,
+// botMailboxRoute and the bot's chat are the operations reached without
+// a token (ADR-0100, ADR-0101, ADR-0102, ADR-0141, ADR-0194, ADR-0360). They are named here so that what a reader
 // checks is the exemption rather than the routes that are not exempt,
 // which are whatever is left.
 const (
@@ -113,6 +113,8 @@ const (
 	introspectionRoute     = http.MethodPost + " /oauth/introspect"
 	botMailboxRoute        = http.MethodPost + " /bots/{bot}/mailbox"
 	botMailboxAckRoute     = http.MethodPost + " /bots/{bot}/mailbox/ack"
+	botChatRoute           = http.MethodPost + " /bots/{bot}/chat"
+	botChatReplyRoute      = http.MethodPost + " /bots/{bot}/chat/turns/{turn}/reply"
 )
 
 // TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches
@@ -140,6 +142,7 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 		"ref":        "ref-1",
 		"activation": "00000000-0000-0000-0000-000000000001",
 		"approval":   "00000000-0000-0000-0000-000000000002",
+		"turn":       "00000000-0000-0000-0000-000000000003",
 	})
 	// The client assertion exchange refuses on its own form, carrying
 	// the assertion, rather than on a token.
@@ -177,6 +180,16 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 	status, body = send(t, client, ack.method, url+ack.path, "")
 	assert.Equal(t, http.StatusUnauthorized, status)
 	assert.Contains(t, body, "DPoP")
+
+	// So are the bot's chat and its reply (ADR-0360).
+	for _, route := range []string{botChatRoute, botChatReplyRoute} {
+		chat, ok := routes[route]
+		require.True(t, ok, "the exemption names no operation the specification declares")
+		delete(routes, route)
+		status, body = send(t, client, chat.method, url+chat.path, "")
+		assert.Equal(t, http.StatusUnauthorized, status, route)
+		assert.Contains(t, body, "DPoP", route)
+	}
 
 	// The key set is public: a verifier anywhere reads it (ADR-0101).
 	keySet, ok := routes[keySetRoute]

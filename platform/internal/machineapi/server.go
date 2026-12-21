@@ -25,6 +25,7 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/machine"
@@ -91,6 +92,9 @@ type Server struct {
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
 	availability *bot.AvailabilityService
+	// turns are the chat turns of the bots placed on clusters
+	// (ADR-0360); nil answers those routes unavailable.
+	turns chat.Turns
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's

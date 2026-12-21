@@ -140,3 +140,59 @@ WHERE m.org_grn = @org_grn AND m.id = @up_to AND (
     )
 ON CONFLICT (org_grn, reader_grn, conversation)
 DO UPDATE SET read_seq = GREATEST(org_chat_reads.read_seq, EXCLUDED.read_seq);
+
+-- name: InsertChatTurn :exec
+-- The turn of a message a person posted to a bot placed on a cluster
+-- (ADR-0360), written beside the message.
+INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, traceparent)
+VALUES (@org_grn, @bot_grn, @message_id, sqlc.narg('traceparent'));
+
+-- name: CompleteChatTurn :execrows
+-- Fenced by the claim, as the mailbox's completion is: a cursor whose
+-- turn was handed on matches no row, and completing twice keeps the
+-- first completion.
+UPDATE bot_chat_turns SET completed_at = coalesce(completed_at, now())
+WHERE bot_grn = @bot_grn AND claim_id = @claim_id;
+
+-- name: ReleaseChatTurns :exec
+-- Lapses the bot's live claims holder took, so the turn a lost answer
+-- carried is the next one handed out.
+UPDATE bot_chat_turns SET claim_expires_at = now()
+WHERE bot_grn = @bot_grn AND claim_holder = @holder
+  AND completed_at IS NULL AND claim_expires_at > now();
+
+-- name: ClaimChatTurn :one
+-- Hands the bot's oldest ready turn to holder, spending one of its
+-- attempts, with the message it is. A turn whose message went is gone
+-- with it, and one that spent its attempts is not picked again.
+UPDATE bot_chat_turns t SET
+    claim_id         = @claim_id,
+    claim_holder     = @holder,
+    claim_expires_at = now() + @lease::interval,
+    attempts         = t.attempts + 1
+FROM org_messages m
+WHERE m.id = t.message_id AND t.id = (
+    SELECT r.id FROM bot_chat_turns r
+    WHERE r.bot_grn = @bot_grn
+      AND r.completed_at IS NULL
+      AND r.attempts < @max_attempts
+      AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
+    ORDER BY r.created_at, r.id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING t.id, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at;
+
+-- name: ChatTurnForReply :one
+-- The turn a bot answers, locked for the answer: who the conversation
+-- is with, the message answered and the answer already kept. Only a
+-- turn handed out to the bot is answered.
+SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, r.sent_at AS reply_sent_at
+FROM bot_chat_turns t
+JOIN org_messages m ON m.id = t.message_id
+LEFT JOIN org_messages r ON r.id = t.reply_id
+WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.attempts > 0
+FOR UPDATE OF t;
+
+-- name: SetChatTurnReply :exec
+UPDATE bot_chat_turns SET reply_id = @reply_id WHERE id = @id;

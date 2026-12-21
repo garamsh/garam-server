@@ -11,6 +11,127 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const chatTurnForReply = `-- name: ChatTurnForReply :one
+SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, r.sent_at AS reply_sent_at
+FROM bot_chat_turns t
+JOIN org_messages m ON m.id = t.message_id
+LEFT JOIN org_messages r ON r.id = t.reply_id
+WHERE t.bot_grn = $1 AND t.id = $2 AND t.attempts > 0
+FOR UPDATE OF t
+`
+
+type ChatTurnForReplyParams struct {
+	BotGrn string
+	ID     pgtype.UUID
+}
+
+type ChatTurnForReplyRow struct {
+	OrgGrn      string
+	SenderGrn   string
+	MessageID   pgtype.UUID
+	ReplyID     pgtype.UUID
+	ReplySentAt pgtype.Timestamptz
+}
+
+// The turn a bot answers, locked for the answer: who the conversation
+// is with, the message answered and the answer already kept. Only a
+// turn handed out to the bot is answered.
+func (q *Queries) ChatTurnForReply(ctx context.Context, arg ChatTurnForReplyParams) (ChatTurnForReplyRow, error) {
+	row := q.db.QueryRow(ctx, chatTurnForReply, arg.BotGrn, arg.ID)
+	var i ChatTurnForReplyRow
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.SenderGrn,
+		&i.MessageID,
+		&i.ReplyID,
+		&i.ReplySentAt,
+	)
+	return i, err
+}
+
+const claimChatTurn = `-- name: ClaimChatTurn :one
+UPDATE bot_chat_turns t SET
+    claim_id         = $1,
+    claim_holder     = $2,
+    claim_expires_at = now() + $3::interval,
+    attempts         = t.attempts + 1
+FROM org_messages m
+WHERE m.id = t.message_id AND t.id = (
+    SELECT r.id FROM bot_chat_turns r
+    WHERE r.bot_grn = $4
+      AND r.completed_at IS NULL
+      AND r.attempts < $5
+      AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
+    ORDER BY r.created_at, r.id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING t.id, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at
+`
+
+type ClaimChatTurnParams struct {
+	ClaimID     pgtype.UUID
+	Holder      pgtype.Text
+	Lease       pgtype.Interval
+	BotGrn      string
+	MaxAttempts int32
+}
+
+type ClaimChatTurnRow struct {
+	ID          pgtype.UUID
+	Attempts    int32
+	Traceparent pgtype.Text
+	MessageID   pgtype.UUID
+	SenderGrn   string
+	Body        string
+	SentAt      pgtype.Timestamptz
+}
+
+// Hands the bot's oldest ready turn to holder, spending one of its
+// attempts, with the message it is. A turn whose message went is gone
+// with it, and one that spent its attempts is not picked again.
+func (q *Queries) ClaimChatTurn(ctx context.Context, arg ClaimChatTurnParams) (ClaimChatTurnRow, error) {
+	row := q.db.QueryRow(ctx, claimChatTurn,
+		arg.ClaimID,
+		arg.Holder,
+		arg.Lease,
+		arg.BotGrn,
+		arg.MaxAttempts,
+	)
+	var i ClaimChatTurnRow
+	err := row.Scan(
+		&i.ID,
+		&i.Attempts,
+		&i.Traceparent,
+		&i.MessageID,
+		&i.SenderGrn,
+		&i.Body,
+		&i.SentAt,
+	)
+	return i, err
+}
+
+const completeChatTurn = `-- name: CompleteChatTurn :execrows
+UPDATE bot_chat_turns SET completed_at = coalesce(completed_at, now())
+WHERE bot_grn = $1 AND claim_id = $2
+`
+
+type CompleteChatTurnParams struct {
+	BotGrn  string
+	ClaimID pgtype.UUID
+}
+
+// Fenced by the claim, as the mailbox's completion is: a cursor whose
+// turn was handed on matches no row, and completing twice keeps the
+// first completion.
+func (q *Queries) CompleteChatTurn(ctx context.Context, arg CompleteChatTurnParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeChatTurn, arg.BotGrn, arg.ClaimID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const conversationMessages = `-- name: ConversationMessages :many
 SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at
 FROM org_messages m
@@ -151,6 +272,30 @@ func (q *Queries) InGroup(ctx context.Context, arg InGroupParams) (bool, error) 
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const insertChatTurn = `-- name: InsertChatTurn :exec
+INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, traceparent)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertChatTurnParams struct {
+	OrgGrn      string
+	BotGrn      string
+	MessageID   pgtype.UUID
+	Traceparent pgtype.Text
+}
+
+// The turn of a message a person posted to a bot placed on a cluster
+// (ADR-0360), written beside the message.
+func (q *Queries) InsertChatTurn(ctx context.Context, arg InsertChatTurnParams) error {
+	_, err := q.db.Exec(ctx, insertChatTurn,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.MessageID,
+		arg.Traceparent,
+	)
+	return err
 }
 
 const insertMessage = `-- name: InsertMessage :one
@@ -405,6 +550,24 @@ func (q *Queries) MarkConversationRead(ctx context.Context, arg MarkConversation
 	return result.RowsAffected(), nil
 }
 
+const releaseChatTurns = `-- name: ReleaseChatTurns :exec
+UPDATE bot_chat_turns SET claim_expires_at = now()
+WHERE bot_grn = $1 AND claim_holder = $2
+  AND completed_at IS NULL AND claim_expires_at > now()
+`
+
+type ReleaseChatTurnsParams struct {
+	BotGrn string
+	Holder pgtype.Text
+}
+
+// Lapses the bot's live claims holder took, so the turn a lost answer
+// carried is the next one handed out.
+func (q *Queries) ReleaseChatTurns(ctx context.Context, arg ReleaseChatTurnsParams) error {
+	_, err := q.db.Exec(ctx, releaseChatTurns, arg.BotGrn, arg.Holder)
+	return err
+}
+
 const resolvesParticipant = `-- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)
@@ -426,6 +589,20 @@ func (q *Queries) ResolvesParticipant(ctx context.Context, arg ResolvesParticipa
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const setChatTurnReply = `-- name: SetChatTurnReply :exec
+UPDATE bot_chat_turns SET reply_id = $1 WHERE id = $2
+`
+
+type SetChatTurnReplyParams struct {
+	ReplyID pgtype.UUID
+	ID      pgtype.UUID
+}
+
+func (q *Queries) SetChatTurnReply(ctx context.Context, arg SetChatTurnReplyParams) error {
+	_, err := q.db.Exec(ctx, setChatTurnReply, arg.ReplyID, arg.ID)
+	return err
 }
 
 const totalUnread = `-- name: TotalUnread :one

@@ -679,6 +679,53 @@ type BotAvailability struct {
 // BotAvailabilityStatus `True` where the bot can take a message, `False` where its place says it cannot, `Unknown` where garam cannot tell.
 type BotAvailabilityStatus string
 
+// BotChatDelivery One chat turn handed to a bot's process, and the cursor that acknowledges it.
+type BotChatDelivery struct {
+	// Attempt Which hand-out of this turn this is: delivery is at-least-once, so this tells a first delivery from a repeat.
+	Attempt int `json:"attempt"`
+
+	// Cursor What the next chat poll names to acknowledge this turn.
+	Cursor string `json:"cursor"`
+
+	// Turn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction.
+	Turn BotChatTurn `json:"turn"`
+}
+
+// BotChatReply The chat message a bot's answer to a turn is.
+type BotChatReply struct {
+	// Id The chat message's identifier.
+	Id     string    `json:"id"`
+	SentAt time.Time `json:"sentAt"`
+}
+
+// BotChatReplySubmission defines model for BotChatReplySubmission.
+type BotChatReplySubmission struct {
+	// Body The bot's answer, UTF-8 of at most 32 KiB.
+	Body string `json:"body"`
+}
+
+// BotChatTurn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction.
+type BotChatTurn struct {
+	// Body What the person wrote.
+	Body string `json:"body"`
+
+	// Conversation The GRN of the person the conversation is with, which is where the bot's answer goes.
+	Conversation string `json:"conversation"`
+
+	// Id The turn's identifier, which `replyBotChat` names and which stays the same across its hand-outs.
+	Id string `json:"id"`
+
+	// Message The identifier of the chat message the turn is, which the answer replies to.
+	Message string `json:"message"`
+
+	// Sender The GRN of the person who posted the message.
+	Sender string    `json:"sender"`
+	SentAt time.Time `json:"sentAt"`
+
+	// Traceparent The W3C traceparent of the request the message was posted in, where that request was traced.
+	Traceparent *string `json:"traceparent,omitempty"`
+}
+
 // BotDelivery One message handed to a bot's process, the cursor that acknowledges it, and garam's signature over it (ADR-0101).
 type BotDelivery struct {
 	// Attempt Which hand-out of this message this is. Delivery is at-least-once (ADR-0018), so this tells a first delivery from a repeat.
@@ -1293,6 +1340,12 @@ type GetBotAvailabilityParams struct {
 	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
 }
 
+// PollBotChatParams defines parameters for PollBotChat.
+type PollBotChatParams struct {
+	// Cursor The `cursor` the previous poll for this bot answered, which acknowledges its turn. Absent acknowledges nothing.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // RecoverBotCredentialParams defines parameters for RecoverBotCredential.
 type RecoverBotCredentialParams struct {
 	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
@@ -1362,6 +1415,9 @@ type AdmitBotEnrollmentJSONRequestBody = BotEnrollmentBinding
 // ActivateBotJSONRequestBody defines body for ActivateBot for application/json ContentType.
 type ActivateBotJSONRequestBody = ActivationRequest
 
+// ReplyBotChatJSONRequestBody defines body for ReplyBotChat for application/json ContentType.
+type ReplyBotChatJSONRequestBody = BotChatReplySubmission
+
 // RecoverBotCredentialJSONRequestBody defines body for RecoverBotCredential for application/json ContentType.
 type RecoverBotCredentialJSONRequestBody = CredentialRecoveryRequest
 
@@ -1421,6 +1477,12 @@ type ServerInterface interface {
 	// GetBotAvailability Read whether a bot of the caller's organization can take a message.
 	// (GET /bots/{bot}/availability)
 	GetBotAvailability(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params GetBotAvailabilityParams)
+	// PollBotChat Long-poll the next chat turn a person gave a bot, acknowledging the last.
+	// (POST /bots/{bot}/chat)
+	PollBotChat(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params PollBotChatParams)
+	// ReplyBotChat Answer a chat turn in the conversation it came from.
+	// (POST /bots/{bot}/chat/turns/{turn}/reply)
+	ReplyBotChat(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
 	// ClaimMessage Claim the next message addressed to a bot.
 	// (POST /bots/{bot}/claims)
 	ClaimMessage(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
@@ -1763,6 +1825,83 @@ func (siw *ServerInterfaceWrapper) GetBotAvailability(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBotAvailability(w, r, botGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PollBotChat operation middleware
+func (siw *ServerInterfaceWrapper) PollBotChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PollBotChatParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PollBotChat(w, r, botGrn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplyBotChat operation middleware
+func (siw *ServerInterfaceWrapper) ReplyBotChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "turn" -------------
+	var turn string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "turn", r.PathValue("turn"), &turn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "turn", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplyBotChat(w, r, botGrn, turn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2703,6 +2842,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/claims/{claim}/completion", wrapper.CompleteClaim)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox", wrapper.PollBotMailbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/mailbox/ack", wrapper.AckBotMailbox)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat", wrapper.PollBotChat)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/reply", wrapper.ReplyBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operation-authorities/introspection", wrapper.IntrospectOperationAuthority)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/operation-references/{ref}", wrapper.CheckOperationReference)

@@ -101,6 +101,13 @@ type Service interface {
 	// and holds none of MailboxPollsHeld; past the bound it answers
 	// *operator.Exceeded (ADR-0205).
 	AdmitMailboxAck(g grn.GRN) error
+	// HoldChatPoll admits a poll of the bot g's chat turns, on the
+	// mailbox's bounds counted apart from it, and answers what ends the
+	// hold; past either it answers *operator.Exceeded (ADR-0360).
+	HoldChatPoll(g grn.GRN) (func(), error)
+	// AdmitChatCall admits a reply of the bot g to a chat turn, counted
+	// with its chat polls and holding none (ADR-0360).
+	AdmitChatCall(g grn.GRN) error
 }
 
 type service struct {
@@ -121,6 +128,9 @@ type service struct {
 	// acknowledgements, and polls counts the polls it holds.
 	mailboxLimit *operator.Limiter
 	polls        *heldPolls
+	// chatLimit and chatPolls are the same of its chat turns.
+	chatLimit *operator.Limiter
+	chatPolls *heldPolls
 }
 
 // NewService constructs the service over the credentials an actor
@@ -152,5 +162,7 @@ func NewService(credentials app.CredentialStore, declarations DeclarationStore, 
 		botTokenLimit:     limiter(BotTokensPerInstance),
 		mailboxLimit:      limiter(MailboxPollsPerBot),
 		polls:             &heldPolls{held: map[grn.GRN]int{}},
+		chatLimit:         limiter(MailboxPollsPerBot),
+		chatPolls:         &heldPolls{held: map[grn.GRN]int{}},
 	}
 }
