@@ -341,7 +341,7 @@ until ADR-0116, and a person's page under it redirect to People, and
 `…/operators`, everything under it, and `…/hosts` redirect to Clusters
 ([ADR-0204](./adr/0204-the-console-menu-is-home-projects-bots-and-people-and-teams-and-the-rest-sits-in-organization-settings.md);
 `platform-web/next.config.ts`); no other former address is kept
-(#1592).
+(#1592); `…/places` and what is under it redirect to `…/clusters`.
 
 Organizations are created, and an invitation is accepted at
 `/console/invitations/{token}` — which is itself behind sign-in,
