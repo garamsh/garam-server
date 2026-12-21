@@ -5,6 +5,9 @@
 > (decision 6's manifest check and its list, and decision 10's "last
 > contact"); decision 5's app key, for a platform app running inside
 > our servers, is superseded by [ADR-0337](./0337-programs-inside-our-servers-authenticate-each-other-by-spiffe-mutual-tls-and-callers-outside-keep-their-keys-and-short-tokens.md)
+> ; superseded in part by
+> [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+> (decision 10's `act.sub`)
 > Date: 2026-11-25
 
 Append-only: once merged, the body below is not rewritten. A fact later

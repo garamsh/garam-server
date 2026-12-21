@@ -3,6 +3,9 @@
 > Status: accepted; where the commands live (point 1) is superseded
 > by
 > [ADR-0132](./0132-a-root-folder-is-an-executable-unit-named-service-surface-and-code-libraries-sit-under-lib.md)
+> ; superseded in part by
+> [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+> (an unused refresh token lapses after 90 days)
 > Date: 2026-10-20
 
 Drafted for #1616, for which the Garam PM reserved this number. The

@@ -1,6 +1,8 @@
 # ADR 0334: garam's issuer is a standard OIDC issuer whose tokens name `sub`, `org` and `aud` and whose key is replaced with two published
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+> (decision 2: a delegated token lives 600 seconds)
 > Date: 2026-12-17
 
 The owner's decisions of 2026-12-15 (garam is the OIDC issuer of our

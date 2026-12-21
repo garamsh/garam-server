@@ -1,6 +1,7 @@
 # ADR 0209: A bot's token for an app's deployment is an unbound JWT
 
-> Status: accepted
+> Status: superseded by
+> [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
 > Date: 2026-12-05
 
 Append-only: once merged, the body below is not rewritten. A fact later

@@ -1,6 +1,8 @@
 # ADR 0191: Every token garam issues to a bot's process is bound to that process's key by DPoP
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+> (the key, for what a workspace sends, is its egress gateway's)
 > Date: 2026-11-28
 
 Append-only: once merged, the body below is not rewritten. A fact later
