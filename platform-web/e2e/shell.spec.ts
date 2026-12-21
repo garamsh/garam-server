@@ -13,15 +13,18 @@ test.describe("console shell", () => {
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
     // The sidebar still names the organization the page is inside and
-    // holds open the part of the menu the page belongs to.
+    // holds the part of the menu the page belongs to unfolded: its list
+    // is on screen, and it offers no button to fold it, since the entry
+    // that holds the page is always unfolded.
     await expect(
       page.getByRole("button", {
         name: `${signedIn.orgName}, switch organization`,
       }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Close Admin" }),
-    ).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("list", { name: "Admin" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Close Admin" })).toHaveCount(
+      0,
+    );
   });
 
   test("offers no sections inside an organization the caller does not hold", async ({

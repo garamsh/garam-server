@@ -151,9 +151,12 @@ test.describe("permissions", () => {
     );
 
     await expect(page.getByText("Role link", { exact: true })).toBeVisible();
-    await expect(page.getByText("Admin", { exact: true })).toBeVisible();
+    // The sidebar names its Admin entry too, so the role is read where
+    // the definition holds it.
+    const definition = page.getByLabel("Definition");
+    await expect(definition.getByText("Admin", { exact: true })).toBeVisible();
     await expect(
-      page.getByLabel("Definition").getByText("Organization", { exact: true }),
+      definition.getByText("Organization", { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText(
@@ -377,9 +380,11 @@ test.describe("permissions", () => {
 
     await page.goto(permissions);
     await expect(
-      page.getByText("You can't view this organization's policies", {
-        exact: true,
-      }),
+      page
+        .getByRole("status")
+        .getByText("You can't view this organization's policies", {
+          exact: true,
+        }),
     ).toBeVisible();
     // A refused list is not an empty one.
     await expect(page.getByText("No policies", { exact: true })).toBeHidden();
@@ -431,11 +436,11 @@ test.describe("permissions", () => {
 });
 
 test.describe("permissions accessibility", () => {
-  // The policy table stacks each policy's link over its identifier.
-  // axe's target-size passes a target under 24px spaced off its
-  // neighbours, as the table's gap spaces it, so the size is measured
-  // as well as scanned.
-  test("the policy table's identifiers are 24px targets", async ({
+  // The policy table lists each policy as a link to its page. axe's
+  // target-size passes a target under 24px spaced off its neighbours,
+  // as the table's rows space it, so the size is measured as well as
+  // scanned.
+  test("the policy table's links are 24px targets", async ({
     page,
     signedIn,
   }) => {
@@ -444,15 +449,15 @@ test.describe("permissions accessibility", () => {
     }
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
     await expectHydrated(page);
-    const copies = page
+    const links = page
       .getByRole("table")
-      .getByRole("button", { name: /^Copy the identifier of/ });
+      .getByRole("link", { name: /^(Deny project|role link|bot worker link)/ });
     // The two made here and the role links an organization is created
     // with: at least the owner's.
-    await expect.poll(() => copies.count()).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => links.count()).toBeGreaterThanOrEqual(3);
 
-    for (const copy of await copies.all()) {
-      const box = await copy.boundingBox();
+    for (const link of await links.all()) {
+      const box = await link.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(24);
       expect(box?.height).toBeGreaterThanOrEqual(24);
     }

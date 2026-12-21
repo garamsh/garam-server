@@ -101,12 +101,14 @@ test.describe("signed in", () => {
     await expectHydrated(page);
 
     await page.getByRole("button", { name: /^Search/ }).click();
+    // The palette loads on first open, so keys typed before its field is
+    // on screen would go to the page and be lost.
+    const palette = page.getByRole("dialog", { name: "Search or jump to" });
+    await expect(palette.getByRole("combobox")).toBeFocused();
     await page.keyboard.type("Settings");
-    await expect(
-      page
-        .getByRole("dialog", { name: "Search or jump to" })
-        .getByRole("option", { selected: true }),
-    ).toHaveText(/Settings/);
+    await expect(palette.getByRole("option", { selected: true })).toHaveText(
+      /Settings/,
+    );
     await page.keyboard.press("Enter");
 
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/settings`);

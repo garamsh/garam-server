@@ -93,21 +93,29 @@ test.describe("operators", () => {
     // A proxy in front of the console answers the Server Action's own
     // POST 503, as on aurora; the next attempt goes through.
     let refused = 0;
-    await page.route(`**${operators}`, async (route) => {
-      // Only the registration is refused: the page sends other Server
-      // Actions of its own, which must not use up the 503.
-      const registers = route.request().postData()?.includes("aurora-control");
-      if (route.request().method() === "POST" && registers && refused === 0) {
-        refused += 1;
-        await route.fulfill({
-          status: 503,
-          contentType: "text/html",
-          body: "Service Unavailable",
-        });
-        return;
-      }
-      await route.continue();
-    });
+    // The dialog's address carries `?connect`, which the Server Action's
+    // POST is sent to as well, so the route reads the path alone.
+    await page.route(
+      (url) => url.pathname === operators,
+      async (route) => {
+        // Only the registration is refused: the page sends other Server
+        // Actions of its own, which must not use up the 503.
+        const registers = route
+          .request()
+          .postData()
+          ?.includes("aurora-control");
+        if (route.request().method() === "POST" && registers && refused === 0) {
+          refused += 1;
+          await route.fulfill({
+            status: 503,
+            contentType: "text/html",
+            body: "Service Unavailable",
+          });
+          return;
+        }
+        await route.continue();
+      },
+    );
     await page.goto(`${operators}?connect`);
     await expectHydrated(page);
     const dialog = page.getByRole("dialog", { name: "Connect a cluster" });

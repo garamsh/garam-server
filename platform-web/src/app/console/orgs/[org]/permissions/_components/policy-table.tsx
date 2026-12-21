@@ -25,7 +25,8 @@ const columns = (t: Translate): ColumnDef<PolicyRow, unknown>[] => [
     cell: ({ row }) => (
       <Link
         href={row.original.href}
-        className="font-medium underline-offset-4 hover:underline focus-visible:underline"
+        // 24px tall, the size WCAG 2.2 asks of a target.
+        className="inline-flex min-h-6 items-center font-medium underline-offset-4 hover:underline focus-visible:underline"
       >
         {row.original.policy.name}
       </Link>

@@ -55,6 +55,27 @@ export async function expectSignInContinuing(
 }
 
 export const test = base.extend<{ signedIn: Seed }>({
+  // A page the server streams arrives with its suspended parts in a
+  // hidden `<div id="S:n">` at the end of the body, and a script moves
+  // each into place once it has run. `goto` resolves before that: for
+  // a moment the text on screen is in the document twice, which a
+  // strict locator reports as two elements, and for another moment
+  // only the hidden copy holds it. A navigation is finished when no
+  // part is left holding text, so `goto` waits for that. A part with
+  // no text stays in the body, as it does on a page not found.
+  page: async ({ page }, provide) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (url, options) => {
+      const response = await goto(url, options);
+      await page.waitForFunction(() =>
+        Array.from(document.querySelectorAll('div[hidden][id^="S:"]')).every(
+          (part) => (part.textContent ?? "").trim() === "",
+        ),
+      );
+      return response;
+    };
+    await provide(page);
+  },
   signedIn: async ({ context, baseURL }, provide) => {
     const seed = await seedSignedInOrg();
     await holdSession(context, baseURL, seed.sessionToken);

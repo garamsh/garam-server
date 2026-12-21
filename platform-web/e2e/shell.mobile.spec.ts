@@ -10,6 +10,10 @@ test.describe("console shell on a phone", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
 
+    // The sidebar is a sheet here: it holds the organization once opened,
+    // and a tap before React has hydrated the shell would be lost.
+    await expectHydrated(page);
+    await page.getByRole("button", { name: "Sidebar", exact: true }).tap();
     await expect(
       page.getByRole("button", {
         name: `${signedIn.orgName}, switch organization`,
