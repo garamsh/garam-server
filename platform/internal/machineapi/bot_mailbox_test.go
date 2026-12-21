@@ -61,7 +61,9 @@ func (m mailbox) poll(t *testing.T, path, proof string, authorizations ...string
 	for _, a := range authorizations {
 		req.Header.Add("Authorization", a)
 	}
-	req.Header.Set(dpop.Header, proof)
+	if proof != "" {
+		req.Header.Set(dpop.Header, proof)
+	}
 	resp, err := m.client.Do(req)
 	require.NoError(t, err)
 	_ = resp.Body.Close()
@@ -91,6 +93,31 @@ func TestPollBotMailbox_PollsAsTheTokensBotUnderItsKeyForTheRequestedURL(t *test
 	require.Len(t, m.messages.calls, 1)
 	assert.Equal(t, messageCall{method: "poll", caller: g, recipient: g, claim: "c-1", holder: key.Thumbprint(t)},
 		m.messages.calls[0])
+}
+
+// TestPollBotMailbox_TakesATokenBoundToAKeyOnlyBesideAProofOfThatKey
+// holds that a bot token bound to a key is refused with no proof and
+// with a proof of another key, each with the DPoP challenge and no
+// call to the queue, and that the same token beside a proof of its key
+// reaches the queue.
+func TestPollBotMailbox_TakesATokenBoundToAKeyOnlyBesideAProofOfThatKey(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	key, other := dpoptest.NewKey(t), dpoptest.NewKey(t)
+	m := serveMailbox(t, g, key)
+	served := mailboxOrigin + mailboxOf(g)
+
+	status, challenge, _ := m.poll(t, mailboxOf(g), "", "DPoP "+botValue)
+	assert.Equal(t, http.StatusUnauthorized, status, "no proof")
+	assert.Equal(t, `DPoP algs="ES256", error="invalid_dpop_proof"`, challenge)
+
+	status, challenge, _ = m.poll(t, mailboxOf(g), other.Proof(t, http.MethodPost, served, "", botValue), "DPoP "+botValue)
+	assert.Equal(t, http.StatusUnauthorized, status, "a proof of another key")
+	assert.Equal(t, `DPoP algs="ES256", error="invalid_dpop_proof"`, challenge)
+	assert.Empty(t, m.messages.calls, "a refused poll reached the queue")
+
+	status, _, _ = m.poll(t, mailboxOf(g), key.Proof(t, http.MethodPost, served, "", botValue), "DPoP "+botValue)
+	assert.Equal(t, http.StatusNoContent, status, "the control: a proof of its key")
+	assert.Len(t, m.messages.calls, 1)
 }
 
 // TestPollBotMailbox_RefusesATokenBesideAnotherAuthorization holds the
