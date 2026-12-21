@@ -26,7 +26,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/chat"
-	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -81,14 +80,8 @@ type Server struct {
 	// either as unavailable.
 	instances app.Service
 	bots      bot.Service
-	// dpopProofs verifies the DPoP proof a bot exchange carries, for the
-	// token endpoint at tokenURL, and the one a bot's token is sent
-	// with, for the route it reaches at origin, this listener's
-	// external https origin (ADR-0191); nil, or no URL, refuses either
-	// as unavailable.
-	dpopProofs *dpop.Verifier
-	endpoint   operator.TokenEndpoint
-	origin     string
+	endpoint  operator.TokenEndpoint
+	origin    string
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
 	availability *bot.AvailabilityService

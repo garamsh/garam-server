@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rsa"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -29,6 +30,17 @@ import (
 // The exchange a cluster's device makes for a bot's token (ADR-0362
 // decisions 3 and 4).
 const (
+	// GrantTypeTokenExchange is RFC 8693's grant.
+	GrantTypeTokenExchange = "urn:ietf:params:oauth:grant-type:token-exchange"
+	// TokenTypeAccessToken is the subject token's type: the device's
+	// own access token.
+	TokenTypeAccessToken = "urn:ietf:params:oauth:token-type:access_token"
+	// TokenTypeJWT is the type of the token issued.
+	TokenTypeJWT = "urn:ietf:params:oauth:token-type:jwt"
+	// BotTokensPerInstance bounds the bot tokens one record exchanges
+	// for per operator.ExchangeWindow: ten a second, so a device
+	// starting a few hundred bots at once is not held back.
+	BotTokensPerInstance = 600
 	// TokenTypeBotAssertion is the actor token's type: the standard's
 	// bot assertion, a JWT the device signs with its own key.
 	TokenTypeBotAssertion = TokenTypeJWT
@@ -37,6 +49,11 @@ const (
 )
 
 var (
+	// ErrServiceAudienceRefused answers an audience that names no
+	// deployment registered in the bot's organization, or none the
+	// bot's declaration names a service of.
+	ErrServiceAudienceRefused = errorx.New(errorx.KindInvalidArgument,
+		"the audience names no deployment the bot's declaration may reach")
 	// ErrSubjectTokenRefused is a subject token that is not the live
 	// access token of an instance whose key is live (check 1, check 2).
 	ErrSubjectTokenRefused = errorx.New(errorx.KindUnauthenticated,
@@ -353,4 +370,33 @@ func actionsOf(service, scope string) ([]string, error) {
 		}
 	}
 	return names, nil
+}
+
+// declaredService is what an entry of a declaration's
+// permissions.services names of the app it reaches.
+type declaredService struct {
+	Name     string `json:"name"`
+	Audience string `json:"audience"`
+}
+
+// services are the apps' services a Bot's declaration names.
+func (o DeclaredObject) services() ([]declaredService, error) {
+	var parsed struct {
+		Spec struct {
+			Permissions struct {
+				Services []struct {
+					Name     string `json:"name"`
+					Audience string `json:"audience"`
+				} `json:"services"`
+			} `json:"permissions"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(o.raw, &parsed); err != nil {
+		return nil, errorx.Wrap(err, "decode a stored declaration", errorx.KindInternal)
+	}
+	out := make([]declaredService, 0, len(parsed.Spec.Permissions.Services))
+	for _, entry := range parsed.Spec.Permissions.Services {
+		out = append(out, declaredService(entry))
+	}
+	return out, nil
 }

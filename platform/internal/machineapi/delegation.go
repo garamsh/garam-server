@@ -73,6 +73,8 @@ func delegationExchange(form url.Values) *oauthRefusal {
 		return &oauthRefusal{machinegen.InvalidRequest, "requested_token_type is " + bot.TokenTypeJWT}
 	}
 	switch {
+	case form.Get("actor_token_type") != bot.TokenTypeBotAssertion:
+		return &oauthRefusal{machinegen.InvalidRequest, "actor_token_type is " + bot.TokenTypeBotAssertion}
 	case form.Get("subject_token_type") != bot.TokenTypeAccessToken:
 		return &oauthRefusal{machinegen.InvalidRequest, "subject_token_type is " + bot.TokenTypeAccessToken}
 	case form.Get("subject_token") == "":

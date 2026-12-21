@@ -8,6 +8,9 @@
 > ; superseded in part by
 > [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
 > (decision 10's `act.sub`)
+> ; superseded in part by
+> [ADR-0377](./0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)
+> (decision 10: a withdrawal revokes no token)
 > Date: 2026-11-25
 
 Append-only: once merged, the body below is not rewritten. A fact later

@@ -16,11 +16,7 @@ import (
 )
 
 func (s *Server) lifecycle(stores *appStores) app.Lifecycle {
-	l := app.Lifecycle{Store: stores.records, Policies: s.policyRelay}
-	if stores.botTokens != nil {
-		l.BotTokens = stores.botTokens
-	}
-	return l
+	return app.Lifecycle{Store: stores.records, Policies: s.policyRelay}
 }
 
 // withdrawDroppedSince withdraws only where the app stopped requesting

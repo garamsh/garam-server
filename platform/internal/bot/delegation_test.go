@@ -31,6 +31,19 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// codehubAudience is the audience of the one app the tests declare.
+const codehubAudience = "codehub.test"
+
+var now = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+
+// naming is a Bot whose permissions.services name codehub at audience.
+func naming(audience string) string {
+	return `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+	"metadata":{"namespace":"team-a","name":"reviewer"},
+	"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},
+	"permissions":{"services":[{"name":"codehub","server":"https://codehub.example","audience":"` + audience + `"}]}}}`
+}
+
 const (
 	deviceKID        = "device-key"
 	clusterIssuer    = "https://oidc.cluster.test"
@@ -182,7 +195,7 @@ func newClusterFixtureAt(t *testing.T, level int) *clusterFixture {
 		workload: workloadKey,
 		proofKey: proofKey,
 	}
-	f.svc = bot.NewService(f.store, f.store, nil, nil, bot.Config{
+	f.svc = bot.NewService(f.store, f.store, nil, bot.Config{
 		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
 		Deployments: deployments, Installations: f.store, Delegations: f.issuer,
 		GaramAudience: garamAudience,
@@ -661,7 +674,7 @@ func TestMintDelegation_ADeploymentUnderGaramsAudienceIsNotAsked(t *testing.T) {
 	deployments, err := app.ParseDeployments([]byte(
 		`{"codehub":{"server":"https://codehub.example","audience":"` + garamAudience + `","level":2}}`))
 	require.NoError(t, err)
-	svc := bot.NewService(f.store, f.store, nil, nil, bot.Config{
+	svc := bot.NewService(f.store, f.store, nil, bot.Config{
 		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
 		Deployments: deployments, Installations: f.store, Delegations: f.issuer,
 		GaramAudience: garamAudience, Now: func() time.Time { return now },
@@ -680,7 +693,7 @@ func TestMintDelegation_ADeploymentUnderGaramsAudienceIsNotAsked(t *testing.T) {
 // names none.
 func TestMintDelegation_AProcessWithoutGaramsAudienceMatchesNone(t *testing.T) {
 	f := newClusterFixture(t)
-	svc := bot.NewService(f.store, f.store, nil, nil, bot.Config{
+	svc := bot.NewService(f.store, f.store, nil, bot.Config{
 		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
 		Installations: f.store, Delegations: f.issuer, Now: func() time.Time { return now },
 	})
@@ -731,7 +744,7 @@ func TestMintDelegation_PassesFaultsAndTheIssuersRefusalThrough(t *testing.T) {
 // holding no issuer to refusing every exchange before reading it.
 func TestMintDelegation_IsUnavailableWithoutAnIssuer(t *testing.T) {
 	f := newClusterFixture(t)
-	svc := bot.NewService(f.store, f.store, nil, nil, bot.Config{
+	svc := bot.NewService(f.store, f.store, nil, bot.Config{
 		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
 		Installations: f.store, Now: func() time.Time { return now },
 	})

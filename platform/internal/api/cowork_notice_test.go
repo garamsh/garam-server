@@ -116,10 +116,10 @@ func TestBotCoworkNotices_AreItsOwnAndItsOwnersToRead(t *testing.T) {
 	} {
 		assert.Equal(t, http.StatusNotFound, rec, name)
 	}
-	assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, f.bearerDo(t, "GET", path, "", otherToken).Code)
+	assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, f.botDo(t, "GET", path, "", otherToken).Code)
 
 	for name, body := range map[string]string{
-		"the bot":   f.bearerDo(t, "GET", path+"?unread=true", "", token).Body.String(),
+		"the bot":   f.botDo(t, "GET", path+"?unread=true", "", token).Body.String(),
 		"its owner": f.do(t, "GET", path+"?unread=true", "", f.member).Body.String(),
 	} {
 		assert.NotContains(t, body, "Hidden budget", name)
@@ -130,7 +130,7 @@ func TestBotCoworkNotices_AreItsOwnAndItsOwnersToRead(t *testing.T) {
 	rec := f.do(t, "POST", path+"/read", `{"ids":["n3"]}`, f.member)
 	assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}, rec.Code, "its owner marks none")
 	assert.Empty(t, store.read)
-	rec = f.bearerDo(t, "POST", path+"/read", `{"ids":["n3"]}`, token)
+	rec = f.botDo(t, "POST", path+"/read", `{"ids":["n3"]}`, token)
 	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	assert.Equal(t, []grn.GRN{mustGRN(t, bot.Grn)}, store.readBy)
 

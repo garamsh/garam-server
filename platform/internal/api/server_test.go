@@ -57,8 +57,6 @@ type fixture struct {
 	// policies is the policy relay as an install and an uninstall
 	// write through it.
 	policies *fakePolicies
-	// botTokens records each installation whose bot tokens were revoked.
-	botTokens *fakeBotTokens
 	// availability answers each bot's availability from what a test sets.
 	availability *fakeAvailability
 }
@@ -93,7 +91,6 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		devices:     &fakeDeviceStore{},
 		apps:        newFakeAppStore(),
 		policies:    &fakePolicies{},
-		botTokens:   &fakeBotTokens{},
 	}
 	f.instanceKeys = newFakeInstanceCredentials(f.apps)
 	f.declared = newFakeDeclarations(f.apps)
@@ -111,7 +108,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	srv := api.NewServer(f.users, f.orgs, f.bots, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, cfg).
 		WithDeviceGrant(f.devices).
 		WithSignUps(f.signUps).
-		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
+		WithApps(f.apps, f.instanceKeys, f.declared, f.reports).
 		WithPolicyRelay(f.policies).
 		WithBotAvailability(bot.NewAvailabilityService(f.availability, f.apps, bot.AvailabilityConfig{Recheck: time.Hour}))
 	// Wired as `serve api` wires it: a binding failure is refused

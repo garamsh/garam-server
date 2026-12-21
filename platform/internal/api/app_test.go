@@ -451,7 +451,6 @@ func TestInstallationBotHosting_TheOwnerGrantsAPermitOnTheInstallationAndWithdra
 	assert.NotContains(t, f.policies.held(), grantID)
 	rec = f.do(t, "DELETE", path, "", admin)
 	assert.Equal(t, http.StatusForbidden, rec.Code, "nor withdraws")
-	assert.Empty(t, f.botTokens.revoked, "a refused withdrawal revokes nothing")
 
 	for _, attempt := range []string{"the grant", "a repeat"} {
 		rec = f.do(t, "PUT", path, "", owner)
@@ -471,8 +470,6 @@ func TestInstallationBotHosting_TheOwnerGrantsAPermitOnTheInstallationAndWithdra
 		require.Equal(t, http.StatusNoContent, rec.Code, attempt)
 	}
 	assert.NotContains(t, f.policies.held(), grantID)
-	assert.Equal(t, []grn.GRN{installation, installation}, f.botTokens.revoked,
-		"each withdrawal revokes the bot tokens minted for the installation's instances")
 	rec = f.do(t, "GET", connectorPath(slug), "", owner)
 	assert.False(t, decodeBody[apigen.Installation](t, rec).BotHosting, "withdrawn")
 
@@ -512,7 +509,6 @@ func TestInstallationBotHosting_IsRefusedForAnAppThatDoesNotAskToHostBots(t *tes
 	rec = f.do(t, "DELETE", path, "", owner)
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 	assert.NotContains(t, f.policies.held(), grantID, "the standing grant is withdrawn")
-	assert.Len(t, f.botTokens.revoked, 1, "with the bot tokens it opened")
 }
 
 // TestDeleteInstallation_RefusesAnAutomaticallyInstalledApp holds

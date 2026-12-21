@@ -12,7 +12,6 @@ import (
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
-	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -48,18 +47,7 @@ func (s *Server) ExchangeClientAssertion(w http.ResponseWriter, r *http.Request)
 
 	form, refusal := assertionForm(r)
 	if refusal == nil && form.Get("grant_type") == bot.GrantTypeTokenExchange {
-		// The actor's type tells a cluster's exchange for a bot's
-		// token apart (ADR-0362), and the subject's the other two: a
-		// bot's process presents its own access token.
-		if form.Get("actor_token_type") == bot.TokenTypeBotAssertion {
-			s.exchangeDelegation(w, r, form)
-			return
-		}
-		if form.Get("subject_token_type") == bot.TokenTypeAccessToken {
-			s.exchangeServiceToken(w, r, form)
-			return
-		}
-		s.exchangeBotToken(w, r, form)
+		s.exchangeDelegation(w, r, form)
 		return
 	}
 	if refusal == nil {
@@ -105,19 +93,15 @@ func (s *Server) ExchangeClientAssertion(w http.ResponseWriter, r *http.Request)
 }
 
 // WithInstances gives the exchange an app's instances' service
-// (ADR-0184 decision 5, ADR-0192 decision 5), the bot-token mint of
-// garam-bot-connector's (ADR-0189 decision 2), and the verifier of the
-// DPoP proofs that bind a bot's token to its process's key, read for
-// the token endpoint at any of endpoint's URLs and for a route a bot's
-// token reaches at origin, this listener's external https origin
-// (ADR-0191). Without the verifier or the URL the bot exchange answers
-// 503, and without the verifier or the origin so does the bot's
-// mailbox.
-func (s *Server) WithInstances(instances app.Service, bots bot.Service, proofs *dpop.Verifier, endpoint operator.TokenEndpoint,
+// (ADR-0184 decision 5, ADR-0192 decision 5), the bots' one for a
+// device's exchange of a bot's token (ADR-0362), and the URL the token
+// endpoint is reached at. origin is this listener's external https
+// origin, which the proof of a request presenting a bot's token names;
+// without it the bot's mailbox answers 503.
+func (s *Server) WithInstances(instances app.Service, bots bot.Service, endpoint operator.TokenEndpoint,
 	origin string) *Server {
 	s.instances = instances
 	s.bots = bots
-	s.dpopProofs = proofs
 	s.endpoint = endpoint
 	s.origin = origin
 	return s
@@ -306,32 +290,18 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 	case errors.As(err, &exceeded):
 		status = http.StatusTooManyRequests
 		w.Header().Set("Retry-After", strconv.Itoa(exceeded.RetryAfterSeconds()))
-	case errors.Is(err, bot.ErrActorTokenRefused):
-		// RFC 6750 §3.1, not RFC 8693 §2.2.2's invalid_request: the
-		// connector mints a fresh token on 401 and refuses the bot on
-		// 400.
-		w.Header().Set("WWW-Authenticate", `DPoP error="invalid_token"`)
-		status, body.Error = http.StatusUnauthorized, machinegen.InvalidToken
 	case errors.Is(err, bot.ErrBotNotPlaced), errors.Is(err, bot.ErrNotHosting),
 		errors.Is(err, identity.ErrBotSwitchedOff):
 		// RFC 8693 §2.2.2: a subject unacceptable by policy is
 		// invalid_request, a switched-off bot's included.
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidRequest
-	case errors.Is(err, dpop.ErrNonceRequired):
-		// RFC 9449 §8: the client retries with the DPoP-Nonce answered
-		// beside this.
-		description := "retry with the nonce in DPoP-Nonce"
-		status, body.Error, body.ErrorDescription = http.StatusBadRequest, machinegen.UseDpopNonce, &description
-	case errors.Is(err, dpop.ErrProofInvalid), errors.Is(err, bot.ErrProofKeyNotBound):
-		description := "the DPoP proof is invalid"
-		status, body.Error, body.ErrorDescription = http.StatusBadRequest, machinegen.InvalidDpopProof, &description
 	// A dead subject token is the request's defect, not a client
 	// assertion's (RFC 8693 §2.2.2).
-	case errors.Is(err, bot.ErrBotTokenInvalid), errors.Is(err, bot.ErrSubjectTokenRefused):
+	case errors.Is(err, bot.ErrSubjectTokenRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidRequest
-	case errors.Is(err, bot.ErrAudienceRefused), errors.Is(err, bot.ErrServiceAudienceRefused):
+	case errors.Is(err, bot.ErrServiceAudienceRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidTarget
-	case errors.Is(err, bot.ErrScopeUndefined), errors.Is(err, bot.ErrScopeRefused):
+	case errors.Is(err, bot.ErrScopeRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidScope
 	case errors.Is(err, identity.ErrOrganizationUnknown):
 		status, body.Error = http.StatusBadRequest, machinegen.UnauthorizedClient

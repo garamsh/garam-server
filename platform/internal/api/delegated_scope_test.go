@@ -87,11 +87,10 @@ func refusedForScope(body []byte) bool {
 	return json.Unmarshal(body, &refusal) == nil && strings.Contains(refusal.Detail, "the token's scope does not name the action")
 }
 
-// TestStore_ADelegatedTokenReachesNoOrder holds that a bot's delegated
-// token neither places an order nor reads one, whatever it was asked
-// for: no action names a bot's own orders, so no scope can. The bot's
-// own credential still does both (ADR-0275).
-func TestStore_ADelegatedTokenReachesNoOrder(t *testing.T) {
+// TestStore_ABotReachesNoOrder holds that a bot neither places an order
+// nor reads one, not even its owner's, whatever its token was asked for:
+// a person orders, and may name the bot the order is for (ADR-0377).
+func TestStore_ABotReachesNoOrder(t *testing.T) {
 	d := newDelegatedRead(t, deskSession{})
 	f := &productFixture{registrationFixture: d.f, store: &memoryProducts{
 		messages: map[string][]product.Message{}, itemOf: map[string]string{}, files: map[string][]keptFile{}, known: map[string]bool{userGRNOf("admin-sub").String(): true, userGRNOf("member-sub").String(): true},
@@ -101,20 +100,18 @@ func TestStore_ADelegatedTokenReachesNoOrder(t *testing.T) {
 	p := f.publish(t)
 	place, draft := "/store/products/"+p.Id+"/orders", `{"title":"A review","for":"me"}`
 
-	_, credential := d.f.activeBotCredential(t, d.registered)
-	rec := d.f.bearerDo(t, http.MethodPost, place, draft, credential)
+	rec := d.f.do(t, http.MethodPost, place, draft, d.f.member)
 	require.Equal(t, http.StatusCreated, rec.Code, "control: "+rec.Body.String())
 	require.Len(t, f.store.orders, 1)
 	order := "/store/orders/" + f.store.orders[0].ID
-	require.Equal(t, http.StatusOK, d.f.bearerDo(t, http.MethodGet, order, "", credential).Code, "control: the bot's own order")
+	require.Equal(t, http.StatusOK, d.f.do(t, http.MethodGet, order, "", d.f.member).Code, "control: the owner's own order")
 
 	for _, scope := range []string{"iam:document.read", "iam:product.read", "iam:product.order"} {
 		for _, call := range []struct{ method, path, body string }{
 			{http.MethodPost, place, draft}, {http.MethodGet, "/store/orders", ""}, {http.MethodGet, order, ""},
 		} {
 			rec := d.send(t, call.method, call.path, call.body, d.issueFor(t, d.bot, scope), d.proving)
-			assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s with %s: %s", call.method, call.path, scope, rec.Body.String())
-			assert.True(t, refusedForScope(rec.Body.Bytes()), rec.Body.String())
+			assert.Equal(t, http.StatusUnauthorized, rec.Code, "%s %s with %s: %s", call.method, call.path, scope, rec.Body.String())
 		}
 	}
 	assert.Len(t, f.store.orders, 1, "and none was placed")

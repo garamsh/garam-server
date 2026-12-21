@@ -73,14 +73,14 @@ export const appsEn = {
   "apps.hosting.withdraw": "Withdraw bot hosting",
   "apps.hosting.withdrawTitle": "Withdraw bot hosting from {name}?",
   "apps.hosting.withdrawTokens":
-    "The installation's live bot tokens are revoked, so its clusters stop acting as bots from now on.",
+    "The installation's clusters are issued no more bot tokens. A token already issued lapses within ten minutes.",
   "apps.hosting.withdrawStay":
     "The declarations already placed on its clusters stay until the organization tombstones them. Granting hosting again does not bring the tokens back.",
   "apps.hosting.withdrawing": "Withdrawing…",
   "apps.hosting.grant": "Grant bot hosting",
   "apps.hosting.grantTitle": "Grant bot hosting to {name}?",
   "apps.hosting.grantBody":
-    "The installation's clusters may then be the target of bot declarations and act as bots. Withdrawing it later revokes their live bot tokens.",
+    "The installation's clusters may then be the target of bot declarations and act as bots. Withdrawing it later stops new bot tokens, and a token already issued lapses within ten minutes.",
   "apps.hosting.granting": "Granting…",
   "apps.uninstall.label": "Uninstall app",
   "apps.uninstall.title": "Uninstall {name}?",

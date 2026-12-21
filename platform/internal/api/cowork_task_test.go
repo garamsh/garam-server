@@ -725,7 +725,7 @@ func TestListBotCoworkTasks_AreTheBotsAndItsOwnersToRead(t *testing.T) {
 	f.probe = readsAllBut(f, hidden)
 	path := f.botPath(bot, "/cowork/tasks")
 	for name, rec := range map[string]*httptest.ResponseRecorder{
-		"the bot": f.bearerDo(t, "GET", path, "", token), "its owner": f.do(t, "GET", path, "", f.member),
+		"the bot": f.botDo(t, "GET", path, "", token), "its owner": f.do(t, "GET", path, "", f.member),
 	} {
 		require.Equal(t, http.StatusOK, rec.Code, name+": "+rec.Body.String())
 		assert.NotContains(t, rec.Body.String(), "Hidden", name)
@@ -736,15 +736,15 @@ func TestListBotCoworkTasks_AreTheBotsAndItsOwnersToRead(t *testing.T) {
 		assert.Equal(t, 1, l.Counts.Yours, name)
 	}
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", path, "", f.reader).Code)
-	assert.JSONEq(t, `{"tasks":[],"counts":{"yours":0,"delivered":0,"doing":0,"waiting":0,"done":0}}`, f.bearerDo(t, "GET", path+"?done=true", "", token).Body.String())
+	assert.JSONEq(t, `{"tasks":[],"counts":{"yours":0,"delivered":0,"doing":0,"waiting":0,"done":0}}`, f.botDo(t, "GET", path+"?done=true", "", token).Body.String())
 
 	done := give("Done")
 	f.task(t, "POST", "/cowork/pages/"+done+"/task/moves", `{"move":"finish","over":"`+store.last(done).ID+`"}`, f.reader, http.StatusOK)
 	store.opened = nil
-	l := decodeBody[apigen.CoworkTaskList](t, f.bearerDo(t, "GET", path, "", token))
+	l := decodeBody[apigen.CoworkTaskList](t, f.botDo(t, "GET", path, "", token))
 	assert.Equal(t, 1, l.Counts.Done)
 	assert.NotContains(t, store.opened, done, "a done task is counted beside the open ones and not opened")
-	l = decodeBody[apigen.CoworkTaskList](t, f.bearerDo(t, "GET", path+"?done=true", "", token))
+	l = decodeBody[apigen.CoworkTaskList](t, f.botDo(t, "GET", path+"?done=true", "", token))
 	require.Len(t, l.Tasks, 1, "control: it is on the list of the done ones")
 	assert.Empty(t, f.store.mail, "no bot is mailed of a task given to it")
 }
@@ -794,13 +794,13 @@ func TestCoworkQuestions_AreTextForABotAndAnExportAndNothingForThePublic(t *test
 	path := f.path("/cowork/pages/" + made.Page)
 	person := decodeBody[apigen.CoworkPage](t, f.do(t, "GET", path, "", f.member))
 	assert.Equal(t, line, *person.Body, "a person's client draws it")
-	bot := decodeBody[apigen.CoworkPage](t, f.bearerDo(t, "GET", path, "", token))
+	bot := decodeBody[apigen.CoworkPage](t, f.botDo(t, "GET", path, "", token))
 	assert.True(t, strings.HasPrefix(*bot.Body, line))
 	assert.Contains(t, *bot.Body, asked)
 	assert.Contains(t, *bot.Body, "> - B: the old one")
 
 	back, _ := json.Marshal(map[string]any{"version": 1, "body": *bot.Body})
-	require.Equal(t, http.StatusOK, f.bearerDo(t, "PATCH", path, string(back), token).Code)
+	require.Equal(t, http.StatusOK, f.botDo(t, "PATCH", path, string(back), token).Code)
 	assert.Equal(t, line, store.nodes[made.Page].Body, "a bot that writes back what it read keeps none of it in the page")
 
 	for _, format := range []string{"markdown", "html"} {

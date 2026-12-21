@@ -1,6 +1,9 @@
 # ADR 0374: garam's own routes accept a bot's delegated token beside a proof of its key, read the three switches on every request, and ask the policy service with the owner and the bot
 
 > Status: accepted; amends ADR-0372 decision 1 and ADR-0368 (garam's own routes read the switch)
+> ; superseded in part by
+> [ADR-0377](./0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)
+> (decision 1: no old credential beside it)
 > Date: 2026-12-22
 
 Drafted by the worker building S7 of the bot identity standard's plan.

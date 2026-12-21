@@ -51,50 +51,52 @@ acceptance, not open signup.
 **A registered personal bot is a SOUL its owner hands the organization
 by a handshake, and nothing else of it crosses**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
-`platform/internal/registration` keeps it as a record of its own: not
-a bot, which an operator provisions and ADR-0014 keeps out of the
-members, and not a declaration. The record holds a name, its owner, a
-state (`requested`, `active`, `ended`), its isolation (`isolated` or
+`platform/internal/registration` keeps it as a record of its own: not a
+bot, which an operator provisions and ADR-0014 keeps out of the members,
+and not a declaration. The record holds a name, its owner, a state
+(`requested`, `active`, `ended`), its isolation (`isolated` or
 `on_this_pc`, shown and never refusing), and the SOUL text with its
-version. There is no representative and no desktop in it.
-The owner requests (`requestBotRegistration`, `reviseBotSoul`) and an
-administrator accepts (`approveBotRegistration`, naming the SOUL
-version read). Only the owner offers a bot: an organization asks no
-member to create one and invites no member to register one, and the
-bot runs on its owner's PC ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)). Accepting and listing every
-registration ask `iam:bot.register` on the organization; reading the
-active ones (`listRegisteredBots`) stays `iam:bot.read`. An owner holds
-the bot-owner role on their bot from its request, so they read and end
-the registration (`iam:bot.register` on the bot) and revise its SOUL,
-set its isolation and issue its credential (`iam:bot.pc-host`)
+version. There is no representative and no desktop in it. The owner
+requests (`requestBotRegistration`, `reviseBotSoul`) and an
+administrator accepts (`approveBotRegistration`, naming the SOUL version
+read). Only the owner offers a bot: an organization asks no member to
+create one and invites no member to register one, and the bot runs on
+its owner's PC ([garam
+ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)).
+Accepting and listing every registration ask `iam:bot.register` on the
+organization; reading the active ones (`listRegisteredBots`) stays
+`iam:bot.read`. An owner holds the bot-owner role on their bot from its
+request, so they read and end the registration (`iam:bot.register` on
+the bot) and revise its SOUL and set its isolation (`iam:bot.pc-host`)
 ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
-`listBotRegistrations` and `getBotRegistration` answer what that role
-or the organization's `iam:bot.register` reaches. Where `getBotRegistration` has no
-registration to answer, missing, refused or ended, it answers 410 and
-never 404 or `ended`, on which the desktop of 0.1.0 deletes its bot;
-only a caller who may read an ended registration is told it ended.
-A bot on a member's PC is listed with a notice
-that the PC's owner and their personal bot can open it. Either side
-ends a registration (`endBotRegistration`): the state becomes `ended`
-and the record and its mail stay. A member mails an active one with
-`sendRegisteredBotMail`; any other state is refused. Nothing wakes a
-registered bot, and the owner cannot read its mailbox from garam.sh:
-the bot reads, takes and answers its mail with a credential of its own
-that the owner collects after acceptance, a later collection rotating it and being written to the trace
-(`issueRegisteredBotCredential`, `listRegisteredBotMail`,
-`takeRegisteredBotMail`, `replyRegisteredBotMail`, and the bot's chat
-under §Chat), which every session
-is refused on and which ends with the registration and with its
+`listBotRegistrations` and `getBotRegistration` answer what that role or
+the organization's `iam:bot.register` reaches. Where `getBotRegistration`
+has no registration to answer, missing, refused or ended, it answers 410
+and never 404 or `ended`, on which the desktop of 0.1.0 deletes its bot;
+only a caller who may read an ended registration is told it ended. A bot
+on a member's PC is listed with a notice that the PC's owner and their
+personal bot can open it. Either side ends a registration
+(`endBotRegistration`): the state becomes `ended` and the record and its
+mail stay. A member mails an active one with `sendRegisteredBotMail`; any
+other state is refused. Nothing wakes a registered bot, and the owner
+cannot read its mailbox from garam.sh: the bot reads, takes and answers
+its mail with its delegated token
+([machine-identity.md](./machine-identity.md) §A bot's delegated token;
+`listRegisteredBotMail`, `takeRegisteredBotMail`,
+`replyRegisteredBotMail`, and the bot's chat under §Chat), which every
+session is refused on and which end with the registration and with its
 registrant
-([ADR-0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md)).
+([ADR-0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md),
+[ADR-0377](./adr/0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)).
 The desktop writes each time the owner or their personal bot opened the
-bot's mailbox or chat (`recordRegisteredBotAccess`, with that
-credential) and an administrator reads it (`listRegisteredBotAccess`,
-`iam:bot.register`); the desktop's side is #2781. An organization asks no
-person to create a bot, and no PC hosts an organization's bot: the
+bot's mailbox or chat (`recordRegisteredBotAccess`, with that token) and
+an administrator reads it (`listRegisteredBotAccess`,
+`iam:bot.register`); the desktop's side is #2781. An organization asks
+no person to create a bot, and no PC hosts an organization's bot: the
 creation requests and the member-hosted supervisor of ADR-0257 and
 ADR-0315 are removed, and migration 000146 drops their tables and
-columns ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)).
+columns ([garam
+ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)).
 A member who leaves or is removed takes their registrations with them.
 garam's `api/openapi.yaml` §registration is authoritative for the
 routes. The desktop's side is #2776.
@@ -337,14 +339,13 @@ Members and bots of an organization talk in its chat
 - Unread is a per-reader mark that only moves forward and stops at the
   last message the reader was shown; a group's unread starts when the
   member joined it. Both lists are read in pages by a cursor.
-- A registered bot reads and answers the chat with its own credential
+- A registered bot reads and answers the chat with its delegated token
   ([ADR-0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)):
   `listBotChats`, `listBotChatMessages`, `postBotChatMessage` and
-  `readBotChat` under `/v1/orgs/{org}/registered-bots/{bot}/chat`, the same
-  handlers over who is acting. The credential names the bot, so it is
+  `readBotChat` under `/v1/orgs/{org}/registered-bots/{bot}/chat`, the
+  same handlers over who is acting. The token names the bot, so it is
   the sender; no session opens these routes, and no `iam:chat.*` action
-  is asked of a bot. Ending the registration revokes the credential and
-  closes the chat.
+  is asked of a bot. Ending the registration closes the chat.
 
 ### Cowork
 
@@ -500,7 +501,7 @@ page nothing narrows, and that what a page says is sealed
   entry, and opens on the root drawer.
 - A chat room holds up to 50 members and active registered bots, who
   talk in it in messages of up to 32 KiB; posting joins the room, and a
-  bot reads and posts with its own credential only in a room it is in.
+  bot reads and posts with its delegated token only in a room it is in.
   A meeting started in a room is a page in the room's drawer whose body
   is the notes, one on at a time, with who takes the notes; an action
   item is a to-do linked from them
@@ -573,7 +574,7 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   active registered bot they hold `iam:bot.pc-host` on, which its owner
   holds through the bot-owner role, and for no one else
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)). An active
-  registered bot also reports itself with its own credential
+  registered bot also reports itself with its delegated token
   ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
   which the desktop does every 30 seconds while it runs the bot. A
   bot reports itself on the machine listener under its execution
@@ -633,17 +634,14 @@ an order against it is an item at its first process plus a record
   413 and one of a type the platform does not take with a 415; the
   waiting files of a person are counted under a lock, so two uploads at
   once cannot pass the cap.
-- A registered bot works products and orders as itself, with the bearer
-  of its own credential: a system policy permits it `iam:product.read`
-  and `iam:product.work` and not `iam:product.manage`, an organization
-  narrows that with a forbid, a bot places an order for itself and reads
-  only its own, and the platform mails a process's owners when an item
-  reaches it ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
-  A bot's delegated token reaches no order: no action of the catalogue
-  names an order a bot places as itself, and `iam:product.order` is a
-  person's, for an organization
-  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)
-  decision 2).
+- A registered bot works products and orders as itself, with its
+  delegated token: a system policy permits it `iam:product.read` and
+  `iam:product.work` and not `iam:product.manage`, an organization
+  narrows that with a forbid, and the platform mails a process's owners
+  when an item reaches it ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+  A bot places no order and reads none: a person orders, and may name
+  the bot the order is for
+  ([ADR-0377](./adr/0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)).
 - An organization sets the limits on the orders its products receive: how
   many a calendar month in UTC, withdrawn orders included, how many one
   person places against it in 24 hours, and how many hours its bots spend

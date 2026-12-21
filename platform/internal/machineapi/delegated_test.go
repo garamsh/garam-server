@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -96,6 +97,7 @@ type delegatedServer struct {
 	// the organization, and declared whether its declaration is live.
 	clusterToken string
 	declared     *placedBot
+	bots         *connectionClusters
 }
 
 // placedBot is the declaration of the organization's one bot.
@@ -115,6 +117,16 @@ func serveDelegated(t *testing.T, sessions deskSessions, off bool) delegatedServ
 
 // serveDelegatedWith is serveDelegated for a token granted scope.
 func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...string) delegatedServer {
+	t.Helper()
+	turns := &chatTurns{handed: map[string]bool{}, claimed: map[string]chat.Turn{}, replies: map[string]string{}}
+	recipient := deskPeer
+	return serveDelegatedServing(t, sessions, off, turns, allowing([2]grn.GRN{deskOwner, recipient}), scope...)
+}
+
+// serveDelegatedServing is serveDelegatedWith over the chat turns and
+// the policy decisions the test holds.
+func serveDelegatedServing(t *testing.T, sessions deskSessions, off bool, turns *chatTurns, policy *decider,
+	scope ...string) delegatedServer {
 	t.Helper()
 	signing := newMachineKey(t)
 	store, declared := dpoptest.NewStore(nil), &placedBot{}
@@ -142,17 +154,16 @@ func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...
 	require.NoError(t, err)
 
 	messages, events := &messageService{}, &credentialEvents{}
-	recipient := deskPeer
-	policy := allowing([2]grn.GRN{deskOwner, recipient})
 	bots := &connectionClusters{}
 	srv := machineapi.NewServer(&botService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, stubKeyring{}).
-		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
+		WithInstances(nil, bots, operator.TokenEndpoint{}, mailboxOrigin).
 		WithIdentity(issuer, nil).
-		WithSendPolicy(policy, holding(recipient, deskOtherPeer, clusterPeer)).
-		WithCredentialAudit(events)
+		WithSendPolicy(policy, holding(deskPeer, deskOtherPeer, clusterPeer)).
+		WithCredentialAudit(events).
+		WithChatTurns(turns)
 	base, client := serveTLS(t, srv, connectedGRN)
 	return delegatedServer{base: base, client: client, key: key, token: issued.Token, clusterToken: cluster.Token, declared: declared,
-		messages: messages, events: events, policy: policy}
+		messages: messages, events: events, policy: policy, bots: bots}
 }
 
 func newMachineKey(t *testing.T) *signer.Key {

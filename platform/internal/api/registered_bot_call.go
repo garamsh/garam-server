@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -12,15 +11,14 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
-	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // botCall is what a route a registered bot calls reads before it acts:
-// the credential in the Authorization header, and that it stands for the
-// bot the path names. Only that credential opens the bot's mail and its
-// access record; a session never does (ADR-0255 decision 2), so a
-// request presenting one is refused as unauthenticated. A credential of
+// the bot's delegated token in the Authorization header, and that it
+// stands for the bot the path names (ADR-0374 decision 1). A session
+// never opens the bot's mail or its access record, so a request
+// presenting anything else is refused as unauthenticated. A token of
 // another bot is not found here, so it cannot tell which bots exist.
 func (s *Server) botCall(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, error) {
 	who, err := s.botActor(r, orgSlug, slug, action)
@@ -31,92 +29,27 @@ func (s *Server) botCall(r *http.Request, orgSlug apigen.Org, slug apigen.Regist
 }
 
 // botActor is botCall that answers the party the policy service is
-// asked about: the bot, and the owner a delegated token speaks for, so
-// a question about a page is never put about the bot alone.
+// asked about: the bot and the owner its token speaks for, so a
+// question about a page is never put about the bot alone.
 func (s *Server) botActor(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (*user.User, error) {
-	held, owner, scope, err := s.botParty(r, orgSlug, slug, action)
+	if !delegatedPresented(r) {
+		return nil, identity.ErrDelegationRefused
+	}
+	u, err := s.delegated(r)
 	if err != nil {
 		return nil, err
 	}
-	return &user.User{GRN: held, OnBehalfOf: owner, Scope: scope}, nil
-}
-
-// botOrDelegated is botCall that also takes the bot's delegated token,
-// and answers the owner that token speaks for, zero for the bot's own
-// credential (ADR-0374 decision 1).
-func (s *Server) botOrDelegated(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, error) {
-	held, owner, _, err := s.botParty(r, orgSlug, slug, action)
-	return held, owner, err
-}
-
-// botParty is botOrDelegated that also answers the scope of a delegated
-// token.
-func (s *Server) botParty(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, []string, error) {
-	if delegatedPresented(r) {
-		u, err := s.delegated(r)
-		if err != nil {
-			return grn.GRN{}, grn.GRN{}, nil, err
-		}
-		if u.GRN != registration.NewBotGRN(orgGRN(orgSlug), slug) {
-			return grn.GRN{}, grn.GRN{}, nil, registration.ErrBotNotFound
-		}
-		if err := identity.RequireScope(u.Scope, action); err != nil {
-			return grn.GRN{}, grn.GRN{}, nil, err
-		}
-		return u.GRN, u.OnBehalfOf, u.Scope, nil
+	if u.GRN != registration.NewBotGRN(orgGRN(orgSlug), slug) {
+		return nil, registration.ErrBotNotFound
 	}
-	held, err := s.botWithCredential(r, orgSlug, slug)
-	return held, grn.GRN{}, nil, err
-}
-
-func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) (grn.GRN, error) {
-	if s.registrations == nil {
-		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
+	if err := identity.RequireScope(u.Scope, action); err != nil {
+		return nil, err
 	}
-	scheme, token, found := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !found || !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(token, registration.CredentialPrefix) {
-		return grn.GRN{}, registration.ErrCredentialInvalid
-	}
-	held, err := s.registrations.Authenticate(r.Context(), registration.HashCredential(token))
-	if err != nil {
-		return grn.GRN{}, err
-	}
-	if held != registration.NewBotGRN(orgGRN(orgSlug), slug) {
-		return grn.GRN{}, registration.ErrBotNotFound
-	}
-	return held, nil
-}
-
-// IssueRegisteredBotCredential gives a holder of iam:bot.pc-host on an
-// active registration's bot, which its owner is, the credential the bot
-// acts with. It is the one answer that carries the secret; garam keeps
-// its hash.
-func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	c, err := s.registrationCall(r, orgSlug)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	b, err := s.registrationOn(r, c, bot, org.ActionBotPcHost)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	cred, err := registration.NewCredential()
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.registrations.IssueCredential(r.Context(), b.GRN, cred.Hash); err != nil {
-		writeError(w, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusCreated, apigen.RegisteredBotCredential{Bot: b.GRN.String(), Token: cred.Token})
+	return u, nil
 }
 
 // ListRegisteredBotMail answers the mail waiting for the bot that
-// presents its credential.
+// presents its token.
 func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
@@ -169,9 +102,9 @@ func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, 
 	writeJSON(w, http.StatusCreated, mailToAPI(m))
 }
 
-// RecordRegisteredBotAccess stores that the PC's owner or a personal bot
-// opened the bot's mailbox or chat, as the desktop reports it with the
-// bot's credential.
+// RecordRegisteredBotAccess stores that the PC's owner or a personal
+// bot opened the bot's mailbox or chat, as the desktop reports it with
+// the bot's token.
 func (s *Server) RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
@@ -244,42 +177,17 @@ func accessToAPI(a registration.Access) apigen.BotAccess {
 	}
 }
 
-// botCredentialPresented says whether a request carries a registered
-// bot's credential, which is read by it alone: a request that presents
-// one is never read as a session (ADR-0255, ADR-0275).
-func botCredentialPresented(r *http.Request) bool {
-	scheme, token, found := strings.Cut(r.Header.Get("Authorization"), " ")
-	return found && strings.EqualFold(scheme, "Bearer") && strings.HasPrefix(token, registration.CredentialPrefix)
-}
-
-// actingBot answers the active bot a request's credential stands for.
-func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
-	if s.registrations == nil {
-		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
-	}
-	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	return s.registrations.Authenticate(r.Context(), registration.HashCredential(token))
-}
-
-// actor is who a route the board and the Store share acts for: the
-// signed-in person, or, where the request carries a registered bot's
-// credential, that bot acting as itself. The bot stands in the person's
-// place with its own GRN alone, so every check and every record the
-// route makes is the bot's, and the policy service decides it as the
-// principal (ADR-0275). A route lists the credential among its
-// securitySchemes to be one a bot calls.
+// actor is who a route the board and Cowork share with bots acts
+// for: the signed-in person, or, where the request carries a
+// delegated token, that bot on its owner's behalf. The bot stands in
+// the person's place with its own GRN, so every check and every record
+// the route makes is the bot's, and the policy service decides it as
+// the principal (ADR-0275).
 func (s *Server) actor(r *http.Request) (*user.User, error) {
 	if delegatedPresented(r) {
 		return s.delegated(r)
 	}
-	if !botCredentialPresented(r) {
-		return s.currentUser(r)
-	}
-	b, err := s.actingBot(r)
-	if err != nil {
-		return nil, err
-	}
-	return &user.User{GRN: b}, nil
+	return s.currentUser(r)
 }
 
 // isRegisteredBot says whether u is a registered bot standing in a

@@ -2957,6 +2957,11 @@ ADRs:
   owners and administrators as `repo.release` is; no action contains
   it; accepted, built in the policy service and the platform's role
   table; supersedes nothing
+- [0377](./adr/0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)
+  — the registered bot's credential, the opaque bot token and the
+  unbound service token are removed, their rows deleted and their
+  tables kept one release, and released after the callers; accepted,
+  built; supersedes in part 0189, 0191, 0192, 0255 and 0374
 - [0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)
   — A person changes their own password from a browser session, and every other sign-in ends
 - [0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)

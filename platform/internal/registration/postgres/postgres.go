@@ -123,8 +123,8 @@ func (s *Store) refused(ctx context.Context, err error, bot grn.GRN, op string) 
 	return registration.ErrWrongState
 }
 
-// End ends the registration and deletes its credential in one
-// transaction, so no credential outlives the registration.
+// End ends the registration, and what it is shared with its pages, in
+// one transaction.
 func (s *Store) End(ctx context.Context, bot grn.GRN) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -137,9 +137,6 @@ func (s *Store) End(ctx context.Context, bot grn.GRN) error {
 	}
 	if err := q.EndRegisteredBot(ctx, bot.String()); err != nil {
 		return pgxerr.Classify(err, "end registration", nil, nil)
-	}
-	if err := q.DeleteRegisteredBotCredential(ctx, bot.String()); err != nil {
-		return pgxerr.Classify(err, "revoke credential", nil, nil)
 	}
 	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
 }
@@ -264,51 +261,6 @@ func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter
 		out = append(out, m)
 	}
 	return out, nil
-}
-
-// IssueCredential locks the active registration, so an end
-// cannot interleave, stores the hash, and writes the rotation to the
-// access record when it replaces another credential, all in one
-// transaction.
-func (s *Store) IssueCredential(ctx context.Context, botGRN grn.GRN, hash string) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	if _, err := q.LockActiveRegisteredBot(ctx, botGRN.String()); err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return pgxerr.Classify(err, "lock registration", registration.ErrBotNotFound, nil)
-		}
-		if _, err := s.read(ctx, botGRN); err != nil {
-			return err
-		}
-		return registration.ErrNotActive
-	}
-	rotates, err := q.HasRegisteredBotCredential(ctx, botGRN.String())
-	if err != nil {
-		return pgxerr.Classify(err, "read credential", nil, nil)
-	}
-	if rotates {
-		if _, err := q.RecordRegisteredBotRotation(ctx, db.RecordRegisteredBotRotationParams{
-			BotGrn: botGRN.String(), MaxRotations: registration.MaxRotations,
-		}); err != nil {
-			return pgxerr.Classify(err, "record rotation", registration.ErrTooManyRotations, nil)
-		}
-	}
-	if err := q.PutRegisteredBotCredential(ctx, db.PutRegisteredBotCredentialParams{BotGrn: botGRN.String(), TokenHash: hash}); err != nil {
-		return pgxerr.Classify(err, "issue credential", registration.ErrBotNotFound, nil)
-	}
-	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
-}
-
-func (s *Store) Authenticate(ctx context.Context, hash string) (grn.GRN, error) {
-	g, err := s.q.AuthenticateRegisteredBot(ctx, hash)
-	if err != nil {
-		return grn.GRN{}, pgxerr.Classify(err, "authenticate registered bot", registration.ErrCredentialInvalid, nil)
-	}
-	return grn.Parse(g)
 }
 
 func (s *Store) RecordAccess(ctx context.Context, botGRN grn.GRN, actor registration.Actor, target registration.Target, openedAt time.Time) (registration.Access, error) {

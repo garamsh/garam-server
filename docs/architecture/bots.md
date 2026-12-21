@@ -15,9 +15,7 @@ connector is `garamsh/garam-bot-operator`'s interface
 
 | Type | Responsibility |
 |------|----------------|
-| `Service` | holds an instance's declarations poll until a change, a wake or the wait, keeps its report, mints a declared bot's token for its connector, resolves one presented to a route, signs a bot's service token for a deployment its declaration names, and bounds a bot's mailbox polls and acknowledgements |
-| `BotTokenStore` | records a bot token for a live `Bot` declaration of the instance, under the key its connector's token rests on and bound to the key of the bot's process, and resolves a live one with that key |
-| `ServiceTokenIssuer` | signs a bot's service token, unbound, naming the instance as its actor |
+| `Service` | holds an instance's declarations poll until a change, a wake or the wait, keeps its report, mints a bot's delegated token for the device that hosts it, and bounds a bot's mailbox polls and acknowledgements |
 | `DeclaredObject` | an object DECL-7 to DECL-9 admit, kept to DECL-7's members, with the kind, namespace and name two live declarations never share |
 | `Declaration` | one declaration placed on an instance: its identifier, generation and object, or none once tombstoned |
 | `DeclarationStore` | places, tombstones, reads and lists an instance's declarations, and answers a page of its log after a cursor; `Declare` checks a write before it reaches the store |
@@ -110,14 +108,14 @@ connector is `garamsh/garam-bot-operator`'s interface
   poll and the report are not gated. The owner grants it
   ([apps.md](./apps.md) §Current decisions, bot hosting).
 - **A withdrawal of bot hosting stops what comes next, not what is
-  placed.** It deletes the grant and then every bot token minted for
-  an instance of the installation, so a token minted before it is held
-  by nothing after it. The grant is the policy service's and the
-  tokens this database's, so the two are not one transaction. The
-  declarations already placed stay until the organization tombstones
-  them: the connector goes on reading them on its long poll and
-  applying them, and its reports are kept, while a write placing or
-  changing one is answered 403 and an exchange for a bot's token 400
+  placed.** It deletes the grant, so the exchange refuses the
+  installation from then on, and a token already signed lapses within
+  its ten minutes
+  ([ADR-0377](./adr/0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)).
+  The declarations already placed stay until the organization tombstones
+  them: the connector goes on reading them on its long poll and applying
+  them, and its reports are kept, while a write placing or changing one
+  is answered 403 and an exchange for a bot's token 400
   `invalid_request`.
 - **An organization places declarations on an instance, and its
   connector long-polls them**
@@ -265,31 +263,13 @@ connector is `garamsh/garam-bot-operator`'s interface
   whether a credential is set, never one, and a tag resolves as the
   organization of the bot's place
   ([ADR-0335](./adr/0335-an-organizations-plugin-registries-are-read-with-a-credential-it-sets-per-host-sealed-under-a-key-of-their-own-and-kept-apart-per-organization.md)).
-- **A placed bot's token is minted by an RFC 8693 exchange** at the
-  machine listener's token endpoint, with the connector's token as the
-  actor, for a bot a live `Bot` declaration places on the actor's
-  instance (#2049). ADR-0189's "garam's audience" is that endpoint's
-  URL. Each instance's exchanges are bounded, and a withdrawn instance
-  key takes the bot tokens minted under it, through
-  `platform/migrations/000091_bot_domain.up.sql`
-  §instance_key_withdrawn
-  ([ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
-  decision 2, [machine-identity.md](./machine-identity.md) §A declared
-  bot's token, [bot-records.md](./bot-records.md) §A bot garam declares).
-- **A bot's token is bound to its process's key.** The exchange's
-  transport verifies the DPoP proof the bot's process signed and hands
-  the domain its key's thumbprint, which `MintBotToken` refuses to be
-  without and keeps as the token's `cnf.jkt`
-  ([ADR-0191](./adr/0191-every-token-garam-issues-to-a-bots-process-is-bound-to-that-processs-key-by-dpop.md),
-  [domains.md](./domains.md) §A token bound to its holder's key).
-- **A bot's token is exchanged for an app's service token**, the one
-  unbound token of a bot. The domain reads the live declaration's
-  `permissions.services` against the deployment the audience names, by
-  app slug and audience, with no branch for any app
-  ([ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md),
-  [machine-identity.md](./machine-identity.md) §A declared bot's
-  token).
-
+- **A placed bot's token is its delegated token**, exchanged by the
+  connector at the machine listener's token endpoint for a bot a live
+  `Bot` declaration places on its instance, and bound to the key the
+  bot's process proves ([machine-identity.md](./machine-identity.md) §A
+  bot's delegated token,
+  [ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md),
+  [ADR-0377](./adr/0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)).
 - **A declared bot and a bot record are one resource** in this
   domain, under one identifier space and one `iam:bot.read`
   ([ADR-0203](./adr/0203-the-agent-to-bot-rename-rewrites-stored-grns-and-keeps-old-names-only-where-another-repository-reads-them.md)).
@@ -330,7 +310,7 @@ connector is `garamsh/garam-bot-operator`'s interface
 - **A bot works in Cowork through fifteen hub tools**, a bot of the
   owner's in the personal Cowork on its PC as a participant, a bot
   registered with an organization in that organization's Cowork as
-  itself, with its own credential
+  itself, with its delegated token
   ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)):
 
   | Kind | Tool | What it does |
@@ -352,7 +332,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   | Memory | `forget` | deletes one for good |
 
   On the platform the Cowork's list, read, create, change, search and
-  tree routes take the registered bot's credential under its worker
+  tree routes take the registered bot's delegated token under its worker
   role link, which holds `document.read` and `document.write`
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)). `listCoworkBacklinks` answers the nodes that link a
   node, and the memory routes (`listCoworkMemory`, `rememberCowork`,

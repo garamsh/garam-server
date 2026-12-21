@@ -16,7 +16,7 @@ import (
 // bot's poll, the control, is admitted throughout, so what refused
 // the third was its bot's count.
 func TestHoldMailboxPoll_HoldsTwoPollsABotAtOnce(t *testing.T) {
-	svc, _ := newBotService()
+	svc := bot.NewService(nil, nil, nil, bot.Config{})
 	g, other := bot.BotGRN("acme", "decl-a"), bot.BotGRN("acme", "decl-b")
 
 	first, err := svc.HoldMailboxPoll(g)
@@ -43,7 +43,7 @@ func TestHoldMailboxPoll_HoldsTwoPollsABotAtOnce(t *testing.T) {
 // MailboxPollsPerBot in a window a bot's poll is refused, however few
 // it holds, and another bot's is not.
 func TestHoldMailboxPoll_IsBoundedPerBot(t *testing.T) {
-	svc, _ := newBotService()
+	svc := bot.NewService(nil, nil, nil, bot.Config{})
 	g, other := bot.BotGRN("acme", "decl-a"), bot.BotGRN("acme", "decl-b")
 	for range bot.MailboxPollsPerBot {
 		done, err := svc.HoldMailboxPoll(g)
@@ -61,7 +61,7 @@ func TestHoldMailboxPoll_IsBoundedPerBot(t *testing.T) {
 // ADR-0205: an acknowledgement is admitted while the bot's held slots
 // are taken, and counts against the same bound a window as its polls.
 func TestAdmitMailboxAck_SharesThePollsBoundAndHoldsNoSlot(t *testing.T) {
-	svc := bot.NewService(nil, nil, nil, nil, bot.Config{})
+	svc := bot.NewService(nil, nil, nil, bot.Config{})
 	g := bot.BotGRN("acme", "decl-a")
 	for range bot.MailboxPollsHeld {
 		_, err := svc.HoldMailboxPoll(g)

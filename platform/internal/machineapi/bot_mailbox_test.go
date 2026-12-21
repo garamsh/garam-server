@@ -9,10 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
-	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -21,32 +19,6 @@ import (
 // which is not the address the test dials.
 const mailboxOrigin = "https://machine.garam.test"
 
-// botValue is the bot token the tests present.
-const botValue = bot.BotTokenPrefix + "live"
-
-// mailbox is the bot's mailbox served with botValue live for one bot,
-// bound to key, and what each poll handed the queue.
-type mailbox struct {
-	base     string
-	client   *http.Client
-	bots     *connectionClusters
-	messages *messageService
-}
-
-// serveMailbox serves the bot's mailbox with botValue live for g,
-// bound to key.
-func serveMailbox(t *testing.T, g grn.GRN, key *dpoptest.Key) mailbox {
-	t.Helper()
-	bots := &connectionClusters{held: map[string]bot.HeldBotToken{
-		botValue: {Bot: g, Place: connectedGRN, KeyThumbprint: key.Thumbprint(t), ExpiresAt: time.Now().Add(time.Hour)},
-	}}
-	messages := &messageService{}
-	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
-	base, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, messages, unwatched(t),
-		nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin), connectedGRN)
-	return mailbox{base: base, client: client, bots: bots, messages: messages}
-}
-
 // mailboxOf is the path of g's mailbox.
 func mailboxOf(g grn.GRN) string {
 	return "/bots/" + url.PathEscape(g.String()) + "/mailbox"
@@ -54,9 +26,9 @@ func mailboxOf(g grn.GRN) string {
 
 // poll polls path presenting each of authorizations with proof, and
 // answers the status, the challenge and the Retry-After.
-func (m mailbox) poll(t *testing.T, path, proof string, authorizations ...string) (int, string, string) {
+func (d delegatedServer) poll(t *testing.T, path, proof string, authorizations ...string) (int, string, string) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, m.base+path, nil)
+	req, err := http.NewRequest(http.MethodPost, d.base+path, nil)
 	require.NoError(t, err)
 	for _, a := range authorizations {
 		req.Header.Add("Authorization", a)
@@ -64,7 +36,7 @@ func (m mailbox) poll(t *testing.T, path, proof string, authorizations ...string
 	if proof != "" {
 		req.Header.Set(dpop.Header, proof)
 	}
-	resp, err := m.client.Do(req)
+	resp, err := d.client.Do(req)
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	return resp.StatusCode, resp.Header.Get("WWW-Authenticate"), resp.Header.Get("Retry-After")
@@ -77,18 +49,18 @@ func (m mailbox) poll(t *testing.T, path, proof string, authorizations ...string
 // request's URL at the listener's origin: one for another bot's
 // mailbox is refused with a challenge, and asks the queue nothing.
 func TestPollBotMailbox_PollsAsTheTokensBotUnderItsKeyForTheRequestedURL(t *testing.T) {
-	g, other := bot.BotGRN("acme", "decl-a"), bot.BotGRN("acme", "decl-b")
-	key := dpoptest.NewKey(t)
-	m := serveMailbox(t, g, key)
+	g, other := deskBot, deskOtherPeer
+	m := serveDelegated(t, deskSessions{}, false)
+	key := m.key
 
 	status, challenge, _ := m.poll(t, mailboxOf(g),
-		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(other), "", botValue), "DPoP "+botValue)
+		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(other), "", m.token), "DPoP "+m.token)
 	assert.Equal(t, http.StatusUnauthorized, status, "a proof for another URL")
 	assert.Equal(t, `DPoP algs="ES256", error="invalid_dpop_proof"`, challenge)
 	assert.Empty(t, m.messages.calls, "a refused poll reached the queue")
 
 	status, _, _ = m.poll(t, mailboxOf(g)+"?cursor=c-1",
-		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", botValue), "DPoP "+botValue)
+		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", m.token), "DPoP "+m.token)
 	assert.Equal(t, http.StatusNoContent, status, "the control: a proof for this request")
 	require.Len(t, m.messages.calls, 1)
 	assert.Equal(t, messageCall{method: "poll", caller: g, recipient: g, claim: "c-1", holder: key.Thumbprint(t)},
@@ -101,21 +73,22 @@ func TestPollBotMailbox_PollsAsTheTokensBotUnderItsKeyForTheRequestedURL(t *test
 // call to the queue, and that the same token beside a proof of its key
 // reaches the queue.
 func TestPollBotMailbox_TakesATokenBoundToAKeyOnlyBesideAProofOfThatKey(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
-	key, other := dpoptest.NewKey(t), dpoptest.NewKey(t)
-	m := serveMailbox(t, g, key)
+	g := deskBot
+	other := dpoptest.NewKey(t)
+	m := serveDelegated(t, deskSessions{}, false)
+	key := m.key
 	served := mailboxOrigin + mailboxOf(g)
 
-	status, challenge, _ := m.poll(t, mailboxOf(g), "", "DPoP "+botValue)
+	status, challenge, _ := m.poll(t, mailboxOf(g), "", "DPoP "+m.token)
 	assert.Equal(t, http.StatusUnauthorized, status, "no proof")
 	assert.Equal(t, `DPoP algs="ES256", error="invalid_dpop_proof"`, challenge)
 
-	status, challenge, _ = m.poll(t, mailboxOf(g), other.Proof(t, http.MethodPost, served, "", botValue), "DPoP "+botValue)
+	status, challenge, _ = m.poll(t, mailboxOf(g), other.Proof(t, http.MethodPost, served, "", m.token), "DPoP "+m.token)
 	assert.Equal(t, http.StatusUnauthorized, status, "a proof of another key")
-	assert.Equal(t, `DPoP algs="ES256", error="invalid_dpop_proof"`, challenge)
+	assert.Equal(t, `DPoP algs="ES256", error="invalid_token"`, challenge)
 	assert.Empty(t, m.messages.calls, "a refused poll reached the queue")
 
-	status, _, _ = m.poll(t, mailboxOf(g), key.Proof(t, http.MethodPost, served, "", botValue), "DPoP "+botValue)
+	status, _, _ = m.poll(t, mailboxOf(g), key.Proof(t, http.MethodPost, served, "", m.token), "DPoP "+m.token)
 	assert.Equal(t, http.StatusNoContent, status, "the control: a proof of its key")
 	assert.Len(t, m.messages.calls, 1)
 }
@@ -125,17 +98,17 @@ func TestPollBotMailbox_TakesATokenBoundToAKeyOnlyBesideAProofOfThatKey(t *testi
 // Authorization header, which this route keeps itself. The control is
 // the same token alone, which reaches the queue.
 func TestPollBotMailbox_RefusesATokenBesideAnotherAuthorization(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
-	key := dpoptest.NewKey(t)
-	m := serveMailbox(t, g, key)
-	proof := func() string { return key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", botValue) }
+	g := deskBot
+	m := serveDelegated(t, deskSessions{}, false)
+	key := m.key
+	proof := func() string { return key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", m.token) }
 
-	status, challenge, _ := m.poll(t, mailboxOf(g), proof(), "DPoP "+botValue, "DPoP "+botValue)
+	status, challenge, _ := m.poll(t, mailboxOf(g), proof(), "DPoP "+m.token, "DPoP "+m.token)
 	assert.Equal(t, http.StatusUnauthorized, status)
 	assert.Equal(t, `DPoP algs="ES256", error="invalid_token"`, challenge)
 	assert.Empty(t, m.messages.calls, "a refused poll reached the queue")
 
-	status, _, _ = m.poll(t, mailboxOf(g), proof(), "DPoP "+botValue)
+	status, _, _ = m.poll(t, mailboxOf(g), proof(), "DPoP "+m.token)
 	assert.Equal(t, http.StatusNoContent, status, "the control: one Authorization header")
 	assert.Len(t, m.messages.calls, 1)
 }
@@ -144,13 +117,13 @@ func TestPollBotMailbox_RefusesATokenBesideAnotherAuthorization(t *testing.T) {
 // the bot domain does not hold is answered 429 with its Retry-After,
 // and asks the queue nothing.
 func TestPollBotMailbox_AnswersAPollPastTheBotsBound429(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
-	key := dpoptest.NewKey(t)
-	m := serveMailbox(t, g, key)
+	g := deskBot
+	m := serveDelegated(t, deskSessions{}, false)
+	key := m.key
 	m.bots.holdErr = &operator.Exceeded{RetryAfter: 30 * time.Second}
 
 	status, _, retryAfter := m.poll(t, mailboxOf(g),
-		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", botValue), "DPoP "+botValue)
+		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", m.token), "DPoP "+m.token)
 	assert.Equal(t, http.StatusTooManyRequests, status)
 	assert.Equal(t, "30", retryAfter)
 	assert.Empty(t, m.messages.calls, "a poll past the bound reached the queue")
@@ -161,18 +134,18 @@ func TestPollBotMailbox_AnswersAPollPastTheBotsBound429(t *testing.T) {
 // token's bot, asks the queue nothing else and answers 204. A proof
 // for the poll's URL is refused and reaches the queue not at all.
 func TestAckBotMailbox_CompletesTheCursorsClaimAndClaimsNothing(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
-	key := dpoptest.NewKey(t)
-	m := serveMailbox(t, g, key)
+	g := deskBot
+	m := serveDelegated(t, deskSessions{}, false)
+	key := m.key
 	ack := mailboxOf(g) + "/ack"
 
 	status, _, _ := m.poll(t, ack+"?cursor=c-1",
-		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", botValue), "DPoP "+botValue)
+		key.Proof(t, http.MethodPost, mailboxOrigin+mailboxOf(g), "", m.token), "DPoP "+m.token)
 	assert.Equal(t, http.StatusUnauthorized, status, "a proof for the poll's URL")
 	assert.Empty(t, m.messages.calls, "a refused acknowledgement reached the queue")
 
 	status, _, _ = m.poll(t, ack+"?cursor=c-1",
-		key.Proof(t, http.MethodPost, mailboxOrigin+ack, "", botValue), "DPoP "+botValue)
+		key.Proof(t, http.MethodPost, mailboxOrigin+ack, "", m.token), "DPoP "+m.token)
 	assert.Equal(t, http.StatusNoContent, status)
 	assert.Equal(t, []messageCall{{method: "complete", caller: g, recipient: g, claim: "c-1"}}, m.messages.calls)
 }
@@ -181,14 +154,14 @@ func TestAckBotMailbox_CompletesTheCursorsClaimAndClaimsNothing(t *testing.T) {
 // that one the bot domain does not admit is answered 429 with its
 // Retry-After, and asks the queue nothing.
 func TestAckBotMailbox_AnswersAnAcknowledgementPastTheBotsBound429(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
-	key := dpoptest.NewKey(t)
-	m := serveMailbox(t, g, key)
+	g := deskBot
+	m := serveDelegated(t, deskSessions{}, false)
+	key := m.key
 	m.bots.holdErr = &operator.Exceeded{RetryAfter: 30 * time.Second}
 	ack := mailboxOf(g) + "/ack"
 
 	status, _, retryAfter := m.poll(t, ack+"?cursor=c-1",
-		key.Proof(t, http.MethodPost, mailboxOrigin+ack, "", botValue), "DPoP "+botValue)
+		key.Proof(t, http.MethodPost, mailboxOrigin+ack, "", m.token), "DPoP "+m.token)
 	assert.Equal(t, http.StatusTooManyRequests, status)
 	assert.Equal(t, "30", retryAfter)
 	assert.Empty(t, m.messages.calls, "an acknowledgement past the bound reached the queue")

@@ -59,13 +59,3 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 		DelegationDevice: accepted.ClientID, DelegationSession: accepted.SessionID,
 		DelegationIssuedAt: accepted.IssuedAt}, nil
 }
-
-// delegatedOrSession is who a route the desktop's bots call with the
-// delegated token acts for: that bot on its owner's behalf, or the
-// signed-in person. A registered bot's own credential is not read here.
-func (s *Server) delegatedOrSession(r *http.Request) (*user.User, error) {
-	if delegatedPresented(r) {
-		return s.delegated(r)
-	}
-	return s.currentUser(r)
-}

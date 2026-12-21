@@ -3,7 +3,9 @@
 > Status: accepted; superseded in part by
 > [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 > (the bot's product permit is the worker role rather than a system
-> permit)
+> permit) and
+> [ADR-0377](./0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)
+> (a bot places no order and reads none)
 > Date: 2026-12-13
 
 Decided for garamsh/garam#2836, #2843 and #2844, to mockup 9, on the API

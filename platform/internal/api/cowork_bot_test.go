@@ -267,7 +267,7 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	other, _ := f.activeBot(t)
 
 	body := `{"title":"Plan","kind":"page","body":"for [@Other](person:` + other.Grn + `) and [@me](person:` + bot.Grn + `)"}`
-	rec := f.bearerDo(t, "POST", f.path("/cowork/pages"), body, token)
+	rec := f.botDo(t, "POST", f.path("/cowork/pages"), body, token)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	page := decodeBody[apigen.CoworkPage](t, rec)
 	assert.Equal(t, bot.Grn, store.nodes[page.Id].Author, "the bot writes as itself")
@@ -283,7 +283,7 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 
 	link := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Notes","kind":"page","body":"see [Plan](node:`+page.Id+`)"}`, f.member)
 	require.Equal(t, http.StatusCreated, link.Code, link.Body.String())
-	rec = f.bearerDo(t, "GET", f.path("/cowork/pages/"+page.Id+"/backlinks"), "", token)
+	rec = f.botDo(t, "GET", f.path("/cowork/pages/"+page.Id+"/backlinks"), "", token)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	links := decodeBody[apigen.CoworkPageList](t, rec).Pages
 	require.Len(t, links, 1)
@@ -296,7 +296,7 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 func TestCoworkBot_TheDeprecatedNodeRoutesAnswerOverPages(t *testing.T) {
 	f, store, _, token := newBotCoworkFixture(t)
 
-	rec := f.bearerDo(t, "POST", f.path("/cowork/nodes"), `{"name":"Ship","type":"page"}`, token)
+	rec := f.botDo(t, "POST", f.path("/cowork/nodes"), `{"name":"Ship","type":"page"}`, token)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	n := store.nodes[decodeBody[apigen.CoworkNode](t, rec).Id]
 	assert.Equal(t, "Ship", n.Title, "the old name is the page's title")
@@ -315,11 +315,11 @@ func TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead(t *testing.T) {
 	mine := f.botPath(bot, "")[len(f.path("/registered-bots/")):]
 	path := f.path("/cowork/memory-pages/" + mine)
 
-	rec := f.bearerDo(t, "POST", path, `{"title":"Owner prefers mornings"}`, token)
+	rec := f.botDo(t, "POST", path, `{"title":"Owner prefers mornings"}`, token)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	assert.Equal(t, "Owner prefers mornings", decodeBody[apigen.CoworkPage](t, rec).Title)
 
-	rec = f.bearerDo(t, "GET", path, "", token)
+	rec = f.botDo(t, "GET", path, "", token)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Len(t, decodeBody[apigen.CoworkPageList](t, rec).Pages, 1)
 
@@ -330,7 +330,7 @@ func TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, f.do(t, "POST", path, `{"title":"x"}`, f.member).Code,
 		"its owner does not write it")
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", path, "", f.reader).Code, "another member does not read it")
-	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "GET", path, "", otherToken).Code, "nor does another bot")
+	assert.Equal(t, http.StatusNotFound, f.botDo(t, "GET", path, "", otherToken).Code, "nor does another bot")
 	f.allowed[permission{userGRNOf("admin-sub"), org.ActionDocumentRead}] = true
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", path, "", f.admin).Code,
 		"nor does an administrator, who holds no iam:bot.watch on it (ADR-0351)")

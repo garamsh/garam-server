@@ -31,25 +31,13 @@ func (s *Server) inboxPerson(r *http.Request) (*user.User, error) {
 
 // inboxBot is who a route on a bot's Inbox is asked as: the bot for its
 // owner, so what either may not read is left out. The bot presents its
-// credential, and its owner a session; to anyone else it is not there.
+// delegated token, and its owner a session; to anyone else it is not there.
 func (s *Server) inboxBot(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (*user.User, error) {
 	if s.cowork == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
 	if delegatedPresented(r) {
 		return s.botActor(r, orgSlug, slug, action)
-	}
-	if botCredentialPresented(r) {
-		held, err := s.botActor(r, orgSlug, slug, action)
-		if err != nil {
-			return nil, err
-		}
-		b, err := s.registrations.Get(r.Context(), held.GRN)
-		if err != nil {
-			return nil, err
-		}
-		held.OnBehalfOf = b.Owner
-		return held, nil
 	}
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {

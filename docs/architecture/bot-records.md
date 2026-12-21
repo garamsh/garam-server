@@ -159,20 +159,18 @@ on an instance by a declaration
   (`bot.ErrDeclarationIDHeldByBot`), and the schema refuses a record
   or a declaration under an identifier the other already holds
   (migration 000100, ADR-0203).
-- **Its connector obtains its token** by an RFC 8693 exchange at the
-  machine listener's token endpoint, with the connector's own token as
-  the actor. The token lives at most an hour, is opaque, is held as a
-  hash, and is bound by DPoP to the key of the bot's process, which
-  signs a proof the connector carries (ADR-0191, #2078). A tombstoned
-  declaration stops the next exchange
-  ([machine-identity.md](./machine-identity.md) §A declared bot's
-  token).
+- **Its connector obtains its delegated token** by an RFC 8693 exchange
+  at the machine listener's token endpoint, bound by DPoP to the key of
+  the bot's process. A tombstoned declaration stops the next exchange
+  ([machine-identity.md](./machine-identity.md) §A bot's delegated
+  token,
+  [ADR-0377](./adr/0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)).
 - **One Cedar policy decides what it may do**, from its
   `spec.permissions` ([authz.md](./authz.md) §A bot's policy). Until
   that is built, the organization grants it by role link or permit
   ([authz.md](./authz.md) §Declared bots).
-- **Its messages reach its process by a long poll the process opens
-  with its token** (ADR-0194, #2075), from the queue every bot's
+- **Its messages reach its process by a long poll the process opens with
+  its delegated token** (ADR-0194, #2075), from the queue every bot's
   messages are in ([messaging.md](./messaging.md) §A bot's mailbox).
 - **A bot declared at its place** has no garam identity and no garam
   token. Whether it gets one is open, as garam-bot left it.

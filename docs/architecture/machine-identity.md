@@ -350,148 +350,50 @@ listener.
 - **Its mint is a credential event of its own kind** (§Credential
   events), with the bot's GRN as subject.
 
-## A declared bot's token
+## A declared bot
 
-**The exchange is built (#2049) and binds the token to the bot's
-process's key (#2078); the bot's mailbox alone accepts the token
-(#2075, #2185).** A bot
-garam declares and places on a connected cluster is
+A bot garam declares and places on a connected cluster is
 `grn:<org>/iam/bot/<declaration id>`
 ([ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)),
-and its place's connector obtains its token. The claims are garam-bot's
-`docs/architecture/bot-system.md` §Authentication at
-`18f95d28443ccdb47b1202ce8cf5bd16dc0db2a0`.
+and only a live `Bot` declaration on that instance places it. The
+instance's installation holds `iam:bot.host`
+([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
+decision 10, [bots.md](./bots.md)). It is issued no token of its own:
+its process is handed the delegated token below
+([ADR-0377](./adr/0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)).
 
-- **An RFC 8693 exchange at the machine listener's token endpoint**
-  (`platform/internal/machineapi/bot_token.go`). `grant_type` is
-  `urn:ietf:params:oauth:grant-type:token-exchange`, `actor_token` the
-  connector's own access token, of type
-  `urn:ietf:params:oauth:token-type:access_token`, and
-  `subject_token` the bot's GRN, of garam's own type
-  `urn:garam:params:oauth:token-type:bot`. garam's `api/machine.yaml`
-  §exchangeClientAssertion is authoritative for the form and its
-  refusals.
-- **Garam's audience is the token endpoint's URL.** ADR-0189 decision 2
-  has the connector send `audience` as garam's. That value is the
-  endpoint's own URL, which a connector already puts in its
-  assertion's `aud` (AUTH-1), so neither side is configured with
-  another. It is `GARAM_MACHINE_TOKEN_URL`, the same endpoint under
-  `GARAM_MACHINE_ISSUER`, or that issuer, byte for byte, and the same
-  three are what any assertion at this endpoint names as `aud`
-  ([ADR-0214](./adr/0214-the-token-endpoint-is-also-accepted-and-answered-under-the-machine-issuer.md)). An absent `audience`
-  means the same, and any other is `invalid_target`. No scope is defined
-  yet, so a `scope` is `invalid_scope` and nothing is implied by its
-  absence.
-- **A refused actor token is 401, a refused subject 400.** An actor
-  token that does not authenticate a connected cluster is
-  `invalid_token` with `WWW-Authenticate: DPoP error="invalid_token"`
-  (RFC 6750 §3.1), on which the connector mints a fresh one. A subject
-  the policy below refuses is `invalid_request` (RFC 8693 §2.2.2), and
-  a request outside the exchange's form stays 400. The actor is read
-  as every request's token is, and again as the token is written, so a
-  key withdrawn meanwhile mints nothing.
-- **Only a bot placed on that place by a live `Bot` declaration**
-  (ADR-0184 decision 10, AUTH-5). A bot never declared, declared as
-  another kind, tombstoned, placed on another record or of another
-  organization is refused.
-- **The place is an instance whose installation holds
-  `iam:bot.host`**, and `act.sub` is the instance's GRN
-  ([ADR-0192](./adr/0192-every-system-that-connects-to-garam-is-an-app-installed-in-an-organization-and-each-running-copy-is-an-instance-with-its-own-key.md)
-  decision 10). The exchange asks `iam:bot.host` of the actor's
-  installation and refuses it 400 `invalid_request` where it is not
-  granted ([bots.md](./bots.md)).
-- **The token is `garam_bt_` and opaque, accepted for an hour.**
-  `bot_tokens` (migration 000087, renamed by 000091) keeps its hash
-  beside its `sub`, the bot, by the declaration that places it; its
-  `act.sub`, the record; the connector key whose token acted; the
-  scope allowed, empty; and its `cnf.jkt` (000092). Its `aud` is
-  garam's. A record exchanges at most 600 a minute.
-- **The token is bound to the bot's process's key by DPoP**
+- **A bot's process signs a DPoP proof with its own ES256 key**
   ([ADR-0191](./adr/0191-every-token-garam-issues-to-a-bots-process-is-bound-to-that-processs-key-by-dpop.md)).
-  The exchange carries, in its `DPoP` header, a proof the bot's
-  process signed with its own ES256 key, and is answered `token_type`
-  `DPoP`; the key's RFC 7638 thumbprint is the token's `cnf.jkt`.
   `platform/internal/dpop` verifies the proof: its `typ`, `alg` and
-  public `jwk`, its signature, `htm` and `htu` against the endpoint's
-  method and `GARAM_MACHINE_TOKEN_URL` or the issuer's token endpoint
-  (scheme and host case and a default port aside), `iat` within 60
-  seconds, and a `nonce` that is the current or the previous five-minute
-  period's. A proof without one is answered 400 `use_dpop_nonce` with
-  the current nonce in `DPoP-Nonce`, as every answer of the exchange is.
-  `dpop_nonces` holds one row per period, made by the first replica to
-  answer in it, and at most two. The bot domain spends the `jti` once
-  the actor resolved and the bot is placed, before the token is kept, so
-  a proof refused for anything else is not spent and a request that
-  authenticates nothing writes no `jti`. Spent `jti`s live two minutes
-  in `dpop_jtis`, swept by the next spend, so every replica refuses a
-  replay. Refusals carry a fixed description per code and the cause goes
-  to the request log. A token minted before the binding was deleted by
-  000092, and `bot_tokens` refuses an empty `jkt` itself.
-- **A token goes with what it rests on, in the transaction that
-  withdraws it.** Tombstoning its declaration or declaring another kind
-  under its identifier, revoking the connector key it was minted
-  under, registering the record again, and deleting the record each
-  delete it. A record's expired tokens are swept at its next exchange.
-- **The resource side is reached by `pollBotMailbox` and
-  `ackBotMailbox`**
-  ([ADR-0194](./adr/0194-a-bots-process-long-polls-the-messages-addressed-to-its-grn-with-its-own-token-and-acknowledges-each-by-its-next-polls-cursor.md),
-  [ADR-0205](./adr/0205-a-bot-acknowledges-its-last-message-by-a-call-of-its-own-that-claims-nothing.md),
-  [messaging.md](./messaging.md) §A bot's mailbox). The bot
-  domain's `ResolveBotToken` reads a live token with the key it is
-  bound to, refusing one malformed, past its expiry or whose
-  connector key is revoked or past its rollover. `dpop.Presented` and
-  `Verifier.Bound` hold ADR-0191 decision 6: the token arrives as
-  `Authorization: DPoP`, `Bearer` is refused, and the proof is by the
-  token's key, for the request's method and its URL at
-  `GARAM_MACHINE_ISSUER`, with `ath` the token's hash, spent once the
-  token resolved. A refusal is 401 with a `WWW-Authenticate`
-  challenge. The machine listener resolves no `DPoP` scheme itself,
-  so a bot's token is no machine identity on any other route.
-- **A bot's process exchanges its token for a service token**
-  ([ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md)).
-  At the same token endpoint, with the bot token as `subject_token`
-  and a proof by its key carrying `ath`, naming a deployment's
-  `audience`. It is answered where the audience is registered in the
-  bot's organization (§codehub's principal) and the bot's live
-  declaration names that app's service in `permissions.services`. The
-  answer is the issuer's JWT: `sub` the bot, `act.sub` the instance,
-  at most an hour and no longer than the bot token, with no `cnf` and
-  no `sid`. It is a bearer token, the one exception to the binding
-  above: the harness in the workspace cannot sign proofs and codehub
-  verifies bearer JWTs. Withdrawing the bot stops the next exchange
-  and recalls no token issued, and introspection answers it inactive.
-  A bot exchanges at most 30 a minute. garam's `api/machine.yaml`
-  §exchangeClientAssertion is authoritative for the form.
-- **What is not built.** A bot's token reaches no operation but its
-  mailbox, and nothing introspects it. A party that verifies
-  offline, ai-gateway among them, is to get a narrower
-  JWT bound to its audience by a further exchange of the bot's token,
-  which lives no longer than it (ADR-0141), and bound to the same key
-  (ADR-0191 decision 1, #2027). Each waits for the first consumer.
+  public `jwk`, its signature, `htm` and `htu`, `iat` within 60
+  seconds, and where the route asks for one a `nonce` that is the
+  current or the previous five-minute period's. A proof without it is
+  answered 400 `use_dpop_nonce` with the current nonce in
+  `DPoP-Nonce`. `dpop_nonces` holds one row per period, made by the
+  first replica to answer in it, and at most two. Spent `jti`s live two
+  minutes in `dpop_jtis`, swept by the next spend, so every replica
+  refuses a replay.
 
 ## A bot's delegated token
 
-**Built in part: a cluster's device exchanges for one; a desktop
-does not yet.** `signer.Key.SignDelegation` and
+**Built in part: a cluster's device exchanges for one; a desktop does
+not yet.** `signer.Key.SignDelegation` and
 `identity.Issuer.IssueDelegation` sign the claims below and refuse a
-lifetime past 600 seconds, an empty `act.sub` or `cnf.jkt`, no scope
-and `act` nested past four; the caller decides the audience. The
-machine listener's token endpoint issues one to a connected cluster's
-instance for a bot of its organization placed on it
-(`bot.MintDelegation`), an exchange told from the two older ones by
-`actor_token_type` `urn:ietf:params:oauth:token-type:jwt`. Its `sub`
-is the member who registered the bot while they are still a member,
-the organization for its declared bot, and the person for a personal
-bot whose record stands; a bot switched off is refused
-`invalid_request`
-([ADR-0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)). Those two older exchanges
-still answer, and every other bot's tokens are §A declared bot's
-token's, which name the bot as `sub`. The answer's `token_type` is
-`DPoP` for every audience until an app's record says whether it checks
-proofs. An instance's registration records its workload identity, and
-cluster-connection's workload identity route replaces it (interface
-4's REG-9 and WID-1 to WID-5); an instance with none recorded is
-refused.
+lifetime past 600 seconds, an empty `act.sub` or `cnf.jkt`, no scope and
+`act` nested past four; the caller decides the audience. The machine
+listener's token endpoint issues one to a connected cluster's instance
+for a bot of its organization placed on it (`bot.MintDelegation`), an
+exchange whose `actor_token_type` is
+`urn:ietf:params:oauth:token-type:jwt`. Its `sub` is the member who
+registered the bot while they are still a member, the organization for
+its declared bot, and the person for a personal bot whose record stands;
+a bot switched off is refused `invalid_request`
+([ADR-0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)).
+The answer's `token_type` is `DPoP` for every audience until an app's
+record says whether it checks proofs. An instance's registration records
+its workload identity, and cluster-connection's workload identity route
+replaces it (interface 4's REG-9 and WID-1 to WID-5); an instance with
+none recorded is refused.
 [ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
 decides the target and garam ADR-0367 the client's side.
 
@@ -503,12 +405,11 @@ decides the target and garam ADR-0367 the client's side.
   an instance or a desktop's client, which is where the place that was
   `act.sub` goes; `org` where the bot is under one; and `cnf.jkt`.
 - **One exchange for every audience.** `subject_token` is the device's
-  access token, a desktop's session's at the issuer's token endpoint
-  or an instance's at this listener's, and `actor_token` a bot
-  assertion the device signs, naming the bot and the key to bind.
-  garam reads the owner from the bot's record. The opaque
-  `garam_bt_` token, the second exchange behind it and the unbound
-  service token go.
+  access token, a desktop's session's at the issuer's token endpoint or
+  an instance's at this listener's, and `actor_token` a bot assertion
+  the device signs, naming the bot and the key to bind. garam reads the
+  owner from the bot's record. No other token names a bot
+  ([ADR-0377](./adr/0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)).
 - **Six checks before a token is signed**: the subject token and its
   owner's standing, the device, the bot switched on and of that owner
   at that device, the audience, each scope, and a key to bind. At a
@@ -600,8 +501,7 @@ else.
   introspects (RFC 7662) only for an action that cannot wait out the
   token's life, authenticating as codehub's installation does, by a
   `private_key_jwt` assertion, and for tokens of its own audience
-  alone. A bot's service token is the exception to this list and to
-  the two entries around it (§A declared bot's token, [ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md)).
+  alone. 
 - **Claims.** `iss`, `sub` as the subject's GRN, `aud`, `iat`, `exp`,
   `jti`, and `sid`, the id of the row the exchange read. No
   organization is named, since tenancy is the membership the policy
@@ -869,8 +769,8 @@ Where codehub runs is the platform's configuration,
 `GARAM_APP_DEPLOYMENTS`: its server URL and the audience of its tokens,
 read through each organization's installation
 ([ADR-0207](./adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md),
-[apps.md](./apps.md) §Current decisions). A bot obtains a token of that
-audience by the exchange of §A declared bot's token.
+[apps.md](./apps.md) §Current decisions). A bot's delegated token of
+that audience is §A bot's delegated token's.
 
 Built, as §A platform app's principal states it:
 

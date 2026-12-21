@@ -33,14 +33,14 @@ func TestRegisteredBotConnectionToken_IssuesOnlyForTheCredentialsOwnBotAndItsAll
 	ask := `{"connection":"tracker"}`
 
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "POST", path, ask, f.member).Code, "the owner's session asks nothing")
-	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "POST", path, ask, otherToken).Code, "another bot's credential is not found")
-	assert.Equal(t, http.StatusBadRequest, f.bearerDo(t, "POST", path, `{"connection":"Tracker!"}`, token).Code)
-	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "POST", path, `{"connection":"absent"}`, token).Code)
-	assert.Equal(t, http.StatusForbidden, f.bearerDo(t, "POST", path, ask, token).Code, "a new connection allows no bot")
+	assert.Equal(t, http.StatusNotFound, f.botDo(t, "POST", path, ask, otherToken).Code, "another bot's credential is not found")
+	assert.Equal(t, http.StatusBadRequest, f.botDo(t, "POST", path, `{"connection":"Tracker!"}`, token).Code)
+	assert.Equal(t, http.StatusNotFound, f.botDo(t, "POST", path, `{"connection":"absent"}`, token).Code)
+	assert.Equal(t, http.StatusForbidden, f.botDo(t, "POST", path, ask, token).Code, "a new connection allows no bot")
 
 	rec := f.do(t, "PUT", f.path("/connections/tracker/allow-list"), `{"allBots":false,"bots":["`+bot.Grn+`"]}`, f.admin)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = f.bearerDo(t, "POST", path, ask, token)
+	rec = f.botDo(t, "POST", path, ask, token)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	got := decodeBody[apigen.ConnectionAccessToken](t, rec)
 	assert.Equal(t, "provider-access-token", got.AccessToken)
@@ -50,7 +50,7 @@ func TestRegisteredBotConnectionToken_IssuesOnlyForTheCredentialsOwnBotAndItsAll
 	assert.False(t, got.ExpiresAt.IsZero())
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	assert.NotContains(t, rec.Body.String(), "refresh")
-	assert.Equal(t, http.StatusForbidden, f.bearerDo(t, "POST", f.botPath(other, "/connections/token"), ask, otherToken).Code,
+	assert.Equal(t, http.StatusForbidden, f.botDo(t, "POST", f.botPath(other, "/connections/token"), ask, otherToken).Code,
 		"a bot the allow list leaves out is refused")
 
 	b, err := grn.Parse(bot.Grn)

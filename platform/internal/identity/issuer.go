@@ -383,28 +383,6 @@ func (i *Issuer) IssueFor(subject grn.GRN, audience string) (Exchanged, error) {
 	return Exchanged{Token: token, ExpiresIn: int(signer.MaxLifetime / time.Second)}, nil
 }
 
-// IssueDelegated answers a token of subject for audience that actor
-// holds, living lifetime (ADR-0209). It names no session and binds no
-// key. The caller decides the audience: unlike [Issuer.IssueFor] it is
-// not one of [Audiences].
-func (i *Issuer) IssueDelegated(subject, actor grn.GRN, audience string,
-	lifetime time.Duration) (string, error) {
-	jti, err := newJTI()
-	if err != nil {
-		return "", err
-	}
-	return i.key.SignDelegated(signer.Claims{
-		Issuer:   i.issuer,
-		Subject:  subject.String(),
-		Actor:    actor.String(),
-		Audience: audience,
-		IssuedAt: i.now(),
-		Lifetime: lifetime,
-		JTI:      jti,
-		Org:      organizationOf(subject),
-	})
-}
-
 // organizationOf is the `org` claim of a token whose subject is
 // subject: the organization its GRN is under, and none for a subject
 // under the root owner, which belongs to no one organization, as a

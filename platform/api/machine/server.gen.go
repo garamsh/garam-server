@@ -300,16 +300,13 @@ func (e MessageState) Valid() bool {
 // Defines values for OAuthErrorError.
 const (
 	InvalidClient          OAuthErrorError = "invalid_client"
-	InvalidDpopProof       OAuthErrorError = "invalid_dpop_proof"
 	InvalidRequest         OAuthErrorError = "invalid_request"
 	InvalidScope           OAuthErrorError = "invalid_scope"
 	InvalidTarget          OAuthErrorError = "invalid_target"
-	InvalidToken           OAuthErrorError = "invalid_token"
 	ServerError            OAuthErrorError = "server_error"
 	TemporarilyUnavailable OAuthErrorError = "temporarily_unavailable"
 	UnauthorizedClient     OAuthErrorError = "unauthorized_client"
 	UnsupportedGrantType   OAuthErrorError = "unsupported_grant_type"
-	UseDpopNonce           OAuthErrorError = "use_dpop_nonce"
 )
 
 // Valid indicates whether the value is a known member of the OAuthErrorError enum.
@@ -317,15 +314,11 @@ func (e OAuthErrorError) Valid() bool {
 	switch e {
 	case InvalidClient:
 		return true
-	case InvalidDpopProof:
-		return true
 	case InvalidRequest:
 		return true
 	case InvalidScope:
 		return true
 	case InvalidTarget:
-		return true
-	case InvalidToken:
 		return true
 	case ServerError:
 		return true
@@ -335,8 +328,6 @@ func (e OAuthErrorError) Valid() bool {
 		return true
 	case UnsupportedGrantType:
 		return true
-	case UseDpopNonce:
-		return true
 	default:
 		return false
 	}
@@ -344,15 +335,12 @@ func (e OAuthErrorError) Valid() bool {
 
 // Defines values for OAuthTokenIssuedTokenType.
 const (
-	OAuthTokenIssuedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken OAuthTokenIssuedTokenType = "urn:ietf:params:oauth:token-type:access_token"
-	OAuthTokenIssuedTokenTypeUrnIetfParamsOauthTokenTypeJwt         OAuthTokenIssuedTokenType = "urn:ietf:params:oauth:token-type:jwt"
+	OAuthTokenIssuedTokenTypeUrnIetfParamsOauthTokenTypeJwt OAuthTokenIssuedTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the OAuthTokenIssuedTokenType enum.
 func (e OAuthTokenIssuedTokenType) Valid() bool {
 	switch e {
-	case OAuthTokenIssuedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
-		return true
 	case OAuthTokenIssuedTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
@@ -464,13 +452,13 @@ func (e RuntimeState) Valid() bool {
 
 // Defines values for TokenRequestActorTokenType.
 const (
-	TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeAccessToken TokenRequestActorTokenType = "urn:ietf:params:oauth:token-type:access_token"
+	TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenRequestActorTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenRequestActorTokenType enum.
 func (e TokenRequestActorTokenType) Valid() bool {
 	switch e {
-	case TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
+	case TokenRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
 		return false
@@ -479,13 +467,19 @@ func (e TokenRequestActorTokenType) Valid() bool {
 
 // Defines values for TokenRequestClientAssertionType.
 const (
-	TokenRequestClientAssertionTypeUrnIetfParamsOauthClientAssertionTypeJwtBearer TokenRequestClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+	TokenRequestClientAssertionTypeUrnGaramParamsOauthClientAssertionTypeKubernetesServiceAccount TokenRequestClientAssertionType = "urn:garam:params:oauth:client-assertion-type:kubernetes-service-account"
+	TokenRequestClientAssertionTypeUrnIetfParamsOauthClientAssertionTypeJwtBearer                 TokenRequestClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+	TokenRequestClientAssertionTypeUrnIetfParamsOauthClientAssertionTypeJwtSpiffe                 TokenRequestClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-spiffe"
 )
 
 // Valid indicates whether the value is a known member of the TokenRequestClientAssertionType enum.
 func (e TokenRequestClientAssertionType) Valid() bool {
 	switch e {
+	case TokenRequestClientAssertionTypeUrnGaramParamsOauthClientAssertionTypeKubernetesServiceAccount:
+		return true
 	case TokenRequestClientAssertionTypeUrnIetfParamsOauthClientAssertionTypeJwtBearer:
+		return true
+	case TokenRequestClientAssertionTypeUrnIetfParamsOauthClientAssertionTypeJwtSpiffe:
 		return true
 	default:
 		return false
@@ -512,15 +506,12 @@ func (e TokenRequestGrantType) Valid() bool {
 
 // Defines values for TokenRequestRequestedTokenType.
 const (
-	TokenRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken TokenRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:access_token"
-	TokenRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt         TokenRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
+	TokenRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenRequestRequestedTokenType enum.
 func (e TokenRequestRequestedTokenType) Valid() bool {
 	switch e {
-	case TokenRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
-		return true
 	case TokenRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
@@ -530,16 +521,13 @@ func (e TokenRequestRequestedTokenType) Valid() bool {
 
 // Defines values for TokenRequestSubjectTokenType.
 const (
-	TokenRequestSubjectTokenTypeUrnIetfParamsOauthTokenTypeAccessToken TokenRequestSubjectTokenType = "urn:ietf:params:oauth:token-type:access_token"
-	UrnGaramParamsOauthTokenTypeBot                                    TokenRequestSubjectTokenType = "urn:garam:params:oauth:token-type:bot"
+	UrnIetfParamsOauthTokenTypeAccessToken TokenRequestSubjectTokenType = "urn:ietf:params:oauth:token-type:access_token"
 )
 
 // Valid indicates whether the value is a known member of the TokenRequestSubjectTokenType enum.
 func (e TokenRequestSubjectTokenType) Valid() bool {
 	switch e {
-	case TokenRequestSubjectTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
-		return true
-	case UrnGaramParamsOauthTokenTypeBot:
+	case UrnIetfParamsOauthTokenTypeAccessToken:
 		return true
 	default:
 		return false
@@ -1071,7 +1059,7 @@ type MessageSubmission struct {
 
 // OAuthError RFC 6749's error response (ADR-0102).
 type OAuthError struct {
-	// Error `invalid_request` for a malformed or repeated parameter, a `Authorization` header, or an audience that is not another operator of the organization; `invalid_client` for an assertion that authenticates no operator or installation; `unauthorized_client` for an assertion of an installation that authenticated, signed by a key of its app and otherwise valid, whose `client_id` names an organization garam does not hold; `unsupported_grant_type` for a grant other than `client_credentials` or token exchange; `invalid_scope` for any `scope`; `invalid_target` for an `audience` other than garam's, or a `resource`, on a bot token exchange; `invalid_dpop_proof` for a bot token exchange's DPoP proof that is missing or refused, and `use_dpop_nonce` for one without garam's nonce (RFC 9449); `invalid_token` with 401 for a bot token exchange's actor token that is refused; `temporarily_unavailable` with 429 or 503; `server_error` with 500.
+	// Error `invalid_request` for a malformed or repeated parameter, a `Authorization` header, or an audience that is not another operator of the organization; `invalid_client` for an assertion that authenticates no operator or installation; `unauthorized_client` for an assertion of an installation that authenticated, signed by a key of its app and otherwise valid, whose `client_id` names an organization garam does not hold; `unsupported_grant_type` for a grant other than `client_credentials` or token exchange; `invalid_scope` for a `scope` of `client_credentials`, or one a bot token exchange may not ask; `invalid_target` for a `resource`, or an audience a bot token exchange may not reach; `temporarily_unavailable` with 429 or 503; `server_error` with 500.
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
 
@@ -1079,15 +1067,15 @@ type OAuthError struct {
 	Reason *string `json:"reason,omitempty"`
 }
 
-// OAuthErrorError `invalid_request` for a malformed or repeated parameter, a `Authorization` header, or an audience that is not another operator of the organization; `invalid_client` for an assertion that authenticates no operator or installation; `unauthorized_client` for an assertion of an installation that authenticated, signed by a key of its app and otherwise valid, whose `client_id` names an organization garam does not hold; `unsupported_grant_type` for a grant other than `client_credentials` or token exchange; `invalid_scope` for any `scope`; `invalid_target` for an `audience` other than garam's, or a `resource`, on a bot token exchange; `invalid_dpop_proof` for a bot token exchange's DPoP proof that is missing or refused, and `use_dpop_nonce` for one without garam's nonce (RFC 9449); `invalid_token` with 401 for a bot token exchange's actor token that is refused; `temporarily_unavailable` with 429 or 503; `server_error` with 500.
+// OAuthErrorError `invalid_request` for a malformed or repeated parameter, a `Authorization` header, or an audience that is not another operator of the organization; `invalid_client` for an assertion that authenticates no operator or installation; `unauthorized_client` for an assertion of an installation that authenticated, signed by a key of its app and otherwise valid, whose `client_id` names an organization garam does not hold; `unsupported_grant_type` for a grant other than `client_credentials` or token exchange; `invalid_scope` for a `scope` of `client_credentials`, or one a bot token exchange may not ask; `invalid_target` for a `resource`, or an audience a bot token exchange may not reach; `temporarily_unavailable` with 429 or 503; `server_error` with 500.
 type OAuthErrorError string
 
-// OAuthToken RFC 6749's successful token response (ADR-0102), and RFC 8693's for a bot token exchange (ADR-0189).
+// OAuthToken RFC 6749's successful token response (ADR-0102), and RFC 8693's for a bot token exchange.
 type OAuthToken struct {
-	// AccessToken The token. A service token is a JWT. Every other is opaque, prefixed `garam_ot_` for an operator, `garam_ct_` for a connected cluster and `garam_bt_` for a bot. A `Bearer` token is presented as `Authorization: Bearer` or `Garam-Token`, and a `DPoP` one as `Authorization: DPoP` beside a proof by the key it is bound to (ADR-0191). garam stores only an opaque token's hash.
+	// AccessToken The token. A bot's is a JWT. Every other is opaque, prefixed `garam_ot_` for an operator and `garam_ct_` for a connected cluster. A `Bearer` token is presented as `Authorization: Bearer` or `Garam-Token`, and a `DPoP` one as `Authorization: DPoP` beside a proof by the key it is bound to. garam stores only an opaque token's hash.
 	AccessToken string `json:"access_token"`
 
-	// ExpiresIn Seconds the token is accepted for: 3600, or less for a service token.
+	// ExpiresIn Seconds the token is accepted for: 3600, and at most 600 for a bot's.
 	//
 	// Example: 3600
 	ExpiresIn int `json:"expires_in"`
@@ -1200,18 +1188,18 @@ type TokenExchange struct {
 	Audience *string `json:"audience,omitempty"`
 }
 
-// TokenRequest The token endpoint's one form (RFC 6749 §3.2), read by `grant_type`. Each parameter appears once. `client_credentials` (ADR-0102) requires `client_id`, `client_assertion_type` and `client_assertion`, and takes `audience`. The bot token exchange (RFC 8693, ADR-0189) requires `subject_token`, `subject_token_type`, `actor_token` and `actor_token_type`, and takes `audience`, `requested_token_type` and `scope`, and refuses a client authentication parameter. The service token exchange (ADR-0209) requires `subject_token`, `subject_token_type`, `requested_token_type` and `audience`, and refuses an actor token. `client_credentials` ignores a parameter it does not read.
+// TokenRequest The token endpoint's one form (RFC 6749 §3.2), read by `grant_type`. Each parameter appears once. `client_credentials` (ADR-0102) requires `client_id`, `client_assertion_type` and `client_assertion`, takes `audience` and ignores a parameter it does not read. The bot token exchange (RFC 8693, ADR-0362 in garam-server) requires `subject_token`, `subject_token_type`, `actor_token`, `actor_token_type`, `client_assertion_type`, `client_assertion`, `audience` and `scope`, takes `requested_token_type`, and refuses `client_id`.
 type TokenRequest struct {
-	// ActorToken The connector's own access token, prefixed `garam_ct_`.
+	// ActorToken The bot assertion the device's key signed.
 	ActorToken     *string                     `json:"actor_token,omitempty"`
 	ActorTokenType *TokenRequestActorTokenType `json:"actor_token_type,omitempty"`
 
-	// Audience For `client_credentials`, the GRN of another operator of the caller's organization the token is to be shown to, and `policy` for an installation; absent, the token is garam's. For the bot token exchange, garam's audience, this endpoint's URL, or absent. For the service token exchange, a deployment's audience.
+	// Audience For `client_credentials`, the GRN of another operator of the caller's organization the token is to be shown to, and `policy` for an installation; absent, the token is garam's. For the bot token exchange, a deployment's audience.
 	//
 	// Example: grn:acme/iam/operator/control
 	Audience *string `json:"audience,omitempty"`
 
-	// ClientAssertion One compact RS256 JWT the operator's private key signed; never the key itself.
+	// ClientAssertion For `client_credentials`, one compact RS256 JWT the operator's private key signed, never the key itself; for the bot token exchange, the device's workload proof.
 	ClientAssertion     *string                          `json:"client_assertion,omitempty"`
 	ClientAssertionType *TokenRequestClientAssertionType `json:"client_assertion_type,omitempty"`
 
@@ -1222,15 +1210,11 @@ type TokenRequest struct {
 	GrantType          TokenRequestGrantType           `json:"grant_type"`
 	RequestedTokenType *TokenRequestRequestedTokenType `json:"requested_token_type,omitempty"`
 
-	// Scope What the bot is to call. No scope is defined yet, so any value is `invalid_scope`, and nothing is implied by its absence.
+	// Scope The actions of the audience's app the token is asked for, space-separated. `client_credentials` takes none.
 	Scope *string `json:"scope,omitempty"`
 
-	// SubjectToken For the bot token exchange, the bot's GRN, `grn:<org>/iam/bot/<declaration id>`; for the service token exchange, the bot's token.
-	//
-	// Example: grn:acme/iam/bot/decl-0a1b2c3d4e5f6071
-	SubjectToken *string `json:"subject_token,omitempty"`
-
-	// SubjectTokenType garam's own token type, whose value is a bot's GRN, for the bot token exchange; the access token type for the service token exchange.
+	// SubjectToken The device's own access token.
+	SubjectToken     *string                       `json:"subject_token,omitempty"`
 	SubjectTokenType *TokenRequestSubjectTokenType `json:"subject_token_type,omitempty"`
 }
 
@@ -1246,7 +1230,7 @@ type TokenRequestGrantType string
 // TokenRequestRequestedTokenType defines model for TokenRequest.RequestedTokenType.
 type TokenRequestRequestedTokenType string
 
-// TokenRequestSubjectTokenType garam's own token type, whose value is a bot's GRN, for the bot token exchange; the access token type for the service token exchange.
+// TokenRequestSubjectTokenType defines model for TokenRequest.SubjectTokenType.
 type TokenRequestSubjectTokenType string
 
 // TurnEvent One event from the bot's monitoring stream, as the bot platform emitted it. garam carries it and never reads it, so what a kind means and what a body holds are the platform's to say.
