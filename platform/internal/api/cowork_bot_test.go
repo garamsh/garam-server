@@ -60,7 +60,7 @@ func (s *botCowork) ChangeNode(_ context.Context, _ grn.GRN, editor, id string, 
 	return n, nil
 }
 
-func (s *botCowork) SetProperties(_ context.Context, _ grn.GRN, editor, id string, patch map[string]json.RawMessage) (document.Node, error) {
+func (s *botCowork) SetProperties(_ context.Context, _ grn.GRN, editor, id string, _ int, patch map[string]json.RawMessage) (document.Node, error) {
 	n := s.nodes[id]
 	props := document.Properties{}
 	for k, v := range n.Properties {
@@ -147,7 +147,7 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	todo := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Ship"}`, f.member)
 	require.Equal(t, http.StatusCreated, todo.Code, todo.Body.String())
 	id := decodeBody[apigen.CoworkPage](t, todo).Id
-	rec = f.do(t, "PATCH", f.path("/cowork/pages/"+id+"/properties"), `{"properties":{"assignee":"`+bot.Grn+`"}}`, f.member)
+	rec = f.do(t, "PATCH", f.path("/cowork/pages/"+id+"/properties"), `{"version":1,"properties":{"assignee":"`+bot.Grn+`"}}`, f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, f.store.mail, 2)
 	assert.Equal(t, bot.Grn, f.store.mail[1].Bot.String(), "the assigned bot is woken")

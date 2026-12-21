@@ -207,7 +207,7 @@ func lock(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string) (do
 		return document.Node{}, err
 	}
 	// A write answers the page as it stands, with the runs it keeps.
-	if n.Runs, err = runsOf(ctx, q, pid); err != nil {
+	if n.Runs, err = runsOf(ctx, q, org, pid); err != nil {
 		return document.Node{}, err
 	}
 	return n, hidden(ctx, q, org, n, reach)
@@ -434,13 +434,13 @@ func (s *Store) node(ctx context.Context, org grn.GRN, id, reach string) (docume
 	if err := hidden(ctx, s.q, org, n, reach); err != nil {
 		return document.Node{}, err
 	}
-	runs, err := runsOf(ctx, s.q, pid)
+	runs, err := runsOf(ctx, s.q, org, pid)
 	n.Runs = runs
 	return n, err
 }
 
-func runsOf(ctx context.Context, q *db.Queries, id pgtype.UUID) ([]document.Run, error) {
-	rows, err := q.ListRuns(ctx, id)
+func runsOf(ctx context.Context, q *db.Queries, org grn.GRN, id pgtype.UUID) ([]document.Run, error) {
+	rows, err := q.ListRuns(ctx, db.ListRunsParams{OrgGrn: org.String(), NodeID: id})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read runs", nil, nil)
 	}
@@ -649,7 +649,7 @@ func planWakes(ctx context.Context, q *db.Queries, n document.Node, inMemory boo
 }
 
 // SetProperties implements document.NodeStore.
-func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id string, patch map[string]json.RawMessage) (document.Node, error) {
+func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "set properties", func(q *db.Queries) error {
 		cur, err := lock(ctx, q, org, id, "")
@@ -664,7 +664,7 @@ func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id strin
 			}
 			in = &p
 		}
-		if next, err = document.ApplyProperties(cur, in, editor, patch); err != nil {
+		if next, err = document.ApplyProperties(cur, in, editor, over, patch); err != nil {
 			return err
 		}
 		if err := checkRoom(ctx, q, org, next.Properties); err != nil {
@@ -689,6 +689,82 @@ func mustID(id string) pgtype.UUID {
 
 // ChangeSheet implements document.NodeStore. The values the children
 // hold that the new properties no longer read are dropped from them.
+// ChangeLegacy applies a deprecated node change's body, values and
+// sheet in one transaction, so a refused part leaves none of it. A
+// client's version guards the values and the sheet, which are replaced
+// whole, and the body, which is merged over it.
+func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c document.LegacyChange) (document.Node, error) {
+	var next document.Node
+	err := s.tx(ctx, org, "change page", func(q *db.Queries) error {
+		cur, err := lock(ctx, q, org, id, "")
+		if err != nil {
+			return err
+		}
+		if len(c.Patch) > 0 || c.Sheet != nil {
+			if err := document.CheckVersion(cur, c.Version); err != nil {
+				return err
+			}
+		}
+		next = cur
+		if c.Body != nil {
+			held, err := s.changeHeld(ctx, q, org, editor, next, document.NodeChange{Body: c.Body, Version: c.Version})
+			switch {
+			case err == nil:
+				next = held
+			case !errors.Is(err, document.ErrNoChange):
+				return err
+			}
+		}
+		if len(c.Patch) > 0 {
+			var in *document.Node
+			if next.Parent != "" {
+				p, err := lock(ctx, q, org, next.Parent, "")
+				if err != nil {
+					return err
+				}
+				in = &p
+			}
+			set, err := document.ApplyProperties(next, in, editor, 0, c.Patch)
+			switch {
+			case err == nil:
+				if err := checkRoom(ctx, q, org, set.Properties); err != nil {
+					return err
+				}
+				if err := rewrite(ctx, q, org, next, &set, "edit"); err != nil {
+					return err
+				}
+				next = set
+			case !errors.Is(err, document.ErrNoChange):
+				return err
+			}
+		}
+		if c.Sheet != nil {
+			set, err := document.ApplySheet(next, editor, c.Sheet(next.Sheet), next.Version)
+			switch {
+			case err == nil:
+				if err := rewrite(ctx, q, org, next, &set, "edit"); err != nil {
+					return err
+				}
+				if err := refit(ctx, q, org, set); err != nil {
+					return err
+				}
+				next = set
+			case !errors.Is(err, document.ErrNoChange):
+				return err
+			}
+		}
+		if next.Version == cur.Version {
+			return document.ErrNoChange
+		}
+		memory, err := underMemory(ctx, q, org, mustID(cur.ID))
+		if err != nil {
+			return err
+		}
+		return planWakes(ctx, q, next, memory)
+	})
+	return next, err
+}
+
 func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "change sheet", func(q *db.Queries) error {
@@ -728,7 +804,7 @@ func refit(ctx context.Context, q *db.Queries, org grn.GRN, in document.Node) er
 		if err != nil {
 			return err
 		}
-		if err := q.SetNodeProperties(ctx, db.SetNodePropertiesParams{ID: r.ID, Properties: b}); err != nil {
+		if err := q.SetNodeProperties(ctx, db.SetNodePropertiesParams{OrgGrn: org.String(), ID: r.ID, Properties: b}); err != nil {
 			return pgxerr.Classify(err, "change child properties", nil, nil)
 		}
 		if _, err := refreshSize(ctx, q, r.ID); err != nil {
@@ -777,6 +853,9 @@ func readHeld(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID) 
 func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m document.NodeMove) (document.Node, error) {
 	var moved document.Node
 	err := s.tx(ctx, org, "move page", func(q *db.Queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
@@ -1027,7 +1106,7 @@ func (s *Store) Scan(ctx context.Context, org grn.GRN, after document.Cursor, ma
 
 // PutFile implements document.NodeStore. The file's media type is read
 // from the page's title.
-func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, data []byte) (document.Node, error) {
+func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, over int, data []byte) (document.Node, error) {
 	if len(data) > document.MaxFileBytes {
 		return document.Node{}, document.ErrFileSize
 	}
@@ -1042,6 +1121,9 @@ func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, dat
 		}
 		if cur.TrashedAt != nil {
 			return document.ErrTrashed
+		}
+		if err := document.CheckVersion(cur, over); err != nil {
+			return err
 		}
 		had := 0
 		if cur.File != nil {
@@ -1158,11 +1240,11 @@ func (s *Store) RecordRun(ctx context.Context, org grn.GRN, bot, id string, r do
 		}
 		pid, _ := nodeID(cur.ID)
 		if err := q.InsertRun(ctx, db.InsertRunParams{
-			NodeID: pid, Bot: run.Bot, At: pgtype.Timestamptz{Time: run.At, Valid: true}, Outcome: string(run.Outcome), Note: run.Note,
+			OrgGrn: org.String(), NodeID: pid, Bot: run.Bot, At: pgtype.Timestamptz{Time: run.At, Valid: true}, Outcome: string(run.Outcome), Note: run.Note,
 		}); err != nil {
 			return pgxerr.Classify(err, "record run", nil, nil)
 		}
-		if err := q.TrimRuns(ctx, db.TrimRunsParams{NodeID: pid, Keep: document.MaxRuns}); err != nil {
+		if err := q.TrimRuns(ctx, db.TrimRunsParams{OrgGrn: org.String(), NodeID: pid, Keep: document.MaxRuns}); err != nil {
 			return pgxerr.Classify(err, "trim runs", nil, nil)
 		}
 		// A run is a version of the page, written by the bot.
@@ -1171,7 +1253,7 @@ func (s *Store) RecordRun(ctx context.Context, org grn.GRN, bot, id string, r do
 		if err := rewrite(ctx, q, org, cur, &n, "run"); err != nil {
 			return err
 		}
-		n.Runs, err = runsOf(ctx, q, pid)
+		n.Runs, err = runsOf(ctx, q, org, pid)
 		return err
 	})
 	return n, err

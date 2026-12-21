@@ -252,9 +252,13 @@ type NodeStore interface {
 	CreateNode(ctx context.Context, org grn.GRN, author string, d NodeDraft) (Node, error)
 	// ChangeNode changes the title and the body over a version.
 	ChangeNode(ctx context.Context, org grn.GRN, editor, id string, c NodeChange) (Node, error)
-	// SetProperties sets and clears values over the latest version,
-	// without a conflict: null clears one.
-	SetProperties(ctx context.Context, org grn.GRN, editor, id string, patch map[string]json.RawMessage) (Node, error)
+	// SetProperties sets and clears values over a version, null clearing
+	// one; a version that is not the latest is ErrConflict, and 0 names
+	// none and writes over the latest.
+	SetProperties(ctx context.Context, org grn.GRN, editor, id string, version int, patch map[string]json.RawMessage) (Node, error)
+	// ChangeLegacy applies what a deprecated node change writes, its
+	// body, values and sheet, as one transaction.
+	ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c LegacyChange) (Node, error)
 	// ChangeSheet replaces a page's sheet over a version.
 	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int) (Node, error)
 	MoveNode(ctx context.Context, org grn.GRN, editor, id string, m NodeMove) (Node, error)
@@ -272,7 +276,10 @@ type NodeStore interface {
 	// memory, the latest change first, after the cursor, with their
 	// bodies: what a search, a backlink read and the agenda open.
 	Scan(ctx context.Context, org grn.GRN, after Cursor, max int) ([]Node, error)
-	PutFile(ctx context.Context, org grn.GRN, editor, id string, data []byte) (Node, error)
+	// PutFile replaces a file page's bytes over a version; one that is
+	// not the latest is ErrConflict, and 0 names none and writes over
+	// the latest.
+	PutFile(ctx context.Context, org grn.GRN, editor, id string, version int, data []byte) (Node, error)
 	File(ctx context.Context, org grn.GRN, id string) (Node, []byte, error)
 	// Usage answers the bytes the organization's Cowork holds.
 	Usage(ctx context.Context, org grn.GRN) (int64, error)
@@ -441,11 +448,41 @@ func checkValues(defs cowork.Defined, cur Properties, patch map[string]json.RawM
 	return out, nil
 }
 
+// LegacyChange is what a deprecated node change writes: a body over
+// Version, values by property ID, and a sheet made from the one the
+// page has.
+type LegacyChange struct {
+	Body *string
+	// Version is the one the client read, or 0 where it named none.
+	Version int
+	Patch   map[string]json.RawMessage
+	Sheet   func(cur *cowork.Sheet) cowork.Sheet
+}
+
+// CheckVersion refuses a write over version where cur has moved on:
+// ErrConflict for an older one, ErrVersion for one cur never had. 0
+// names none and passes.
+func CheckVersion(cur Node, version int) error {
+	switch {
+	case version == 0 || version == cur.Version:
+		return nil
+	case version < 0 || version > cur.Version:
+		return ErrVersion
+	}
+	return ErrConflict
+}
+
 // ApplyProperties answers the page cur with patch applied by editor,
 // its parent in, and whether anything changed.
-func ApplyProperties(cur Node, in *Node, editor string, patch map[string]json.RawMessage) (Node, error) {
+//
+// A version above 0 is the one the write was made over, and a page that
+// has moved on is ErrConflict.
+func ApplyProperties(cur Node, in *Node, editor string, version int, patch map[string]json.RawMessage) (Node, error) {
 	if cur.Reserved != "" || cur.TrashedAt != nil {
 		return Node{}, ErrReserved
+	}
+	if err := CheckVersion(cur, version); err != nil {
+		return Node{}, err
 	}
 	props, err := checkValues(Defined(in), cur.Properties, patch)
 	if err != nil {
@@ -509,6 +546,12 @@ func ApplyNode(cur Node, editor string, c NodeChange, old func(version int) (str
 			return Node{}, err
 		}
 		if title != cur.Title {
+			// A title is replaced whole, so it cannot be merged: a
+			// page that has moved on since the editor read it is
+			// theirs to read again.
+			if err := CheckVersion(cur, c.Version); err != nil {
+				return Node{}, err
+			}
 			next.Title, changed = title, true
 		}
 	}

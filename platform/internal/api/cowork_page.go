@@ -291,6 +291,10 @@ func (s *Server) ChangeCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if body.Version < 1 {
+		writeError(w, document.ErrVersion)
+		return
+	}
 	// What the page said before is read to wake only whom the change
 	// newly calls on; one that cannot be read leaves the change to
 	// answer for itself.
@@ -318,6 +322,10 @@ func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request,
 		writeError(w, err)
 		return
 	}
+	if body.Version < 1 {
+		writeError(w, document.ErrVersion)
+		return
+	}
 	patch := make(map[string]json.RawMessage, len(body.Properties))
 	for id, v := range body.Properties {
 		raw, err := json.Marshal(v)
@@ -328,7 +336,7 @@ func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request,
 		patch[id] = raw
 	}
 	before, beforeErr := s.cowork.Node(r.Context(), c.org, id)
-	n, err := s.cowork.SetProperties(r.Context(), c.org, c.user.GRN.String(), id, patch)
+	n, err := s.cowork.SetProperties(r.Context(), c.org, c.user.GRN.String(), id, body.Version, patch)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -518,10 +526,14 @@ func (s *Server) GetCoworkPageVersion(w http.ResponseWriter, r *http.Request, or
 }
 
 // PutCoworkPageFile keeps a file in a file page.
-func (s *Server) PutCoworkPageFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+func (s *Server) PutCoworkPageFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, params apigen.PutCoworkPageFileParams) {
 	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if params.Version < 1 {
+		writeError(w, document.ErrVersion)
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, document.MaxFileBytes+1))
@@ -534,7 +546,7 @@ func (s *Server) PutCoworkPageFile(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, errorx.Wrap(err, "request body", errorx.KindInvalidArgument))
 		return
 	}
-	n, err := s.cowork.PutFile(r.Context(), c.org, c.user.GRN.String(), id, data)
+	n, err := s.cowork.PutFile(r.Context(), c.org, c.user.GRN.String(), id, params.Version, data)
 	if err != nil {
 		writeError(w, err)
 		return

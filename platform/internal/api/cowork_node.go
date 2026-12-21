@@ -49,12 +49,20 @@ func childOf(parent string, title string, list func(parent string) ([]document.N
 	if err != nil {
 		return "", err
 	}
+	found := ""
 	for _, k := range kids {
-		if k.Title == title {
-			return k.ID, nil
+		if k.Title != title {
+			continue
 		}
+		if found != "" {
+			return "", errAmbiguous
+		}
+		found = k.ID
 	}
-	return "", document.ErrUnknownParent
+	if found == "" {
+		return "", document.ErrUnknownParent
+	}
+	return found, nil
 }
 
 // resolve answers the ID of the page a path names, ” for the top.
@@ -282,6 +290,11 @@ func (s *Server) writeLegacyList(w http.ResponseWriter, r *http.Request, c *call
 	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: s.legacyNodes(r, c, nodes)})
 }
 
+// errAmbiguous is a path a title of which two pages share: the
+// deprecated node API names a page by its path, which cannot tell them
+// apart, so it refuses rather than pick one.
+var errAmbiguous = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.ambiguous", "two pages share this name; name the page by its ID", nil)
+
 var errField = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.property", "the page's children have no such field", nil)
 
 // legacyProperties reads the fields of a node by name as the values of
@@ -382,27 +395,77 @@ func legacyScheduleValues(sc *apigen.CoworkSchedule) map[string]json.RawMessage 
 	return out
 }
 
-// legacySheet reads a drawer as a sheet: its fields are properties
-// named alike, and its views the three a new sheet has.
-func legacySheet(d *apigen.CoworkDrawer) cowork.Sheet {
+// legacySheet reads a drawer as a sheet over cur, the sheet the page
+// has, or over a new one where it has none. A field is the property of
+// cur named alike and of the same kind, so its values stay, and a
+// select keeps the options it names; a field with no such property is
+// a new one. What a drawer cannot say stays as cur has it: the
+// properties of a kind it has no field for, the views, and a template
+// the drawer does not name.
+func legacySheet(d *apigen.CoworkDrawer, cur *cowork.Sheet) cowork.Sheet {
 	sheet := cowork.NewSheet()
+	if cur != nil {
+		sheet = *cur
+		sheet.Properties = nil
+	}
 	if d == nil {
+		if cur != nil {
+			sheet.Properties = slices.Clone(cur.Properties)
+		}
 		return sheet
 	}
+	var had []cowork.Definition
+	if cur != nil {
+		had = cur.Properties
+	}
+	kinds := map[apigen.CoworkFieldKind]cowork.Kind{
+		apigen.CoworkFieldText: cowork.KindText, apigen.CoworkFieldNumber: cowork.KindNumber,
+		apigen.CoworkFieldCheckbox: cowork.KindCheckbox, apigen.CoworkFieldDate: cowork.KindDate,
+		apigen.CoworkFieldPerson: cowork.KindPerson, apigen.CoworkFieldSelect: cowork.KindSelect,
+	}
+	kept := map[cowork.PropertyID]bool{}
+	sheet.Properties = []cowork.Definition{}
 	if d.Fields != nil {
-		kinds := map[apigen.CoworkFieldKind]cowork.Kind{
-			apigen.CoworkFieldText: cowork.KindText, apigen.CoworkFieldNumber: cowork.KindNumber,
-			apigen.CoworkFieldCheckbox: cowork.KindCheckbox, apigen.CoworkFieldDate: cowork.KindDate,
-			apigen.CoworkFieldPerson: cowork.KindPerson, apigen.CoworkFieldSelect: cowork.KindSelect,
-		}
 		for _, f := range *d.Fields {
-			def := cowork.Definition{ID: cowork.PropertyID(cowork.NewID()), Name: f.Name, Kind: kinds[f.Kind]}
+			kind := kinds[f.Kind]
+			i := slices.IndexFunc(had, func(p cowork.Definition) bool {
+				return p.Name == f.Name && p.Kind == kind && !kept[p.ID]
+			})
+			def := cowork.Definition{ID: cowork.PropertyID(cowork.NewID()), Name: f.Name, Kind: kind}
+			if i >= 0 {
+				def = had[i]
+				kept[def.ID] = true
+			}
 			if f.Options != nil {
+				old := def.Options
+				def.Options = nil
 				for _, name := range *f.Options {
-					def.Options = append(def.Options, cowork.Option{ID: cowork.NewID(), Name: name, Color: cowork.ColorGray})
+					o := cowork.Option{ID: cowork.NewID(), Name: name, Color: cowork.ColorGray}
+					if j := slices.IndexFunc(old, func(p cowork.Option) bool { return p.Name == name }); j >= 0 {
+						o = old[j]
+					}
+					def.Options = append(def.Options, o)
 				}
 			}
 			sheet.Properties = append(sheet.Properties, def)
+		}
+	}
+	for _, p := range had {
+		if _, says := legacyFieldKind[p.Kind]; !says {
+			sheet.Properties = append(sheet.Properties, p)
+		}
+	}
+	defs := cowork.Definitions(&sheet)
+	views := make([]cowork.View, 0, len(sheet.Views))
+	for _, v := range sheet.Views {
+		if v.Check(defs) == nil {
+			views = append(views, v)
+		}
+	}
+	sheet.Views = views
+	if d.View != nil {
+		if i := slices.IndexFunc(sheet.Views, func(v cowork.View) bool { return v.Layout == cowork.Layout(*d.View) }); i > 0 {
+			sheet.Views = slices.Insert(slices.Delete(slices.Clone(sheet.Views), i, i+1), 0, sheet.Views[i])
 		}
 	}
 	if d.Template != nil {
@@ -425,7 +488,7 @@ func legacyDraft(body apigen.CoworkNodeDraft, parentID string, parent *document.
 	if body.Type != nil {
 		switch *body.Type {
 		case apigen.CoworkDrawerNode:
-			sheet := legacySheet(body.Drawer)
+			sheet := legacySheet(body.Drawer, nil)
 			d.Sheet = &sheet
 		case apigen.CoworkTodoNode:
 			maps.Copy(props, legacyTodoValues(todoOrEmpty(body.Todo)))
@@ -587,29 +650,25 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 	if body.Schedule != nil {
 		maps.Copy(patch, legacyScheduleValues(body.Schedule))
 	}
+	// A review is shown as waiting, so a todo that is sent back as it
+	// was read must not turn the review into waiting.
+	if st, ok := patch[string(cowork.PropertyStatus)]; ok && string(st) == `"waiting"` &&
+		before.Built()[cowork.PropertyStatus].String() == string(cowork.StatusReview) {
+		delete(patch, string(cowork.PropertyStatus))
+	}
 	version := 0
 	if body.Version != nil {
 		version = *body.Version
 	}
-	n := before
-	if body.Body != nil {
-		if n, err = s.cowork.ChangeNode(ctx, c.org, editor, id, document.NodeChange{Body: body.Body, Version: version}); err != nil && !errors.Is(err, document.ErrNoChange) {
-			writeError(w, err)
-			return
-		}
-	}
-	if len(patch) > 0 {
-		if n, err = s.cowork.SetProperties(ctx, c.org, editor, id, patch); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
+	change := document.LegacyChange{Body: body.Body, Version: version, Patch: patch}
 	if body.Drawer != nil {
-		sheet := legacySheet(body.Drawer)
-		if n, err = s.cowork.ChangeSheet(ctx, c.org, editor, id, sheet, n.Version); err != nil {
-			writeError(w, err)
-			return
-		}
+		drawer := body.Drawer
+		change.Sheet = func(cur *cowork.Sheet) cowork.Sheet { return legacySheet(drawer, cur) }
+	}
+	n, err := s.cowork.ChangeLegacy(ctx, c.org, editor, id, change)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	s.wakeCowork(ctx, c, n, document.Wakes(&before, n))
 	s.writeLegacy(w, r, c, http.StatusOK, n, true)
@@ -766,7 +825,7 @@ func (s *Server) PutCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, errorx.Wrap(err, "request body", errorx.KindInvalidArgument))
 		return
 	}
-	n, err := s.cowork.PutFile(r.Context(), c.org, c.user.GRN.String(), id, data)
+	n, err := s.cowork.PutFile(r.Context(), c.org, c.user.GRN.String(), id, 0, data)
 	if err != nil {
 		writeError(w, err)
 		return

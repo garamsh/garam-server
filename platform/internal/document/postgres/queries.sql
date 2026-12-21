@@ -109,7 +109,14 @@ RETURNING changed_at;
 SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id FOR UPDATE;
 
 -- name: SetNodeProperties :exec
-UPDATE cowork_nodes SET properties = @properties WHERE id = @id;
+UPDATE cowork_nodes SET properties = @properties WHERE org_grn = @org_grn AND id = @id;
+
+-- name: LockMoves :exec
+-- Serializes the moves of an organization's pages until the end of the
+-- transaction: two moves each lock the page they move and then the page
+-- they move it under, in opposite orders, and a cycle of the two is a
+-- deadlock when they meet, so they are taken one at a time.
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
 
 -- name: MovePage :exec
 UPDATE cowork_nodes
@@ -125,12 +132,12 @@ WHERE org_grn = @org_grn AND id = @id;
 WITH RECURSIVE sub AS (
     SELECT r.id FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
     UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
 )
 UPDATE cowork_nodes n
 SET trashed_at = CASE WHEN @trashed::boolean THEN coalesce(n.trashed_at, now()) END
-FROM sub WHERE n.id = sub.id
-  AND (@trashed::boolean OR n.trashed_at = (SELECT t.trashed_at FROM cowork_nodes t WHERE t.id = @id));
+FROM sub WHERE n.id = sub.id AND n.org_grn = @org_grn
+  AND (@trashed::boolean OR n.trashed_at = (SELECT t.trashed_at FROM cowork_nodes t WHERE t.org_grn = @org_grn AND t.id = @id));
 
 -- name: MarkTrashed :exec
 UPDATE cowork_nodes
@@ -177,7 +184,7 @@ LIMIT @max;
 WITH RECURSIVE sub AS (
     SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.parent_id = @home
     UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
 )
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet, n.links, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
@@ -266,15 +273,17 @@ SELECT h.id FROM cowork_nodes h JOIN mem ON h.parent_id = mem.id WHERE h.title =
 LIMIT 1;
 
 -- name: ListRuns :many
-SELECT bot, at, outcome, note FROM cowork_runs WHERE node_id = @node_id ORDER BY seq;
+SELECT r.bot, r.at, r.outcome, r.note FROM cowork_runs r JOIN cowork_nodes n ON n.id = r.node_id
+WHERE n.org_grn = @org_grn AND r.node_id = @node_id ORDER BY r.seq;
 
 -- name: InsertRun :exec
 INSERT INTO cowork_runs (node_id, seq, bot, at, outcome, note)
-SELECT @node_id, coalesce(max(seq), 0) + 1, @bot, @at, @outcome, @note FROM cowork_runs WHERE node_id = @node_id;
+SELECT n.id, coalesce((SELECT max(m.seq) FROM cowork_runs m WHERE m.node_id = n.id), 0) + 1, @bot, @at, @outcome, @note
+FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = @node_id;
 
 -- name: TrimRuns :exec
 -- Keeps the latest keep runs of a page.
-DELETE FROM cowork_runs r WHERE r.node_id = @node_id AND r.seq <= (SELECT coalesce(max(m.seq), 0) FROM cowork_runs m WHERE m.node_id = @node_id) - @keep::integer;
+DELETE FROM cowork_runs r USING cowork_nodes n WHERE n.id = r.node_id AND n.org_grn = @org_grn AND r.node_id = @node_id AND r.seq <= (SELECT coalesce(max(m.seq), 0) FROM cowork_runs m WHERE m.node_id = @node_id) - @keep::integer;
 
 -- name: DeleteNodeWakes :exec
 DELETE FROM cowork_wakes WHERE node_id = @node_id;

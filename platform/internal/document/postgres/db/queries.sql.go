@@ -939,24 +939,27 @@ func (q *Queries) InsertRoomMessage(ctx context.Context, arg InsertRoomMessagePa
 
 const insertRun = `-- name: InsertRun :exec
 INSERT INTO cowork_runs (node_id, seq, bot, at, outcome, note)
-SELECT $1, coalesce(max(seq), 0) + 1, $2, $3, $4, $5 FROM cowork_runs WHERE node_id = $1
+SELECT n.id, coalesce((SELECT max(m.seq) FROM cowork_runs m WHERE m.node_id = n.id), 0) + 1, $1, $2, $3, $4
+FROM cowork_nodes n WHERE n.org_grn = $5 AND n.id = $6
 `
 
 type InsertRunParams struct {
-	NodeID  pgtype.UUID
 	Bot     string
 	At      pgtype.Timestamptz
 	Outcome string
 	Note    string
+	OrgGrn  string
+	NodeID  pgtype.UUID
 }
 
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 	_, err := q.db.Exec(ctx, insertRun,
-		arg.NodeID,
 		arg.Bot,
 		arg.At,
 		arg.Outcome,
 		arg.Note,
+		arg.OrgGrn,
+		arg.NodeID,
 	)
 	return err
 }
@@ -1255,7 +1258,7 @@ const listMemoryPages = `-- name: ListMemoryPages :many
 WITH RECURSIVE sub AS (
     SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $2 AND c.parent_id = $3
     UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $2
 )
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet, n.links, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
@@ -1858,8 +1861,14 @@ func (q *Queries) ListRoomMembers(ctx context.Context, roomID pgtype.UUID) ([]Li
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT bot, at, outcome, note FROM cowork_runs WHERE node_id = $1 ORDER BY seq
+SELECT r.bot, r.at, r.outcome, r.note FROM cowork_runs r JOIN cowork_nodes n ON n.id = r.node_id
+WHERE n.org_grn = $1 AND r.node_id = $2 ORDER BY r.seq
 `
+
+type ListRunsParams struct {
+	OrgGrn string
+	NodeID pgtype.UUID
+}
 
 type ListRunsRow struct {
 	Bot     string
@@ -1868,8 +1877,8 @@ type ListRunsRow struct {
 	Note    string
 }
 
-func (q *Queries) ListRuns(ctx context.Context, nodeID pgtype.UUID) ([]ListRunsRow, error) {
-	rows, err := q.db.Query(ctx, listRuns, nodeID)
+func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error) {
+	rows, err := q.db.Query(ctx, listRuns, arg.OrgGrn, arg.NodeID)
 	if err != nil {
 		return nil, err
 	}
@@ -2145,6 +2154,19 @@ func (q *Queries) LockMeeting(ctx context.Context, arg LockMeetingParams) (LockM
 		&i.EndedAt,
 	)
 	return i, err
+}
+
+const lockMoves = `-- name: LockMoves :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Serializes the moves of an organization's pages until the end of the
+// transaction: two moves each lock the page they move and then the page
+// they move it under, in opposite orders, and a cycle of the two is a
+// deadlock when they meet, so they are taken one at a time.
+func (q *Queries) LockMoves(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockMoves, orgGrn)
+	return err
 }
 
 const lockNode = `-- name: LockNode :one
@@ -2667,35 +2689,36 @@ func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPag
 }
 
 const setNodeProperties = `-- name: SetNodeProperties :exec
-UPDATE cowork_nodes SET properties = $1 WHERE id = $2
+UPDATE cowork_nodes SET properties = $1 WHERE org_grn = $2 AND id = $3
 `
 
 type SetNodePropertiesParams struct {
 	Properties []byte
+	OrgGrn     string
 	ID         pgtype.UUID
 }
 
 func (q *Queries) SetNodeProperties(ctx context.Context, arg SetNodePropertiesParams) error {
-	_, err := q.db.Exec(ctx, setNodeProperties, arg.Properties, arg.ID)
+	_, err := q.db.Exec(ctx, setNodeProperties, arg.Properties, arg.OrgGrn, arg.ID)
 	return err
 }
 
 const setSubtreeTrashed = `-- name: SetSubtreeTrashed :execrows
 WITH RECURSIVE sub AS (
-    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = $3 AND r.id = $2
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = $2 AND r.id = $3
     UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $2
 )
 UPDATE cowork_nodes n
 SET trashed_at = CASE WHEN $1::boolean THEN coalesce(n.trashed_at, now()) END
-FROM sub WHERE n.id = sub.id
-  AND ($1::boolean OR n.trashed_at = (SELECT t.trashed_at FROM cowork_nodes t WHERE t.id = $2))
+FROM sub WHERE n.id = sub.id AND n.org_grn = $2
+  AND ($1::boolean OR n.trashed_at = (SELECT t.trashed_at FROM cowork_nodes t WHERE t.org_grn = $2 AND t.id = $3))
 `
 
 type SetSubtreeTrashedParams struct {
 	Trashed bool
-	ID      pgtype.UUID
 	OrgGrn  string
+	ID      pgtype.UUID
 }
 
 // A page and everything under it into the trash, or out of it where
@@ -2703,7 +2726,7 @@ type SetSubtreeTrashedParams struct {
 // and a page that went before its root did stays in the trash when the
 // root comes out.
 func (q *Queries) SetSubtreeTrashed(ctx context.Context, arg SetSubtreeTrashedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setSubtreeTrashed, arg.Trashed, arg.ID, arg.OrgGrn)
+	result, err := q.db.Exec(ctx, setSubtreeTrashed, arg.Trashed, arg.OrgGrn, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -2772,17 +2795,18 @@ func (q *Queries) TouchNodeFile(ctx context.Context, arg TouchNodeFileParams) er
 }
 
 const trimRuns = `-- name: TrimRuns :exec
-DELETE FROM cowork_runs r WHERE r.node_id = $1 AND r.seq <= (SELECT coalesce(max(m.seq), 0) FROM cowork_runs m WHERE m.node_id = $1) - $2::integer
+DELETE FROM cowork_runs r USING cowork_nodes n WHERE n.id = r.node_id AND n.org_grn = $1 AND r.node_id = $2 AND r.seq <= (SELECT coalesce(max(m.seq), 0) FROM cowork_runs m WHERE m.node_id = $2) - $3::integer
 `
 
 type TrimRunsParams struct {
+	OrgGrn string
 	NodeID pgtype.UUID
 	Keep   int32
 }
 
 // Keeps the latest keep runs of a page.
 func (q *Queries) TrimRuns(ctx context.Context, arg TrimRunsParams) error {
-	_, err := q.db.Exec(ctx, trimRuns, arg.NodeID, arg.Keep)
+	_, err := q.db.Exec(ctx, trimRuns, arg.OrgGrn, arg.NodeID, arg.Keep)
 	return err
 }
 

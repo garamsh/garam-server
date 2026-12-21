@@ -4217,6 +4217,9 @@ type CoworkPropertyKind string
 type CoworkPropertyPatch struct {
 	// Properties The values to set by property ID, each as `CoworkPropertyValues` has it, and null for one to clear.
 	Properties map[string]any `json:"properties"`
+
+	// Version The version the values were written over.
+	Version int `json:"version"`
 }
 
 // CoworkPropertyValues A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
@@ -7199,6 +7202,12 @@ type ListCoworkPagesParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// PutCoworkPageFileParams defines parameters for PutCoworkPageFile.
+type PutCoworkPageFileParams struct {
+	// Version The version the file was written over.
+	Version int `form:"version" json:"version"`
+}
+
 // SearchCoworkParams defines parameters for SearchCowork.
 type SearchCoworkParams struct {
 	Q string `form:"q" json:"q"`
@@ -8460,7 +8469,7 @@ type ServerInterface interface {
 	EditCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
 	// PutCoworkPageFile Keep a file in a page of kind file. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/pages/{page}/file)
-	PutCoworkPageFile(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
+	PutCoworkPageFile(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID, params PutCoworkPageFileParams)
 	// PushCoworkPageLive Send an editor's Yjs update to a page or a canvas. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/pages/{page}/live/updates)
 	PushCoworkPageLive(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
@@ -14244,8 +14253,24 @@ func (siw *ServerInterfaceWrapper) PutCoworkPageFile(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutCoworkPageFileParams
+
+	// ------------- Required query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutCoworkPageFile(w, r, org, coworkPageID)
+		siw.Handler.PutCoworkPageFile(w, r, org, coworkPageID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {

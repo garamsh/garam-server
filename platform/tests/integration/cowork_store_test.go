@@ -135,9 +135,9 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 	require.NoError(t, err)
 	_, _, err = store.File(ctx, w.org, file.ID)
 	assert.ErrorIs(t, err, document.ErrNoFile)
-	_, err = store.PutFile(ctx, w.org, bob, one.ID, []byte("no"))
+	_, err = store.PutFile(ctx, w.org, bob, one.ID, 0, []byte("no"))
 	assert.ErrorIs(t, err, document.ErrNotFile)
-	put, err := store.PutFile(ctx, w.org, bob, file.ID, []byte("hello"))
+	put, err := store.PutFile(ctx, w.org, bob, file.ID, 0, []byte("hello"))
 	require.NoError(t, err)
 	require.NotNil(t, put.File)
 	assert.EqualValues(t, 5, put.File.Bytes)
@@ -226,17 +226,17 @@ func TestCoworkStore_SheetsPropertiesAndRunsHoldAgainstTheSchema(t *testing.T) {
 	plain, err := store.CreateNode(ctx, w.org, bob, document.NodeDraft{Parent: work.ID, Title: "Restore steps"})
 	require.NoError(t, err)
 
-	set, err := store.SetProperties(ctx, w.org, bob, plain.ID, map[string]json.RawMessage{
+	set, err := store.SetProperties(ctx, w.org, bob, plain.ID, 0, map[string]json.RawMessage{
 		"status": json.RawMessage(`"doing"`), "assignee": value(t, cowork.Person(bob)),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "doing", set.Status())
 	assert.Equal(t, bob, set.Assignee())
 	assert.Equal(t, bob, set.Editor)
-	cleared, err := store.SetProperties(ctx, w.org, bob, plain.ID, map[string]json.RawMessage{"status": json.RawMessage(`null`)})
+	cleared, err := store.SetProperties(ctx, w.org, bob, plain.ID, 0, map[string]json.RawMessage{"status": json.RawMessage(`null`)})
 	require.NoError(t, err)
 	assert.Empty(t, cleared.Status(), "null clears a value")
-	_, err = store.SetProperties(ctx, w.org, bob, plain.ID, map[string]json.RawMessage{"nope": json.RawMessage(`"x"`)})
+	_, err = store.SetProperties(ctx, w.org, bob, plain.ID, 0, map[string]json.RawMessage{"nope": json.RawMessage(`"x"`)})
 	assert.ErrorIs(t, err, cowork.ErrProperty)
 
 	pages, err := store.Scan(ctx, w.org, document.Cursor{}, document.ScanBatch)
@@ -253,7 +253,7 @@ func TestCoworkStore_SheetsPropertiesAndRunsHoldAgainstTheSchema(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, ran.Runs, 1)
 	assert.Equal(t, loa, ran.Editor)
-	done, err := store.SetProperties(ctx, w.org, ada, task.ID, map[string]json.RawMessage{"status": json.RawMessage(`"done"`)})
+	done, err := store.SetProperties(ctx, w.org, ada, task.ID, 0, map[string]json.RawMessage{"status": json.RawMessage(`"done"`)})
 	require.NoError(t, err)
 	assert.Len(t, done.Runs, 1, "a member's write keeps the runs")
 
@@ -320,4 +320,55 @@ func TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage(t *test
 		seen[n.ID] = true
 	}
 	assert.Len(t, seen, 6)
+}
+
+// TestCoworkStore_MovesMadeTogetherNeverMakeACycleOrLoseAPage holds the
+// move against two editors moving at once: A under B and B under A are
+// each fine alone and a cycle together, so exactly one of them lands,
+// and every page is still reachable from the top.
+func TestCoworkStore_MovesMadeTogetherNeverMakeACycleOrLoseAPage(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "coworkmoves")
+	store := documentpg.New(w.pool, yjsEngine(t))
+	ada, bob := w.owner.String(), w.sender.String()
+
+	for round := 0; round < 10; round++ {
+		a, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "A" + strings.Repeat("x", round)})
+		require.NoError(t, err)
+		b, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "B" + strings.Repeat("x", round)})
+		require.NoError(t, err)
+
+		errs := make(chan error, 2)
+		start := make(chan struct{})
+		go func() {
+			<-start
+			_, err := store.MoveNode(ctx, w.org, ada, a.ID, document.NodeMove{Parent: b.ID})
+			errs <- err
+		}()
+		go func() {
+			<-start
+			_, err := store.MoveNode(ctx, w.org, bob, b.ID, document.NodeMove{Parent: a.ID})
+			errs <- err
+		}()
+		close(start)
+		first, second := <-errs, <-errs
+		landed := 0
+		for _, err := range []error{first, second} {
+			if err == nil {
+				landed++
+				continue
+			}
+			assert.ErrorIs(t, err, document.ErrIntoSelf, "the move that would close the loop is refused")
+		}
+		assert.Equal(t, 1, landed, "exactly one of two opposite moves lands")
+
+		ga, err := store.Node(ctx, w.org, a.ID)
+		require.NoError(t, err)
+		gb, err := store.Node(ctx, w.org, b.ID)
+		require.NoError(t, err)
+		assert.False(t, ga.Parent == b.ID && gb.Parent == a.ID, "no cycle")
+		trail, err := store.Trail(ctx, w.org, ga.ID)
+		require.NoError(t, err)
+		assert.NotEmpty(t, trail, "a page is still reachable from the top")
+	}
 }

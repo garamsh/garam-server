@@ -62,26 +62,26 @@ func TestNodeDraftPrepare_TakesTheParentsTemplateAndChecksValues(t *testing.T) {
 func TestApplyProperties_SetsClearsAndRefusesWhatNoPropertyTakes(t *testing.T) {
 	cur := document.Node{ID: "n", Version: 2, Properties: document.Properties{"status": raw("planned")}}
 
-	next, err := document.ApplyProperties(cur, nil, alice, map[string]json.RawMessage{"status": raw("done"), "assignee": raw(loa)})
+	next, err := document.ApplyProperties(cur, nil, alice, 0, map[string]json.RawMessage{"status": raw("done"), "assignee": raw(loa)})
 	require.NoError(t, err)
 	assert.Equal(t, 3, next.Version)
 	assert.Equal(t, alice, next.Editor)
 	assert.Equal(t, "done", next.Status())
 	assert.Equal(t, loa, next.Assignee())
 
-	cleared, err := document.ApplyProperties(next, nil, alice, map[string]json.RawMessage{"status": raw(nil)})
+	cleared, err := document.ApplyProperties(next, nil, alice, 0, map[string]json.RawMessage{"status": raw(nil)})
 	require.NoError(t, err)
 	assert.Empty(t, cleared.Status(), "null clears a value")
 
-	_, err = document.ApplyProperties(cur, nil, alice, map[string]json.RawMessage{"status": raw("planned")})
+	_, err = document.ApplyProperties(cur, nil, alice, 0, map[string]json.RawMessage{"status": raw("planned")})
 	assert.ErrorIs(t, err, document.ErrNoChange)
-	_, err = document.ApplyProperties(cur, nil, alice, map[string]json.RawMessage{"mood": raw("x")})
+	_, err = document.ApplyProperties(cur, nil, alice, 0, map[string]json.RawMessage{"mood": raw("x")})
 	assert.ErrorIs(t, err, cowork.ErrProperty)
 
 	trashed := cur
 	at := now
 	trashed.TrashedAt = &at
-	_, err = document.ApplyProperties(trashed, nil, alice, map[string]json.RawMessage{"status": raw("done")})
+	_, err = document.ApplyProperties(trashed, nil, alice, 0, map[string]json.RawMessage{"status": raw("done")})
 	assert.ErrorIs(t, err, document.ErrReserved)
 }
 
@@ -94,13 +94,13 @@ func TestApplyProperties_ValuesOfTheParentsSheet(t *testing.T) {
 	parent := &document.Node{ID: "p", Sheet: &sheet}
 	cur := document.Node{ID: "n", Parent: "p", Properties: document.Properties{}}
 
-	next, err := document.ApplyProperties(cur, parent, alice, map[string]json.RawMessage{"pnote": raw("hi"), "ppri": raw("o1")})
+	next, err := document.ApplyProperties(cur, parent, alice, 0, map[string]json.RawMessage{"pnote": raw("hi"), "ppri": raw("o1")})
 	require.NoError(t, err)
 	assert.JSONEq(t, `"hi"`, string(next.Properties["pnote"]))
 
-	_, err = document.ApplyProperties(cur, parent, alice, map[string]json.RawMessage{"ppri": raw("o9")})
+	_, err = document.ApplyProperties(cur, parent, alice, 0, map[string]json.RawMessage{"ppri": raw("o9")})
 	assert.ErrorIs(t, err, cowork.ErrProperty, "an option the property lacks")
-	_, err = document.ApplyProperties(cur, nil, alice, map[string]json.RawMessage{"pnote": raw("hi")})
+	_, err = document.ApplyProperties(cur, nil, alice, 0, map[string]json.RawMessage{"pnote": raw("hi")})
 	assert.ErrorIs(t, err, cowork.ErrProperty, "at the top no sheet defines it")
 
 	fit := document.Fit(nil, next.Properties)

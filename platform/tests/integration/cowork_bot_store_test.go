@@ -104,7 +104,7 @@ func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) 
 	assert.Empty(t, due, "a wake waits for its meeting")
 
 	soon := time.Now().Add(time.Second).UTC().Truncate(time.Second).Add(time.Second)
-	_, err = store.SetProperties(ctx, w.org, w.owner.String(), meeting.ID, map[string]json.RawMessage{
+	_, err = store.SetProperties(ctx, w.org, w.owner.String(), meeting.ID, 0, map[string]json.RawMessage{
 		"when": whenOf(t, soon), "attendees": attendeesOf(t, bot),
 	})
 	require.NoError(t, err)
