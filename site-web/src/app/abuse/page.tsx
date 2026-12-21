@@ -13,7 +13,7 @@ export const metadata: Metadata = {
  */
 export default function AbusePage() {
   return (
-    <main className="mx-auto flex w-full max-w-prose flex-1 flex-col gap-4 px-6 py-14">
+    <main className="mx-auto flex w-full max-w-[40rem] flex-1 flex-col gap-4 px-6 py-14">
       <h1 className="font-heading text-2xl font-semibold">Report abuse</h1>
       <p>
         garam.run hosts content made by garam&rsquo;s users and bots: workspaces

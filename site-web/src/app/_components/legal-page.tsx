@@ -5,8 +5,15 @@ type Other = { href: string; label: string; lang: "en" | "ko" };
 
 /**
  * A public page of plain sections: the privacy page and the terms, in
- * English at `/<page>` and Korean at `/<page>/ko`. It is static, as
- * `/abuse` is, and links to its other language and the home page.
+ * English at `/<page>` and Korean at `/<page>/ko`, and links to its
+ * other language and the home page.
+ *
+ * The column is a fixed 40rem, not a width in `ch`: a `ch` is the
+ * width of the font's zero, which changes when the web font replaces
+ * the fallback, and the centred column then moved sideways under the
+ * reader (a layout shift of 0.307 at 768px). At 16px that is about 75
+ * Latin characters or 40 Hangul a line. Korean breaks between words,
+ * not inside one.
  */
 export function LegalPage({
   lang,
@@ -24,10 +31,16 @@ export function LegalPage({
   return (
     <main
       lang={lang}
-      className="mx-auto flex w-full max-w-prose flex-1 flex-col gap-8 px-6 py-14"
+      className={`mx-auto flex w-full max-w-[40rem] flex-1 flex-col gap-10 px-6 py-14 text-base ${
+        lang === "ko"
+          ? "leading-7 break-keep [overflow-wrap:anywhere]"
+          : "leading-[1.625rem]"
+      }`}
     >
       <div className="flex items-baseline justify-between gap-4">
-        <h1 className="font-heading text-2xl font-semibold">{title}</h1>
+        <h1 className="font-heading text-[1.75rem] leading-tight font-bold">
+          {title}
+        </h1>
         <Link
           className="text-sm text-muted-foreground underline"
           href={other.href}
@@ -57,7 +70,7 @@ export function Part({
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-xl leading-7 font-semibold">{title}</h2>
       {children}
     </section>
   );
