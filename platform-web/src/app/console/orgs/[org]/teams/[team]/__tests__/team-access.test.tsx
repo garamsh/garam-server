@@ -83,7 +83,7 @@ describe("team page, the Access tab (ADR-0363)", () => {
 
     await user.click(screen.getByRole("button", { name: "Give access" }));
     const dialog = screen.getByRole("alertdialog", {
-      name: "Give this group access",
+      name: "Give this team access",
     });
     await user.click(within(dialog).getByRole("combobox", { name: "On" }));
     await user.click(
@@ -155,7 +155,7 @@ describe("team page, the Access tab (ADR-0363)", () => {
     await openAccess();
 
     expect(
-      screen.getByText("This group has been given no access."),
+      screen.getByText("This team has been given no access."),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Give access" })).toBeVisible();
   });

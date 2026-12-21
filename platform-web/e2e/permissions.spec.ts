@@ -292,7 +292,7 @@ test.describe("permissions", () => {
     // A team is given a role on its own page (ADR-0363).
     await expect(page.getByRole("radio", { name: /Role link/ })).toHaveCount(0);
     await expect(
-      page.getByRole("link", { name: "Open groups", exact: true }),
+      page.getByRole("link", { name: "Open teams", exact: true }),
     ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/teams`);
     // The control: the kinds the page writes are offered.
     await expect(page.getByRole("radio", { name: /Guardrail/ })).toBeVisible();

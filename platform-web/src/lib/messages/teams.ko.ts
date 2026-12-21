@@ -63,8 +63,8 @@ export const teamsKo: Record<keyof typeof teamsEn, string> = {
   "teams.col.grant": "{name}의 {role}",
   "teams.grants.title": "접근 권한",
   "teams.grants.note":
-    "이 그룹의 사람과 봇 모두가 이 역할을 가집니다. 사람의 봇은 주인도 이 그룹에 있을 때만 가집니다.",
-  "teams.grants.empty": "이 그룹에 준 접근 권한이 없습니다.",
+    "이 팀의 사람과 봇 모두가 이 역할을 가집니다. 사람의 봇은 주인도 이 팀에 있을 때만 가집니다.",
+  "teams.grants.empty": "이 팀에 준 접근 권한이 없습니다.",
   "teams.grants.kind.organization": "조직",
   "teams.grants.kind.project": "프로젝트",
   "teams.grants.addedBy": "{name}이(가) 줌",
@@ -74,12 +74,12 @@ export const teamsKo: Record<keyof typeof teamsEn, string> = {
   "teams.grants.removing": "빼는 중…",
   "teams.grants.removeTitle": "{name}의 {role} 권한을 뺄까요?",
   "teams.grants.removeBody":
-    "그룹의 모두가 이 역할을 바로 잃습니다. 다른 곳에서 받은 권한은 그대로입니다.",
+    "팀의 모두가 이 역할을 바로 잃습니다. 다른 곳에서 받은 권한은 그대로입니다.",
   "teams.grants.give": "접근 권한 주기",
   "teams.grants.giving": "주는 중…",
-  "teams.grants.giveTitle": "이 그룹에 접근 권한 주기",
+  "teams.grants.giveTitle": "이 팀에 접근 권한 주기",
   "teams.grants.giveBody":
-    "그룹의 모두가 이 역할을 가집니다. 그곳에 이미 준 역할이 있으면 이것으로 바뀝니다.",
+    "팀의 모두가 이 역할을 가집니다. 그곳에 이미 준 역할이 있으면 이것으로 바뀝니다.",
   "teams.grants.on": "대상",
   "teams.grants.role": "역할",
 };

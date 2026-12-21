@@ -537,7 +537,7 @@ const MemberAccessParser = parserFor<components["schemas"]["MemberAccess"]>()(
             grn: GrnParser,
             name: z.string(),
           }),
-          standing: z.enum(["held", "ownerNotInTeam"]),
+          standing: z.enum(["held", "ownerNotInTeam", "ownerNotInProject"]),
         }),
       ),
     ),

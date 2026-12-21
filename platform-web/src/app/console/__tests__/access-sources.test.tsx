@@ -45,7 +45,7 @@ describe("access sources (ADR-0363)", () => {
     const [direct, group, project] = rows();
     expect(direct).toHaveTextContent("Direct, from the membership");
     expect(within(direct).queryByRole("link")).not.toBeInTheDocument();
-    expect(group).toHaveTextContent("From group Engineering");
+    expect(group).toHaveTextContent("From team Engineering");
     expect(within(group).getByRole("link")).toHaveAttribute(
       "href",
       "/console/orgs/acme/teams/eng",
@@ -74,9 +74,27 @@ describe("access sources (ADR-0363)", () => {
 
     const [heldBack, held] = rows();
     expect(heldBack).toHaveTextContent(
-      "Held back: its owner is not in this group",
+      "Held back: its owner is not in this team",
     );
     // The control: a role the bot holds says nothing of the kind.
+    expect(held).not.toHaveTextContent(/Held back/);
+  });
+
+  it("says a bot's role from a project its owner is not in is held back", () => {
+    render(
+      <AccessSources
+        org="acme"
+        read={{
+          status: "ok",
+          data: [fromGroup, { ...fromProject, standing: "ownerNotInProject" }],
+        }}
+      />,
+    );
+
+    const [held, heldBack] = rows();
+    expect(heldBack).toHaveTextContent(
+      "Held back: its owner is not in this project",
+    );
     expect(held).not.toHaveTextContent(/Held back/);
   });
 

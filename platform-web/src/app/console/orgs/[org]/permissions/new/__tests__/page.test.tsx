@@ -112,7 +112,7 @@ describe("new policy page", () => {
     expect(
       screen.queryByRole("radio", { name: /Role link/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open groups" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open teams" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/teams",
     );

@@ -303,7 +303,7 @@ test.describe("teams", () => {
     await expectHydrated(page);
     await page.getByRole("tab", { name: "Access", exact: true }).click();
     await expect(
-      page.getByText("This group has been given no access.", { exact: true }),
+      page.getByText("This team has been given no access.", { exact: true }),
     ).toBeVisible();
 
     const dialog = page.getByRole("alertdialog");
@@ -337,7 +337,7 @@ test.describe("teams", () => {
       .getByRole("button", { name: "Remove access", exact: true })
       .click();
     await expect(
-      page.getByText("This group has been given no access.", { exact: true }),
+      page.getByText("This team has been given no access.", { exact: true }),
     ).toBeVisible();
   });
 
@@ -393,7 +393,7 @@ test.describe("teams", () => {
     // A member reads the team's access and is offered no way to give it.
     await page.getByRole("tab", { name: "Access", exact: true }).click();
     await expect(
-      page.getByText("This group has been given no access.", { exact: true }),
+      page.getByText("This team has been given no access.", { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Give access", exact: true }),

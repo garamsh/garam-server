@@ -28,8 +28,8 @@ export const permissionsEn = {
   "permissions.new.denied": "No policy lets you create policies",
   "permissions.new.kind": "Kind",
   "permissions.new.roleNote":
-    "A role is given to a group, from the group's Access tab.",
-  "permissions.new.roleNoteLink": "Open groups",
+    "A role is given to a team, from the team's Access tab.",
+  "permissions.new.roleNoteLink": "Open teams",
   "permissions.new.name": "Name",
   "permissions.new.placeholder": "Deny project deletion",
   "permissions.new.creating": "Creating…",

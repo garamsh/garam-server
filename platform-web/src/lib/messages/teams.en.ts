@@ -61,8 +61,8 @@ export const teamsEn = {
   "teams.col.grant": "{role} on {name}",
   "teams.grants.title": "Access",
   "teams.grants.note":
-    "Everyone in this group, people and bots, holds these roles. A person's bot holds them only while its owner is in the group too.",
-  "teams.grants.empty": "This group has been given no access.",
+    "Everyone in this team, people and bots, holds these roles. A person's bot holds them only while its owner is in the team too.",
+  "teams.grants.empty": "This team has been given no access.",
   "teams.grants.kind.organization": "organization",
   "teams.grants.kind.project": "project",
   "teams.grants.addedBy": "Added by {name}",
@@ -72,12 +72,12 @@ export const teamsEn = {
   "teams.grants.removing": "Removing…",
   "teams.grants.removeTitle": "Remove {role} on {name}?",
   "teams.grants.removeBody":
-    "Everyone in this group loses this role at once. What they hold from elsewhere stays.",
+    "Everyone in this team loses this role at once. What they hold from elsewhere stays.",
   "teams.grants.give": "Give access",
   "teams.grants.giving": "Giving…",
-  "teams.grants.giveTitle": "Give this group access",
+  "teams.grants.giveTitle": "Give this team access",
   "teams.grants.giveBody":
-    "Everyone in the group holds the role. Where the group already holds a role there, this one replaces it.",
+    "Everyone in the team holds the role. Where the team already holds a role there, this one replaces it.",
   "teams.grants.on": "On",
   "teams.grants.role": "Role",
 } as const;

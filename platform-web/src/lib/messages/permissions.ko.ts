@@ -31,8 +31,8 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.new.denied": "정책을 만들 수 있는 정책이 없습니다",
   "permissions.new.kind": "종류",
   "permissions.new.roleNote":
-    "역할은 그룹에 줍니다. 그룹 화면의 접근 권한 탭에서 줍니다.",
-  "permissions.new.roleNoteLink": "그룹 열기",
+    "역할은 팀에 줍니다. 팀 화면의 접근 권한 탭에서 줍니다.",
+  "permissions.new.roleNoteLink": "팀 열기",
   "permissions.new.name": "이름",
   "permissions.new.placeholder": "프로젝트 삭제 막기",
   "permissions.new.creating": "만드는 중…",
