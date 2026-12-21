@@ -105,11 +105,23 @@ and §4.5, with the mock-ups `access-A` (a team's Access tab) and
    deleted are one operation and no past state is read. A refusal for
    good sets the mark aside as ADR-0160 sets a member's. A write of a
    grant waits for its mark, as a membership's does (ADR-0159 item 3).
+   A request that waited out the bound is answered 503
+   `change_not_applied` with its change stored, and repeating it is
+   safe: the same put stores the same row, a delete and a member's
+   removal find nothing left to remove, and a member's addition finds
+   the member in the team; each raises its mark again and waits anew.
 4. **Giving and taking a grant asks `iam:policy.attach` on the
    organization**, the action that activates a role link today, so the
    people who could give a team a role by hand are the people who can
    give it here. Reading a team's grants is reading the team
    (`iam:group.read`): `Group` answers its `grants`.
+   **A member added to a team that holds a grant asks it too.** A
+   member of a team holds every grant the team holds, so adding one is
+   giving those grants: `addGroupMember` asks `iam:policy.attach` on the
+   organization beside `iam:group.member-add` on the team whenever the
+   team holds a grant, for a caller adding themself, a person and a bot
+   alike. Without it a writer of a team's membership alone could reach
+   any role a team holds.
 5. **The Permissions page no longer makes role links.** The kind is
    taken out of its New form, which says that a team is given a role
    from its Access tab. A role link written before stays a policy the
@@ -119,8 +131,8 @@ and §4.5, with the mock-ups `access-A` (a team's Access tab) and
 
 ### B. A team's grant reaches a bot only inside its owner
 
-6. **A registered bot is fed with a team as a parent only while its
-   owner is in the same team.** Only an active registration is in a
+6. **A registered bot is fed with a team or a project as a parent only
+   while its owner is in the same team or project.** Only an active registration is in a
    team at all: adding one refuses any other, and its ending removes
    its memberships (ADR-0351). A
    person-owned bot then holds a team's role only where its owner holds
@@ -131,7 +143,9 @@ and §4.5, with the mock-ups `access-A` (a team's Access tab) and
    its teams as before. The rule holds for the team's own roles
    (`groups.roles`) too, since they reach a member the same way. The
    owner joining or leaving a team marks each of their registered bots
-   in it, so the next pass delivers the bot's teams anew.
+   in it, so the next pass delivers the bot's teams anew; the owner
+   joining or leaving a project does the same for the bot's projects,
+   whose own roles reach it the same way.
 7. **When ADR-0362's two questions are built this rule is narrower
    than the limit, and stays.** The two questions deny a bot what its
    owner may not do, from any source; this rule additionally withholds
@@ -147,13 +161,17 @@ and §4.5, with the mock-ups `access-A` (a team's Access tab) and
    tables in one read: the membership's role on the organization; each
    grant of each team the member is in; each team's own roles; each
    project's own roles. It is asked with `iam:org.member-list` on the
-   organization, which already lists members with their roles; each
-   part it joins is one a member may read. Guardrails and permits are
+   organization, which already lists members with their roles. An
+   entry through a team or a project the caller may not read
+   (`iam:group.read`, `iam:project.read`) is left out, as the lists
+   leave that team or project out, so the answer names none the caller
+   could not otherwise see. Guardrails and permits are
    not listed: what a role permits a guardrail may still forbid, and
    the page says so.
 9. **An entry a bot does not hold says why.** A team's entry for a
    registered bot is `ownerNotInTeam` where decision 6 holds it back,
-   and `held` otherwise.
+   a project's is `ownerNotInProject` on the same ground, and `held`
+   otherwise.
 10. **The console gives in one place and explains in another.** A
     team's page has the tabs Members, Access and Settings. Access lists
     each grant with its resource, its role, who gave it and when, and

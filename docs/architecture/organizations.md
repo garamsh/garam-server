@@ -211,8 +211,11 @@ and a member added to or removed from the team holds or loses it as
 soon as the team's membership is delivered. `getMemberAccess` reads,
 in one query, every role a person or a bot holds in the organization:
 the membership's, each grant and each own role of a team they are in,
-and each project's own role, each with its source. A registered bot's
-team entry is `ownerNotInTeam` while its owner is not in that team.
+and each project's own role, each with its source, and leaves out the
+teams and projects the caller may not read. A registered bot's team
+entry is `ownerNotInTeam`, and its project entry `ownerNotInProject`,
+while its owner is not in that team or project. Adding a member to a
+team that holds a grant asks `iam:policy.attach` as well.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service

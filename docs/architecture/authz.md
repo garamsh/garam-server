@@ -730,17 +730,35 @@ activates a role link written by hand, and wait on their mark under
 `Gate.AwaitMarks`. The Permissions page no longer offers the role
 link; one written before stays a writer's policy.
 
-**A team reaches a person's bot only beside its owner** (ADR-0363
-decision 6). A registered bot is fed with a team as a parent only
-while its owner is in the same team, so a team's grants and its own
-roles never lift a bot above its owner; a bot the organization
-declares is fed with its teams whoever is in them. Only an active
+**A team or a project reaches a person's bot only beside its owner**
+(ADR-0363 decision 6). A registered bot is fed with a team or a
+project as a parent only while its owner is in the same team or
+project, so a team's grants and its own roles, and a project's, never
+lift a bot above its owner; a bot the organization declares is fed
+with its teams and projects whoever is in them. Only an active
 registration is in a team, since ending one removes its memberships.
-`policy_entity_state` reads the rule, and a trigger on
-`group_members` marks each registered bot of a member who joins or
-leaves a team that holds it, so the next pass delivers its teams
-anew. `getMemberAccess` answers such a team's entry as
-`ownerNotInTeam`.
+`policy_entity_state` reads the rule, and a trigger on `group_members`
+and one on `project_members` mark each registered bot of a member who
+joins or leaves a team or project that holds it, so the next pass
+delivers its parents anew. `getMemberAccess` answers such an entry as
+`ownerNotInTeam` or `ownerNotInProject`.
+
+**A person added to a team that holds a grant needs `iam:policy.attach`**
+(ADR-0363 decision 4). A member of a team holds every grant it holds,
+so `addGroupMember` asks `iam:policy.attach` on the organization, on
+top of `iam:group.member-add` on the team, when `ListGroupGrants` of
+the team is not empty. The rule holds for the caller adding themself
+and for a bot as for a person, so membership cannot be a way to a role
+the caller may not give. A team with no grant asks the first action
+alone.
+
+**Repeating a request that waited out the bound is safe.** At the
+bound `Gate.AwaitMarks` answers 503 `change_not_applied` with the
+change stored. `putGroupGrant` stores the same row again and changes
+nothing more, `deleteGroupGrant` and `removeGroupMember` find nothing
+to remove and answer as before, `addGroupMember` finds the member
+already in the team; each raises its mark again and waits anew, so the
+repeat is the way to wait longer.
 
 Every other request that changes a fed entity waits as well, on the
 marks its own write raised (ADR-0165): `Gate.AwaitMarks` reads each
