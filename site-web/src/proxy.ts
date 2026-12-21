@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { env } from "@/env";
+import { LOCALE_HEADER, localeOfPath } from "@/lib/locale";
 
 /**
  * Sends every address the console answers to the console's own origin
@@ -13,6 +14,11 @@ import { env } from "@/env";
  * It also answers `/api/*` from the backend at `GARAM_API_URL`, with
  * the `/api` segment dropped (ADR-0009), as the console does.
  *
+ * Every other page is served in the language its path or the browser
+ * names (ADR-0361), passed on as a request header the root layout reads
+ * for `<html lang>`; the answer varies with `Accept-Language`, so a cache
+ * keeps one copy per language.
+ *
  * It runs when the request arrives, so the console's and the
  * backend's addresses are the deployment's and not the build's.
  */
@@ -24,12 +30,36 @@ export function proxy(request: NextRequest) {
       new URL(`${env.GARAM_API_URL}/${path}${search}`),
     );
   }
-  return NextResponse.redirect(
-    new URL(pathname + search, env.GARAM_CONSOLE_URL),
+  if (
+    pathname === "/console" ||
+    pathname.startsWith("/console/") ||
+    pathname === "/device"
+  ) {
+    return NextResponse.redirect(
+      new URL(pathname + search, env.GARAM_CONSOLE_URL),
+    );
+  }
+  const sent = new Headers(request.headers);
+  sent.set(
+    LOCALE_HEADER,
+    localeOfPath(pathname, request.headers.get("accept-language")),
   );
+  const response = NextResponse.next({ request: { headers: sent } });
+  response.headers.append("Vary", "Accept-Language");
+  return response;
 }
 
-/** The routes `proxy` runs on; Next.js reads this export by name. */
+/**
+ * The routes `proxy` runs on; Next.js reads this export by name. The
+ * last entry is every page: it leaves out the build's assets, the
+ * probes, the release index and a file under `public/`, none of which
+ * has a language.
+ */
 export const config = {
-  matcher: ["/console/:path*", "/device", "/api/:path*"],
+  matcher: [
+    "/console/:path*",
+    "/device",
+    "/api/:path*",
+    "/((?!_next/|api/|healthz$|readyz$|releases$|\\.well-known/|.*\\.[A-Za-z0-9]+$).*)",
+  ],
 };

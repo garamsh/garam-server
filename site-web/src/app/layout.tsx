@@ -8,6 +8,8 @@ import { Geist_Mono } from "next/font/google";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
+
+import { readLocale } from "@/lib/locale-server";
 import "@garam/design/styles/globals.css";
 import "@/styles/primary.css";
 
@@ -28,15 +30,16 @@ export const metadata: Metadata = {
  * The document itself: the root layout owns `<html>` and `<body>`. The
  * theme script sets a class on `<html>` before React hydrates it, which
  * is the one attribute difference `suppressHydrationWarning` admits.
+ * Its language is the one the page is served in (ADR-0361).
  */
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
     <html
-      lang="en"
+      lang={await readLocale()}
       className={`${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
