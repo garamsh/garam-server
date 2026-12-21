@@ -62,12 +62,12 @@ describe("team page", () => {
     ).toBeInTheDocument();
     // Presence: a row's accessible name is all of its cells.
     const person = screen.getByRole("row", { name: /Alice/ });
-    expect(within(person).getByText("Member")).toBeInTheDocument();
+    expect(within(person).getByText("Person")).toBeInTheDocument();
     // Presence, for the same reason.
     const agent = screen.getByRole("row", {
       name: new RegExp(slugFromGrn(reportedAgent.grn)),
     });
-    expect(within(agent).getByText("Agent")).toBeInTheDocument();
+    expect(within(agent).getByText("Bot")).toBeInTheDocument();
     expect(container.textContent).not.toContain("grn:");
   });
 
@@ -258,8 +258,8 @@ describe("team page", () => {
   // are looked up in. The team is not missing, and a member the list
   // was not read for is not missing either.
   it.each([
-    ["bots", "Agent", "agents"],
-    ["members", "Member", "members"],
+    ["bots", "Bot", "agents"],
+    ["members", "Person", "members"],
   ])(
     "keeps the team readable when the %s list is refused",
     async (segment, type, listed) => {
