@@ -211,7 +211,8 @@ func (a *appleProvider) Exchange(ctx context.Context, code, verifier string) (*I
 		return nil, errorx.New(errorx.KindUnauthenticated, "id token names no subject")
 	}
 	var claims struct {
-		Email string `json:"email"`
+		Email         string    `json:"email"`
+		EmailVerified appleBool `json:"email_verified"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return nil, errorx.Wrap(err, "id token claims", errorx.KindUnauthenticated)
@@ -221,7 +222,31 @@ func (a *appleProvider) Exchange(ctx context.Context, code, verifier string) (*I
 	if nickname == "" || isPrivateRelay(nickname) {
 		nickname = subject
 	}
-	return &Identity{Subject: subject, Nickname: nickname}, nil
+	identity := &Identity{Subject: subject, Nickname: nickname}
+	// A private relay address is Apple's, not the mailbox an invitation
+	// is mailed to, so it verifies nothing an invitation can match.
+	if bool(claims.EmailVerified) && claims.Email != "" && !isPrivateRelay(claims.Email) {
+		identity.VerifiedEmail = claims.Email
+	}
+	return identity, nil
+}
+
+// appleBool reads a claim Apple sends as a JSON boolean or as the
+// string "true" or "false".
+type appleBool bool
+
+// UnmarshalJSON takes true, false, "true" and "false"; anything else
+// is refused rather than read as false.
+func (b *appleBool) UnmarshalJSON(data []byte) error {
+	switch string(data) {
+	case "true", `"true"`:
+		*b = true
+	case "false", `"false"`, "null":
+		*b = false
+	default:
+		return errorx.New(errorx.KindUnauthenticated, "id token email_verified is neither true nor false")
+	}
+	return nil
 }
 
 // clientSecret signs the ES256 JWT Apple takes as the client secret:

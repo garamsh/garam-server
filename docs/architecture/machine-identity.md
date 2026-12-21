@@ -469,6 +469,72 @@ and its place's connector obtains its token. The claims are garam-bot's
   which lives no longer than it (ADR-0141), and bound to the same key
   (ADR-0191 decision 1, #2027). Each waits for the first consumer.
 
+## A bot's delegated token
+
+**Built in part: a cluster's device exchanges for one; a desktop
+does not yet.** `signer.Key.SignDelegation` and
+`identity.Issuer.IssueDelegation` sign the claims below and refuse a
+lifetime past 600 seconds, an empty `act.sub` or `cnf.jkt`, no scope
+and `act` nested past four; the caller decides the audience. The
+machine listener's token endpoint issues one to a connected cluster's
+instance for a bot of its organization placed on it
+(`bot.MintDelegation`), an exchange told from the two older ones by
+`actor_token_type` `urn:ietf:params:oauth:token-type:jwt`. Its `sub`
+is the member who registered the bot while they are still a member,
+and the organization for its declared bot. Those two older exchanges
+still answer, and every other bot's tokens are §A declared bot's
+token's, which name the bot as `sub`. The answer's `token_type` is
+`DPoP` for every audience until an app's record says whether it checks
+proofs. An instance's registration records its workload identity, and
+cluster-connection's workload identity route replaces it (interface
+4's REG-9 and WID-1 to WID-5); an instance with none recorded is
+refused.
+[ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+decides the target and garam ADR-0367 the client's side.
+
+- **The owner is `sub` and the bot is `act`.** The token is the
+  issuer's JWT: `sub` the owner's GRN, a person's or an
+  organization's; `act` the bot's GRN under the issuer, a nested `act`
+  a record no decision reads; one `aud`; at most 600 seconds; `scope`
+  of the audience's action names; `client_id` the device that asked,
+  an instance or a desktop's client, which is where the place that was
+  `act.sub` goes; `org` where the bot is under one; and `cnf.jkt`.
+- **One exchange for every audience.** `subject_token` is the device's
+  access token, a desktop's session's at the issuer's token endpoint
+  or an instance's at this listener's, and `actor_token` a bot
+  assertion the device signs, naming the bot and the key to bind.
+  garam reads the owner from the bot's record. The opaque
+  `garam_bt_` token, the second exchange behind it and the unbound
+  service token go.
+- **Six checks before a token is signed**: the subject token and its
+  owner's standing, the device, the bot switched on and of that owner
+  at that device, the audience, each scope, and a key to bind. Each
+  answer is a credential event (§Credential events), which records no
+  exchange today.
+- **The key is held outside the workspace.** The bot's egress gateway
+  makes it, its broker signs the public JWK into the bot assertion,
+  and no bot is pinned to one key. The answer says whether the audience's app checks proofs.
+  The bot's runtime keeps its process's key for its own calls here.
+- **Three switches**: the owner stopped, the device cut, the one bot
+  switched off. The exchange reads each, and garam's own routes read
+  them on every request.
+- **An organization's bot is issued a token only for an audience that
+  sends the actor**, which an app's record says ([apps.md](./apps.md)).
+- **A cluster's instance proves itself by a workload identity**, one
+  of two its registration names: a projected ServiceAccount token of
+  the cluster's own OIDC issuer, the operator's default, or a SPIFFE
+  SVID of the cluster's own trust domain. garam hands a cluster no
+  SVID of ours (§Programs inside our servers). The registration
+  records the issuer or trust domain, the one subject, and up to eight
+  public keys, which the instance sends again, signed by its live key,
+  to rotate them; garam fetches no key from a URL the organization
+  names. The token's audience is the token endpoint; `iss`, `sub`,
+  `aud`, `iat` and `exp` are checked, under an asymmetric algorithm
+  alone, and it lives at most an hour, since a projected token lives
+  at least ten minutes and a replayed one obtains nothing without the
+  device's access token and a fresh bot assertion. An X.509-SVID is not taken: it would need mutual TLS on
+  the machine listener, whose callers present bearer tokens.
+
 ## The issuer
 
 **Built for a CLI session (#1757).**

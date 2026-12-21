@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -30,6 +32,7 @@ func (s *Store) CreateInvitation(ctx context.Context, inv *org.Invitation) error
 		CreatedBy: inv.CreatedBy.String(),
 		CreatedAt: pgxtype.Timestamptz(inv.CreatedAt),
 		ExpiresAt: pgxtype.Timestamptz(inv.ExpiresAt),
+		EmailHash: hashBytes(inv.Email),
 	})
 	return pgxerr.Classify(err, "create invitation", nil, nil)
 }
@@ -103,7 +106,11 @@ func (s *Store) RevokeInvitation(ctx context.Context, orgGRN grn.GRN, id org.Inv
 }
 
 // AcceptInvitation spends a pending, unexpired Invitation and adds the
-// user to its org with its role, in one transaction. The conditional
+// user to its org with its role, in one transaction. A mailed one is
+// refused ErrInvitationOtherAccount, and stays unspent, where the user
+// signs in with a verified address other than the one it was mailed
+// to; a user with no verified address accepts it as a link (ADR-0359).
+// The conditional
 // update is the claim: of two concurrent accepts one matches the row
 // and the other waits on it and then matches nothing, so it adds no
 // member. A membership the user already holds rolls the claim back,
@@ -135,6 +142,9 @@ func (s *Store) AcceptInvitation(ctx context.Context, token string, userGRN grn.
 	if err != nil {
 		return nil, err
 	}
+	if err := admitsAddress(ctx, q, inv, userGRN); err != nil {
+		return nil, err
+	}
 	m := org.NewMembership(inv.Organization, userGRN, inv.Role)
 	if err := q.AddOrgMember(ctx, db.AddOrgMemberParams{
 		OrgGrn:    m.Organization.String(),
@@ -154,6 +164,9 @@ func (s *Store) AcceptInvitation(ctx context.Context, token string, userGRN grn.
 // account that does not exist yet. The returned Invitation's
 // AcceptedAt is the claim's mark, which CompleteInvitationClaim and
 // ReleaseInvitationClaim match on. Errors as AcceptInvitation's.
+//
+// An account made here signs in with a password and holds no verified
+// address, so a mailed invitation is claimed as a link is (ADR-0359).
 func (s *Store) ClaimInvitation(ctx context.Context, token string) (*org.Invitation, error) {
 	now := time.Now().UTC()
 	row, err := s.q.ClaimInvitation(ctx, db.ClaimInvitationParams{
@@ -178,6 +191,35 @@ func (s *Store) CompleteInvitationClaim(ctx context.Context, inv *org.Invitation
 		ClaimedAt:  pgxtype.Timestamptz(inv.AcceptedAt),
 	})
 	return claimRows(n, err, "complete invitation claim")
+}
+
+// admitsAddress refuses ErrInvitationOtherAccount where inv was mailed
+// to an address and userGRN signs in with a verified address that is
+// another. A link invitation, and a user with no verified address,
+// pass: nothing then names the mailbox the user holds.
+func admitsAddress(ctx context.Context, q *db.Queries, inv *org.Invitation, userGRN grn.GRN) error {
+	if inv.Email == nil {
+		return nil
+	}
+	held, err := q.SignInAddress(ctx, userGRN.String())
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return pgxerr.Classify(err, "read sign-in address", nil, nil)
+	}
+	if subtle.ConstantTimeCompare(held, inv.Email[:]) != 1 {
+		return org.ErrInvitationOtherAccount
+	}
+	return nil
+}
+
+// hashBytes is h as the column holds it, NULL for none.
+func hashBytes(h *mail.Hash) []byte {
+	if h == nil {
+		return nil
+	}
+	return h[:]
 }
 
 // ReleaseInvitationClaim returns a claimed Invitation to pending.
@@ -256,6 +298,13 @@ func rowToInvitation(row db.Invitation) (*org.Invitation, error) {
 	}
 	if row.AcceptedAt.Valid {
 		inv.AcceptedAt = row.AcceptedAt.Time
+	}
+	if row.EmailHash != nil {
+		if len(row.EmailHash) != len(mail.Hash{}) {
+			return nil, errorx.New(errorx.KindInternal, "invitation row email hash is not a hash")
+		}
+		h := mail.Hash(row.EmailHash)
+		inv.Email = &h
 	}
 	return inv, nil
 }

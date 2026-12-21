@@ -3,10 +3,10 @@
 export const registeredBotsEn = {
   "registeredBots.title": "Registered bots",
   "registeredBots.description":
-    "Personal bots members have offered this organization. Only a bot's SOUL crosses; nothing here blocks a bot for where it runs.",
+    "Personal bots members offered this organization.",
   "registeredBots.active": "Registered",
   "registeredBots.requests": "Waiting for acceptance",
-  "registeredBots.none": "No bot is registered with this organization.",
+  "registeredBots.none": "No registered bot yet.",
   "registeredBots.noneOpen": "No bot is waiting for acceptance.",
   "registeredBots.colName": "Bot",
   "registeredBots.colOwner": "Owner",

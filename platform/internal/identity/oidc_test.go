@@ -249,3 +249,12 @@ func kids(t *testing.T, raw []byte) []string {
 	}
 	return out
 }
+
+func TestDiscovery_ListsTheClaimsABotsTokenCarries(t *testing.T) {
+	issuer, _, _ := fixture(t)
+	var document struct {
+		Claims []string `json:"claims_supported"`
+	}
+	require.NoError(t, json.Unmarshal(issuer.Discovery(), &document))
+	assert.Subset(t, document.Claims, []string{"sub", "act", "client_id", "scope", "cnf", "org"})
+}

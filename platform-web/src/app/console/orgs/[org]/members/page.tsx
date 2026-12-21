@@ -4,10 +4,10 @@ import type { Metadata } from "next";
 import {
   getOrg,
   lookupOrgMembers,
-  lookupPendingInvitations,
+  readPendingInvitations,
   slugFromGrn,
   type Member,
-  type PendingInvitation,
+  type PendingInvitationList,
   type RefusableRead,
 } from "@/features/orgs";
 
@@ -48,7 +48,7 @@ function PendingPart({
   t,
 }: {
   org: string;
-  pending: RefusableRead<PendingInvitation[]>;
+  pending: RefusableRead<PendingInvitationList>;
   people: RefusableRead<Member[]>;
   t: Translate;
 }) {
@@ -63,7 +63,7 @@ function PendingPart({
   return (
     <PendingInvitations
       org={org}
-      invitations={pending.data.map((invitation) => ({
+      invitations={pending.data.invitations.map((invitation) => ({
         id: invitation.id,
         role: invitation.role,
         invitedBy:
@@ -111,6 +111,11 @@ export default async function MembersPage({ params, searchParams }: Params) {
     }),
   ]);
 
+  const pending =
+    choices.may.get("invite") === "denied"
+      ? null
+      : await readPendingInvitations(org);
+
   const invite =
     choices.may.get("invite") === "denied" ? (
       <InactiveButton
@@ -120,12 +125,12 @@ export default async function MembersPage({ params, searchParams }: Params) {
         {t("admin.members.invite")}
       </InactiveButton>
     ) : (
-      <InviteDialog org={org} defaultOpen={query.invite !== undefined} />
+      <InviteDialog
+        org={org}
+        defaultOpen={query.invite !== undefined}
+        mails={pending?.status === "ok" && pending.data.mails}
+      />
     );
-  const pending =
-    choices.may.get("invite") === "denied"
-      ? null
-      : await lookupPendingInvitations(org);
 
   const pendingPart = pending && (
     <PendingPart org={org} pending={pending} people={people} t={t} />

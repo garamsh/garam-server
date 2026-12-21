@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -96,6 +97,24 @@ const bot = (grn: string, name: string, state: string) => ({
   createdAt: "2026-12-01T00:00:00Z",
 });
 
+const CLUSTER_BOT = "grn:acme/iam/bot/decl-0123456789abcdef";
+const clusterBot = {
+  grn: CLUSTER_BOT,
+  name: "Researcher",
+  namespace: "research",
+  instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+  instanceName: "Lab cluster",
+};
+
+/** The bots the organization declared on its clusters (ADR-0303). */
+function answerClusterBots(bots: JsonBodyType[]) {
+  server.use(
+    http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+      HttpResponse.json({ bots }),
+    ),
+  );
+}
+
 describe("the organization's Chat", () => {
   it("tells a first visitor where to begin", async () => {
     language.value = "en";
@@ -122,9 +141,7 @@ describe("the organization's Chat", () => {
     );
     await render();
 
-    expect(
-      screen.getByText("There is no bot to chat with yet."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No bot to chat with yet.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "New bot" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/agents/new",
@@ -236,7 +253,7 @@ describe("the organization's Chat", () => {
     answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
     await render(BOT);
 
-    expect(screen.getByText("No message yet.")).toBeInTheDocument();
+    expect(screen.getByText("No messages yet.")).toBeInTheDocument();
   });
 
   it("says a refused read, never an empty chat", async () => {
@@ -297,7 +314,7 @@ describe("the organization's Chat", () => {
     const asked = seen.find((url) => url.pathname.endsWith("/chat/messages"));
     expect(asked?.searchParams.get("pageToken")).toBe("99");
     expect(
-      screen.getByRole("link", { name: "Earlier messages" }),
+      screen.getByRole("link", { name: "Show earlier messages" }),
     ).toHaveAttribute(
       "href",
       `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}&page=41`,
@@ -317,7 +334,9 @@ describe("the organization's Chat", () => {
     );
     await render(BOT);
 
-    expect(screen.queryByRole("link", { name: "Earlier messages" })).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Show earlier messages" }),
+    ).toBeNull();
     expect(
       screen.queryByRole("link", { name: "Back to the latest" }),
     ).toBeNull();
@@ -381,6 +400,189 @@ describe("the organization's Chat", () => {
     ).toBeInTheDocument();
     expect(within(people).queryByText("Waiting bot")).toBeNull();
     expect(within(people).queryByText("Ended bot")).toBeNull();
+  });
+
+  it("offers a bot declared on a cluster, named by the place it runs on", async () => {
+    answer({ conversations: [], unread: 0 });
+    answerClusterBots([clusterBot]);
+    await render();
+
+    const link = within(
+      screen.getByRole("list", { name: "Chat with" }),
+    ).getByRole("link", { name: /Researcher/ });
+    expect(link).toHaveTextContent("Lab cluster");
+    expect(link).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent(CLUSTER_BOT)}`,
+    );
+  });
+
+  it("names a cluster's bot in its chat and offers to write to it", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", CLUSTER_BOT, ALICE, "ready")], canPost: true },
+    );
+    answerClusterBots([clusterBot]);
+    await render(CLUSTER_BOT);
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Researcher" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Message Researcher" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the bot's profile from the name in the header, and closes it on Escape, the focus back on the name", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", CLUSTER_BOT, ALICE, "ready")], canPost: true },
+    );
+    answerClusterBots([clusterBot]);
+    await render(CLUSTER_BOT);
+    const name = screen.getByRole("button", {
+      name: "Researcher",
+      expanded: false,
+    });
+
+    await user.click(name);
+
+    const panel = screen.getByRole("complementary", {
+      name: "Profile: Researcher",
+    });
+    expect(panel).toHaveFocus();
+    expect(name).toHaveAttribute("aria-expanded", "true");
+    expect(within(panel).getByText("Org cluster")).toBeVisible();
+    // The conversation is already open: the panel does not lead to it.
+    expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(name).toHaveFocus();
+  });
+
+  it("opens a registered bot's profile with its presence and owner, and no Chat button", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "hello")], canPost: true },
+      [],
+      [bot(BOT, "Helper", "active")],
+    );
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+        HttpResponse.json({
+          entries: [
+            { who: BOT, status: "online", seenAt: "2026-12-13T09:00:00Z" },
+          ],
+        }),
+      ),
+    );
+    await render(BOT);
+
+    await user.click(screen.getByRole("button", { name: "Helper" }));
+
+    const panel = screen.getByRole("complementary", {
+      name: "Profile: Helper",
+    });
+    expect(within(panel).getByText("Online")).toBeVisible();
+    expect(within(panel).getByText("Owner's PC")).toBeVisible();
+    expect(within(panel).getByText("Alice")).toBeVisible();
+    expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
+  });
+
+  it("says a registered bot is not checked where presence could not be read", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "hello")], canPost: true },
+      [],
+      [bot(BOT, "Helper", "active")],
+    );
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () => HttpResponse.error()),
+    );
+    await render(BOT);
+
+    await user.click(screen.getByRole("button", { name: "Helper" }));
+
+    expect(screen.getByRole("complementary")).toHaveTextContent("Not checked");
+  });
+
+  it("opens an operator's bot's profile with its state and a Settings button", async () => {
+    const user = userEvent.setup();
+    const grn = "grn:acme/iam/bot/1c3d5e7f90a2b4c6";
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", grn, ALICE, "hello")], canPost: true },
+    );
+    await render(grn);
+
+    await user.click(screen.getByRole("button", { name: "1c3d5e7f90a2b4c6" }));
+
+    const panel = screen.getByRole("complementary");
+    expect(panel).toHaveTextContent("Setup failed");
+    expect(panel).toHaveTextContent("Nothing runs it now.");
+    expect(
+      within(panel).getByRole("link", { name: "Settings" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
+    expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
+  });
+
+  it("starts another conversation with its profile closed, and a return to the first does not reopen it", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", CLUSTER_BOT, ALICE, "ready")], canPost: true },
+    );
+    answerClusterBots([clusterBot]);
+    const { rerender } = await render(CLUSTER_BOT);
+    await user.click(screen.getByRole("button", { name: "Researcher" }));
+    expect(screen.getByRole("complementary")).toBeVisible();
+
+    // The other conversation, then back to the first.
+    for (const withGrn of [ALICE, CLUSTER_BOT]) {
+      rerender(
+        await ChatPage({
+          params: Promise.resolve({ org: "acme" }),
+          searchParams: Promise.resolve({ with: withGrn }),
+        }),
+      );
+      expect(screen.queryByRole("complementary")).toBeNull();
+    }
+    expect(
+      screen.getByRole("button", { name: "Researcher", expanded: false }),
+    ).toBeVisible();
+  });
+
+  it("gives a person's header no profile to open", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", ALICE, ALICE, "note")], canPost: true },
+    );
+    await render(ALICE);
+
+    expect(screen.queryByRole("button", { expanded: false })).toBeNull();
+  });
+
+  it("still offers the other bots where a cluster's bots were not answered", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      undefined,
+      [],
+      [bot("grn:acme/iam/registered-bot/live", "Live bot", "active")],
+    );
+    server.use(http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () => denied()));
+    await render();
+
+    expect(
+      within(screen.getByRole("list", { name: "Chat with" })).getByRole(
+        "link",
+        { name: /Live bot/ },
+      ),
+    ).toBeInTheDocument();
   });
 
   it("marks the conversation read up to the last message it showed", async () => {

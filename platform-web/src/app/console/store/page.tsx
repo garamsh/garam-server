@@ -52,44 +52,65 @@ export default async function StorePage({ searchParams }: Props) {
       : `/console/store?${params.toString()}`;
   };
 
+  // A Store with nothing in it at all offers nothing to search or
+  // narrow; one that a query or a kind emptied keeps both.
+  const bare =
+    products.status === "ok" &&
+    products.data.length === 0 &&
+    query === "" &&
+    kind === undefined;
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("store.title")} />
-      <form role="search" className="flex gap-2">
-        {kind !== undefined && <input type="hidden" name="kind" value={kind} />}
-        <Input
-          name="q"
-          type="search"
-          defaultValue={query}
-          aria-label={t("store.searchLabel")}
-          placeholder={t("store.searchLabel")}
-          autoComplete="off"
-        />
-        <Button type="submit" variant="outline">
-          {t("store.search")}
-        </Button>
-      </form>
-      <nav aria-label={t("store.kindLabel")} className="flex flex-wrap gap-2">
-        {[undefined, ...storeKinds].map((choice) => (
-          <Link
-            key={choice ?? "all"}
-            href={kindHref(choice)}
-            aria-current={choice === kind ? "page" : undefined}
-            className={cn(
-              "inline-flex h-8 items-center rounded-full border px-3 text-sm",
-              choice === kind
-                ? "border-primary bg-primary text-primary-foreground"
-                : "bg-background hover:bg-accent",
+      {!bare && (
+        <>
+          <form role="search" className="flex gap-2">
+            {kind !== undefined && (
+              <input type="hidden" name="kind" value={kind} />
             )}
+            <Input
+              name="q"
+              type="search"
+              defaultValue={query}
+              aria-label={t("store.searchLabel")}
+              placeholder={t("store.searchLabel")}
+              autoComplete="off"
+            />
+            <Button type="submit" variant="outline">
+              {t("store.search")}
+            </Button>
+          </form>
+          <nav
+            aria-label={t("store.kindLabel")}
+            className="flex flex-wrap gap-2"
           >
-            {t(`store.kind.${choice ?? "all"}`)}
-          </Link>
-        ))}
-      </nav>
+            {[undefined, ...storeKinds].map((choice) => (
+              <Link
+                key={choice ?? "all"}
+                href={kindHref(choice)}
+                // The kind chosen, not the page: the menu marks the page.
+                aria-current={choice === kind ? "true" : undefined}
+                className={cn(
+                  "inline-flex h-8 items-center rounded-full border px-3 text-sm",
+                  choice === kind
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "bg-background hover:bg-accent",
+                )}
+              >
+                {t(`store.kind.${choice ?? "all"}`)}
+              </Link>
+            ))}
+          </nav>
+        </>
+      )}
       {products.status !== "ok" ? (
         <ApiUnreachable subject={t("store.title")} />
       ) : products.data.length === 0 ? (
-        <EmptyState icon={Store} title={t("store.empty")} />
+        <EmptyState
+          icon={Store}
+          title={bare ? t("store.none") : t("store.empty")}
+        />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {products.data.map((product) => (

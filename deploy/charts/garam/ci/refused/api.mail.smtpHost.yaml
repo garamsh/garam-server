@@ -1,0 +1,9 @@
+# A mail password without the host. The render must refuse and name
+# api.mail.smtpHost: without it garam sends no mail, so a release
+# installed this way mails nothing while looking configured.
+api:
+  mail:
+    username: AKIAEXAMPLE
+    password:
+      secretName: garam-mail
+      secretKey: smtp-password

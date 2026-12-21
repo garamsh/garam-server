@@ -2,10 +2,8 @@
 // administrator sent to every member (ADR-0282), in English. Merged
 // into `en` in en.ts.
 export const orgMailEn = {
-  "orgMail.title": "Mail to everyone",
-  "orgMail.description":
-    "What an administrator of this organization sent to every member. It takes no reply.",
-  "orgMail.pageTitle": "Mail to everyone — garam",
+  "orgMail.title": "Inbox",
+  "orgMail.pageTitle": "Inbox — garam",
   "orgMail.older": "Show older",
   "orgMail.newest": "Back to the newest",
   "orgMail.pages": "Pages of mail",

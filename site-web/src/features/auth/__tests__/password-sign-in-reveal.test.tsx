@@ -18,7 +18,7 @@ const PASSWORD = "correct-horse-battery-staple";
 describe("password sign-in reveal", () => {
   it("shows a link first and the form only once the link is followed", async () => {
     const user = userEvent.setup();
-    render(<PasswordSignInReveal />);
+    render(<PasswordSignInReveal locale="en" />);
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
 
     await user.click(
@@ -47,7 +47,7 @@ describe("password sign-in reveal", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<PasswordSignInReveal next="/console" />);
+    render(<PasswordSignInReveal locale="en" next="/console" />);
     await user.click(
       screen.getByRole("button", { name: "Sign in with password" }),
     );
@@ -65,7 +65,7 @@ describe("password sign-in reveal", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<PasswordSignInReveal />);
+    render(<PasswordSignInReveal locale="en" />);
     await user.click(
       screen.getByRole("button", { name: "Sign in with password" }),
     );

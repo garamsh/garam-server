@@ -1,4 +1,4 @@
-// The console shell's rail and list column in Korean: a record of every
+// The console shell's sidebar in Korean: a record of every
 // English word.
 import type { shellEn } from "./shell.en";
 
@@ -9,7 +9,11 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.addOrg": "조직 참여 또는 만들기",
   "shell.account": "내 계정",
   "shell.menu": "메뉴",
-  "shell.back": "{name}, 메뉴로 돌아가기",
+  "shell.sidebar": "사이드바",
+  "shell.search": "검색",
+  "shell.expand": "{name} 펼치기",
+  "shell.collapse": "{name} 접기",
+  "shell.switchOrg": "{name}, 조직 바꾸기",
   "shell.settings": "앱 설정",
   "shell.theme": "테마",
   "shell.theme.system": "시스템",
@@ -24,16 +28,16 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.sessions": "세션",
   "shell.signOut": "로그아웃",
   "shell.menu.chat": "채팅",
+  "shell.menu.inbox": "수신함",
   "shell.menu.cowork": "Cowork",
   "shell.cowork.cowork": "Cowork",
   "shell.menu.bots": "봇",
   "shell.menu.people": "사람",
-  "shell.mail.mail": "모두에게 온 메일",
   "shell.menu.products": "제품",
   "shell.menu.admin": "관리",
   "shell.admin.overview": "개요",
   "shell.admin.members": "구성원",
-  "shell.admin.bots": "봇",
+  "shell.admin.registeredBots": "등록된 봇",
   "shell.admin.groups": "그룹",
   "shell.admin.projects": "프로젝트",
   "shell.admin.permissions": "권한",

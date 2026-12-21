@@ -88,10 +88,48 @@ describe("moreChats", () => {
     expect(page?.rows[1]).toMatchObject({ name: "old", last: null });
   });
 
+  it("names a bot declared on a cluster and counts it as a bot to chat with", async () => {
+    const researcher = "grn:acme/iam/bot/decl-0123456789abcdef";
+    answer(() =>
+      HttpResponse.json({
+        conversations: [{ with: researcher, group: false, unread: 0 }],
+        unread: 0,
+      }),
+    );
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        HttpResponse.json({
+          bots: [
+            {
+              grn: researcher,
+              name: "Researcher",
+              namespace: "research",
+              instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+              instanceName: "Lab cluster",
+            },
+          ],
+        }),
+      ),
+    );
+
+    const page = await moreChats("acme", "cursor-2");
+
+    expect(page?.rows[0]).toMatchObject({ name: "Researcher" });
+    // The records and the registered bots are none: the cluster's bot
+    // alone keeps New chat in the column.
+    expect(page?.bots).toBe(true);
+  });
+
+  it("claims no bot where every list of bots answered empty", async () => {
+    answer(() => HttpResponse.json({ conversations: [], unread: 0 }));
+
+    expect((await moreChats("acme", "cursor-2"))?.bots).toBe(false);
+  });
+
   it("is the end of the list where the page has no next page token", async () => {
     answer(() => HttpResponse.json({ conversations: [], unread: 0 }));
 
-    expect(await moreChats("acme", "cursor-2")).toEqual({
+    expect(await moreChats("acme", "cursor-2")).toMatchObject({
       rows: [],
       next: null,
       unread: 0,

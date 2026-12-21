@@ -48,8 +48,13 @@ func (s *Server) ExchangeClientAssertion(w http.ResponseWriter, r *http.Request)
 
 	form, refusal := assertionForm(r)
 	if refusal == nil && form.Get("grant_type") == bot.GrantTypeTokenExchange {
-		// The subject's type tells the two exchanges apart: a bot's
-		// process presents its own access token.
+		// The actor's type tells a cluster's exchange for a bot's
+		// token apart (ADR-0362), and the subject's the other two: a
+		// bot's process presents its own access token.
+		if form.Get("actor_token_type") == bot.TokenTypeBotAssertion {
+			s.exchangeDelegation(w, r, form)
+			return
+		}
 		if form.Get("subject_token_type") == bot.TokenTypeAccessToken {
 			s.exchangeServiceToken(w, r, form)
 			return
@@ -321,11 +326,11 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 		status, body.Error, body.ErrorDescription = http.StatusBadRequest, machinegen.InvalidDpopProof, &description
 	// A dead subject token is the request's defect, not a client
 	// assertion's (RFC 8693 §2.2.2).
-	case errors.Is(err, bot.ErrBotTokenInvalid):
+	case errors.Is(err, bot.ErrBotTokenInvalid), errors.Is(err, bot.ErrSubjectTokenRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidRequest
 	case errors.Is(err, bot.ErrAudienceRefused), errors.Is(err, bot.ErrServiceAudienceRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidTarget
-	case errors.Is(err, bot.ErrScopeUndefined):
+	case errors.Is(err, bot.ErrScopeUndefined), errors.Is(err, bot.ErrScopeRefused):
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidScope
 	case errors.Is(err, identity.ErrOrganizationUnknown):
 		status, body.Error = http.StatusBadRequest, machinegen.UnauthorizedClient

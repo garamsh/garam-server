@@ -134,6 +134,37 @@ spec:
             - name: APPLE_PRIVATE_KEY_FILE
               value: {{ printf "%s/%s" $appleKey.dest $apple.privateKey.key | quote }}
             {{- end }}
+            {{- $mail := .Values.api.mail }}
+            {{- if $mail.smtpHost }}
+            # Invitations are mailed over SMTP (garam-server ADR-0359).
+            - name: GARAM_MAIL_SMTP_HOST
+              value: {{ $mail.smtpHost | quote }}
+            - name: GARAM_MAIL_SMTP_PORT
+              value: {{ $mail.smtpPort | quote }}
+            - name: GARAM_MAIL_FROM
+              value: {{ required "api.mail.from is required once api.mail.smtpHost is set" $mail.from | quote }}
+            {{- with $mail.replyTo }}
+            - name: GARAM_MAIL_REPLY_TO
+              value: {{ . | quote }}
+            {{- end }}
+            - name: GARAM_MAIL_CONSOLE_URL
+              value: {{ required "api.mail.consoleUrl is required once api.mail.smtpHost is set: an invitation's link opens the console" $mail.consoleUrl | quote }}
+            {{- if $mail.username }}
+            - name: GARAM_MAIL_SMTP_USERNAME
+              value: {{ $mail.username | quote }}
+            - name: GARAM_MAIL_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "api.mail.password.secretName is required once api.mail.username is set: the password is a Secret reference, never a value" $mail.password.secretName }}
+                  key: {{ required "api.mail.password.secretKey is required once api.mail.username is set" $mail.password.secretKey }}
+            {{- end }}
+            {{- with $mail.eventTopics }}
+            - name: GARAM_MAIL_EVENT_TOPICS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- else if or $mail.username $mail.consoleUrl $mail.eventTopics $mail.password.secretName }}
+            {{- fail "api.mail.smtpHost is required once any other api.mail value is set: without it garam sends no mail" }}
+            {{- end }}
             # The policy feed is delivered here (ADR-0140), to the
             # policy service this chart deploys unless a value names
             # another.

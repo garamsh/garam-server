@@ -56,6 +56,7 @@ const INVITATION = {
   createdByGrn: "grn:root/iam/user/root",
   createdAt: "2026-12-11T00:00:00Z",
   expiresAt: "2026-12-30T00:00:00Z",
+  emailed: false,
 };
 
 function answer({
@@ -75,7 +76,7 @@ function answer({
       HttpResponse.json({ bots }),
     ),
     http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
-      HttpResponse.json({ invitations: invitations }),
+      HttpResponse.json({ invitations: invitations, mails: false }),
     ),
   );
 }
@@ -134,12 +135,14 @@ describe("Admin's overview", () => {
     expect(open).toHaveAttribute("href", "/console/orgs/acme/members");
   });
 
-  it("says nothing waits when nothing does", async () => {
+  it("leaves Needs you and the zero lines out when nothing waits", async () => {
     language.value = "en";
     answer({ bots: [], invitations: [] });
     await render();
 
-    expect(screen.getByText("Nothing is waiting on you.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /^Needs you/ })).toBeNull();
+    expect(screen.queryByText(/waiting to accept/)).toBeNull();
+    expect(screen.queryByText(/registered by members/)).toBeNull();
   });
 
   it("says a part garam refused instead of counting it as zero", async () => {
@@ -181,7 +184,7 @@ describe("Admin's overview", () => {
       screen.getByRole("heading", { level: 1, name: "개요" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Mina님이 Painter 등록을 신청했어요"),
+      screen.getByText("Mina님이 Painter 등록을 신청했습니다"),
     ).toBeInTheDocument();
   });
 
@@ -255,6 +258,43 @@ describe("Admin's overview", () => {
     expect(
       within(recent).getByRole("link", { name: "Open the access log" }),
     ).toHaveAttribute("href", "/console/orgs/acme/audit");
+  });
+
+  it("says the same news in a row once, with how many times", async () => {
+    language.value = "en";
+    answer();
+    const write = (id: number, at: string) => ({
+      id,
+      kind: "write",
+      firstAt: at,
+      lastAt: at,
+      count: 1,
+      service: "platform",
+      subject: "grn:acme/iam/user/root",
+      action: "iam:policy.write",
+      resource: "grn:root/iam/org/acme",
+      outcome: "allow",
+      policyIds: [],
+      versionFrom: 1,
+      versionTo: 2,
+    });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/audit-records`, () =>
+        HttpResponse.json({
+          records: [
+            write(1, "2026-12-11T00:00:00Z"),
+            write(2, "2026-12-11T00:00:01Z"),
+          ],
+        }),
+      ),
+    );
+    await render();
+
+    const recent = screen.getByRole("region", { name: "Recent" });
+    expect(
+      within(recent).getByText("A policy changed · 2 times"),
+    ).toBeInTheDocument();
+    expect(within(recent).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("shows the organization's events beside the audit and offers to mail everyone", async () => {

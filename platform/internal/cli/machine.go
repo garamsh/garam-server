@@ -22,6 +22,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
@@ -38,11 +40,14 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
+	connectionspec "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -124,7 +129,8 @@ func serveMachine(cmd *cobra.Command) error {
 		return errorx.Wrap(err, string(envMachineTrustedProxies))
 	}
 
-	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger)
+	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
+		identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)))
 	if err != nil {
 		return err
 	}
@@ -161,6 +167,12 @@ func serveMachine(cmd *cobra.Command) error {
 	go botpg.ListenAvailability(ctx, botpg.New(pool), availabilityWakes, warnAvailability)
 	go availability.Sweep(ctx, bot.AvailabilityRecheck, func(err error) {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
+	})
+
+	// A bot whose declaration went polls its chat no more, so its open
+	// turns are ended with a notice by a sweep instead (ADR-0364).
+	go chat.SweepOrphanedTurns(ctx, chatpg.New(pool), chat.OrphanSweep, func(err error) {
+		obs.logger.Warn("orphaned chat turn sweep failed", slog.String("error", err.Error()))
 	})
 
 	// A connector asks this listener for an app connection's token, so
@@ -420,11 +432,14 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// server serves.
 	authority := NewAuthorityService(pool, cfg.Decisions)
 	instances := app.NewService(appStore, app.Config{Now: cfg.Now, TokenEndpoint: endpoint,
-		RotationURLs: clusterRotationURLs(cfg.TokenURL, string(cfg.Issuer)), RegistrationLimit: cfg.InstanceRegistrationLimit})
+		RotationURLs:         clusterRouteURLs(cfg.TokenURL, string(cfg.Issuer), clusterRotationPath),
+		WorkloadIdentityURLs: clusterRouteURLs(cfg.TokenURL, string(cfg.Issuer), connectionspec.WorkloadIdentityPath),
+		RegistrationLimit:    cfg.InstanceRegistrationLimit})
 	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
-		ServiceTokens: serviceTokens(cfg.Identity), TrustPolicies: botStore})
+		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity),
+		TrustPolicies: botStore})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
 	// with its own error body (ADR-0186).
@@ -436,6 +451,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 		WithSendPolicy(cfg.Decisions, recordStore).
 		WithBotAvailability(cfg.Availability).
+		WithChatTurns(chatpg.New(pool)).
 		WithFeed(cfg.Feed).
 		WithIdentity(cfg.Identity, principals).
 		WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,
@@ -476,6 +492,15 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 // deployment, or nil where the listener holds none: a nil *Issuer in
 // the interface would not read as absent.
 func serviceTokens(issuer *identity.Issuer) bot.ServiceTokenIssuer {
+	if issuer == nil {
+		return nil
+	}
+	return issuer
+}
+
+// delegations is issuer as what signs a bot's token for its owner,
+// nil where the process signs none.
+func delegations(issuer *identity.Issuer) bot.DelegationIssuer {
 	if issuer == nil {
 		return nil
 	}

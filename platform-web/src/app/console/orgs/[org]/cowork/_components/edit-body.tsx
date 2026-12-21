@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import type { CoworkNode, CoworkPerson } from "@/features/orgs";
 import {
@@ -81,7 +81,9 @@ function BodyField({
  * Changes a node's markdown body. What is written goes over the version
  * the dialog was drawn from, so the platform merges it into what others
  * wrote since, and refuses it, saying so, where the same place changed
- * (ADR-0287).
+ * (ADR-0287). `writing` opens it on arrival, as a page just made opens
+ * (ADR-0354); the address then drops the `?edit` that asked for it, so
+ * reloading the page does not open it again.
  */
 export function EditBody({
   org,
@@ -91,6 +93,7 @@ export function EditBody({
   body,
   nodes,
   people,
+  writing = false,
 }: {
   org: string;
   id: string;
@@ -100,13 +103,23 @@ export function EditBody({
   // The tree, whose pages `#` links, and whom `@` mentions.
   nodes: readonly CoworkNode[];
   people: readonly CoworkPerson[];
+  writing?: boolean;
 }) {
   const hydrated = useHydrated();
   const t = useTranslator();
+  const [open, setOpen] = useState(writing);
+  useEffect(() => {
+    if (!writing) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("edit");
+    window.history.replaceState(null, "", url);
+  }, [writing]);
   return (
     <ActionDialog
+      open={open}
+      onOpenChange={setOpen}
       trigger={<Button disabled={!hydrated}>{t("cowork.edit")}</Button>}
-      title={name}
+      title={t("cowork.editTitle", { name })}
       action={changeCoworkBody}
       initialState={idle}
       fields={{ org, id, version }}

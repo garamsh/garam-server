@@ -49,6 +49,9 @@ type Config struct {
 	// ServiceTokens signs a bot's token for an app's deployment; nil
 	// refuses every such exchange as unavailable.
 	ServiceTokens ServiceTokenIssuer
+	// Delegations signs a bot's token for its owner (ADR-0362); nil
+	// refuses every cluster exchange for one as unavailable.
+	Delegations DelegationIssuer
 	// Availability judges the bots of an instance on each report it
 	// keeps (ADR-0197 decision 4); nil judges none.
 	Availability *AvailabilityService
@@ -86,6 +89,10 @@ type Service interface {
 	// the bot whose token the exchange presents (ADR-0209). Past
 	// ServiceTokensPerBot it answers *operator.Exceeded.
 	MintServiceToken(ctx context.Context, exchange ServiceExchange) (*ServiceToken, error)
+	// MintDelegation answers a bot's token for its owner to the cluster
+	// device the exchange proves itself as (ADR-0362 decisions 4 and 8).
+	// Past BotTokensPerInstance it answers *operator.Exceeded.
+	MintDelegation(ctx context.Context, exchange DelegationExchange) (Delegated, error)
 	// ResolveBotToken answers the live bot token value is, with the
 	// bot and the key it is bound to, or ErrBotTokenInvalid. It proves
 	// nothing about the holder: a resource server verifies the proof
@@ -101,6 +108,13 @@ type Service interface {
 	// and holds none of MailboxPollsHeld; past the bound it answers
 	// *operator.Exceeded (ADR-0205).
 	AdmitMailboxAck(g grn.GRN) error
+	// HoldChatPoll admits a poll of the bot g's chat turns, on the
+	// mailbox's bounds counted apart from it, and answers what ends the
+	// hold; past either it answers *operator.Exceeded (ADR-0360).
+	HoldChatPoll(g grn.GRN) (func(), error)
+	// AdmitChatCall admits a reply of the bot g to a chat turn, counted
+	// with its chat polls and holding none (ADR-0360).
+	AdmitChatCall(g grn.GRN) error
 }
 
 type service struct {
@@ -121,6 +135,9 @@ type service struct {
 	// acknowledgements, and polls counts the polls it holds.
 	mailboxLimit *operator.Limiter
 	polls        *heldPolls
+	// chatLimit and chatPolls are the same of its chat turns.
+	chatLimit *operator.Limiter
+	chatPolls *heldPolls
 }
 
 // NewService constructs the service over the credentials an actor
@@ -152,5 +169,7 @@ func NewService(credentials app.CredentialStore, declarations DeclarationStore, 
 		botTokenLimit:     limiter(BotTokensPerInstance),
 		mailboxLimit:      limiter(MailboxPollsPerBot),
 		polls:             &heldPolls{held: map[grn.GRN]int{}},
+		chatLimit:         limiter(MailboxPollsPerBot),
+		chatPolls:         &heldPolls{held: map[grn.GRN]int{}},
 	}
 }

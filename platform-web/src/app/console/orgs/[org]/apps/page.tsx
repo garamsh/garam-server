@@ -53,7 +53,6 @@ export default async function AppsPage({ params }: Params) {
   return (
     <ListPage
       title={t("nav.apps")}
-      description={t("apps.description")}
       count={apps.status === "ok" ? apps.data.length : undefined}
     >
       {apps.status === "unreachable" ||

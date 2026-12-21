@@ -1000,7 +1000,9 @@ ADRs:
   permission-check API what a caller may do and hides or disables what
   is denied, while the server still enforces every write. The
   permission check is built; the rest is unbuilt; its navigation, page
-  model and hiding of a denied action are superseded in part by 0113
+  model and hiding of a denied action are superseded in part by 0113,
+  and its revealing of an invitation link as a secret is amended by 0357;
+  what its accent fills amended by 0361
 - [0104](./adr/0104-message-signing-keys-may-be-held-by-an-openbao-transit-provider-and-the-file-key-encryption-key-stays-the-default.md)
   — a deployment may hold its message signing keys in an OpenBao or
   Vault Transit key that signs each hand-out inside the claim's
@@ -1071,7 +1073,7 @@ ADRs:
   ADR-0103's visual system stays; unbuilt, and the API for explaining
   access and the source of Home's feed and the timeline are open;
   supersedes 0103 in part; its Members list and its sidebar are
-  superseded by 0116
+  superseded by 0116, and Home's generated sentence by 0354
 - [0114](./adr/0114-every-machine-credential-issuance-renewal-and-refusal-is-an-audit-event-read-on-the-subjects-own-read.md)
   — every issuance, renewal and refusal of an operator's or a
   supervisor's certificate or credential, an operator enrollment token
@@ -1090,7 +1092,9 @@ ADRs:
   Settings, with People and Bots two lists; a page explains only
   what is not self-evident, a consequence lives in the dialog that
   confirms it, and a page has one primary action; supersedes 0113 in
-  part; its sidebar is superseded by 0204
+  part; its sidebar is superseded by 0204; how an empty state is
+  drawn amended by 0358; what Bots lists and where a row leads
+  amended by 0365
 - [0117](./adr/0117-garam-keeps-no-legacy-path-no-live-deployment-uses.md)
   — garam keeps no legacy path no live deployment uses: a policy is
   deleted rather than archived; the operator enrollment token and
@@ -1877,7 +1881,7 @@ ADRs:
   for a JWT of a registered deployment's audience that its declaration
   names, living at most an hour and bound to no key; accepted, built
   (#2189); supersedes ADR-0191 decision 1 and ADR-0141 decisions 3, 5
-  and 6 in part
+  and 6 in part; superseded by 0362
 - [0210](./adr/0210-the-host-connector-starts-the-module-connector-before-the-import-on-garam-bots-cluster-connection-release.md)
   — the host connector starts `connector/` before the import, on
   garam-bot's released interface 4; accepted, built in part (#2207);
@@ -2236,7 +2240,8 @@ ADRs:
   account, and a list column that opens on the organization's menu
   (Bots, People, Admin for administrators) and drills into the entry
   chosen; the resizable sidebar, the reorderable menu and the stars go;
-  supersedes 0224 in part; accepted (#2809)
+  supersedes 0224 in part; accepted (#2809); its rail and drill-down are
+  superseded by 0355
 - [0261](./adr/0261-the-desktop-shell-is-a-rail-of-spaces-a-drill-down-list-column-a-tab-bar-and-a-floating-chat-dock.md)
   — the desktop shell is a rail of spaces (the core's current
   organization), a column that drills from a space's menu to a list, a
@@ -2299,7 +2304,8 @@ ADRs:
 - [0272](./adr/0272-the-desktop-and-the-console-show-the-store-as-a-shop-window-a-product-an-order-and-my-orders-and-an-organizations-products-read-from-the-platform.md)
   — the Store is an icon on both rails opening a shop window, a product,
   an order and my orders; the desktop's organization Products screen is
-  the maker's side on the platform API; accepted (#2810)
+  the maker's side on the platform API; accepted (#2810); the console's
+  Store icon is at the sidebar's foot since 0355
 - [0273](./adr/0273-the-desktops-admin-reads-and-decides-an-organizations-bot-requests-access-log-and-invitations-and-its-bots-detail-embeds-the-registered-bots-screen.md)
   — the desktop's Admin gains Requests, Access log and the invitations to
   the organization, read and decided through `AdministrationService`
@@ -2322,7 +2328,8 @@ ADRs:
   — a registered bot reads and answers an organization's chat with its
   own credential, through the same four operations a member has; the
   console shows the chats in a dock and in its list column; completes
-  0274; amends 0260; accepted (#2846, #2847)
+  0274; amends 0260; accepted (#2846, #2847); its dock is superseded by
+  0354
 - [0277](./adr/0277-an-organization-keeps-documents-in-folders-that-members-edit-together-and-the-console-lists-them-second-in-its-menu.md)
   — an organization keeps documents in folders that its members edit
   together, merged over the version each change was written on, with a
@@ -2378,12 +2385,12 @@ ADRs:
   — an organization keeps its Cowork as a tree of typed nodes in
   drawers three deep, each drawer a schema for what it holds, with a
   trash, the bots' memory, a version per change, scoped search and a
-  size limit; extends 0277; accepted (#2881)
+  size limit; extends 0277; accepted (#2881); superseded in part by 0356
 - [0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)
   — an organization pins Cowork nodes, reads its whole tree at once, and
   the web console draws its Cowork as mockup 14 does: the tree, pins,
   trash and memory in the list column, the root drawer as home;
-  extends 0287; accepted (#2884)
+  extends 0287; accepted (#2884); superseded in part by 0356
 - [0289](./adr/0289-the-desktop-inbox-holds-messages-in-a-thread-for-each-counterpart-and-notifications-and-chat-lists-only-the-bots-i-run.md)
   — the desktop's Inbox holds messages, a thread for each counterpart,
   and notifications that point to where something happened, what needs
@@ -2394,19 +2401,21 @@ ADRs:
   — a personal space keeps its Cowork on this PC as markdown node
   files with properties on top, in the organization's node format whose
   rules the desktop copies, with a history, a trash and the bots'
-  memory; counterpart of 0287; accepted (#2882)
+  memory; counterpart of 0287; accepted (#2882);
+  superseded in part by 0356
 - [0291](./adr/0291-the-desktop-cowork-is-a-node-tree-in-the-column-with-pins-on-top-and-the-memory-and-trash-below-and-a-drawer-shown-as-cards-a-table-a-board-or-a-calendar.md)
   — the desktop Cowork is a node tree in the column with pins on top
   and the bots' memory and the trash below, a type picker with the
   drawer's default first, and a drawer shown as cards, a table, a board
   or a calendar; pins are kept on the PC; extends 0261 and 0290;
-  accepted (#2883)
+  accepted (#2883); superseded in part by 0356
 - [0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md)
   — a space's menu is Chat, Inbox, Cowork and Bots for the person and
   Cowork, Products, Bots and People for an organization, Admin apart;
   Documents opens from Cowork's column and an organization's Chat from
   the dock until #2890 and #2885; every icon from one Lucide set; amends
-  0260, 0261, 0270, 0274 and 0277; accepted (#2879)
+  0260, 0261, 0270, 0274 and 0277; accepted (#2879); the web
+  organization's menu is superseded by 0354
 - [0293](./adr/0293-a-cowork-chat-room-holds-people-and-bots-and-its-meetings-keep-their-notes-in-a-meeting-page-whose-action-items-are-to-dos.md)
   — a Cowork chat room holds a space's people and bots, kept by the
   node store apart from Chat and the Inbox; a meeting started in it is a
@@ -2419,7 +2428,7 @@ ADRs:
   the person's own schedule and to-dos, and the views read the fixed
   fields first; extends 0287 and 0290, amends 0291; accepted (#2886);
   superseded in part by 0336, on decision 2: the accountable may be a
-  bot and the default is the assignee
+  bot and the default is the assignee; superseded in part by 0356
 - [0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)
   — a bot finds, acts, wakes and remembers in Cowork through fifteen
   hub tools, in the personal Cowork as a participant and in its
@@ -2446,20 +2455,21 @@ ADRs:
   the person's own schedule and to-dos, and the views read the fixed
   fields first; extends 0287 and 0290, amends 0291; accepted (#2886);
   superseded in part by 0336, on decision 2: the accountable may be a
-  bot and the default is the assignee
+  bot and the default is the assignee; superseded in part by 0356
 - [0298](./adr/0298-a-cowork-body-links-a-node-by-id-and-mentions-someone-by-id-as-markdown-links-typed-with-hash-and-at-and-every-node-lists-what-links-it.md)
   — a Cowork body links a node as `[name](node:<id>)` and mentions a
   person or a bot as `[@name](person:<id>)`, typed with `#` and `@` in
   every editor and drawn as chips, `# ` at a line's start staying a
   heading; every node lists the nodes whose body links it, by an index
   on the platform (migration 000128); extends 0287 and 0290, amends
-  0293; accepted (#2887)
+  0293; accepted (#2887); superseded in part by 0356
 - [0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md)
   — a page, schedule or to-do is shared with people and bots to comment
   or edit; an organization's page is published at a public link; a
   shared personal page keeps a copy on the platform that the PC keeps
   in step, merging a recipient's edits; any page exports to Markdown,
-  HTML or PDF (printed); extends 0287 and 0290; accepted (#2888)
+  HTML or PDF (printed); extends 0287 and 0290; accepted (#2888);
+  superseded in part by 0356
 - [0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)
   — an organization's documents and folders become Cowork pages,
   canvases and drawers in migration 000130 and the PC's at the app's
@@ -2481,7 +2491,9 @@ ADRs:
   a participant of the organization's chat, `listChatBots` lists the
   ones the caller may chat with and where each runs, and a post to one
   asks the action; the desktop lists them through `MessageService` and
-  chats with one by its GRN; extends 0274 and 0289; accepted (#2534)
+  chats with one by its GRN; extends 0274 and 0289; accepted (#2534);
+  decision 6 superseded by 0360; where a cluster bot's row leads
+  amended by 0365
 - [0302](./adr/0302-the-work-tab-lists-the-items-of-a-bots-workers-and-subagents-as-the-daemon-reports-them.md)
   — a bot's Work tab lists the items of its workers and subagents as the
   daemon reports them (interface 12 release 0.19.0, garam-bot ADR 0088):
@@ -2672,7 +2684,7 @@ ADRs:
   does; editors exchange updates and catch up by state vector, and a
   whole text written over a version is merged by `rebase`, then made
   one update; an editor's pushes make a version a minute; nodes are
-  seeded on first use; accepted (garam#2960)
+  seeded on first use; accepted (garam#2960); superseded in part by 0356
 - [0341](./adr/0341-garam-keeps-each-model-usage-event-a-clusters-connector-reports-once-for-a-bot-placed-on-it-and-shows-the-months-totals-as-information.md)
   — each LLM usage and limit event a cluster's connector reports
   (cluster-connection REP-14) is kept once by instance, source and id
@@ -2710,7 +2722,8 @@ ADRs:
   (`bot.watch`, the new `bot.pc-host`, `bot.register`); the four
   `bot-*` system permits and the platform's owner checks are gone;
   a registered bot is an entity in every state; migration 000166
-  feeds both links and backfills them; accepted (garam#3155)
+  feeds both links and backfills them; accepted (garam#3155);
+  superseded in part by 0362
 - [0352](./adr/0352-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)
   — the policy service's manifest for a sandbox executor is
   `sandbox.cedarschema`, with `Sandbox::Caller`, `Sandbox::Sandbox` and
@@ -2725,14 +2738,97 @@ ADRs:
   address read through the proxies the api trusts, and the login page
   links to `/register`; supersedes 0041's invitation-only registration;
   accepted (garam#3189)
+- [0354](./adr/0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)
+  — an organization's menu lists Chat, Inbox, Cowork and Bots, then
+  Products and People apart, Admin at the bottom; no floating Chats;
+  New bot is the one button that makes a bot, and recommends the PC app
+  where there is no cluster; Register a cluster asks a name alone;
+  settings fold the rest into one Advanced section; a new Cowork page
+  opens to writing; an empty part is left out or said once; amends
+  0113, 0276 and 0292; accepted (garam#3189); Home's parts amended by
+  0355; where Inbox leads and what a new Cowork item does amended by
+  0358
+- [0355](./adr/0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md)
+  — the console's shell is one 240 pixel sidebar: the organization and
+  the way to another at its top, a search field that opens the palette,
+  the menu as a tree whose entries unfold in place with the page marked,
+  and the account, the Store and the app's settings at its foot; pages
+  are set at a normal density, and Home shows counts and its bots as
+  cards; supersedes 0260 in part, amends 0272 and 0354; accepted
+  (garam#3189); what Home shows amended by 0358
 - [0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
   — every Cowork node is a page under a parent, any depth; a parent
   defines its children's properties beside seven built-in ones, and a
   table, board or calendar of them is filtered and sorted in the
-  server's memory after it opens them; search, links and an agenda of
-  who and when are the only plaintext indexes; every page is sealed
-  with AES-GCM under an HKDF key of its organization's key, which the
-  Transit key `cowork-root` wraps; a page is an `Iam::Document`;
-  migration reshapes in SQL and seals in Go; edits land at once, kept
-  safe by versions, bots' writing marks and write limits; implements
-  garam#3186; proposed
+  server's memory after it opens them; search, backlinks and the agenda
+  open the pages the caller may read, and no plaintext index is kept;
+  every page is sealed with AES-GCM under an HKDF key of its
+  organization's key, which the Transit key `cowork-root` wraps, and
+  the PC's under a key in the OS keychain; a page is an `Iam::Document`
+  shared by view, comment, edit and manage roles to people, bots and
+  teams, with "only those listed" a forbid and no page left without a
+  manager; migration reshapes in SQL, seals in Go and drops key
+  version 0; edits land at once, kept safe by versions, restores and
+  take-backs per principal, bots' writing marks and write limits;
+  implements garam#3186; supersedes 0287, 0288, 0290, 0291, 0294, 0298,
+  0299 and 0338 in part; accepted
+- [0357](./adr/0357-an-invitation-link-is-not-a-key-so-the-console-shows-it-with-copy-first-and-no-acknowledgement-and-keeps-the-last-one-on-the-page.md)
+  — an invitation link is not a key: it admits one person once and can
+  be revoked and made again, so the invitation dialog shows it with Copy
+  first and no acknowledgement, Copy closes the dialog, and the members
+  page keeps the last link it made in memory, offered again beside
+  Invite until the page is left; amends 0103 §Patterns; accepted
+  (garam#3189); where the dialog puts the link amended by 0359
+- [0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)
+  — the console follows the desktop: a dialog opens on its first field,
+  sends on Ctrl+Enter and asks before Escape or Cancel drops writing,
+  over a dimmed page; a menu click keeps the screen on show and reads
+  the next one again behind it; Inbox is the mail sent to every member;
+  an organization opens on the caller's today, or on Chat with nothing
+  due; an empty section is centred; titles are bold and a page's
+  headings sized; the landing shows the app; the desktop's side is
+  garam ADR-0364; amends 0116, 0354 and 0355; accepted; how an empty section's
+  icon is drawn and how the landing is set amended by 0361
+- [0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)
+  — garam sends mail through one SMTP port with STARTTLS, chosen by
+  configuration and off without it; it keeps only hashes of addresses;
+  a mailed invitation's token goes to the mailbox alone, and it admits
+  only an account whose verified sign-in address it was mailed to, or
+  one holding none; a suppressed address, an organization past 50 an
+  hour, and a mail the service refuses leave no invitation; bounces and
+  complaints arrive signed by Amazon SNS at `POST /mail/sns`; where
+  mail is on, the invitation link moves under ⋯; amends 0357; accepted
+- [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
+  — a message a person posts to a bot placed on a cluster is that bot's
+  chat turn, written with the message in a queue of its own and never
+  the mailbox's; the bot's process long-polls `pollBotChat` as it polls
+  its mailbox and takes a turn as the person's instruction, and its
+  `replyBotChat` answer is its message in the same conversation, one
+  per turn, which is no turn of any bot; supersedes 0303 decision 6;
+  accepted, Cupa's confirmation pending
+- [0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md)
+  — a screen's one filled button takes no colour, near-black on light
+  and near-white on dark, the indigo accent kept for the focus ring
+  and the brand; the landing, download, sign-in and registration pages
+  follow the browser's language, and the legal pages their address's;
+  the landing shows the desktop at work in the page's language and
+  theme; an empty section's icon sits on a neutral plate; amends 0103
+  and 0358; accepted
+- [0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+  — a bot's token names its owner, a person or an organization, as
+  `sub` and the bot as `act`, with one `aud`, at most 600 seconds, a
+  scope, the device as `client_id` and `cnf.jkt` of a key its egress
+  gateway holds; one RFC 8693 exchange issues it after six checks; a
+  decision asks the owner and the bot and permits where both do; an
+  organization's bot is issued one only for an audience that sends the
+  actor; a device is a session bound to a key, lapsing after 90 days
+  unused; three switches; supersedes 0209 and, in part, 0120, 0189,
+  0191, 0192, 0255, 0334 and 0351; the client's side is garam
+  ADR-0367; accepted
+- [0365](./adr/0365-the-console-opens-a-bots-profile-from-bots-and-from-the-chat-header-and-bots-lists-every-bot-with-where-it-runs-while-start-and-pause-wait-for-the-place.md)
+  — the console opens a bot's profile from Bots and from the Chat
+  header; Bots lists every bot with where it runs, "Owner's PC" or
+  "Org cluster", a read that failed is said and a table's selection is
+  the rows shown; Enter sends outside a composition; Start and Pause
+  wait for the place's pause word (garamsh/garam#3246); the web's side
+  of garam ADR-0365; amends 0116 and 0303; accepted

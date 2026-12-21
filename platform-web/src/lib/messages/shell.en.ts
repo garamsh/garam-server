@@ -1,4 +1,4 @@
-// The console shell's rail and list column, in English. Merged into
+// The console shell's sidebar, in English. Merged into
 // `en` in en.ts.
 export const shellEn = {
   "shell.main": "Main",
@@ -7,7 +7,11 @@ export const shellEn = {
   "shell.addOrg": "Join or create an organization",
   "shell.account": "Your account",
   "shell.menu": "Menu",
-  "shell.back": "{name}, back to the menu",
+  "shell.sidebar": "Sidebar",
+  "shell.search": "Search",
+  "shell.expand": "Open {name}",
+  "shell.collapse": "Close {name}",
+  "shell.switchOrg": "{name}, switch organization",
   "shell.settings": "App settings",
   "shell.theme": "Theme",
   "shell.theme.system": "System",
@@ -23,16 +27,16 @@ export const shellEn = {
   "shell.sessions": "Sessions",
   "shell.signOut": "Sign out",
   "shell.menu.chat": "Chat",
+  "shell.menu.inbox": "Inbox",
   "shell.menu.cowork": "Cowork",
   "shell.cowork.cowork": "Cowork",
   "shell.menu.bots": "Bots",
   "shell.menu.people": "People",
-  "shell.mail.mail": "Mail to everyone",
   "shell.menu.products": "Products",
   "shell.menu.admin": "Admin",
   "shell.admin.overview": "Overview",
   "shell.admin.members": "Members",
-  "shell.admin.bots": "Bots",
+  "shell.admin.registeredBots": "Registered bots",
   "shell.admin.groups": "Groups",
   "shell.admin.projects": "Projects",
   "shell.admin.permissions": "Permissions",

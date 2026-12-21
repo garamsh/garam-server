@@ -9,7 +9,7 @@ export const projectsEn = {
   "projects.col.roles": "Roles it grants",
   "projects.col.none": "None",
   "projects.search": "Search projects",
-  "projects.empty": "No projects",
+  "projects.empty": "No project yet.",
   "projects.create": "Create project",
   "projects.create.title": "Create a project",
   "projects.create.description":

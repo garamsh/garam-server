@@ -162,7 +162,7 @@ type ClientAssertion struct {
 // kid and typ JWT and nothing else, and a JSON object payload, none of
 // whose objects repeats a member. Anything else is ErrClientInvalid.
 func ParseClientAssertion(compact string) (*ClientAssertion, error) {
-	return parseAssertion(compact, TypeJWT)
+	return parseAssertion(compact, MaxAssertionLength, TypeJWT)
 }
 
 // ParseServiceAssertion reads compact as [ParseClientAssertion] does,
@@ -170,18 +170,26 @@ func ParseClientAssertion(compact string) (*ClientAssertion, error) {
 // (RFC 10070 §4). Which audience goes with which typ is
 // [ClientAssertion.VerifyService]'s to decide.
 func ParseServiceAssertion(compact string) (*ClientAssertion, error) {
-	return parseAssertion(compact, TypeJWT, TypeClientAuth)
+	return parseAssertion(compact, MaxAssertionLength, TypeJWT, TypeClientAuth)
 }
 
 // ParseSignedRequest reads compact as [ParseClientAssertion] does, for
 // a signed request whose typ is the one given: a connected cluster's
 // key rotation signs two (ADR-0184 decision 6).
 func ParseSignedRequest(compact, typ string) (*ClientAssertion, error) {
-	return parseAssertion(compact, typ)
+	return parseAssertion(compact, MaxAssertionLength, typ)
 }
 
-func parseAssertion(compact string, types ...string) (*ClientAssertion, error) {
-	if len(compact) > MaxAssertionLength || !compactJWT.MatchString(compact) {
+// ParseSignedRequestWithin is [ParseSignedRequest] for a request whose
+// payload carries more than a key's thumbprint, bounded at maxLength
+// bytes rather than [MaxAssertionLength]: a cluster's workload identity
+// carries up to eight public keys.
+func ParseSignedRequestWithin(compact, typ string, maxLength int) (*ClientAssertion, error) {
+	return parseAssertion(compact, maxLength, typ)
+}
+
+func parseAssertion(compact string, maxLength int, types ...string) (*ClientAssertion, error) {
+	if len(compact) > maxLength || !compactJWT.MatchString(compact) {
 		return nil, ErrClientInvalid
 	}
 	segments := strings.Split(compact, ".")
@@ -281,6 +289,17 @@ func (a *ClientAssertion) VerifyRequest(key Key, client grn.GRN, auds []string, 
 		}
 	}
 	return verified, nil
+}
+
+// Claim answers the payload's member name as it was signed, nil where
+// the payload has none. It is read only once [ClientAssertion.VerifyRequest]
+// answered nil, since before that nothing vouches for the payload.
+func (a *ClientAssertion) Claim(name string) json.RawMessage {
+	claims, err := strictObject(a.payload)
+	if err != nil {
+		return nil
+	}
+	return claims[name]
 }
 
 func (a *ClientAssertion) verify(key Key, client grn.GRN, audience func(aud, typ string) bool) (VerifiedAssertion, error) {

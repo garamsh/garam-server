@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -74,12 +75,17 @@ describe("the places list's apps", () => {
     ).toHaveTextContent(/^Places$/);
   });
 
-  it("leads to the connector's page to register a cluster where it is installed", async () => {
+  it("registers a cluster by its name alone where the connector is installed", async () => {
+    const user = userEvent.setup();
     await renderPlaces();
 
-    expect(
-      screen.getByRole("link", { name: "Register a cluster" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/apps/garam-bot-connector");
+    await user.click(
+      screen.getByRole("button", { name: "Register a cluster" }),
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Register a cluster" });
+    expect(within(dialog).getAllByRole("textbox")).toHaveLength(1);
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toBeVisible();
   });
 
   it("leads to the apps to install the connector first where it is not", async () => {
@@ -109,7 +115,7 @@ describe("the places list's apps", () => {
 
     await renderPlaces();
 
-    expect(screen.getByText("No cluster is registered")).toBeInTheDocument();
+    expect(screen.getByText("No cluster yet")).toBeInTheDocument();
   });
 
   it("says nothing of a missing cluster where one is registered", async () => {
@@ -121,9 +127,7 @@ describe("the places list's apps", () => {
 
     await renderPlaces();
 
-    expect(
-      screen.queryByText("No cluster is registered"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No cluster yet")).not.toBeInTheDocument();
   });
 
   it("says nothing of a missing cluster where the list was not read", async () => {
@@ -139,8 +143,6 @@ describe("the places list's apps", () => {
 
     await renderPlaces();
 
-    expect(
-      screen.queryByText("No cluster is registered"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No cluster yet")).not.toBeInTheDocument();
   });
 });

@@ -2,6 +2,8 @@ package machineapi_test
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -12,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,6 +24,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/workload"
 	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -53,6 +57,12 @@ type connectionClusters struct {
 	caller grn.GRN
 	jwk    []byte
 	token  string
+	// workloadIdentity is what Register was handed beside the key,
+	// authorization what SetWorkloadIdentity was, and identity what it
+	// answers.
+	workloadIdentity []byte
+	authorization    string
+	identity         workload.Identity
 	// page is what WatchDeclarations answers, and after and wait what
 	// it was asked.
 	page  bot.Page
@@ -64,6 +74,10 @@ type connectionClusters struct {
 	exchange *bot.BotExchange
 	// serviceExchange is what MintServiceToken was handed.
 	serviceExchange *bot.ServiceExchange
+	// delegation is what MintDelegation was handed, and delegated
+	// what it answers beside err.
+	delegation *bot.DelegationExchange
+	delegated  bot.Delegated
 	// held is the live bot token each value is, as ResolveBotToken
 	// answers it; a value it does not name is not live.
 	held map[string]bot.HeldBotToken
@@ -82,9 +96,17 @@ func (c *connectionClusters) WatchDeclarations(_ context.Context, caller grn.GRN
 	return c.page, c.err
 }
 
-func (c *connectionClusters) Register(_ context.Context, _, token string, jwk []byte) (grn.GRN, error) {
-	c.token, c.jwk = token, jwk
+func (c *connectionClusters) Register(_ context.Context, _, token string, jwk, workloadIdentity []byte) (grn.GRN, error) {
+	c.token, c.jwk, c.workloadIdentity = token, jwk, workloadIdentity
 	return connectedGRN, c.err
+}
+
+func (c *connectionClusters) SetWorkloadIdentity(_ context.Context, caller grn.GRN, authorization string) (workload.Identity, error) {
+	c.caller, c.authorization = caller, authorization
+	if c.err != nil {
+		return workload.Identity{}, c.err
+	}
+	return c.identity, nil
 }
 
 func (c *connectionClusters) ExchangeAssertion(_ context.Context, _ string, client grn.GRN, _ string) (*app.Token, error) {
@@ -122,6 +144,11 @@ func (c *connectionClusters) MintServiceToken(ctx context.Context, exchange bot.
 		Place: connectedGRN, ExpiresIn: bot.ServiceTokenTTL, ExpiresAt: time.Now().Add(bot.ServiceTokenTTL)}, nil
 }
 
+func (c *connectionClusters) MintDelegation(_ context.Context, exchange bot.DelegationExchange) (bot.Delegated, error) {
+	c.delegation = &exchange
+	return c.delegated, c.err
+}
+
 func (c *connectionClusters) ResolveBotToken(_ context.Context, value string) (bot.HeldBotToken, error) {
 	c.token = value
 	held, ok := c.held[value]
@@ -141,6 +168,10 @@ func (c *connectionClusters) HoldMailboxPoll(grn.GRN) (func(), error) {
 func (c *connectionClusters) AdmitMailboxAck(grn.GRN) error {
 	return c.holdErr
 }
+
+func (c *connectionClusters) HoldChatPoll(g grn.GRN) (func(), error) { return c.HoldMailboxPoll(g) }
+
+func (c *connectionClusters) AdmitChatCall(g grn.GRN) error { return c.AdmitMailboxAck(g) }
 
 func (c *connectionClusters) Rotate(_ context.Context, caller grn.GRN, jwk []byte, _, _ string) (app.Rotation, error) {
 	c.caller, c.jwk = caller, jwk
@@ -198,7 +229,8 @@ func connect(t *testing.T, client *http.Client, method, url, token, body string)
 	return resp.StatusCode, decoded, resp
 }
 
-const registration = `{"registrationToken":"garam_crt_x","jwk":{"kty":"RSA","n":"n","e":"AQAB","d":"private"},"connector":{"version":"0.1.0"}}`
+const registration = `{"registrationToken":"garam_crt_x","jwk":{"kty":"RSA","n":"n","e":"AQAB","d":"private"},` +
+	`"connector":{"version":"0.1.0"},"workloadIdentity":{"kind":"spiffe","issuer":"spiffe://x"}}`
 
 // TestClusterConnection_RegisterAnswersTheRecordAndHandsTheKeyOnWhole
 // holds REG-6's answer, and that the key reaches the service as sent,
@@ -213,6 +245,8 @@ func TestClusterConnection_RegisterAnswersTheRecordAndHandsTheKeyOnWhole(t *test
 		"tokenUrl": connectionTokenURL}, body)
 	assert.Equal(t, "garam_crt_x", clusters.token)
 	assert.JSONEq(t, `{"kty":"RSA","n":"n","e":"AQAB","d":"private"}`, string(clusters.jwk))
+	assert.JSONEq(t, `{"kind":"spiffe","issuer":"spiffe://x"}`, string(clusters.workloadIdentity),
+		"the identity reaches the service as sent, for it to read (REG-9)")
 }
 
 // TestClusterConnection_RefusalsCarryTheInterfacesCodes holds T-5: each
@@ -228,6 +262,8 @@ func TestClusterConnection_RefusalsCarryTheInterfacesCodes(t *testing.T) {
 		{"a refused token", app.ErrRegistrationRefused, http.StatusUnauthorized, "registration_refused"},
 		{"a refused key", app.ErrInvalidKey, http.StatusBadRequest, "invalid_request"},
 		{"a refused proof", app.ErrInvalidProof, http.StatusBadRequest, "invalid_proof"},
+		{"an unproved workload identity", app.ErrWorkloadIdentityUnproved, http.StatusBadRequest, "invalid_proof"},
+		{"a workload identity not of WID-1", app.ErrWorkloadIdentityInvalid, http.StatusBadRequest, "invalid_request"},
 		{"a key held before", app.ErrKeyHeld, http.StatusBadRequest, "invalid_request"},
 		{"a third key", app.ErrTooManyKeys, http.StatusConflict, "too_many_keys"},
 		{"a throttle", &operator.Exceeded{RetryAfter: 30 * time.Second}, http.StatusTooManyRequests, "throttled"},
@@ -265,6 +301,7 @@ func TestClusterConnection_RoutesButRegistrationAnswerAnInstancesTokenAlone(t *t
 	for name, token := range map[string]string{"no token": "", "a voided token": "voided", "an operator's token": "operator"} {
 		for _, route := range []struct{ method, path, body string }{
 			{http.MethodPost, "/clusters/self/keys", rotation},
+			{http.MethodPut, "/clusters/self/workload-identity", `{"authorization":"a"}`},
 			{http.MethodGet, "/clusters/self/declarations", ""},
 			{http.MethodPost, "/clusters/self/reports", "{}"},
 		} {
@@ -274,6 +311,7 @@ func TestClusterConnection_RoutesButRegistrationAnswerAnInstancesTokenAlone(t *t
 		}
 	}
 	assert.Nil(t, clusters.jwk, "no refused request reached the service")
+	assert.Empty(t, clusters.authorization, "no refused request reached the service")
 
 	// An instance whose app does not list declarations and reports among
 	// its machine operations is refused them, and rotates its key, the
@@ -294,6 +332,39 @@ func TestClusterConnection_RoutesButRegistrationAnswerAnInstancesTokenAlone(t *t
 	status, body, _ := connect(t, client, http.MethodPost, base+"/clusters/self/keys", "cluster", rotation)
 	assert.Equal(t, http.StatusCreated, status)
 	assert.Equal(t, map[string]any{"kid": "successor", "predecessorRetiresAt": "2026-11-25T00:00:00Z"}, body)
+	assert.Equal(t, connectedGRN, clusters.caller)
+}
+
+// TestClusterConnection_SetWorkloadIdentityAnswersTheIdentityHeld holds
+// WID-3's answer: the authorization reaches the service as sent, for
+// the caller the token names, and the identity it now holds is
+// answered 200, for an instance of any app, as rotation is.
+func TestClusterConnection_SetWorkloadIdentityAnswersTheIdentityHeld(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	jwks, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
+		{Key: &key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}})
+	require.NoError(t, err)
+	id, err := workload.NewIdentity(workload.KindKubernetes, "https://oidc.acme.example",
+		"system:serviceaccount:garam:connector", jwks)
+	require.NoError(t, err)
+	clusters := &connectionClusters{identity: id}
+	base, client := serveConnection(t, clusters)
+
+	for _, token := range []string{"other-app", "cluster"} {
+		status, body, _ := connect(t, client, http.MethodPut, base+"/clusters/self/workload-identity", token,
+			`{"authorization":"signed.request.jws"}`)
+		require.Equal(t, http.StatusOK, status, token)
+		answered, ok := body["workloadIdentity"].(map[string]any)
+		require.True(t, ok, "%v", body)
+		assert.Equal(t, "kubernetes", answered["kind"])
+		assert.Equal(t, "https://oidc.acme.example", answered["issuer"])
+		assert.Equal(t, "system:serviceaccount:garam:connector", answered["subject"])
+		keys, ok := answered["jwks"].(map[string]any)["keys"].([]any)
+		require.True(t, ok)
+		assert.Len(t, keys, 1)
+		assert.Equal(t, "signed.request.jws", clusters.authorization)
+	}
 	assert.Equal(t, connectedGRN, clusters.caller)
 }
 

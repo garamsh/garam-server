@@ -37,6 +37,17 @@ connector is `garamsh/garam-bot-operator`'s interface
   [ADR-0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)).
   No route places a declaration for a person, and every declaration is
   on an organization's instance.
+- **Unbuilt: every bot has one owner and acts inside what that owner
+  may do**
+  ([ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)).
+  A declared bot's owner is its organization, a registered bot's the
+  member who registered it, and a personal bot outside any
+  organization gets a record under `root` that its person's device
+  declares. A bot can be switched off and on again, which nothing does
+  today: a tombstone and an ended registration are both final. The
+  token and its exchange are
+  [machine-identity.md](./machine-identity.md) §A bot's delegated
+  token, and the decision [authz.md](./authz.md) §A decision for a bot.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours, keeps no limit and no plan, and flags no

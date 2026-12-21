@@ -2,10 +2,10 @@
 // signs and publishes under ADR-0138's token profile: RS256, a
 // protected header of `alg`, `kid` and `typ` alone, string `aud` and
 // integer dates, and a lifetime of at most 300 seconds. A delegated
-// token, which names its actor, is the one exception (ADR-0209).
-// Loading the
-// key, signing and producing the JWKS are separate calls, so a
-// caller takes what it needs.
+// token, which names its actor, is the one exception: ADR-0209's, and
+// a bot's token of ADR-0362, which names its owner, its bot and the
+// key it is bound to. Loading the key, signing and producing the JWKS
+// are separate calls, so a caller takes what it needs.
 package signer
 
 import (
@@ -210,7 +210,7 @@ func (k *Key) sign(c Claims) (string, error) {
 	if !c.AuthTime.IsZero() {
 		authTime = c.AuthTime.Unix()
 	}
-	body, err := json.Marshal(payload{
+	return k.signPayload(payload{
 		Issuer:    c.Issuer,
 		Subject:   c.Subject,
 		Audience:  c.Audience,
@@ -223,6 +223,11 @@ func (k *Key) sign(c Claims) (string, error) {
 		AuthTime:  authTime,
 		Nonce:     c.Nonce,
 	})
+}
+
+// signPayload signs body's JSON under the profile's protected header.
+func (k *Key) signPayload(body any) (string, error) {
+	encoded, err := json.Marshal(body)
 	if err != nil {
 		return "", errorx.Wrap(err, "signer: encode claims", errorx.KindInternal)
 	}
@@ -233,7 +238,7 @@ func (k *Key) sign(c Claims) (string, error) {
 	if err != nil {
 		return "", errorx.Wrap(err, "signer: new signer", errorx.KindInternal)
 	}
-	signed, err := signer.Sign(body)
+	signed, err := signer.Sign(encoded)
 	if err != nil {
 		return "", errorx.Wrap(err, "signer: sign", errorx.KindInternal)
 	}

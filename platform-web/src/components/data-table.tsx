@@ -28,11 +28,35 @@ import {
 
 export type { ColumnDef } from "@tanstack/react-table";
 
+/** Fewer rows than this are read at a glance, so no search is offered. */
+export const SEARCH_FROM = 6;
+
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
 
 /**
+ * The selection without the rows `data` no longer holds, the same object
+ * where none was gone. Row ids are the position where `getRowId` is not
+ * given, which a changed list does not keep, so nothing is dropped then.
+ */
+function withoutGone<TData>(
+  chosen: RowSelectionState,
+  data: TData[],
+  getRowId: ((row: TData) => string) | undefined,
+): RowSelectionState {
+  if (getRowId === undefined) return chosen;
+  const held = new Set(data.map(getRowId));
+  const ids = Object.keys(chosen);
+  if (ids.every((id) => held.has(id))) return chosen;
+  return Object.fromEntries(
+    ids.filter((id) => held.has(id)).map((id) => [id, true]),
+  );
+}
+
+/**
  * A list of objects as a table: sortable by the columns that allow it,
- * searchable when `search` is given, and paged past `pageSize` rows.
+ * searchable when `search` is given and the list holds more than a
+ * screenful's glance (`SEARCH_FROM` rows), and paged past `pageSize`
+ * rows.
  * `empty` is what stands in for a list with nothing in it; a list the
  * caller was refused is not empty and is the page's to say, so it never
  * reaches here as `[]`.
@@ -58,6 +82,7 @@ export function DataTable<TData>({
   pageSize = 25,
   density = "default",
   selection,
+  isOpen,
 }: {
   /** What the table lists, as its accessible caption. */
   label: string;
@@ -75,11 +100,17 @@ export function DataTable<TData>({
     name: (row: TData) => string;
     actions: (selected: TData[], clear: () => void) => React.ReactNode;
   };
+  /** Marks the row whose own panel is open, by one shade. */
+  isOpen?: (row: TData) => boolean;
 }) {
   const t = useTranslator();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [query, setQuery] = useState("");
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [chosen, setRowSelection] = useState<RowSelectionState>({});
+  // A row chosen and then gone from the data is chosen no more, so it
+  // is not chosen again if it comes back.
+  const rowSelection = withoutGone(chosen, data, getRowId);
+  if (rowSelection !== chosen) setRowSelection(rowSelection);
   // TanStack Table hands back one mutable instance whose methods read
   // fresh state, so the React Compiler leaves this component unmemoized
   // — which is what it needs, and nothing below is memoized either.
@@ -117,14 +148,19 @@ export function DataTable<TData>({
   const { pageIndex } = table.getState().pagination;
   const first = pageIndex * pageSize + 1;
   const last = Math.min(first + pageSize - 1, matched);
-  const selected = table.getSelectedRowModel().rows.map((row) => row.original);
+  // What the toolbar acts on is what the table lists now: a row the
+  // search hides is not acted on unseen.
+  const selected = table
+    .getFilteredSelectedRowModel()
+    .rows.map((row) => row.original);
   const span = columns.length + (selection ? 1 : 0);
+  const searching = search !== undefined && data.length >= SEARCH_FROM;
 
   return (
     <div className="flex flex-col gap-3">
-      {(search || filters) && (
+      {(searching || filters) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          {search && (
+          {searching && (
             <div className="relative w-full max-w-xs">
               <Search
                 aria-hidden
@@ -196,7 +232,7 @@ export function DataTable<TData>({
                     <TableHead
                       key={header.id}
                       aria-sort={sorted ? ARIA_SORT[sorted] : undefined}
-                      className="px-3 text-xs font-medium text-muted-foreground"
+                      className="h-10 px-3 text-xs font-medium text-muted-foreground"
                     >
                       {header.isPlaceholder ? null : header.column.getCanSort() ? (
                         <button
@@ -246,6 +282,8 @@ export function DataTable<TData>({
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() ? "selected" : undefined}
+                  data-open={isOpen?.(row.original) ? "" : undefined}
+                  className="data-open:bg-muted"
                 >
                   {selection && (
                     <TableCell className="w-10 px-3">
@@ -259,7 +297,7 @@ export function DataTable<TData>({
                     </TableCell>
                   )}
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="px-3">
+                    <TableCell key={cell.id} className="h-12 px-3">
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

@@ -1,5 +1,6 @@
 import { Calendar, SquareCheck } from "lucide-react";
 import Link from "next/link";
+import { cn } from "@garam/design/lib/utils";
 
 import type {
   CoworkNode,
@@ -29,8 +30,15 @@ export function namer(people: readonly CoworkPerson[], t: Translate) {
 export const statusSaid = (status: CoworkTodoStatus, t: Translate) =>
   t(`cowork.status.${status}`);
 
-/** A schedule's time: its day and start, and its end where it has one. */
-export function scheduleSaid(s: CoworkSchedule, locale: Locale) {
+/**
+ * A schedule's time: its day and start, and its end where it has one,
+ * in the reader's zone (`readTimeZone`), as the desktop shows them.
+ */
+export function scheduleSaid(
+  s: CoworkSchedule,
+  locale: Locale,
+  timeZone: string,
+) {
   const start = new Intl.DateTimeFormat(locale, {
     weekday: "short",
     month: "short",
@@ -38,12 +46,14 @@ export function scheduleSaid(s: CoworkSchedule, locale: Locale) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone,
   }).format(new Date(s.start));
   if (!s.end) return start;
   const end = new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
+    timeZone,
   }).format(new Date(s.end));
   return `${start} – ${end}`;
 }
@@ -59,10 +69,19 @@ export function dueSaid(due: string | undefined, locale: Locale) {
   }).format(new Date(`${due}T00:00:00Z`));
 }
 
-/** The day a node stands on in a calendar, YYYY-MM-DD; empty for none. */
-export function dayOf(node: CoworkNode, dateField?: string) {
+/**
+ * The day a node stands on in a calendar, YYYY-MM-DD; empty for none. A
+ * schedule stands on the day it starts in the reader's zone.
+ */
+export function dayOf(node: CoworkNode, timeZone: string, dateField?: string) {
   if (node.type === "schedule" && node.schedule)
-    return node.schedule.start.slice(0, 10);
+    // en-CA writes a day as YYYY-MM-DD.
+    return new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      timeZone,
+    }).format(new Date(node.schedule.start));
   if (node.type === "todo" && node.todo?.due) return node.todo.due;
   const value = dateField ? node.properties[dateField] : undefined;
   return typeof value === "string" ? value.slice(0, 10) : "";
@@ -74,9 +93,10 @@ export function sublineOf(
   people: readonly CoworkPerson[],
   t: Translate,
   locale: Locale,
+  timeZone: string,
 ) {
   if (node.type === "schedule" && node.schedule)
-    return scheduleSaid(node.schedule, locale);
+    return scheduleSaid(node.schedule, locale, timeZone);
   if (node.type === "todo" && node.todo) {
     const name = namer(people, t);
     return [
@@ -102,6 +122,7 @@ export function AgendaCards({
   people,
   t,
   locale,
+  timeZone,
 }: {
   org: string;
   schedule: readonly CoworkNode[] | null;
@@ -109,85 +130,96 @@ export function AgendaCards({
   people: readonly CoworkPerson[];
   t: Translate;
   locale: Locale;
+  /** The reader's zone, which a schedule's time is shown in. */
+  timeZone: string;
 }) {
   const name = namer(people, t);
   const card = (
     title: string,
     Icon: typeof Calendar,
     rows: readonly CoworkNode[] | null,
-    none: string,
     when: (n: CoworkNode) => string,
     aside: (n: CoworkNode) => string,
-  ) => (
-    <section
-      aria-label={title}
-      className="flex flex-col gap-2 rounded-xl border p-4"
-    >
-      <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <Icon aria-hidden className="size-4" />
-        {title}
-      </h2>
-      {rows === null ? (
-        <p className="text-sm text-muted-foreground">
-          {t("cowork.agendaUnread")}
-        </p>
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{none}</p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {rows.slice(0, 3).map((n) => (
-            <li key={n.id}>
-              <Link
-                href={coworkHref(org, n.id)}
-                className="flex items-baseline gap-3 text-sm underline-offset-4 hover:underline"
-              >
-                <span className="w-28 shrink-0 text-muted-foreground">
-                  {when(n)}
-                </span>
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {n.name}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {aside(n)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-  return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      {card(
-        t("cowork.mySchedule"),
-        Calendar,
-        schedule,
-        t("cowork.noSchedule"),
-        (n) =>
-          n.schedule
-            ? new Intl.DateTimeFormat(locale, {
-                weekday: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-                hourCycle: "h23",
-              }).format(new Date(n.schedule.start))
+  ) =>
+    // An empty agenda is left out rather than said; one garam could not
+    // read is said.
+    rows !== null && rows.length === 0 ? null : (
+      <section
+        key={title}
+        aria-label={title}
+        className="flex flex-col gap-2 rounded-xl border p-4"
+      >
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <Icon aria-hidden className="size-4" />
+          {title}
+        </h2>
+        {rows === null ? (
+          <p className="text-sm text-muted-foreground">
+            {t("cowork.agendaUnread")}
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {rows.slice(0, 3).map((n) => (
+              <li key={n.id}>
+                <Link
+                  href={coworkHref(org, n.id)}
+                  className="flex items-baseline gap-3 text-sm underline-offset-4 hover:underline"
+                >
+                  <span className="w-28 shrink-0 text-muted-foreground">
+                    {when(n)}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {n.name}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {aside(n)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  const cards = [
+    card(
+      t("cowork.mySchedule"),
+      Calendar,
+      schedule,
+      (n) =>
+        n.schedule
+          ? new Intl.DateTimeFormat(locale, {
+              weekday: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+              hourCycle: "h23",
+              timeZone,
+            }).format(new Date(n.schedule.start))
+          : "",
+      (n) => n.parent.slice(n.parent.lastIndexOf("/") + 1),
+    ),
+    card(
+      t("cowork.myTodos"),
+      SquareCheck,
+      todos,
+      (n) => dueSaid(n.todo?.due, locale),
+      (n) =>
+        n.todo?.status === "waiting" || n.todo?.status === "doing"
+          ? statusSaid(n.todo.status, t)
+          : n.todo?.assignee
+            ? name(n.todo.assignee)
             : "",
-        (n) => n.parent.slice(n.parent.lastIndexOf("/") + 1),
+    ),
+  ].filter((part) => part !== null);
+  if (cards.length === 0) return null;
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-3",
+        cards.length > 1 && "md:grid-cols-2",
       )}
-      {card(
-        t("cowork.myTodos"),
-        SquareCheck,
-        todos,
-        t("cowork.noTodos"),
-        (n) => dueSaid(n.todo?.due, locale),
-        (n) =>
-          n.todo?.status === "waiting" || n.todo?.status === "doing"
-            ? statusSaid(n.todo.status, t)
-            : n.todo?.assignee
-              ? name(n.todo.assignee)
-              : "",
-      )}
+    >
+      {cards}
     </div>
   );
 }
@@ -202,22 +234,25 @@ export function ItemSummary({
   rooms,
   t,
   locale,
+  timeZone,
 }: {
   node: CoworkNode;
   people: readonly CoworkPerson[];
   rooms: readonly CoworkNode[];
   t: Translate;
   locale: Locale;
+  /** The reader's zone, which a schedule's time is shown in. */
+  timeZone: string;
 }) {
   const name = namer(people, t);
   const rows: [string, string][] = [];
   if (node.type === "schedule" && node.schedule) {
     const room = rooms.find((r) => r.id === node.schedule?.room);
     rows.push(
-      [t("cowork.column.time"), scheduleSaid(node.schedule, locale)],
+      [t("cowork.column.time"), scheduleSaid(node.schedule, locale, timeZone)],
       [
         t("cowork.column.attendees"),
-        node.schedule.attendees.map(name).join(", ") || t("cowork.nobody"),
+        node.schedule.attendees.map(name).join(", ") || t("cowork.noAttendees"),
       ],
       [t("cowork.column.room"), room?.path ?? t("cowork.noRoom")],
     );
@@ -227,7 +262,12 @@ export function ItemSummary({
         t("cowork.column.assignee"),
         node.todo.assignee ? name(node.todo.assignee) : t("cowork.nobody"),
       ],
-      [t("cowork.accountable"), name(node.todo.accountable)],
+      [
+        t("cowork.accountable"),
+        node.todo.accountable
+          ? name(node.todo.accountable)
+          : t("cowork.nobody"),
+      ],
       [t("cowork.column.status"), statusSaid(node.todo.status, t)],
       [t("cowork.column.due"), dueSaid(node.todo.due, locale) || "—"],
     );

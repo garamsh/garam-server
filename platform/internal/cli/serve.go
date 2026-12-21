@@ -29,8 +29,11 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/health"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/machine"
+	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
+	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -153,7 +156,8 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	issuer, err := identityIssuer(sessions, obs.logger, clients...)
+	issuer, err := identityIssuer(sessions, obs.logger,
+		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)))...)
 	if err != nil {
 		return err
 	}
@@ -190,6 +194,10 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	connections, err := connectionService(pool, obs.logger)
+	if err != nil {
+		return err
+	}
+	invitationMail, mailEvents, err := mailSetup(pool)
 	if err != nil {
 		return err
 	}
@@ -232,7 +240,11 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
-		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).
+		WithSignInAddresses(mailpg.New(pool))
+	if invitationMail != nil {
+		srv.WithMail(*invitationMail)
+	}
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
@@ -249,7 +261,7 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	addr := envOr(envHTTPAddr, ":8080")
-	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, health.Database(pool)), obs))
+	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents, health.Database(pool)), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
 	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
 }
@@ -327,7 +339,8 @@ func apiServer(addr string, handler http.Handler) *http.Server {
 }
 
 // apiHandler is everything `serve api` answers on its one port: the
-// spec operations, and /metrics and the two probes beside them.
+// spec operations, and /metrics and the two probes beside them, and
+// the mail service's events where mailEvents is set (ADR-0359).
 //
 // The generated router matches before the middleware runs, so the log
 // line can name the route rather than the path. The last middleware
@@ -336,9 +349,12 @@ func apiServer(addr string, handler http.Handler) *http.Server {
 // all, so every route the mux carries is answered rather than dropped,
 // and the body bound sits under it for the same reason: one wrapping
 // covers every route rather than each decoder in turn.
-func (o *observability) apiHandler(srv apigen.ServerInterface, deps ...health.Dependency) http.Handler {
+func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler, deps ...health.Dependency) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", o.metricsHandler())
+	if mailEvents != nil {
+		mux.Handle(sns.Route, mailEvents)
+	}
 	health.Register(mux, deps...)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  mux,

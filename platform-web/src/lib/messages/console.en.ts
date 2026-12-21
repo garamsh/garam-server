@@ -1,6 +1,7 @@
 // The console shell's words, in English. Merged into `en` in en.ts.
 export const consoleEn = {
   "locale.label": "Language",
+  "locale.system": "Browser language",
   "locale.en": "English",
   "locale.ko": "한국어",
 
@@ -189,6 +190,16 @@ export const consoleEn = {
     "This invitation has already been used. Ask an admin of the organization for a new one.",
   "console.refusal.reason.invitation_expired":
     "This invitation has expired. Ask an admin of the organization to send you a new one.",
+  "console.refusal.reason.invitation_other_account":
+    "This invitation was sent to a different email address than the one this account signs in with. Sign in with the account for that address to accept it.",
+  "console.refusal.reason.mail_unconfigured":
+    "This garam doesn't send email. Copy the invitation link and send it yourself.",
+  "console.refusal.reason.mail_suppressed":
+    "Email to this address bounced or was reported as spam, so garam doesn't send to it. Create a link instead.",
+  "console.refusal.reason.mail_rate_limited":
+    "This organization has sent as many invitation emails as it can for now. Try again in an hour, or create a link instead.",
+  "console.refusal.reason.mail_failed":
+    "The invitation email couldn't be sent, so no invitation was made. Try again, or create a link instead.",
   "console.refusal.reason.key_issuance_unconfigured":
     "This garam doesn't issue operator keys: its machine token URL isn't set. Whoever runs garam sets it.",
   "console.refusal.reason.last_owner":

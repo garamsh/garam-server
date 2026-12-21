@@ -25,6 +25,7 @@ export {
   lookupInstallations,
   lookupInstanceContact,
   lookupInstanceReport,
+  lookupWorkspaceClasses,
   lookupInstances,
   type App,
   type DeclarationOutcome,
@@ -117,6 +118,7 @@ export {
   lookupOperators,
   lookupOrgMembers,
   lookupPendingInvitations,
+  readPendingInvitations,
   lookupProjects,
   type Agent,
   type AgentEvent,
@@ -127,6 +129,7 @@ export {
   type OrgDeletionPreview,
   type Organization,
   type PendingInvitation,
+  type PendingInvitationList,
   type Project,
   type RefusableRead,
 } from "./api/orgs";
@@ -193,8 +196,10 @@ export {
   type OrgEventKind,
 } from "./api/org-events";
 export {
+  lookupChatBots,
   lookupChatMessages,
   lookupChats,
+  type ChatBot,
   type ChatList,
   type ChatMessages,
   type ChatMessage,

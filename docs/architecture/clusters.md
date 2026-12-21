@@ -246,7 +246,9 @@ instance, first met here.
   ([garam ADR-0342](https://github.com/garamsh/garam/blob/127376bb8a5157fce4b3c73e11138fc3b36d5778/docs/architecture/adr/0342-garam-server-keeps-an-organizations-app-connection-tokens-sealed-and-renews-them-in-one-place-and-a-gateway-gets-only-a-short-access-token-for-an-allowed-bot.md),
   garam#3120). `platform/internal/connection` keeps an app the
   organization signed in to by OAuth from a provider `serve api` reads
-  from `GARAM_CONNECTION_PROVIDERS_FILE` (the chart's `api.connections`):
+  from `GARAM_CONNECTION_PROVIDERS_FILE` (the chart's `api.connections`);
+  a deployment without that file offers no app and lists no connection,
+  and answers a change unavailable.
   `startConnection` answers the provider's authorization URL, by the
   deployment's client or one registered for the connection by RFC 7591,
   with PKCE `S256` and a state held ten minutes in `connection_flows` as

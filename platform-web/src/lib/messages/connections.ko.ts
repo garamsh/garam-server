@@ -6,7 +6,7 @@ export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
   "connections.pageTitle": "앱 연결 — garam",
   "connections.title": "앱 연결",
   "connections.description":
-    "조직이 연결한 앱입니다. 이슈 트래커 같은 앱이 여기에 있습니다. 앱의 권한은 garam이 봉인해 두고 갱신합니다. 허용한 봇은 그 앱의 호스트에 쓸 짧은 액세스 토큰만 받습니다.",
+    "이 조직이 연결한 앱입니다. 이슈 트래커 같은 앱입니다.",
   "connections.subject": "이 조직의 앱 연결",
   "connections.none": "연결한 앱이 아직 없습니다.",
   "connections.connected": "연결됨",

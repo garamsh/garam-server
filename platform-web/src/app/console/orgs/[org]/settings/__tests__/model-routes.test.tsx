@@ -63,17 +63,17 @@ describe("model routes", () => {
     expect(view.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("says none was reported, how to register one, and that usage counts against no limit", () => {
+  it("says none was reported, how to register one, and where limits are set", () => {
     const { container } = render(<ModelRoutes t={t} routes={[]} />);
     const view = within(container);
-    expect(
-      view.getByText(/has reported a model route yet/),
-    ).toBeInTheDocument();
+    expect(view.getByText("No model route yet.")).toBeInTheDocument();
     expect(
       view.getByRole("link", {
         name: "How to register a route and its key on the cluster",
       }),
     ).toHaveAttribute("href", expect.stringContaining("garamsh/mvmd"));
-    expect(view.getByText(/never counted against a limit/)).toBeInTheDocument();
+    expect(
+      view.getByText(/Spending limits are set on the cluster/),
+    ).toBeInTheDocument();
   });
 });

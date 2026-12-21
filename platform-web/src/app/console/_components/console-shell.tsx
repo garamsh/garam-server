@@ -2,12 +2,13 @@ import { getSession } from "@/features/auth";
 import { redirectToSignIn } from "@/lib/sign-in-redirect";
 
 import { listConsoleOrgs } from "./console-orgs";
-import { ShellList } from "./shell-list";
-import { ShellRail } from "./shell-rail";
+import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
+import { RefreshBehind } from "./refresh-behind";
+import { TimeZoneSync } from "./time-zone-sync";
 
 /**
- * The rail and the list column, and everything they need a request
- * for. The session check stays load-bearing here: `proxy.ts` only
+ * The sidebar, or below 768 pixels the bar that opens it, and
+ * everything they need a request for. The session check stays load-bearing here: `proxy.ts` only
  * checks that a cookie exists, so an expired or revoked session lands
  * on the login page rather than on an empty console.
  *
@@ -23,13 +24,14 @@ export async function ConsoleShell() {
     await redirectToSignIn();
   }
   const list = orgs.status === "ok" ? orgs.orgs : null;
+  const nickname =
+    session.status === "signed-in" ? session.user.nickname : null;
   return (
     <>
-      <ShellRail
-        orgs={list}
-        nickname={session.status === "signed-in" ? session.user.nickname : null}
-      />
-      <ShellList orgs={list} />
+      <ShellTopBar orgs={list} nickname={nickname} />
+      <ShellSidebar orgs={list} nickname={nickname} />
+      <TimeZoneSync />
+      <RefreshBehind />
     </>
   );
 }

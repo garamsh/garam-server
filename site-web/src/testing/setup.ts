@@ -24,6 +24,12 @@ vi.mock("next/headers", () => ({
     }),
 }));
 
+// `next/font` is compiled by Next.js's own loader, which a test run does
+// not have; a face stands in under its family name.
+vi.mock("next/font/google", () => ({
+  Roboto: () => ({ className: "", style: { fontFamily: "Roboto" } }),
+}));
+
 // `server-only` throws when imported outside a React Server Component.
 vi.mock("server-only", () => ({}));
 

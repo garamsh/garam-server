@@ -2,50 +2,31 @@ import Link from "next/link";
 
 import { BrandMark } from "@garam/design/components/brand-mark";
 
-const PRODUCT_LINKS = [
-  { href: "/console", label: "Open the console" },
-  { href: "/download", label: "Download" },
-  { href: "/login", label: "Sign in" },
-  { href: "/abuse", label: "Report abuse" },
-];
+import type { Locale } from "@/lib/locale";
+
+import { LegalLinks } from "../../_components/legal-links";
 
 const FOOTER_LINK =
-  "inline-flex items-center text-sm text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-10";
+  "inline-flex items-center text-sm text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11";
 
-/** Closes the public pages: the brand and the way in again. */
-export function SiteFooter() {
+/**
+ * Closes the public pages in one row: the brand, then the privacy page,
+ * the terms and where to report abuse. The ways in are the header's and
+ * the page's own, so the footer does not list them again.
+ */
+export function SiteFooter({ locale }: { locale: Locale }) {
   return (
     <footer className="border-t border-border/60">
-      <div className="mx-auto grid w-full max-w-shell gap-10 px-6 py-14 md:grid-cols-[2fr_1fr]">
-        <div className="flex flex-col items-start gap-3">
-          <BrandMark linkComponent={Link} />
-          <p className="max-w-xs text-sm text-pretty text-muted-foreground">
-            Make bots on your PC and work together with them.
-          </p>
-        </div>
-        <div className="flex flex-col gap-3">
-          <h2 className="text-xs font-semibold text-muted-foreground">
-            Product
-          </h2>
-          <ul className="flex flex-col gap-2.5 pointer-coarse:gap-0">
-            {PRODUCT_LINKS.map((link) => (
-              <li key={link.href}>
-                {/* The console is another origin (ADR-0131): `/console`
-                    here is a redirect, which a client-side transition
-                    would fetch as this app's own page. */}
-                {link.href === "/console" ? (
-                  <a href={link.href} className={FOOTER_LINK}>
-                    {link.label}
-                  </a>
-                ) : (
-                  <Link href={link.href} className={FOOTER_LINK}>
-                    {link.label}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
+      <div className="mx-auto flex w-full max-w-shell flex-wrap items-center justify-between gap-x-8 gap-y-3 px-6 py-8">
+        <BrandMark
+          linkComponent={Link}
+          className="text-[1.4rem] text-muted-foreground"
+        />
+        <LegalLinks
+          locale={locale}
+          className={FOOTER_LINK}
+          abuse={locale === "ko" ? "악용 신고" : "Report abuse"}
+        />
       </div>
     </footer>
   );

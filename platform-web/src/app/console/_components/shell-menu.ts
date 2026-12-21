@@ -1,5 +1,6 @@
 import {
   Bot,
+  Inbox,
   LayoutGrid,
   MessagesSquare,
   Package,
@@ -22,12 +23,9 @@ export type ShellItem = {
   children?: readonly ShellItem[];
 };
 
-/**
- * One entry of an organization's menu (mockup 8, decision 3), or a
- * section the menu no longer lists whose list column still stands.
- */
+/** One entry of an organization's menu (mockup 8, decision 3). */
 export type ShellEntry = {
-  id: "chat" | "cowork" | "bots" | "people" | "products" | "admin";
+  id: "chat" | "inbox" | "cowork" | "bots" | "people" | "products" | "admin";
   label: MessageKey;
   icon: LucideIcon;
   /** The page the entry opens. */
@@ -38,33 +36,40 @@ export type ShellEntry = {
   action?: { label: MessageKey; segment: string };
   /** Shown to administrators only (decision 3). */
   adminOnly?: boolean;
-  /**
-   * Left out of the menu (mockup 14): the chat dock opens Chat
-   * (ADR-0292).
-   */
-  unlisted?: boolean;
+  /** Opens the second group, set a little apart from the first. */
+  apart?: boolean;
 };
 
 /**
- * The organization's menu, in the order the first screen lists it
- * (mockup 14): Cowork, Products, Bots and People, and Admin apart at
- * the bottom, each with its icon from mockup 14's Lucide board; then
- * the sections the menu no longer lists.
+ * The organization's menu (ADR-0354): the desktop app's four first,
+ * Chat, Inbox, Cowork and Bots, then Products and People apart below
+ * them, and Admin at the bottom, each with its icon from mockup 14's
+ * Lucide board. The web's Inbox is the mail the organization sent its
+ * members (ADR-0358); the organization's first page, its today, belongs
+ * to no entry.
  */
 export const SHELL_MENU: readonly ShellEntry[] = [
+  {
+    id: "chat",
+    label: "shell.menu.chat",
+    icon: MessagesSquare,
+    home: "chat",
+    items: [{ label: "shell.chat.chat", segment: "chat" }],
+    action: { label: "chat.new", segment: "chat?new=1" },
+  },
+  {
+    id: "inbox",
+    label: "shell.menu.inbox",
+    icon: Inbox,
+    home: "mail",
+    items: [{ label: "shell.menu.inbox", segment: "mail" }],
+  },
   {
     id: "cowork",
     label: "shell.menu.cowork",
     icon: LayoutGrid,
     home: "cowork",
     items: [{ label: "shell.cowork.cowork", segment: "cowork" }],
-  },
-  {
-    id: "products",
-    label: "shell.menu.products",
-    icon: Package,
-    home: "products",
-    items: [{ label: "shell.products.products", segment: "products" }],
   },
   {
     id: "bots",
@@ -75,14 +80,19 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     action: { label: "shell.bots.new", segment: "agents/new" },
   },
   {
+    id: "products",
+    label: "shell.menu.products",
+    icon: Package,
+    home: "products",
+    items: [{ label: "shell.products.products", segment: "products" }],
+    apart: true,
+  },
+  {
     id: "people",
     label: "shell.menu.people",
     icon: Users,
     home: "people",
-    items: [
-      { label: "shell.menu.people", segment: "people" },
-      { label: "shell.mail.mail", segment: "mail" },
-    ],
+    items: [{ label: "shell.menu.people", segment: "people" }],
   },
   {
     id: "admin",
@@ -93,7 +103,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     items: [
       { label: "shell.admin.overview", segment: "overview" },
       { label: "shell.admin.members", segment: "members" },
-      { label: "shell.admin.bots", segment: "registered-bots" },
+      { label: "shell.admin.registeredBots", segment: "registered-bots" },
       {
         label: "shell.admin.settings",
         segment: "settings",
@@ -108,15 +118,6 @@ export const SHELL_MENU: readonly ShellEntry[] = [
         ],
       },
     ],
-  },
-  {
-    id: "chat",
-    label: "shell.menu.chat",
-    icon: MessagesSquare,
-    home: "chat",
-    items: [{ label: "shell.chat.chat", segment: "chat" }],
-    action: { label: "chat.new", segment: "chat?new=1" },
-    unlisted: true,
   },
 ];
 

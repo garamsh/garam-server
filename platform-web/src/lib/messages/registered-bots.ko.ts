@@ -4,11 +4,10 @@ import type { registeredBotsEn } from "./registered-bots.en";
 
 export const registeredBotsKo: Record<keyof typeof registeredBotsEn, string> = {
   "registeredBots.title": "등록된 봇",
-  "registeredBots.description":
-    "구성원이 이 조직에 제공한 개인 봇입니다. 봇의 SOUL만 넘어가며, 봇이 어디서 실행되는지를 이유로 막지 않습니다.",
+  "registeredBots.description": "구성원이 이 조직에 제공한 개인 봇입니다.",
   "registeredBots.active": "등록됨",
   "registeredBots.requests": "수락을 기다리는 봇",
-  "registeredBots.none": "이 조직에 등록된 봇이 없습니다.",
+  "registeredBots.none": "아직 등록된 봇이 없습니다.",
   "registeredBots.noneOpen": "수락을 기다리는 봇이 없습니다.",
   "registeredBots.colName": "봇",
   "registeredBots.colOwner": "소유자",

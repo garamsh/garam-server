@@ -1,5 +1,8 @@
+import { Laptop } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 
+import { Button } from "@garam/design/ui/button";
 import {
   NO_FIX,
   controlReach,
@@ -9,16 +12,23 @@ import {
   getOrg,
   hostedFor,
   listHostedOperators,
+  listModelRoutes,
+  lookupBotPlaces,
+  lookupWorkspaceClasses,
   type HostedOperator,
 } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
+import { siteUrl } from "@/lib/site-url";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import { EmptyState } from "../../../../_components/empty-state";
+import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { Section } from "../../../../_components/section";
 import { OperatorTemplates } from "../_components/operator-templates";
+import { DeclareBotForm } from "./_components/declare-bot-form";
 import { NewAgentWizard } from "./_components/new-agent-wizard";
 
 /** Head metadata for the create-agent route; Next.js reads it by name. */
@@ -29,32 +39,102 @@ export async function generateMetadata(): Promise<Metadata> {
 type Params = { params: Promise<{ org: string }> };
 
 /**
- * Creates an agent from a template the hosted operator's control
- * service published (#1170), and below it lists and publishes those
- * templates. garam accepts no definition of its own (ADR-0090), so the
- * control service is the one start here. Whether one can create is
- * read here, so the wizard opens on the step that is next: one that
- * cannot says why and where that is fixed. Creating and publishing are
- * asked of the server as well, and refused here only where it says no.
+ * The one place a bot is made (ADR-0354), which asks only what the
+ * organization's own setup leaves open:
+ *
+ * - where a cluster of it hosts bots, the bot is declared there
+ *   (garam-bot ADR 0097 decision 4), on the model routes that cluster
+ *   reported (garam ADR-0341), with a workspace of a WorkspaceClass
+ *   that cluster reported;
+ * - else, where it registered an operator, a control service creates
+ *   it from a published template (#1170), and the wizard says why one
+ *   cannot where none can;
+ * - else it has no cluster at all, and the page recommends making the
+ *   bot on the person's own computer with the app, with registering a
+ *   cluster beside it.
+ *
+ * garam accepts no definition of its own (ADR-0090). Creating is asked
+ * of the server as well, and refused here only where it says no.
  */
 export default async function NewAgentPage({ params }: Params) {
   const { org } = await params;
   const t = translator(await readLocale());
-  const [organization, hosted, permissions] = await Promise.all([
+  const [organization, places, hosted, permissions] = await Promise.all([
     getOrg(org),
+    lookupBotPlaces(org),
     listHostedOperators(org),
     checkPermissions(org, {
       create: { action: "iam:bot.create" },
       publish: { action: "iam:bot-template.publish" },
     }),
   ]);
+  const header = <PageHeader title={t("agentPage.new.title")} />;
 
   if (organization.status !== "ok") {
     return (
       <>
-        <PageHeader title={t("agentPage.new.title")} />
+        {header}
         <ApiUnreachable subject={t("agentPage.new.subject")} />
       </>
+    );
+  }
+
+  // A refused create falls through to the wizard, which says so.
+  if (
+    places.status === "ok" &&
+    places.data.length > 0 &&
+    permissions.get("create") !== "denied"
+  ) {
+    const [routes, classes] = await Promise.all([
+      listModelRoutes(org),
+      Promise.all(
+        places.data.map(async (place) => {
+          const read = await lookupWorkspaceClasses(
+            org,
+            place.installation,
+            place.instance,
+          );
+          return [
+            `${place.installation}/${place.instance}`,
+            read.status === "ok" ? read.data : [],
+          ] as const;
+        }),
+      ),
+    ]);
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <DeclareBotForm
+          org={org}
+          places={places.data}
+          routes={routes.status === "ok" ? routes.data : null}
+          classes={Object.fromEntries(classes)}
+        />
+      </div>
+    );
+  }
+
+  if (hosted.status === "ok" && hosted.operators.length === 0) {
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <EmptyState
+          icon={Laptop}
+          title={t("agentPage.new.onPc")}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button asChild>
+                <a href={siteUrl("/download")}>{t("agentPage.new.download")}</a>
+              </Button>
+              <Button asChild variant="ghost">
+                <Link href={orgHref(org, "places")}>
+                  {t("places.register")}
+                </Link>
+              </Button>
+            </div>
+          }
+        />
+      </div>
     );
   }
 

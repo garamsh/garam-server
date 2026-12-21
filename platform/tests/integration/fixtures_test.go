@@ -141,6 +141,7 @@ func truncate(t *testing.T, p *pgxpool.Pool) {
 		TRUNCATE users, orgs, groups, projects,
 		group_members, project_members, org_members, invitations, sessions,
 		oauth_states, password_credentials, password_attempts, sign_up_attempts,
+		mail_suppressions,
 		bots, bot_assignments, operators,
 		operator_assertions,
 		messages, message_signing_keys, bot_watches,

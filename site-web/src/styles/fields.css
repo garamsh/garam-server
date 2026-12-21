@@ -1,0 +1,8 @@
+/*
+ * A field's label sits on the 4px grid: the design package sets it at
+ * `leading-snug`, 19.25px on 14px text. Unlayered, so it wins over the
+ * package's utility.
+ */
+[data-slot="field-label"] {
+  line-height: 1.25rem;
+}

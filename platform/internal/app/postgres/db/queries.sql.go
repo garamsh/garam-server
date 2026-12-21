@@ -366,6 +366,15 @@ func (q *Queries) DeleteInstanceTokens(ctx context.Context, instanceGrn string) 
 	return err
 }
 
+const deleteWorkloadIdentity = `-- name: DeleteWorkloadIdentity :exec
+DELETE FROM instance_workload_identities WHERE instance_grn = $1
+`
+
+func (q *Queries) DeleteWorkloadIdentity(ctx context.Context, instanceGrn string) error {
+	_, err := q.db.Exec(ctx, deleteWorkloadIdentity, instanceGrn)
+	return err
+}
+
 const getApp = `-- name: GetApp :one
 SELECT grn, slug, org_grn, name, description, visibility, requested_actions, requests_bot_hosting, instances, delivery, machine_operations, created_at, issuer_audiences, automatic_install, introspects_own, fixed_policies, review_number, approved_number, review_actions, review_bot_hosting, rejection_reason, retiring FROM apps WHERE grn = $1
 `
@@ -499,6 +508,29 @@ func (q *Queries) GetLiveInstanceKey(ctx context.Context, arg GetLiveInstanceKey
 		&i.CreatedAt,
 		&i.RetiresAt,
 		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getWorkloadIdentity = `-- name: GetWorkloadIdentity :one
+SELECT kind, issuer, subject, jwks FROM instance_workload_identities WHERE instance_grn = $1
+`
+
+type GetWorkloadIdentityRow struct {
+	Kind    string
+	Issuer  string
+	Subject string
+	Jwks    []byte
+}
+
+func (q *Queries) GetWorkloadIdentity(ctx context.Context, instanceGrn string) (GetWorkloadIdentityRow, error) {
+	row := q.db.QueryRow(ctx, getWorkloadIdentity, instanceGrn)
+	var i GetWorkloadIdentityRow
+	err := row.Scan(
+		&i.Kind,
+		&i.Issuer,
+		&i.Subject,
+		&i.Jwks,
 	)
 	return i, err
 }
@@ -1064,6 +1096,38 @@ type SetInstallationRevokedParams struct {
 // row.
 func (q *Queries) SetInstallationRevoked(ctx context.Context, arg SetInstallationRevokedParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setInstallationRevoked, arg.Revoked, arg.Grn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setWorkloadIdentity = `-- name: SetWorkloadIdentity :execrows
+INSERT INTO instance_workload_identities (instance_grn, kind, issuer, subject, jwks)
+SELECT grn, $1, $2, $3, $4
+FROM instances WHERE grn = $5
+ON CONFLICT (instance_grn) DO UPDATE
+SET kind = EXCLUDED.kind, issuer = EXCLUDED.issuer, subject = EXCLUDED.subject, jwks = EXCLUDED.jwks,
+    updated_at = now()
+`
+
+type SetWorkloadIdentityParams struct {
+	Kind        string
+	Issuer      string
+	Subject     string
+	Jwks        []byte
+	InstanceGrn string
+}
+
+// A row is replaced whole, and an instance no row holds writes none.
+func (q *Queries) SetWorkloadIdentity(ctx context.Context, arg SetWorkloadIdentityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkloadIdentity,
+		arg.Kind,
+		arg.Issuer,
+		arg.Subject,
+		arg.Jwks,
+		arg.InstanceGrn,
+	)
 	if err != nil {
 		return 0, err
 	}

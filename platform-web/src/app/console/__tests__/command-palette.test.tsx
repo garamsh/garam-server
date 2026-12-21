@@ -8,7 +8,7 @@ import { CommandPalette } from "@/app/console/_components/command-palette";
 import { ReportOrgShell } from "@/app/console/_components/org-shell";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, COWORK_PLAN_ID } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { stubLocalStorage } from "@garam/design/testing/storage";
 
@@ -153,11 +153,20 @@ describe("command palette", () => {
     renderPalette();
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "audit log");
+    await user.type(screen.getByRole("combobox"), "access log");
     await user.keyboard("{Enter}");
 
     expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/audit");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("finds a section by its address as well as its name", async () => {
+    const user = userEvent.setup();
+    renderPalette();
+
+    await openPalette(user);
+    await user.type(screen.getByRole("combobox"), "audit");
+    expect(screen.getByRole("option", { name: "Access log" })).toBeVisible();
   });
 
   it("matches what was typed as written, not scattered letters", async () => {
@@ -165,13 +174,13 @@ describe("command palette", () => {
     renderPalette();
 
     await openPalette(user);
-    await user.type(screen.getByRole("combobox"), "udit");
-    expect(screen.getByRole("option", { name: "Audit log" })).toBeVisible();
+    await user.type(screen.getByRole("combobox"), "ccess");
+    expect(screen.getByRole("option", { name: "Access log" })).toBeVisible();
 
     await user.clear(screen.getByRole("combobox"));
-    await user.type(screen.getByRole("combobox"), "au lg");
+    await user.type(screen.getByRole("combobox"), "ac lg");
     expect(
-      screen.queryByRole("option", { name: "Audit log" }),
+      screen.queryByRole("option", { name: "Access log" }),
     ).not.toBeInTheDocument();
     // The organization's objects are searched too, so the answer waits
     // on that search.
@@ -206,7 +215,9 @@ describe("command palette", () => {
     expect(dialog).toHaveTextContent("시스템 테마 사용");
     expect(dialog).toHaveTextContent(/↵\s*열기/);
     expect(dialog).not.toHaveTextContent("Go to");
-    expect(screen.getByPlaceholderText("구성원, 봇, 그룹 찾기…")).toBeVisible();
+    expect(
+      screen.getByPlaceholderText("구성원, 봇, 그룹, Cowork 항목 찾기…"),
+    ).toBeVisible();
   });
 
   it("switches organization", async () => {
@@ -227,7 +238,7 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(
-      screen.queryByRole("option", { name: "Groups and leads" }),
+      screen.queryByRole("option", { name: "Groups" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Acme" })).toBeInTheDocument();
   });
@@ -240,7 +251,7 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(
-      screen.queryByRole("option", { name: "Groups and leads" }),
+      screen.queryByRole("option", { name: "Groups" }),
     ).not.toBeInTheDocument();
   });
 
@@ -285,6 +296,22 @@ describe("command palette", () => {
 
     expect(route.push).toHaveBeenCalledWith(
       "/console/orgs/acme/agents/1c3d5e7f90a2b4c6",
+    );
+  });
+
+  it("finds a Cowork page by its body and opens it", async () => {
+    const user = userEvent.setup();
+    renderPalette();
+
+    await openPalette(user);
+    await user.type(screen.getByRole("combobox"), "rollout");
+
+    const page = await screen.findByRole("option", { name: /^Launch plan/ });
+    expect(page).toHaveTextContent("Page");
+    await user.click(page);
+
+    expect(route.push).toHaveBeenCalledWith(
+      `/console/orgs/acme/cowork/${COWORK_PLAN_ID}`,
     );
   });
 
@@ -372,9 +399,7 @@ describe("command palette", () => {
       screen.queryByRole("option", { name: "Permissions" }),
     ).not.toBeInTheDocument();
     // Control: a section the server allows is still offered.
-    expect(
-      screen.getByRole("option", { name: "Groups and leads" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Groups" })).toBeInTheDocument();
   });
 
   it("opens on . with the page's actions alone, each with its consequence", async () => {

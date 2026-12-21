@@ -21,12 +21,13 @@ VALUES (
 -- name: RecordCredential :exec
 INSERT INTO audit_credential_events (
     subject_grn, org_grn, credential, action, outcome, replay, reason,
-    serial, not_before, not_after, recorded_at
+    serial, not_before, not_after, owner_grn, device_grn, audience, recorded_at
 )
 VALUES (
     sqlc.arg('subject_grn'), sqlc.arg('org_grn'), sqlc.arg('credential'), sqlc.arg('action'),
     sqlc.arg('outcome'), sqlc.arg('replay'), sqlc.narg('reason'), sqlc.narg('serial'),
-    sqlc.narg('not_before'), sqlc.narg('not_after'), clock_timestamp()
+    sqlc.narg('not_before'), sqlc.narg('not_after'), sqlc.narg('owner_grn'), sqlc.narg('device_grn'),
+    sqlc.narg('audience'), clock_timestamp()
 );
 
 -- ListCredentials pages one subject's events, newest first.

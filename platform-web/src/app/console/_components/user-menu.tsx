@@ -25,6 +25,12 @@ import {
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@garam/design/ui/tooltip";
+import {
   logOut,
   readNotifications,
   setNotification,
@@ -32,8 +38,9 @@ import {
   type NotificationsState,
 } from "@/features/auth/actions";
 import { useTheme } from "@/hooks/use-theme";
-import { LOCALES, isLocale } from "@/lib/locale";
-import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+import { LOCALES, LOCALE_SYSTEM, isLocale } from "@/lib/locale";
+import { readLocaleChoice } from "@/lib/locale-client";
+import { useTranslator } from "@/lib/messages/locale-context";
 import { setLocale } from "@/lib/set-locale";
 import { parseThemePreference } from "@garam/design/lib/theme";
 
@@ -109,32 +116,66 @@ function NotificationChoices() {
 }
 
 /**
- * The app's own settings, the gear at the rail's foot (mockup 8,
+ * The console's language: the browser's own, until a person picks one.
+ * Drawn only while the menu is open, so the cookie it reads is the
+ * browser's and never a server render's.
+ */
+function LanguageChoices() {
+  const t = useTranslator();
+  const [, choose] = useTransition();
+  const [chosen, setChosen] = useState(readLocaleChoice);
+  return (
+    <DropdownMenuRadioGroup
+      value={chosen}
+      onValueChange={(value) => {
+        if (value !== LOCALE_SYSTEM && !isLocale(value)) return;
+        setChosen(value);
+        choose(() => setLocale(value));
+      }}
+    >
+      <DropdownMenuRadioItem value={LOCALE_SYSTEM}>
+        {t("locale.system")}
+      </DropdownMenuRadioItem>
+      {LOCALES.map((choice) => (
+        <DropdownMenuRadioItem key={choice} value={choice}>
+          {t(`locale.${choice}`)}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+}
+
+/**
+ * The app's own settings, the gear at the sidebar's foot (mockup 8,
  * decision 2): the console's theme and language, which belong to this
  * browser, and the member's notifications, which belong to them.
  */
 export function AppSettingsMenu() {
-  const locale = useLocale();
   const t = useTranslator();
-  const [, choose] = useTransition();
   const { theme, setTheme } = useTheme();
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={t("shell.settings")}
-          title={t("shell.settings")}
-          className="flex size-9 items-center justify-center rounded-xl text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <Settings className="size-5" />
-        </button>
-      </DropdownMenuTrigger>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t("shell.settings")}
+                className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+              >
+                <Settings className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("shell.settings")}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <DropdownMenuContent
         className="min-w-56"
         align="end"
-        side="right"
+        side="top"
         sideOffset={8}
       >
         <DropdownMenuLabel className="text-xs text-muted-foreground">
@@ -155,18 +196,7 @@ export function AppSettingsMenu() {
         <DropdownMenuLabel className="text-xs text-muted-foreground">
           {t("locale.label")}
         </DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={locale}
-          onValueChange={(value) => {
-            if (isLocale(value)) choose(() => setLocale(value));
-          }}
-        >
-          {LOCALES.map((choice) => (
-            <DropdownMenuRadioItem key={choice} value={choice}>
-              {t(`locale.${choice}`)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        <LanguageChoices />
         <DropdownMenuSeparator />
         <NotificationChoices />
       </DropdownMenuContent>
@@ -179,7 +209,14 @@ export function AppSettingsMenu() {
  * API did not say who is signed in; the sessions page and signing out
  * stay offered, since neither needs the answer.
  */
-export function UserMenu({ nickname }: { nickname: string | null }) {
+export function UserMenu({
+  nickname,
+  withName = false,
+}: {
+  nickname: string | null;
+  /** Shows the nickname beside the avatar, as the sidebar's foot does. */
+  withName?: boolean;
+}) {
   const t = useTranslator();
 
   return (
@@ -189,9 +226,13 @@ export function UserMenu({ nickname }: { nickname: string | null }) {
           type="button"
           aria-label={t("shell.account")}
           title={nickname ?? t("shell.account")}
-          className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={
+            withName
+              ? "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-sm outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+              : "rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          }
         >
-          <Avatar className="size-8">
+          <Avatar className={withName ? "size-6" : "size-8"}>
             <AvatarFallback className="text-xs">
               {nickname ? (
                 nickname.slice(0, 2).toUpperCase()
@@ -200,12 +241,15 @@ export function UserMenu({ nickname }: { nickname: string | null }) {
               )}
             </AvatarFallback>
           </Avatar>
+          {withName && nickname && (
+            <span className="min-w-0 flex-1 truncate">{nickname}</span>
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         className="min-w-56"
-        align="end"
-        side="right"
+        align={withName ? "start" : "end"}
+        side={withName ? "top" : "right"}
         sideOffset={8}
       >
         <DropdownMenuItem asChild>

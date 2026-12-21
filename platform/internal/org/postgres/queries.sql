@@ -196,8 +196,8 @@ LIMIT sqlc.narg('row_limit');
 WITH pruned AS (
     DELETE FROM invitations WHERE expires_at <= now() AND accepted_at IS NULL
 )
-INSERT INTO invitations (id, token, org_grn, role, created_by, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO invitations (id, token, org_grn, role, created_by, created_at, expires_at, email_hash)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: GetInvitation :one
 SELECT * FROM invitations WHERE token = $1;
@@ -244,6 +244,10 @@ RETURNING *;
 UPDATE invitations SET accepted_by = sqlc.arg('accepted_by')
 WHERE token = sqlc.arg('token') AND accepted_by IS NULL
   AND accepted_at = sqlc.arg('claimed_at');
+
+-- The verified address a user signs in with, as its hash (ADR-0359).
+-- name: SignInAddress :one
+SELECT address_hash FROM sign_in_addresses WHERE user_grn = $1;
 
 -- Matches only the claim taken at claimed_at, so it undoes no other
 -- holder's claim and never an accepted invitation.

@@ -128,11 +128,11 @@ func TestAPIHandler_AnswersAPanicOnARouteTheGeneratedSliceDoesNotReach(t *testin
 	srv := api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
 
 	var served lines
-	status, _ := readiness(t, recordingObservability(&served).apiHandler(srv, presentProbe{}))
+	status, _ := readiness(t, recordingObservability(&served).apiHandler(srv, nil, presentProbe{}))
 	require.Equal(t, http.StatusOK, status, "the probe this handler mounts is reachable")
 
 	var out lines
-	status, body := readiness(t, recordingObservability(&out).apiHandler(srv, panickingProbe{}))
+	status, body := readiness(t, recordingObservability(&out).apiHandler(srv, nil, panickingProbe{}))
 
 	require.Equal(t, http.StatusInternalServerError, status)
 	assert.Equal(t, "internal error\n", body, "no internals reach the body")

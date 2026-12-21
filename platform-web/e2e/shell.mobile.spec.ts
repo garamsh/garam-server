@@ -1,23 +1,27 @@
 import { axeViolations, expectHydrated } from "./axe";
 import { expect, test } from "./fixtures";
 
-// The console at 390px: the list column is a sheet behind the trigger in
-// the rail, which keeps the organization a page acts on marked.
+// The console at 390px: the sidebar is a sheet behind the top bar's
+// trigger, and the organization a page acts on stays named.
 test.describe("console shell on a phone", () => {
-  test("keeps the organization marked in the rail", async ({
+  test("keeps the organization named in the sidebar", async ({
     page,
     signedIn,
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
 
+    // The sidebar is a sheet here: it holds the organization once opened,
+    // and a tap before React has hydrated the shell would be lost.
+    await expectHydrated(page);
+    await page.getByRole("button", { name: "Sidebar", exact: true }).tap();
     await expect(
-      page
-        .getByRole("navigation", { name: "Main" })
-        .getByRole("link", { name: signedIn.orgName, exact: true }),
-    ).toHaveAttribute("aria-current", "page");
+      page.getByRole("button", {
+        name: `${signedIn.orgName}, switch organization`,
+      }),
+    ).toBeVisible();
   });
 
-  test("opens the list column as a sheet and moves between sections", async ({
+  test("opens the sidebar as a sheet and moves between sections", async ({
     page,
     signedIn,
   }) => {
@@ -27,7 +31,7 @@ test.describe("console shell on a phone", () => {
 
     // A tap before React has hydrated the shell would be lost.
     await expectHydrated(page);
-    await page.getByRole("button", { name: "Menu", exact: true }).tap();
+    await page.getByRole("button", { name: "Sidebar", exact: true }).tap();
     await expect(nav).toBeVisible();
     await nav.getByRole("link", { name: "Bots" }).tap();
 

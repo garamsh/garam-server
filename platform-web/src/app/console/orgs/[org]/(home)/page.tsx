@@ -1,39 +1,30 @@
+import { CalendarDays, MessagesSquare, SquareCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { MemberMark } from "@/components/member-mark";
-import { StatusDot, type StatusTone } from "@/components/status-dot";
-import { Button } from "@garam/design/ui/button";
-import { Card } from "@garam/design/ui/card";
-import { getSession } from "@/features/auth";
 import {
   agentDisplayName,
   getOrg,
-  isFailing,
-  listGroupMembers,
   lookupAgents,
-  lookupMyGroups,
+  lookupChatBots,
+  lookupChats,
+  lookupMyCoworkSchedule,
+  lookupMyCoworkTodos,
   lookupOrgMembers,
-  memberName,
-  resolveTeamMembers,
   slugFromGrn,
-  type Agent,
-  type AgentDirectory,
-  type Catalog,
-  type Group,
-  type Member,
-  type TeamMember,
+  type CoworkNode,
 } from "@/features/orgs";
+import type { Locale } from "@/lib/locale";
 import { readLocale } from "@/lib/locale-server";
-import { checkPermissions } from "@/lib/permission-check";
 import { translator, type Translate } from "@/lib/messages";
+import { readTimeZone } from "@/lib/time-zone-server";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { orgHref } from "../../../_components/navigation";
+import { coworkHref } from "../../../_components/cowork/types";
+import { chatHref, orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
-import { RefusedRead } from "../../../_components/refused-read";
-import { Section } from "../../../_components/section";
-import { homeLede, type LedeLink, type LedePart } from "./_components/lede";
+import { dueSaid } from "../cowork/_components/items";
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -43,93 +34,51 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: org.status === "ok" ? `${org.data.name} — garam` : "garam" };
 }
 
-/** A read Home shows a part of, or why it shows none. */
-type Part<T> =
-  | { status: "ok"; data: T }
-  | { status: "forbidden" }
-  | { status: "unreachable" };
-
-/**
- * One of the caller's teams, with who is in it; `members` is null
- * where the team's members were not shown to the caller.
- */
-type MyTeam = { group: Group; slug: string; members: TeamMember[] | null };
-
-/** An agent the caller can read that needs attention. */
-type Attention = {
-  name: string;
+/** One row of the day: what it is, the thing, and when. */
+type Row = {
+  kind: "todo" | "next" | "bots";
   href: string;
-  states: { tone: StatusTone; label: string }[];
+  text: string;
+  when: string;
 };
 
-/** The parts of an agent's report that need attention, in words. */
-function agentStates(t: Translate, agent: Agent): Attention["states"] {
-  return [
-    ...(agent.provisioningState === "failed"
-      ? [{ tone: "danger" as const, label: t("home.state.provisioningFailed") }]
-      : []),
-    ...(agent.runtimeState === "disconnected"
-      ? [{ tone: "danger" as const, label: t("home.state.disconnected") }]
-      : []),
-  ];
-}
+const ICON = {
+  todo: SquareCheck,
+  next: CalendarDays,
+  bots: MessagesSquare,
+} as const;
+
+const TONE = {
+  todo: "bg-ok/12 text-ok",
+  next: "bg-primary/10 text-primary",
+  bots: "bg-warn/12 text-warn",
+} as const;
 
 /**
- * Who is in each of the caller's teams: one members read per team the
- * caller is in, in parallel.
- */
-async function readMyTeams(
-  org: string,
-  groups: readonly Group[],
-  people: Catalog<Member>,
-  directory: AgentDirectory,
-): Promise<MyTeam[]> {
-  const reads = await Promise.all(
-    groups.map((group) => listGroupMembers(org, slugFromGrn(group.grn))),
-  );
-  return groups.map((group, index) => {
-    const read = reads[index];
-    return {
-      group,
-      slug: slugFromGrn(group.grn),
-      members:
-        read.status === "ok"
-          ? resolveTeamMembers(read.data, people, directory)
-          : null,
-    };
-  });
-}
-
-/** A read as a catalog to name members from; a failed one names none. */
-function catalog<T>(read: Part<T[]>): Catalog<T> {
-  return read.status === "ok"
-    ? { status: "ok", data: read.data }
-    : { status: "forbidden" };
-}
-
-/**
- * Home: the organization as the person signed in meets it (ADR-0113).
- * It opens with a sentence generated from what follows, then what is
- * waiting on them, their teams with who is in each, and the agents they
- * can read that are failing. Only what the browser API serves is shown:
- * nothing waits on anyone until garam has work items, and no activity
- * is invented where garam records none. The organization is read for
- * itself, so one the caller cannot read answers 404 (ADR-0011).
+ * Home: what is the caller's today in the organization (ADR-0358,
+ * mockup S3-1). Under its name, how many bots and people it holds;
+ * then one row each for the caller's next to-do, their next meeting and
+ * the last thing one of the organization's bots said to them, each
+ * opening the thing. A row with nothing in it is left out, and with
+ * nothing in any the organization opens on Chat rather than on three
+ * empty rows. A read garam did not answer is said, never taken for
+ * nothing due. The organization is read for itself, so one the caller
+ * cannot read answers 404 (ADR-0011).
  */
 export default async function HomePage({ params }: Params) {
-  const t = translator(await readLocale());
+  const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
+  const t = translator(locale);
   const { org: slug } = await params;
-  const [org, session, groups, people, agents, may] = await Promise.all([
-    getOrg(slug),
-    getSession(),
-    lookupMyGroups(slug),
-    lookupOrgMembers(slug),
-    lookupAgents(slug),
-    checkPermissions(slug, {
-      createBot: { action: "iam:bot.create" },
-      invite: { action: "iam:org.invite" },
-    }),
-  ]);
+  const [org, people, agents, chatBots, todos, schedule, chats] =
+    await Promise.all([
+      getOrg(slug),
+      lookupOrgMembers(slug),
+      lookupAgents(slug),
+      lookupChatBots(slug),
+      lookupMyCoworkTodos(slug),
+      lookupMyCoworkSchedule(slug),
+      lookupChats(slug),
+    ]);
 
   if (org.status === "unreachable") {
     return (
@@ -140,226 +89,223 @@ export default async function HomePage({ params }: Params) {
     );
   }
 
-  const href = (segment: string) => orgHref(slug, segment);
-  const me = session.status === "signed-in" ? session.user.grn : null;
-  const directory = { agents: catalog(agents) };
+  const rows = todayRows({
+    slug,
+    todos,
+    schedule,
+    chats,
+    agents,
+    chatBots,
+    locale,
+    timeZone,
+  });
 
-  const teams: Part<MyTeam[]> =
-    groups.status !== "ok"
-      ? groups
-      : {
-          status: "ok",
-          data: await readMyTeams(
-            slug,
-            groups.data,
-            catalog(people),
-            directory,
-          ),
-        };
+  // A read the server refused holds nothing of the caller's; one it
+  // never answered may, and is said rather than taken for nothing.
+  const unread = [todos, schedule, chats].some(
+    (read) => read.status === "unreachable",
+  );
+  if (rows.length === 0 && !unread) redirect(orgHref(slug, "chat"));
 
-  const attention: Attention[] = (agents.status === "ok" ? agents.data : [])
-    .filter((agent) => isFailing(agent))
-    .map((agent) => ({
-      name: agentDisplayName({
-        name: agent.name ?? null,
-        identifier: slugFromGrn(agent.grn),
-      }),
-      href: href(`agents/${slugFromGrn(agent.grn)}`),
-      states: agentStates(t, agent),
-    }));
-
-  // An organization with no bot, or no one but its maker, is new: Home
-  // leads to the screens that make one and invite people, where the
-  // caller is not denied them.
-  const firstSteps = [
-    ...(agents.status === "ok" &&
-    agents.data.length === 0 &&
-    may.get("createBot") !== "denied"
-      ? [{ label: t("agentPage.list.newBot"), href: href("agents/new") }]
+  // Bots are counted where their records were read, the cluster's
+  // with them where those were.
+  const botCount =
+    agents.status === "ok"
+      ? agents.data.length +
+        (chatBots.status === "ok" ? chatBots.data.length : 0)
+      : null;
+  const counts = [
+    ...(botCount !== null
+      ? [
+          t(botCount === 1 ? "home.count.bot.one" : "home.count.bot.other", {
+            count: botCount,
+          }),
+        ]
       : []),
-    ...(people.status === "ok" &&
-    people.data.length <= 1 &&
-    may.get("invite") !== "denied"
-      ? [{ label: t("admin.members.invite"), href: href("members?invite") }]
+    ...(people.status === "ok"
+      ? [
+          t(
+            people.data.length === 1
+              ? "home.count.person.one"
+              : "home.count.person.other",
+            { count: people.data.length },
+          ),
+        ]
       : []),
   ];
 
-  const lede = homeLede(t, {
-    teams:
-      teams.status === "ok"
-        ? teams.data.map((team) => ({
-            text: team.group.name,
-            href: href(`teams/${team.slug}`),
-          }))
-        : null,
-    attention:
-      agents.status === "ok"
-        ? attention.map((item) => ({ text: item.name, href: item.href }))
-        : null,
-  });
-
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader title={org.data.name} description={<Lede parts={lede} />} />
-
-      <Section title={t("home.needs.title")} count={0} region>
-        <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4">
-          <p className="text-muted-foreground">
-            {firstSteps.length > 0
-              ? t("home.start.lead")
-              : t("home.needs.empty")}
-          </p>
-          {firstSteps.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {firstSteps.map((step, index) => (
-                <Button
-                  key={step.href}
-                  asChild
-                  variant={index === 0 ? "default" : "outline"}
-                >
-                  <Link href={step.href}>{step.label}</Link>
-                </Button>
-              ))}
-            </div>
-          )}
-        </div>
-      </Section>
-
-      <Section
-        title={t("home.groups.title")}
-        count={teams.status === "ok" ? teams.data.length : undefined}
-        region
-      >
-        {teams.status === "unreachable" ? (
-          <ApiUnreachable subject={t("home.groups.subject")} />
-        ) : teams.status === "forbidden" ? (
-          <RefusedRead subject={t("home.groups.refused")} />
-        ) : teams.data.length === 0 ? (
-          <p className="text-muted-foreground">{t("home.groups.none")}</p>
-        ) : (
-          <ul className="grid gap-4 lg:grid-cols-2">
-            {teams.data.map((team) => (
-              <li key={team.slug} className="flex">
-                <TeamCard t={t} org={slug} team={team} me={me} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      <Section
-        title={t("home.look.title")}
-        description={t("home.look.description")}
-        count={agents.status === "ok" ? attention.length : undefined}
-        region
-      >
-        {agents.status !== "ok" ? (
-          <RefusedRead subject={t("home.look.refused")} />
-        ) : attention.length === 0 ? (
-          <p className="text-muted-foreground">{t("home.look.none")}</p>
-        ) : (
-          <ul className="flex flex-col divide-y rounded-xl border">
-            {attention.map((item) => (
-              <li
-                key={item.href}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
-              >
-                <MemberMark kind="agent" name={item.name} />
-                <Link
-                  href={item.href}
-                  className="font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  {item.name}
-                </Link>
-                <span className="text-muted-foreground">
-                  {t("home.look.agent")}
-                </span>
-                <span className="flex flex-wrap gap-x-3 sm:ml-auto">
-                  {item.states.map((state) => (
-                    <StatusDot key={state.label} {...state} />
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+    <div className="flex max-w-3xl flex-col gap-8">
+      <PageHeader
+        title={org.data.name}
+        description={counts.length > 0 ? counts.join(" · ") : undefined}
+      />
+      {rows.length > 0 && (
+        <ul aria-label={t("home.today")} className="flex flex-col gap-2">
+          {rows.map((row) => (
+            <TodayRow key={row.kind} row={row} t={t} />
+          ))}
+        </ul>
+      )}
+      {unread && <ApiUnreachable subject={t("home.today.subject")} />}
     </div>
   );
 }
 
-/** The generated lede, its names linked. */
-function Lede({ parts }: { parts: readonly LedePart[] }) {
-  return (
-    <>
-      {parts.map((part, index) =>
-        typeof part === "string" ? (
-          part
-        ) : (
-          <LedeAnchor key={index} link={part} />
-        ),
-      )}
-    </>
-  );
+/** What the caller's reads hold for today, one row each, in order. */
+function todayRows(
+  {
+    slug,
+    todos,
+    schedule,
+    chats,
+    agents,
+    chatBots,
+    locale,
+    timeZone,
+  }: {
+    slug: string;
+    todos: Awaited<ReturnType<typeof lookupMyCoworkTodos>>;
+    schedule: Awaited<ReturnType<typeof lookupMyCoworkSchedule>>;
+    chats: Awaited<ReturnType<typeof lookupChats>>;
+    agents: Awaited<ReturnType<typeof lookupAgents>>;
+    chatBots: Awaited<ReturnType<typeof lookupChatBots>>;
+    locale: Locale;
+    timeZone: string;
+  },
+  now = Date.now(),
+): Row[] {
+  const rows: Row[] = [];
+  const todo =
+    todos.status === "ok"
+      ? todos.data.nodes.find((n) => n.todo?.status !== "done")
+      : undefined;
+  if (todo) {
+    rows.push({
+      kind: "todo",
+      href: coworkHref(slug, todo.id),
+      text: todo.name,
+      when: dueSaid(todo.todo?.due, locale),
+    });
+  }
+  const next =
+    schedule.status === "ok"
+      ? schedule.data.nodes
+          .filter(
+            (n) =>
+              n.schedule &&
+              Date.parse(n.schedule.end ?? n.schedule.start) >= now,
+          )
+          .sort(
+            (a, b) =>
+              Date.parse(a.schedule?.start ?? "") -
+              Date.parse(b.schedule?.start ?? ""),
+          )[0]
+      : undefined;
+  if (next?.schedule) {
+    rows.push({
+      kind: "next",
+      href: coworkHref(slug, next.id),
+      text: next.name,
+      when: startSaid(next, now, locale, timeZone),
+    });
+  }
+  // The organization's bots, its records and those declared on its
+  // clusters (ADR-0303), by GRN.
+  const bots = new Map([
+    ...(agents.status === "ok"
+      ? agents.data.map(
+          (agent) =>
+            [
+              agent.grn,
+              agentDisplayName({
+                name: agent.name ?? null,
+                identifier: slugFromGrn(agent.grn),
+              }),
+            ] as const,
+        )
+      : []),
+    ...(chatBots.status === "ok"
+      ? chatBots.data.map((bot) => [bot.grn, bot.name] as const)
+      : []),
+  ]);
+  const said =
+    chats.status === "ok"
+      ? chats.data.conversations
+          .filter((c) => c.last && bots.has(c.last.sender))
+          .sort(
+            (a, b) =>
+              Date.parse(b.last?.sentAt ?? "") -
+              Date.parse(a.last?.sentAt ?? ""),
+          )[0]
+      : undefined;
+  if (said?.last) {
+    rows.push({
+      kind: "bots",
+      href: chatHref(slug, said.with),
+      text: `${bots.get(said.last.sender)}: ${said.last.body}`,
+      when: agoSaid(Date.parse(said.last.sentAt), now, locale),
+    });
+  }
+  return rows;
 }
 
-function LedeAnchor({ link }: { link: LedeLink }) {
+function TodayRow({ row, t }: { row: Row; t: Translate }) {
+  const Icon = ICON[row.kind];
   return (
-    <Link
-      href={link.href}
-      className="rounded-sm text-foreground underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      {link.text}
-    </Link>
-  );
-}
-
-/** One of the caller's teams and who is in it, people and agents. */
-function TeamCard({
-  t,
-  org,
-  team,
-  me,
-}: {
-  t: Translate;
-  org: string;
-  team: MyTeam;
-  me: string | null;
-}) {
-  return (
-    <Card className="w-full gap-3 p-4">
+    <li>
       <Link
-        href={orgHref(org, `teams/${team.slug}`)}
-        className="flex items-center gap-2 self-start rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        href={row.href}
+        className="flex items-center gap-4 rounded-xl border bg-card px-4 py-3 outline-none transition-colors hover:border-foreground/15 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        <MemberMark kind="team" name={team.group.name} />
-        {team.group.name}
+        <span
+          aria-hidden
+          className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${TONE[row.kind]}`}
+        >
+          <Icon className="size-4.5" />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            {t(`home.today.${row.kind}`)}
+          </span>
+          <span className="truncate">{row.text}</span>
+        </span>
+        {row.when && (
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {row.when}
+          </span>
+        )}
       </Link>
-      {team.members === null ? (
-        <p className="text-muted-foreground">{t("home.team.hidden")}</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {team.members.map((member) => (
-            <li key={member.grn} className="flex items-center gap-2">
-              {member.kind === "unknown" ? (
-                <span aria-hidden className="size-6 shrink-0" />
-              ) : (
-                <MemberMark kind={member.kind} name={memberName(t, member)} />
-              )}
-              <span className="min-w-0 truncate">{memberName(t, member)}</span>
-              <span className="text-muted-foreground">
-                {member.grn === me
-                  ? t("home.team.you")
-                  : member.kind === "unknown"
-                    ? t("home.team.unknown")
-                    : member.kind === "agent"
-                      ? t("home.team.agent")
-                      : t("home.team.person")}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+    </li>
   );
+}
+
+/** When a meeting starts: its time today, else its day and time. */
+function startSaid(
+  node: CoworkNode,
+  now: number,
+  locale: Locale,
+  timeZone: string,
+): string {
+  const start = new Date(node.schedule?.start ?? "");
+  const day = (d: Date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone }).format(d);
+  const today = day(start) === day(new Date(now));
+  return new Intl.DateTimeFormat(locale, {
+    ...(today ? {} : { weekday: "short", month: "short", day: "numeric" }),
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(start);
+}
+
+/** How long ago a message came, in the largest whole unit. */
+function agoSaid(at: number, now: number, locale: Locale): string {
+  const minutes = Math.round((at - now) / 60000);
+  const say = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  if (Math.abs(minutes) < 60) return say.format(minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 24) return say.format(hours, "hour");
+  return say.format(Math.round(hours / 24), "day");
 }

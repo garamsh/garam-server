@@ -150,6 +150,26 @@ then claims nothing and joins nothing
 ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)):
 organizations still grow by invitation alone.
 
+**A mailed invitation admits only the account whose verified sign-in
+address it was mailed to**
+([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)).
+Where garam has a mail service, `createInvitation` takes an `email`,
+keeps only its SHA-256 on the invitation and mails the link, and the
+answer carries no token: the mailbox alone holds it. Without a mail
+service an address is refused 409 `mail_unconfigured`; a suppressed
+address 409 `mail_suppressed` and an organization past 50 mails an
+hour 429 `mail_rate_limited`, before anything is written; a mail the
+service refuses deletes its invitation and answers 503 `mail_failed`.
+At each sign-in garam keeps the hash of the address the provider
+verified (`sign_in_addresses`), and accepting a mailed invitation
+compares the two in the transaction that spends it: an account
+verified for another address is refused 403
+`invitation_other_account` and the invitation stays unspent. An
+account with no verified address, a password account among them,
+accepts it as a link; that binds nothing beyond the one invitation.
+A permanent bounce or a complaint, reported by the mail service
+through Amazon SNS, suppresses the address.
+
 **A pending invitation is listed and revoked by an id that admits no
 one**
 ([ADR-0136](./adr/0136-a-pending-invitation-is-listed-by-an-id-that-admits-no-one-and-revoking-deletes-it.md)).
@@ -271,7 +291,10 @@ Members and bots of an organization talk in its chat
   (`/v1/orgs/{org}/chat/bots`, under `iam:chat.read`) lists the ones the
   caller may chat with, each with its instance, the instance's name
   ([ADR-0303](./adr/0303-a-person-chats-with-the-bots-an-organization-placed-on-a-cluster-that-iam-bot-chat-allows-through-the-organizations-chat.md)).
-  How such a bot reads and answers its chat is not built.
+  A person's message to it is that bot's chat turn, which its process
+  takes as the person's instruction and answers into the same
+  conversation ([messaging.md](./messaging.md) §A cluster bot's chat
+  turns, [ADR-0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)).
 - A conversation with someone who has since left stays readable to the
   other, and is closed to writing.
 - Unread is a per-reader mark that only moves forward and stops at the
@@ -296,15 +319,30 @@ became its pages, canvases and drawers in migration `000130`, each with
 its ID, authors, times and versions, and their tables and operations
 went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)).
 
-Proposed and not built:
-[ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
-would make every node a page under a parent with no depth limit, its
-properties defined on the parent and its children shown as a table, a
-board and a calendar filtered in the server's memory; seal every page
-under a key derived from its organization's (garam#3186); decide
-access per page through IAM; and let every edit land at once, with
-versions, bots' writing marks and write limits to keep it safe. Until
-it is accepted and built, the list below is the Cowork.
+Accepted and not built: [ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+replaces the list below once its migrations land. Until then, the list
+below is the Cowork. What it decides:
+
+- Every node is a page under a parent, any depth, named by its ID; a
+  parent defines its children's properties beside the built-in ones,
+  and shows them as a table, a board and a calendar.
+- Everything a page stores is sealed under a key derived from its
+  organization's space key, which the Transit key `cowork-root`
+  wraps; the PC's personal Cowork seals under a key in the OS
+  keychain. No index holds a title, body, property value or link in
+  plaintext: views, search, backlinks, 받은 일 and 내 일정 open the
+  pages the caller may read and decide in memory. A pending wake's
+  page and minute are the only time kept in plaintext.
+- A page is an `Iam::Document`. Shares name view, comment, edit or
+  manage for a person, a bot or a team; "only those listed" is a
+  forbid on the page and those under it; no page is left without a
+  manager; a bot's home is its owner's and its own, its memory always.
+  An organization sets the role its members hold by default.
+- Every edit lands at once. Versions record who changed what and why,
+  and a page or a subtree goes back to a version, or one principal's
+  changes since it are taken back, as new changes.
+- Rows written before it start at key version 0; a release seals them
+  and reports what is left, and a later migration refuses version 0.
 
 - A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
   or `canvas` at a path unique in the organization; a rename is a move.

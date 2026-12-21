@@ -572,3 +572,112 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 	assert.Equal(t, http.StatusBadRequest, status)
 	assert.Equal(t, "invalid_request", gone["error"], "the bot of a tombstoned declaration")
 }
+
+// workloadIdentityOf is interface 4's WorkloadIdentity (WID-1) for a
+// cluster OIDC issuer, holding one fresh EC key under kid.
+func workloadIdentityOf(t *testing.T, kid string) map[string]any {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	raw, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
+		{Key: &key.PublicKey, KeyID: kid, Algorithm: "ES256", Use: "sig"}}})
+	require.NoError(t, err)
+	var jwks map[string]any
+	require.NoError(t, json.Unmarshal(raw, &jwks))
+	return map[string]any{"kind": "kubernetes", "issuer": "https://oidc.cluster.example",
+		"subject": "system:serviceaccount:garam:connector", "jwks": jwks}
+}
+
+// registerWith spends token with the connector's public key and
+// workloadIdentity (REG-9).
+func (c *connector) registerWith(token string, workloadIdentity map[string]any) (int, map[string]any) {
+	c.t.Helper()
+	jwk, err := json.Marshal(jose.JSONWebKey{Key: &c.key.PublicKey, Algorithm: "RS256", Use: "sig"})
+	require.NoError(c.t, err)
+	body, err := json.Marshal(map[string]any{"registrationToken": token, "jwk": json.RawMessage(jwk),
+		"connector": map[string]string{"version": "e2e"}, "workloadIdentity": workloadIdentity})
+	require.NoError(c.t, err)
+	return c.send(http.MethodPost, "/cluster-connection/v1alpha1/registrations", "", body)
+}
+
+// identityRequest is WID-2's body: workloadIdentity signed by the
+// connector's key for record, under jti.
+func (c *connector) identityRequest(record, jti string, workloadIdentity map[string]any) []byte {
+	c.t.Helper()
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: c.key},
+		(&jose.SignerOptions{}).WithType("workload-identity+jwt").WithHeader("kid", c.kid))
+	require.NoError(c.t, err)
+	now := time.Now()
+	claims, err := json.Marshal(map[string]any{"iss": record, "sub": record,
+		"aud": c.base + workloadIdentityPath, "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(), "jti": jti,
+		"workloadIdentity": workloadIdentity})
+	require.NoError(c.t, err)
+	signed, err := signer.Sign(claims)
+	require.NoError(c.t, err)
+	compact, err := signed.CompactSerialize()
+	require.NoError(c.t, err)
+	body, err := json.Marshal(map[string]string{"authorization": compact})
+	require.NoError(c.t, err)
+	return body
+}
+
+const workloadIdentityPath = "/cluster-connection/v1alpha1/clusters/self/workload-identity"
+
+// heldKIDs is the kind and kids of the identity the fixture's
+// workload-identity reads, nil where the record holds none.
+func heldKIDs(t *testing.T, bin string, env []string, record string) []any {
+	t.Helper()
+	code, held := clusterFixture(t, bin, env, "workload-identity", record)
+	require.Equal(t, 0, code, "%v", held)
+	require.Equal(t, record, held["cluster"])
+	id, ok := held["workloadIdentity"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := []any{id["kind"]}
+	keys, _ := id["jwks"].(map[string]any)["keys"].([]any)
+	for _, key := range keys {
+		out = append(out, key.(map[string]any)["kid"])
+	}
+	return out
+}
+
+// TestClusterFixture_AWorkloadIdentityIsHeldFromRegistrationAndReplacedBySignedRequest
+// holds REG-9 and WID-1 to WID-3 through the built servers: the
+// identity a registration sends is held, a request the record's live
+// key signed replaces it and is answered 200 with it, the same request
+// again is invalid_proof, and a registration without one holds none.
+func TestClusterFixture_AWorkloadIdentityIsHeldFromRegistrationAndReplacedBySignedRequest(t *testing.T) {
+	bin, env, c, tokenURL, _ := startFixtureStack(t)
+	code, minted := clusterFixture(t, bin, env, "mint-token")
+	require.Equal(t, 0, code, "%v", minted)
+	record := minted["cluster"].(string)
+	assert.Nil(t, heldKIDs(t, bin, env, record), "a record not yet registered holds none")
+
+	status, registered := c.registerWith(minted["registrationToken"].(string), workloadIdentityOf(t, "first"))
+	require.Equal(t, http.StatusCreated, status, "%v", registered)
+	assert.Equal(t, []any{"kubernetes", "first"}, heldKIDs(t, bin, env, record))
+
+	token, err := c.exchange(record, tokenURL)
+	require.NoError(t, err)
+	body := c.identityRequest(record, rand.Text(), workloadIdentityOf(t, "second"))
+	status, answered := c.send(http.MethodPut, workloadIdentityPath, token, body)
+	require.Equal(t, http.StatusOK, status, "%v", answered)
+	held, _ := answered["workloadIdentity"].(map[string]any)
+	assert.Equal(t, "https://oidc.cluster.example", held["issuer"])
+	assert.Equal(t, []any{"kubernetes", "second"}, heldKIDs(t, bin, env, record))
+
+	status, replayed := c.send(http.MethodPut, workloadIdentityPath, token, body)
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "invalid_proof", replayed["error"], "the same jti twice")
+	status, bare := c.send(http.MethodPut, workloadIdentityPath, token, []byte(`{}`))
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "invalid_proof", bare["error"], "the bearer token alone")
+	assert.Equal(t, []any{"kubernetes", "second"}, heldKIDs(t, bin, env, record), "no refused request replaced it")
+
+	code, reissued := clusterFixture(t, bin, env, "mint-token", "--cluster", record)
+	require.Equal(t, 0, code, "%v", reissued)
+	status, _ = c.register(reissued["registrationToken"].(string))
+	require.Equal(t, http.StatusCreated, status)
+	assert.Nil(t, heldKIDs(t, bin, env, record), "a registration without one holds none")
+}

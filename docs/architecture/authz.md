@@ -14,6 +14,7 @@ The platform's earlier engine, `garam serve authz`, is removed
 - Policy persistence
 - Managing policies over HTTP
 - Policy attachment
+- A decision for a bot
 - A bot on the browser-facing listener
 - Components
 - Roles vs policies
@@ -315,6 +316,15 @@ true of the platform.
   with a forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
+- **Accepted and not built: a Cowork page is an `Iam::Document`.**
+  `document.read`, `document.comment`, `document.write` and
+  `document.manage` apply to a page as to the organization, a share is
+  a permit naming a person, a bot or an `Iam::Team`, "only those
+  listed" and a bot's home are forbids, and no page is left without a
+  principal holding `document.manage`; until it is built, the bullet
+  above holds
+  ([ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+  decision 9).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by
   the policy service for the organization of the resource, and an
@@ -1044,6 +1054,26 @@ In the policy service a grant names its principal, a guardrail is a
 the resource's organization lifts, so no caller establishes it
 (ADR-0137, ADR-0146 item 7).
 
+
+## A decision for a bot
+
+**Unbuilt.** Today a bot is the one principal of its request, decided
+by its role links and its organization's policies (ADR-0351).
+[ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+keeps those as the bot's limit and adds the owner's side.
+
+- **Two questions, permitted where both permit.** A caller sends the
+  token's `sub`, the owner, as the subject and the bot as
+  `context.actor`. The service evaluates the action on the resource
+  with the owner as principal and again with the bot, and denies where
+  either does. `context.actor` is not passed into Cedar's context.
+- **An organization as owner** is permitted what lies inside it, which
+  tenant isolation states. An organization as a subject with no actor
+  is denied.
+- **A question about a bot keeps the bot as its subject**: the
+  desktop's check of what an organization allows a registered bot
+  (ADR-0248) asks the limit alone.
+- **A denial's record names the actor.**
 
 ## A bot on the browser-facing listener
 

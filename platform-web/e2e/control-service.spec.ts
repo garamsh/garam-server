@@ -573,9 +573,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     await expect(page.getByRole("group", { name: "Identifier" })).toContainText(
       signedIn.agentIdentifier,
     );
-    await page
-      .getByRole("link", { name: "Open the agent", exact: true })
-      .click();
+    await page.getByRole("link", { name: "Open the bot", exact: true }).click();
     const executionTab = page.getByRole("tab", {
       name: "Execution",
       exact: true,

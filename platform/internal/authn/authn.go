@@ -74,4 +74,8 @@ var (
 type Identity struct {
 	Subject  string
 	Nickname string
+	// VerifiedEmail is the address the provider says it verified the
+	// person holds, or empty where it verified none. garam keeps only
+	// its hash, to match invitations mailed to it (ADR-0359).
+	VerifiedEmail string
 }

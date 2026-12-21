@@ -9,7 +9,7 @@ export const teamsEn = {
   "teams.col.roles": "Roles it grants",
   "teams.col.none": "None",
   "teams.search": "Search groups",
-  "teams.empty": "No groups",
+  "teams.empty": "No group yet.",
   "teams.new.pageTitle": "New group — garam",
   "teams.new.title": "New group",
   "teams.new.description": "You add its members on the next page.",

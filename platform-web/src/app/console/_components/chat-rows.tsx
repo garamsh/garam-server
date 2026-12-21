@@ -5,18 +5,13 @@ import { cn } from "@garam/design/lib/utils";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { IntentLink } from "./intent-link";
-import { orgHref } from "./navigation";
+import { chatHref } from "./navigation";
 import type { ShellChat } from "./org-shell";
 
 const ROW =
   "flex min-h-9 items-center py-1 gap-3 rounded-lg px-3 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground";
 
-/** Where a chat opens: the Chat page with that conversation. */
-export function chatHref(org: string, withGrn: string): string {
-  return `${orgHref(org, "chat")}?with=${encodeURIComponent(withGrn)}`;
-}
-
-/** One chat as the list column and the dock draw it: its mark, name and unread count. */
+/** One chat as the list column and the dock draw it: its mark, name, the place a bot to start one with runs on, and unread count. */
 export function ChatRow({
   org,
   chat,
@@ -24,9 +19,12 @@ export function ChatRow({
   preview,
   onNavigate,
   className,
+  where,
 }: {
   org: string;
   chat: ShellChat;
+  /** The place the bot runs on, drawn after its name as the desktop does. */
+  where?: string;
   /** Whether the chat is the one on screen. */
   current?: boolean;
   /** Whether to draw the last message under the name. */
@@ -34,7 +32,6 @@ export function ChatRow({
   onNavigate?: () => void;
   className?: string;
 }) {
-  const t = useTranslator();
   return (
     <li>
       <IntentLink
@@ -61,14 +58,12 @@ export function ChatRow({
             </span>
           )}
         </span>
-        {chat.unread > 0 && (
-          <span
-            aria-label={t("chat.unread", { count: chat.unread })}
-            className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums"
-          >
-            {chat.unread}
+        {where && (
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {where}
           </span>
         )}
+        <UnreadBadge count={chat.unread} />
       </IntentLink>
     </li>
   );
@@ -124,5 +119,19 @@ export function ChatSections({
         </section>
       ))}
     </>
+  );
+}
+
+/** How many messages wait unread, said as a badge; nothing at zero. */
+export function UnreadBadge({ count }: { count: number }) {
+  const t = useTranslator();
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-label={t("chat.unread", { count })}
+      className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums"
+    >
+      {count}
+    </span>
   );
 }

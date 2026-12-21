@@ -10,7 +10,7 @@ import { readChats, settle } from "./read-chats";
 /**
  * Reads what the shell above the organization's pages needs and
  * reports it: the organization's name and the caller, the caller's
- * role for the list column, and which sections the server denies,
+ * role for the sidebar's menu, and which sections the server denies,
  * asked in one check, and the first page of the caller's chats unless
  * the chat is denied. The palette searches
  * by name when something is typed (`searchOrgObjects`), so no object

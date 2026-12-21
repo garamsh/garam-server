@@ -66,8 +66,9 @@ test.describe("an agent's name", () => {
       page.getByRole("heading", { level: 1, name: "Watson", exact: true }),
     ).toBeVisible();
     await page.goto(`/console/orgs/${signedIn.orgSlug}/agents`);
+    // The name opens the bot's profile (garam-server ADR-0365).
     await expect(
-      page.getByRole("link", { name: "Watson", exact: true }),
+      page.getByRole("button", { name: "Watson", exact: true }),
     ).toBeVisible();
 
     // The control: cleared, the agent is titled by its identifier
@@ -132,9 +133,12 @@ test.describe("agents", () => {
       page.getByRole("row", { name: signedIn.nickname }),
     ).toHaveCount(0);
     const first = page.getByRole("row").nth(1);
-    // With no name, the agent's link is its identifier (ADR-0119).
+    // With no name, the agent's button is its identifier (ADR-0119).
     await expect(
-      first.getByRole("link", { name: signedIn.agentIdentifier, exact: true }),
+      first.getByRole("button", {
+        name: signedIn.agentIdentifier,
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
       first.getByText("Setup failed", { exact: true }),

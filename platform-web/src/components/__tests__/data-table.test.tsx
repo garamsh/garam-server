@@ -17,6 +17,14 @@ const rows: Row[] = [
   { id: "c", name: "Gamma", state: "Ready" },
 ];
 
+// Enough rows to be offered a search (SEARCH_FROM).
+const longer: Row[] = [
+  ...rows,
+  { id: "d", name: "Delta", state: "Ready" },
+  { id: "e", name: "Epsilon", state: "Ready" },
+  { id: "f", name: "Eta", state: "Ready" },
+];
+
 function names() {
   return screen
     .getAllByRole("row")
@@ -59,7 +67,7 @@ describe("DataTable", () => {
       <DataTable
         label="Agents"
         columns={columns}
-        data={rows}
+        data={longer}
         empty="None"
         search={{ placeholder: "Search agents" }}
       />,
@@ -79,7 +87,7 @@ describe("DataTable", () => {
       <DataTable
         label="Agents"
         columns={columns}
-        data={rows}
+        data={longer}
         empty="No agents yet"
         search={{ placeholder: "Search agents" }}
       />,
@@ -92,6 +100,21 @@ describe("DataTable", () => {
 
     expect(screen.getByText("Nothing matches “zeta”.")).toBeInTheDocument();
     expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
+  });
+
+  it("offers no search over a list read at a glance", () => {
+    render(
+      <DataTable
+        label="Agents"
+        columns={columns}
+        data={rows}
+        empty="None"
+        search={{ placeholder: "Search agents" }}
+      />,
+    );
+
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(names()).toHaveLength(3);
   });
 
   it("shows the empty state for a list with nothing in it", () => {
@@ -133,5 +156,90 @@ describe("DataTable", () => {
 
     expect(names()).toEqual(["Agent 3", "Agent 4"]);
     expect(screen.getByText("3–4 of 5")).toBeInTheDocument();
+  });
+
+  describe("selection", () => {
+    const selection = {
+      name: (row: Row) => `Select ${row.name}`,
+      actions: (chosen: Row[]) => (
+        <output aria-label="chosen">
+          {chosen.map((row) => row.name).join(",")}
+        </output>
+      ),
+    };
+    const table = (data: Row[]) => (
+      <DataTable
+        label="Agents"
+        columns={columns}
+        data={data}
+        getRowId={(row) => row.id}
+        empty="None"
+        search={{ placeholder: "Search agents" }}
+        selection={selection}
+      />
+    );
+
+    it("acts on the chosen rows the search still shows, not on those it hides", async () => {
+      const user = userEvent.setup();
+      render(table(longer));
+      await user.click(screen.getByRole("checkbox", { name: "Select Alpha" }));
+      await user.click(screen.getByRole("checkbox", { name: "Select Delta" }));
+
+      await user.type(
+        screen.getByRole("searchbox", { name: "Search agents" }),
+        "delt",
+      );
+
+      expect(screen.getByRole("status", { name: "chosen" })).toHaveTextContent(
+        /^Delta$/,
+      );
+    });
+
+    it("drops a chosen row that has left the list, and does not take it back", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(table(longer));
+      await user.click(screen.getByRole("checkbox", { name: "Select Alpha" }));
+      await user.click(screen.getByRole("checkbox", { name: "Select Beta" }));
+
+      rerender(table(longer.filter((row) => row.id !== "a")));
+      expect(screen.getByRole("status", { name: "chosen" })).toHaveTextContent(
+        /^Beta$/,
+      );
+
+      rerender(table(longer));
+      expect(screen.getByRole("status", { name: "chosen" })).toHaveTextContent(
+        /^Beta$/,
+      );
+    });
+
+    it("marks the select-all control indeterminate while only some rows are chosen", async () => {
+      const user = userEvent.setup();
+      render(table(longer));
+      const all = screen.getAllByRole("checkbox")[0] as HTMLInputElement;
+      expect(all.indeterminate).toBe(false);
+
+      await user.click(screen.getByRole("checkbox", { name: "Select Alpha" }));
+
+      expect(all.indeterminate).toBe(true);
+      expect(all.checked).toBe(false);
+    });
+  });
+
+  it("marks the row that is open", () => {
+    render(
+      <DataTable
+        label="Agents"
+        columns={columns}
+        data={rows}
+        empty="None"
+        isOpen={(row) => row.id === "a"}
+      />,
+    );
+
+    const open = screen
+      .getAllByRole("row")
+      .filter((row) => row.hasAttribute("data-open"));
+    expect(open).toHaveLength(1);
+    expect(open[0]).toHaveTextContent("Alpha");
   });
 });

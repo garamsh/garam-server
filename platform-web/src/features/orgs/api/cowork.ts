@@ -97,7 +97,8 @@ const Node = z.object({
 });
 
 const NodeParser = parserFor<CoworkNode>()(Node);
-const ListParser = parserFor<CoworkNodeList>()(
+/** A page of Cowork nodes as garam answers one. */
+export const CoworkListParser = parserFor<CoworkNodeList>()(
   z.object({ nodes: z.array(Node), nextPageToken: z.string().optional() }),
 );
 
@@ -111,7 +112,7 @@ export function lookupCoworkTree(
   org: string,
 ): Promise<RefusableRead<CoworkNodeList>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/tree`, ListParser),
+    garamFetchAuthenticated(`${base(org)}/tree`, CoworkListParser),
   );
 }
 
@@ -120,7 +121,7 @@ export function lookupCoworkPins(
   org: string,
 ): Promise<RefusableRead<CoworkNodeList>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/pins`, ListParser),
+    garamFetchAuthenticated(`${base(org)}/pins`, CoworkListParser),
   );
 }
 
@@ -139,7 +140,7 @@ export function lookupCoworkChildren(
   }).toString();
   const query = search ? `?${search}` : "";
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/nodes${query}`, ListParser),
+    garamFetchAuthenticated(`${base(org)}/nodes${query}`, CoworkListParser),
   );
 }
 
@@ -167,7 +168,7 @@ export function lookupCoworkBacklinks(
   return refusableRead(
     garamFetchAuthenticated(
       `${base(org)}/nodes/${encodeURIComponent(id)}/backlinks`,
-      ListParser,
+      CoworkListParser,
     ),
   );
 }
@@ -181,7 +182,7 @@ export function lookupMyCoworkSchedule(
   org: string,
 ): Promise<RefusableRead<CoworkNodeList>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/my-schedule`, ListParser),
+    garamFetchAuthenticated(`${base(org)}/my-schedule`, CoworkListParser),
   );
 }
 
@@ -193,7 +194,7 @@ export function lookupMyCoworkTodos(
   org: string,
 ): Promise<RefusableRead<CoworkNodeList>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/my-todos`, ListParser),
+    garamFetchAuthenticated(`${base(org)}/my-todos`, CoworkListParser),
   );
 }
 

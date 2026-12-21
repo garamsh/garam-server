@@ -2,9 +2,9 @@ import Link from "next/link";
 
 import type { CoworkNode, CoworkPerson } from "@/features/orgs";
 import type { Translate } from "@/lib/messages";
+import { Markdown } from "@/components/markdown";
 import {
   ReferenceChip,
-  ReferenceText,
   chipLabel,
   referenceChipClass,
 } from "@garam/design/components/reference-text";
@@ -41,7 +41,10 @@ function chipOf(
   return Chip;
 }
 
-/** A node's body, its `#` links and `@` mentions drawn as chips. */
+/**
+ * A node's body, drawn from its Markdown as the desktop draws it, its
+ * `#` links and `@` mentions drawn as chips.
+ */
 export function BodyText({
   org,
   body,
@@ -54,8 +57,8 @@ export function BodyText({
   people: readonly CoworkPerson[];
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border p-4 text-sm">
-      <ReferenceText text={body} chip={chipOf(org, nodes, people)} />
+    <div className="overflow-x-auto text-[0.90625rem] leading-[1.65]">
+      <Markdown text={body} chip={chipOf(org, nodes, people)} />
     </div>
   );
 }

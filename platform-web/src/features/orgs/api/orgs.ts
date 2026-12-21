@@ -30,6 +30,12 @@ export type Member = components["schemas"]["Member"];
 export type Invitation = components["schemas"]["Invitation"];
 /** An invitation that can still be accepted, without its token. */
 export type PendingInvitation = components["schemas"]["PendingInvitation"];
+
+/** The pending invitations, and whether this garam mails one. */
+export type PendingInvitationList = {
+  invitations: PendingInvitation[];
+  mails: boolean;
+};
 /**
  * An agent an operator provisioned outside garam, as the API returns
  * one. What the operator reports about its pod and what the agent
@@ -131,7 +137,7 @@ const MemberParser = parserFor<Member>()(
 
 export const InvitationParser = parserFor<Invitation>()(
   z.object({
-    token: z.string(),
+    token: z.string().optional(),
     orgGrn: GrnParser,
     role: RoleParser,
     expiresAt: z.string(),
@@ -145,6 +151,7 @@ const PendingInvitationParser = parserFor<PendingInvitation>()(
     createdByGrn: GrnParser,
     createdAt: z.string(),
     expiresAt: z.string(),
+    emailed: z.boolean(),
   }),
 );
 
@@ -323,20 +330,35 @@ export function lookupOrgMembers(
 }
 
 /**
- * The invitations of an organization that can still be accepted. A
- * caller without `iam:org.invite` is refused them, and that refusal is
- * returned rather than answered with not-found.
+ * The invitations of an organization that can still be accepted, and
+ * whether this garam mails an invitation (ADR-0359). A caller without
+ * `iam:org.invite` is refused them, and that refusal is returned rather
+ * than answered with not-found.
  */
-export function lookupPendingInvitations(
+export function readPendingInvitations(
   org: string,
-): Promise<RefusableRead<PendingInvitation[]>> {
+): Promise<RefusableRead<PendingInvitationList>> {
+  let mails = false;
   return refusableRead(
     garamFetchEveryPage(
       `/orgs/${orgPath(org)}/invitations`,
       PendingInvitationPageParser,
-      (page) => page.invitations,
-    ),
+      (page) => {
+        mails = page.mails;
+        return page.invitations;
+      },
+    ).then((invitations) => ({ invitations, mails })),
   );
+}
+
+/** The pending invitations alone, for a page that does not invite. */
+export async function lookupPendingInvitations(
+  org: string,
+): Promise<RefusableRead<PendingInvitation[]>> {
+  const read = await readPendingInvitations(org);
+  return read.status === "ok"
+    ? { status: "ok", data: read.data.invitations }
+    : read;
 }
 
 /**
@@ -398,6 +420,7 @@ const PendingInvitationPageParser = parserFor<
 >()(
   z.object({
     invitations: z.array(PendingInvitationParser),
+    mails: z.boolean(),
     nextPageToken: NextPageTokenParser,
   }),
 );

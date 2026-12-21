@@ -17,12 +17,15 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/workload"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 const (
 	tokenURL    = "https://machine.garam.test/oauth/token"
 	rotationURL = "https://machine.garam.test/cluster-connection/v1alpha1/clusters/self/keys"
+	// workloadIdentityURL is the workload identity route (WID-2).
+	workloadIdentityURL = "https://machine.garam.test/cluster-connection/v1alpha1/clusters/self/workload-identity"
 )
 
 var self = grn.New("acme", app.InstanceType, "5f60710a1b2c3d4e")
@@ -100,6 +103,11 @@ type credentials struct {
 	bound    []app.PublicKey
 	rotated  []int64
 	recorded []*app.Token
+	// identities is the workload identity each bind held, nil for
+	// none; set is each one SetWorkloadIdentity replaced it with.
+	identities []*workload.Identity
+	set        []workload.Identity
+	setAsked   int
 	// bindErr is what BindKey answers.
 	bindErr error
 	// revoked is set to answer a withdrawn key, which no live read
@@ -117,9 +125,20 @@ func (c *credentials) SpendRegistrationToken(_ context.Context, hash string) (gr
 	return self, nil
 }
 
-func (c *credentials) BindKey(_ context.Context, g grn.GRN, key app.PublicKey) error {
+func (c *credentials) BindKey(_ context.Context, g grn.GRN, key app.PublicKey, id *workload.Identity) error {
 	c.bound = append(c.bound, key)
+	c.identities = append(c.identities, id)
 	return c.bindErr
+}
+
+func (c *credentials) SetWorkloadIdentity(_ context.Context, _ grn.GRN, id workload.Identity,
+	authorization operator.VerifiedAssertion) error {
+	c.setAsked++
+	if authorization.KeyID != 7 {
+		return app.ErrWorkloadIdentityUnproved
+	}
+	c.set = append(c.set, id)
+	return nil
 }
 
 func (c *credentials) VerificationKey(_ context.Context, g grn.GRN, kidValue string) (app.Key, error) {
@@ -164,7 +183,8 @@ var liveToken = "garam_crt_" + "0123456789abcdef0123456789abcdef0123456789abcdef
 func newService(t *testing.T) (app.Service, *credentials) {
 	testKeys(t)
 	store := &credentials{t: t}
-	return app.NewService(store, app.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), RotationURLs: []string{rotationURL}}), store
+	return app.NewService(store, app.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), RotationURLs: []string{rotationURL},
+		WorkloadIdentityURLs: []string{workloadIdentityURL}}), store
 }
 
 // TestRegister_SpendsTheTokenBeforeTheKeyIsRead holds REG-3: a token
@@ -175,12 +195,12 @@ func TestRegister_SpendsTheTokenBeforeTheKeyIsRead(t *testing.T) {
 	small, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
-	_, err = svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, small))
+	_, err = svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, small), nil)
 	assert.ErrorIs(t, err, app.ErrInvalidKey)
 	assert.Equal(t, []string{app.HashSecret(liveToken)}, store.spent, "the token was spent")
 	assert.Empty(t, store.bound)
 
-	g, err := svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, current))
+	g, err := svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, current), nil)
 	require.NoError(t, err)
 	assert.Equal(t, self, g)
 	require.Len(t, store.bound, 1)
@@ -194,7 +214,7 @@ func TestRegister_RefusesWhatNoMintProducedWithoutReading(t *testing.T) {
 	svc, store := newService(t)
 	for _, token := range []string{"", "garam_crt_short", "garam_ct_" + liveToken[len("garam_crt_"):],
 		"garam_crt_" + "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef"} {
-		_, err := svc.Register(context.Background(), "192.0.2.1", token, publicJWK(t, current))
+		_, err := svc.Register(context.Background(), "192.0.2.1", token, publicJWK(t, current), nil)
 		assert.ErrorIs(t, err, app.ErrRegistrationRefused, token)
 	}
 	assert.Empty(t, store.spent)
@@ -206,15 +226,15 @@ func TestRegister_RefusesWhatNoMintProducedWithoutReading(t *testing.T) {
 func TestRegister_ThrottlesBeforeTheTokenIsRead(t *testing.T) {
 	svc, store := newService(t)
 	for range app.RegistrationsPerSource {
-		_, _ = svc.Register(context.Background(), "192.0.2.1", "garam_crt_bad", nil)
+		_, _ = svc.Register(context.Background(), "192.0.2.1", "garam_crt_bad", nil, nil)
 	}
 	before := len(store.spent)
-	_, err := svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, current))
+	_, err := svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, current), nil)
 	var exceeded *operator.Exceeded
 	require.ErrorAs(t, err, &exceeded)
 	assert.Len(t, store.spent, before, "a throttled request spends nothing")
 
-	_, err = svc.Register(context.Background(), "192.0.2.2", liveToken, publicJWK(t, current))
+	_, err = svc.Register(context.Background(), "192.0.2.2", liveToken, publicJWK(t, current), nil)
 	assert.NoError(t, err)
 }
 
@@ -226,9 +246,9 @@ func TestRegister_TakesTheConfiguredBound(t *testing.T) {
 	throttled := func(cfg app.Config) bool {
 		svc := app.NewService(&credentials{t: t}, cfg)
 		for range 2 {
-			_, _ = svc.Register(context.Background(), "192.0.2.1", "garam_crt_bad", nil)
+			_, _ = svc.Register(context.Background(), "192.0.2.1", "garam_crt_bad", nil, nil)
 		}
-		_, err := svc.Register(context.Background(), "192.0.2.1", "garam_crt_bad", nil)
+		_, err := svc.Register(context.Background(), "192.0.2.1", "garam_crt_bad", nil, nil)
 		var exceeded *operator.Exceeded
 		return errors.As(err, &exceeded)
 	}
@@ -403,12 +423,12 @@ func TestExchangeAssertion_AnswersAKeyPastItsRolloverAsInvalid(t *testing.T) {
 func TestRegister_RefusesARecordDeletedBeforeItsKeyIsBound(t *testing.T) {
 	svc, store := newService(t)
 	store.bindErr = app.ErrInstanceNotFound
-	_, err := svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, current))
+	_, err := svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, current), nil)
 	assert.ErrorIs(t, err, app.ErrRegistrationRefused)
 
 	unavailable := errors.New("the database is down")
 	store.bindErr = unavailable
-	_, err = svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, current))
+	_, err = svc.Register(context.Background(), "192.0.2.1", liveToken, publicJWK(t, current), nil)
 	assert.ErrorIs(t, err, unavailable)
 }
 

@@ -4,6 +4,14 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { Skeleton } from "@garam/design/ui/skeleton";
 
 const LIST_ROWS = [0, 1, 2, 3, 4];
+
+/**
+ * A skeleton fades in after a moment rather than at once: a page read
+ * quickly is drawn without a flash of grey in between, and one read
+ * slowly shows its shape before it settles.
+ */
+const APPEAR =
+  "flex flex-col gap-6 animate-in fade-in fill-mode-both delay-150 duration-300";
 const DETAIL_FACTS = [0, 1, 2, 3];
 
 /**
@@ -14,16 +22,9 @@ const DETAIL_FACTS = [0, 1, 2, 3];
 export function ListPageSkeleton() {
   const t = useTranslator();
   return (
-    <div
-      role="status"
-      aria-label={t("console.loading")}
-      className="flex flex-col gap-6"
-    >
+    <div role="status" aria-label={t("console.loading")} className={APPEAR}>
       <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-4 w-72 max-w-full" />
-        </div>
+        <Skeleton className="h-8 w-40" />
         <Skeleton className="h-8 w-28" />
       </div>
       <div className="flex flex-col">
@@ -52,11 +53,7 @@ export function ListPageSkeleton() {
 export function DetailPageSkeleton() {
   const t = useTranslator();
   return (
-    <div
-      role="status"
-      aria-label={t("console.loading")}
-      className="flex flex-col gap-6"
-    >
+    <div role="status" aria-label={t("console.loading")} className={APPEAR}>
       <div className="flex flex-col gap-2">
         <Skeleton className="h-6 w-56" />
         <Skeleton className="h-5 w-32" />
@@ -85,11 +82,7 @@ export function DetailPageSkeleton() {
 export function SettingsPageSkeleton() {
   const t = useTranslator();
   return (
-    <div
-      role="status"
-      aria-label={t("console.loading")}
-      className="flex flex-col gap-6"
-    >
+    <div role="status" aria-label={t("console.loading")} className={APPEAR}>
       <div className="flex flex-col gap-2">
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-4 w-72 max-w-full" />

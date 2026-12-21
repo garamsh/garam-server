@@ -3,8 +3,6 @@
 // en.ts.
 export const appsEn = {
   "apps.pageTitle": "Apps — garam",
-  "apps.description":
-    "Systems that connect to this organization. Installing one gives it the actions it requests.",
   "apps.subject": "this organization's apps",
   "apps.table": "Apps",
   "apps.search": "Search apps",
@@ -144,8 +142,7 @@ export const appsEn = {
   "apps.instance.keys": "Keys",
   "apps.instance.dangerTitle": "Delete this place",
   "apps.keys.table": "Keys",
-  "apps.keys.empty":
-    "No key registered yet. The connector registers one with the registration token.",
+  "apps.keys.empty": "No key yet.",
   "apps.keys.fingerprint": "Fingerprint",
   "apps.keys.fingerprintLabel": "fingerprint",
   "apps.keys.state": "State",
@@ -176,8 +173,7 @@ export const appsEn = {
   "apps.delete.pending": "Deleting…",
   "apps.declared.table": "Bots",
   "apps.declared.search": "Search bots",
-  "apps.declared.empty":
-    "No bot declared here. Declare one with the garam CLI.",
+  "apps.declared.empty": "No bot yet.",
   "apps.declared.bot": "Bot",
   "apps.declared.status": "Status",
   "apps.declared.notChecked": "Not checked",

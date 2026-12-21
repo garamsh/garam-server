@@ -10,6 +10,7 @@ import {
   lookupMyCoworkTodos,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
+import { readTimeZone } from "@/lib/time-zone-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
@@ -42,7 +43,7 @@ type Params = {
  */
 export default async function CoworkHome({ params, searchParams }: Params) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
-  const locale = await readLocale();
+  const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
 
   const [found, children, permissions, schedule, todos, people, tree] =
@@ -82,11 +83,11 @@ export default async function CoworkHome({ params, searchParams }: Params) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={name}
-        description={
-          whole ? t("cowork.items", { count: nodes.length }) : undefined
-        }
+        count={whole && nodes.length > 0 ? nodes.length : undefined}
       >
-        <ViewToggle href={coworkHref(org)} view={view} t={t} />
+        {nodes.length > 0 && (
+          <ViewToggle href={coworkHref(org)} view={view} t={t} />
+        )}
         {mayWrite && nodes.length > 0 && (
           <NewNode org={org} parent="" parentName={name} />
         )}
@@ -99,6 +100,7 @@ export default async function CoworkHome({ params, searchParams }: Params) {
         people={people}
         t={t}
         locale={locale}
+        timeZone={timeZone}
       />
 
       {nodes.length === 0 ? (
@@ -118,6 +120,7 @@ export default async function CoworkHome({ params, searchParams }: Params) {
           rooms={tree.status === "ok" ? tree.data.nodes : []}
           t={t}
           locale={locale}
+          timeZone={timeZone}
         />
       )}
       <Pages

@@ -12,6 +12,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/livechannel"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -176,14 +177,17 @@ func writeError(w http.ResponseWriter, err error) {
 	// yet applied, and one the service refused for good, are told from
 	// a service down by it alone. A bot whose cluster holds no live
 	// channel is told from garam down by its own code the same way
-	// (garam root ADR-0343). No other 503 is built with a reason, and
-	// these three name no other.
+	// (garam root ADR-0343). A mail the mail service refused is told
+	// from garam down by its own code too, since no invitation stands
+	// after it (ADR-0359). No other 503 is built with a reason, and
+	// these four name no other.
 	reason, ok := errorx.ReasonOf(err)
 	notApplied := status == http.StatusServiceUnavailable &&
 		(reason.Code == policyfeed.ReasonChangeNotApplied ||
 			reason.Code == policyfeed.ReasonChangeRefused)
 	notConnected := status == http.StatusServiceUnavailable && reason.Code == livechannel.ReasonNotConnected
-	if ok && (status < http.StatusInternalServerError || notApplied || notConnected) {
+	mailFailed := status == http.StatusServiceUnavailable && reason.Code == mail.ReasonFailed
+	if ok && (status < http.StatusInternalServerError || notApplied || notConnected || mailFailed) {
 		body.Reason = &reason.Code
 		if reason.Path != "" {
 			body.Path = &reason.Path

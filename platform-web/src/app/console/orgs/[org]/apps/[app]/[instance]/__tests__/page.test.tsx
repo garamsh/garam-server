@@ -392,9 +392,7 @@ describe("instance page, declared bots", () => {
 
     await renderPage("bots");
 
-    expect(
-      screen.getByText("No bot declared here. Declare one with the garam CLI."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No bot yet.")).toBeInTheDocument();
   });
 
   it("has no Bots tab where the app hosts none and none is declared", async () => {

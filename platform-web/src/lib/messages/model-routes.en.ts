@@ -4,12 +4,11 @@
 export const modelRoutesEn = {
   "modelRoutes.title": "Model routes",
   "modelRoutes.intro":
-    "A bot that signs in with an API key reaches its model through a model route of the cluster it runs on: an EgressRoute whose key is a Secret on that cluster. Register routes and their keys on the cluster itself. garam never takes a key; it shows each route by the name and state its cluster reported, and a bot names the route it uses.",
+    "A bot with an API key reaches its model through a route registered on its cluster. garam never takes the key.",
   "modelRoutes.limits":
-    "Usage is shown, never counted against a limit here. A spending limit is the route's own, set on the cluster and with the provider.",
+    "Spending limits are set on the cluster and with the provider.",
   "modelRoutes.guide": "How to register a route and its key on the cluster",
-  "modelRoutes.none":
-    "No cluster of this organization has reported a model route yet. A route appears here once the cluster's connector may list routes and has reported.",
+  "modelRoutes.none": "No model route yet.",
   "modelRoutes.unread": "garam could not read the model routes.",
   "modelRoutes.ready": "Ready",
   "modelRoutes.keyMissing":

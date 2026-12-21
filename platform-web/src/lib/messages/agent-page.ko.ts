@@ -46,6 +46,8 @@ export const agentPageKo: Record<keyof typeof agentPageEn, string> = {
   "agentPage.pageTitle": "봇 — garam",
   "agentPage.new.pageTitle": "새 봇 — garam",
   "agentPage.new.title": "새 봇",
+  "agentPage.new.onPc": "PC에서 첫 봇을 만드세요",
+  "agentPage.new.download": "앱 내려받기",
   "agentPage.new.subject": "새 봇의 출발점",
   "agentPage.new.templates": "템플릿",
   "agentPage.new.stepService": "제어 서비스",
@@ -128,6 +130,4 @@ export const agentPageKo: Record<keyof typeof agentPageEn, string> = {
   "agentPage.tpl.facts.reference": "참조 {ref}",
   "agentPage.tpl.facts.embedding": "임베딩",
   "agentPage.tpl.facts.none": "없음",
-  "agentPage.declare.pageTitle": "봇 선언 — garam",
-  "agentPage.declare.subject": "봇을 놓을 수 있는 곳",
 };

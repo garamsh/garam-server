@@ -474,6 +474,7 @@ or a name here that the source no longer reads.
 |---|---|
 | `POLICY_TOKEN_ISSUER_FETCH_URL` | A development stack's setting: where the issuer's discovery is fetched when the issuer's name is a browser's address. A cluster's issuer is an https URL the service dials as named. |
 | `POLICY_OUTSIDE_SERVICES_FILE` | The registrations of outside services that ask the policy service for decisions (a sandbox executor's node agents, mvmd's, which register with the service `sandbox`; ADR 0348, ADR 0352). A deployment that has none leaves it unset; one that has mounts the file itself, since the registrations name that deployment's organizations. |
+| `GARAM_MAIL_SMTP_PASSWORD_FILE` | The SMTP password as a file, for a deployment that writes one (ADR-0359). The chart gives the password from the Secret `api.mail.password` names as `GARAM_MAIL_SMTP_PASSWORD`, and the binary refuses the two set together. |
 | `GARAM_ADAPTER_AGENT` | The adapter is not one of garam's workloads: it runs beside one agent, in that agent's pod, deployed by whoever runs the agent (`docs/architecture/adapter.md`). |
 | `GARAM_ADAPTER_MACHINE_URL` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_GATEWAY_URL` | Same: the adapter's own deployment. |
@@ -596,6 +597,15 @@ key-encryption key nor the registry credentials' key; without the
 Secret no app connection is offered (ADR 0342). The machine listener
 copies the same files, since a cluster's connector asks it for a
 connection's access token (garam ADR-0344).
+The SMTP password Secret, named by `api.mail.password.secretName`,
+holds the mail service's SMTP password under
+`api.mail.password.secretKey`, produced by whoever holds the mail
+service's credential; it is required where `api.mail.username` is set.
+Mail is off while `api.mail.smtpHost` is empty, and a username,
+password Secret, console URL or topic set without it is refused at
+render. A bounce or a complaint reaches garam only where
+`api.mail.eventTopics` names the SNS topics the mail service publishes
+to, subscribed to `<api.mail.consoleUrl>/api/mail/sns` (ADR 0359).
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs

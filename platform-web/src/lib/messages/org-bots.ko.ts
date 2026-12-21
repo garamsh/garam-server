@@ -3,14 +3,6 @@
 import type { orgBotsEn } from "./org-bots.en";
 
 export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
-  "orgBots.title": "봇 선언",
-  "orgBots.open": "봇 선언",
-  "orgBots.description":
-    "조직의 봇을 조직의 클러스터 하나에 둡니다. 엔진은 구독으로 로그인하지 않는 한, 클러스터에 등록한 모델 경로의 API 키로 모델에 닿습니다.",
-  "orgBots.unread": "garam이 봇을 둘 곳을 읽지 못했습니다.",
-  "orgBots.refused": "이 조직의 봇이 도는 곳을 볼 권한이 없습니다.",
-  "orgBots.noPlace":
-    "이 조직에는 봇을 둘 클러스터가 아직 없습니다. 실행 위치 화면에서 먼저 등록하세요: 봇 커넥터를 설치하고, 봇 호스팅을 허락하고, 그 인스턴스를 만드세요.",
   "orgBots.noModelRoute":
     "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
   "orgBots.routesGuide": "클러스터에 경로를 등록하는 법",
@@ -25,10 +17,14 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.role": "역할",
   "orgBots.roleHint": "봇이 조직에서 하는 일을 몇 마디로 씁니다.",
   "orgBots.harness": "엔진",
+  "orgBots.engineSection": "엔진과 모델",
   "orgBots.model": "모델",
   "orgBots.modelHint": "모델 경로가 허락한 모델 하나입니다.",
   "orgBots.modelHintAny": "비우면 엔진의 기본 모델입니다.",
   "orgBots.route": "모델 경로",
+  "orgBots.workspaceClass": "워크스페이스 클래스",
+  "orgBots.workspaceClassHint":
+    "봇의 엔진이 돌아가는 워크스페이스의 클래스로, 클러스터가 부르는 이름입니다.",
   "orgBots.routeHint":
     "봇이 이 클러스터에서 키로 모델에 닿을 경로입니다. garam은 경로를 이름으로만 알고 키는 모릅니다.",
   "orgBots.auth": "엔진 로그인",
@@ -38,8 +34,8 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.authSubscription": "구독",
   "orgBots.authSubscriptionHint":
     "작업 공간 터미널에서 사람이 엔진에 직접 로그인할 때만 고릅니다.",
-  "orgBots.submit": "봇 선언",
-  "orgBots.submitting": "선언하는 중…",
+  "orgBots.submit": "봇 만들기",
+  "orgBots.submitting": "만드는 중…",
   "orgBots.invalid":
     "봇의 이름과 역할을 넣고, 이름은 영어 소문자, 숫자, 하이픈으로 쓰세요.",
   "orgBots.declared": "{name}을(를) 만들었습니다.",

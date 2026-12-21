@@ -18,7 +18,10 @@ import {
 } from "@garam/platform-sdk-ts/return-path";
 
 import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
+import { readLocale } from "@/lib/locale-server";
 import { registeredLandingOf } from "@/lib/sign-in-target";
+
+import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
 
 /** A field of the register form a refusal can be about. */
 export type RegisterField = "invitationToken" | "username" | "password";
@@ -51,6 +54,17 @@ const Schema = z.object({
  * else.
  */
 export async function registerWithPassword(
+  state: RegisterWithPasswordState,
+  formData: FormData,
+): Promise<RegisterWithPasswordState> {
+  const next = await register(state, formData);
+  // A refusal is said in the language the page is served in (ADR-0361).
+  return next.status === "error"
+    ? { ...next, message: refusalIn(await readLocale(), next.message) }
+    : next;
+}
+
+async function register(
   _state: RegisterWithPasswordState,
   formData: FormData,
 ): Promise<RegisterWithPasswordState> {
@@ -60,7 +74,7 @@ export async function registerWithPassword(
     password: formData.get("password"),
   });
   if (!parsed.success) {
-    return { status: "error", message: "The form did not arrive complete." };
+    return { status: "error", message: FORM_INCOMPLETE };
   }
   const username = parseUsername(parsed.data.username);
   if (username.status === "error") return { ...username, field: "username" };

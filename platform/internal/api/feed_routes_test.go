@@ -187,14 +187,17 @@ var feedClassification = map[string]string{
 	"completeClaim": "writes messages", "introspectOperationAuthority": "reads",
 	"pollBotMailbox":       "writes messages and dpop_jtis, which no trigger watches",
 	"ackBotMailbox":        "writes messages and dpop_jtis, which no trigger watches",
+	"pollBotChat":          "writes bot_chat_turns and dpop_jtis, which no trigger watches",
+	"replyBotChat":         "writes org_messages, bot_chat_turns and dpop_jtis, which no trigger watches",
 	"introspectController": "reads", "activateBot": "writes bot_executions",
 	"deactivateBot": "writes bot_executions", "introspectBotExecution": "reads",
 	"recoverBotCredential": "writes bot_executions", "prepareBotEnrollment": "stores an approval",
 	// bot/api/cluster-connection/v1alpha1/openapi.yaml, read from garam's
 	// bot/api module at the version go.mod pins (ADR-0196), what raises
 	// no mark.
-	"register":             "writes instance_keys and instance_registration_tokens",
+	"register":             "writes instance_keys, instance_registration_tokens and instance_workload_identities",
 	"rotateKey":            "writes instance_keys",
+	"setWorkloadIdentity":  "writes instance_workload_identities and instance_jtis, which feed nothing",
 	"report":               "answers unimplemented until #2050 decides what it writes",
 	"issueConnectionToken": "writes audit_connection_tokens and, renewing, connections and audit_connection_events, which feed nothing",
 }

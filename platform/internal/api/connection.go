@@ -58,10 +58,20 @@ func (s *Server) ListConnectionProviders(w http.ResponseWriter, r *http.Request,
 }
 
 // ListConnections answers the organization's connections; never a
-// token.
+// token. A deployment that offers no app connections answers none, as
+// ListConnectionProviders answers no app, rather than unavailable: the
+// list is read, and it is empty.
 func (s *Server) ListConnections(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	if _, err := s.connectionCall(r, orgSlug, org.ActionOrgRead); err != nil {
+	u, err := s.currentUser(r)
+	if err == nil {
+		err = s.authorize(r, orgGRN(orgSlug), u, org.ActionOrgRead)
+	}
+	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if s.connections == nil {
+		writeJSON(w, http.StatusOK, apigen.ConnectionList{Connections: []apigen.Connection{}})
 		return
 	}
 	records, err := s.connections.List(r.Context(), orgGRN(orgSlug))

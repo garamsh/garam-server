@@ -8,6 +8,7 @@ import {
   directoryAgents,
   getOrg,
   lookupAgents,
+  lookupChatBots,
   lookupOrgMembers,
   lookupPresence,
   lookupRegisteredBots,
@@ -64,16 +65,25 @@ export default async function PeoplePage({ params, searchParams }: Params) {
   const t = translator(await readLocale());
   const [{ org }, query] = await Promise.all([params, searchParams]);
   const kind: Kind = KINDS.find((name) => name === query.kind) ?? "all";
-  const [organization, people, agents, registered, presence, session, may] =
-    await Promise.all([
-      getOrg(org),
-      lookupOrgMembers(org),
-      lookupAgents(org),
-      lookupRegisteredBots(org),
-      lookupPresence(org),
-      getSession(),
-      checkPermissions(org, { invite: { action: "iam:org.invite" } }),
-    ]);
+  const [
+    organization,
+    people,
+    agents,
+    registered,
+    chatBots,
+    presence,
+    session,
+    may,
+  ] = await Promise.all([
+    getOrg(org),
+    lookupOrgMembers(org),
+    lookupAgents(org),
+    lookupRegisteredBots(org),
+    lookupChatBots(org),
+    lookupPresence(org),
+    getSession(),
+    checkPermissions(org, { invite: { action: "iam:org.invite" } }),
+  ]);
 
   if (
     organization.status === "unreachable" ||
@@ -107,7 +117,7 @@ export default async function PeoplePage({ params, searchParams }: Params) {
       owner: null,
     };
   });
-  const bots: Entry[] = directoryAgents({
+  const listed: Entry[] = directoryAgents({
     agents: agents.status === "ok" ? agents : { status: "forbidden" },
     registered:
       registered.status === "ok" ? registered : { status: "forbidden" },
@@ -115,16 +125,29 @@ export default async function PeoplePage({ params, searchParams }: Params) {
     key: agent.grn,
     kind: "agent",
     name: agentDisplayName(agent),
-    // A registered bot's own page answers its owner and an
-    // administrator alone, so the directory opens the list every
-    // member reads.
+    // A registered bot opens the profile Bots and Chat open (garam
+    // ADR-0365), which every member reads; an operator's agent its page.
     href:
       agent.owner === null
         ? orgHref(org, `agents/${agent.identifier}`)
-        : orgHref(org, "registered-bots"),
+        : `${orgHref(org, "agents")}?bot=${agent.identifier}`,
     you: false,
     owner: agent.owner,
   }));
+  // The bots on the organization's clusters are people's neighbours too.
+  const bots: Entry[] = [
+    ...listed,
+    ...(chatBots.status === "ok" ? chatBots.data : [])
+      .filter((bot) => !listed.some((entry) => entry.key === bot.grn))
+      .map((bot) => ({
+        key: bot.grn,
+        kind: "agent" as const,
+        name: bot.name,
+        href: `${orgHref(org, "agents")}?bot=${slugFromGrn(bot.grn)}`,
+        you: false,
+        owner: null,
+      })),
+  ];
   // Whoever reads this page is here, whatever their last report said.
   const statusOf = (entry: Entry) =>
     entry.you
@@ -137,40 +160,51 @@ export default async function PeoplePage({ params, searchParams }: Params) {
     ...(kind === "people" ? [] : bots),
   ];
 
+  // A directory of one kind has nothing to narrow to, unless the
+  // address already chose one.
+  const narrows = kind !== "all" || (persons.length > 0 && bots.length > 0);
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("people.title")} count={shown.length} />
-      <nav aria-label={t("people.kinds")} className="flex gap-1">
-        {KINDS.map((name) => (
-          <Link
-            key={name}
-            href={
-              name === "all"
-                ? orgHref(org, "people")
-                : `${orgHref(org, "people")}?kind=${name}`
-            }
-            aria-current={name === kind ? "page" : undefined}
-            className={cn(
-              "rounded-lg px-3 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
-              name === kind && "bg-accent font-medium",
-            )}
-          >
-            {t(`people.kind.${name}`)}
-          </Link>
-        ))}
-      </nav>
+      {narrows && (
+        <nav aria-label={t("people.kinds")} className="flex gap-1">
+          {KINDS.map((name) => (
+            <Link
+              key={name}
+              href={
+                name === "all"
+                  ? orgHref(org, "people")
+                  : `${orgHref(org, "people")}?kind=${name}`
+              }
+              // The kind chosen, not the page: the menu marks the page.
+              aria-current={name === kind ? "true" : undefined}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
+                name === kind && "bg-accent font-medium",
+              )}
+            >
+              {t(`people.kind.${name}`)}
+            </Link>
+          ))}
+        </nav>
+      )}
       {kind !== "people" &&
-        (agents.status !== "ok" || registered.status !== "ok") && (
+        (agents.status !== "ok" ||
+          registered.status !== "ok" ||
+          chatBots.status !== "ok") && (
           <Banner
             tone={
               agents.status === "unreachable" ||
-              registered.status === "unreachable"
+              registered.status === "unreachable" ||
+              chatBots.status === "unreachable"
                 ? "warn"
                 : "info"
             }
             title={
               agents.status === "unreachable" ||
-              registered.status === "unreachable"
+              registered.status === "unreachable" ||
+              chatBots.status === "unreachable"
                 ? t("people.unreachable")
                 : t("people.partRefused")
             }

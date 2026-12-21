@@ -8,6 +8,14 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { THEME_STORAGE_KEY } from "@garam/design/lib/theme";
 import { stubLocalStorage } from "@garam/design/testing/storage";
 
+// The settings button's tooltip opens as focus comes back to it from
+// the menu, and Radix measures it with an observer jsdom lacks.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 // The Server Action revokes the session and redirects; the menu's own
 // contract is that submitting the control reaches it.
 const loggedOut = vi.hoisted(() => vi.fn());
@@ -79,17 +87,37 @@ describe("user menu", () => {
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
   });
 
-  it("offers the language and remembers the one chosen", async () => {
+  it("follows the browser's language until one is chosen", async () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
     await user.click(screen.getByRole("button", { name: "App settings" }));
     expect(
-      await screen.findByRole("menuitemradio", { name: "English" }),
+      await screen.findByRole("menuitemradio", { name: "Browser language" }),
     ).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("menuitemradio", { name: "한국어" }));
 
     expect(chosen).toHaveBeenCalledWith("ko");
+  });
+
+  it("marks the language this browser chose, and hands System back", async () => {
+    document.cookie = "garam-locale=en; path=/";
+    try {
+      const user = userEvent.setup();
+      renderMenu("Alice");
+
+      await user.click(screen.getByRole("button", { name: "App settings" }));
+      expect(
+        await screen.findByRole("menuitemradio", { name: "English" }),
+      ).toHaveAttribute("aria-checked", "true");
+      await user.click(
+        screen.getByRole("menuitemradio", { name: "Browser language" }),
+      );
+
+      expect(chosen).toHaveBeenCalledWith("system");
+    } finally {
+      document.cookie = "garam-locale=; path=/; max-age=0";
+    }
   });
 
   it("words its language label in the language it is in", async () => {

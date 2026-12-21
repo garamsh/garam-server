@@ -57,13 +57,13 @@ describe("organizations page", () => {
     );
     await renderServerComponent(OrgsPage());
 
-    expect(screen.getByText("Create an organization")).toBeInTheDocument();
-    expect(screen.getByText("Join an organization")).toBeInTheDocument();
-    // One way to create, in the card rather than also in the header.
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    // The create form itself, not a card linking to it, with the one
+    // filled button; joining by invitation sits under it.
+    expect(screen.getByLabelText("Name")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "New organization" }),
-    ).toHaveAttribute("href", "/console/orgs/new");
+      screen.getByRole("button", { name: "Create organization" }),
+    ).toHaveAttribute("data-variant", "default");
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
     expect(screen.getByLabelText("Invitation link")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Join" })).toBeInTheDocument();
   });

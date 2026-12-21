@@ -77,10 +77,10 @@ test.describe("teams", () => {
     ).toBeVisible();
 
     await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: signedIn.orgName, exact: true })
+      .getByRole("list", { name: "Menu" })
+      .getByRole("link", { name: "Inbox", exact: true })
       .click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}`);
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/mail`);
   });
 
   test("holds a person and an agent, and removing one touches nothing else", async ({
@@ -161,9 +161,12 @@ test.describe("teams", () => {
       "Agent",
     );
     await page.goto(`/console/orgs/${signedIn.orgSlug}/agents`);
-    // With no name, the agent's link is its identifier (ADR-0119).
+    // With no name, the agent's button is its identifier (ADR-0119).
     await expect(
-      page.getByRole("link", { name: signedIn.agentIdentifier, exact: true }),
+      page.getByRole("button", {
+        name: signedIn.agentIdentifier,
+        exact: true,
+      }),
     ).toBeVisible();
   });
 
@@ -265,7 +268,9 @@ test.describe("teams", () => {
       .click();
 
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
-    await expect(page.getByText("No groups", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("No group yet.", { exact: true }),
+    ).toBeVisible();
     await page.goto(teamUrl(signedIn.orgSlug));
     await expect(
       page.getByRole("heading", { name: "Platform", exact: true }),

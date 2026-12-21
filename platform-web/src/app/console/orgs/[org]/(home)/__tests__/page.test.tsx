@@ -1,17 +1,10 @@
 import { screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import HomePage from "@/app/console/orgs/[org]/(home)/page";
 import { renderServerComponent } from "@/testing/render";
-import {
-  API_URL,
-  alice,
-  aliceMembership,
-  answerPermissionChecks,
-  fieldOne,
-  reportedAgent,
-} from "@/testing/mocks/handlers";
+import { API_URL, alice, reportedAgent } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
@@ -30,216 +23,234 @@ function params(org: string) {
   return { params: Promise.resolve({ org }) };
 }
 
-function refuse(path: string) {
-  return http.get(`${API_URL}/v1/orgs/acme/${path}`, () =>
-    problem(403, "permission_denied", "no"),
+const node = (
+  id: string,
+  name: string,
+  type: string,
+  extra: Record<string, unknown>,
+) => ({
+  id,
+  path: `plans/${name}`,
+  parent: "plans",
+  name,
+  type,
+  properties: {},
+  author: alice.grn,
+  editor: alice.grn,
+  version: 1,
+  size: 0,
+  createdAt: "2026-12-13T09:00:00Z",
+  changedAt: "2026-12-13T09:00:00Z",
+  ...extra,
+});
+
+const NOTES = node("n-notes", "Read release notes", "todo", {
+  todo: {
+    assignee: alice.grn,
+    accountable: alice.grn,
+    status: "planned",
+    due: "2026-12-21",
+    runs: [],
+  },
+});
+const DONE = node("n-done", "Old chore", "todo", {
+  todo: {
+    assignee: alice.grn,
+    accountable: alice.grn,
+    status: "done",
+    due: "2026-12-01",
+    runs: [],
+  },
+});
+const MEETING = node("n-meeting", "Release meeting", "schedule", {
+  schedule: {
+    start: "2026-12-21T05:00:00Z",
+    end: "2026-12-21T06:00:00Z",
+    attendees: [alice.grn],
+  },
+});
+const PAST = node("n-past", "Last week's sync", "schedule", {
+  schedule: {
+    start: "2026-12-14T05:00:00Z",
+    end: "2026-12-14T06:00:00Z",
+    attendees: [alice.grn],
+  },
+});
+
+/** The caller's day: their to-dos, their schedule and their chats. */
+function today({
+  todos = [] as unknown[],
+  schedule = [] as unknown[],
+  conversations = [] as unknown[],
+} = {}) {
+  server.use(
+    http.get(`${API_URL}/v1/orgs/acme/cowork/my-todos`, () =>
+      HttpResponse.json({ nodes: todos }),
+    ),
+    http.get(`${API_URL}/v1/orgs/acme/cowork/my-schedule`, () =>
+      HttpResponse.json({ nodes: schedule }),
+    ),
+    http.get(`${API_URL}/v1/orgs/acme/chat`, () =>
+      HttpResponse.json({ conversations, unread: 0 }),
+    ),
   );
 }
 
-/** The page's lede, which is the paragraph under its title. */
-function lede(): HTMLElement {
-  const title = screen.getByRole("heading", { level: 1 });
-  const paragraph = title.parentElement?.querySelector("p");
-  if (!paragraph) throw new Error("no lede under the title");
-  return paragraph;
-}
+const botSaid = {
+  with: reportedAgent.grn,
+  group: false,
+  unread: 1,
+  last: {
+    id: "m1",
+    kind: "chat",
+    sender: reportedAgent.grn,
+    recipient: alice.grn,
+    toGroup: false,
+    body: "I wrote the release notes.",
+    sentAt: "2026-12-21T02:50:00Z",
+  },
+};
 
 describe("Home", () => {
-  it("names the organization and prints no GRN", async () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T03:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("names the organization, says how many bots and people it holds, and prints no GRN", async () => {
+    today({ todos: [NOTES] });
     const { container } = await renderServerComponent(HomePage(params("acme")));
 
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Acme" }),
-    ).toBeInTheDocument();
+    const title = screen.getByRole("heading", { level: 1, name: "Acme" });
+    expect(title.parentElement?.querySelector("p")).toHaveTextContent(
+      /^1 bot · 1 person$/,
+    );
     expect(container.textContent).not.toContain("grn:");
   });
 
-  it("opens with a sentence linking the caller's teams and what needs a look", async () => {
+  it("shows the caller's next to-do, next meeting and what a bot last said, each opening it", async () => {
+    today({
+      todos: [DONE, NOTES],
+      schedule: [PAST, MEETING],
+      conversations: [botSaid],
+    });
     await renderServerComponent(HomePage(params("acme")));
 
-    expect(lede()).toHaveTextContent(
-      "Nothing is waiting on you. You are in Engineering. 1c3d5e7f90a2b4c6 needs a look.",
+    const rows = within(screen.getByRole("list", { name: "Today" }));
+    const links = rows.getAllByRole("link");
+    expect(links).toHaveLength(3);
+    expect(links[0]).toHaveTextContent("Your to-do");
+    expect(links[0]).toHaveTextContent("Read release notes");
+    expect(links[0]).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/cowork/n-notes",
     );
-    expect(
-      within(lede()).getByRole("link", { name: "Engineering" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/teams/eng");
-    expect(
-      within(lede()).getByRole("link", { name: "1c3d5e7f90a2b4c6" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
+    expect(links[1]).toHaveTextContent("Next");
+    expect(links[1]).toHaveTextContent("Release meeting");
+    // Today's meeting is said by its time alone, in the reader's zone.
+    expect(links[1]).toHaveTextContent("05:00");
+    expect(links[1]).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/cowork/n-meeting",
+    );
+    expect(links[2]).toHaveTextContent("Your bots did");
+    expect(links[2]).toHaveTextContent("I wrote the release notes.");
+    expect(links[2]).toHaveTextContent("10 minutes ago");
+    expect(links[2]).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent(reportedAgent.grn)}`,
+    );
   });
 
-  it("leads a new organization to the screens that make a bot and invite someone", async () => {
+  it("names a bot declared on a cluster in what it said, and counts it", async () => {
+    const researcher = "grn:acme/iam/bot/decl-0123456789abcdef";
+    today({
+      conversations: [
+        {
+          ...botSaid,
+          with: researcher,
+          last: { ...botSaid.last, sender: researcher, body: "Done." },
+        },
+      ],
+    });
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
-        HttpResponse.json({ bots: [] }),
-      ),
-    );
-
-    await renderServerComponent(HomePage(params("acme")));
-
-    const needs = screen.getByRole("region", { name: /^Needs you/ });
-    expect(needs).toHaveTextContent("Start here");
-    expect(
-      within(needs).getByRole("link", { name: "New bot" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/agents/new");
-    expect(
-      within(needs).getByRole("link", { name: "Invite a member" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/members?invite");
-  });
-
-  it("offers no first step the server denies the caller", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
-        HttpResponse.json({ bots: [] }),
-      ),
-      answerPermissionChecks(() => "deny"),
-    );
-
-    await renderServerComponent(HomePage(params("acme")));
-
-    const needs = screen.getByRole("region", { name: /^Needs you/ });
-    expect(within(needs).queryByRole("link")).not.toBeInTheDocument();
-    expect(needs).toHaveTextContent(
-      "Work handed to you and reviews you are asked for land here.",
-    );
-  });
-
-  it("offers no first step once the organization has bots and people", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
-        HttpResponse.json([
-          aliceMembership,
-          {
-            userGrn: "grn:root/iam/user/bob",
-            nickname: "Bob",
-            role: "member",
-            since: "2026-01-03T03:04:05Z",
-          },
-        ]),
-      ),
-    );
-
-    await renderServerComponent(HomePage(params("acme")));
-
-    const needs = screen.getByRole("region", { name: /^Needs you/ });
-    expect(within(needs).queryByRole("link")).not.toBeInTheDocument();
-  });
-
-  it("lists the caller's teams with the people and agents in each", async () => {
-    await renderServerComponent(HomePage(params("acme")));
-
-    const teams = screen.getByRole("region", { name: /^Your groups/ });
-    expect(
-      within(teams).getByRole("link", { name: /Engineering/ }),
-    ).toHaveAttribute("href", "/console/orgs/acme/teams/eng");
-    // What each row says, the decorative mark aside.
-    const members = within(teams)
-      .getAllByRole("listitem")
-      .filter((item) => item.closest("ul")?.closest("li") !== null)
-      .map((item) =>
-        [...item.children]
-          .filter((child) => child.getAttribute("aria-hidden") !== "true")
-          .map((child) => child.textContent)
-          .join(" "),
-      );
-    expect(members).toEqual([`${alice.nickname} you`, "1c3d5e7f90a2b4c6 bot"]);
-  });
-
-  it("lists only the teams garam answers the caller is in", async () => {
-    let asked = "";
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/groups`, ({ request }) => {
-        asked = new URL(request.url).search;
-        return HttpResponse.json({ groups: [] });
-      }),
-    );
-
-    await renderServerComponent(HomePage(params("acme")));
-
-    // One request names the caller's own teams (#1562).
-    expect(asked).toBe("?member=me");
-    const teams = screen.getByRole("region", { name: /^Your groups/ });
-    expect(teams).toHaveTextContent(
-      "You are in no group in this organization.",
-    );
-    expect(lede()).toHaveTextContent("You are in no group here.");
-  });
-
-  it("keeps a team whose members it could not read, saying so", async () => {
-    server.use(refuse("groups/eng/members"));
-
-    await renderServerComponent(HomePage(params("acme")));
-
-    const teams = screen.getByRole("region", { name: /^Your groups/ });
-    expect(
-      within(teams).getByRole("link", { name: /Engineering/ }),
-    ).toBeInTheDocument();
-    expect(teams).toHaveTextContent("Its members were not shown to you.");
-  });
-
-  it("lists the failing agents the caller can read, each linked, and no operator", async () => {
-    await renderServerComponent(HomePage(params("acme")));
-
-    const look = screen.getByRole("region", { name: /^Worth a look/ });
-    expect(
-      within(look).getByRole("link", { name: "1c3d5e7f90a2b4c6" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
-    expect(look).toHaveTextContent(/Provisioning failed.*Disconnected/);
-    // No operator state is a failure Home reports (ADR-0117).
-    expect(look).not.toHaveTextContent(fieldOne.name);
-  });
-
-  it("says nothing it can read is failing when nothing is", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
         HttpResponse.json({
           bots: [
             {
-              ...reportedAgent,
-              provisioningState: "ready",
-              runtimeState: "connected",
+              grn: researcher,
+              name: "Researcher",
+              namespace: "research",
+              instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
+              instanceName: "Lab cluster",
             },
           ],
         }),
       ),
     );
-
     await renderServerComponent(HomePage(params("acme")));
 
-    const look = screen.getByRole("region", { name: /^Worth a look/ });
-    expect(look).toHaveTextContent("Nothing you can read is failing.");
-    expect(lede()).toHaveTextContent("Nothing you can read is failing.");
+    expect(
+      within(screen.getByRole("list", { name: "Today" })).getByRole("link"),
+    ).toHaveTextContent("Researcher: Done.");
+    expect(
+      screen
+        .getByRole("heading", { level: 1, name: "Acme" })
+        .parentElement?.querySelector("p"),
+    ).toHaveTextContent(/^2 bots · 1 person$/);
   });
 
-  it("says it could not read the agents rather than that nothing is failing", async () => {
-    server.use(refuse("bots"));
-
+  it("leaves a row with nothing in it out", async () => {
+    today({ schedule: [PAST, MEETING] });
     await renderServerComponent(HomePage(params("acme")));
 
-    const look = screen.getByRole("region", { name: /^Worth a look/ });
-    expect(look).toHaveTextContent("You can't view this organization's bots");
-    expect(look).not.toHaveTextContent("Nothing you can read is failing.");
+    const links = within(
+      screen.getByRole("list", { name: "Today" }),
+    ).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent("Release meeting");
   });
 
-  it("claims nothing for a reader who can see little", async () => {
-    server.use(refuse("groups"), refuse("bots"));
+  it("opens on Chat rather than on empty rows when nothing is due", async () => {
+    today({ todos: [DONE], schedule: [PAST] });
+
+    await expect(
+      renderServerComponent(HomePage(params("acme"))),
+    ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/chat");
+  });
+
+  it("takes a refused read for nothing of the caller's", async () => {
+    today();
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+
+    await expect(
+      renderServerComponent(HomePage(params("acme"))),
+    ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/chat");
+  });
+
+  it("says a read garam never answered rather than opening on Chat", async () => {
+    today();
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/cowork/my-todos`, () =>
+        HttpResponse.error(),
+      ),
+    );
 
     await renderServerComponent(HomePage(params("acme")));
 
-    expect(lede()).toHaveTextContent(/^Nothing is waiting on you\.$/);
-    expect(
-      within(screen.getByRole("region", { name: /^Your groups/ })).getByText(
-        "You can't view this organization's groups",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("region", { name: /^Worth a look/ })).getByText(
-        "You can't view this organization's bots",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Today" })).toBeNull();
   });
 
   it("answers not found for an organization the caller cannot read", async () => {
+    today({ todos: [NOTES] });
     server.use(
       http.get(`${API_URL}/v1/orgs/acme`, () =>
         HttpResponse.json({ message: "no" }, { status: 403 }),
@@ -252,11 +263,12 @@ describe("Home", () => {
   });
 
   it("says the API did not answer rather than showing an empty Home", async () => {
+    today();
     server.use(http.get(`${API_URL}/v1/orgs/acme`, () => HttpResponse.error()));
 
     await renderServerComponent(HomePage(params("acme")));
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: /^Your groups/ })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Today" })).toBeNull();
   });
 });

@@ -57,7 +57,11 @@ export default async function ProjectsPage({ params }: Params) {
     <ListPage
       title={t("projects.title")}
       count={projects.status === "ok" ? projects.data.length : undefined}
-      primaryAction={create}
+      // An empty list holds the action itself, so it is not offered
+      // twice.
+      primaryAction={
+        (projects.status !== "ok" || projects.data.length > 0) && create
+      }
     >
       {projects.status === "forbidden" ? (
         <RefusedRead subject={t("projects.subject")} />

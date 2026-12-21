@@ -12,20 +12,37 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 const initialState: CreateOrgState = { status: "idle" };
 
-/** Names a new organization and reports back what the action refused. */
+/**
+ * Names a new organization and reports back what the action refused.
+ * Its button is filled, the one primary action of the screens that
+ * hold it; field and button are 40px, 44px under a coarse pointer.
+ */
 export function CreateOrgForm() {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(createOrg, initialState);
 
   return (
-    <form action={formAction} className="flex max-w-sm flex-col gap-4">
+    <form
+      action={formAction}
+      className="flex w-full max-w-[30rem] flex-col gap-3"
+    >
       <div className="flex flex-col gap-2">
         <Label htmlFor="name">{t("orgs.new.name")}</Label>
-        <Input id="name" name="name" required autoFocus />
+        <Input
+          id="name"
+          name="name"
+          required
+          autoFocus
+          className="h-10 pointer-coarse:h-11"
+        />
       </div>
       {state.status === "error" && <Refusal>{state.message}</Refusal>}
       <div>
-        <Button type="submit" disabled={pending}>
+        <Button
+          type="submit"
+          disabled={pending}
+          className="h-10 px-4 pointer-coarse:h-11"
+        >
           {pending ? t("orgs.new.creating") : t("orgs.new.create")}
         </Button>
       </div>

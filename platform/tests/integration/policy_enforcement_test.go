@@ -132,9 +132,9 @@ func TestEnforcement_TheServiceDecidesWhatARoleCarries(t *testing.T) {
 
 	status, body := s.get(t, "/v1/orgs/acme", s.member)
 	assert.Equal(t, http.StatusOK, status, "control: the member's read is allowed: %s", body)
-	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/invitations", s.member, `{"email":"x@example.com","role":"member"}`)
+	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/invitations", s.member, `{"role":"member"}`)
 	assert.Equal(t, http.StatusForbidden, status, "the member's invite is refused: %s", body)
-	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/invitations", s.owner, `{"email":"x@example.com","role":"member"}`)
+	status, body = browse(t, http.MethodPost, s.url+"/v1/orgs/acme/invitations", s.owner, `{"role":"member"}`)
 	assert.Equal(t, http.StatusCreated, status, "control: the owner's invite is allowed: %s", body)
 }
 

@@ -63,8 +63,12 @@ export default async function TeamsPage({ params }: Params) {
     );
   }
 
+  // An empty list holds the action itself, so it is not offered twice.
   return (
-    <ListPage title={t("teams.title")} primaryAction={create}>
+    <ListPage
+      title={t("teams.title")}
+      primaryAction={teams.data.length > 0 && create}
+    >
       <TeamTable
         org={org}
         emptyAction={create}

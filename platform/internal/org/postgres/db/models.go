@@ -28,6 +28,7 @@ type Invitation struct {
 	AcceptedBy pgtype.Text
 	AcceptedAt pgtype.Timestamptz
 	ID         pgtype.UUID
+	EmailHash  []byte
 }
 
 type Org struct {

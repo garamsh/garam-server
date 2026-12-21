@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { garamFetchAuthenticated, refusal } from "@/lib/garam";
@@ -63,7 +64,14 @@ const Draft = z.object({
   type: Types,
 });
 
-/** Makes a node in a drawer, of the type picked (ADR-0287). */
+/** The part of a made node the write goes on with. */
+const Created = z.object({ id: z.string().min(1) });
+
+/**
+ * Makes a node in a drawer, of the type picked (ADR-0287), and opens
+ * it on its own page as the desktop does (ADR-0358): a page with its
+ * body being written (ADR-0354), since writing it is what comes next.
+ */
 export async function createCoworkNode(
   _state: RegistrationState,
   formData: FormData,
@@ -71,10 +79,29 @@ export async function createCoworkNode(
   const parsed = Draft.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return refused();
   const { org, parent, ...draft } = parsed.data;
-  return send(org, "POST", "/nodes", {
-    ...draft,
-    ...(parent ? { parent } : {}),
-  } satisfies Schemas["CoworkNodeDraft"]);
+  let created: z.infer<typeof Created>;
+  try {
+    created = await garamFetchAuthenticated(
+      `/orgs/${encodeURIComponent(org)}/cowork/nodes`,
+      Created,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...draft,
+          ...(parent ? { parent } : {}),
+        } satisfies Schemas["CoworkNodeDraft"]),
+      },
+    );
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath(`/console/orgs/${org}/cowork`, "layout");
+  // What was made opens, as the desktop opens it (ADR-0358); a page
+  // opens with its body being written.
+  redirect(
+    `/console/orgs/${org}/cowork/${encodeURIComponent(created.id)}${draft.type === "page" ? "?edit" : ""}`,
+  );
 }
 
 const Rename = z.object({
@@ -102,7 +129,12 @@ const Body = z.object({
   org: z.string().min(1),
   id: z.string().min(1),
   version: z.coerce.number().int().min(1),
-  body: z.string().max(131072),
+  // A form posts a textarea's line breaks as CRLF; the body keeps LF,
+  // as the desktop writes it.
+  body: z
+    .string()
+    .max(131072)
+    .transform((body) => body.replace(/\r\n?/g, "\n")),
 });
 
 /**

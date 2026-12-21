@@ -17,6 +17,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -128,6 +129,10 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 		return
 	}
 	identify(r, u)
+	if err := s.recordSignInAddress(r, u, identity); err != nil {
+		writeError(w, err)
+		return
+	}
 	token, err := authn.NewToken()
 	if err != nil {
 		writeError(w, err)
@@ -570,4 +575,21 @@ func randomHex(n int) (string, error) {
 		return "", errorx.Wrap(err, "random")
 	}
 	return hex.EncodeToString(b[:]), nil
+}
+
+// recordSignInAddress keeps the hash of the address the provider
+// verified at this sign-in, or forgets the one kept where it verified
+// none, so an invitation mailed to another address refuses this user
+// (ADR-0359). A provider's address that is not one bare address is
+// taken as none.
+func (s *Server) recordSignInAddress(r *http.Request, u *user.User, identity *authn.Identity) error {
+	if s.signInAddresses == nil {
+		return nil
+	}
+	var h *mail.Hash
+	if address, err := mail.ParseAddress(identity.VerifiedEmail); identity.VerifiedEmail != "" && err == nil {
+		sum := mail.HashOf(address)
+		h = &sum
+	}
+	return s.signInAddresses.RecordSignInAddress(r.Context(), u.GRN, h)
 }

@@ -254,6 +254,7 @@ describe("what the shell reads", () => {
       "GET /v1/orgs",
       "GET /v1/orgs/acme/bots",
       "GET /v1/orgs/acme/chat",
+      "GET /v1/orgs/acme/chat/bots",
       "GET /v1/orgs/acme/groups",
       "GET /v1/orgs/acme/members",
       "GET /v1/orgs/acme/registered-bots",

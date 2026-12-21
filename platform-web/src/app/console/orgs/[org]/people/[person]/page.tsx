@@ -75,12 +75,7 @@ export default async function PersonPage({ params }: Params) {
     }),
   ]);
 
-  const fallback = (
-    <PageHeader
-      title={t("people.member.title")}
-      description={t("people.member.description")}
-    />
-  );
+  const fallback = <PageHeader title={t("people.member.title")} />;
   if (
     organization.status === "unreachable" ||
     members.status === "unreachable"

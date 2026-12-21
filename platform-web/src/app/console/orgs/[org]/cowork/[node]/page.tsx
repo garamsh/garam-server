@@ -17,6 +17,7 @@ import {
 } from "@/features/orgs";
 import { sizeText } from "@/lib/file-size";
 import { readLocale } from "@/lib/locale-server";
+import { readTimeZone } from "@/lib/time-zone-server";
 import { translator, type Translate } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
@@ -48,7 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string; node: string }>;
-  searchParams: Promise<{ view?: string; page?: string }>;
+  searchParams: Promise<{ view?: string; page?: string; edit?: string }>;
 };
 
 /** A node's name as people read it: the reserved drawers in words. */
@@ -72,7 +73,7 @@ function nameOf(node: Pick<CoworkNode, "name" | "reserved">, t: Translate) {
  */
 export default async function CoworkNodePage({ params, searchParams }: Params) {
   const [{ org, node: id }, query] = await Promise.all([params, searchParams]);
-  const locale = await readLocale();
+  const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
 
   const [found, organization, tree, permissions, people, links] =
@@ -158,13 +159,13 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
     }
     const nodes = children.data.nodes;
     const whole = !children.data.nextPageToken && !query.page;
-    const count = whole ? t("cowork.items", { count: nodes.length }) : null;
+    const count = whole ? nodes.length : undefined;
 
     if (node.reserved === "trash") {
       return (
         <div className="flex flex-col gap-6">
           {breadcrumb}
-          <PageHeader title={name} description={count ?? undefined} />
+          <PageHeader title={name} count={count} />
           {nodes.length === 0 ? (
             <EmptyState icon={Trash2} title={t("cowork.trashEmpty")} />
           ) : (
@@ -188,18 +189,19 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
 
     const view = viewOf(query.view, node.drawer);
     const defaultType = node.drawer?.defaultType ?? "page";
-    const description = [
-      count,
-      t("cowork.newItems", { type: t(`cowork.type.${defaultType}`) }),
-    ]
-      .filter((part) => part !== null)
-      .join(" · ");
+    const description = t("cowork.newItems", {
+      type: t(`cowork.type.${defaultType}`),
+    });
     const writable = mayWrite && !node.reserved;
     return (
       <div className="flex flex-col gap-6">
         {breadcrumb}
-        <PageHeader title={name} description={description}>
-          <ViewToggle href={href} view={view} t={t} />
+        <PageHeader
+          title={name}
+          count={nodes.length > 0 ? count : undefined}
+          description={nodes.length > 0 ? description : undefined}
+        >
+          {nodes.length > 0 && <ViewToggle href={href} view={view} t={t} />}
           {writable && nodes.length > 0 && (
             <NewNode
               org={org}
@@ -235,6 +237,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
             rooms={everything}
             t={t}
             locale={locale}
+            timeZone={timeZone}
           />
         )}
         <Pages
@@ -352,6 +355,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
             body={node.body ?? ""}
             nodes={everything}
             people={people}
+            writing={query.edit !== undefined}
           />
         )}
       </PageHeader>
@@ -362,6 +366,7 @@ export default async function CoworkNodePage({ params, searchParams }: Params) {
         rooms={everything}
         t={t}
         locale={locale}
+        timeZone={timeZone}
       />
       <Backlinks org={org} nodes={backlinks} t={t} />
       <section aria-label={t("cowork.body")} className="flex flex-col gap-3">

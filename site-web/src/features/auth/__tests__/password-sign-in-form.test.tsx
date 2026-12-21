@@ -39,7 +39,7 @@ function refuses(status: number, kind: string, message: string) {
  */
 async function signIn(username: string, password: string) {
   const user = userEvent.setup();
-  const { container } = render(<PasswordSignInForm />);
+  const { container } = render(<PasswordSignInForm locale="en" />);
   const form = within(container);
 
   await enter(user, form.getByLabelText("Username"), username);
@@ -83,7 +83,7 @@ describe("password sign-in form", () => {
   it("says a refused credential above the button and marks neither field", async () => {
     refuses(401, "unauthenticated", "no");
     const user = userEvent.setup();
-    const form = within(render(<PasswordSignInForm />).container);
+    const form = within(render(<PasswordSignInForm locale="en" />).container);
     await enter(user, form.getByLabelText("Username"), "alice");
     await enter(user, form.getByLabelText("Password"), PASSWORD);
     await user.click(form.getByRole("button", { name: "Sign in" }));
@@ -116,7 +116,12 @@ describe("password sign-in form", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<PasswordSignInForm next="/console/invitations/secret-token" />);
+    render(
+      <PasswordSignInForm
+        locale="en"
+        next="/console/invitations/secret-token"
+      />,
+    );
     await enter(user, screen.getByLabelText("Username"), "alice");
     await enter(user, screen.getByLabelText("Password"), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -178,7 +183,7 @@ describe("password sign-in form", () => {
   });
 
   it("names both fields with a label and never with a placeholder", () => {
-    render(<PasswordSignInForm />);
+    render(<PasswordSignInForm locale="en" />);
 
     // A placeholder is gone as soon as the field is typed into, so a
     // form that named its fields that way names them only while empty.
@@ -199,7 +204,7 @@ describe("password sign-in form", () => {
   // the button is pressed, and again once it is pressed a second time.
   it("shows the password on request and hides it again", async () => {
     const user = userEvent.setup();
-    render(<PasswordSignInForm />);
+    render(<PasswordSignInForm locale="en" />);
     const password = screen.getByLabelText("Password");
 
     await user.click(screen.getByRole("button", { name: "Show password" }));

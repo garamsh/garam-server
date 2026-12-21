@@ -41,7 +41,11 @@ export function viewOf(
     : "cards";
 }
 
-/** The four views, each a link that keeps the caller on the page. */
+/**
+ * The four views, each a link that keeps the caller on the page, shown
+ * only over something to view. The view chosen is marked as chosen and
+ * not as the page, which the menu marks.
+ */
 export function ViewToggle({
   href,
   view,
@@ -60,8 +64,8 @@ export function ViewToggle({
         <Link
           key={candidate}
           href={`${href}?view=${candidate}`}
-          aria-current={view === candidate ? "page" : undefined}
-          className="rounded-md px-3 py-1 text-muted-foreground outline-none pointer-coarse:py-2.5 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+          aria-current={view === candidate ? "true" : undefined}
+          className="rounded-md px-3 py-1 text-muted-foreground outline-none pointer-coarse:py-2.5 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-background aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:shadow-sm"
         >
           {t(`cowork.${candidate}`)}
         </Link>
@@ -95,6 +99,7 @@ function itemColumns(
   rooms: readonly CoworkNode[],
   t: Translate,
   locale: Locale,
+  timeZone: string,
 ): ItemColumn[] {
   const name = namer(people, t);
   const columns: ItemColumn[] = [];
@@ -103,7 +108,8 @@ function itemColumns(
       {
         key: "time",
         label: t("cowork.column.time"),
-        cell: (n) => (n.schedule ? scheduleSaid(n.schedule, locale) : ""),
+        cell: (n) =>
+          n.schedule ? scheduleSaid(n.schedule, locale, timeZone) : "",
       },
       {
         key: "attendees",
@@ -181,6 +187,7 @@ export function Children({
   rooms = [],
   t,
   locale,
+  timeZone,
 }: {
   org: string;
   nodes: readonly CoworkNode[];
@@ -192,8 +199,11 @@ export function Children({
   rooms?: readonly CoworkNode[];
   t: Translate;
   locale: Locale;
+  /** The reader's zone, which a schedule's time and day are read in. */
+  timeZone: string;
 }) {
-  const subline = (node: CoworkNode) => sublineOf(node, people, t, locale);
+  const subline = (node: CoworkNode) =>
+    sublineOf(node, people, t, locale, timeZone);
   if (view === "cards") {
     return (
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -295,7 +305,7 @@ export function Children({
     // By day, the earliest first, then what has none: a schedule's
     // start, a to-do's due date, else the drawer's first date field.
     const date = drawer?.fields?.find((field) => field.kind === "date");
-    const day = (node: CoworkNode) => dayOf(node, date?.name);
+    const day = (node: CoworkNode) => dayOf(node, timeZone, date?.name);
     const days = [...new Set(nodes.map(day))].sort((a, b) =>
       a === "" ? 1 : b === "" ? -1 : a.localeCompare(b),
     );
@@ -328,7 +338,7 @@ export function Children({
     );
   }
   const fields = drawer?.fields ?? [];
-  const items = itemColumns(nodes, people, rooms, t, locale);
+  const items = itemColumns(nodes, people, rooms, t, locale, timeZone);
   return (
     <div className="overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">

@@ -31,7 +31,7 @@ export type ConsoleSection = {
   label: MessageKey;
   icon: LucideIcon;
   /**
-   * The actions reading what the section lists. The list column leaves the
+   * The actions reading what the section lists. The sidebar's menu leaves the
    * section out where the server denies every one; Home has none and is
    * always listed.
    */
@@ -229,6 +229,14 @@ export type ConsoleLocation =
 /** The URL of a section inside an organization; "" is Home. */
 export function orgHref(org: string, segment: string): string {
   return segment ? `/console/orgs/${org}/${segment}` : `/console/orgs/${org}`;
+}
+
+/**
+ * Where a chat opens: the Chat page with that conversation. It is here,
+ * not beside the client row that draws it, so a server page can call it.
+ */
+export function chatHref(org: string, withGrn: string): string {
+  return `${orgHref(org, "chat")}?with=${encodeURIComponent(withGrn)}`;
 }
 
 /**

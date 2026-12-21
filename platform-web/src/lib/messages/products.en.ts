@@ -60,7 +60,7 @@ export const productsEn = {
   "products.orders.steps": "Steps",
   "products.orders.noSteps": "Not started.",
   "products.orders.conversation": "Conversation",
-  "products.orders.noMessages": "No message yet.",
+  "products.orders.noMessages": "No messages yet.",
   "products.orders.change": "Asked for changes",
   "products.orders.reply": "Write to the orderer",
   "products.orders.replyBody": "Message",

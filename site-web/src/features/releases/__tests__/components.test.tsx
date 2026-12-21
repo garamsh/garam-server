@@ -17,6 +17,7 @@ describe("ReleaseList", () => {
   it("lists a release's files with their checksums", () => {
     render(
       <ReleaseList
+        locale="en"
         listing={{
           state: "ready",
           baseUrl: "https://dl.example.test",
@@ -43,13 +44,14 @@ describe("ReleaseList", () => {
 
   it("tells a list it cannot read apart from an empty one", () => {
     const { rerender } = render(
-      <ReleaseList listing={{ state: "unavailable" }} />,
+      <ReleaseList locale="en" listing={{ state: "unavailable" }} />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(
       "The release list can't be read right now. Try again later.",
     );
     rerender(
       <ReleaseList
+        locale="en"
         listing={{
           state: "ready",
           baseUrl: "https://dl.example.test",
@@ -63,10 +65,71 @@ describe("ReleaseList", () => {
   });
 });
 
+describe("ReleaseList, the latest release first", () => {
+  const release = (version: string) => ({
+    version,
+    prerelease: true,
+    date: "2026-12-12T00:00:00Z",
+    files: [
+      file,
+      { ...file, name: `garam-${version}.rpm`, kind: "rpm" as const },
+      { ...file, name: `garam_${version}_amd64.deb`, kind: "deb" as const },
+    ],
+  });
+
+  it("offers the newest release's packages as one button each and folds the rest", () => {
+    render(
+      <ReleaseList
+        locale="en"
+        listing={{
+          state: "ready",
+          baseUrl: "https://dl.example.test",
+          releases: [release("0.1.0-rc.2"), release("0.1.0-rc.1")],
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Debian / Ubuntu (.deb)" }),
+    ).toHaveAttribute(
+      "href",
+      "https://dl.example.test/0.1.0-rc.2/garam_0.1.0-rc.2_amd64.deb",
+    );
+    expect(
+      screen.getByRole("link", { name: "Fedora (.rpm)" }),
+    ).toBeInTheDocument();
+    // The earlier release sits in a closed fold under its count.
+    const fold = screen.getByText("Earlier versions (1)").closest("details");
+    expect(fold).not.toHaveAttribute("open");
+    expect(fold).toHaveTextContent("0.1.0-rc.1");
+    // Each checksum can be copied whole.
+    expect(
+      screen.getAllByRole("button", { name: "Copy the sha256" }),
+    ).toHaveLength(6);
+  });
+
+  it("is in Korean on a page served in Korean", () => {
+    render(
+      <ReleaseList
+        locale="ko"
+        listing={{
+          state: "ready",
+          baseUrl: "https://dl.example.test",
+          releases: [release("0.1.0-rc.2"), release("0.1.0-rc.1")],
+        }}
+      />,
+    );
+
+    expect(screen.getByText("최신판")).toBeInTheDocument();
+    expect(screen.getByText("이전 버전 (1)")).toBeInTheDocument();
+  });
+});
+
 describe("SigningKey", () => {
   it("shows the fingerprint in groups of four", () => {
     render(
       <SigningKey
+        locale="en"
         fingerprint={"ab".repeat(20)}
         keyUrl="https://dl.example.test/signing-key.asc"
       />,
@@ -77,15 +140,21 @@ describe("SigningKey", () => {
   });
 
   it("links the issue instead of inventing a fingerprint", () => {
-    render(<SigningKey keyUrl="https://dl.example.test/signing-key.asc" />);
+    render(
+      <SigningKey
+        locale="en"
+        keyUrl="https://dl.example.test/signing-key.asc"
+      />,
+    );
     expect(
       screen.getByRole("link", { name: "garamsh/mvmd#952" }),
     ).toHaveAttribute("href", "https://github.com/garamsh/mvmd/issues/952");
   });
 
-  it("shows a check step per package format, in English and Korean", () => {
+  it("shows a check step per package format, in the page's one language", () => {
     render(
       <SigningKey
+        locale="en"
         fingerprint={"ab".repeat(20)}
         keyUrl="https://dl.example.test/signing-key.asc"
       />,
@@ -104,24 +173,39 @@ describe("SigningKey", () => {
     expect(
       screen.getByText(/gpg --verify garam-\*\.pkg\.tar\.zst\.sig/u),
     ).toBeInTheDocument();
-    // And the answer that means genuine, in both languages, each line
-    // labelled with its own.
+    // And the answer that means genuine, in the page's language alone.
     expect(
       screen.getByText("rpm prints digests signatures OK."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("rpm이 digests signatures OK를 출력합니다."),
-    ).toHaveAttribute("lang", "ko");
-    expect(screen.getAllByText("English")).toHaveLength(3);
-    expect(screen.getAllByText("한국어")).toHaveLength(3);
+      screen.queryByText("rpm이 digests signatures OK를 출력합니다."),
+    ).toBeNull();
     expect(
       screen.getByRole("heading", { name: "Check a package" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says the RHEL 10 family needs EPEL and CRB before the rpm installs", () => {
+    render(
+      <SigningKey
+        locale="en"
+        fingerprint={"ab".repeat(20)}
+        keyUrl="https://dl.example.test/signing-key.asc"
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Install on Rocky and Alma Linux" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/sudo dnf config-manager --set-enabled crb/u),
     ).toBeInTheDocument();
   });
 
   it("adds the key to pacman's keyring by the fingerprint shown", () => {
     render(
       <SigningKey
+        locale="en"
         fingerprint={"ab".repeat(20)}
         keyUrl="https://dl.example.test/signing-key.asc"
       />,
@@ -133,7 +217,12 @@ describe("SigningKey", () => {
   });
 
   it("names the fingerprint by its place where none is published", () => {
-    render(<SigningKey keyUrl="https://dl.example.test/signing-key.asc" />);
+    render(
+      <SigningKey
+        locale="en"
+        keyUrl="https://dl.example.test/signing-key.asc"
+      />,
+    );
 
     expect(
       screen.getByText(/sudo pacman-key --add signing-key\.asc/u),

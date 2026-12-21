@@ -9,6 +9,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam/lib/errorx"
@@ -44,6 +45,20 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "owner is not assignable by invitation"))
 		return
 	}
+	// An address is read before anything is written, so a refused one
+	// leaves no invitation behind (ADR-0359).
+	var address string
+	if body.Email != nil {
+		if s.mail == nil {
+			writeError(w, mail.ErrUnconfigured)
+			return
+		}
+		address, err = mail.ParseAddress(string(*body.Email))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	ttl := defaultInvitationTTL
 	if body.ExpiresInHours != nil {
 		if *body.ExpiresInHours < 1 || *body.ExpiresInHours > 720 {
@@ -58,16 +73,36 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	inv := org.NewInvitation(token, g, role, u.GRN, time.Now().UTC().Add(ttl))
-	if err := s.orgs.CreateInvitation(r.Context(), inv); err != nil {
+	if address != "" {
+		h := mail.HashOf(address)
+		inv.Email = &h
+	}
+	if address == "" {
+		if err := s.orgs.CreateInvitation(r.Context(), inv); err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, apigen.Invitation{
+			Token:     &inv.Token,
+			OrgGrn:    inv.Organization.String(),
+			Role:      apigen.Role(inv.Role),
+			ExpiresAt: inv.ExpiresAt,
+		})
+		return
+	}
+	// A mailed invitation's token goes to the mailbox alone: the answer
+	// carries none, so whoever asked for it cannot accept it in the
+	// mailbox's place (ADR-0359).
+	if err := s.mailInvitation(r.Context(), inv, address); err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, apigen.Invitation{
-		Token:     inv.Token,
+	out := apigen.Invitation{
 		OrgGrn:    inv.Organization.String(),
 		Role:      apigen.Role(inv.Role),
 		ExpiresAt: inv.ExpiresAt,
-	})
+	}
+	writeJSON(w, http.StatusCreated, out)
 }
 
 // ListInvitations lists the org's invitations that can still be
@@ -98,7 +133,11 @@ func (s *Server) ListInvitations(w http.ResponseWriter, r *http.Request, orgSlug
 	invitations, next := listfilter.Cut(invitations, p, func(inv *org.Invitation) listfilter.Cursor {
 		return listfilter.At(inv.CreatedAt, uuid.UUID(inv.ID).String())
 	})
-	out := apigen.PendingInvitationPage{Invitations: make([]apigen.PendingInvitation, 0, len(invitations)), NextPageToken: next}
+	out := apigen.PendingInvitationPage{
+		Invitations:   make([]apigen.PendingInvitation, 0, len(invitations)),
+		NextPageToken: next,
+		Mails:         s.mail != nil,
+	}
 	for _, inv := range invitations {
 		out.Invitations = append(out.Invitations, apigen.PendingInvitation{
 			Id:           openapi_types.UUID(inv.ID),
@@ -106,6 +145,7 @@ func (s *Server) ListInvitations(w http.ResponseWriter, r *http.Request, orgSlug
 			CreatedByGrn: inv.CreatedBy.String(),
 			CreatedAt:    inv.CreatedAt,
 			ExpiresAt:    inv.ExpiresAt,
+			Emailed:      inv.Email != nil,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -1,6 +1,8 @@
 # ADR 0255: A registered bot reads and answers its mail with a credential of its own, and the organization reads who opened it
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+> (a registered bot's credential goes)
 > Date: 2026-12-13
 
 Built for #2775. Completes decisions 9 and 12 of

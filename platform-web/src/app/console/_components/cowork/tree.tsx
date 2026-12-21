@@ -28,9 +28,12 @@ import { useShellCowork } from "./report";
 import { TYPE_ICON, coworkHref, type TreeNode } from "./types";
 
 const ROW =
-  "group flex h-9 items-center gap-1 rounded-lg pr-1 text-sm hover:bg-accent focus-within:bg-accent data-[current=true]:bg-accent data-[current=true]:font-medium";
+  "group flex h-9 items-center gap-1 rounded-lg pr-1 text-sm hover:bg-accent has-[:focus-visible]:bg-accent data-[current=true]:bg-accent data-[current=true]:font-medium";
 const LINK =
   "flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+/** A row at the column's foot: the bots' memory and the trash. */
+const BOTTOM =
+  "gap-2 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium";
 const LABEL =
   "px-3 pt-4 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase";
 
@@ -124,13 +127,13 @@ export function CoworkTree({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setOpened({ kind: "pin", node })}>
+              {pinned.has(node.id) ? t("cowork.unpin") : t("cowork.pin")}
+            </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => setOpened({ kind: "rename", node })}
             >
               {t("cowork.rename")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setOpened({ kind: "pin", node })}>
-              {pinned.has(node.id) ? t("cowork.unpin") : t("cowork.pin")}
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
@@ -241,16 +244,9 @@ export function CoworkTree({
       )}
 
       <section aria-label={orgName}>
-        <h2 className={LABEL}>
-          <IntentLink
-            href={coworkHref(org)}
-            onClick={onNavigate}
-            aria-current={currentId === undefined ? "page" : undefined}
-            className="rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:text-foreground"
-          >
-            {orgName}
-          </IntentLink>
-        </h2>
+        {/* The menu's Cowork row is the way to the root and marks it;
+            a heading here only parts the root from the pins above. */}
+        {shell.pins.length > 0 && <h2 className={LABEL}>{orgName}</h2>}
         <ul className="flex flex-col">
           {childrenOf("").map((node) => row(node, 0))}
         </ul>
@@ -271,13 +267,17 @@ export function CoworkTree({
 
       <ul className="mt-auto flex flex-col border-t pt-2">
         {memory && (
-          <li
-            className="flex h-9 items-center gap-2 px-3 text-sm"
-            title={t("cowork.memoryNote")}
-          >
-            <Brain aria-hidden className="size-4 text-muted-foreground" />
-            <span>{t("cowork.memory")}</span>
-            <span className="sr-only">{t("cowork.memoryNote")}</span>
+          <li>
+            <IntentLink
+              href={coworkHref(org, memory.id)}
+              onClick={onNavigate}
+              aria-current={memory.id === currentId ? "page" : undefined}
+              title={t("cowork.memoryNote")}
+              className={cn(ROW, BOTTOM)}
+            >
+              <Brain aria-hidden className="size-4 text-muted-foreground" />
+              {t("cowork.memory")}
+            </IntentLink>
           </li>
         )}
         {trash && (
@@ -286,10 +286,7 @@ export function CoworkTree({
               href={coworkHref(org, trash.id)}
               onClick={onNavigate}
               aria-current={trash.id === currentId ? "page" : undefined}
-              className={cn(
-                ROW,
-                "gap-2 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium",
-              )}
+              className={cn(ROW, BOTTOM)}
             >
               <Trash2 aria-hidden className="size-4 text-muted-foreground" />
               {t("cowork.trash")}

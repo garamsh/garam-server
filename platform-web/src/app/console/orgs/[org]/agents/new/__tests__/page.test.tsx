@@ -87,6 +87,26 @@ describe("new agent page", () => {
     expect(read).toContain("/v1/orgs/acme/operators");
   });
 
+  it("recommends making the bot on the PC where the organization has no cluster", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        HttpResponse.json([]),
+      ),
+    );
+    await renderServerComponent(page());
+
+    expect(
+      screen.getByText("Make your first bot on your PC"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Download the app" }),
+    ).toHaveAttribute("href", expect.stringMatching(/\/download$/));
+    expect(
+      screen.getByRole("link", { name: "Register a cluster" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/places");
+    expect(screen.queryByRole("list", { name: "New bot steps" })).toBeNull();
+  });
+
   it("is no dead end without a control service: it says why and links to where that is fixed", async () => {
     await renderServerComponent(page());
 

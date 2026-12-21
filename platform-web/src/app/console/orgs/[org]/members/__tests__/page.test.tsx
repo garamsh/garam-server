@@ -169,8 +169,10 @@ describe("members", () => {
               createdByGrn,
               createdAt: "2026-01-02T03:04:05Z",
               expiresAt: "2026-01-09T03:04:05Z",
+              emailed: false,
             },
           ],
+          mails: false,
         }),
       );
 
@@ -231,7 +233,7 @@ describe("members", () => {
         ),
         http.get(`${API_URL}/v1/orgs/acme/invitations`, () => {
           read = true;
-          return HttpResponse.json({ invitations: [] });
+          return HttpResponse.json({ invitations: [], mails: false });
         }),
       );
 
@@ -320,6 +322,26 @@ describe("members", () => {
       "eng grn:root/iam/user/alice",
       "eng grn:root/iam/user/bob",
     ]);
+  });
+
+  it("offers the group filter only where the organization has a group", () => {
+    const list = (teams: MemberFilters["teams"]) => (
+      <TooltipProvider>
+        <MemberList
+          org="acme"
+          kind="person"
+          rows={[ALICE_ROW, BOB_ROW]}
+          filters={{ ...FILTERS, teams }}
+          teamChoices={[]}
+          empty={null}
+        />
+      </TooltipProvider>
+    );
+    const { rerender } = render(list([]));
+    expect(screen.queryByRole("combobox", { name: "Group" })).toBeNull();
+
+    rerender(list([{ value: "eng", label: "Engineering" }]));
+    expect(screen.getByRole("combobox", { name: "Group" })).toBeInTheDocument();
   });
 
   it("offers no team the server denies adding to", async () => {

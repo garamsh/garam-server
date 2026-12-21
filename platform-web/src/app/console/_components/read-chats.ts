@@ -4,6 +4,7 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 
 import {
   lookupAgents,
+  lookupChatBots,
   lookupChats,
   lookupGroups,
   lookupOrgMembers,
@@ -36,11 +37,12 @@ export async function readChats(
   members?: Awaited<ReturnType<typeof lookupOrgMembers>> | null,
   pageToken?: string,
 ): Promise<ShellChats | null> {
-  const [chats, read, agents, bots, groups] = await Promise.all([
+  const [chats, read, agents, bots, chatBots, groups] = await Promise.all([
     settle(lookupChats(slug, pageToken)),
     members === undefined ? settle(lookupOrgMembers(slug)) : members,
     settle(lookupAgents(slug)),
     settle(lookupRegisteredBots(slug)),
+    settle(lookupChatBots(slug)),
     settle(lookupGroups(slug)),
   ]);
   if (chats?.status !== "ok") return null;
@@ -49,6 +51,7 @@ export async function readChats(
     members: read ?? unavailable,
     agents: agents ?? unavailable,
     bots: bots ?? unavailable,
+    chatBots: chatBots ?? unavailable,
     groups: groups ?? unavailable,
   });
   return {
@@ -61,5 +64,9 @@ export async function readChats(
     })),
     next: chats.data.nextPageToken ?? null,
     unread: chats.data.unread,
+    // A read that failed claims no bot is missing.
+    bots: [agents, bots, chatBots].some(
+      (list) => list?.status !== "ok" || list.data.length > 0,
+    ),
   };
 }
