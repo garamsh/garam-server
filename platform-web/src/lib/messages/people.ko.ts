@@ -59,10 +59,6 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.member.roleInOrg": "이 조직에서의 역할",
   "people.member.removeAria": "{name}을(를) 조직에서 제거",
   "people.member.removeButton": "멤버 제거",
-  "people.member.removeTitle": "{name}을(를) 조직에서 제거할까요?",
-  "people.member.removeBody":
-    "이 조직의 모든 팀과 프로젝트에서 즉시 자리를 잃습니다. 다른 조직은 그대로입니다.",
-  "people.member.removing": "제거하는 중…",
   "people.member.transferButton": "소유권 이전",
   "people.member.transferTitle": "{name}에게 소유권을 넘길까요?",
   "people.member.transferBody":

@@ -67,13 +67,6 @@ export const sharedEn = {
   "shared.unsentOperator":
     "garam didn't answer, so the operator may or may not have been registered. Check the operator list before trying again.",
   "shared.makeRole": "Make {role}",
-  "shared.makeRoleTitle": "Make {name} {role}?",
-  "shared.makeRolePending": "Changing…",
-  "shared.roleEffect.owner":
-    "An owner manages the organization, its owners and its deletion.",
-  "shared.roleEffect.admin": "An admin manages members, teams and projects.",
-  "shared.roleEffect.member":
-    "A member uses what the organization shares with them.",
   "shared.admitsAs": "Admits one member as {role}, once.",
   "shared.somethingWrong": "Something went wrong",
   "shared.tryAgain": "Try again",

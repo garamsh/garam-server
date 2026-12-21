@@ -55,10 +55,6 @@ export const peopleEn = {
   "people.member.roleInOrg": "Role in this organization",
   "people.member.removeAria": "Remove {name} from the organization",
   "people.member.removeButton": "Remove member",
-  "people.member.removeTitle": "Remove {name} from the organization?",
-  "people.member.removeBody":
-    "They lose their place in every team and project of this organization at once. Their other organizations stay as they are.",
-  "people.member.removing": "Removing…",
   "people.member.transferButton": "Transfer ownership",
   "people.member.transferTitle": "Hand your ownership to {name}?",
   "people.member.transferBody":

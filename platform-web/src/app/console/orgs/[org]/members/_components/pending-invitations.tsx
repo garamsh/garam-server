@@ -1,5 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { Time } from "@/components/time";
 import { Button } from "@garam/design/ui/button";
@@ -9,7 +12,7 @@ import {
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 
-import { ActionDialog } from "../../../../_components/action-dialog";
+import { useUndo } from "../../../../_components/undo-toast";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { roleLabel, type OrgRole } from "../../../../_components/role-label";
 import { Section } from "../../../../_components/section";
@@ -25,29 +28,57 @@ export type PendingInvitationRow = {
   expiresAt: string;
 };
 
-/** Cancels one invitation, after saying what stops working. */
-function CancelInvitation({ org, id }: { org: string; id: string }) {
+/**
+ * Cancels one invitation, eight seconds after the press unless taken
+ * back: a cancelled link cannot be revived, so nothing is sent before
+ * then and the row is hidden meanwhile.
+ */
+function CancelInvitation({
+  org,
+  id,
+  onHide,
+}: {
+  org: string;
+  id: string;
+  onHide: (hidden: boolean) => void;
+}) {
   const t = useTranslator();
   const hydrated = useHydrated();
+  const router = useRouter();
+  const { defer } = useUndo();
   return (
     <div className="flex justify-end">
-      <ActionDialog
-        trigger={
-          <Button variant="ghost" size="sm" disabled={!hydrated}>
-            {t("admin.members.cancel")}
-          </Button>
-        }
-        title={t("admin.members.cancelTitle")}
-        description={<p>{t("admin.members.cancelBody")}</p>}
-        action={revokeInvitation}
-        initialState={initialState}
-        fields={{ org, invitation: id }}
-        confirmLabel={t("admin.members.cancel")}
-        dismissLabel={t("admin.members.keep")}
-        pendingLabel={t("admin.members.cancelling")}
-        destructive
-        done={(state) => state.status === "revoked"}
-      />
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={!hydrated}
+        onClick={() => {
+          onHide(true);
+          const form = new FormData();
+          form.set("org", org);
+          form.set("invitation", id);
+          defer({
+            message: t("undo.cancelling"),
+            done: t("undo.cancelled"),
+            commit: async () => {
+              const state = await revokeInvitation(initialState, form);
+              return state.status === "revoked"
+                ? { ok: true }
+                : {
+                    ok: false,
+                    message: state.status === "error" ? state.message : "",
+                  };
+            },
+            onUndo: () => onHide(false),
+            onSettled: (result) => {
+              if (!result.ok) onHide(false);
+              router.refresh();
+            },
+          });
+        }}
+      >
+        {t("admin.members.cancel")}
+      </Button>
     </div>
   );
 }
@@ -66,7 +97,9 @@ export function PendingInvitations({
   invitations: PendingInvitationRow[];
 }) {
   const t = useTranslator();
-  if (invitations.length === 0) return null;
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const shown = invitations.filter((invitation) => !hidden.has(invitation.id));
+  if (shown.length === 0) return null;
   const columns: ColumnDef<PendingInvitationRow, unknown>[] = [
     {
       accessorKey: "role",
@@ -90,20 +123,29 @@ export function PendingInvitations({
         <span className="sr-only">{t("admin.members.actions")}</span>
       ),
       enableSorting: false,
-      cell: ({ row }) => <CancelInvitation org={org} id={row.original.id} />,
+      cell: ({ row }) => (
+        <CancelInvitation
+          org={org}
+          id={row.original.id}
+          onHide={(hide) =>
+            setHidden((all) => {
+              const next = new Set(all);
+              if (hide) next.add(row.original.id);
+              else next.delete(row.original.id);
+              return next;
+            })
+          }
+        />
+      ),
     },
   ];
 
   return (
-    <Section
-      title={t("admin.members.pending")}
-      count={invitations.length}
-      region
-    >
+    <Section title={t("admin.members.pending")} count={shown.length} region>
       <DataTable
         label={t("admin.members.pending")}
         columns={columns}
-        data={invitations}
+        data={shown}
         getRowId={(invitation) => invitation.id}
         empty={null}
       />

@@ -89,8 +89,4 @@ export const adminEn = {
   "admin.members.expires": "Expires",
   "admin.members.actions": "Actions",
   "admin.members.cancel": "Cancel invitation",
-  "admin.members.cancelTitle": "Cancel this invitation?",
-  "admin.members.cancelBody": "Its link stops working for anyone who holds it.",
-  "admin.members.keep": "Keep invitation",
-  "admin.members.cancelling": "Cancelling…",
 } as const;

@@ -93,8 +93,4 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.members.expires": "만료",
   "admin.members.actions": "동작",
   "admin.members.cancel": "초대 취소",
-  "admin.members.cancelTitle": "이 초대를 취소할까요?",
-  "admin.members.cancelBody": "링크를 가진 누구도 더 이상 쓸 수 없습니다.",
-  "admin.members.keep": "초대 유지",
-  "admin.members.cancelling": "취소하는 중…",
 };

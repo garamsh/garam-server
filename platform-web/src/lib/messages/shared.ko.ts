@@ -70,12 +70,6 @@ export const sharedKo = {
   "shared.unsentOperator":
     "garam이 응답하지 않아 운영자가 등록되었는지 알 수 없습니다. 다시 시도하기 전에 운영자 목록을 확인하세요.",
   "shared.makeRole": "{role}(으)로 변경",
-  "shared.makeRoleTitle": "{name}님을 {role}(으)로 변경할까요?",
-  "shared.makeRolePending": "변경하는 중…",
-  "shared.roleEffect.owner":
-    "소유자는 조직과 다른 소유자를 관리하고 조직을 삭제할 수 있습니다.",
-  "shared.roleEffect.admin": "관리자는 구성원, 팀, 프로젝트를 관리합니다.",
-  "shared.roleEffect.member": "구성원은 조직이 공유한 것을 사용합니다.",
   "shared.admitsAs": "구성원 한 명을 {role}(으)로 한 번 들어오게 합니다.",
   "shared.somethingWrong": "문제가 생겼습니다",
   "shared.tryAgain": "다시 시도",

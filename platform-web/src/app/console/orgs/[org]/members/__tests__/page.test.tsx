@@ -9,6 +9,7 @@ import {
   type MemberRow,
 } from "@/app/console/_components/member-list";
 import MembersPage from "@/app/console/orgs/[org]/members/page";
+import { UndoToasts } from "@/app/console/_components/undo-toast";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
@@ -63,13 +64,24 @@ const BOB_ROW: MemberRow = {
 };
 const FILTERS: MemberFilters = { team: "", runs: "", teams: [], runsOn: null };
 
+/** The undo time, short enough for a test to wait it out. */
+const UNDO = 150;
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <TooltipProvider>
+      <UndoToasts delay={UNDO}>{children}</UndoToasts>
+    </TooltipProvider>
+  );
+}
+
 function renderPeople(query: Record<string, string> = {}) {
   return renderServerComponent(
     MembersPage({
       params: Promise.resolve({ org: "acme" }),
       searchParams: Promise.resolve(query),
     }),
-    { wrapper: TooltipProvider },
+    { wrapper: Shell },
   );
 }
 
@@ -176,7 +188,7 @@ describe("members", () => {
         }),
       );
 
-    it("names who sent each one and offers revoking it (ADR-0136)", async () => {
+    it("names who sent each one and sends the cancel only once the undo time has passed (ADR-0136)", async () => {
       const revoked: string[] = [];
       server.use(
         pendingOne(ALICE_ROW.grn),
@@ -192,21 +204,63 @@ describe("members", () => {
 
       await renderPeople();
 
-      const table = screen.getByRole("table", { name: "Pending invitations" });
+      const table = screen.getByRole("table", {
+        name: "Pending invitations",
+      });
       const row = within(table).getAllByRole("row")[1];
       expect(within(row).getByText("Admin")).toBeInTheDocument();
       expect(within(row).getByText("Alice")).toBeInTheDocument();
       await user.click(
         within(row).getByRole("button", { name: "Cancel invitation" }),
       );
-      const dialog = screen.getByRole("alertdialog", {
-        name: "Cancel this invitation?",
-      });
+
+      // No dialog asks first; the row is gone and the toast offers Undo.
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("table", { name: "Pending invitations" }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "The invitation will be cancelled.",
+      );
+      expect(revoked).toEqual([]);
+
+      await new Promise((r) => setTimeout(r, UNDO * 2));
+      await waitFor(() => expect(revoked).toEqual([ID]));
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "The invitation was cancelled.",
+        ),
+      );
+    });
+
+    it("brings the invitation back and sends nothing when the cancel is undone", async () => {
+      const revoked: string[] = [];
+      server.use(
+        pendingOne(ALICE_ROW.grn),
+        http.delete(
+          `${API_URL}/v1/orgs/acme/invitations/:invitation`,
+          ({ params }) => {
+            revoked.push(String(params.invitation));
+            return new HttpResponse(null, { status: 204 });
+          },
+        ),
+      );
+      const user = userEvent.setup();
+      await renderPeople();
+      const row = within(
+        screen.getByRole("table", { name: "Pending invitations" }),
+      ).getAllByRole("row")[1];
       await user.click(
-        within(dialog).getByRole("button", { name: "Cancel invitation" }),
+        within(row).getByRole("button", { name: "Cancel invitation" }),
       );
 
-      await waitFor(() => expect(revoked).toEqual([ID]));
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      await new Promise((r) => setTimeout(r, UNDO * 3));
+
+      expect(
+        screen.getByRole("table", { name: "Pending invitations" }),
+      ).toBeInTheDocument();
+      expect(revoked).toEqual([]);
     });
 
     it("names an inviter who left by their identifier", async () => {

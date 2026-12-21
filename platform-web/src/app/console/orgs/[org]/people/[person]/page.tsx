@@ -125,6 +125,7 @@ export default async function PersonPage({ params }: Params) {
           member={member.userGrn}
           name={name}
           role={candidate}
+          from={member.role}
         />
       ))}
     </>
