@@ -38,5 +38,14 @@ func RecordSend(ctx context.Context, tx pgx.Tx, s audit.Send) error {
 		params.MessageID = pgtype.Text{String: id, Valid: true}
 		params.MessageCreatedAt = pgxtype.Timestamptz(stored)
 	}
+	// A send a bot made for its owner names the owner, the context's
+	// where the event was built without it.
+	owner := s.Owner()
+	if owner.IsZero() {
+		owner = audit.OwnerFrom(ctx)
+	}
+	if !owner.IsZero() {
+		params.OwnerGrn = pgtype.Text{String: owner.String(), Valid: true}
+	}
 	return pgxerr.Classify(db.New(tx).RecordSend(ctx, params), "record send", nil, nil)
 }

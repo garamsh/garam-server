@@ -3,6 +3,8 @@ package api
 import (
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -18,3 +20,6 @@ func SetLiveKeepAlive(d time.Duration) time.Duration {
 	liveKeepAlive = d
 	return prev
 }
+
+// PartiesOf is who a question about u is asked of.
+func PartiesOf(u *user.User) policydecision.Question { return partiesOf(u) }

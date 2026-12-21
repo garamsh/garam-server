@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
@@ -70,7 +71,11 @@ func crossingRefusal(sender, recipient grn.GRN, key string) (from, to grn.GRN, r
 // the organization is the error, recorded as a refused send before it
 // is answered (ADR-0106). A service or a store that cannot answer is
 // the error too, and nothing is stored.
-func (s *Server) authorizeSend(ctx context.Context, sender, recipient grn.GRN, fence *message.Fence) (bool, error) {
+//
+// delegated is the token the post came with where it was a bot's
+// delegated one, nil otherwise: the policy service is then asked for the
+// owner and the bot both (ADR-0374 decision 4).
+func (s *Server) authorizeSend(ctx context.Context, sender, recipient grn.GRN, fence *message.Fence, delegated *identity.Accepted) (bool, error) {
 	if err := sender.Validate(); err != nil {
 		return false, err
 	}
@@ -87,7 +92,7 @@ func (s *Server) authorizeSend(ctx context.Context, sender, recipient grn.GRN, f
 	if held == nil {
 		return true, nil
 	}
-	allowed, err := s.decide(ctx, sender, recipient)
+	allowed, err := s.decide(ctx, sender, recipient, delegated)
 	if err != nil {
 		return false, err
 	}
@@ -131,17 +136,30 @@ func (s *Server) heldBot(ctx context.Context, recipient grn.GRN) (*bot.Bot, erro
 }
 
 // decide asks the policy service whether sender may send to recipient.
-func (s *Server) decide(ctx context.Context, sender, recipient grn.GRN) (bool, error) {
-	return s.allows(ctx, sender, message.ActionSend, recipient)
+// For a bot's delegated token it asks as the owner with the bot as the
+// actor, and the service allows only where both are allowed.
+func (s *Server) decide(ctx context.Context, sender, recipient grn.GRN, delegated *identity.Accepted) (bool, error) {
+	return s.allows(ctx, askedAs(sender, delegated), message.ActionSend, recipient)
 }
 
-// allows asks the policy service whether subject may take action on
-// resource.
-func (s *Server) allows(ctx context.Context, subject grn.GRN, action string, resource grn.GRN) (bool, error) {
+// askedAs is the question's parties for sender: the sender itself, or
+// the owner a delegated token speaks for with the bot as the actor
+// (ADR-0374 decision 4).
+func askedAs(sender grn.GRN, delegated *identity.Accepted) policydecision.Question {
+	if delegated == nil {
+		return policydecision.Question{Subject: sender}
+	}
+	return policydecision.Question{Subject: delegated.Owner, Actor: delegated.Bot}
+}
+
+// allows asks the policy service whether the question's parties may take
+// action on resource.
+func (s *Server) allows(ctx context.Context, parties policydecision.Question, action string, resource grn.GRN) (bool, error) {
 	if s.decisions == nil {
 		return false, errNoSendPolicy
 	}
-	d, err := s.decisions.Evaluate(ctx, policydecision.Question{Subject: subject, Action: action, Resource: resource})
+	parties.Action, parties.Resource = action, resource
+	d, err := s.decisions.Evaluate(ctx, parties)
 	if err != nil {
 		// Whatever the service's status, a decision it did not make is
 		// unavailable, never a permission denial the caller could read

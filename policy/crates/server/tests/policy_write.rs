@@ -48,6 +48,8 @@ const OWEN: Named = ("Iam::User", "grn:acme/iam/user/owen");
 const KIM: Named = ("Iam::User", "grn:acme/iam/user/kim");
 const GIL: Named = ("Iam::User", "grn:globex/iam/user/gil");
 const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
+/// A bot lee registered: it carries lee as its `owner`, so it acts for lee.
+const LEE_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/lee-bot");
 const PLATFORM: &str = "platform";
 const CODEHUB: &str = "grn:acme/iam/installation/codehub";
 /// The slug the platform names lee's administrator link by:

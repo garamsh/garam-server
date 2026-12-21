@@ -831,7 +831,7 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, errorx.New(errorx.KindUnavailable, "Cowork is not configured"))
 		return
 	}
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botCall(r, orgSlug, bot, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return

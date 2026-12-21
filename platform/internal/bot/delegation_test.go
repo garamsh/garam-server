@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -151,6 +152,12 @@ type clusterFixture struct {
 }
 
 func newClusterFixture(t *testing.T) *clusterFixture {
+	return newClusterFixtureAt(t, 2)
+}
+
+// newClusterFixtureAt is newClusterFixture with the deployment of the
+// audience at level (ADR-0374 decision 6).
+func newClusterFixtureAt(t *testing.T, level int) *clusterFixture {
 	t.Helper()
 	deviceKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
@@ -162,7 +169,7 @@ func newClusterFixture(t *testing.T) *clusterFixture {
 		jwks(t, workloadKey, workloadKeyID))
 	require.NoError(t, err)
 	deployments, err := app.ParseDeployments([]byte(
-		`{"codehub":{"server":"https://codehub.example","audience":"` + codehubAudience + `"}}`))
+		`{"codehub":{"server":"https://codehub.example","audience":"` + codehubAudience + `","level":` + strconv.Itoa(level) + `}}`))
 	require.NoError(t, err)
 	f := &clusterFixture{
 		store: &delegationStore{deviceKey: deviceKey, identity: &id, spent: map[string]bool{},
@@ -265,6 +272,21 @@ func TestMintDelegation_SignsTheBotsTokenForItsOrganization(t *testing.T) {
 		Audience: codehubAudience, Token: "signed.delegation", ExpiresIn: signer.MaxDelegationLifetime,
 		ExpiresAt: now.Add(signer.MaxDelegationLifetime)}, got)
 	assert.True(t, f.store.spent[self.String()+" "+delegationAssert], "the assertion's jti is spent")
+}
+
+// TestMintDelegation_OwnedByAnOrganizationGoesOnlyToALevelTwoDeployment
+// holds the rule that a token whose owner is an organization is signed
+// only for a deployment that checks its key and asks with the actor
+// (ADR-0374 decision 6): a deployment that does not is refused with
+// nothing signed and the assertion unspent.
+func TestMintDelegation_OwnedByAnOrganizationGoesOnlyToALevelTwoDeployment(t *testing.T) {
+	for _, level := range []int{0, 1} {
+		f := newClusterFixtureAt(t, level)
+		_, err := f.svc.MintDelegation(context.Background(), f.exchange(t))
+		require.ErrorIs(t, err, identity.ErrOwnerLevel, "level %d", level)
+		assert.Empty(t, f.issuer.issued, "level %d signs nothing", level)
+		assert.Empty(t, f.store.spent, "level %d spends nothing", level)
+	}
 }
 
 // TestMintDelegation_AcceptsAJWTSVIDWhereTheRegistrationRecordedOne is

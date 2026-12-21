@@ -8,6 +8,7 @@
 package audit
 
 import (
+	"context"
 	"time"
 
 	"github.com/garamsh/garam/lib/grn"
@@ -35,7 +36,35 @@ type Send struct {
 	decision  Decision
 	messageID string
 	stored    time.Time
+	// owner is the person or organization a bot sent for, zero where
+	// the sender acted for itself (ADR-0374 decision 3).
+	owner grn.GRN
 }
+
+type ownerKey struct{}
+
+// OnBehalfOf marks ctx as the context of a send a bot makes for owner,
+// so the event written under it names the owner beside the bot.
+func OnBehalfOf(ctx context.Context, owner grn.GRN) context.Context {
+	return context.WithValue(ctx, ownerKey{}, owner)
+}
+
+// OwnerFrom answers the owner [OnBehalfOf] marked ctx with, zero where
+// it marked none.
+func OwnerFrom(ctx context.Context) grn.GRN {
+	owner, _ := ctx.Value(ownerKey{}).(grn.GRN)
+	return owner
+}
+
+// ForOwner is the send as sent for owner, the sender being the bot
+// that acted for them.
+func (s Send) ForOwner(owner grn.GRN) Send {
+	s.owner = owner
+	return s
+}
+
+// Owner is who the sender acted for, zero where it acted for itself.
+func (s Send) Owner() grn.GRN { return s.owner }
 
 // Authorized is the send from sender to recipient that stored the
 // message id, which the queue stored at stored.

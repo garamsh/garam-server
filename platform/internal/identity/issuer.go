@@ -132,6 +132,9 @@ type Issuer struct {
 	// proofs verifies the DPoP proofs a native client's token requests
 	// carry (ADR-0362 decision 8), nil where the issuer is given none.
 	proofs *dpop.Verifier
+	// instances reads a cluster's device where a token it asked for is
+	// accepted, nil where the issuer is given none (ADR-0374).
+	instances Instances
 }
 
 // Option is a setting of [NewIssuer] beyond what every issuer has.
@@ -309,7 +312,7 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 		return Exchanged{}, ErrInvalidRequest
 	case req.ActorToken != "" && req.ActorTokenType != TokenTypeJWT:
 		return Exchanged{}, ErrInvalidRequest
-	case !knownAudience(req.Audience):
+	case !knownAudience(req.Audience) && !(req.ActorToken != "" && req.Audience == i.issuer):
 		return Exchanged{}, ErrInvalidTarget
 	}
 	session, err := i.sessions.Get(ctx, req.SubjectToken)
@@ -441,9 +444,21 @@ func newJTI() (string, error) {
 // (ADR-0141 item 3). proofKey is the thumbprint of the key the DPoP
 // proof presented with token was signed by, empty where none was: a
 // token bound by `cnf` is active only beside a proof of its key, and a
-// bearer token only without one (RFC 9449 §7.1). An error is a store
-// that could not be read.
+// bearer token only without one (RFC 9449 §7.1). A bot's token, which
+// is bound, is active where [Issuer.acceptBound]'s switches hold, and
+// its claims carry the actor, the client and the scope (ADR-0374
+// decision 7). An error is a store that could not be read.
 func (i *Issuer) Introspect(ctx context.Context, audience, token, proofKey string) (signer.Claims, bool, error) {
+	if proofKey != "" {
+		if i.botOwners == nil {
+			return signer.Claims{}, false, nil
+		}
+		claims, _, err := i.acceptBound(ctx, token, proofKey, audience)
+		if errors.Is(err, ErrDelegationRefused) {
+			return signer.Claims{}, false, nil
+		}
+		return claims, err == nil, err
+	}
 	claims, err := i.verify(token, i.now(), proofKey)
 	if err != nil || claims.Issuer != i.issuer || claims.Audience != audience || claims.SessionID == "" {
 		return signer.Claims{}, false, nil

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/garamsh/garam-server/platform/internal/message"
+
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -29,7 +31,7 @@ var errNotTheBot = errorx.New(errorx.KindPermissionDenied, "the token is another
 // cursor names (ADR-0360). It authenticates as PollBotMailbox does, and
 // the turns are the chat's, never the mailbox's.
 func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.PollBotChatParams) {
-	caller, ok := s.botCaller(w, r)
+	caller, ok := s.botCaller(w, r, message.ActionSend)
 	if !ok {
 		return
 	}
@@ -88,7 +90,7 @@ func (s *Server) mayStillChat(bot grn.GRN) chat.Admit {
 // their message (ADR-0360). A turn keeps one answer, so a retried reply
 // is answered with the first.
 func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, turn string) {
-	caller, ok := s.botCaller(w, r)
+	caller, ok := s.botCaller(w, r, message.ActionSend)
 	if !ok {
 		return
 	}

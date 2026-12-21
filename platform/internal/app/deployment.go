@@ -24,7 +24,19 @@ type Deployment struct {
 	app      string
 	server   string
 	audience string
+	level    int
 }
+
+// The levels a deployment handles a bot's token at (ADR-0374 decision
+// 6): one that reads neither `act` nor `cnf`, one that reads `act`, and
+// one that also checks the key `cnf` binds the token to and asks the
+// policy service with the actor. A deployment that says none is
+// [LevelUnaware].
+const (
+	LevelUnaware = 0
+	LevelActor   = 1
+	LevelBound   = 2
+)
 
 // App is the slug of the app deployed.
 func (d Deployment) App() string { return d.app }
@@ -35,6 +47,10 @@ func (d Deployment) Server() string { return d.server }
 // Audience is the aud a token for the deployment carries.
 func (d Deployment) Audience() string { return d.audience }
 
+// Level is how the deployment handles a bot's token, one of
+// [LevelUnaware], [LevelActor] and [LevelBound].
+func (d Deployment) Level() int { return d.level }
+
 // Deployments are the platform's deployments of its apps, at most one
 // each, no two of one audience. They are the deployment's configuration
 // and an organization holds those of the apps it has installed
@@ -44,7 +60,8 @@ type Deployments struct {
 }
 
 // ParseDeployments reads a JSON object from an app's slug to its
-// "server" and "audience". Empty input holds none. reserved names the
+// "server" and "audience", and its "level" where it has one (0 to 2,
+// none is 0). Empty input holds none. reserved names the
 // audiences garam's own tokens are accepted for, which no deployment
 // may take: a token signed for one would be accepted there.
 func ParseDeployments(raw []byte, reserved ...string) (Deployments, error) {
@@ -57,6 +74,7 @@ func ParseDeployments(raw []byte, reserved ...string) (Deployments, error) {
 	var named map[string]struct {
 		Server   string `json:"server"`
 		Audience string `json:"audience"`
+		Level    int    `json:"level"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -76,13 +94,16 @@ func ParseDeployments(raw []byte, reserved ...string) (Deployments, error) {
 			u.RawQuery != "" || u.Fragment != "" {
 			return invalid(slug + ": server is an https URL with a host and no user, query or fragment")
 		}
+		if d.Level < LevelUnaware || d.Level > LevelBound {
+			return invalid(slug + ": level is 0, 1 or 2")
+		}
 		if d.Audience == "" || slices.Contains(reserved, d.Audience) {
 			return invalid(slug + ": audience is empty or one garam's own tokens are accepted for")
 		}
 		if other, taken := parsed[d.Audience]; taken {
 			return invalid("one audience names two deployments: " + other.app + " and " + slug)
 		}
-		parsed[d.Audience] = Deployment{app: slug, server: d.Server, audience: d.Audience}
+		parsed[d.Audience] = Deployment{app: slug, server: d.Server, audience: d.Audience, level: d.Level}
 	}
 	return Deployments{byAudience: parsed}, nil
 }

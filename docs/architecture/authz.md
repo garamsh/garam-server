@@ -216,8 +216,10 @@ type `grn` are built. A resource's properties are still refused.
 [ADR-0206](./adr/0206-codehub-asks-to-run-release-and-delete-a-repository-and-to-delete-its-organization.md)
 adds `repo.run`, `repo.release` and `repo.delete`, which covers a
 restore, each asked of a whole repository with no `path` and held by
-owners and administrators, and `org.delete`, held by owners alone. The
-platform's role table holds the nine actions. **Not built:**
+owners and administrators, and `org.delete`, held by owners alone.
+[ADR-0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
+adds `repo.propose`, asked and held as `repo.release` is. The
+platform's role table holds the ten actions. **Not built:**
 codehub's outbox with a sequence per entity, which feeds its
 repositories, and the runner as an `Iam::Bot` that codehub registers
 and that holds no role by default.
@@ -380,6 +382,14 @@ host or the secret as the request's context, so a policy names
 `context.site` and the like. The worker role holds them, and an
 organization narrows with a forbid. `policydecision.Question` carries
 the context to the service.
+
+[ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)
+asks for a bot acting by its delegated token the owner as subject and
+the bot as actor, which the service allows only where it allows both;
+so `message.send`, `bot.tool-call`, `bot.site-reach` and
+`bot.secret-use` apply to a `User` as well as a bot, and
+`role-owner`, `role-admin` and `role-member` hold them beside
+`role-worker`.
 
 [ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 removes every permission that read a bot's ownership or a bot's type.

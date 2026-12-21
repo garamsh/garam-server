@@ -167,6 +167,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 			org.ActionCodehubRepoRelease,
+			org.ActionCodehubRepoPropose,
 		},
 		org.RoleOwner.Actions())
 	assert.Equal(t,
@@ -189,6 +190,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 			org.ActionCodehubRepoRelease,
+			org.ActionCodehubRepoPropose,
 		},
 		org.RoleAdmin.Actions())
 	assert.Equal(t,
@@ -351,6 +353,7 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 			org.ActionCodehubRepoRelease,
+			org.ActionCodehubRepoPropose,
 		},
 		org.ActionsFor([]string{"member", "admin"}))
 	assert.Empty(t, org.ActionsFor([]string{"superuser"}))
@@ -371,6 +374,7 @@ func TestRoleActions_AMemberReadsRepositoriesAndOnlyOwnersAndAdminsWrite(t *test
 		org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 		org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 		org.ActionCodehubRepoRelease,
+		org.ActionCodehubRepoPropose,
 	} {
 		assert.Contains(t, org.RoleOwner.Actions(), action)
 		assert.Contains(t, org.RoleAdmin.Actions(), action)
@@ -396,6 +400,7 @@ func TestIsAction_NamesNoCodehubAction(t *testing.T) {
 		org.ActionCodehubRepoRead, org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate,
 		org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete, org.ActionCodehubOrgDelete,
 		org.ActionCodehubRepoRelease,
+		org.ActionCodehubRepoPropose,
 		org.ActionCodehubRunnerAdminister, org.ActionCodehubOrgUse,
 	} {
 		assert.False(t, org.IsAction(action), action)

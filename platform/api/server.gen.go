@@ -3448,6 +3448,12 @@ type ConnectionAccessToken struct {
 
 	// Hosts The destinations it may go to, in the gateway's hosts grammar.
 	Hosts []string `json:"hosts"`
+
+	// Kind How the host reads the token the header carries: `Bearer`, a bearer token (ADR-0374, garam-server).
+	Kind string `json:"kind"`
+
+	// UserAgentComment The comment the gateway appends to the User-Agent of a request it puts the token in, `garam-bot=<bot GRN>`, and `; owner=<owner GRN>` where the bot acts for an owner. It carries GRNs alone, no name or address.
+	UserAgentComment string `json:"user_agent_comment"`
 }
 
 // ConnectionAllowList Which of the organization's bots may use a connection: all of them where `allBots` is true, and otherwise the bots `bots` names.

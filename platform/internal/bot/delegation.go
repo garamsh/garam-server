@@ -167,6 +167,9 @@ func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (De
 	if !slices.Contains(services, declaredService{Name: deployment.App(), Audience: deployment.Audience()}) {
 		return out, ErrServiceAudienceRefused
 	}
+	if err := identity.CheckOwnerLevel(out.Owner, deployment.Level()); err != nil {
+		return out, err
+	}
 	scope, err := actionsOf(deployment.App(), ex.Scope)
 	if err != nil {
 		return out, err

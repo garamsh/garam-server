@@ -82,7 +82,7 @@ bot whose record names no person yet, and what is spent.
    by another key or with a `cnf.jwk` that is not a public P-256 key,
    a spent `jti`, and a bot that is not the person's. A missing or
    misnamed `actor_token_type`, a `scope` that is empty, longer than 32
-   names, repeats one or names no action of the audience,  and a `scope` or
+   names, repeats one or names no action of the audience, and a `scope` or
    `actor_token_type` without an `actor_token` are `invalid_request`.
    An issuer without the DPoP verifier refuses the exchange as a server
    fault and not as a grant.

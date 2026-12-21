@@ -114,6 +114,26 @@ async fn an_owner_and_an_administrator_read_the_audit_and_a_member_and_a_foreign
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_denial_asked_for_a_bot_is_recorded_naming_the_bot_as_its_actor(pool: PgPool) {
     seed(&pool).await;
+    // A bot acts for the subject only where it is the subject's: lee's
+    // own bot carries lee as its owner, and one with none is its
+    // organization's (ADR-0367 decision 3).
+    let engine = Engine::load().unwrap();
+    let owned = EntityChange::upsert(
+        &engine,
+        uid(LEE_BOT),
+        1,
+        Upsert {
+            org: Some(uid(ORG)),
+            owner: Some(uid(LEE)),
+            parents: vec![uid(MEMBERS), uid(ORG)],
+            ..Upsert::default()
+        },
+    )
+    .unwrap();
+    EntityStore::new(pool.clone(), engine)
+        .apply(&[owned])
+        .await
+        .unwrap();
     let mut service = platform(pool).await;
     let actors = |records: Vec<pb::AuditRecord>| -> Vec<(String, String)> {
         of_kind(records, pb::AuditRecordKind::Denial)
@@ -128,7 +148,7 @@ async fn a_denial_asked_for_a_bot_is_recorded_naming_the_bot_as_its_actor(pool: 
     // names no actor.
     assert!(
         !service
-            .asks_for(LEE, Some(BOT.1), "iam:bot.watch", false)
+            .asks_for(LEE, Some(LEE_BOT.1), "iam:bot.watch", false)
             .await
     );
     assert!(!service.asks(KIM, "iam:bot.watch", false).await);
@@ -139,7 +159,7 @@ async fn a_denial_asked_for_a_bot_is_recorded_naming_the_bot_as_its_actor(pool: 
         recorded,
         [
             (KIM.1.to_owned(), String::new()),
-            (LEE.1.to_owned(), BOT.1.to_owned()),
+            (LEE.1.to_owned(), LEE_BOT.1.to_owned()),
         ]
     );
 }

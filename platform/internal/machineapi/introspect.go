@@ -55,9 +55,19 @@ func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An installation reads the tokens of the audience its app's slug
-	// is, and no other's. The request carries no DPoP proof, so a token
-	// bound to a key is answered inactive.
-	claims, active, err := s.issuer.Introspect(r.Context(), installation.Service, form.Get("token"), "")
+	// is, and no other's. A token bound to a key is active only where
+	// the installation names, as dpop_jkt, the thumbprint of the key of
+	// the proof it verified with the token (ADR-0374 decision 7): garam
+	// holds no request of the bot's to check a proof against, so the
+	// installation, which proved itself above, is the one that did.
+	proofKey := ""
+	if values, ok := form["dpop_jkt"]; ok {
+		if proofKey = values[0]; proofKey == "" {
+			writeOAuthError(w, &oauthRefusal{machinegen.InvalidRequest, "dpop_jkt is the thumbprint of the proof's key"})
+			return
+		}
+	}
+	claims, active, err := s.issuer.Introspect(r.Context(), installation.Service, form.Get("token"), proofKey)
 	if err != nil {
 		writeOAuthError(w, err)
 		return
@@ -67,7 +77,7 @@ func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	iat, exp := int(claims.IssuedAt.Unix()), int(claims.IssuedAt.Add(claims.Lifetime).Unix())
-	writeJSON(w, http.StatusOK, machinegen.Introspection{
+	answer := machinegen.Introspection{
 		Active: true,
 		Iss:    &claims.Issuer,
 		Sub:    &claims.Subject,
@@ -76,5 +86,12 @@ func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
 		Exp:    &exp,
 		Jti:    &claims.JTI,
 		Sid:    &claims.SessionID,
-	})
+	}
+	if claims.Actor != "" {
+		answer.Act = &struct {
+			Sub string `json:"sub"`
+		}{Sub: claims.Actor}
+		answer.ClientId, answer.Scope = &claims.ClientID, &claims.Scope
+	}
+	writeJSON(w, http.StatusOK, answer)
 }

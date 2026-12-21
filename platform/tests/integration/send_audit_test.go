@@ -193,7 +193,7 @@ func TestSendAudit_NoEventCarriesABody(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"id", "sender_grn", "recipient_grn", "sender_org", "recipient_org",
-		"decision", "message_id", "message_created_at", "recorded_at"}, columns,
+		"decision", "message_id", "message_created_at", "recorded_at", "owner_grn"}, columns,
 		"the record holds no column a body could be written to")
 
 	assert.Equal(t, 1, countRows(t, s.p,
