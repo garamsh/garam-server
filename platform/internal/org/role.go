@@ -273,6 +273,7 @@ const (
 	ActionCodehubRepoDelete       = "codehub:repo.delete"
 	ActionCodehubOrgDelete        = "codehub:org.delete"
 	ActionCodehubRepoRelease      = "codehub:repo.release"
+	ActionCodehubRepoPropose      = "codehub:repo.propose"
 )
 
 // actions is every action above: the ones a browser-facing operation
@@ -419,6 +420,7 @@ var codehubActions = []struct {
 	{ActionCodehubRepoRun, false},
 	{ActionCodehubRepoDelete, false},
 	{ActionCodehubRepoRelease, false},
+	{ActionCodehubRepoPropose, false},
 }
 
 // codehubActionsHeld returns the codehub actions an owner or admin

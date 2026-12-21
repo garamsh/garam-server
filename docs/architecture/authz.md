@@ -216,8 +216,10 @@ type `grn` are built. A resource's properties are still refused.
 [ADR-0206](./adr/0206-codehub-asks-to-run-release-and-delete-a-repository-and-to-delete-its-organization.md)
 adds `repo.run`, `repo.release` and `repo.delete`, which covers a
 restore, each asked of a whole repository with no `path` and held by
-owners and administrators, and `org.delete`, held by owners alone. The
-platform's role table holds the nine actions. **Not built:**
+owners and administrators, and `org.delete`, held by owners alone.
+[ADR-0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
+adds `repo.propose`, asked and held as `repo.release` is. The
+platform's role table holds the ten actions. **Not built:**
 codehub's outbox with a sequence per entity, which feeds its
 repositories, and the runner as an `Iam::Bot` that codehub registers
 and that holds no role by default.
