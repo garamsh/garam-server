@@ -245,18 +245,9 @@ UPDATE invitations SET accepted_by = sqlc.arg('accepted_by')
 WHERE token = sqlc.arg('token') AND accepted_by IS NULL
   AND accepted_at = sqlc.arg('claimed_at');
 
--- Binds an address to the account unless another account holds it,
--- and answers the account that holds it afterwards, which the caller
--- compares with its own (ADR-0359). The no-op update makes a conflict
--- answer, and lock, the row that stands.
--- name: BindEmail :one
-INSERT INTO email_bindings (address_hash, user_grn, bound_at)
-VALUES (sqlc.arg('address_hash'), sqlc.arg('user_grn'), sqlc.arg('bound_at'))
-ON CONFLICT (address_hash) DO UPDATE SET address_hash = email_bindings.address_hash
-RETURNING user_grn;
-
--- name: EmailBinding :one
-SELECT user_grn FROM email_bindings WHERE address_hash = $1;
+-- The verified address a user signs in with, as its hash (ADR-0359).
+-- name: SignInAddress :one
+SELECT address_hash FROM sign_in_addresses WHERE user_grn = $1;
 
 -- Matches only the claim taken at claimed_at, so it undoes no other
 -- holder's claim and never an accepted invitation.

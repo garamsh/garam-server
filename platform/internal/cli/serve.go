@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -239,7 +240,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
-		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).
+		WithSignInAddresses(mailpg.New(pool))
 	if invitationMail != nil {
 		srv.WithMail(*invitationMail)
 	}

@@ -9,7 +9,6 @@ import (
 	texttemplate "text/template"
 	"time"
 
-	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/errorx"
@@ -17,10 +16,12 @@ import (
 
 // InvitationMail is what mailing an invitation needs (ADR-0359): the
 // Sender the deployment configured, the addresses nothing is sent to
-// again, and the console's origin, which the invitation's link opens.
+// again, each organization's count of sends, and the console's origin,
+// which the invitation's link opens.
 type InvitationMail struct {
 	Sender       mail.Sender
 	Suppressions mail.SuppressionStore
+	Sends        mail.SendBound
 	// Console is the console's origin, such as https://garam.sh.
 	Console *url.URL
 }
@@ -34,36 +35,69 @@ func (s *Server) WithMail(m InvitationMail) *Server {
 	return s
 }
 
+// WithSignInAddresses keeps the address each user's provider verified
+// at sign-in, which an invitation mailed to another address is refused
+// against (ADR-0359).
+func (s *Server) WithSignInAddresses(store mail.SignInAddressStore) *Server {
+	s.signInAddresses = store
+	return s
+}
+
 // invitationMailTimeout bounds the mail service's part of the request
 // that creates the invitation.
 const invitationMailTimeout = 20 * time.Second
 
-// mailInvitation mails inv to address and answers what became of it.
-// The invitation stands whatever this answers: a suppressed address or
-// a refused mail leaves its link as the way to hand it over. Nothing
-// logged names the address.
-func (s *Server) mailInvitation(ctx context.Context, inv *org.Invitation, orgName, address string) apigen.InvitationMail {
+// Each organization mails at most invitationMailLimit invitations in
+// any invitationMailWindow, so a compromised or careless admin account
+// cannot turn garam's sending reputation into its own.
+const (
+	invitationMailLimit  = 50
+	invitationMailWindow = time.Hour
+)
+
+// mailInvitation creates inv and mails it to address. An address
+// garam sends nothing to, and an organization past its bound, are
+// refused before anything is written; a mail the service refuses
+// deletes the invitation again, since nobody else holds its token.
+// Nothing logged names the address.
+func (s *Server) mailInvitation(ctx context.Context, inv *org.Invitation, address string) error {
 	suppressed, err := s.mail.Suppressions.Suppressed(ctx, *inv.Email)
 	if err != nil {
-		slog.WarnContext(ctx, "invitation mail not sent: suppression unread",
-			slog.String("org", inv.Organization.String()), slog.String("error", err.Error()))
-		return apigen.InvitationMailFailed
+		return err
 	}
 	if suppressed {
-		return apigen.InvitationMailSuppressed
+		return mail.ErrSuppressed
 	}
-	m, err := invitationMessage(s.mail.Console, inv, orgName, address)
-	if err == nil {
-		ctx, cancel := context.WithTimeout(ctx, invitationMailTimeout)
-		defer cancel()
-		err = s.mail.Sender.Send(ctx, m)
-	}
+	o, err := s.orgs.GetOrg(ctx, inv.Organization)
 	if err != nil {
+		return err
+	}
+	m, err := invitationMessage(s.mail.Console, inv, o.Name, address)
+	if err != nil {
+		return err
+	}
+	taken, err := s.mail.Sends.TakeSend(ctx, inv.Organization, invitationMailLimit, invitationMailWindow)
+	if err != nil {
+		return err
+	}
+	if !taken {
+		return mail.ErrRateLimited
+	}
+	if err := s.orgs.CreateInvitation(ctx, inv); err != nil {
+		return err
+	}
+	sendCtx, cancel := context.WithTimeout(ctx, invitationMailTimeout)
+	defer cancel()
+	if err := s.mail.Sender.Send(sendCtx, m); err != nil {
 		slog.WarnContext(ctx, "invitation mail not sent",
 			slog.String("org", inv.Organization.String()), slog.String("error", err.Error()))
-		return apigen.InvitationMailFailed
+		if err := s.orgs.RevokeInvitation(context.WithoutCancel(ctx), inv.Organization, inv.ID); err != nil {
+			slog.WarnContext(ctx, "unsent invitation not deleted",
+				slog.String("org", inv.Organization.String()), slog.String("error", err.Error()))
+		}
+		return mail.ErrFailed
 	}
-	return apigen.InvitationMailSent
+	return nil
 }
 
 // invitationWords are the words of one language the mail is written in.

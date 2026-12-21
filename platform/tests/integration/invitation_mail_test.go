@@ -2,6 +2,8 @@ package integration_test
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,62 +50,118 @@ func mailSetup(t *testing.T) (*pgxpool.Pool, *orgpg.Store, grn.GRN, func(string)
 	return p, orgs, owner, newUser
 }
 
-// bindings counts the addresses bound to g.
-func bindings(t *testing.T, p *pgxpool.Pool, g grn.GRN) int {
-	t.Helper()
-	return countRows(t, p, `SELECT count(*) FROM email_bindings WHERE user_grn = $1`, g.String())
-}
-
-// TestAcceptInvitation_BindsAMailedAddressToItsAccount: the first
-// account to accept by an address holds it; a later invitation to it
-// refuses another account, stays unspent, and admits the holder.
-func TestAcceptInvitation_BindsAMailedAddressToItsAccount(t *testing.T) {
+// TestAcceptInvitation_AdmitsOnlyTheAccountVerifiedForTheAddress: an
+// account whose verified sign-in address is another is refused, adds
+// no member and leaves the invitation unspent; the account verified
+// for the address, however it was cased, accepts it.
+func TestAcceptInvitation_AdmitsOnlyTheAccountVerifiedForTheAddress(t *testing.T) {
 	p, orgs, owner, newUser := mailSetup(t)
 	ctx := context.Background()
+	addresses := mailpg.New(p)
 	ada, eve := newUser("ada"), newUser("eve")
+	adaHash, eveHash := mail.HashOf("ada@example.com"), mail.HashOf("eve@example.com")
+	require.NoError(t, addresses.RecordSignInAddress(ctx, ada, &adaHash))
+	require.NoError(t, addresses.RecordSignInAddress(ctx, eve, &eveHash))
 
-	_, err := orgs.AcceptInvitation(ctx, mailedInvitation(t, orgs, owner, "Ada@example.com"), ada)
-	require.NoError(t, err)
-	assert.Equal(t, 1, bindings(t, p, ada))
-	require.NoError(t, orgs.RemoveMember(ctx, grn.Org("acme"), ada, org.RoleMember))
-
-	again := mailedInvitation(t, orgs, owner, "ada@EXAMPLE.com")
-	_, err = orgs.AcceptInvitation(ctx, again, eve)
+	token := mailedInvitation(t, orgs, owner, "Ada@EXAMPLE.com")
+	_, err := orgs.AcceptInvitation(ctx, token, eve)
 	require.ErrorIs(t, err, org.ErrInvitationOtherAccount)
-	inv, err := orgs.GetInvitation(ctx, again)
+	inv, err := orgs.GetInvitation(ctx, token)
 	require.NoError(t, err)
 	assert.False(t, inv.Accepted())
 	_, err = orgs.GetMember(ctx, grn.Org("acme"), eve)
 	require.ErrorIs(t, err, org.ErrMemberNotFound)
 
-	_, err = orgs.AcceptInvitation(ctx, again, ada)
+	_, err = orgs.AcceptInvitation(ctx, token, ada)
 	require.NoError(t, err)
 }
 
-// TestClaimInvitation_RefusesAnAddressAnAccountHolds: registering by a
-// mailed invitation makes a new account, which an address bound
-// already never belongs to; an unbound address is the control, and
-// completing its claim binds it to the new account.
-func TestClaimInvitation_RefusesAnAddressAnAccountHolds(t *testing.T) {
+// TestAcceptInvitation_TakesAMailedInvitationFromAnAccountWithNoVerifiedAddress:
+// an account whose provider verified no address, or whose address was
+// forgotten at a later sign-in, accepts as it would a link.
+func TestAcceptInvitation_TakesAMailedInvitationFromAnAccountWithNoVerifiedAddress(t *testing.T) {
 	p, orgs, owner, newUser := mailSetup(t)
 	ctx := context.Background()
-	ada := newUser("ada")
-	_, err := orgs.AcceptInvitation(ctx, mailedInvitation(t, orgs, owner, "ada@example.com"), ada)
-	require.NoError(t, err)
+	addresses := mailpg.New(p)
+	pat := newUser("pat")
+	elsewhere := mail.HashOf("pat@elsewhere.example")
+	require.NoError(t, addresses.RecordSignInAddress(ctx, pat, &elsewhere))
+	_, err := orgs.AcceptInvitation(ctx, mailedInvitation(t, orgs, owner, "pat@example.com"), pat)
+	require.ErrorIs(t, err, org.ErrInvitationOtherAccount, "control: a verified address is checked")
 
-	bound := mailedInvitation(t, orgs, owner, "ada@example.com")
-	_, err = orgs.ClaimInvitation(ctx, bound)
-	require.ErrorIs(t, err, org.ErrInvitationOtherAccount)
-	inv, err := orgs.GetInvitation(ctx, bound)
+	require.NoError(t, addresses.RecordSignInAddress(ctx, pat, nil))
+	_, err = orgs.AcceptInvitation(ctx, mailedInvitation(t, orgs, owner, "pat@example.com"), pat)
 	require.NoError(t, err)
-	assert.False(t, inv.Accepted())
+}
 
-	free := mailedInvitation(t, orgs, owner, "new@example.com")
-	claimed, err := orgs.ClaimInvitation(ctx, free)
+// TestAcceptInvitation_OneOfTwoAccountsAcceptingAtOnceJoins: the claim
+// admits one of two concurrent accepts by the same mailed link.
+func TestAcceptInvitation_OneOfTwoAccountsAcceptingAtOnceJoins(t *testing.T) {
+	_, orgs, owner, newUser := mailSetup(t)
+	ctx := context.Background()
+	token := mailedInvitation(t, orgs, owner, "team@example.com")
+	accounts := []grn.GRN{newUser("one"), newUser("two")}
+
+	errs := make([]error, len(accounts))
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i, g := range accounts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, errs[i] = orgs.AcceptInvitation(ctx, token, g)
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	joined := 0
+	for i, err := range errs {
+		if err == nil {
+			joined++
+			continue
+		}
+		require.ErrorIs(t, err, org.ErrInvitationAccepted, "account %d", i)
+	}
+	assert.Equal(t, 1, joined)
+	members := 0
+	for _, g := range accounts {
+		if _, err := orgs.GetMember(ctx, grn.Org("acme"), g); err == nil {
+			members++
+		}
+	}
+	assert.Equal(t, 1, members)
+}
+
+// TestTakeSend_BoundsEachOrganizationApart: concurrent sends past the
+// bound count no more than it, and another organization's sends are
+// counted apart.
+func TestTakeSend_BoundsEachOrganizationApart(t *testing.T) {
+	p, orgs, _, _ := mailSetup(t)
+	ctx := context.Background()
+	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(grn.Org("other"), "Other")))
+	sends := mailpg.New(p)
+
+	var taken atomic.Int32
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, err := sends.TakeSend(ctx, grn.Org("acme"), 5, time.Hour)
+			assert.NoError(t, err)
+			if ok {
+				taken.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	assert.Equal(t, int32(5), taken.Load())
+
+	ok, err := sends.TakeSend(ctx, grn.Org("other"), 5, time.Hour)
 	require.NoError(t, err)
-	fresh := newUser("fresh")
-	require.NoError(t, orgs.CompleteInvitationClaim(ctx, claimed, fresh))
-	assert.Equal(t, 1, bindings(t, p, fresh))
+	assert.True(t, ok, "another organization is counted apart")
 }
 
 // TestSuppressions_KeepTheFirstCause reads back what the store keeps.

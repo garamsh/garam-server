@@ -208,3 +208,35 @@ func TestNewGoogleProvider_DiscoveryFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindUnavailable))
 }
+
+// TestGoogleProvider_ExchangeVerifiedEmail: the address is the
+// verified one only where Google says it verified it.
+func TestGoogleProvider_ExchangeVerifiedEmail(t *testing.T) {
+	issuer := newFakeIssuer(t)
+	ctx := context.Background()
+	p, err := authn.NewGoogleProvider(ctx, authn.GoogleConfig{
+		ClientID:     "client-id",
+		ClientSecret: "secret",
+		RedirectURL:  "http://localhost:8080/v1/auth/callback/google",
+		Issuer:       issuer.srv.URL,
+	})
+	require.NoError(t, err)
+	for _, verified := range []bool{true, false} {
+		issuer.claims = map[string]any{
+			"iss":            issuer.srv.URL,
+			"sub":            "117421510527410544321",
+			"aud":            "client-id",
+			"exp":            time.Now().Add(time.Hour).Unix(),
+			"iat":            time.Now().Unix(),
+			"email":          "ada@example.com",
+			"email_verified": verified,
+		}
+		identity, err := p.Exchange(ctx, "code", "verifier")
+		require.NoError(t, err)
+		want := ""
+		if verified {
+			want = "ada@example.com"
+		}
+		assert.Equal(t, want, identity.VerifiedEmail, "email_verified %v", verified)
+	}
+}

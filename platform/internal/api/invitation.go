@@ -77,30 +77,30 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		h := mail.HashOf(address)
 		inv.Email = &h
 	}
-	// The organization's name is read before the invitation is written,
-	// so a mail that cannot be written leaves nothing behind.
-	var orgName string
-	if address != "" {
-		o, err := s.orgs.GetOrg(r.Context(), g)
-		if err != nil {
+	if address == "" {
+		if err := s.orgs.CreateInvitation(r.Context(), inv); err != nil {
 			writeError(w, err)
 			return
 		}
-		orgName = o.Name
+		writeJSON(w, http.StatusCreated, apigen.Invitation{
+			Token:     &inv.Token,
+			OrgGrn:    inv.Organization.String(),
+			Role:      apigen.Role(inv.Role),
+			ExpiresAt: inv.ExpiresAt,
+		})
+		return
 	}
-	if err := s.orgs.CreateInvitation(r.Context(), inv); err != nil {
+	// A mailed invitation's token goes to the mailbox alone: the answer
+	// carries none, so whoever asked for it cannot accept it in the
+	// mailbox's place (ADR-0359).
+	if err := s.mailInvitation(r.Context(), inv, address); err != nil {
 		writeError(w, err)
 		return
 	}
 	out := apigen.Invitation{
-		Token:     inv.Token,
 		OrgGrn:    inv.Organization.String(),
 		Role:      apigen.Role(inv.Role),
 		ExpiresAt: inv.ExpiresAt,
-	}
-	if address != "" {
-		sent := s.mailInvitation(r.Context(), inv, orgName, address)
-		out.Mail = &sent
 	}
 	writeJSON(w, http.StatusCreated, out)
 }

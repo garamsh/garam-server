@@ -283,10 +283,13 @@ type fakeOrgStore struct {
 	members        map[string]*org.Membership
 	invitations    map[string]*org.Invitation
 	accepted       map[string]bool
-	// emails binds an address's Hash to the account that accepted an
-	// invitation mailed to it, as email_bindings does (ADR-0359).
-	emails map[mail.Hash]grn.GRN
-	claims int
+	// addresses is the verified address each user signs in with, as
+	// sign_in_addresses holds it (ADR-0359).
+	addresses map[grn.GRN]mail.Hash
+	claims    int
+	// completeErr is what CompleteInvitationClaim answers; nil
+	// completes it.
+	completeErr error
 }
 
 func newFakeOrgStore() *fakeOrgStore {
@@ -299,7 +302,7 @@ func newFakeOrgStore() *fakeOrgStore {
 		members:        map[string]*org.Membership{},
 		invitations:    map[string]*org.Invitation{},
 		accepted:       map[string]bool{},
-		emails:         map[mail.Hash]grn.GRN{},
+		addresses:      map[grn.GRN]mail.Hash{},
 	}
 }
 
@@ -768,7 +771,7 @@ func (s *fakeOrgStore) AcceptInvitation(_ context.Context, token string, userGRN
 		return nil, err
 	}
 	if inv.Email != nil {
-		if holder, ok := s.emails[*inv.Email]; ok && holder != userGRN {
+		if held, ok := s.addresses[userGRN]; ok && held != *inv.Email {
 			return nil, org.ErrInvitationOtherAccount
 		}
 	}
@@ -779,9 +782,6 @@ func (s *fakeOrgStore) AcceptInvitation(_ context.Context, token string, userGRN
 	}
 	s.members[k] = m
 	s.accepted[token] = true
-	if inv.Email != nil {
-		s.emails[*inv.Email] = userGRN
-	}
 	return m, nil
 }
 
@@ -808,7 +808,9 @@ func (s *fakeOrgStore) claimed() int {
 }
 
 func (s *fakeOrgStore) CompleteInvitationClaim(context.Context, *org.Invitation, grn.GRN) error {
-	return nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.completeErr
 }
 
 func (s *fakeOrgStore) ReleaseInvitationClaim(_ context.Context, inv *org.Invitation) error {
@@ -831,6 +833,35 @@ func (s *fakeOrgStore) claimLocked(token string) (*org.Invitation, error) {
 		return nil, org.ErrInvitationExpired
 	}
 	return inv, nil
+}
+
+// RecordSignInAddress makes the store mail.SignInAddressStore too, so
+// the address a sign-in records is the one accepting is checked
+// against, as in Postgres.
+func (s *fakeOrgStore) RecordSignInAddress(_ context.Context, user grn.GRN, h *mail.Hash) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if h == nil {
+		delete(s.addresses, user)
+		return nil
+	}
+	s.addresses[user] = *h
+	return nil
+}
+
+// signInAddress answers the address user's last sign-in recorded.
+func (s *fakeOrgStore) signInAddress(user grn.GRN) (mail.Hash, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h, ok := s.addresses[user]
+	return h, ok
+}
+
+// expire moves an invitation's expiry into the past.
+func (s *fakeOrgStore) expire(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.invitations[token].ExpiresAt = time.Now().UTC().Add(-time.Minute)
 }
 
 // spent reports whether an accept or a claim holds the invitation.

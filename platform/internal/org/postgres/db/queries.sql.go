@@ -115,30 +115,6 @@ func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberPara
 	return result.RowsAffected(), nil
 }
 
-const bindEmail = `-- name: BindEmail :one
-INSERT INTO email_bindings (address_hash, user_grn, bound_at)
-VALUES ($1, $2, $3)
-ON CONFLICT (address_hash) DO UPDATE SET address_hash = email_bindings.address_hash
-RETURNING user_grn
-`
-
-type BindEmailParams struct {
-	AddressHash []byte
-	UserGrn     string
-	BoundAt     pgtype.Timestamptz
-}
-
-// Binds an address to the account unless another account holds it,
-// and answers the account that holds it afterwards, which the caller
-// compares with its own (ADR-0359). The no-op update makes a conflict
-// answer, and lock, the row that stands.
-func (q *Queries) BindEmail(ctx context.Context, arg BindEmailParams) (string, error) {
-	row := q.db.QueryRow(ctx, bindEmail, arg.AddressHash, arg.UserGrn, arg.BoundAt)
-	var user_grn string
-	err := row.Scan(&user_grn)
-	return user_grn, err
-}
-
 const claimInvitation = `-- name: ClaimInvitation :one
 UPDATE invitations SET accepted_at = $1
 WHERE token = $2 AND accepted_at IS NULL
@@ -386,17 +362,6 @@ func (q *Queries) DeleteProject(ctx context.Context, grn string) (int64, error) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const emailBinding = `-- name: EmailBinding :one
-SELECT user_grn FROM email_bindings WHERE address_hash = $1
-`
-
-func (q *Queries) EmailBinding(ctx context.Context, addressHash []byte) (string, error) {
-	row := q.db.QueryRow(ctx, emailBinding, addressHash)
-	var user_grn string
-	err := row.Scan(&user_grn)
-	return user_grn, err
 }
 
 const getGroup = `-- name: GetGroup :one
@@ -1093,6 +1058,18 @@ func (q *Queries) SetOrgMemberRole(ctx context.Context, arg SetOrgMemberRolePara
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const signInAddress = `-- name: SignInAddress :one
+SELECT address_hash FROM sign_in_addresses WHERE user_grn = $1
+`
+
+// The verified address a user signs in with, as its hash (ADR-0359).
+func (q *Queries) SignInAddress(ctx context.Context, userGrn string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, signInAddress, userGrn)
+	var address_hash []byte
+	err := row.Scan(&address_hash)
+	return address_hash, err
 }
 
 const updateGroup = `-- name: UpdateGroup :one

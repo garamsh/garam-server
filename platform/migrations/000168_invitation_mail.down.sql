@@ -1,4 +1,4 @@
--- Mailing an invitation goes with its tables and column.
-DROP TABLE IF EXISTS mail_suppressions;
-DROP TABLE IF EXISTS email_bindings;
-ALTER TABLE invitations DROP COLUMN IF EXISTS email_hash;
+DROP TABLE invitation_mail_sends;
+DROP TABLE mail_suppressions;
+DROP TABLE sign_in_addresses;
+ALTER TABLE invitations DROP COLUMN email_hash;

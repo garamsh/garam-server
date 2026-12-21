@@ -47,6 +47,33 @@ const ReasonUnconfigured = "mail_unconfigured"
 var ErrUnconfigured = errorx.NewWithReason(errorx.KindFailedPrecondition,
 	errorx.Reason{Code: ReasonUnconfigured}, "this garam sends no mail; hand the invitation over as a link")
 
+// ReasonSuppressed is the 409 reason of an address garam sends nothing
+// to again.
+const ReasonSuppressed = "mail_suppressed"
+
+// ErrSuppressed refuses an address that bounced or reported garam's
+// mail as spam. It never names the address.
+var ErrSuppressed = errorx.NewWithReason(errorx.KindFailedPrecondition,
+	errorx.Reason{Code: ReasonSuppressed}, "mail to this address bounced or was reported as spam, so none is sent; hand the invitation over as a link")
+
+// ReasonRateLimited is the 429 reason of an organization's mail past
+// its bound.
+const ReasonRateLimited = "mail_rate_limited"
+
+// ErrRateLimited refuses an invitation mail an organization sends past
+// its bound.
+var ErrRateLimited = errorx.NewWithReason(errorx.KindResourceExhausted,
+	errorx.Reason{Code: ReasonRateLimited}, "this organization has mailed as many invitations as it may for now")
+
+// ReasonFailed is the 503 reason of a mail the service refused or
+// could not be reached for.
+const ReasonFailed = "mail_failed"
+
+// ErrFailed says the mail service refused the mail or could not be
+// reached, so no invitation stands.
+var ErrFailed = errorx.NewWithReason(errorx.KindUnavailable,
+	errorx.Reason{Code: ReasonFailed}, "the invitation mail could not be sent, so no invitation was made")
+
 // ErrAddressInvalid refuses a value that is not one bare address. It
 // never names the value.
 var ErrAddressInvalid = errorx.New(errorx.KindInvalidArgument, "email must be one address, such as name@example.com")

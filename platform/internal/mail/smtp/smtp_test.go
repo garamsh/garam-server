@@ -256,3 +256,27 @@ func TestNew_RefusesHalfACredential(t *testing.T) {
 	_, err = smtp.New(smtp.Config{Host: "h", Port: 0, From: "a@b.c"})
 	require.Error(t, err)
 }
+
+// TestSend_KeepsALineBreakInTheSubjectInsideIt: a subject carrying an
+// organization's name with CR LF and a header after it stays one
+// encoded Subject, and the header it smuggles is never one; a subject
+// without the break is the control that the same name reads back.
+func TestSend_KeepsALineBreakInTheSubjectInsideIt(t *testing.T) {
+	for _, name := range []string{"acme\r\nBcc: eve@example.com", "acme Bcc: eve@example.com"} {
+		port, roots, got := serveSMTP(t, true)
+		subject := "[garam] " + name + " 초대 · Invitation to " + name
+		require.NoError(t, sender(t, port, roots).Send(context.Background(), garammail.Message{
+			To: "ada@example.com", Subject: subject, Text: "t", HTML: "h",
+		}))
+		r := <-got
+
+		assert.Equal(t, "RCPT TO:<ada@example.com>", r.to, "one recipient")
+		msg, err := mail.ReadMessage(strings.NewReader(r.data))
+		require.NoError(t, err)
+		assert.Empty(t, msg.Header.Get("Bcc"), name)
+		assert.Len(t, msg.Header["Subject"], 1)
+		decoded, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+		require.NoError(t, err)
+		assert.Equal(t, subject, decoded)
+	}
+}

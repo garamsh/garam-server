@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
@@ -68,10 +69,13 @@ type Server struct {
 	// (ADR-0353); nil refuses them.
 	signUps authn.SignUpAttemptStore
 	// mail mails an invitation (ADR-0359); nil sends none.
-	mail      *InvitationMail
-	providers map[string]authn.Provider
-	decisions policydecision.Service
-	authority operator.AuthorityService
+	mail *InvitationMail
+	// signInAddresses keeps the verified address each user signs in
+	// with (ADR-0359); nil keeps none.
+	signInAddresses mail.SignInAddressStore
+	providers       map[string]authn.Provider
+	decisions       policydecision.Service
+	authority       operator.AuthorityService
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
 	availability *bot.AvailabilityService

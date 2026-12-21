@@ -61,7 +61,7 @@ func mailSetup(pool *pgxpool.Pool) (*api.InvitationMail, http.Handler, error) {
 		return nil, nil, errorx.New(errorx.KindInvalidArgument, string(envMailConsoleURL)+" is required with "+string(envMailSMTPHost)+": the console's origin, such as https://garam.sh")
 	}
 	store := mailpg.New(pool)
-	m := &api.InvitationMail{Sender: sender, Suppressions: store, Console: console}
+	m := &api.InvitationMail{Sender: sender, Suppressions: store, Sends: store, Console: console}
 	var topics []string
 	for _, t := range strings.Split(envOr(envMailEventTopics, ""), ",") {
 		if t = strings.TrimSpace(t); t != "" {

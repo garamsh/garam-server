@@ -878,7 +878,9 @@ func TestInvitationFlow_Lifecycle(t *testing.T) {
 
 	rec = f.do(t, "POST", "/orgs/"+slug+"/invitations", `{"role":"member"}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
-	token := decodeBody[apigen.Invitation](t, rec).Token
+	created := decodeBody[apigen.Invitation](t, rec).Token
+	require.NotNil(t, created, "a link invitation answers its token")
+	token := *created
 	require.NotEmpty(t, token)
 
 	// The invitee accepts and joins with the invitation role.

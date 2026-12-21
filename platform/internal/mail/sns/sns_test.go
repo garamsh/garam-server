@@ -117,12 +117,19 @@ type snsHost struct {
 	cert      []byte
 	mu        sync.Mutex
 	requested []string
+	// redirect answers a URL in it 302 to the URL it names.
+	redirect map[string]string
 }
 
 func (h *snsHost) RoundTrip(r *http.Request) (*http.Response, error) {
 	h.mu.Lock()
 	h.requested = append(h.requested, r.URL.String())
+	to, moved := h.redirect[r.URL.String()]
 	h.mu.Unlock()
+	if moved {
+		header := http.Header{"Location": []string{to}}
+		return &http.Response{StatusCode: http.StatusFound, Status: "302 Found", Header: header, Body: io.NopCloser(bytes.NewReader(nil)), Request: r}, nil
+	}
 	body := []byte("<ConfirmSubscriptionResponse/>")
 	if strings.HasSuffix(r.URL.Path, ".pem") {
 		body = h.cert
@@ -251,4 +258,95 @@ func TestServeHTTP_ConfirmsASubscription(t *testing.T) {
 	}, "1")
 	require.Equal(t, http.StatusNoContent, deliver(t, h, env))
 	assert.Equal(t, []string{certURL, subscribe}, host.requested)
+}
+
+// TestServeHTTP_ConfirmsNoSubscriptionOffSNS: a confirmation SNS signed
+// whose SubscribeURL is on another host is not followed; the same
+// confirmation on SNS's host is the control.
+func TestServeHTTP_ConfirmsNoSubscriptionOffSNS(t *testing.T) {
+	h, sg, _, host := setup(t)
+	confirmation := func(subscribe string) map[string]string {
+		return sg.sign(t, map[string]string{
+			"Type":         "SubscriptionConfirmation",
+			"MessageId":    "m-3",
+			"Token":        "t",
+			"TopicArn":     topic,
+			"Message":      "You have chosen to subscribe.",
+			"SubscribeURL": subscribe,
+			"Timestamp":    "2026-12-21T00:00:00.000Z",
+		}, "2")
+	}
+	off := "https://attacker.example/?Action=ConfirmSubscription"
+	assert.Equal(t, http.StatusBadGateway, deliver(t, h, confirmation(off)))
+	assert.NotContains(t, host.requested, off)
+
+	on := "https://sns.ap-northeast-2.amazonaws.com/?Action=ConfirmSubscription&Token=t"
+	assert.Equal(t, http.StatusNoContent, deliver(t, h, confirmation(on)))
+	assert.Contains(t, host.requested, on)
+}
+
+// TestServeHTTP_RefusesASignatureVersionItDoesNotKnow: a version other
+// than 1 and 2 is refused, though the signature is good for version 2;
+// the same message as version 2 is the control.
+func TestServeHTTP_RefusesASignatureVersionItDoesNotKnow(t *testing.T) {
+	h, sg, store, _ := setup(t)
+	env := sg.sign(t, notification(permanentBounce), "2")
+	env["SignatureVersion"] = "3"
+	assert.Equal(t, http.StatusForbidden, deliver(t, h, env))
+	assert.Empty(t, store.kept)
+
+	env["SignatureVersion"] = "2"
+	assert.Equal(t, http.StatusNoContent, deliver(t, h, env))
+	assert.Len(t, store.kept, 1)
+}
+
+// TestServeHTTP_RefusesASignatureThatIsNotBase64: the signature's
+// encoding broken is refused; the signature as SNS encoded it is the
+// control.
+func TestServeHTTP_RefusesASignatureThatIsNotBase64(t *testing.T) {
+	h, sg, store, _ := setup(t)
+	env := sg.sign(t, notification(permanentBounce), "1")
+	good := env["Signature"]
+	env["Signature"] = "%%" + good[2:]
+	assert.Equal(t, http.StatusForbidden, deliver(t, h, env))
+	assert.Empty(t, store.kept)
+
+	env["Signature"] = good
+	assert.Equal(t, http.StatusNoContent, deliver(t, h, env))
+	assert.Len(t, store.kept, 1)
+}
+
+// TestServeHTTP_VerifiesANotificationsSubject: a notification with a
+// Subject is signed over it, so the Subject changed is refused and the
+// Subject as signed is taken.
+func TestServeHTTP_VerifiesANotificationsSubject(t *testing.T) {
+	h, sg, store, _ := setup(t)
+	env := notification(permanentBounce)
+	env["Subject"] = "Amazon SES Email Event Notification"
+	env = sg.sign(t, env, "1")
+	env["Subject"] = "Something else"
+	assert.Equal(t, http.StatusForbidden, deliver(t, h, env))
+	assert.Empty(t, store.kept)
+
+	env["Subject"] = "Amazon SES Email Event Notification"
+	assert.Equal(t, http.StatusNoContent, deliver(t, h, env))
+	assert.Len(t, store.kept, 1)
+}
+
+// TestServeHTTP_FollowsNoRedirectOffSNS: a certificate URL on SNS's
+// host that redirects elsewhere is not followed there, so nothing is
+// verified against what another host serves; a redirect to another
+// SNS URL is the control.
+func TestServeHTTP_FollowsNoRedirectOffSNS(t *testing.T) {
+	h, sg, store, host := setup(t)
+	elsewhere := "https://attacker.example/cert.pem"
+	host.redirect = map[string]string{certURL: elsewhere}
+	assert.Equal(t, http.StatusForbidden, deliver(t, h, sg.sign(t, notification(permanentBounce), "1")))
+	assert.Empty(t, store.kept)
+	assert.NotContains(t, host.requested, elsewhere)
+
+	moved := "https://sns.ap-northeast-2.amazonaws.com/moved/cert.pem"
+	host.redirect = map[string]string{certURL: moved}
+	assert.Equal(t, http.StatusNoContent, deliver(t, h, sg.sign(t, notification(permanentBounce), "1")))
+	assert.Contains(t, host.requested, moved)
 }

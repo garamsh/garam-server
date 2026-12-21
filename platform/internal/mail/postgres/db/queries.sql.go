@@ -11,6 +11,88 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countOrgSends = `-- name: CountOrgSends :one
+SELECT count(*) FROM invitation_mail_sends WHERE org_grn = $1 AND sent_at > $2
+`
+
+type CountOrgSendsParams struct {
+	OrgGrn string
+	SentAt pgtype.Timestamptz
+}
+
+func (q *Queries) CountOrgSends(ctx context.Context, arg CountOrgSendsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countOrgSends, arg.OrgGrn, arg.SentAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const forgetSignInAddress = `-- name: ForgetSignInAddress :exec
+DELETE FROM sign_in_addresses WHERE user_grn = $1
+`
+
+func (q *Queries) ForgetSignInAddress(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, forgetSignInAddress, userGrn)
+	return err
+}
+
+const lockOrgSends = `-- name: LockOrgSends :exec
+SELECT pg_advisory_xact_lock(hashtextextended('invitation_mail_sends:' || $1::text, 0))
+`
+
+// Serializes one organization's sends, so two requests never both read
+// a count one below the bound.
+func (q *Queries) LockOrgSends(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockOrgSends, orgGrn)
+	return err
+}
+
+const pruneOrgSends = `-- name: PruneOrgSends :exec
+DELETE FROM invitation_mail_sends WHERE org_grn = $1 AND sent_at <= $2
+`
+
+type PruneOrgSendsParams struct {
+	OrgGrn string
+	SentAt pgtype.Timestamptz
+}
+
+func (q *Queries) PruneOrgSends(ctx context.Context, arg PruneOrgSendsParams) error {
+	_, err := q.db.Exec(ctx, pruneOrgSends, arg.OrgGrn, arg.SentAt)
+	return err
+}
+
+const recordOrgSend = `-- name: RecordOrgSend :exec
+INSERT INTO invitation_mail_sends (org_grn, sent_at) VALUES ($1, $2)
+`
+
+type RecordOrgSendParams struct {
+	OrgGrn string
+	SentAt pgtype.Timestamptz
+}
+
+func (q *Queries) RecordOrgSend(ctx context.Context, arg RecordOrgSendParams) error {
+	_, err := q.db.Exec(ctx, recordOrgSend, arg.OrgGrn, arg.SentAt)
+	return err
+}
+
+const recordSignInAddress = `-- name: RecordSignInAddress :exec
+INSERT INTO sign_in_addresses (user_grn, address_hash, recorded_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_grn) DO UPDATE
+SET address_hash = EXCLUDED.address_hash, recorded_at = EXCLUDED.recorded_at
+`
+
+type RecordSignInAddressParams struct {
+	UserGrn     string
+	AddressHash []byte
+	RecordedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) RecordSignInAddress(ctx context.Context, arg RecordSignInAddressParams) error {
+	_, err := q.db.Exec(ctx, recordSignInAddress, arg.UserGrn, arg.AddressHash, arg.RecordedAt)
+	return err
+}
+
 const suppress = `-- name: Suppress :exec
 INSERT INTO mail_suppressions (address_hash, reason, suppressed_at)
 VALUES ($1, $2, $3)

@@ -310,3 +310,34 @@ func TestAppleProvider_FormNickname(t *testing.T) {
 		})
 	}
 }
+
+// TestAppleProvider_ExchangeVerifiedEmail: Apple sends email_verified
+// as a boolean or a string, and a private relay address verifies
+// nothing an invitation is mailed to.
+func TestAppleProvider_ExchangeVerifiedEmail(t *testing.T) {
+	cases := []struct {
+		email    string
+		verified any
+		want     string
+	}{
+		{"ada@example.com", true, "ada@example.com"},
+		{"ada@example.com", "true", "ada@example.com"},
+		{"ada@example.com", "false", ""},
+		{"ada@example.com", nil, ""},
+		{"x7k2p9q4mz@privaterelay.appleid.com", true, ""},
+	}
+	for _, c := range cases {
+		issuer := newFakeIssuer(t)
+		_, p8 := appleTestKey(t)
+		p := newTestAppleProvider(t, issuer, p8)
+		issuer.claims = appleClaims(issuer, appleNonce(t, p))
+		issuer.claims["email"] = c.email
+		if c.verified != nil {
+			issuer.claims["email_verified"] = c.verified
+		}
+
+		identity, err := p.Exchange(context.Background(), "code", appleTestVerifier)
+		require.NoError(t, err)
+		assert.Equal(t, c.want, identity.VerifiedEmail, "%s %v", c.email, c.verified)
+	}
+}

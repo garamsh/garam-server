@@ -54,6 +54,9 @@ type Handler struct {
 	certs map[string]*x509.Certificate
 }
 
+// maxRedirects bounds the redirects a fetch from SNS follows.
+const maxRedirects = 3
+
 // maxMessage bounds a delivery: SNS's largest message is 256 KiB, and
 // its envelope adds little.
 const maxMessage = 300 << 10
@@ -69,6 +72,18 @@ func New(cfg Config) (*Handler, error) {
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 10 * time.Second}
 	}
+	// A redirect is followed only to another SNS URL: the host rule
+	// holds for every hop, not for the first alone. The client is
+	// copied so a caller's is left as it was.
+	client := *cfg.Client
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedirects {
+			return errorx.New(errorx.KindUnavailable, "sns redirected too often")
+		}
+		_, err := snsURL(req.URL.String())
+		return err
+	}
+	cfg.Client = &client
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
