@@ -15,6 +15,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from "lucide-react";
 import { useState } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import {
@@ -30,6 +31,15 @@ export type { ColumnDef } from "@tanstack/react-table";
 
 /** Fewer rows than this are read at a glance, so no search is offered. */
 export const SEARCH_FROM = 6;
+
+/**
+ * What a column asks of its header and cells beyond the table's own:
+ * classes, so a column can leave a narrow screen (`hidden sm:table-cell`)
+ * while another cell says what it held.
+ */
+function columnClass(meta: unknown): string | undefined {
+  return (meta as { className?: string } | undefined)?.className;
+}
 
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
 
@@ -202,7 +212,10 @@ export function DataTable<TData>({
                     <TableHead
                       key={header.id}
                       aria-sort={sorted ? ARIA_SORT[sorted] : undefined}
-                      className="h-10 px-3 text-xs font-medium text-muted-foreground"
+                      className={cn(
+                        "h-10 px-3 text-xs font-medium text-muted-foreground",
+                        columnClass(header.column.columnDef.meta),
+                      )}
                     >
                       {header.isPlaceholder ? null : header.column.getCanSort() ? (
                         <button
@@ -265,7 +278,13 @@ export function DataTable<TData>({
                     </TableCell>
                   )}
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="h-12 px-3">
+                    <TableCell
+                      key={cell.id}
+                      className={cn(
+                        "h-12 px-3",
+                        columnClass(cell.column.columnDef.meta),
+                      )}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),
