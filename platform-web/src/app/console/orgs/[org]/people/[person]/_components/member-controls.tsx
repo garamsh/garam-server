@@ -79,6 +79,7 @@ export function ChangeRole({
           done: t("undo.roleChanged", { name, role: label }),
           commit: () => send(role),
           undo: () => send(from),
+          onUndo: () => router.refresh(),
           onSettled: () => {
             setBusy(false);
             router.refresh();
@@ -133,6 +134,9 @@ export function RemoveMember({
                   ok: false,
                   message: state.status === "error" ? state.message : "",
                 };
+          },
+          leaveWith: {
+            path: `/orgs/${encodeURIComponent(org)}/members/${encodeURIComponent(member)}`,
           },
           onUndo: () => setWaiting(false),
           onSettled: (result) => {

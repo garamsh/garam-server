@@ -29,11 +29,24 @@ export type Undoable = {
   message: string;
   done: string;
   commit: () => Promise<UndoResult>;
-  /** Called when the person takes it back, so a hidden row comes back. */
+  /**
+   * Called once the act is as it was: at once where it waited, and
+   * after the reverse was sent and accepted where it was sent first. A
+   * reverse the server refused leaves the act standing and calls
+   * nothing.
+   */
   onUndo?: () => void;
   /** Called once the act was sent and answered, whichever the answer. */
   onSettled?: (result: UndoResult) => void;
 };
+
+/**
+ * An act that waits before it is sent. A page that closes while it
+ * waits cannot count on a Server Action finishing, so the act also says
+ * the request the browser may send as the page goes: `path` is the
+ * platform route that does the same as `commit`, called with DELETE.
+ */
+export type Deferred = Undoable & { leaveWith: { path: string } };
 
 type Entry = {
   id: number;
@@ -48,8 +61,11 @@ type Api = {
    * back first. An act that cannot be sent again (a cancelled
    * invitation, a removed member) is deferred this way rather than
    * undone afterwards, since nothing could put it back as it was.
+   * Where the page closes first the act is sent at once, as a
+   * request the browser finishes after the page is gone, and the
+   * undo is given up.
    */
-  defer: (act: Undoable) => void;
+  defer: (act: Deferred) => void;
   /**
    * Sends the act now and offers `undo`, which sends its reverse. An
    * act that can be reversed exactly (a role) is sent this way.
@@ -69,8 +85,9 @@ export function useUndo(): Api {
 /**
  * Holds the acts waiting to be sent and shows each as a line at the
  * bottom of the page with its Undo. A tab that closes while one waits
- * sends it first, since the person asked for it; Escape is left to the
- * dialogs.
+ * sends it first, since the person asked for it, with a `keepalive`
+ * request that outlives the page, and gives up the undo; Escape is left
+ * to the dialogs.
  */
 export function UndoToasts({
   children,
@@ -84,7 +101,7 @@ export function UndoToasts({
   const [entries, setEntries] = useState<Entry[]>([]);
   const next = useRef(0);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
-  const pending = useRef(new Map<number, () => void>());
+  const leaving = useRef(new Map<number, () => void>());
   const cancels = useRef(new Map<number, () => void>());
 
   const patch = useCallback((id: number, change: Partial<Entry> | null) => {
@@ -99,7 +116,7 @@ export function UndoToasts({
 
   const finish = useCallback(
     async (id: number, act: Undoable) => {
-      pending.current.delete(id);
+      leaving.current.delete(id);
       timers.current.delete(id);
       patch(id, { phase: "sending" });
       const result = await act
@@ -117,7 +134,7 @@ export function UndoToasts({
   );
 
   const defer = useCallback(
-    (act: Undoable) => {
+    (act: Deferred) => {
       const id = (next.current += 1);
       setEntries((all) => [
         ...all,
@@ -126,15 +143,28 @@ export function UndoToasts({
       const send = () => {
         const timer = timers.current.get(id);
         if (timer !== undefined) clearTimeout(timer);
+        cancels.current.delete(id);
         void finish(id, act);
       };
-      pending.current.set(id, send);
+      leaving.current.set(id, () => {
+        const timer = timers.current.get(id);
+        if (timer !== undefined) clearTimeout(timer);
+        timers.current.delete(id);
+        leaving.current.delete(id);
+        cancels.current.delete(id);
+        patch(id, null);
+        void fetch(`/api/v1${act.leaveWith.path}`, {
+          method: "DELETE",
+          keepalive: true,
+          credentials: "same-origin",
+        }).catch(() => undefined);
+      });
       timers.current.set(id, setTimeout(send, delay));
       cancels.current.set(id, () => {
         const timer = timers.current.get(id);
         if (timer !== undefined) clearTimeout(timer);
         timers.current.delete(id);
-        pending.current.delete(id);
+        leaving.current.delete(id);
         act.onUndo?.();
         patch(id, null);
       });
@@ -167,9 +197,12 @@ export function UndoToasts({
                 message: t("undo.failed"),
               }))
               .then((back) => {
-                act.onSettled?.(back);
-                if (back.ok) patch(id, null);
-                else patch(id, { phase: "failed", detail: back.message });
+                if (back.ok) {
+                  act.onUndo?.();
+                  patch(id, null);
+                } else {
+                  patch(id, { phase: "failed", detail: back.message });
+                }
               });
           });
           timers.current.set(
@@ -186,7 +219,7 @@ export function UndoToasts({
 
   useEffect(() => {
     const flush = () => {
-      for (const send of [...pending.current.values()]) send();
+      for (const leave of [...leaving.current.values()]) leave();
     };
     window.addEventListener("pagehide", flush);
     return () => window.removeEventListener("pagehide", flush);
