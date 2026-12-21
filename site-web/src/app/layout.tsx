@@ -9,6 +9,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
 import "@garam/design/styles/globals.css";
+import "@/styles/primary.css";
 
 // `--font-geist-mono` is the variable the theme block in globals.css
 // reads for `font-mono`.
