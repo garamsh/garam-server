@@ -690,7 +690,10 @@ With none, none is registered and nothing else changes.
   without a credential.
 - **The token endpoint** is `<issuer>/oauth/token`, on the
   browser-facing listener. The subject token is the whole credential
-  ([machine-identity.md](./machine-identity.md) §The issuer).
+  ([machine-identity.md](./machine-identity.md) §The issuer), until a
+  desktop adds an `actor_token`, a bot assertion its session's key
+  signed, and is answered a bot's delegated token
+  ([ADR-0372](./adr/0372-a-desktop-exchanges-its-key-bound-session-for-a-bots-token-by-a-bot-assertion-its-session-key-signed-and-garam-answers-the-records-owner-as-sub.md)).
 - **Introspection** is `/oauth/introspect` on the machine listener,
   admitting an installation (`grn:<org>/iam/installation/<slug>`) by its
   `private_key_jwt` assertion, where its app's record says so, and
