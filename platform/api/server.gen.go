@@ -443,7 +443,9 @@ func (e BotUsageNoticesKind) Valid() bool {
 const (
 	ChangeEventMemberAdded       ChangeEventChange = "member_added"
 	ChangeEventMemberRemoved     ChangeEventChange = "member_removed"
+	ChangeEventMemberResumed     ChangeEventChange = "member_resumed"
 	ChangeEventMemberRoleChanged ChangeEventChange = "member_role_changed"
+	ChangeEventMemberSuspended   ChangeEventChange = "member_suspended"
 	ChangeEventOrgCreated        ChangeEventChange = "org_created"
 )
 
@@ -454,7 +456,11 @@ func (e ChangeEventChange) Valid() bool {
 		return true
 	case ChangeEventMemberRemoved:
 		return true
+	case ChangeEventMemberResumed:
+		return true
 	case ChangeEventMemberRoleChanged:
+		return true
+	case ChangeEventMemberSuspended:
 		return true
 	case ChangeEventOrgCreated:
 		return true
@@ -2748,7 +2754,7 @@ type ChangeEvent struct {
 	// RoleAfter The role the member holds after; absent where it holds none.
 	RoleAfter *string `json:"roleAfter,omitempty"`
 
-	// RoleBefore The role the member held before; absent where it held none.
+	// RoleBefore The role the member held before; absent where it held none. A suspension or a resumption names the role the member keeps.
 	RoleBefore *string `json:"roleBefore,omitempty"`
 
 	// SubjectGrn The user a membership change is about, or the organization for its creation.
@@ -3800,7 +3806,7 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended; `suspend_self`, on the 409 that refuses suspending the caller. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -4361,11 +4367,17 @@ type LoginReturnPath struct {
 
 // Member defines model for Member.
 type Member struct {
+	// InvitedBy GRN of who issued the invitation the member joined by, who may since have left the organization. Omitted for a member who did not join by one, such as the one who made the organization.
+	InvitedBy *string `json:"invitedBy,omitempty"`
+
 	// Nickname Display name from the member's user row. Omitted when that row is gone, which the client renders as it chooses; the GRN is never a substitute.
 	Nickname *string   `json:"nickname,omitempty"`
 	Role     Role      `json:"role"`
 	Since    time.Time `json:"since"`
-	UserGrn  string    `json:"userGrn"`
+
+	// SuspendedAt When the member was suspended (`suspendOrgMember`). Omitted while they are not.
+	SuspendedAt *time.Time `json:"suspendedAt,omitempty"`
+	UserGrn     string     `json:"userGrn"`
 }
 
 // MemberRef A group or project member, addressed by GRN.
@@ -7367,6 +7379,12 @@ type ServerInterface interface {
 	// UpdateOrgMember Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
 	// (PATCH /v1/orgs/{org}/members/{member})
 	UpdateOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
+	// ResumeOrgMember Resume a suspended member. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
+	// (DELETE /v1/orgs/{org}/members/{member}/suspension)
+	ResumeOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
+	// SuspendOrgMember Suspend a member. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
+	// (PUT /v1/orgs/{org}/members/{member}/suspension)
+	SuspendOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
 	// ListModelRoutes List the model routes the organization's clusters reported. Requires the `member` role.
 	// (GET /v1/orgs/{org}/model-routes)
 	ListModelRoutes(w http.ResponseWriter, r *http.Request, org Org)
@@ -13956,6 +13974,76 @@ func (siw *ServerInterfaceWrapper) UpdateOrgMember(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ResumeOrgMember operation middleware
+func (siw *ServerInterfaceWrapper) ResumeOrgMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var memberGrn MemberGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &memberGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeOrgMember(w, r, org, memberGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SuspendOrgMember operation middleware
+func (siw *ServerInterfaceWrapper) SuspendOrgMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var memberGrn MemberGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &memberGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SuspendOrgMember(w, r, org, memberGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListModelRoutes operation middleware
 func (siw *ServerInterfaceWrapper) ListModelRoutes(w http.ResponseWriter, r *http.Request) {
 
@@ -18286,6 +18374,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/members", wrapper.ListOrgMembers)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}", wrapper.RemoveOrgMember)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}", wrapper.UpdateOrgMember)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/suspension", wrapper.ResumeOrgMember)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/suspension", wrapper.SuspendOrgMember)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/leave", wrapper.LeaveOrg)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/transfer-ownership", wrapper.TransferOrgOwnership)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups", wrapper.ListGroups)

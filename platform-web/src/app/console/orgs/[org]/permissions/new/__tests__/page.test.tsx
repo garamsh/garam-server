@@ -110,7 +110,7 @@ async function sendTeamLink(user: UserEvent) {
   await user.click(screen.getByRole("radio", { name: /Role link/ }));
   await user.type(screen.getByLabelText("Name"), "Eng admins");
   await pick(user, "Role", "Admin");
-  await pick(user, "Group, agent or bot", "Engineering (eng)");
+  await pick(user, "Team, agent or bot", "Engineering (eng)");
   await user.click(screen.getByRole("button", { name: "Create policy" }));
 }
 
@@ -214,7 +214,7 @@ describe("new policy page, the bots it offers", () => {
     const user = userEvent.setup();
     await renderNewPolicy();
     await user.click(screen.getByRole("radio", { name: /Role link/ }));
-    return offeredBy(user, "Group, agent or bot");
+    return offeredBy(user, "Team, agent or bot");
   }
 
   it("offers the bots declared where an installation hosts them, and no secret", async () => {
@@ -267,14 +267,14 @@ describe("create policy form, the role form", () => {
     renderForm();
     await user.click(screen.getByRole("radio", { name: /Role link/ }));
 
-    expect(await offeredBy(user, "Group, agent or bot")).toEqual([
+    expect(await offeredBy(user, "Team, agent or bot")).toEqual([
       "Engineering (eng)",
       "1c3d5e7f90a2b4c6",
       "reviewer (decl-5f60710a1b2c3d4e)",
     ]);
     // The control: a person is offered where the platform takes one.
     await user.click(
-      screen.getByRole("radio", { name: /A member over a group or a project/ }),
+      screen.getByRole("radio", { name: /A member over a team or a project/ }),
     );
     expect(await offeredBy(user, "Member")).toEqual(["Alice (alice)"]);
   });
@@ -284,10 +284,10 @@ describe("create policy form, the role form", () => {
     renderForm();
     await user.click(screen.getByRole("radio", { name: /Role link/ }));
     await user.click(
-      screen.getByRole("radio", { name: /A member over a group or a project/ }),
+      screen.getByRole("radio", { name: /A member over a team or a project/ }),
     );
 
-    expect(await offeredBy(user, "Group or project")).toEqual([
+    expect(await offeredBy(user, "Team or project")).toEqual([
       "Engineering (eng)",
       expect.stringContaining("frontend"),
     ]);
@@ -299,7 +299,7 @@ describe("create policy form, the role form", () => {
     const empty = renderForm({ ...HELD, teams: [], agents: [], bots: [] });
     await user.click(screen.getByRole("radio", { name: /Role link/ }));
     expect(
-      screen.getByText("The organization holds no group, agent or bot."),
+      screen.getByText("The organization holds no team, agent or bot."),
     ).toBeVisible();
     expect(screen.queryByText(/not listed to you/)).not.toBeInTheDocument();
     empty.unmount();
@@ -309,7 +309,7 @@ describe("create policy form, the role form", () => {
 
     expect(
       screen.getByText(
-        "This organization's groups, agents and bots are not listed to you, so none of them can be chosen here.",
+        "This organization's teams, agents and bots are not listed to you, so none of them can be chosen here.",
       ),
     ).toBeVisible();
     expect(
@@ -331,7 +331,7 @@ describe("create policy form, the role form", () => {
       "Admin",
     );
     expect(
-      screen.getByRole("combobox", { name: "Group, agent or bot" }),
+      screen.getByRole("combobox", { name: "Team, agent or bot" }),
     ).toHaveTextContent("Engineering (eng)");
 
     // The control: the choices kept are accepted as they stand.

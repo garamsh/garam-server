@@ -204,6 +204,24 @@ func (q *Queries) CountOrgContents(ctx context.Context, orgGrn string) (CountOrg
 	return i, err
 }
 
+const countOtherActiveOwners = `-- name: CountOtherActiveOwners :one
+SELECT count(*)::int FROM org_members
+WHERE org_grn = $1 AND role = 'owner' AND suspended_at IS NULL
+  AND user_grn <> $2
+`
+
+type CountOtherActiveOwnersParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) CountOtherActiveOwners(ctx context.Context, arg CountOtherActiveOwnersParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countOtherActiveOwners, arg.OrgGrn, arg.UserGrn)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createGroup = `-- name: CreateGroup :exec
 INSERT INTO groups (grn, org_grn, name, roles, policies, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -425,7 +443,7 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 }
 
 const getOrgMember = `-- name: GetOrgMember :one
-SELECT org_grn, user_grn, role, created_at FROM org_members WHERE org_grn = $1 AND user_grn = $2
+SELECT org_grn, user_grn, role, created_at, suspended_at FROM org_members WHERE org_grn = $1 AND user_grn = $2
 `
 
 type GetOrgMemberParams struct {
@@ -441,6 +459,7 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Org
 		&i.UserGrn,
 		&i.Role,
 		&i.CreatedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }
@@ -547,6 +566,46 @@ func (q *Queries) ListGroups(ctx context.Context, arg ListGroupsParams) ([]Group
 	return items, nil
 }
 
+const listInviters = `-- name: ListInviters :many
+SELECT DISTINCT ON (accepted_by) accepted_by, created_by FROM invitations
+WHERE org_grn = $1 AND accepted_by IS NOT NULL
+  AND ($2::text IS NULL OR accepted_by = $2)
+ORDER BY accepted_by, accepted_at DESC
+`
+
+type ListInvitersParams struct {
+	OrgGrn  string
+	UserGrn pgtype.Text
+}
+
+type ListInvitersRow struct {
+	AcceptedBy pgtype.Text
+	CreatedBy  string
+}
+
+// Who issued the invitation each member of the org joined by: the
+// latest accepted one, for a user who accepted more than one. One user
+// when user_grn is given, every one when it is not.
+func (q *Queries) ListInviters(ctx context.Context, arg ListInvitersParams) ([]ListInvitersRow, error) {
+	rows, err := q.db.Query(ctx, listInviters, arg.OrgGrn, arg.UserGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInvitersRow
+	for rows.Next() {
+		var i ListInvitersRow
+		if err := rows.Scan(&i.AcceptedBy, &i.CreatedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMemberGroups = `-- name: ListMemberGroups :many
 SELECT g.grn, g.org_grn, g.name, g.roles, g.policies, g.created_at, g.updated_at FROM groups g
 JOIN group_members m ON m.group_grn = g.grn
@@ -599,7 +658,7 @@ func (q *Queries) ListMemberGroups(ctx context.Context, arg ListMemberGroupsPara
 }
 
 const listOrgMembers = `-- name: ListOrgMembers :many
-SELECT org_grn, user_grn, role, created_at FROM org_members WHERE org_grn = $1 ORDER BY user_grn
+SELECT org_grn, user_grn, role, created_at, suspended_at FROM org_members WHERE org_grn = $1 ORDER BY user_grn
 `
 
 func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMember, error) {
@@ -616,6 +675,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 			&i.UserGrn,
 			&i.Role,
 			&i.CreatedAt,
+			&i.SuspendedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -930,6 +990,29 @@ func (q *Queries) RemoveProjectMembershipsInOrg(ctx context.Context, arg RemoveP
 	return err
 }
 
+const resumeOrgMember = `-- name: ResumeOrgMember :one
+UPDATE org_members SET suspended_at = NULL
+WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at, suspended_at
+`
+
+type ResumeOrgMemberParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) ResumeOrgMember(ctx context.Context, arg ResumeOrgMemberParams) (OrgMember, error) {
+	row := q.db.QueryRow(ctx, resumeOrgMember, arg.OrgGrn, arg.UserGrn)
+	var i OrgMember
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.UserGrn,
+		&i.Role,
+		&i.CreatedAt,
+		&i.SuspendedAt,
+	)
+	return i, err
+}
+
 const revokeInvitation = `-- name: RevokeInvitation :execrows
 DELETE FROM invitations
 WHERE org_grn = $1 AND id = $2 AND accepted_at IS NULL
@@ -1039,7 +1122,7 @@ func (q *Queries) SearchProjects(ctx context.Context, arg SearchProjectsParams) 
 }
 
 const setOrgMemberRole = `-- name: SetOrgMemberRole :one
-UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at
+UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at, suspended_at
 `
 
 type SetOrgMemberRoleParams struct {
@@ -1056,6 +1139,7 @@ func (q *Queries) SetOrgMemberRole(ctx context.Context, arg SetOrgMemberRolePara
 		&i.UserGrn,
 		&i.Role,
 		&i.CreatedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }
@@ -1070,6 +1154,30 @@ func (q *Queries) SignInAddress(ctx context.Context, userGrn string) ([]byte, er
 	var address_hash []byte
 	err := row.Scan(&address_hash)
 	return address_hash, err
+}
+
+const suspendOrgMember = `-- name: SuspendOrgMember :one
+UPDATE org_members SET suspended_at = COALESCE(suspended_at, $1)
+WHERE org_grn = $2 AND user_grn = $3 RETURNING org_grn, user_grn, role, created_at, suspended_at
+`
+
+type SuspendOrgMemberParams struct {
+	At      pgtype.Timestamptz
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) SuspendOrgMember(ctx context.Context, arg SuspendOrgMemberParams) (OrgMember, error) {
+	row := q.db.QueryRow(ctx, suspendOrgMember, arg.At, arg.OrgGrn, arg.UserGrn)
+	var i OrgMember
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.UserGrn,
+		&i.Role,
+		&i.CreatedAt,
+		&i.SuspendedAt,
+	)
+	return i, err
 }
 
 const updateGroup = `-- name: UpdateGroup :one

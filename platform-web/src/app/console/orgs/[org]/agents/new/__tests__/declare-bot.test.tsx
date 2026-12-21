@@ -215,11 +215,8 @@ describe("declaring an organization's bot", () => {
     // on the cluster, not a bare refusal beside the button.
     expect(await form.findByRole("status")).toHaveTextContent(NO_ROUTE);
     expect(form.queryByRole("alert")).not.toBeInTheDocument();
-    expect(
-      form.getByRole("link", {
-        name: "How to register a route on the cluster",
-      }),
-    ).toHaveAttribute("href", expect.stringContaining("garamsh/mvmd"));
+    expect(form.getByText(/EgressRoute/)).toBeInTheDocument();
+    expect(form.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("words the notice in Korean", () => {

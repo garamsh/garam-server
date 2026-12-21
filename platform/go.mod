@@ -6,12 +6,12 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261221152350-e0deb9b95e4c
+	github.com/garamsh/garam/api v0.0.0-20261221153839-b2fb0f3ad439
 	github.com/garamsh/garam/bot/api v0.21.1-0.20261221091242-071e7ceed903
-	github.com/garamsh/garam/lib/errorx v0.0.0-20261221055300-7e0832f03a9a
-	github.com/garamsh/garam/lib/grn v0.0.0-20261221055300-7e0832f03a9a
-	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261221055300-7e0832f03a9a
-	github.com/garamsh/garam/lib/tracing v0.0.0-20261221055300-7e0832f03a9a
+	github.com/garamsh/garam/lib/errorx v0.0.0-20261221153839-b2fb0f3ad439
+	github.com/garamsh/garam/lib/grn v0.0.0-20261221153839-b2fb0f3ad439
+	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261221153839-b2fb0f3ad439
+	github.com/garamsh/garam/lib/tracing v0.0.0-20261221153839-b2fb0f3ad439
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/uuid v1.6.0

@@ -2844,6 +2844,13 @@ ADRs:
   lies in it, so the schema does not admit `Iam::Org`, refuses an
   organization with no actor as a principal the action does not apply
   to, and records a denial's actor; amends 0362; accepted
+- [0366](./adr/0366-suspending-a-member-sets-their-access-aside-with-the-role-kept-and-an-organization-keeps-one-owner-who-is-not-suspended.md)
+  — suspending a member is a timestamp beside their role that stops
+  their role link, their place under the organization's members, teams
+  and projects, and the links of the bots they registered, so the
+  delegation is cut; an organization keeps one owner who is not
+  suspended; a member cannot suspend themself; who invited a member is
+  read from the invitation; garam ADR-0366; accepted
 - [0369](./adr/0369-the-bots-profile-is-the-desktops-panel-a-bots-row-stays-readable-at-390-pixels-a-chat-message-is-drawn-as-markdown-and-a-source-that-answers-5xx-is-said-not-fatal.md)
   — the bot's profile is the desktop's panel, a column from `xl` and
   fixed over the page below it; a Bots row keeps its state and place

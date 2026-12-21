@@ -59,3 +59,35 @@ export async function readMemberChoices(
     teamUnread: members !== null && members.status !== "ok",
   };
 }
+
+/**
+ * The names of the teams each member is in, by member GRN: one read per
+ * team, which the members table shows beside each row. A team whose
+ * members cannot be read leaves them out, and `unread` says so.
+ */
+export async function readTeamsOfMembers(
+  org: string,
+  teams: readonly Choice[],
+): Promise<{ byMember: Map<string, string[]>; unread: boolean }> {
+  const reads = await Promise.all(
+    teams.map(async (team) => ({
+      team,
+      members: await listGroupMembers(org, team.value),
+    })),
+  );
+  const byMember = new Map<string, string[]>();
+  let unread = false;
+  for (const { team, members } of reads) {
+    if (members.status !== "ok") {
+      unread = true;
+      continue;
+    }
+    for (const member of members.data) {
+      byMember.set(member.memberGrn, [
+        ...(byMember.get(member.memberGrn) ?? []),
+        team.label,
+      ]);
+    }
+  }
+  return { byMember, unread };
+}

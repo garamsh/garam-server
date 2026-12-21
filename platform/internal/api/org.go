@@ -509,12 +509,18 @@ func orgToAPI(o *org.Organization) apigen.Organization {
 // memberToAPI renders a Membership. nickname is nil when the member's
 // user row could not be resolved.
 func memberToAPI(m *org.Membership, nickname *string) apigen.Member {
-	return apigen.Member{
-		UserGrn:  m.User.String(),
-		Nickname: nickname,
-		Role:     apigen.Role(m.Role),
-		Since:    m.CreatedAt,
+	out := apigen.Member{
+		UserGrn:     m.User.String(),
+		Nickname:    nickname,
+		Role:        apigen.Role(m.Role),
+		Since:       m.CreatedAt,
+		SuspendedAt: m.SuspendedAt,
 	}
+	if m.InvitedBy != nil {
+		by := m.InvitedBy.String()
+		out.InvitedBy = &by
+	}
+	return out
 }
 
 // UpdateOrgMember changes a member's role. Requires iam:org.invite, and
@@ -563,6 +569,78 @@ func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	if err := s.awaitMarks(r.Context(), g.String(), roleLinkMark(g.String(), target.String())); err != nil {
+		writeError(w, err)
+		return
+	}
+	nicknames, err := s.nicknamesOf(r.Context(), []*org.Membership{m})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, memberToAPI(m, nicknames[m.User.String()]))
+}
+
+// SuspendOrgMember sets a member's access aside while they keep their
+// role, teams and projects. Requires iam:org.invite, and iam:org.delete
+// where the member is an owner, as removing one does (ADR-0366). A
+// caller cannot suspend themselves, and the last owner who is not
+// suspended cannot be suspended.
+func (s *Server) SuspendOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
+	s.changeSuspension(w, r, orgSlug, memberGRN, true)
+}
+
+// ResumeOrgMember gives a suspended member their access back, asking
+// what suspending one asks.
+func (s *Server) ResumeOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
+	s.changeSuspension(w, r, orgSlug, memberGRN, false)
+}
+
+// changeSuspension suspends or resumes a member and answers the
+// membership as it now stands, once the policy service holds the
+// change: the role link, the member's place under the organization's
+// members and its teams, and the bots they registered.
+func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn, suspend bool) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	g := orgGRN(orgSlug)
+	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+		writeError(w, err)
+		return
+	}
+	target, err := grn.Parse(memberGRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if suspend && target == u.GRN {
+		writeError(w, org.ErrSuspendSelf)
+		return
+	}
+	cur, err := s.orgs.GetMember(r.Context(), g, target)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if cur.Role == org.RoleOwner {
+		if err := s.authorize(r, g, u, org.ActionOwnerManage); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	ctx, raised := s.recording(r.Context())
+	change := s.orgs.ResumeMember
+	if suspend {
+		change = s.orgs.SuspendMember
+	}
+	m, err := change(ctx, g, target, cur.Role)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, g.String()); err != nil {
 		writeError(w, err)
 		return
 	}

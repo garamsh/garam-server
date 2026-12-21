@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
@@ -36,6 +38,35 @@ func (s *Store) GetMember(ctx context.Context, orgGRN, userGRN grn.GRN) (*org.Me
 	return rowToMembership(row)
 }
 
+// setInviters names, on each membership that has one, who invited the
+// member: one user's, or the whole org's where user is nil.
+func (s *Store) setInviters(ctx context.Context, orgGRN grn.GRN, user *grn.GRN, members []*org.Membership) error {
+	arg := db.ListInvitersParams{OrgGrn: orgGRN.String()}
+	if user != nil {
+		arg.UserGrn = pgtype.Text{String: user.String(), Valid: true}
+	}
+	rows, err := s.q.ListInviters(ctx, arg)
+	if err != nil {
+		return pgxerr.Classify(err, "list inviters", nil, nil)
+	}
+	by := make(map[string]string, len(rows))
+	for _, r := range rows {
+		by[r.AcceptedBy.String] = r.CreatedBy
+	}
+	for _, m := range members {
+		raw, ok := by[m.User.String()]
+		if !ok {
+			continue
+		}
+		g, err := grn.Parse(raw)
+		if err != nil {
+			return errorx.Wrap(err, "inviter grn", errorx.KindInternal)
+		}
+		m.InvitedBy = &g
+	}
+	return nil
+}
+
 // ListMembers returns the Memberships of an org ordered by user GRN.
 func (s *Store) ListMembers(ctx context.Context, orgGRN grn.GRN) ([]*org.Membership, error) {
 	rows, err := s.q.ListOrgMembers(ctx, orgGRN.String())
@@ -49,6 +80,9 @@ func (s *Store) ListMembers(ctx context.Context, orgGRN grn.GRN) ([]*org.Members
 			return nil, err
 		}
 		members = append(members, m)
+	}
+	if err := s.setInviters(ctx, orgGRN, nil, members); err != nil {
+		return nil, err
 	}
 	return members, nil
 }
@@ -88,10 +122,15 @@ func rowToMembership(row db.OrgMember) (*org.Membership, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, "member row user grn", errorx.KindInternal)
 	}
-	return &org.Membership{
+	m := &org.Membership{
 		Organization: og,
 		User:         ug,
 		Role:         role,
 		CreatedAt:    row.CreatedAt.Time,
-	}, nil
+	}
+	if row.SuspendedAt.Valid {
+		at := row.SuspendedAt.Time
+		m.SuspendedAt = &at
+	}
+	return m, nil
 }

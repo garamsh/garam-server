@@ -22,9 +22,11 @@ export function RenameOrgForm({ org, name }: { org: string; name: string }) {
   const hydrated = useHydrated();
   const [draft, setDraft] = useState(name);
   const empty = draft.trim() === "";
+  // Nothing to save until the name differs from the one held.
+  const unchanged = draft.trim() === name;
 
   return (
-    <form action={formAction} className="flex max-w-xl flex-col gap-4">
+    <form action={formAction} className="flex max-w-sm flex-col gap-4">
       <input type="hidden" name="org" value={org} />
       <FormField
         label={t("settings.rename.name")}
@@ -42,7 +44,10 @@ export function RenameOrgForm({ org, name }: { org: string; name: string }) {
         )}
       </FormField>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={!hydrated || pending || empty}>
+        <Button
+          type="submit"
+          disabled={!hydrated || pending || empty || unchanged}
+        >
           {pending ? t("settings.saving") : t("settings.save")}
         </Button>
         {state.status === "saved" && (

@@ -2,12 +2,14 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -52,15 +54,17 @@ func roleOf(ctx context.Context, tx pgx.Tx, op string, orgGRN, user grn.GRN) (or
 	return org.ParseRole(raw)
 }
 
-// ownerCount counts the org's owners inside the transaction.
-func ownerCount(ctx context.Context, tx pgx.Tx, op string, orgGRN grn.GRN) (int, error) {
-	var n int
-	err := tx.QueryRow(ctx, `SELECT count(*) FROM org_members WHERE org_grn = $1 AND role = $2`,
-		orgGRN.String(), string(org.RoleOwner)).Scan(&n)
+// otherActiveOwners counts the org's owners other than user who are not
+// suspended, inside the transaction: an org keeps one of them, so a
+// change that takes an owner away may go only while this is above zero.
+func otherActiveOwners(ctx context.Context, tx pgx.Tx, op string, orgGRN, user grn.GRN) (int, error) {
+	n, err := db.New(tx).CountOtherActiveOwners(ctx, db.CountOtherActiveOwnersParams{
+		OrgGrn: orgGRN.String(), UserGrn: user.String(),
+	})
 	if err != nil {
 		return 0, pgxerr.Classify(err, op, nil, nil)
 	}
-	return n, nil
+	return int(n), nil
 }
 
 // SetMemberRole changes a user's role in an org.
@@ -76,11 +80,11 @@ func (s *Store) SetMemberRole(ctx context.Context, orgGRN, userGRN grn.GRN, role
 			return org.ErrRoleChanged
 		}
 		if cur == org.RoleOwner && role != org.RoleOwner {
-			n, err := ownerCount(ctx, tx, op, orgGRN)
+			n, err := otherActiveOwners(ctx, tx, op, orgGRN, userGRN)
 			if err != nil {
 				return err
 			}
-			if n <= 1 {
+			if n == 0 {
 				return org.ErrLastOwner
 			}
 		}
@@ -96,7 +100,73 @@ func (s *Store) SetMemberRole(ctx context.Context, orgGRN, userGRN grn.GRN, role
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	return out, s.setInviters(ctx, orgGRN, &userGRN, []*org.Membership{out})
+}
+
+// SuspendMember sets a user's access in an org aside. The row keeps its
+// role and the user their teams and projects, and the policy marks the
+// change raises take the user's role link, their place under the org's
+// members and their teams, and their registered bots' links away.
+func (s *Store) SuspendMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs org.Role) (*org.Membership, error) {
+	const op = "suspend member"
+	var out *org.Membership
+	err := s.changeMembers(ctx, op, orgGRN, func(tx pgx.Tx) error {
+		cur, err := roleOf(ctx, tx, op, orgGRN, userGRN)
+		if err != nil {
+			return err
+		}
+		if authorizedAs != "" && cur != authorizedAs {
+			return org.ErrRoleChanged
+		}
+		if cur == org.RoleOwner {
+			n, err := otherActiveOwners(ctx, tx, op, orgGRN, userGRN)
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return org.ErrLastOwner
+			}
+		}
+		row, err := db.New(tx).SuspendOrgMember(ctx, db.SuspendOrgMemberParams{
+			At: pgxtype.Timestamptz(time.Now().UTC()), OrgGrn: orgGRN.String(), UserGrn: userGRN.String(),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)
+		}
+		out, err = rowToMembership(row)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, s.setInviters(ctx, orgGRN, &userGRN, []*org.Membership{out})
+}
+
+// ResumeMember gives a suspended user their access in an org back.
+func (s *Store) ResumeMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs org.Role) (*org.Membership, error) {
+	const op = "resume member"
+	var out *org.Membership
+	err := s.changeMembers(ctx, op, orgGRN, func(tx pgx.Tx) error {
+		cur, err := roleOf(ctx, tx, op, orgGRN, userGRN)
+		if err != nil {
+			return err
+		}
+		if authorizedAs != "" && cur != authorizedAs {
+			return org.ErrRoleChanged
+		}
+		row, err := db.New(tx).ResumeOrgMember(ctx, db.ResumeOrgMemberParams{
+			OrgGrn: orgGRN.String(), UserGrn: userGRN.String(),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)
+		}
+		out, err = rowToMembership(row)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, s.setInviters(ctx, orgGRN, &userGRN, []*org.Membership{out})
 }
 
 // RemoveMember ends a user's membership in an org with its group and
@@ -112,11 +182,11 @@ func (s *Store) RemoveMember(ctx context.Context, orgGRN, userGRN grn.GRN, autho
 			return org.ErrRoleChanged
 		}
 		if cur == org.RoleOwner {
-			n, err := ownerCount(ctx, tx, op, orgGRN)
+			n, err := otherActiveOwners(ctx, tx, op, orgGRN, userGRN)
 			if err != nil {
 				return err
 			}
-			if n <= 1 {
+			if n == 0 {
 				return org.ErrLastOwner
 			}
 		}
@@ -155,6 +225,16 @@ func (s *Store) TransferOwnership(ctx context.Context, orgGRN, from, to grn.GRN)
 		}
 		if toRole == org.RoleOwner {
 			return org.ErrAlreadyOwner
+		}
+		// A suspended member made an owner would leave the org with no
+		// owner who can act, as demoting its last one does.
+		var suspended bool
+		if err := tx.QueryRow(ctx, `SELECT suspended_at IS NOT NULL FROM org_members WHERE org_grn = $1 AND user_grn = $2`,
+			orgGRN.String(), to.String()).Scan(&suspended); err != nil {
+			return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)
+		}
+		if suspended {
+			return org.ErrLastOwner
 		}
 		q := db.New(tx)
 		for _, c := range []struct {

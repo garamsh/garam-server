@@ -184,7 +184,7 @@ export default async function AgentPage({ params }: Params) {
             />
           ) : (
             <ControlNotice
-              operatorsHref={orgHref(org, "places")}
+              operatorsHref={orgHref(org, "clusters")}
               reason={hosted.reason}
               fix={NO_FIX}
             />
@@ -287,7 +287,7 @@ export default async function AgentPage({ params }: Params) {
             agent={reported}
             holder={holder}
             placeHref={
-              place && orgHref(org, `places/${slugFromGrn(place.grn)}`)
+              place && orgHref(org, `clusters/${slugFromGrn(place.grn)}`)
             }
             t={t}
           />

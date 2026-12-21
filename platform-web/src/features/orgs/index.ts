@@ -206,6 +206,7 @@ export {
   type Conversation,
 } from "./api/chat";
 export {
+  lookupLastActive,
   lookupPresence,
   lookupWorkItems,
   type PresenceStatus,

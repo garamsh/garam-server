@@ -21,7 +21,7 @@ export const permissionsEn = {
   "permissions.kindNote.permit":
     "Cedar that permits. Only an owner writes one.",
   "permissions.kindNote.role-link":
-    "Who holds a role over the organization, a group or a project.",
+    "Who holds a role over the organization, a team or a project.",
   "permissions.new.pageTitle": "New policy — garam",
   "permissions.new.title": "New policy",
   "permissions.new.description":
@@ -38,12 +38,12 @@ export const permissionsEn = {
   "permissions.choice.placeholder": "Choose…",
   "permissions.choice.unlisted":
     "This organization's {kinds} are not listed to you, so none of them can be chosen here.",
-  "permissions.choice.group.Groups": "Groups",
+  "permissions.choice.group.Groups": "Teams",
   "permissions.choice.group.Agents": "Agents",
   "permissions.choice.group.Bots": "Bots",
   "permissions.choice.group.Members": "Members",
   "permissions.choice.group.Projects": "Projects",
-  "permissions.choice.kind.groups": "groups",
+  "permissions.choice.kind.groups": "teams",
   "permissions.choice.kind.agents": "agents",
   "permissions.choice.kind.bots": "bots",
   "permissions.choice.kind.members": "members",
@@ -54,17 +54,16 @@ export const permissionsEn = {
   "permissions.link.role.admin": "Admin",
   "permissions.link.role.member": "Member",
   "permissions.link.scope.organization":
-    "An agent, a bot or a group over the organization",
-  "permissions.link.scope.team-or-project":
-    "A member over a group or a project",
+    "An agent, a bot or a team over the organization",
+  "permissions.link.scope.team-or-project": "A member over a team or a project",
   "permissions.link.whoHolds": "Who holds it",
-  "permissions.link.principalOrg": "Group, agent or bot",
+  "permissions.link.principalOrg": "Team, agent or bot",
   "permissions.link.principalScoped": "Member",
-  "permissions.link.resource": "Group or project",
-  "permissions.link.emptyOrg": "The organization holds no group, agent or bot.",
+  "permissions.link.resource": "Team or project",
+  "permissions.link.emptyOrg": "The organization holds no team, agent or bot.",
   "permissions.link.emptyMember": "The organization holds no member.",
   "permissions.link.emptyResource":
-    "The organization holds no group or project.",
+    "The organization holds no team or project.",
   "permissions.page.pageTitle": "Policy — garam",
   "permissions.page.title": "Policy",
   "permissions.page.subject": "this policy",
@@ -76,7 +75,7 @@ export const permissionsEn = {
     "Its default version, v{version}, is not among the versions it holds.",
   "permissions.page.delete": "Delete this policy",
   "permissions.body.scopeOrganization": "Organization",
-  "permissions.body.scopeTeamOrProject": "Group or project",
+  "permissions.body.scopeTeamOrProject": "Team or project",
   "permissions.body.role": "Role",
   "permissions.body.scope": "Scope",
   "permissions.body.principal": "Principal",

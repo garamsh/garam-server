@@ -2,7 +2,7 @@
 // call or cannot be reached, in Korean. Merged into `ko` in ko.ts.
 export const controlKo = {
   "control.unavailable":
-    "제어 서비스를 사용할 수 없어 제어 기능이 꺼져 있습니다. 그룹, 구성원, 에이전트에는 영향이 없습니다.",
+    "제어 서비스를 사용할 수 없어 제어 기능이 꺼져 있습니다. 팀, 구성원, 에이전트에는 영향이 없습니다.",
   "control.refused":
     "제어 서비스가 이 요청을 거부했습니다. 다시 시도하세요. 계속 거부되면 관리자에게 운영자 페이지를 확인해 달라고 요청하세요.",
   "control.unanswered":

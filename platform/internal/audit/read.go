@@ -42,6 +42,11 @@ const (
 	ChangeMemberRemoved Change = "member_removed"
 	// ChangeMemberRoleChanged is a member's role changing.
 	ChangeMemberRoleChanged Change = "member_role_changed"
+	// ChangeMemberSuspended is a member's access being set aside; the
+	// role is the one they keep (ADR-0366).
+	ChangeMemberSuspended Change = "member_suspended"
+	// ChangeMemberResumed is a suspended member's access being given back.
+	ChangeMemberResumed Change = "member_resumed"
 )
 
 // RecordedChange is one change event as stored. RoleBefore is empty
@@ -60,7 +65,8 @@ type RecordedChange struct {
 // the write side does not name.
 func ReconstructChange(subject grn.GRN, change Change, before, after string, recordedAt time.Time) (RecordedChange, error) {
 	switch change {
-	case ChangeOrgCreated, ChangeMemberAdded, ChangeMemberRemoved, ChangeMemberRoleChanged:
+	case ChangeOrgCreated, ChangeMemberAdded, ChangeMemberRemoved, ChangeMemberRoleChanged,
+		ChangeMemberSuspended, ChangeMemberResumed:
 		return RecordedChange{Subject: subject, Change: change, RoleBefore: before, RoleAfter: after, RecordedAt: recordedAt}, nil
 	}
 	return RecordedChange{}, errorx.New(errorx.KindInternal, "audit: unknown change "+string(change))

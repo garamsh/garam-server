@@ -56,7 +56,7 @@ export async function addGroupMember(
       revalidatePath(`/console/orgs/${org}/teams/${group}`);
       return {
         status: "error",
-        message: "Already a member of this group. The list now shows it.",
+        message: "Already a member of this team. The list now shows it.",
       };
     }
     return refusal(error);

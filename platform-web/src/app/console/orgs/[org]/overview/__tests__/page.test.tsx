@@ -3,7 +3,7 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import OverviewPage from "@/app/console/orgs/[org]/overview/page";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, aliceMembership } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
@@ -116,6 +116,58 @@ describe("Admin's overview", () => {
     expect(
       within(stats).getByRole("link", { name: "Products" }),
     ).toHaveAttribute("href", "/console/orgs/acme/products");
+  });
+
+  it("puts three first steps where the zeros would be in an organization of one with no bot", async () => {
+    language.value = "en";
+    answer({ bots: [], invitations: [] });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        HttpResponse.json([]),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.queryByRole("region", { name: "The organization in numbers" }),
+    ).toBeNull();
+    const start = screen.getByRole("region", { name: "Get started" });
+    const links = within(start).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Invite a member",
+      "Register a cluster",
+      "Make a bot",
+    ]);
+    expect(links[1]).toHaveAttribute("href", "/console/orgs/acme/clusters");
+    // One member: there is no one to mail, so the button is not there.
+    expect(screen.queryByRole("button", { name: "Mail everyone" })).toBeNull();
+  });
+
+  it("checks a step once it is done", async () => {
+    language.value = "en";
+    answer({ bots: [], invitations: [] });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+    );
+    await render();
+
+    const start = screen.getByRole("region", { name: "Get started" });
+    // The default organization has one registered cluster.
+    expect(
+      within(
+        within(start).getByRole("link", { name: /Register a cluster/ }),
+      ).getByText("Done"),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        within(start).getByRole("link", { name: /Make a bot/ }),
+      ).queryByText("Done"),
+    ).toBeNull();
   });
 
   it("lists a bot application and an unaccepted invitation, each with the page that settles it", async () => {
@@ -301,6 +353,16 @@ describe("Admin's overview", () => {
     language.value = "en";
     answer();
     server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        HttpResponse.json([
+          aliceMembership,
+          {
+            ...aliceMembership,
+            userGrn: "grn:root/iam/user/bob",
+            role: "member",
+          },
+        ]),
+      ),
       http.get(`${API_URL}/v1/orgs/acme/events`, () =>
         HttpResponse.json({
           events: [

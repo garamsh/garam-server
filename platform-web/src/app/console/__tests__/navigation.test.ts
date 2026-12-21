@@ -28,7 +28,7 @@ describe("parseConsolePath", () => {
     "agents",
     "projects",
     "apps",
-    "places",
+    "clusters",
     "permissions",
     "audit",
   ])("reads the %s section", (segment) => {
@@ -137,7 +137,7 @@ describe("the sections", () => {
 describe("an operator's setup page", () => {
   it("reads as a page of the operator, not as an identifier", () => {
     const location = parseConsolePath(
-      "/console/orgs/acme/places/field-one/connect",
+      "/console/orgs/acme/clusters/field-one/connect",
     );
 
     expect(location).toMatchObject({
@@ -150,7 +150,7 @@ describe("an operator's setup page", () => {
   it("reads a page no operator declares as unknown", () => {
     // Control: only the declared segment is a page of the operator.
     expect(
-      parseConsolePath("/console/orgs/acme/places/field-one/elsewhere"),
+      parseConsolePath("/console/orgs/acme/clusters/field-one/elsewhere"),
     ).toEqual({ kind: "unknown" });
   });
 });
