@@ -2832,7 +2832,7 @@ ADRs:
   "Org cluster", a read that failed is said and a table's selection is
   the rows shown; Enter sends outside a composition; Start and Pause
   wait for the place's pause word (garamsh/garam#3246); the web's side
-  of garam ADR-0365; amends 0116 and 0303; accepted
+  of garam ADR-0365; amends 0116 and 0303; amended by 0369; accepted
 - [0367](./adr/0367-the-policy-service-takes-context-actor-before-the-schema-decides-an-organizations-side-by-tenant-isolation-and-records-a-denials-actor.md)
   — the policy service takes `context.actor` out of the context into
   the contract's `actor` before the schema reads it, refuses an actor
@@ -2851,3 +2851,10 @@ ADRs:
   delegation is cut; an organization keeps one owner who is not
   suspended; a member cannot suspend themself; who invited a member is
   read from the invitation; garam ADR-0366; accepted
+- [0369](./adr/0369-the-bots-profile-is-the-desktops-panel-a-bots-row-stays-readable-at-390-pixels-a-chat-message-is-drawn-as-markdown-and-a-source-that-answers-5xx-is-said-not-fatal.md)
+  — the bot's profile is the desktop's panel, a column from `xl` and
+  fixed over the page below it; a Bots row keeps its state and place
+  under its name at 390 pixels and the table drops Last report; a
+  Chat message is drawn as Markdown; a source that answers 5xx is
+  said in the banner and is not fatal; amends 0365 in decisions 2, 4
+  and 5; accepted

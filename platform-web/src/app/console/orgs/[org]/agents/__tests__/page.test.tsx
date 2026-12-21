@@ -144,7 +144,6 @@ describe("agents", () => {
 
     const failing = openerOf("1c3d5e7f90a2b4c6").closest("tr") as HTMLElement;
     expect(failing).toHaveTextContent("Setup failed");
-    expect(failing).toHaveTextContent("Nothing runs it now.");
     // The identifier is the name, shown once.
     expect(failing.textContent!.split("1c3d5e7f90a2b4c6")).toHaveLength(2);
     expect(failing).toHaveTextContent("Nowhere yet");
@@ -158,7 +157,9 @@ describe("agents", () => {
     const row = openerOf("Researcher").closest("tr") as HTMLElement;
     expect(row).toHaveTextContent("Working");
     expect(row).toHaveTextContent("Lab cluster");
-    expect(within(row).getByText("Org cluster")).toBeVisible();
+    expect(
+      within(row).getAllByText("Org cluster · Lab cluster").length,
+    ).toBeGreaterThan(0);
     // A row holds no link into the conversation: Bots has none.
     expect(within(row).queryByRole("link")).toBeNull();
   });
@@ -178,7 +179,7 @@ describe("agents", () => {
       "href",
       `/console/orgs/acme/chat?with=${encodeURIComponent(CLUSTER_BOT)}`,
     );
-    expect(within(panel).getByText("Org cluster")).toBeVisible();
+    expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
   });
 
   it("gives each row one tab stop for the profile, and the row menu is the other", async () => {
@@ -276,7 +277,7 @@ describe("agents", () => {
 
     const panel = screen.getByRole("complementary", { name: "Profile: Rex" });
     expect(within(panel).getByText("Ada")).toBeVisible();
-    expect(within(panel).getByText("Owner's PC")).toBeVisible();
+    expect(within(panel).getAllByText("Owner's PC").length).toBeGreaterThan(0);
     expect(within(panel).queryByText("Runs on")).toBeNull();
     expect(within(panel).getByText("Offline")).toBeVisible();
   });
@@ -331,7 +332,7 @@ describe("agents", () => {
     await renderAgents();
 
     const row = openerOf("Rex").closest("tr") as HTMLElement;
-    expect(within(row).getByText("Owner's PC")).toBeVisible();
+    expect(within(row).getAllByText("Owner's PC").length).toBeGreaterThan(0);
   });
 
   it("tells a cluster's bots refused from not answered, beside the bots it did read", async () => {
@@ -448,6 +449,23 @@ describe("agents", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("No bots yet.")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("keeps the other source's bots and says what could not be read where one answers 500", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        problem(500, "internal", "boom"),
+      ),
+    );
+
+    await renderAgents();
+
+    expect(
+      screen.getByText(
+        "Couldn't read the bots on the organization's clusters.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
   it("keeps creating on the page, inactive with its reason, where the server denies it", async () => {

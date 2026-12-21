@@ -31,7 +31,7 @@ the review of #147, which asked for suspend in the members table
    projects stay. Suspending a suspended member keeps the first time;
    resuming clears it.
 2. **A suspended member holds no access by any of the three paths.**
-   Migration 000171 makes `policy_role_link_state` answer nothing for
+   Migration 000173 makes `policy_role_link_state` answer nothing for
    them, takes their `Iam::OrgMembers` parent and their team and
    project parents from `policy_entity_state`, and makes
    `policy_bot_link_state` answer no worker link and no owner link for

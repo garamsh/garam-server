@@ -8,6 +8,7 @@ import {
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
+  type RowData,
   type RowSelectionState,
   type SortingState,
 } from "@tanstack/react-table";
@@ -17,6 +18,7 @@ import { useState } from "react";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
+import { cn } from "@garam/design/lib/utils";
 import { Input } from "@garam/design/ui/input";
 import {
   Table,
@@ -29,17 +31,17 @@ import {
 
 export type { ColumnDef } from "@tanstack/react-table";
 
+declare module "@tanstack/react-table" {
+  // The generics are the interface's own, so they cannot be left out.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface ColumnMeta<TData extends RowData, TValue> {
+    /** Classes of the column's header and cells, as a breakpoint hides it. */
+    className?: string;
+  }
+}
+
 /** Fewer rows than this are read at a glance, so no search is offered. */
 export const SEARCH_FROM = 6;
-
-/**
- * What a column asks of its header and cells beyond the table's own:
- * classes, so a column can leave a narrow screen (`hidden sm:table-cell`)
- * while another cell says what it held.
- */
-function columnClass(meta: unknown): string | undefined {
-  return (meta as { className?: string } | undefined)?.className;
-}
 
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
 
@@ -248,7 +250,7 @@ export function DataTable<TData>({
                       aria-sort={sorted ? ARIA_SORT[sorted] : undefined}
                       className={cn(
                         "h-10 px-3 text-xs font-medium text-muted-foreground",
-                        columnClass(header.column.columnDef.meta),
+                        header.column.columnDef.meta?.className,
                       )}
                     >
                       {header.isPlaceholder ? null : header.column.getCanSort() ? (
@@ -320,7 +322,7 @@ export function DataTable<TData>({
                       key={cell.id}
                       className={cn(
                         "h-12 px-3",
-                        columnClass(cell.column.columnDef.meta),
+                        cell.column.columnDef.meta?.className,
                       )}
                     >
                       {flexRender(

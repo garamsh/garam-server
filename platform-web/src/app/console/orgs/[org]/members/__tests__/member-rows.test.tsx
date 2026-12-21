@@ -42,7 +42,6 @@ const BOB_ROW: MemberRow = {
   name: "Bob",
   href: "/console/orgs/acme/people/bob",
   status: { tone: "neutral", label: "Member" },
-  detail: null,
   runsOn: null,
   lastSeen: null,
   role: "member",
