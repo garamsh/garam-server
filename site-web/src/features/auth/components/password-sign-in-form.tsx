@@ -8,7 +8,10 @@ import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
+import type { Locale } from "@/lib/locale";
 import { navigate } from "@/lib/navigate";
+
+import { AUTH_WORDS } from "../words";
 import { PasswordInput } from "./password-input";
 import { signInWithPassword, type SignInWithPasswordState } from "../actions";
 
@@ -27,7 +30,14 @@ const initialState: SignInWithPasswordState = { status: "idle" };
  * it continues to, or a console path; the action lands there once
  * signed in.
  */
-export function PasswordSignInForm({ next = null }: { next?: string | null }) {
+export function PasswordSignInForm({
+  next = null,
+  locale,
+}: {
+  next?: string | null;
+  locale: Locale;
+}) {
+  const words = AUTH_WORDS[locale];
   const [state, formAction, pending] = useActionState(
     signInWithPassword,
     initialState,
@@ -46,7 +56,7 @@ export function PasswordSignInForm({ next = null }: { next?: string | null }) {
       {next !== null && (
         <input type="hidden" name={RETURN_PARAM} value={next} />
       )}
-      <FormField label="Username">
+      <FormField label={words.username}>
         {(control) => (
           <Input
             {...control}
@@ -57,17 +67,28 @@ export function PasswordSignInForm({ next = null }: { next?: string | null }) {
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
+            className="h-10 pointer-coarse:h-11"
           />
         )}
       </FormField>
-      <FormField label="Password">
+      <FormField label={words.password}>
         {(control) => (
-          <PasswordInput control={control} autoComplete="current-password" />
+          <PasswordInput
+            control={control}
+            autoComplete="current-password"
+            words={words}
+          />
         )}
       </FormField>
       {state.status === "error" && <Refusal>{state.message}</Refusal>}
-      <Button type="submit" disabled={pending || state.status === "redirect"}>
-        {pending || state.status === "redirect" ? "Signing in…" : "Sign in"}
+      <Button
+        type="submit"
+        disabled={pending || state.status === "redirect"}
+        className="mt-1 h-10 w-full pointer-coarse:h-11"
+      >
+        {pending || state.status === "redirect"
+          ? words.signingIn
+          : words.signIn}
       </Button>
     </form>
   );

@@ -7,6 +7,8 @@ import {
 } from "@/features/invitations";
 import { invitationTokenOf } from "@garam/platform-sdk-ts/return-path";
 
+import type { Locale } from "@/lib/locale";
+
 /**
  * The invitation a sign-in shell page was reached for: one that can
  * still be accepted, with its token, or the reason one cannot.
@@ -22,11 +24,12 @@ export type InvitationContextRead =
  */
 export async function readInvitationContext(
   returnPath: string | null,
+  locale: Locale,
 ): Promise<InvitationContextRead | null> {
   const token = invitationTokenOf(returnPath);
   if (token === null) return null;
   const read = await getInvitationPreview(token);
-  const unusable = unusableInvitation(read);
+  const unusable = unusableInvitation(read, locale);
   if (unusable !== null) return { usable: false, ...unusable };
   if (read.status !== "found") return null;
   return { usable: true, token, ...read.invitation };
@@ -38,10 +41,13 @@ export async function readInvitationContext(
  */
 export function InvitationContext({
   context,
+  locale,
 }: {
   context: InvitationContextRead;
+  locale: Locale;
 }) {
-  if (context.usable) return <InvitationSummary invitation={context} />;
+  if (context.usable)
+    return <InvitationSummary invitation={context} locale={locale} />;
   return (
     <Banner tone="warn" title={context.title}>
       {context.body}

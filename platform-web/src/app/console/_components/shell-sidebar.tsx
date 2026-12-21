@@ -637,21 +637,31 @@ export function ShellTopBar(props: Props) {
   );
 }
 
-/** The sidebar's frame while the organizations and the session are read. */
+/**
+ * The sidebar's frame while the organizations and the session are read.
+ * On a narrow screen it holds the top bar's 48 pixels, so the page does
+ * not move down when the bar arrives.
+ */
 export function ShellSidebarFallback() {
   return (
-    <div
-      aria-hidden
-      className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex"
-    >
-      <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-        <span className="size-6 animate-pulse rounded-md bg-sidebar-accent" />
-        <span className="h-4 w-24 animate-pulse rounded bg-sidebar-accent" />
+    <>
+      <div
+        aria-hidden
+        className="sticky top-0 h-12 shrink-0 border-b bg-background md:hidden"
+      />
+      <div
+        aria-hidden
+        className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex"
+      >
+        <div className="flex items-center gap-2 px-4 pt-4 pb-3">
+          <span className="size-6 animate-pulse rounded-md bg-sidebar-accent" />
+          <span className="h-4 w-24 animate-pulse rounded bg-sidebar-accent" />
+        </div>
+        <div className="mx-2 h-8 animate-pulse rounded-md bg-sidebar-accent/60" />
+        <div className="mt-auto flex items-center gap-2 border-t px-4 py-3">
+          <UserRound className="size-5 text-muted-foreground" />
+        </div>
       </div>
-      <div className="mx-2 h-8 animate-pulse rounded-md bg-sidebar-accent/60" />
-      <div className="mt-auto flex items-center gap-2 border-t px-4 py-3">
-        <UserRound className="size-5 text-muted-foreground" />
-      </div>
-    </div>
+    </>
   );
 }

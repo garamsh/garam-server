@@ -12,6 +12,9 @@ import {
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
+import { readLocale } from "@/lib/locale-server";
+
+import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
 
 /** What the sign-in form has to show: nothing yet, or a refusal. */
 export type SignInWithPasswordState =
@@ -34,6 +37,17 @@ const Schema = z.object({ username: z.string(), password: z.string() });
  * path, no query, and no field of the state this returns.
  */
 export async function signInWithPassword(
+  state: SignInWithPasswordState,
+  formData: FormData,
+): Promise<SignInWithPasswordState> {
+  const next = await signIn(state, formData);
+  // A refusal is said in the language the page is served in (ADR-0361).
+  return next.status === "error"
+    ? { ...next, message: refusalIn(await readLocale(), next.message) }
+    : next;
+}
+
+async function signIn(
   _state: SignInWithPasswordState,
   formData: FormData,
 ): Promise<SignInWithPasswordState> {
@@ -42,7 +56,7 @@ export async function signInWithPassword(
     password: formData.get("password"),
   });
   if (!parsed.success) {
-    return { status: "error", message: "The form did not arrive complete." };
+    return { status: "error", message: FORM_INCOMPLETE };
   }
 
   try {

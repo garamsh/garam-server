@@ -1,0 +1,17 @@
+/*
+ * The one primary action of a screen is filled without colour
+ * (ADR-0361): near-black on the light theme and near-white on the dark
+ * one, the foreground the text already uses. The design package fills
+ * it with the indigo accent; the accent stays on the focus ring and the
+ * brand mark, so a bot's face is the one colour a screen shows. The
+ * rules come after the package's stylesheet and so replace its values.
+ */
+:root {
+  --primary: oklch(0.21 0.006 260);
+  --primary-foreground: oklch(0.99 0.003 264);
+}
+
+.dark {
+  --primary: oklch(0.96 0.003 260);
+  --primary-foreground: oklch(0.17 0.005 260);
+}

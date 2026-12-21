@@ -28,11 +28,13 @@ test.describe("signed out", () => {
     });
   }
 
-  test("reaches the download page from the header", async ({ page }) => {
+  test("reaches the download page from the landing's button", async ({
+    page,
+  }) => {
     await page.goto("/");
 
     await page
-      .getByRole("banner")
+      .getByRole("main")
       .getByRole("link", { name: "Download", exact: true })
       .click();
 

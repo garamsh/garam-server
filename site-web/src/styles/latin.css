@@ -1,0 +1,15 @@
+/*
+ * The page's face: Pretendard's Latin subset from next/font first, then
+ * the design package's stack. Unlayered, so it wins over the package's
+ * theme variable and its `html { font-sans }`; headings read the
+ * variable.
+ */
+:root {
+  --font-sans:
+    var(--font-pretendard-latin), "Pretendard Variable", system-ui,
+    -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+
+html {
+  font-family: var(--font-sans);
+}

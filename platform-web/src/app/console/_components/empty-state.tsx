@@ -11,9 +11,11 @@ import {
 
 /**
  * What a console section shows instead of an empty list (ADR-0116):
- * the section's icon drawn large and soft, one line, a short line under
+ * the section's icon on a neutral plate, one line, a short line under
  * it where the caller gives one, and the page's primary action where it
- * has one, in the middle of the pane with no box around it (ADR-0358).
+ * has one, 36px tall, in the middle of the pane with no box around it
+ * (ADR-0358). The plate takes no colour: a bot's face is the colour a
+ * screen shows (ADR-0361).
  */
 export function EmptyState({
   icon: Icon,
@@ -30,7 +32,7 @@ export function EmptyState({
   return (
     <Empty className="min-h-[50vh] gap-3 py-12">
       <EmptyHeader className="gap-1">
-        <EmptyMedia className="mb-3 size-24 rounded-3xl bg-primary/10 text-primary/70 [&_svg]:size-10 [&_svg]:stroke-[1.5]">
+        <EmptyMedia className="mb-3 size-16 rounded-2xl bg-muted text-muted-foreground [&_svg]:size-7 [&_svg]:stroke-[1.5]">
           <Icon aria-hidden />
         </EmptyMedia>
         <EmptyTitle className="text-base font-semibold">{title}</EmptyTitle>
@@ -40,7 +42,11 @@ export function EmptyState({
           </EmptyDescription>
         )}
       </EmptyHeader>
-      {action && <EmptyContent className="mt-1">{action}</EmptyContent>}
+      {action && (
+        <EmptyContent className="mt-1 [&_[data-slot=button]]:h-9 [&_[data-slot=button]]:px-3.5">
+          {action}
+        </EmptyContent>
+      )}
     </Empty>
   );
 }

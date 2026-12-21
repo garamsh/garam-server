@@ -20,16 +20,39 @@ import {
   signInTargetOf,
   withSignInTarget,
 } from "@/lib/sign-in-target";
+import type { Locale } from "@/lib/locale";
+import { readLocale } from "@/lib/locale-server";
+
+/** What the page says, in the language it is served in (ADR-0361). */
+const WORDS = {
+  en: {
+    tab: "Create an account — garam",
+    title: "Create your garam account",
+    join: (org: string) => `Create an account to join ${org}`,
+    byInvitation: "Joining an organization takes an invitation from it.",
+    registered: "Already registered?",
+    signIn: "Sign in",
+    unreachable: { en: "the registration form", ko: "가입 양식" },
+  },
+  ko: {
+    tab: "계정 만들기 — garam",
+    title: "garam 계정 만들기",
+    join: (org: string) => `계정을 만들고 ${org}에 참여하기`,
+    byInvitation: "조직에는 그 조직의 초대로만 참여합니다.",
+    registered: "이미 계정이 있나요?",
+    signIn: "로그인",
+    unreachable: { en: "the registration form", ko: "가입 양식" },
+  },
+} satisfies Record<Locale, unknown>;
 
 /**
  * Head metadata for the register route; Next.js reads it by name. The
  * return path can hold an invitation token, so no link followed from
  * here sends it on as a referrer.
  */
-export const metadata: Metadata = {
-  title: "Create an account — garam",
-  referrer: "no-referrer",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: WORDS[await readLocale()].tab, referrer: "no-referrer" };
+}
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -50,39 +73,41 @@ type Props = {
  */
 export default async function RegisterPage({ searchParams }: Props) {
   const target = signInTargetOf(await searchParams);
-  const session = await getSession();
+  const [session, locale] = await Promise.all([getSession(), readLocale()]);
+  const words = WORDS[locale];
   if (session.status === "signed-in") redirect(landingOf(target));
   if (session.status === "unreachable") {
-    return <ApiUnreachableCard subject="the registration form" />;
+    return <ApiUnreachableCard subject={words.unreachable} locale={locale} />;
   }
-  const invitation = await readInvitationContext(target.returnPath);
+  const invitation = await readInvitationContext(target.returnPath, locale);
 
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
       <CardHeader className="gap-2">
-        <h1 className="text-2xl tracking-tight">
-          {invitation?.usable
-            ? `Create an account to join ${invitation.orgName}`
-            : "Create your garam account"}
+        <h1 className="text-2xl font-semibold tracking-tight text-balance break-keep">
+          {invitation?.usable ? words.join(invitation.orgName) : words.title}
         </h1>
         {invitation === null && (
-          <p className="text-pretty text-muted-foreground">
-            Joining an organization takes an invitation from it.
+          <p className="text-pretty text-muted-foreground break-keep">
+            {words.byInvitation}
           </p>
         )}
       </CardHeader>
-      <CardContent className="flex flex-col gap-6">
-        {invitation !== null && <InvitationContext context={invitation} />}
+      <CardContent className="flex flex-col gap-5">
+        {invitation !== null && (
+          <InvitationContext context={invitation} locale={locale} />
+        )}
         {invitation?.usable === false ? null : (
           <PasswordRegisterForm
             invitationToken={invitation?.usable ? invitation.token : null}
             continueTo={target.continueTo}
+            locale={locale}
           />
         )}
       </CardContent>
-      <CardFooter className="flex-col gap-2 text-muted-foreground">
+      <CardFooter className="justify-center text-muted-foreground">
         <p>
-          Already registered?{" "}
+          {words.registered}{" "}
           <Link
             href={withSignInTarget("/login", target)}
             // The return path can hold an invitation token: a prefetch
@@ -90,12 +115,9 @@ export default async function RegisterPage({ searchParams }: Props) {
             prefetch={false}
             className="text-foreground underline underline-offset-4"
           >
-            Sign in
+            {words.signIn}
           </Link>
         </p>
-        <Link href="/" className="transition-colors hover:text-foreground">
-          Back to the home page
-        </Link>
       </CardFooter>
     </Card>
   );

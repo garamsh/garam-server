@@ -19,13 +19,15 @@ import {
 export function PasswordInput({
   control,
   autoComplete,
+  words,
 }: {
   control: FieldControlProps;
   autoComplete: "current-password" | "new-password";
+  words: { showPassword: string; hidePassword: string };
 }) {
   const [shown, setShown] = useState(false);
   return (
-    <InputGroup className="pointer-coarse:h-10">
+    <InputGroup className="h-10 pointer-coarse:h-11">
       <InputGroupInput
         {...control}
         name="password"
@@ -37,10 +39,10 @@ export function PasswordInput({
       />
       <InputGroupAddon align="inline-end">
         <InputGroupButton
-          size="icon-xs"
-          aria-label={shown ? "Hide password" : "Show password"}
+          size="icon-sm"
+          aria-label={shown ? words.hidePassword : words.showPassword}
           onClick={() => setShown((value) => !value)}
-          className="pointer-coarse:size-8"
+          className="size-8"
         >
           {shown ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
         </InputGroupButton>

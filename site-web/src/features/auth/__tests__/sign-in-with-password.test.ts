@@ -15,6 +15,7 @@ const { planted } = vi.hoisted(() => ({
   planted: [] as Record<string, unknown>[],
 }));
 vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
   cookies: () =>
     Promise.resolve({
       get: (name: string) => ({ name, value: "test-session-token" }),

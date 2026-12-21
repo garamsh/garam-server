@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LOCALE_HEADER } from "@/lib/locale";
 import { config, proxy } from "@/proxy";
 
 const SITE = "http://garam.localhost:3001";
@@ -65,12 +66,47 @@ describe("proxy", () => {
     },
   );
 
-  it("answers the site's own pages itself", () => {
-    // The control for the list above: a matcher that took every path
-    // would pass it as well.
-    for (const page of ["/", "/login", "/register", "/consoles", "/apiary"]) {
+  it.each([
+    ["/", "ko-KR,ko;q=0.9,en;q=0.8", "ko"],
+    ["/login", "en-US,en;q=0.9", "en"],
+    ["/download", "fr-FR,de;q=0.9", "en"],
+    ["/register", null, "en"],
+    ["/privacy/ko", "en-US", "ko"],
+    ["/terms", "ko-KR", "en"],
+  ])(
+    "serves %s itself, in the language its path or %s names",
+    (page, acceptLanguage, want) => {
       expect(
         unstable_doesMiddlewareMatch({ config, url: `${SITE}${page}` }),
+      ).toBe(true);
+      const request = new NextRequest(new URL(page, SITE), {
+        headers: acceptLanguage ? { "accept-language": acceptLanguage } : {},
+      });
+
+      const response = proxy(request);
+
+      // Passed on to the page, not redirected or rewritten.
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(
+        response.headers.get(`x-middleware-request-${LOCALE_HEADER}`),
+      ).toBe(want);
+      expect(response.headers.get("vary")).toContain("Accept-Language");
+    },
+  );
+
+  it("leaves the build's assets, the probes and public files alone", () => {
+    for (const path of [
+      "/_next/static/chunks/app.js",
+      "/healthz",
+      "/readyz",
+      "/releases",
+      "/.well-known/security.txt",
+      "/landing/desktop-chat-en.webp",
+      "/icon.svg",
+    ]) {
+      expect(
+        unstable_doesMiddlewareMatch({ config, url: `${SITE}${path}` }),
       ).toBe(false);
     }
   });
@@ -143,8 +179,8 @@ describe("proxy /api/*", () => {
         unstable_doesMiddlewareMatch({ config, url: `${SITE}${path}` }),
       ).toBe(true);
     }
-    expect(
-      unstable_doesMiddlewareMatch({ config, url: `${SITE}/apiary` }),
-    ).toBe(false);
+    // A page whose name only starts with it is served, not proxied.
+    const page = proxy(new NextRequest(new URL("/apiary", SITE)));
+    expect(page.headers.get("x-middleware-rewrite")).toBeNull();
   });
 });

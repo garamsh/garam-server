@@ -1001,7 +1001,8 @@ ADRs:
   is denied, while the server still enforces every write. The
   permission check is built; the rest is unbuilt; its navigation, page
   model and hiding of a denied action are superseded in part by 0113,
-  and its revealing of an invitation link as a secret is amended by 0357
+  and its revealing of an invitation link as a secret is amended by 0357;
+  what its accent fills amended by 0361
 - [0104](./adr/0104-message-signing-keys-may-be-held-by-an-openbao-transit-provider-and-the-file-key-encryption-key-stays-the-default.md)
   — a deployment may hold its message signing keys in an OpenBao or
   Vault Transit key that signs each hand-out inside the claim's
@@ -2766,7 +2767,8 @@ ADRs:
   an organization opens on the caller's today, or on Chat with nothing
   due; an empty section is centred; titles are bold and a page's
   headings sized; the landing shows the app; the desktop's side is
-  garam ADR-0364; amends 0116, 0354 and 0355; accepted
+  garam ADR-0364; amends 0116, 0354 and 0355; accepted; how an empty section's
+  icon is drawn and how the landing is set amended by 0361
 - [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
   — a message a person posts to a bot placed on a cluster is that bot's
   chat turn, written with the message in a queue of its own and never
@@ -2775,6 +2777,14 @@ ADRs:
   `replyBotChat` answer is its message in the same conversation, one
   per turn, which is no turn of any bot; supersedes 0303 decision 6;
   accepted, Cupa's confirmation pending
+- [0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md)
+  — a screen's one filled button takes no colour, near-black on light
+  and near-white on dark, the indigo accent kept for the focus ring
+  and the brand; the landing, download, sign-in and registration pages
+  follow the browser's language, and the legal pages their address's;
+  the landing shows the desktop at work in the page's language and
+  theme; an empty section's icon sits on a neutral plate; amends 0103
+  and 0358; accepted
 - [0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
   — a bot's token names its owner, a person or an organization, as
   `sub` and the bot as `act`, with one `aud`, at most 600 seconds, a

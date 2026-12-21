@@ -4,10 +4,7 @@ import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { PasswordRegisterForm } from "@/features/auth/components/password-register-form";
-import {
-  PASSWORD_MIN_LENGTH,
-  USERNAME_MAX_LENGTH,
-} from "@garam/platform-sdk-ts/password-credentials";
+import { PASSWORD_MIN_LENGTH } from "@garam/platform-sdk-ts/password-credentials";
 import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -32,7 +29,8 @@ async function register(
 ) {
   const user = userEvent.setup();
   const form = within(
-    render(<PasswordRegisterForm invitationToken={token} />).container,
+    render(<PasswordRegisterForm locale="en" invitationToken={token} />)
+      .container,
   );
 
   await enter(user, form.getByLabelText("Username"), username);
@@ -87,7 +85,7 @@ describe("password register form", () => {
   });
 
   it("asks for no invitation token", () => {
-    render(<PasswordRegisterForm />);
+    render(<PasswordRegisterForm locale="en" />);
 
     expect(screen.queryByLabelText("Invitation token")).toBeNull();
   });
@@ -123,7 +121,8 @@ describe("password register form", () => {
     );
     const user = userEvent.setup();
     const form = within(
-      render(<PasswordRegisterForm invitationToken={TOKEN} />).container,
+      render(<PasswordRegisterForm locale="en" invitationToken={TOKEN} />)
+        .container,
     );
     expect(form.queryByLabelText("Invitation token")).toBeNull();
     await enter(user, form.getByLabelText("Username"), "alice");
@@ -152,11 +151,11 @@ describe("password register form", () => {
   });
 
   it("states the bounds the action holds, so they are read before a submission", () => {
-    render(<PasswordRegisterForm />);
+    render(<PasswordRegisterForm locale="en" />);
 
     expect(
       screen.getByText(
-        `Lowercase letters, digits and hyphens, at most ${USERNAME_MAX_LENGTH} characters. It names the account and does not change.`,
+        "Lowercase letters, digits, hyphens. Cannot be changed.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -165,7 +164,7 @@ describe("password register form", () => {
   });
 
   it("names every field with a label and never with a placeholder", () => {
-    render(<PasswordRegisterForm />);
+    render(<PasswordRegisterForm locale="en" />);
 
     for (const name of ["Username", "Password"]) {
       expect(screen.getByLabelText(name)).not.toHaveAttribute("placeholder");

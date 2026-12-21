@@ -24,13 +24,13 @@ test.describe("the way in, on a phone", () => {
     }
   }
 
-  test("keeps Download in the header", async ({ page }) => {
+  test("shows Download on the first screen", async ({ page }) => {
     await page.goto("/");
 
     await expect(
       page
-        .getByRole("banner")
+        .getByRole("main")
         .getByRole("link", { name: "Download", exact: true }),
-    ).toBeVisible();
+    ).toBeInViewport();
   });
 });
