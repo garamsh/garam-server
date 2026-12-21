@@ -3,14 +3,21 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
+import type { CoworkPerson } from "@/features/orgs";
+import type { WirePage } from "@/features/orgs/actions";
+
 import { parseConsolePath } from "../navigation";
-import type { TreeNode } from "./types";
 
 /** What the Cowork route reported for the list column (ADR-0288). */
 export type ShellCowork = {
   org: string;
-  nodes: readonly TreeNode[];
-  pins: readonly TreeNode[];
+  /** Every page of the tree, without bodies. */
+  tree: WirePage[];
+  pins: WirePage[];
+  /** The bots' memory page, where the caller may read it. */
+  memory?: string;
+  people: CoworkPerson[];
+  timeZone: string;
   mayWrite: boolean;
 };
 

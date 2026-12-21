@@ -24,7 +24,7 @@ export type CoworkSharedPage = Schemas["CoworkSharedPage"];
 export type CoworkSharedPageList = Schemas["CoworkSharedPageList"];
 export type CoworkPublishedPage = Schemas["CoworkPublishedPage"];
 
-const Role = z.enum(["comment", "edit"]);
+const Role = z.enum(["view", "comment", "edit", "manage"]);
 const Share = z.object({
   id: z.string(),
   recipient: z.string(),
@@ -64,9 +64,10 @@ const SharedPage = z.object({
   comments: z.array(Comment),
 });
 
-const SharingParser = parserFor<CoworkSharing>()(
+export const SharingParser = parserFor<CoworkSharing>()(
   z.object({
     shares: z.array(Share),
+    listedOnly: z.boolean(),
     publication: z
       .object({ token: z.string(), by: z.string(), at: z.string() })
       .optional(),

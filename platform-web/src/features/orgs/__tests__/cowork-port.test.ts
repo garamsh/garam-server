@@ -1,0 +1,327 @@
+import { HttpResponse, http } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  CoworkError,
+  createCoworkPort,
+  LIVE_MS,
+} from "@/features/orgs/api/cowork-port";
+import { coworkPage } from "@/testing/mocks/cowork";
+import { API_URL } from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
+import { server } from "@/testing/setup";
+
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+
+const BASE = `${API_URL}/v1/orgs/acme/cowork`;
+const PAGE = `${BASE}/pages/p1`;
+const ALICE = "grn:root/iam/user/alice";
+const AT = "2026-12-20T09:00:00Z";
+
+const port = () => createCoworkPort("acme", { timeZone: "Asia/Seoul" });
+
+const page = (over: Parameters<typeof coworkPage>[0] | object = {}) =>
+  coworkPage({ id: "p1", title: "Plan", body: "alpha", ...over });
+
+/** What each request to the server carried. */
+type Sent = { method: string; path: string; body: unknown };
+
+/** Answers one route and keeps what it was sent. */
+function route(
+  method: "get" | "post" | "put" | "patch" | "delete",
+  url: string,
+  answer: () => Response,
+) {
+  const sent: Sent[] = [];
+  server.use(
+    http[method](url, async ({ request }) => {
+      const text = await request.text();
+      sent.push({
+        method: request.method,
+        path: new URL(request.url).pathname,
+        body: text === "" ? undefined : JSON.parse(text),
+      });
+      return answer();
+    }),
+  );
+  return sent;
+}
+
+const versionOf = (version: number, at: string, body: string) => ({
+  version,
+  kind: "edit",
+  title: "Plan",
+  body,
+  properties: {},
+  editor: ALICE,
+  authors: [ALICE],
+  at,
+});
+
+/** Two kept versions of p1, the newest first as garam lists them. */
+function history() {
+  const old = versionOf(1, "2026-12-19T09:00:00Z", "alpha");
+  const latest = versionOf(2, AT, "alpha\nbeta");
+  server.use(
+    http.get(`${PAGE}/versions`, () =>
+      HttpResponse.json({ versions: [latest, old] }),
+    ),
+    http.get(`${PAGE}/versions/:version`, ({ params }) =>
+      HttpResponse.json(params.version === "1" ? old : latest),
+    ),
+  );
+}
+
+const unavailable = () => problem(501, "cowork.unavailable", "Not built yet.");
+
+/** The error a call threw, or a failure of the test where it did not. */
+async function refused(run: Promise<unknown>) {
+  const error = await run.then(
+    () => {
+      throw new Error("the call was answered");
+    },
+    (thrown: unknown) => thrown,
+  );
+  expect(error).toBeInstanceOf(CoworkError);
+  return error as CoworkError;
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe("writing a page", () => {
+  it("sends the lines as markdown over the version read", async () => {
+    server.use(http.get(PAGE, () => HttpResponse.json(page({ version: 4 }))));
+    const sent = route("patch", PAGE, () =>
+      HttpResponse.json(page({ version: 5, body: "alpha!" })),
+    );
+    const door = port();
+    const read = await door.getPage("p1");
+
+    const written = await door.changePage(
+      "p1",
+      { blocks: [{ ...read.blocks[0]!, text: "alpha!" }] },
+      read.version,
+    );
+
+    expect(sent.map(({ body }) => body)).toEqual([
+      { version: 4, body: "alpha!" },
+    ]);
+    expect(written.blocks[0]!.id).toBe(read.blocks[0]!.id);
+  });
+
+  it("says why a write was refused", async () => {
+    server.use(http.get(PAGE, () => HttpResponse.json(page())));
+    route("patch", PAGE, () => problem(403, "permission_denied", "no"));
+
+    const error = await refused(port().changePage("p1", { title: "x" }, 1));
+
+    expect(error.status).toBe(403);
+  });
+
+  it("writes a value again over the version another write made", async () => {
+    let version = 1;
+    server.use(
+      http.get(PAGE, () => HttpResponse.json(page({ version: version++ }))),
+    );
+    let tries = 0;
+    const sent = route("patch", `${PAGE}/properties`, () =>
+      tries++ === 0
+        ? problem(409, "conflict", "moved on")
+        : HttpResponse.json(page({ version: 3 })),
+    );
+
+    await port().setPageValues("p1", {
+      when: { start: "2026-12-20T18:00" },
+    });
+
+    const when = { start: "2026-12-20T09:00:00Z" };
+    expect(sent.map(({ body }) => body)).toEqual([
+      { version: 1, properties: { when } },
+      { version: 2, properties: { when } },
+    ]);
+  });
+
+  it("changes what a page says of its children over its version", async () => {
+    server.use(http.get(PAGE, () => HttpResponse.json(page({ version: 7 }))));
+    const sent = route("put", `${PAGE}/sheet`, () =>
+      HttpResponse.json(page({ version: 8 })),
+    );
+
+    await port().changeSheet("p1", (sheet) => ({ ...sheet, template: "t1" }));
+
+    expect(sent[0]!.body).toEqual({
+      version: 7,
+      sheet: { properties: [], views: [], template: "t1" },
+    });
+  });
+});
+
+describe("an open page", () => {
+  it("hands on what another wrote, once, until it is closed", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let version = 1;
+    server.use(http.get(PAGE, () => HttpResponse.json(page({ version }))));
+    const door = port();
+    await door.getPage("p1");
+    const seen: number[] = [];
+    const live = door.openLive("p1", (made) => seen.push(made.version));
+    version = 2;
+
+    vi.advanceTimersByTime(LIVE_MS);
+    await vi.waitFor(() => expect(seen).toEqual([2]));
+    live.close();
+    version = 3;
+    vi.advanceTimersByTime(LIVE_MS * 3);
+
+    expect(seen).toEqual([2]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("sharing", () => {
+  it("sends who a page is shared with as one list, and whether only they reach it", async () => {
+    const sent = route("put", `${BASE}/nodes/p1/sharing`, () =>
+      HttpResponse.json({}),
+    );
+    const bob = "grn:root/iam/user/bob";
+
+    await port().setSharing("p1", [{ who: bob, role: "view" }], true);
+
+    expect(sent[0]!.body).toEqual({
+      shares: [{ recipient: bob, role: "view" }],
+      listedOnly: true,
+    });
+  });
+
+  it("publishes and takes the link down", async () => {
+    const url = `${BASE}/nodes/p1/publication`;
+    const put = route("put", url, () => HttpResponse.json({}));
+    const taken = route("delete", url, () => HttpResponse.json({}));
+    const door = port();
+
+    await door.publish("p1", true);
+    await door.publish("p1", false);
+
+    expect([put.length, taken.length]).toEqual([1, 1]);
+  });
+});
+
+// The five operations garam answers cowork.unavailable until Cowork S5:
+// each is sent as the contract says, and the refusal reaches the screen.
+describe("listing a page's blocks", () => {
+  it("reads them", async () => {
+    const answer = { version: 2, blocks: [] };
+    server.use(http.get(`${PAGE}/blocks`, () => HttpResponse.json(answer)));
+
+    expect(await port().listBlocks("p1")).toEqual(answer);
+  });
+
+  it("passes the refusal on", async () => {
+    server.use(http.get(`${PAGE}/blocks`, unavailable));
+
+    expect((await refused(port().listBlocks("p1"))).status).toBe(501);
+  });
+});
+
+describe("editing a page by its blocks", () => {
+  const edit = { version: 2, blocks: [] };
+
+  it("sends the edit", async () => {
+    const sent = route("post", `${PAGE}/edits`, () =>
+      HttpResponse.json({ outcome: "applied", version: 3 }),
+    );
+
+    expect(await port().editPage("p1", edit)).toEqual({
+      outcome: "applied",
+      version: 3,
+    });
+    expect(sent[0]!.body).toEqual(edit);
+  });
+
+  it("passes the refusal on", async () => {
+    route("post", `${PAGE}/edits`, unavailable);
+
+    expect((await refused(port().editPage("p1", edit))).status).toBe(501);
+  });
+});
+
+describe("reverting a page", () => {
+  it("names the version kept at that time, and the pages under it where asked", async () => {
+    history();
+    server.use(http.get(PAGE, () => HttpResponse.json(page({ version: 3 }))));
+    const sent = route("post", `${PAGE}/revert`, () =>
+      HttpResponse.json({ pages: [{ page: "p1", outcome: "changed" }] }),
+    );
+
+    await port().revertPage("p1", Date.parse(AT), { tree: true });
+
+    expect(sent[0]!.body).toEqual({ version: 2, under: true });
+  });
+
+  it("passes the refusal on", async () => {
+    history();
+    route("post", `${PAGE}/revert`, unavailable);
+
+    const error = await refused(port().revertPage("p1", Date.parse(AT)));
+
+    expect(error.status).toBe(501);
+  });
+});
+
+describe("taking a principal's changes back", () => {
+  it("names who and since which version", async () => {
+    history();
+    server.use(http.get(PAGE, () => HttpResponse.json(page({ version: 3 }))));
+    const sent = route("post", `${PAGE}/take-back`, () =>
+      HttpResponse.json({ kept: [] }),
+    );
+
+    await port().takeBackChanges("p1", ALICE, Date.parse(AT));
+
+    expect(sent[0]!.body).toEqual({ principal: ALICE, since: 2 });
+  });
+
+  it("passes the refusal on", async () => {
+    history();
+    route("post", `${PAGE}/take-back`, unavailable);
+
+    const error = await refused(
+      port().takeBackChanges("p1", ALICE, Date.parse(AT)),
+    );
+
+    expect(error.status).toBe(501);
+  });
+});
+
+describe("a kept version", () => {
+  it("is listed newest first, a line keeping its id across versions", async () => {
+    history();
+
+    const [latest, old] = await port().listVersions("p1");
+
+    expect(latest!.at).toBe(Date.parse(AT));
+    expect(latest!.blocks[0]!.id).toBe(old!.blocks[0]!.id);
+  });
+
+  it("is named by its number", async () => {
+    history();
+    const sent = route("put", `${PAGE}/versions/2/name`, () =>
+      HttpResponse.json(versionOf(2, AT, "alpha")),
+    );
+
+    await port().nameVersion("p1", Date.parse(AT), "Draft");
+
+    expect(sent[0]!.body).toEqual({ name: "Draft" });
+  });
+
+  it("passes the refusal of a name on", async () => {
+    history();
+    route("put", `${PAGE}/versions/2/name`, unavailable);
+
+    const error = await refused(
+      port().nameVersion("p1", Date.parse(AT), "Draft"),
+    );
+
+    expect(error.status).toBe(501);
+  });
+});

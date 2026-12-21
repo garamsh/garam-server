@@ -1,0 +1,316 @@
+import type {
+  Grant,
+  Page,
+  Role,
+  Value,
+  Version,
+  ViewType,
+} from "@garam/design/cowork/port/model.ts";
+import type { CoworkPort } from "@garam/design/cowork/port/port.ts";
+import type { components } from "@garam/platform-sdk-ts/api";
+
+import { type Body, readBody, writeBody } from "./cowork-body";
+import {
+  inOrder,
+  readPage,
+  readVersion,
+  type WirePage,
+  type WireSheet,
+  writeValue,
+} from "./cowork-model";
+import * as api from "./cowork-pages";
+
+type Schemas = components["schemas"];
+
+/** A refusal or an outage, in the sentence the person reads. */
+export class CoworkError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "CoworkError";
+  }
+}
+
+function taken<T>(reply: api.Reply<T>): T {
+  if (reply.ok) return reply.value;
+  throw new CoworkError(reply.message, reply.status);
+}
+
+/** How often an open page is read again for what others wrote. */
+export const LIVE_MS = 5000;
+
+/**
+ * What the console asks of the server beyond the shared screens' port:
+ * the sheet, the narrowing of access, the public link, and the lines a
+ * bot's edit names.
+ */
+export interface WebCoworkPort extends CoworkPort {
+  /** Changes what a page says of its children, over its version. */
+  changeSheet: (
+    id: string,
+    change: (sheet: WireSheet) => WireSheet,
+  ) => Promise<Page>;
+  sharing: (id: string) => Promise<Schemas["CoworkSharing"]>;
+  setSharing: (
+    id: string,
+    grants: Grant[],
+    listedOnly?: boolean,
+  ) => Promise<void>;
+  publish: (id: string, on: boolean) => Promise<void>;
+  listBlocks: (id: string) => Promise<Schemas["CoworkPageBlocks"]>;
+  editPage: (
+    id: string,
+    edit: Schemas["CoworkPageEdit"],
+  ) => Promise<Schemas["CoworkPageEditAnswer"]>;
+  /** The page as the server has it, kind and file included. */
+  wire: (id: string) => WirePage | undefined;
+}
+
+/**
+ * The shared Cowork screens' door for one organization (ADR-0370). It
+ * holds what the screens' shapes have no room for: each page's markdown
+ * lines, the version a value is written over and the number of each
+ * version by its time.
+ */
+export function createCoworkPort(
+  org: string,
+  { timeZone }: { timeZone: string },
+): WebCoworkPort {
+  const bodies = new Map<string, Body>();
+  const pages = new Map<string, WirePage>();
+  const versions = new Map<string, Map<number, number>>();
+
+  const titleOf = (id: string) => pages.get(id)?.title ?? "";
+
+  function keep(wire: WirePage, order = 0): Page {
+    // A list leaves the body out: what was read of it stays.
+    let body = bodies.get(wire.id);
+    if (wire.body !== undefined) {
+      body = readBody(wire.body, body, wire.editor);
+      bodies.set(wire.id, body);
+    }
+    pages.set(wire.id, {
+      ...wire,
+      body: wire.body ?? pages.get(wire.id)?.body,
+    });
+    return readPage(wire, body, order, timeZone);
+  }
+
+  const keepList = (found: WirePage[]) =>
+    inOrder(found).map(([wire, at]) => keep(wire, at));
+
+  const read = async (id: string) => keep(taken(await api.getPage(org, id)));
+  const current = async (id: string) => {
+    if (!pages.has(id)) await read(id);
+    return pages.get(id)!;
+  };
+
+  async function versionNumber(id: string, at: number) {
+    if (!versions.get(id)?.has(at)) await listVersions(id);
+    const found = versions.get(id)?.get(at);
+    if (found === undefined) {
+      throw new CoworkError("That version is no longer kept.", 404);
+    }
+    return found;
+  }
+
+  async function listVersions(id: string): Promise<Version[]> {
+    const found = taken(await api.listVersions(org, id));
+    versions.set(id, new Map(found.map((v) => [Date.parse(v.at), v.version])));
+    // The oldest first, so that a line keeps its ID from one version to
+    // the next and on to the page as it stands.
+    let body: Body | undefined;
+    const read: Version[] = [];
+    for (const v of [...found].reverse()) {
+      body = readBody(v.body ?? "", body, v.editor);
+      read.push(readVersion(v, body, timeZone));
+    }
+    return read.reverse();
+  }
+
+  const port: WebCoworkPort = {
+    wire: (id) => pages.get(id),
+
+    async listPages(parent, options) {
+      return keepList(
+        taken(await api.listPages(org, parent, options?.trashed ?? false)),
+      );
+    },
+    getPage: read,
+    async createPage(parent, after) {
+      return keep(
+        taken(
+          await api.createPage(org, {
+            ...(parent !== null && { parent }),
+            ...(after !== undefined && { after }),
+          }),
+        ),
+      );
+    },
+    async changePage(id, change, version) {
+      const written =
+        change.blocks && writeBody(change.blocks, bodies.get(id), titleOf);
+      const made = taken(
+        await api.changePage(org, id, {
+          version,
+          ...(change.title !== undefined && { title: change.title }),
+          ...(written && { body: written.markdown }),
+        }),
+      );
+      // The person's lines are now the ones held, under their IDs.
+      if (written) bodies.set(id, written.body);
+      return keep(made);
+    },
+    async setPageValues(id, values: Record<string, Value | null>) {
+      const properties = Object.fromEntries(
+        Object.entries(values).map(([prop, value]) => [
+          prop,
+          writeValue(value, timeZone),
+        ]),
+      );
+      const send = async (version: number) =>
+        api.setPageProperties(org, id, { version, properties });
+      let made = await send((await current(id)).version);
+      // A value names its own property, so it is written again over a
+      // page another write moved on.
+      if (!made.ok && made.status === 409) {
+        await read(id);
+        made = await send((await current(id)).version);
+      }
+      return keep(taken(made));
+    },
+    async trashPage(id) {
+      keep(taken(await api.trashPage(org, id)));
+    },
+    async restorePage(id) {
+      keep(taken(await api.restorePage(org, id)));
+    },
+    async movePage(id, parent, after) {
+      keep(
+        taken(
+          await api.movePage(org, id, {
+            ...(parent !== null && { parent }),
+            ...(after !== undefined && { after }),
+          }),
+        ),
+      );
+    },
+
+    openLive(id, onChange) {
+      let closed = false;
+      let reading = false;
+      const timer = setInterval(async () => {
+        if (reading) return;
+        reading = true;
+        const known = pages.get(id)?.version;
+        const reply = await api.getPage(org, id).catch(() => undefined);
+        reading = false;
+        // A read that failed is read again at the next turn.
+        if (closed || !reply?.ok || reply.value.version === known) return;
+        onChange(keep(reply.value));
+      }, LIVE_MS);
+      return {
+        close: () => {
+          closed = true;
+          clearInterval(timer);
+        },
+      };
+    },
+
+    async queryView(id, layout: ViewType) {
+      const view = (await current(id)).sheet.views.find(
+        (v) => v.layout === layout,
+      );
+      if (!view) {
+        return keepList(taken(await api.listPages(org, id, false)));
+      }
+      const day = 24 * 60 * 60 * 1000;
+      const rows = taken(
+        await api.queryView(org, id, view.id, {
+          timeZone,
+          // A calendar is asked for a span of at most 92 days.
+          ...(layout === "calendar" && {
+            from: new Date(Date.now() - 31 * day).toISOString(),
+            to: new Date(Date.now() + 60 * day).toISOString(),
+          }),
+        }),
+      );
+      return rows.map((wire, at) => keep(wire, at));
+    },
+
+    async roleOn(id): Promise<Role | null> {
+      return (await current(id)).access.role;
+    },
+    async listShares(id) {
+      const { shares } = taken(await api.getSharing(org, id));
+      return shares.map((s) => ({ who: s.recipient, role: s.role }));
+    },
+    async setShares(id, grants) {
+      taken(
+        await api.setPageShares(org, id, {
+          shares: grants.map((g) => ({ recipient: g.who, role: g.role })),
+        }),
+      );
+    },
+    async sharing(id) {
+      return taken(await api.getSharing(org, id));
+    },
+    async setSharing(id, grants, listedOnly) {
+      taken(
+        await api.setPageShares(org, id, {
+          shares: grants.map((g) => ({ recipient: g.who, role: g.role })),
+          ...(listedOnly !== undefined && { listedOnly }),
+        }),
+      );
+    },
+    async publish(id, on) {
+      taken(await api.publishPage(org, id, on));
+    },
+
+    async changeSheet(id, change) {
+      const page = await read(id);
+      const wire = await current(id);
+      return keep(
+        taken(
+          await api.changeSheet(org, id, {
+            version: page.version,
+            sheet: change(wire.sheet),
+          }),
+        ),
+      );
+    },
+
+    listVersions,
+    async nameVersion(id, at, name) {
+      taken(await api.nameVersion(org, id, await versionNumber(id, at), name));
+    },
+    async revertPage(id, at, options) {
+      taken(
+        await api.revertPage(org, id, {
+          version: await versionNumber(id, at),
+          ...(options?.tree && { under: true }),
+        }),
+      );
+      return read(id);
+    },
+    async takeBackChanges(id, who, since) {
+      taken(
+        await api.takeBackPageChanges(org, id, {
+          principal: who,
+          since: await versionNumber(id, since),
+        }),
+      );
+      return read(id);
+    },
+
+    async listBlocks(id) {
+      return taken(await api.listPageBlocks(org, id));
+    },
+    async editPage(id, edit) {
+      return taken(await api.editPage(org, id, edit));
+    },
+  };
+  return port;
+}

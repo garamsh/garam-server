@@ -2,6 +2,7 @@ import { CalendarDays, MessagesSquare, SquareCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 
 import {
   agentDisplayName,
@@ -13,7 +14,6 @@ import {
   lookupMyCoworkTodos,
   lookupOrgMembers,
   slugFromGrn,
-  type CoworkNode,
 } from "@/features/orgs";
 import type { Locale } from "@/lib/locale";
 import { readLocale } from "@/lib/locale-server";
@@ -21,10 +21,9 @@ import { translator, type Translate } from "@/lib/messages";
 import { readTimeZone } from "@/lib/time-zone-server";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { coworkHref } from "../../../_components/cowork/types";
+import { coworkHref } from "../../../_components/cowork/links";
 import { chatHref, orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
-import { dueSaid } from "../cowork/_components/items";
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -76,7 +75,7 @@ export default async function HomePage({ params }: Params) {
       lookupAgents(slug),
       lookupChatBots(slug),
       lookupMyCoworkTodos(slug),
-      lookupMyCoworkSchedule(slug),
+      lookupMyCoworkSchedule(slug, ...scheduleSpan()),
       lookupChats(slug),
     ]);
 
@@ -176,38 +175,36 @@ function todayRows(
   now = Date.now(),
 ): Row[] {
   const rows: Row[] = [];
-  const todo =
-    todos.status === "ok"
-      ? todos.data.nodes.find((n) => n.todo?.status !== "done")
-      : undefined;
+  // The server lists the to-dos not done, the nearest due first, and
+  // the schedules by start.
+  const todo = todos.status === "ok" ? todos.data.entries[0]?.page : undefined;
   if (todo) {
     rows.push({
       kind: "todo",
       href: coworkHref(slug, todo.id),
-      text: todo.name,
-      when: dueSaid(todo.todo?.due, locale),
+      text: todo.title,
+      when: dueSaid(todo.properties.due, locale),
     });
   }
   const next =
     schedule.status === "ok"
-      ? schedule.data.nodes
-          .filter(
-            (n) =>
-              n.schedule &&
-              Date.parse(n.schedule.end ?? n.schedule.start) >= now,
-          )
-          .sort(
-            (a, b) =>
-              Date.parse(a.schedule?.start ?? "") -
-              Date.parse(b.schedule?.start ?? ""),
+      ? schedule.data.entries
+          .map(({ page }) => ({
+            page,
+            when: When.safeParse(page.properties.when),
+          }))
+          .flatMap(({ page, when }) =>
+            when.success && Date.parse(when.data.end ?? when.data.start) >= now
+              ? [{ page, start: when.data.start }]
+              : [],
           )[0]
       : undefined;
-  if (next?.schedule) {
+  if (next) {
     rows.push({
       kind: "next",
-      href: coworkHref(slug, next.id),
-      text: next.name,
-      when: startSaid(next, now, locale, timeZone),
+      href: coworkHref(slug, next.page.id),
+      text: next.page.title,
+      when: startSaid(next.start, now, locale, timeZone),
     });
   }
   // The organization's bots, its records and those declared on its
@@ -280,14 +277,34 @@ function TodayRow({ row, t }: { row: Row; t: Translate }) {
   );
 }
 
+/** A page's `when`, as the server keeps a date. */
+const When = z.object({ start: z.string(), end: z.string().optional() });
+
+/** The span the next meeting is looked for in, within the 92 days asked at most. */
+function scheduleSpan(): [Date, Date] {
+  const now = Date.now();
+  return [new Date(now), new Date(now + 90 * 24 * 60 * 60 * 1000)];
+}
+
+/** A due date, YYYY-MM-DD, as a day. */
+function dueSaid(due: unknown, locale: Locale) {
+  if (typeof due !== "string" || due === "") return "";
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${due.slice(0, 10)}T00:00:00Z`));
+}
+
 /** When a meeting starts: its time today, else its day and time. */
 function startSaid(
-  node: CoworkNode,
+  from: string,
   now: number,
   locale: Locale,
   timeZone: string,
 ): string {
-  const start = new Date(node.schedule?.start ?? "");
+  const start = new Date(from);
   const day = (d: Date) =>
     new Intl.DateTimeFormat("en-CA", { timeZone }).format(d);
   const today = day(start) === day(new Date(now));

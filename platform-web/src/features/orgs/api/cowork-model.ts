@@ -1,0 +1,211 @@
+import type {
+  Kind,
+  Page,
+  PropDef,
+  Span,
+  Value,
+  Version,
+  ViewType,
+} from "@garam/design/cowork/port/model.ts";
+import type { components } from "@garam/platform-sdk-ts/api";
+
+import type { Body } from "./cowork-body";
+import { blocksOf } from "./cowork-body";
+
+type Schemas = components["schemas"];
+export type WirePage = Schemas["CoworkPage"];
+export type WireVersion = Schemas["CoworkPageVersion"];
+export type WireSheet = Schemas["CoworkSheet"];
+
+/** A time of day as a date value of the screens writes it. */
+const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+function parts(at: number, timeZone: string) {
+  const format = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const found = Object.fromEntries(
+    format.formatToParts(at).map((p) => [p.type, p.value]),
+  );
+  return `${found.year}-${found.month}-${found.day}T${found.hour}:${found.minute}`;
+}
+
+/** An instant the server holds, as the person's zone reads it. */
+function localTime(value: string, timeZone: string): string {
+  const at = Date.parse(value);
+  // A day is the same day in every zone.
+  return value.includes("T") && !Number.isNaN(at) ? parts(at, timeZone) : value;
+}
+
+/** A time the person wrote in their zone, as an RFC 3339 instant. */
+function wireTime(value: string, timeZone: string): string {
+  if (!LOCAL.test(value)) return value;
+  const asUtc = Date.parse(`${value}:00Z`);
+  const offset = (at: number) => Date.parse(`${parts(at, timeZone)}:00Z`) - at;
+  // Read twice, so a change of offset between the two instants is
+  // taken from the one that results.
+  const first = asUtc - offset(asUtc);
+  return new Date(asUtc - offset(first)).toISOString().replace(/\.000Z$/, "Z");
+}
+
+const isSpan = (v: unknown): v is Span =>
+  typeof v === "object" && v !== null && "start" in v;
+
+/**
+ * The values the screens draw. A list of people has no kind there, so
+ * it stays on the server and is not shown.
+ */
+export function readValues(
+  wire: Record<string, unknown>,
+  timeZone: string,
+): Record<string, Value> {
+  const out: Record<string, Value> = {};
+  for (const [id, value] of Object.entries(wire)) {
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean"
+    ) {
+      out[id] = value;
+    } else if (isSpan(value)) {
+      out[id] = {
+        start: localTime(value.start, timeZone),
+        ...(value.end && { end: localTime(value.end, timeZone) }),
+      };
+    }
+  }
+  return out;
+}
+
+export function writeValue(value: Value | null, timeZone: string): unknown {
+  if (!isSpan(value)) return value;
+  return {
+    start: wireTime(value.start, timeZone),
+    ...(value.end && { end: wireTime(value.end, timeZone) }),
+  };
+}
+
+export function readProps(sheet: WireSheet): PropDef[] {
+  return sheet.properties.flatMap((p) =>
+    p.kind === "people" || p.kind === "relation" || !p.id
+      ? []
+      : [
+          {
+            id: p.id,
+            name: p.name,
+            kind: p.kind satisfies Kind,
+            ...(p.options && {
+              options: p.options.map((o) => ({ id: o.id, name: o.name })),
+            }),
+          },
+        ],
+  );
+}
+
+/**
+ * A page of the server in the screens' shape. `order` is its place
+ * among its siblings, which only a list of them can say.
+ */
+export function readPage(
+  wire: WirePage,
+  body: Body | undefined,
+  order: number,
+  timeZone: string,
+): Page {
+  const view = wire.sheet.views[0];
+  const layout: ViewType = view?.layout ?? "list";
+  return {
+    id: wire.id,
+    version: wire.version,
+    parent: wire.parent ?? null,
+    title: wire.title,
+    blocks: body ? blocksOf(body) : [],
+    values: readValues(wire.properties, timeZone),
+    valueBy: {},
+    sheet: readProps(wire.sheet),
+    view: layout,
+    collection: wire.sheet.views.length > 0,
+    group: view?.groupBy,
+    dateProp: view?.dateBy,
+    order,
+    by: wire.editor,
+    at: Date.parse(wire.changedAt),
+    ...(wire.trashedAt && { trashed: true }),
+  };
+}
+
+/** Siblings in the server's order, each with its place. */
+export function inOrder(pages: WirePage[]): [WirePage, number][] {
+  const sorted = [...pages].sort((a, b) =>
+    a.position < b.position ? -1 : a.position > b.position ? 1 : 0,
+  );
+  return sorted.map((page, at) => [page, at]);
+}
+
+export function readVersion(
+  wire: WireVersion,
+  body: Body,
+  timeZone: string,
+): Version {
+  return {
+    at: Date.parse(wire.at),
+    by: wire.editor,
+    authors: wire.authors,
+    tag: wire.name,
+    title: wire.title,
+    blocks: blocksOf(body),
+    values: readValues(wire.properties, timeZone),
+  };
+}
+
+/**
+ * The pages of a list by ID, each at its place among its siblings. A
+ * list leaves bodies out.
+ */
+export function readTree(
+  wires: WirePage[],
+  timeZone: string,
+): Record<string, Page> {
+  return Object.fromEntries(
+    inOrder(wires).map(([wire, at]) => [
+      wire.id,
+      readPage(wire, undefined, at, timeZone),
+    ]),
+  );
+}
+
+/** The properties every page has without a sheet (ADR-0356). */
+export const BUILTINS = [
+  { id: "status", kind: "status" },
+  { id: "assignee", kind: "person" },
+  { id: "due", kind: "date" },
+  { id: "when", kind: "date" },
+] as const satisfies readonly { id: string; kind: Kind }[];
+export type Builtin = (typeof BUILTINS)[number]["id"];
+
+export const isBuiltin = (id: string): id is Builtin =>
+  BUILTINS.some((b) => b.id === id);
+
+/**
+ * A sheet as a screen lists it: the built-in properties `shown` asks
+ * for, named by the reader's words, ahead of the sheet's own.
+ */
+export function withBuiltins(
+  sheet: PropDef[],
+  shown: (id: Builtin) => boolean,
+  name: (id: Builtin) => string,
+): PropDef[] {
+  return [
+    ...BUILTINS.filter((b) => shown(b.id)).map((b) => ({
+      ...b,
+      name: name(b.id),
+    })),
+    ...sheet,
+  ];
+}

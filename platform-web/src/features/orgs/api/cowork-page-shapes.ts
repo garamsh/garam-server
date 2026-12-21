@@ -1,0 +1,97 @@
+import { z } from "zod";
+
+import { parserFor } from "@/lib/garam";
+import type { components } from "@garam/platform-sdk-ts/api";
+
+type Schemas = components["schemas"];
+
+const Option = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.enum([
+    "gray",
+    "brown",
+    "orange",
+    "yellow",
+    "green",
+    "blue",
+    "purple",
+    "pink",
+    "red",
+  ]),
+});
+const Definition = z.object({
+  id: z.string().optional(),
+  name: z.string(),
+  kind: z.enum([
+    "status",
+    "person",
+    "people",
+    "date",
+    "select",
+    "text",
+    "number",
+    "checkbox",
+    "relation",
+  ]),
+  options: z.array(Option).optional(),
+  day: z.boolean().optional(),
+});
+const View = z.object({
+  id: z.string(),
+  name: z.string(),
+  layout: z.enum(["table", "board", "calendar"]),
+  filter: z.array(z.custom<Schemas["CoworkCondition"]>()),
+  sort: z.array(z.custom<Schemas["CoworkSortKey"]>()),
+  groupBy: z.string().optional(),
+  dateBy: z.string().optional(),
+  hidden: z.array(z.string()).optional(),
+});
+export const PageShape = z.object({
+  id: z.string(),
+  parent: z.string().optional(),
+  position: z.string(),
+  kind: z.enum(["page", "canvas", "file", "chat_room"]),
+  title: z.string(),
+  reserved: z.enum(["memory"]).optional(),
+  body: z.string().optional(),
+  properties: z.record(z.string(), z.unknown()),
+  sheet: z.object({
+    properties: z.array(Definition),
+    views: z.array(View),
+    template: z.string().optional(),
+  }),
+  access: z.object({
+    role: z.enum(["view", "comment", "edit", "manage"]),
+    own: z.boolean(),
+  }),
+  trashedAt: z.string().optional(),
+  file: z.object({ mediaType: z.string(), bytes: z.number() }).optional(),
+  runs: z.array(z.custom<Schemas["CoworkRun"]>()).optional(),
+  author: z.string(),
+  editor: z.string(),
+  version: z.number(),
+  size: z.number(),
+  createdAt: z.string(),
+  changedAt: z.string(),
+});
+export const PageParser = parserFor<Schemas["CoworkPage"]>()(PageShape);
+export const PageListParser = parserFor<Schemas["CoworkPageList"]>()(
+  z.object({
+    pages: z.array(PageShape),
+    nextPageToken: z.string().optional(),
+  }),
+);
+
+/** The pages a "my" list answers with, each with how it names the caller. */
+export const AgendaParser = parserFor<Schemas["CoworkAgenda"]>()(
+  z.object({
+    entries: z.array(
+      z.object({
+        page: PageShape,
+        roles: z.array(z.enum(["assignee", "accountable", "attendee"])),
+      }),
+    ),
+    nextPageToken: z.string().optional(),
+  }),
+);

@@ -186,23 +186,13 @@ export {
 } from "./api/presence-writes";
 export {
   changeCoworkBody,
-  changeCoworkSchedule,
-  changeCoworkTodo,
-  createCoworkNode,
   pinCoworkNode,
-  purgeCoworkNode,
-  renameCoworkNode,
-  restoreCoworkNode,
-  trashCoworkNode,
   unpinCoworkNode,
 } from "./api/cowork-writes";
 export {
   changeSharedPage,
   commentCoworkNode,
   commentSharedPage,
-  publishCoworkNode,
-  setCoworkShares,
-  unpublishCoworkNode,
 } from "./api/cowork-sharing-writes";
 export {
   addProductItem,
@@ -221,3 +211,19 @@ export {
   sayInOrder,
   withdrawOrder,
 } from "./api/store-writes";
+// The shared Cowork screens' port is a client module over the page
+// actions, so it is reached from here as they are (ADR-0370).
+export {
+  createCoworkPort,
+  CoworkError,
+  type WebCoworkPort,
+} from "./api/cowork-port";
+export {
+  isBuiltin,
+  readProps,
+  readTree,
+  withBuiltins,
+  type Builtin,
+  type WirePage,
+  type WireSheet,
+} from "./api/cowork-model";
