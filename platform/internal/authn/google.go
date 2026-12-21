@@ -74,8 +74,9 @@ func (g *googleProvider) Exchange(ctx context.Context, code, verifier string) (*
 		return nil, errorx.Wrap(err, "id token verify", errorx.KindUnauthenticated)
 	}
 	var claims struct {
-		Name  string `json:"name"`
-		Email string `json:"email"`
+		Name          string `json:"name"`
+		Email         string `json:"email"`
+		EmailVerified bool   `json:"email_verified"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return nil, errorx.Wrap(err, "id token claims", errorx.KindUnauthenticated)
@@ -87,5 +88,9 @@ func (g *googleProvider) Exchange(ctx context.Context, code, verifier string) (*
 	if nickname == "" {
 		nickname = idToken.Subject
 	}
-	return &Identity{Subject: idToken.Subject, Nickname: nickname}, nil
+	identity := &Identity{Subject: idToken.Subject, Nickname: nickname}
+	if claims.EmailVerified {
+		identity.VerifiedEmail = claims.Email
+	}
+	return identity, nil
 }

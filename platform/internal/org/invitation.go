@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -33,6 +34,11 @@ type Invitation struct {
 	ExpiresAt    time.Time
 	AcceptedBy   grn.GRN
 	AcceptedAt   time.Time
+	// Email is the Hash of the address the invitation was mailed to,
+	// nil for one handed over as a link. Accepting one binds the
+	// address to the account that accepts, and one mailed to an
+	// address bound to another account admits nobody else (ADR-0359).
+	Email *mail.Hash
 }
 
 // NewInvitationToken returns a random invitation token. The token is a

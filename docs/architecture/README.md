@@ -2758,7 +2758,7 @@ ADRs:
   first and no acknowledgement, Copy closes the dialog, and the members
   page keeps the last link it made in memory, offered again beside
   Invite until the page is left; amends 0103 §Patterns; accepted
-  (garam#3189)
+  (garam#3189); where the dialog puts the link amended by 0359
 - [0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)
   — the console follows the desktop: a dialog opens on its first field,
   sends on Ctrl+Enter and asks before Escape or Cancel drops writing,
@@ -2769,6 +2769,15 @@ ADRs:
   headings sized; the landing shows the app; the desktop's side is
   garam ADR-0364; amends 0116, 0354 and 0355; accepted; how an empty section's
   icon is drawn and how the landing is set amended by 0361
+- [0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)
+  — garam sends mail through one SMTP port with STARTTLS, chosen by
+  configuration and off without it; it keeps only hashes of addresses;
+  a mailed invitation's token goes to the mailbox alone, and it admits
+  only an account whose verified sign-in address it was mailed to, or
+  one holding none; a suppressed address, an organization past 50 an
+  hour, and a mail the service refuses leave no invitation; bounces and
+  complaints arrive signed by Amazon SNS at `POST /mail/sns`; where
+  mail is on, the invitation link moves under ⋯; amends 0357; accepted
 - [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
   — a message a person posts to a bot placed on a cluster is that bot's
   chat turn, written with the message in a queue of its own and never
@@ -2796,13 +2805,3 @@ ADRs:
   unused; three switches; supersedes 0209 and, in part, 0120, 0189,
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
   ADR-0367; accepted
-- [0364](./adr/0364-a-chat-turn-left-unanswered-is-answered-with-a-notice-turns-are-handed-out-in-commit-order-and-the-sender-is-rechecked-at-delivery.md)
-  — a chat turn acknowledged with no answer, or that spent its three
-  attempts, is answered with a notice in the bot's name; turns are
-  handed out in the order their messages committed; a claim takes a
-  turn only for a bot still declared, and a sender who no longer holds
-  `iam:bot.chat` is answered with a notice and the bot given the next
-  turn, while a decision that cannot be had gives the turn back with
-  its attempt; a sweep ends a withdrawn bot's turns with the notice; an
-  answer after a notice is kept after it; extends 0360; accepted,
-  Cupa's confirmation pending

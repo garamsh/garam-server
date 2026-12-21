@@ -20,6 +20,16 @@ describe("privacy page", () => {
     ).toBeInTheDocument();
   });
 
+  it("says an invited address is kept only as a hash", () => {
+    render(<PrivacyPage />);
+
+    expect(
+      screen.getByText(
+        /keeps\s+only a hash of your address, never the address/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("lists each cookie garam sets", () => {
     render(<PrivacyPage />);
 
@@ -43,6 +53,6 @@ describe("privacy page", () => {
       "href",
       "/privacy",
     );
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2 * 6);
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2 * 7);
   });
 });

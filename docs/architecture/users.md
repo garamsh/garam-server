@@ -24,6 +24,13 @@ rather than copying what it was passed.
 | `Policies` | directly assigned policies |
 | `CreatedAt`, `UpdatedAt` | insert and last-update instants |
 
+A user's verified sign-in address is not a field of `User`: the mail
+domain keeps its hash alone, in `sign_in_addresses`, written at each
+sign-in from the address the provider verified and removed where it
+verified none, and read only when a mailed invitation is accepted
+([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)).
+A user deleted takes the row with it.
+
 A user can belong to multiple orgs; membership is recorded only in the
 organizations domain (`Membership` / `org_members`), never duplicated on
 the user. Roles on the user are direct grants, collected by the api

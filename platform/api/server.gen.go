@@ -3776,7 +3776,7 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving an organization with no owner. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -4192,12 +4192,15 @@ type Invitation struct {
 	OrgGrn    string    `json:"orgGrn"`
 	Role      Role      `json:"role"`
 
-	// Token Bearer token; presented to the accept endpoint.
-	Token string `json:"token"`
+	// Token Bearer token; presented to the accept endpoint. Absent for an invitation mailed to an address, whose token only the mailbox receives (garam-server ADR-0359).
+	Token *string `json:"token,omitempty"`
 }
 
 // InvitationCreate defines model for InvitationCreate.
 type InvitationCreate struct {
+	// Email The address the invitation is mailed to. garam keeps a hash of it and never the address, and an account whose verified sign-in email is another address cannot accept it (garam-server ADR-0359).
+	Email *openapi_types.Email `json:"email,omitempty"`
+
 	// ExpiresInHours Token lifetime in hours. The server applies 168 (seven days) when the field is omitted.
 	ExpiresInHours *int `json:"expiresInHours,omitempty"`
 
@@ -4898,8 +4901,11 @@ type PendingInvitation struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// CreatedByGrn Who issued it, who may since have left the organization.
-	CreatedByGrn string    `json:"createdByGrn"`
-	ExpiresAt    time.Time `json:"expiresAt"`
+	CreatedByGrn string `json:"createdByGrn"`
+
+	// Emailed Whether it was issued to an address, which is not answered (garam-server ADR-0359).
+	Emailed   bool      `json:"emailed"`
+	ExpiresAt time.Time `json:"expiresAt"`
 
 	// Id Names the invitation to `revokeInvitation`; it admits no one.
 	Id   openapi_types.UUID `json:"id"`
@@ -4909,6 +4915,9 @@ type PendingInvitation struct {
 // PendingInvitationPage defines model for PendingInvitationPage.
 type PendingInvitationPage struct {
 	Invitations []PendingInvitation `json:"invitations"`
+
+	// Mails Whether this garam sends mail, so `createInvitation` takes an `email` (garam-server ADR-0359).
+	Mails bool `json:"mails"`
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`

@@ -169,8 +169,10 @@ describe("members", () => {
               createdByGrn,
               createdAt: "2026-01-02T03:04:05Z",
               expiresAt: "2026-01-09T03:04:05Z",
+              emailed: false,
             },
           ],
+          mails: false,
         }),
       );
 
@@ -231,7 +233,7 @@ describe("members", () => {
         ),
         http.get(`${API_URL}/v1/orgs/acme/invitations`, () => {
           read = true;
-          return HttpResponse.json({ invitations: [] });
+          return HttpResponse.json({ invitations: [], mails: false });
         }),
       );
 

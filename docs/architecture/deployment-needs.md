@@ -167,6 +167,13 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_IDENTITY_CLIENTS` | no | no client signs in by the authorization code, the console and the desktop app included, and `/oauth/authorize` refuses every request as an unknown client; the chart renders it with the issuer (`platform/internal/identity/clients.go`; garam ADR-0340) |
 | `GARAM_MACHINE_ISSUER` | with the root file | an identity issuer equal to it is refused (`identity.go:26-56`); with `GARAM_MACHINE_SERVER_ROOT_FILE` set it is required, and answered as the machine listener's URL and origin beside each registration token (`connection.go`, `instanceConnection`; garam#2996) |
 | `GARAM_MACHINE_SERVER_ROOT_FILE` | no | no connection is answered beside a registration token; set, the issuer above is required and a file holding no certificate is refused at start (`connection.go`, `instanceConnection`) |
+| `GARAM_MAIL_SMTP_HOST` | no | no mail: an invitation with an address answers 409 `mail_unconfigured`, and every other `GARAM_MAIL_*` set is refused at start (`platform/internal/cli/mail.go`; ADR-0359) |
+| `GARAM_MAIL_SMTP_PORT` | no | `587` |
+| `GARAM_MAIL_SMTP_USERNAME` | no | no SMTP authentication; set with no password, or a password with no username, is refused at start (`platform/internal/mail/smtp`) |
+| `GARAM_MAIL_SMTP_PASSWORD`, `GARAM_MAIL_SMTP_PASSWORD_FILE` | with the username | refused at start where both are set; the file is read at start |
+| `GARAM_MAIL_FROM`, `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where either is missing; the console URL is where a mailed link points |
+| `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
+| `GARAM_MAIL_EVENT_TOPICS` | no | `POST /mail/sns` is not served, so no bounce or complaint is heard and a bounced address is mailed again; a comma-separated list of SNS topic ARNs (ADR-0359) |
 
 - Declarations: `cli.go:200-242`. What each Google, policy and issuer
   value means, and which are secrets, is routed in §Secrets and key
@@ -187,7 +194,9 @@ policy service, no mode enforced in what was read; and
 `GARAM_POLICY_SIGNING_KEY_FILE`, an RSA PEM key of 2048 to 4096 bits
 that only its owner may reach, whose owner is the process's uid
 (`policy_delivery.go:175`, `platform/internal/signer/signer.go:68-76`,
-`platform/internal/keyfile/keyfile.go:20-47`).
+`platform/internal/keyfile/keyfile.go:20-47`). Where set,
+`GARAM_MAIL_SMTP_PASSWORD_FILE`, the SMTP password, read through the same
+`keyfile` rules (`platform/internal/cli/mail.go`).
 
 **Listeners.** One: `GARAM_HTTP_ADDR`, HTTP, plaintext, no TLS. Callers
 are browsers through the site's and the console's `/api` proxy
@@ -215,7 +224,10 @@ configured, Google where configured, and, where `GARAM_LIVE_RELAY_PEER`
 is set, the `serve machine` replica `live_channels` names as a record's
 holder, over HTTP/2 and SPIFFE mutual TLS (ADR-0347). Where
 `GARAM_PREVIEW_HOST` is set, the same listener answers
-`*.preview.<host>` before the API's middleware. It holds one session
+`*.preview.<host>` before the API's middleware. Where `GARAM_MAIL_SMTP_HOST` is set, it
+dials that host to send an invitation's mail, requiring STARTTLS, and an
+`sns.<region>.amazonaws.com` host over HTTPS for a signing certificate
+or a subscription confirmation (ADR-0359). It holds one session
 connection for `LISTEN`, from which a goroutine relays turn events
 (`platform/internal/watch/postgres/postgres_relay.go:152`).
 

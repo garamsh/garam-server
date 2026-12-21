@@ -718,7 +718,7 @@ func TestLogRequests_ReportsARecoveredPanicOnce(t *testing.T) {
 	var out lines
 	obs := recordingObservability(&out)
 	srv := api.NewServer(nil, nil, nil, nil, nil, panickingSessions{}, nil, nil, nil, nil, nil, nil, api.Config{})
-	server := httptest.NewServer(obs.apiHandler(srv))
+	server := httptest.NewServer(obs.apiHandler(srv, nil))
 	t.Cleanup(server.Close)
 
 	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/auth/logout", nil)
@@ -837,7 +837,7 @@ func TestLogRequests_KeepsAnInvitationTokenOffTheLine(t *testing.T) {
 				fault: errorx.Wrap(errorx.New(errorx.KindInternal, "connection reset by peer"), "get invitation"),
 			}
 			srv := api.NewServer(nil, orgs, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
-			server := httptest.NewServer(recordingObservability(&out).apiHandler(srv))
+			server := httptest.NewServer(recordingObservability(&out).apiHandler(srv, nil))
 			t.Cleanup(server.Close)
 
 			resp, err := server.Client().Get(server.URL + "/v1/invitations/" + tc.token)
@@ -868,7 +868,7 @@ func TestAPIHandler_KeepsAnInvitationTokenOffTheSpan(t *testing.T) {
 	var out lines
 	orgs := invitationOrgs{token: "live-tok-secret"}
 	srv := api.NewServer(nil, orgs, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
-	server := httptest.NewServer(recordingObservability(&out).apiHandler(srv))
+	server := httptest.NewServer(recordingObservability(&out).apiHandler(srv, nil))
 	t.Cleanup(server.Close)
 
 	resp, err := server.Client().Get(server.URL + "/v1/invitations/live-tok-secret")

@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -547,6 +548,30 @@ func TestRegisterPassword_AFailureAfterTheUserIsCreatedLeavesNothing(t *testing.
 	// is accepted, so the refusal above was the failure under test.
 	f.credentials.refuseCreates(false)
 	rec = f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword))
+	assert.Equal(t, http.StatusCreated, rec.Code)
+	assert.True(t, f.orgs.spent(token))
+}
+
+// TestRegisterPassword_ACompletionThatFailsReleasesTheClaim: the last
+// step, naming the new user on the claim, failing deletes the user and
+// leaves the invitation live; the same request completing is the
+// control.
+func TestRegisterPassword_ACompletionThatFailsReleasesTheClaim(t *testing.T) {
+	f := newFixture(t)
+	token := inviteTo(t, f, "acme", "invite-tok")
+	alice := grn.New("root", user.ServiceType, "local-alice")
+
+	f.orgs.completeErr = errorx.New(errorx.KindUnavailable, "complete claim")
+	rec := f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword))
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	_, err := f.users.Get(testCtx(t), alice)
+	assert.ErrorIs(t, err, user.ErrUserNotFound)
+	assert.False(t, f.orgs.spent(token), "the claim was released")
+
+	// The fake keeps the membership the user's deletion cascades away
+	// in Postgres, so the control registers another name.
+	f.orgs.completeErr = nil
+	rec = f.do(t, "POST", "/auth/password/register", registerBody(token, "bob", registeredPassword))
 	assert.Equal(t, http.StatusCreated, rec.Code)
 	assert.True(t, f.orgs.spent(token))
 }

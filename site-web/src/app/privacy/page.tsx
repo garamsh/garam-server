@@ -11,7 +11,8 @@ export const metadata: Metadata = {
 
 /**
  * What garam keeps about a person and an organization, read from what
- * the server stores: no email column, no profile photo, no model key.
+ * the server stores: no email column (an invited address is kept only as
+ * a hash), no profile photo, no model key.
  * The Korean page at `/privacy/ko` says the same.
  */
 export default function PrivacyPage() {
@@ -62,6 +63,26 @@ export default function PrivacyPage() {
         <p>
           Bots run on a PC or cluster your organization connects, never on
           garam&rsquo;s servers.
+        </p>
+      </Part>
+
+      <Part title="Invitations by email">
+        <p>
+          When an organization&rsquo;s administrator invites you by email, garam
+          hands the invitation to its mail service to deliver, and keeps only a
+          hash of your address, never the address.
+        </p>
+        <p>
+          When you sign in with Google or Apple, garam keeps a hash of the email
+          address they verified for you, and not the address, so that an
+          invitation sent to another address can&rsquo;t be accepted by your
+          account. An Apple private relay address is not kept. Signing in again
+          replaces the hash.
+        </p>
+        <p>
+          If mail to your address bounces for good, or you mark it as spam, the
+          mail service tells garam, and garam keeps the hash so it sends that
+          address nothing more.
         </p>
       </Part>
 

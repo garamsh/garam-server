@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Copy, Link2, UserPlus } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
+import { Check, Copy, Link2, MoreHorizontal, UserPlus } from "lucide-react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
@@ -13,6 +13,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@garam/design/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@garam/design/ui/dropdown-menu";
+import { Input } from "@garam/design/ui/input";
 import {
   Select,
   SelectContent,
@@ -39,35 +46,49 @@ const invite = refuseUnsent(createInvitation);
 /** The roles an invitation can carry; owners are not invited. */
 type InvitedRole = "member" | "admin";
 
-/** A link garam issued, and the role it admits as. */
+/** A link garam issued and the role it admits as. */
 type Issued = { url: string; role: InvitedRole };
+
+/**
+ * An invitation garam mailed: to whom, and as what. Its link went to
+ * the mailbox alone (ADR-0359).
+ */
+type Mailed = { email: string; role: InvitedRole };
 
 /** How long the copied mark stays on the link's button. */
 const COPIED_FOR_MS = 2000;
 
 /**
- * Invites a person: the role they join as, then the link that admits
- * them. garam sends no email, so the link is the invitation. It is not
- * a key (ADR-0357): it admits one person once, an administrator can
- * revoke it and make another, so it is shown in the dialog with no
- * acknowledgement to tick, and Copy closes the dialog. garam does not
- * show a link again, so the page keeps the last one in memory and
- * offers it again beside Invite until the page is left; it is never
- * put in a URL or in storage.
+ * Invites a person. Where this garam sends mail (`mails`), the person
+ * is named by their address and the invitation is mailed to them; its
+ * link goes to the mailbox alone, so the dialog never shows it
+ * (ADR-0359). A link is the administrator's fallback, under ⋯, and a
+ * mail garam refused says why in the form, which stays open for it. Where
+ * it sends none, the role they join as, then the link that admits
+ * them, is the invitation. A link is not a key (ADR-0357): it admits
+ * one person once, an administrator can revoke it and make another, so
+ * it is shown in the dialog with no acknowledgement to tick, and Copy
+ * closes the dialog. garam does not show a link again, so the page
+ * keeps the last one in memory and offers it again beside Invite until
+ * the page is left; it is never put in a URL or in storage.
  */
 export function InviteDialog({
   org,
   defaultOpen = false,
+  mails = false,
 }: {
   org: string;
   /** Opens it on arrival: `?invite` on the members page asks for that. */
   defaultOpen?: boolean;
+  /** Whether this garam mails an invitation. */
+  mails?: boolean;
 }) {
   const t = useTranslator();
-  const [view, setView] = useState<"form" | "link" | null>(
+  const [view, setView] = useState<"form" | "link" | "sent" | null>(
     defaultOpen ? "form" : null,
   );
   const [issued, setIssued] = useState<Issued | null>(null);
+  const [mailed, setMailed] = useState<Mailed | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -97,7 +118,9 @@ export function InviteDialog({
           if (!open) setView(null);
         }}
       >
-        {view === "link" && issued ? (
+        {view === "sent" && mailed ? (
+          <SentView mailed={mailed} onDone={() => setView(null)} />
+        ) : view === "link" && issued ? (
           <LinkView
             issued={issued}
             onCopied={() => {
@@ -115,9 +138,14 @@ export function InviteDialog({
             </DialogHeader>
             <InviteForm
               org={org}
+              mails={mails}
               onIssued={(link) => {
                 setIssued(link);
                 setView("link");
+              }}
+              onMailed={(sent) => {
+                setMailed(sent);
+                setView("sent");
               }}
             />
           </DialogContent>
@@ -172,6 +200,32 @@ function LinkView({
 }
 
 /**
+ * What the dialog says once the mail went: to whom, and that the
+ * invitation is theirs to accept. Done closes it.
+ */
+function SentView({ mailed, onDone }: { mailed: Mailed; onDone: () => void }) {
+  const t = useTranslator();
+  return (
+    <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>{t("admin.members.sentTitle")}</DialogTitle>
+        <DialogDescription>
+          {t("admin.members.sentBody", {
+            email: mailed.email,
+            role: roleLabel(t, mailed.role),
+          })}
+        </DialogDescription>
+      </DialogHeader>
+      <div>
+        <Button type="button" autoFocus onClick={onDone}>
+          {t("admin.members.done")}
+        </Button>
+      </div>
+    </DialogContent>
+  );
+}
+
+/**
  * The dialog's form, mounted only while the form is open, so a refusal
  * goes when it closes and an issued link is handed up once.
  *
@@ -184,22 +238,32 @@ function LinkView({
  */
 function InviteForm({
   org,
+  mails,
   onIssued,
+  onMailed,
 }: {
   org: string;
+  mails: boolean;
   onIssued: (issued: Issued) => void;
+  onMailed: (mailed: Mailed) => void;
 }) {
   const t = useTranslator();
-  // The link is handed up from the action itself, once per answer, so
-  // nothing replays it on a later render.
+  // The link, or the address a mail went to, is handed up from the
+  // action itself, once per answer, so nothing replays it on a later
+  // render.
   const [state, formAction, pending] = useActionState(
     async (previous: CreateInvitationState, form: FormData) => {
       const next = await invite(previous, form);
+      const role = form.get("role") === "admin" ? "admin" : "member";
       if (next.status === "created") {
         onIssued({
           url: `${window.location.origin}/console/invitations/${next.token}`,
-          role: form.get("role") === "admin" ? "admin" : "member",
+          role,
         });
+      }
+      const email = form.get("email");
+      if (next.status === "mailed" && typeof email === "string") {
+        onMailed({ email: email.trim(), role });
       }
       return next;
     },
@@ -208,13 +272,42 @@ function InviteForm({
   const [chosen, setChosen] = useState<InvitedRole | "">("");
   const role: InvitedRole = chosen === "" ? "member" : chosen;
 
+  // The fallback: the same invitation with no address, so it is
+  // handed over as a link. It skips the form's own check, which asks
+  // for an address.
+  const linkInstead = () => {
+    const form = new FormData();
+    form.set("org", org);
+    form.set("role", role);
+    startTransition(() => formAction(form));
+  };
+
   return (
     <form action={formAction} className="flex flex-col gap-4">
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="role" value={role} />
+      {mails && (
+        <FormField
+          label={t("admin.members.email")}
+          error={state.status === "error" ? state.message : undefined}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              name="email"
+              type="email"
+              required
+              autoFocus
+              autoComplete="off"
+              placeholder="name@example.com"
+              maxLength={254}
+            />
+          )}
+        </FormField>
+      )}
       <FormField
         label={t("admin.members.role")}
-        error={state.status === "error" ? state.message : undefined}
+        error={state.status === "error" && !mails ? state.message : undefined}
       >
         {(control) => (
           <Select
@@ -236,11 +329,38 @@ function InviteForm({
           </Select>
         )}
       </FormField>
-      <div>
-        <Button type="submit" disabled={pending}>
-          {pending ? t("admin.members.creating") : t("admin.members.create")}
-        </Button>
-      </div>
+      {mails ? (
+        <div className="flex items-center gap-2">
+          <Button type="submit" disabled={pending}>
+            {pending ? t("admin.members.sending") : t("admin.members.send")}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={pending}
+                aria-label={t("admin.members.more")}
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={linkInstead}>
+                <Link2 />
+                {t("admin.members.linkInstead")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : (
+        <div>
+          <Button type="submit" disabled={pending}>
+            {pending ? t("admin.members.creating") : t("admin.members.create")}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

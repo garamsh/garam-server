@@ -56,6 +56,7 @@ const INVITATION = {
   createdByGrn: "grn:root/iam/user/root",
   createdAt: "2026-12-11T00:00:00Z",
   expiresAt: "2026-12-30T00:00:00Z",
+  emailed: false,
 };
 
 function answer({
@@ -75,7 +76,7 @@ function answer({
       HttpResponse.json({ bots }),
     ),
     http.get(`${API_URL}/v1/orgs/acme/invitations`, () =>
-      HttpResponse.json({ invitations: invitations }),
+      HttpResponse.json({ invitations: invitations, mails: false }),
     ),
   );
 }
