@@ -252,6 +252,12 @@ message EntityUpsert {
   // garam ADR-0337 withdrew the supervisor (#3081).
   reserved 6;
   reserved "bot";
+  // owner is the `User` a `Bot` registered with an organization acts
+  // for. A `Bot` with none is the organization's own, which acts for
+  // its `org`; the service refuses a question whose actor is not the
+  // subject's bot by this (garam ADR-0362 decision 4, ADR-0367 decision
+  // 3). Only a `Bot` may carry one.
+  EntityRef owner = 7;
 }
 
 // EntityDelete says the owner no longer has the entity.

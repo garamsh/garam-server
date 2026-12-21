@@ -126,6 +126,23 @@ function ObjectMark({
 }
 
 /**
+ * The words besides its name that find a section: what a person types
+ * for what they want to do there ("invite" finds Members).
+ */
+const SECTION_TERMS: Readonly<Record<string, MessageKey>> = {
+  members: "palette.terms.members",
+  teams: "palette.terms.teams",
+  permissions: "palette.terms.permissions",
+  projects: "palette.terms.projects",
+  audit: "palette.terms.audit",
+  clusters: "palette.terms.clusters",
+  apps: "palette.terms.apps",
+  settings: "palette.terms.settings",
+  overview: "palette.terms.overview",
+  "registered-bots": "palette.terms.registered-bots",
+};
+
+/**
  * Matches an entry when the query appears in one of its words as typed,
  * case aside: "temp" finds Templates, and "tmpl" finds nothing. cmdk's
  * own scoring matches any scattered letters, which lists most of the
@@ -373,7 +390,13 @@ export function CommandPaletteDialog({
                       value={`section ${entry.segment}`}
                       // The address is a name too: "audit" finds the
                       // Access log it opens.
-                      keywords={[t(entry.label), entry.segment]}
+                      keywords={[
+                        t(entry.label),
+                        entry.segment,
+                        ...(SECTION_TERMS[entry.segment]
+                          ? t(SECTION_TERMS[entry.segment]).split(" ")
+                          : []),
+                      ]}
                       onSelect={() =>
                         run(() => router.push(orgHref(org, entry.segment)))
                       }

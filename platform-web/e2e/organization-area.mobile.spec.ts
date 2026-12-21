@@ -8,14 +8,14 @@ import { expect, test } from "./fixtures";
 const ROUTES = [
   { name: "Home", segment: "" },
   { name: "Projects", segment: "/projects" },
-  { name: "Groups and leads", segment: "/teams" },
+  { name: "Teams", segment: "/teams" },
   { name: "a new team", segment: "/teams/new" },
   { name: "a team's page", segment: "/teams/engineering" },
   { name: "People", segment: "/people" },
   { name: "Members", segment: "/members" },
   { name: "Overview", segment: "/overview" },
   { name: "a person's page", segment: "/people/SELF" },
-  { name: "Places", segment: "/places" },
+  { name: "Clusters", segment: "/clusters" },
   { name: "a project's page", segment: "/projects/frontend" },
 ];
 

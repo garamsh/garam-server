@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Check } from "lucide-react";
 import Link from "next/link";
 
 import { Card } from "@garam/design/ui/card";
@@ -8,6 +9,7 @@ import {
   getOrg,
   listAuditRecords,
   lookupAgents,
+  lookupOperators,
   lookupOrgEvents,
   lookupBotRegistrations,
   lookupOrgMembers,
@@ -207,6 +209,7 @@ export default async function OverviewPage({ params }: Params) {
     products,
     audit,
     events,
+    operators,
   ] = await Promise.all([
     getOrg(org),
     lookupOrgMembers(org),
@@ -216,6 +219,7 @@ export default async function OverviewPage({ params }: Params) {
     lookupProducts(org),
     listAuditRecords(org),
     lookupOrgEvents(org),
+    lookupOperators(org),
   ]);
 
   if (organization.status === "unreachable") {
@@ -317,10 +321,40 @@ export default async function OverviewPage({ params }: Params) {
     ),
   ];
 
+  // An organization with only its founder and no bot has nothing to
+  // count yet: the four figures would be zeros, so the first three steps
+  // stand in their place, each checked once done. Mail has no one to go
+  // to until a second member is there.
+  const alone = members.status === "ok" && members.data.length <= 1;
+  const starting = alone && agents.status === "ok" && agents.data.length === 0;
+  const steps = [
+    {
+      key: "invite",
+      label: t("admin.overview.startInvite"),
+      href: orgHref(org, "members?invite"),
+      done:
+        members.status === "ok" &&
+        (members.data.length > 1 ||
+          (invitations.status === "ok" && invitations.data.length > 0)),
+    },
+    {
+      key: "cluster",
+      label: t("admin.overview.startCluster"),
+      href: orgHref(org, "clusters"),
+      done: operators.status === "ok" && operators.data.length > 0,
+    },
+    {
+      key: "bot",
+      label: t("admin.overview.startBot"),
+      href: orgHref(org, "agents/new"),
+      done: agents.status === "ok" && agents.data.length > 0,
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title={t("admin.overview.title")}>
-        <MailEveryone org={org} />
+        {!alone && <MailEveryone org={org} />}
         <Button asChild>
           <Link href={orgHref(org, "members?invite")}>
             {t("admin.members.invite")}
@@ -328,59 +362,89 @@ export default async function OverviewPage({ params }: Params) {
         </Button>
       </PageHeader>
 
-      <section
-        aria-label={t("admin.overview.stats")}
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        <Stat
-          href={orgHref(org, "members")}
-          label={t("admin.overview.people")}
-          value={members.status === "ok" ? members.data.length : null}
-          unknown={t("admin.overview.unknownFigure")}
-          detail={
-            invitations.status === "ok" && invitations.data.length > 0
-              ? t("admin.overview.peopleWaiting", {
-                  count: invitations.data.length,
-                })
-              : null
-          }
-        />
-        <Stat
-          href={orgHref(org, "agents")}
-          label={t("admin.overview.bots")}
-          value={agents.status === "ok" ? agents.data.length : null}
-          unknown={t("admin.overview.unknownFigure")}
-          detail={
-            registered === null || registered === 0
-              ? null
-              : t("admin.overview.botsRegistered", { count: registered })
-          }
-        />
-        <Stat
-          href={orgHref(org, "registered-bots")}
-          label={t("admin.overview.requests")}
-          value={applications !== null ? applications.length : null}
-          unknown={t("admin.overview.unknownFigure")}
-          detail={null}
-        />
-        <Stat
-          href={orgHref(org, "products")}
-          label={t("admin.overview.products")}
-          value={products.status === "ok" ? products.data.length : null}
-          unknown={t("admin.overview.unknownFigure")}
-          detail={
-            products.status === "ok" &&
-            products.data.some((product) => product.openItems > 0)
-              ? t("admin.overview.productsOpen", {
-                  count: products.data.reduce(
-                    (sum, product) => sum + product.openItems,
-                    0,
-                  ),
-                })
-              : null
-          }
-        />
-      </section>
+      {starting ? (
+        <Section title={t("admin.overview.start")} region>
+          <ul className="flex flex-col divide-y rounded-xl border">
+            {steps.map((step) => (
+              <li key={step.key}>
+                <Link
+                  href={step.href}
+                  className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <span
+                    aria-hidden
+                    className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${step.done ? "border-ok bg-ok text-white" : ""}`}
+                  >
+                    {step.done && <Check className="size-3.5" />}
+                  </span>
+                  <span className={step.done ? "text-muted-foreground" : ""}>
+                    {step.label}
+                  </span>
+                  {step.done && (
+                    <span className="sr-only">
+                      {t("admin.overview.startDone")}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : (
+        <section
+          aria-label={t("admin.overview.stats")}
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <Stat
+            href={orgHref(org, "members")}
+            label={t("admin.overview.people")}
+            value={members.status === "ok" ? members.data.length : null}
+            unknown={t("admin.overview.unknownFigure")}
+            detail={
+              invitations.status === "ok" && invitations.data.length > 0
+                ? t("admin.overview.peopleWaiting", {
+                    count: invitations.data.length,
+                  })
+                : null
+            }
+          />
+          <Stat
+            href={orgHref(org, "agents")}
+            label={t("admin.overview.bots")}
+            value={agents.status === "ok" ? agents.data.length : null}
+            unknown={t("admin.overview.unknownFigure")}
+            detail={
+              registered === null || registered === 0
+                ? null
+                : t("admin.overview.botsRegistered", { count: registered })
+            }
+          />
+          <Stat
+            href={orgHref(org, "registered-bots")}
+            label={t("admin.overview.requests")}
+            value={applications !== null ? applications.length : null}
+            unknown={t("admin.overview.unknownFigure")}
+            detail={null}
+          />
+          <Stat
+            href={orgHref(org, "products")}
+            label={t("admin.overview.products")}
+            value={products.status === "ok" ? products.data.length : null}
+            unknown={t("admin.overview.unknownFigure")}
+            detail={
+              products.status === "ok" &&
+              products.data.some((product) => product.openItems > 0)
+                ? t("admin.overview.productsOpen", {
+                    count: products.data.reduce(
+                      (sum, product) => sum + product.openItems,
+                      0,
+                    ),
+                  })
+                : null
+            }
+          />
+        </section>
+      )}
 
       <Unread read={members} subject="admin.overview.subject.members" t={t} />
       <Unread read={agents} subject="admin.overview.subject.bots" t={t} />

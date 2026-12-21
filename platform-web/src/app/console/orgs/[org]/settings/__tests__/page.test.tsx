@@ -54,11 +54,13 @@ describe("organization settings", () => {
         name: "Copy the identifier of Acme: acme",
       }),
     ).toBeInTheDocument();
+    // The clusters' own settings are on the Clusters page, not here.
     expect(
-      within(advanced as HTMLElement).getByRole("region", {
-        name: "Model routes",
-      }),
-    ).toBeInTheDocument();
+      screen.queryByRole("region", { name: "Model routes" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Plugin registries" }),
+    ).not.toBeInTheDocument();
     const danger = screen.getByRole("region", { name: "Danger zone" });
     expect(
       within(danger).getByRole("button", { name: "Delete organization" }),
@@ -171,31 +173,6 @@ describe("organization settings", () => {
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Delete organization" }),
-    ).toBeNull();
-  });
-
-  it("lists the plugin registries with a form to set a credential", async () => {
-    await renderServerComponent(OrgSettingsPage(params("acme")));
-    const registries = screen.getByRole("region", {
-      name: "Plugin registries",
-    });
-    expect(within(registries).getByText("ghcr.io")).toBeInTheDocument();
-    expect(
-      within(registries).getByLabelText("Password or token"),
-    ).toBeInTheDocument();
-  });
-
-  it("leaves the plugin registries out when garam refuses their list", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/plugin-registry-credentials`, () =>
-        refused(403),
-      ),
-    );
-
-    await renderServerComponent(OrgSettingsPage(params("acme")));
-
-    expect(
-      screen.queryByRole("region", { name: "Plugin registries" }),
     ).toBeNull();
   });
 

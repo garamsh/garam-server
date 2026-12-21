@@ -39,6 +39,9 @@ pub struct Upsert {
     /// carries any, and each is an action an `Operator` may be the
     /// principal of.
     pub operations: Vec<String>,
+    /// The `User` a `Bot` acts for, where a member registered it. Only
+    /// a `Bot` carries one.
+    pub owner: Option<EntityUid>,
 }
 
 impl EntityChange {
@@ -60,6 +63,7 @@ impl EntityChange {
             members,
             parents,
             operations,
+            owner,
         } = upsert;
         let entity_type = uid.type_name().to_string();
         if entity_type == "Iam::Org" && !carries_itself(&uid, &org, &members) {
@@ -70,19 +74,23 @@ impl EntityChange {
         {
             return Err(Error::Attribute("operations"));
         }
+        if owner.is_some() && entity_type != "Iam::Bot" {
+            return Err(Error::Attribute("owner"));
+        }
         if let Some(operation) = operations
             .iter()
             .find(|operation| !engine.manifests().held_by(&entity_type, operation))
         {
             return Err(Error::NotDelegable(operation.clone()));
         }
-        let mut attrs: Map<String, Value> = [("org", &org), ("members", &members)]
-            .into_iter()
-            .filter_map(|(name, value)| {
-                let value = value.as_ref()?;
-                Some((name.to_owned(), json!({"__entity": uid_json(value)})))
-            })
-            .collect();
+        let mut attrs: Map<String, Value> =
+            [("org", &org), ("members", &members), ("owner", &owner)]
+                .into_iter()
+                .filter_map(|(name, value)| {
+                    let value = value.as_ref()?;
+                    Some((name.to_owned(), json!({"__entity": uid_json(value)})))
+                })
+                .collect();
         if !operations.is_empty() {
             attrs.insert("operations".to_owned(), json!(operations));
         }
@@ -92,7 +100,12 @@ impl EntityChange {
             "parents": parents.iter().map(uid_json).collect::<Vec<_>>(),
         });
         engine.entities(json!([document])).map_err(Error::Refused)?;
-        let references = parents.into_iter().chain(org).chain(members).collect();
+        let references = parents
+            .into_iter()
+            .chain(org)
+            .chain(members)
+            .chain(owner)
+            .collect();
         Ok(Self {
             uid,
             sequence,

@@ -286,6 +286,7 @@ function answerChats(
             orgGrn: "grn:root/iam/org/acme",
             name: "Engineers",
             roles: [],
+            grants: [],
           },
         ],
       }),

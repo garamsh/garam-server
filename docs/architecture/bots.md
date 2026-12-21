@@ -37,15 +37,22 @@ connector is `garamsh/garam-bot-operator`'s interface
   [ADR-0325](./adr/0325-garam-sh-offers-no-bot-cluster-in-the-first-release-and-an-organization-runs-its-bots-on-a-cluster-it-registers-and-operates.md)).
   No route places a declaration for a person, and every declaration is
   on an organization's instance.
-- **Unbuilt: every bot has one owner and acts inside what that owner
-  may do**
-  ([ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)).
+- **Built in part: every bot has one owner and acts inside what that
+  owner may do**
+  ([ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md),
+  [ADR-0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)).
   A declared bot's owner is its organization, a registered bot's the
-  member who registered it, and a personal bot outside any
-  organization gets a record under `root` that its person's device
-  declares. A bot can be switched off and on again, which nothing does
-  today: a tombstone and an ended registration are both final. The
-  token and its exchange are
+  member who registered it, and a personal bot's the person whose
+  record under `root` it is: `personal_bots`, declared at
+  `/v1/me/bots` under a GRN garam draws (`pb-` and 32 hex digits),
+  at most 50 a person, gone with its person. A declared bot's GRN
+  stays its declaration's id. One bot is switched off and on again:
+  a person's own at `/v1/me/bots/{bot}/switch-off`, an organization's
+  at `/v1/orgs/{org}/bots/{bot}/switch-off` under `iam:bot.register`
+  on it, kept in `bot_switch_offs` (`platform/internal/botrecord`).
+  The exchange refuses a bot switched off; garam's own routes do not
+  read the switch yet. A tombstone and an ended registration stay
+  final. The token and its exchange are
   [machine-identity.md](./machine-identity.md) §A bot's delegated
   token, and the decision [authz.md](./authz.md) §A decision for a bot.
 - **No plan and no limit counted in bot run time**
@@ -362,6 +369,10 @@ connector is `garamsh/garam-bot-operator`'s interface
   planned at its write: ADR-0295.
 
 ## Open questions
+
+- garam's own routes reading a bot's switch on every request, which
+  ADR-0362 decision 9 asks and ADR-0368 leaves unbuilt; and an alias
+  garam draws for a declared bot, the gaps list's B1 row.
 
 - A bot as the caller of `getBotAvailability`, which needs the `Bot`
   entity fed to the policy service as `@caller` (#2137).

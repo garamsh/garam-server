@@ -44,11 +44,11 @@ describe("remove team member dialog", () => {
         name: "Remove Alice from Engineering?",
       }),
     ).toHaveAccessibleDescription(
-      "Only this group membership goes. Nothing else changes in the organization or in other groups.",
+      "Only this team membership goes; nothing else changes.",
     );
     expect(removed).toEqual([]);
 
-    await user.click(screen.getByRole("button", { name: "Remove from group" }));
+    await user.click(screen.getByRole("button", { name: "Remove from team" }));
 
     await vi.waitFor(() =>
       expect(removed).toEqual([
@@ -97,7 +97,7 @@ describe("remove team member dialog", () => {
     await user.click(
       screen.getByRole("button", { name: "Remove Alice from Engineering" }),
     );
-    await user.click(screen.getByRole("button", { name: "Remove from group" }));
+    await user.click(screen.getByRole("button", { name: "Remove from team" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFUSAL_COPY.permissionDenied,
@@ -107,7 +107,7 @@ describe("remove team member dialog", () => {
     // The control: the same dialog garam accepts removes the member and
     // closes.
     refusing = false;
-    await user.click(screen.getByRole("button", { name: "Remove from group" }));
+    await user.click(screen.getByRole("button", { name: "Remove from team" }));
     // The dialog stays until the action answers, so its going is the
     // answer rendered; the request is recorded before that.
     await waitFor(() =>
@@ -127,7 +127,7 @@ describe("remove team member dialog", () => {
     await user.click(
       screen.getByRole("button", { name: "Remove Alice from Engineering" }),
     );
-    await user.click(screen.getByRole("button", { name: "Remove from group" }));
+    await user.click(screen.getByRole("button", { name: "Remove from team" }));
     // The control: the refusal is shown in the dialog that asked.
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFUSAL_COPY.permissionDenied,

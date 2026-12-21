@@ -235,7 +235,7 @@ describe("agents", () => {
     await user.click(
       screen.getByRole("button", { name: "Actions for Researcher" }),
     );
-    await user.click(screen.getByRole("menuitem", { name: /Add to a group/ }));
+    await user.click(screen.getByRole("menuitem", { name: /Add to a team/ }));
     expect(await screen.findByRole("alertdialog")).toBeVisible();
     await user.keyboard("{Escape}");
 

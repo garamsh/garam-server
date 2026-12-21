@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -154,6 +154,24 @@ describe("action dialog", () => {
 
       await vi.waitFor(() => expect(action).toHaveBeenCalledTimes(1));
       expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("leaves Escape and Ctrl+Enter to an IME that is composing", async () => {
+      const action = vi.fn(async () => ({ status: "idle" }) as State);
+      renderNamed(action);
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Rename" }));
+      const field = screen.getByRole("textbox", { name: "Name" });
+
+      fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+      fireEvent.keyDown(field, {
+        key: "Enter",
+        ctrlKey: true,
+        isComposing: true,
+      });
+
+      expect(screen.getByRole("alertdialog")).toBeVisible();
+      expect(action).not.toHaveBeenCalled();
     });
   });
 });

@@ -63,6 +63,21 @@ type Store interface {
 	// ListMemberGroups pages the org's Groups the member belongs to,
 	// ordered by GRN as ListGroups orders them.
 	ListMemberGroups(ctx context.Context, orgGRN, memberGRN grn.GRN, f listfilter.Filter) ([]*Group, error)
+	// PutGroupGrant gives the Group its role on the resource, or
+	// replaces the one it holds there. It returns ErrGrantResource
+	// when the resource is neither the Group's Organization nor a
+	// Project of it, which a Group that does not exist answers too.
+	PutGroupGrant(ctx context.Context, g *GroupGrant) error
+	// DeleteGroupGrant returns ErrGroupGrantNotFound when the Group
+	// holds no grant on the resource.
+	DeleteGroupGrant(ctx context.Context, groupGRN, resource grn.GRN) error
+	// ListGroupGrants answers the grants of the Groups named, ordered
+	// by Group and then by resource.
+	ListGroupGrants(ctx context.Context, groups ...grn.GRN) ([]*GroupGrant, error)
+	// ListMemberAccess answers every role the member, a user or a bot,
+	// holds in the Organization or is held back from, with its source,
+	// ordered by resource and then by source (ADR-0363).
+	ListMemberAccess(ctx context.Context, orgGRN, member grn.GRN) ([]AccessEntry, error)
 
 	// Project
 	CreateProject(ctx context.Context, p *Project) error
@@ -98,6 +113,17 @@ type Store interface {
 	// no Membership and ErrLastOwner when it would demote the org's only
 	// owner. authorizedAs is as for RemoveMember.
 	SetMemberRole(ctx context.Context, orgGRN, userGRN grn.GRN, role, authorizedAs Role) (*Membership, error)
+	// SuspendMember sets a member's access aside while they keep their
+	// role, teams and projects (ADR-0366), and returns the Membership as
+	// it now stands. Suspending one already suspended changes nothing. It
+	// returns ErrMemberNotFound for a pair that names no Membership and
+	// ErrLastOwner when it would leave the org no owner who is not
+	// suspended. authorizedAs is as for RemoveMember.
+	SuspendMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs Role) (*Membership, error)
+	// ResumeMember ends a suspension and returns the Membership as it now
+	// stands; resuming one who is not suspended changes nothing.
+	// authorizedAs is as for RemoveMember.
+	ResumeMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs Role) (*Membership, error)
 	// TransferOwnership swaps the roles of from, an owner, and to, in one
 	// transaction: to becomes an owner and from takes the role to held.
 	// It returns ErrMemberNotFound when either is not a member,

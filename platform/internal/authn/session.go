@@ -25,6 +25,10 @@ const (
 const (
 	CLIAccessTTL  = time.Hour
 	CLIRefreshTTL = 30 * 24 * time.Hour
+	// DeviceRefreshTTL is how long a device's refresh token lives from
+	// the session's last use (ADR-0362 decision 8): each refresh
+	// replaces it, so a device used within 90 days never lapses.
+	DeviceRefreshTTL = 90 * 24 * time.Hour
 )
 
 // Session is an authenticated session for a user: a browser's, held as
@@ -44,6 +48,16 @@ type Session struct {
 	// RefreshExpiresAt is when a CLI session's refresh token lapses,
 	// zero for a browser's.
 	RefreshExpiresAt time.Time
+	// Key is the RFC 7638 thumbprint of the key a device's session is
+	// bound to, empty for a session that is not a device's. Every
+	// refresh proves it (ADR-0362 decision 8).
+	Key string
+	// DeviceName is what a device said it runs on, empty where it said
+	// nothing or the session is not a device's.
+	DeviceName string
+	// LastUsedAt is when a device last redeemed its code or refreshed,
+	// zero for a session that is not a device's.
+	LastUsedAt time.Time
 }
 
 // NewSession constructs a Session that expires after ttl.
@@ -84,6 +98,16 @@ type CLITokens struct {
 
 // NewCLITokens draws a CLI session's tokens, lived from now.
 func NewCLITokens(now time.Time) (CLITokens, error) {
+	return newTokens(now, CLIRefreshTTL)
+}
+
+// NewDeviceTokens draws a device session's tokens, lived from now: the
+// refresh token for [DeviceRefreshTTL].
+func NewDeviceTokens(now time.Time) (CLITokens, error) {
+	return newTokens(now, DeviceRefreshTTL)
+}
+
+func newTokens(now time.Time, refreshTTL time.Duration) (CLITokens, error) {
 	access, err := NewToken()
 	if err != nil {
 		return CLITokens{}, err
@@ -94,5 +118,5 @@ func NewCLITokens(now time.Time) (CLITokens, error) {
 	}
 	now = now.UTC()
 	return CLITokens{Access: access, Refresh: refresh,
-		AccessExpiresAt: now.Add(CLIAccessTTL), RefreshExpiresAt: now.Add(CLIRefreshTTL)}, nil
+		AccessExpiresAt: now.Add(CLIAccessTTL), RefreshExpiresAt: now.Add(refreshTTL)}, nil
 }

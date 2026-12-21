@@ -55,8 +55,9 @@ func (s *Server) IntrospectIssuedToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An installation reads the tokens of the audience its app's slug
-	// is, and no other's.
-	claims, active, err := s.issuer.Introspect(r.Context(), installation.Service, form.Get("token"))
+	// is, and no other's. The request carries no DPoP proof, so a token
+	// bound to a key is answered inactive.
+	claims, active, err := s.issuer.Introspect(r.Context(), installation.Service, form.Get("token"), "")
 	if err != nil {
 		writeOAuthError(w, err)
 		return

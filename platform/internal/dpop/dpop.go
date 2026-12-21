@@ -146,6 +146,15 @@ func (c Checked) Spend(ctx context.Context) error {
 	return nil
 }
 
+// SpendJTI spends jti for the key jkt names for [SpentFor], and
+// refuses one already spent with [ErrProofInvalid]. It is what a
+// signed assertion that is not a proof spends its own jti by, in the
+// store the proofs' are spent in (ADR-0372 decision 4); the caller
+// prefixes jti so an assertion's never meets a proof's.
+func (v *Verifier) SpendJTI(ctx context.Context, jkt, jti string) error {
+	return Checked{KeyThumbprint: jkt, jti: jti, store: v.store}.Spend(ctx)
+}
+
 // Check verifies proof against req, reading the store for its nonce
 // alone, and answers it unspent: the caller spends it once the rest
 // of the request authenticated, so a caller that did not writes no

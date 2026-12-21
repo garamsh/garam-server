@@ -5,6 +5,7 @@ import { Banner } from "@garam/design/components/banner";
 import { getSession } from "@/features/auth";
 import {
   lookupBotRegistration,
+  lookupMemberAccess,
   lookupPresence,
   lookupWorkItems,
 } from "@/features/orgs";
@@ -12,6 +13,7 @@ import { translator } from "@/lib/messages";
 import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
 
+import { AccessSources } from "../../../../_components/access-sources";
 import { PresenceDot } from "../../../../_components/presence-dot";
 import { WorkItems } from "../../../../_components/work-items";
 import { PageHeader } from "../../../../_components/page-header";
@@ -29,7 +31,8 @@ type Params = { params: Promise<{ org: string; bot: string }> };
 /**
  * One registration as an administrator or its owner reads it: the SOUL
  * the owner hands over, where the bot runs and who can open it, its
- * isolation, and a place change since it was accepted. Accepting reads
+ * isolation, a place change since it was accepted, and, while it is
+ * active, where each role it holds comes from (ADR-0363). Accepting reads
  * the SOUL version shown here; a SOUL revised since is refused by garam.
  * Where a member who is neither reads it, garam answers 404 and so
  * does this page.
@@ -62,13 +65,15 @@ export default async function RegisteredBotPage({ params }: Params) {
   const mayDecide = may.get("register") !== "denied";
   // Presence and work belong to a bot that is active: a registration
   // still waiting is no participant of the organization yet (ADR-0279).
-  const [presence, work] =
+  // So do its roles: only an active registration is in a team.
+  const [presence, work, sources] =
     registered.state === "active"
       ? await Promise.all([
           lookupPresence(org),
           lookupWorkItems(org, registered.grn),
+          lookupMemberAccess(org, registered.grn),
         ])
-      : [null, null];
+      : [null, null, null];
   const me = session.status === "signed-in" ? session.user.grn : null;
   // The bot's owner moves what it was given, as does whoever gave it.
   const movable =
@@ -125,6 +130,7 @@ export default async function RegisteredBotPage({ params }: Params) {
               : t("people.work.unreachable")}
           </p>
         ))}
+      {sources !== null && <AccessSources org={org} read={sources} />}
       <Section title={t("registeredBots.soul")} region>
         {registered.soul === undefined ? (
           <p className="text-muted-foreground">

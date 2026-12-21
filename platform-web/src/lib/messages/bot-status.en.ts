@@ -5,7 +5,7 @@ export const botStatusEn = {
   "botStatus.starting": "Starting",
   "botStatus.notResponding": "Not responding",
   "botStatus.setupFailed": "Setup failed",
-  "botStatus.placeOffline": "Place offline",
+  "botStatus.placeOffline": "Cluster offline",
   "botStatus.notPlaced": "Not placed",
   "botStatus.stopped": "Stopped",
   "botStatus.noReport": "No report yet",

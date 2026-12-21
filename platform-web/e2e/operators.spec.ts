@@ -89,7 +89,7 @@ test.describe("operators", () => {
     page,
     signedIn,
   }) => {
-    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/clusters`;
     // A proxy in front of the console answers the Server Action's own
     // POST 503, as on aurora; the next attempt goes through.
     let refused = 0;
@@ -148,7 +148,7 @@ test.describe("operators", () => {
     page,
     signedIn,
   }) => {
-    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/clusters`;
     const connect = async () => {
       await page.goto(`${operators}?connect`);
       await expectHydrated(page);
@@ -219,7 +219,7 @@ test.describe("operators", () => {
     signedIn,
   }) => {
     test.setTimeout(LIFECYCLE_BUDGET_MS);
-    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/clusters`;
     await page.goto(operators);
     await expectHydrated(page);
     expect(await axeViolations(page)).toEqual([]);
@@ -317,7 +317,7 @@ test.describe("operators", () => {
     page,
     signedIn,
   }) => {
-    const operator = `/console/orgs/${signedIn.orgSlug}/places/${signedIn.operatorIdentifier}`;
+    const operator = `/console/orgs/${signedIn.orgSlug}/clusters/${signedIn.operatorIdentifier}`;
     await page.goto(`${operator}/connect`);
     await expectHydrated(page);
     await page.getByRole("button", { name: "Issue key", exact: true }).click();
@@ -361,7 +361,7 @@ test.describe("operators", () => {
     signedIn,
   }) => {
     test.setTimeout(LIFECYCLE_BUDGET_MS);
-    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/clusters`;
     const seeded = `${operators}/${signedIn.operatorIdentifier}`;
 
     await page.goto(seeded);
@@ -466,11 +466,11 @@ test.describe("operators", () => {
         ],
       },
     });
-    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/clusters`;
 
     await page.goto(operators);
     await expectHydrated(page);
-    const table = page.getByRole("table", { name: "Places" });
+    const table = page.getByRole("table", { name: "Clusters" });
     const seeded = table
       .getByRole("row")
       .filter({ hasText: signedIn.operatorName });
@@ -531,13 +531,13 @@ test.describe("operators", () => {
       "Hosted control's control service did not answer, so what it reports of the operators it serves was not checked.",
       { exact: true },
     );
-    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/clusters`;
 
     await page.goto(operators);
     await expectHydrated(page);
     await expect(unanswered).toBeVisible();
     const seeded = page
-      .getByRole("table", { name: "Places" })
+      .getByRole("table", { name: "Clusters" })
       .getByRole("row")
       .filter({ hasText: signedIn.operatorName });
     await expect(
@@ -559,7 +559,7 @@ test.describe("operators", () => {
     signedIn,
     baseURL,
   }) => {
-    const operators = `/console/orgs/${signedIn.orgSlug}/places`;
+    const operators = `/console/orgs/${signedIn.orgSlug}/clusters`;
 
     // The control: the owner is offered connecting on the same page.
     await page.goto(`${operators}?connect`);

@@ -24,6 +24,9 @@ const (
 	// ReasonLastOwner is the 409 reason of a change that would leave an
 	// organization with no owner (ADR-0241).
 	ReasonLastOwner = "last_owner"
+	// ReasonSuspendSelf is the 409 reason of a suspension of the caller
+	// (ADR-0366).
+	ReasonSuspendSelf = "suspend_self"
 )
 
 // Domain sentinel errors.
@@ -34,6 +37,9 @@ var (
 	ErrMemberNotFound        = errorx.New(errorx.KindNotFound, "org member not found")
 	ErrGroupMemberNotFound   = errorx.New(errorx.KindNotFound, "group member not found")
 	ErrProjectMemberNotFound = errorx.New(errorx.KindNotFound, "project member not found")
+	ErrGroupGrantNotFound    = errorx.New(errorx.KindNotFound, "the team holds no grant on that resource")
+	ErrGrantResource         = errorx.New(errorx.KindInvalidArgument, "a team is given a role on its organization or a project of it")
+	ErrGrantRole             = errorx.New(errorx.KindInvalidArgument, "a team is given admin or member")
 	ErrInvitationNotFound    = errorx.New(errorx.KindNotFound, "invitation not found")
 	ErrInvitationAccepted    = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonInvitationAccepted}, "invitation already accepted")
 	ErrInvitationExpired     = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonInvitationExpired}, "invitation expired")
@@ -42,11 +48,14 @@ var (
 	// (ADR-0359): that account signs in and accepts it.
 	ErrInvitationOtherAccount = errorx.NewWithReason(errorx.KindPermissionDenied, errorx.Reason{Code: ReasonInvitationOtherAccount}, "this invitation was mailed to an address another account joined by; sign in as that account to accept it")
 	ErrLastOwner              = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonLastOwner}, "an organization keeps at least one owner")
-	ErrRoleChanged            = errorx.New(errorx.KindFailedPrecondition, "the member's role changed since it was read; read it again")
-	ErrAlreadyOwner           = errorx.New(errorx.KindFailedPrecondition, "the member already owns the organization")
-	ErrNotOwner               = errorx.New(errorx.KindPermissionDenied, "only an owner hands over ownership")
-	ErrMemberAlreadyExists    = errorx.New(errorx.KindAlreadyExists, "org member already exists")
-	ErrMemberOfAnotherOrg     = errorx.New(errorx.KindFailedPrecondition, "member is owned by another org")
+	// ErrSuspendSelf refuses a member suspending themselves: another
+	// owner or administrator does, so one is always left to resume them.
+	ErrSuspendSelf         = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonSuspendSelf}, "a member cannot suspend themselves")
+	ErrRoleChanged         = errorx.New(errorx.KindFailedPrecondition, "the member's role changed since it was read; read it again")
+	ErrAlreadyOwner        = errorx.New(errorx.KindFailedPrecondition, "the member already owns the organization")
+	ErrNotOwner            = errorx.New(errorx.KindPermissionDenied, "only an owner hands over ownership")
+	ErrMemberAlreadyExists = errorx.New(errorx.KindAlreadyExists, "org member already exists")
+	ErrMemberOfAnotherOrg  = errorx.New(errorx.KindFailedPrecondition, "member is owned by another org")
 	// ErrRegistrationNotActive refuses a registered bot as a group or
 	// project member unless its registration with that organization is
 	// active (ADR-0309).

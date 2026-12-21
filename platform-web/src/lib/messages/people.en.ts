@@ -55,18 +55,40 @@ export const peopleEn = {
   "people.member.roleInOrg": "Role in this organization",
   "people.member.removeAria": "Remove {name} from the organization",
   "people.member.removeButton": "Remove member",
-  "people.member.removeTitle": "Remove {name} from the organization?",
-  "people.member.removeBody":
-    "They lose their place in every team and project of this organization at once. Their other organizations stay as they are.",
-  "people.member.removing": "Removing…",
+  "people.member.suspendButton": "Suspend member",
+  "people.member.resumeButton": "Resume member",
+  "people.member.status": "Status",
+  "people.member.activeFact": "Active",
   "people.member.transferButton": "Transfer ownership",
   "people.member.transferTitle": "Hand your ownership to {name}?",
   "people.member.transferBody":
-    "{name} becomes an owner and you take the role they hold now. Other owners stay as they are.",
+    "{name} becomes an owner and you take their role.",
   "people.member.transferring": "Transferring…",
   "people.member.leaveButton": "Leave organization",
   "people.member.leaveTitle": "Leave this organization?",
   "people.member.leaveBody":
-    "You lose your place in its teams and projects and cannot return without a new invitation. The last owner cannot leave.",
+    "You lose your teams and projects here and need a new invitation to return.",
   "people.member.leaving": "Leaving…",
+  "people.member.access": "Access",
+  "people.access.title": "Where each role comes from",
+  "people.access.note":
+    "The highest role on each resource is the one that counts. A guardrail can still forbid what a role permits.",
+  "people.access.unreachable":
+    "garam could not be reached, so the roles are not shown.",
+  "people.access.refused": "No policy lets you read this member's roles.",
+  "people.access.empty": "No role is held in this organization.",
+  "people.access.kind.organization": "organization",
+  "people.access.kind.project": "project",
+  "people.access.kind.group": "team",
+  "people.access.direct": "Direct, from the membership",
+  "people.access.from.group": "From team {name}",
+  "people.access.from.project": "From project {name}",
+  "people.access.open.group": "Open team ›",
+  "people.access.open.project": "Open project ›",
+  "people.access.ownerNotInTeam": "Held back: its owner is not in this team",
+  "people.access.ownerNotInProject":
+    "Held back: its owner is not in this project",
+  "people.access.suspended": "Held back: the member is suspended",
+  "people.member.onlyOwner":
+    "You're the only owner. Hand over ownership first.",
 } as const;

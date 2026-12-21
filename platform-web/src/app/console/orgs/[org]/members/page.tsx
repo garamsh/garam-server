@@ -1,12 +1,14 @@
 import { UserRound } from "lucide-react";
 import type { Metadata } from "next";
 
+import { getSession } from "@/features/auth";
 import {
   getOrg,
+  lookupBotRegistrations,
+  lookupLastActive,
   lookupOrgMembers,
   readPendingInvitations,
   slugFromGrn,
-  type Member,
   type PendingInvitationList,
   type RefusableRead,
 } from "@/features/orgs";
@@ -15,7 +17,10 @@ import { readAdminGate } from "../../../_components/admin-gate";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { EmptyState } from "../../../_components/empty-state";
 import { InactiveButton } from "../../../_components/inactive-button";
-import { readMemberChoices } from "../../../_components/member-choices";
+import {
+  readMemberChoices,
+  readTeamsOfMembers,
+} from "../../../_components/member-choices";
 import { MemberList, type MemberRow } from "../../../_components/member-list";
 import { orgHref } from "../../../_components/navigation";
 import { readLocale } from "@/lib/locale-server";
@@ -24,7 +29,7 @@ import { roleLabel } from "../../../_components/role-label";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import { InviteDialog } from "./_components/invite-dialog";
-import { PendingInvitations } from "./_components/pending-invitations";
+import { KindChips, kindOf, type MemberKind } from "./_components/kind-chips";
 
 /** Head metadata for the members route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,23 +38,23 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ team?: string; invite?: string }>;
+  searchParams: Promise<{
+    team?: string;
+    invite?: string;
+    kind?: string;
+    role?: string;
+  }>;
 };
 
 /**
- * The invitations still pending, each inviter named from the people
- * read where it holds them. A read garam refused or never answered is
- * said, not left out.
+ * What stands in for the invitations when garam refused the read or never
+ * answered it: said, not left out. A read that answered shows as rows.
  */
-function PendingPart({
-  org,
+function PendingNotice({
   pending,
-  people,
   t,
 }: {
-  org: string;
   pending: RefusableRead<PendingInvitationList>;
-  people: RefusableRead<Member[]>;
   t: Translate;
 }) {
   const subject = t("admin.members.subject.pending");
@@ -57,23 +62,7 @@ function PendingPart({
     return <ApiUnreachable subject={subject} />;
   }
   if (pending.status === "forbidden") return <RefusedRead subject={subject} />;
-  const members = people.status === "ok" ? people.data : [];
-  const nickname = (grn: string) =>
-    members.find((member) => member.userGrn === grn)?.nickname;
-  return (
-    <PendingInvitations
-      org={org}
-      invitations={pending.data.invitations.map((invitation) => ({
-        id: invitation.id,
-        role: invitation.role,
-        invitedBy:
-          nickname(invitation.createdByGrn) ??
-          slugFromGrn(invitation.createdByGrn),
-        createdAt: invitation.createdAt,
-        expiresAt: invitation.expiresAt,
-      }))}
-    />
-  );
+  return null;
 }
 
 /**
@@ -108,6 +97,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
     lookupOrgMembers(org),
     readMemberChoices(org, query.team, {
       invite: { action: "iam:org.invite" },
+      owner: { action: "iam:org.delete" },
     }),
   ]);
 
@@ -132,9 +122,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
       />
     );
 
-  const pendingPart = pending && (
-    <PendingPart org={org} pending={pending} people={people} t={t} />
-  );
+  const pendingPart = pending && <PendingNotice pending={pending} t={t} />;
 
   if (
     organization.status === "unreachable" ||
@@ -155,8 +143,49 @@ export default async function MembersPage({ params, searchParams }: Params) {
     );
   }
 
-  const all: MemberRow[] = people.data.map((person) => {
+  const kind = kindOf(query.kind);
+  const session = await getSession();
+  const self = session.status === "signed-in" ? session.user.grn : null;
+  const mayInvite = choices.may.get("invite") !== "denied";
+  const mayOwn = choices.may.get("owner") !== "denied";
+  const [bots, active, teamsOf] = await Promise.all([
+    lookupBotRegistrations(org),
+    lookupLastActive(org),
+    readTeamsOfMembers(org, choices.teams),
+  ]);
+  const lastActive = (grn: string) =>
+    (active.status === "ok" && active.data.get(grn)) || null;
+  const botRows: MemberRow[] =
+    bots.status === "ok"
+      ? bots.data
+          .filter((bot) => bot.state === "active")
+          .map((bot) => {
+            const identifier = slugFromGrn(bot.grn);
+            return {
+              kind: "agent",
+              grn: bot.grn,
+              identifier,
+              name: bot.name,
+              href: orgHref(org, `registered-bots/${identifier}`),
+              status: {
+                tone: "ok",
+                label: t("registeredBots.state.active"),
+              },
+              runsOn: null,
+              lastSeen: lastActive(bot.grn),
+              teams: teamsOf.byMember.get(bot.grn) ?? [],
+              source: t("console.memberList.madeBy", { name: bot.owner.name }),
+            };
+          })
+      : [];
+  const nameOf = (grn: string) =>
+    people.data.find((member) => member.userGrn === grn)?.nickname ??
+    slugFromGrn(grn);
+  const peopleRows: MemberRow[] = people.data.map((person) => {
     const identifier = slugFromGrn(person.userGrn);
+    // Who may touch an owner, or make one, is an owner's alone
+    // (ADR-0241); an admin changes members and admins.
+    const may = person.role === "owner" ? mayOwn : mayInvite;
     return {
       kind: "person",
       grn: person.userGrn,
@@ -165,11 +194,69 @@ export default async function MembersPage({ params, searchParams }: Params) {
       href: orgHref(org, `people/${identifier}`),
       status: { tone: "neutral", label: roleLabel(t, person.role) },
       runsOn: null,
+      lastSeen: lastActive(person.userGrn),
+      teams: teamsOf.byMember.get(person.userGrn) ?? [],
+      source: person.invitedBy
+        ? t("admin.members.invitedByName", { name: nameOf(person.invitedBy) })
+        : null,
+      suspended: person.suspendedAt !== undefined,
+      suspendable: may && person.userGrn !== self,
+      role: person.role,
+      roleOptions:
+        may && person.userGrn !== self
+          ? (["member", "admin", "owner"] as const).filter(
+              (role) => role !== person.role && (role !== "owner" || mayOwn),
+            )
+          : [],
+      removable: may && person.userGrn !== self,
     };
   });
-  const rows = all.filter(
-    (row) => choices.inTeam === null || choices.inTeam.has(row.grn),
+  const invitationRows: MemberRow[] =
+    pending?.status === "ok"
+      ? pending.data.invitations.map((invitation) => ({
+          kind: "invitation",
+          grn: `invitation:${invitation.id}`,
+          identifier: invitation.id,
+          name: t("admin.members.invitation"),
+          href: "",
+          status: { tone: "neutral", label: roleLabel(t, invitation.role) },
+          runsOn: null,
+          lastSeen: null,
+          teams: [],
+          source: t("admin.members.invitedByName", {
+            name: nameOf(invitation.createdByGrn),
+          }),
+          role: invitation.role,
+          invitationId: invitation.id,
+          cancellable: mayInvite,
+        }))
+      : [];
+  const inKind = (row: MemberRow) =>
+    kind === "all" ||
+    (kind === "people" && row.kind === "person") ||
+    (kind === "bots" && row.kind === "agent") ||
+    (kind === "invited" && row.kind === "invitation");
+  const rows = [...peopleRows, ...botRows, ...invitationRows].filter(
+    (row) =>
+      inKind(row) &&
+      (choices.inTeam === null || choices.inTeam.has(row.grn)) &&
+      (!query.role || (row.kind !== "agent" && row.role === query.role)),
   );
+  const invited = pending?.status === "ok" ? invitationRows.length : null;
+  const chips = [
+    {
+      kind: "all",
+      label: t("admin.members.chipAll"),
+      count: peopleRows.length + botRows.length,
+    },
+    {
+      kind: "people",
+      label: t("admin.members.chipPeople"),
+      count: peopleRows.length,
+    },
+    { kind: "bots", label: t("admin.members.chipBots"), count: botRows.length },
+    { kind: "invited", label: t("admin.members.chipInvited"), count: invited },
+  ] satisfies { kind: MemberKind; label: string; count: number | null }[];
 
   return (
     <ListPage title={title} primaryAction={invite}>
@@ -178,20 +265,32 @@ export default async function MembersPage({ params, searchParams }: Params) {
           {t("admin.members.groupFilterOff")}
         </RefusedRead>
       )}
+      <KindChips
+        label={t("admin.members.chips")}
+        chosen={kind}
+        chips={chips}
+        keep={{ team: query.team ?? "", role: query.role ?? "" }}
+      />
       <MemberList
         org={org}
-        kind="person"
+        kind="mixed"
         rows={rows}
         filters={{
           team: query.team ?? "",
           runs: "",
           teams: choices.teams,
           runsOn: null,
+          role: query.role ?? "",
+          roles: (["owner", "admin", "member"] as const).map((role) => ({
+            value: role,
+            label: roleLabel(t, role),
+          })),
+          kind: query.kind ?? "",
         }}
         teamChoices={choices.teamChoices}
         empty={<EmptyState icon={UserRound} title={t("admin.members.none")} />}
       />
-      {pendingPart}
+      {(kind === "all" || kind === "invited") && pendingPart}
     </ListPage>
   );
 }

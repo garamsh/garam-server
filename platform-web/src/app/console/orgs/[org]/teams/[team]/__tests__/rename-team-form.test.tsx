@@ -24,7 +24,7 @@ describe("rename team form", () => {
     const user = userEvent.setup();
     render(<RenameTeamForm org="acme" team="eng" name="Engineering" />);
 
-    const name = screen.getByLabelText("Group name");
+    const name = screen.getByLabelText("Team name");
     await user.clear(name);
     await user.type(name, "Platform");
     await user.click(screen.getByRole("button", { name: "Save name" }));
@@ -48,7 +48,7 @@ describe("rename team form", () => {
     const user = userEvent.setup();
     render(<RenameTeamForm org="acme" team="eng" name="Engineering" />);
 
-    const name = screen.getByLabelText("Group name");
+    const name = screen.getByLabelText("Team name");
     await user.clear(name);
     await user.type(name, "Platform");
     await user.click(screen.getByRole("button", { name: "Save name" }));

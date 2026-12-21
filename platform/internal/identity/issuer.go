@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -128,10 +129,21 @@ type Issuer struct {
 	// botOwners reads who owns a bot under an organization, nil where
 	// the issuer is given none (ADR-0362 decision 1).
 	botOwners *botOwners
+	// proofs verifies the DPoP proofs a native client's token requests
+	// carry (ADR-0362 decision 8), nil where the issuer is given none.
+	proofs *dpop.Verifier
 }
 
 // Option is a setting of [NewIssuer] beyond what every issuer has.
 type Option func(*Issuer)
+
+// WithDPoP gives the issuer the verifier of the proofs a native
+// client's code redemption and refreshes carry, which bind its session
+// to a key (ADR-0362 decision 8). An issuer that registers a native
+// client without it is refused at construction.
+func WithDPoP(proofs *dpop.Verifier) Option {
+	return func(i *Issuer) { i.proofs = proofs }
+}
 
 // WithSecondKey has the issuer publish key in its key set beside the
 // signing key and accept the tokens key signed, until until (ADR-0334).
@@ -153,6 +165,10 @@ func NewIssuer(issuer string, key *signer.Key, sessions Sessions, now func() tim
 	}
 	if built.now == nil {
 		built.now = time.Now
+	}
+	if built.flow != nil && built.proofs == nil && built.flow.hasNative() {
+		return nil, errorx.New(errorx.KindInvalidArgument,
+			"identity: a native client's session is bound to a key, so the issuer needs the DPoP verifier")
 	}
 	jwks, err := key.JWKS()
 	if err != nil {
@@ -231,11 +247,19 @@ func (i *Issuer) secondPublished(now time.Time) bool {
 }
 
 // verify answers the claims of a token the signing key signed, or the
-// second key while it is published, at now.
-func (i *Issuer) verify(token string, now time.Time) (signer.Claims, error) {
-	claims, err := i.key.Verify(token, now)
+// second key while it is published, at now: a bearer token where
+// proofKey is empty, and otherwise one bound to the key proofKey is the
+// thumbprint of.
+func (i *Issuer) verify(token string, now time.Time, proofKey string) (signer.Claims, error) {
+	check := func(key *signer.Key) (signer.Claims, error) {
+		if proofKey == "" {
+			return key.Verify(token, now)
+		}
+		return key.VerifyBound(token, now, proofKey)
+	}
+	claims, err := check(i.key)
 	if err != nil && i.secondPublished(now) {
-		return i.second.Verify(token, now)
+		return check(i.second)
 	}
 	return claims, err
 }
@@ -246,6 +270,13 @@ type ExchangeRequest struct {
 	SubjectTokenType   string
 	Audience           string
 	RequestedTokenType string
+	// ActorToken is a bot assertion signed by the session's key, which
+	// makes the exchange a desktop's for a bot (ADR-0372); with it
+	// ActorTokenType is [TokenTypeJWT] and Scope names at least one
+	// action. Without it both are empty.
+	ActorToken     string
+	ActorTokenType string
+	Scope          string
 }
 
 // Exchanged is the exchange's answer.
@@ -262,6 +293,10 @@ type Exchanged struct {
 // ID token or a machine token, finds no row and is refused with the
 // rest as [ErrInvalidGrant]; a browser session is refused the same way,
 // because only a CLI's access token is a subject here.
+//
+// A request with an actor token is a desktop's for a bot (ADR-0372):
+// the answer is the bot's token of [Issuer.IssueDelegation], which
+// lives at most [signer.MaxDelegationLifetime].
 func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, error) {
 	switch {
 	case req.SubjectToken == "":
@@ -269,6 +304,10 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 	case req.SubjectTokenType != TokenTypeAccessToken:
 		return Exchanged{}, ErrInvalidRequest
 	case req.RequestedTokenType != "" && req.RequestedTokenType != TokenTypeJWT:
+		return Exchanged{}, ErrInvalidRequest
+	case req.ActorToken == "" && (req.ActorTokenType != "" || req.Scope != ""):
+		return Exchanged{}, ErrInvalidRequest
+	case req.ActorToken != "" && req.ActorTokenType != TokenTypeJWT:
 		return Exchanged{}, ErrInvalidRequest
 	case !knownAudience(req.Audience):
 		return Exchanged{}, ErrInvalidTarget
@@ -283,6 +322,9 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 		return Exchanged{}, ErrInvalidGrant
 	}
 	now := i.now()
+	if req.ActorToken != "" {
+		return i.exchangeForBot(ctx, req, session, now)
+	}
 	lifetime := min(signer.MaxLifetime, session.ExpiresAt.Sub(now)).Truncate(time.Second)
 	if lifetime < time.Second {
 		return Exchanged{}, ErrInvalidGrant
@@ -396,9 +438,13 @@ func newJTI() (string, error) {
 // `sub`. Every way of not being active is the same answer, so it says
 // nothing about which it was, and a token of another audience is one
 // of them: a service learns nothing about tokens that are not its own
-// (ADR-0141 item 3). An error is a store that could not be read.
-func (i *Issuer) Introspect(ctx context.Context, audience, token string) (signer.Claims, bool, error) {
-	claims, err := i.verify(token, i.now())
+// (ADR-0141 item 3). proofKey is the thumbprint of the key the DPoP
+// proof presented with token was signed by, empty where none was: a
+// token bound by `cnf` is active only beside a proof of its key, and a
+// bearer token only without one (RFC 9449 §7.1). An error is a store
+// that could not be read.
+func (i *Issuer) Introspect(ctx context.Context, audience, token, proofKey string) (signer.Claims, bool, error) {
+	claims, err := i.verify(token, i.now(), proofKey)
 	if err != nil || claims.Issuer != i.issuer || claims.Audience != audience || claims.SessionID == "" {
 		return signer.Claims{}, false, nil
 	}

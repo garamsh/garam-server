@@ -19,6 +19,12 @@ export type TeamRow = {
   /** The segment the team's URL carries (ADR-0011). */
   identifier: string;
   roles: readonly OrgRole[];
+  /** The roles the team gives its members on the organization or a project. */
+  grants: readonly {
+    role: OrgRole;
+    resourceGrn: string;
+    resourceName: string;
+  }[];
 };
 
 function columns(org: string, t: Translate): ColumnDef<TeamRow, unknown>[] {
@@ -61,12 +67,38 @@ function columns(org: string, t: Translate): ColumnDef<TeamRow, unknown>[] {
           </div>
         ),
     },
+    {
+      id: "access",
+      header: t("teams.col.access"),
+      accessorFn: (team) =>
+        team.grants
+          .map((grant) => `${roleLabel(t, grant.role)} ${grant.resourceName}`)
+          .join(" "),
+      enableSorting: false,
+      cell: ({ row: { original: team } }) =>
+        team.grants.length === 0 ? (
+          <span className="text-muted-foreground">{t("teams.col.none")}</span>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {team.grants.map((grant) => (
+              <Badge key={grant.resourceGrn} variant="secondary">
+                {t("teams.col.grant", {
+                  role: roleLabel(t, grant.role),
+                  name: grant.resourceName,
+                })}
+              </Badge>
+            ))}
+          </div>
+        ),
+    },
   ];
 }
 
 /**
  * The organization's groups by name, each linking to its own page, with
- * the identifier beneath to copy and the roles each grants its members.
+ * the identifier beneath to copy, the roles each grants its members on
+ * itself, and the access it gives them on the organization or a
+ * project (ADR-0363).
  */
 export function TeamTable({
   org,

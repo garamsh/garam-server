@@ -16,8 +16,8 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from "lucide-react";
 import { useState } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
-import { Button } from "@garam/design/ui/button";
 import { cn } from "@garam/design/lib/utils";
+import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import {
   Table,
@@ -109,6 +109,8 @@ export function DataTable<TData>({
   selection?: {
     /** How a row's checkbox is named: "Select scout". */
     name: (row: TData) => string;
+    /** Whether a row may be chosen; a row it refuses has no checkbox. */
+    enabled?: (row: TData) => boolean;
     actions: (selected: TData[], clear: () => void) => React.ReactNode;
   };
   /** Marks the row whose own panel is open, by one shade. */
@@ -131,7 +133,9 @@ export function DataTable<TData>({
     columns,
     getRowId,
     state: { sorting, globalFilter: query, rowSelection },
-    enableRowSelection: selection !== undefined,
+    enableRowSelection: selection
+      ? (row) => selection.enabled?.(row.original) ?? true
+      : false,
     onRowSelectionChange: setRowSelection,
     onSortingChange: setSorting,
     onGlobalFilterChange: setQuery,
@@ -301,13 +305,15 @@ export function DataTable<TData>({
                 >
                   {selection && (
                     <TableCell className="w-10 px-3">
-                      <input
-                        type="checkbox"
-                        aria-label={selection.name(row.original)}
-                        checked={row.getIsSelected()}
-                        onChange={row.getToggleSelectedHandler()}
-                        className="size-4 align-middle accent-primary"
-                      />
+                      {row.getCanSelect() && (
+                        <input
+                          type="checkbox"
+                          aria-label={selection.name(row.original)}
+                          checked={row.getIsSelected()}
+                          onChange={row.getToggleSelectedHandler()}
+                          className="size-4 align-middle accent-primary"
+                        />
+                      )}
                     </TableCell>
                   )}
                   {row.getVisibleCells().map((cell) => (

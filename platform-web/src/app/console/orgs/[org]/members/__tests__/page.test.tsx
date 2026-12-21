@@ -9,9 +9,14 @@ import {
   type MemberRow,
 } from "@/app/console/_components/member-list";
 import MembersPage from "@/app/console/orgs/[org]/members/page";
+import { UndoToasts } from "@/app/console/_components/undo-toast";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
-import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
+import {
+  API_URL,
+  aliceMembership,
+  answerPermissionChecks,
+} from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
@@ -61,13 +66,24 @@ const BOB_ROW: MemberRow = {
 };
 const FILTERS: MemberFilters = { team: "", runs: "", teams: [], runsOn: null };
 
+/** The undo time, short enough for a test to wait it out. */
+const UNDO = 150;
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <TooltipProvider>
+      <UndoToasts delay={UNDO}>{children}</UndoToasts>
+    </TooltipProvider>
+  );
+}
+
 function renderPeople(query: Record<string, string> = {}) {
   return renderServerComponent(
     MembersPage({
       params: Promise.resolve({ org: "acme" }),
       searchParams: Promise.resolve(query),
     }),
-    { wrapper: TooltipProvider },
+    { wrapper: Shell },
   );
 }
 
@@ -125,7 +141,7 @@ describe("members", () => {
     await renderPeople({ team: "eng" });
 
     expect(
-      screen.getByText("You can't view this group's members"),
+      screen.getByText("You can't view this team's members"),
     ).toBeInTheDocument();
     expect(names()).toEqual(["Alice"]);
   });
@@ -155,6 +171,40 @@ describe("members", () => {
     ).not.toHaveAttribute("aria-disabled");
   });
 
+  it("names who invited a member and marks a suspended one, offering Resume", async () => {
+    const BOB = "grn:root/iam/user/bob";
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+        HttpResponse.json([
+          aliceMembership,
+          {
+            userGrn: BOB,
+            nickname: "Bob",
+            role: "member",
+            since: "2026-01-03T03:04:05Z",
+            invitedBy: aliceMembership.userGrn,
+            suspendedAt: "2026-02-03T03:04:05Z",
+          },
+        ]),
+      ),
+    );
+    const user = userEvent.setup();
+
+    await renderPeople();
+
+    const row = screen.getByRole("link", { name: "Bob" }).closest("tr")!;
+    expect(within(row).getByText("Invited by Alice")).toBeVisible();
+    expect(within(row).getByText("Suspended")).toBeVisible();
+    const alice = screen.getByRole("link", { name: "Alice" }).closest("tr")!;
+    expect(within(alice).queryByText("Suspended")).not.toBeInTheDocument();
+    await user.click(
+      within(row).getByRole("button", { name: "Actions for Bob" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Resume" }),
+    ).toBeVisible();
+  });
+
   describe("pending invitations", () => {
     const ID = "0f8c2a5e-9d1b-4c3a-8e7f-6a5b4c3d2e1f";
     const pendingOne = (createdByGrn: string) =>
@@ -174,7 +224,24 @@ describe("members", () => {
         }),
       );
 
-    it("names who sent each one and offers revoking it (ADR-0136)", async () => {
+    /** The invitation's row in the one members table. */
+    const invitationRow = () =>
+      screen.getByText("Pending invitation").closest("tr") as HTMLElement;
+    const cancelFrom = async (
+      user: ReturnType<typeof userEvent.setup>,
+      row: HTMLElement,
+    ) => {
+      await user.click(
+        within(row).getByRole("button", {
+          name: "Actions for Pending invitation",
+        }),
+      );
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Cancel invitation" }),
+      );
+    };
+
+    it("names who sent each one and sends the cancel only once the undo time has passed (ADR-0136)", async () => {
       const revoked: string[] = [];
       server.use(
         pendingOne(ALICE_ROW.grn),
@@ -190,21 +257,49 @@ describe("members", () => {
 
       await renderPeople();
 
-      const table = screen.getByRole("table", { name: "Pending invitations" });
-      const row = within(table).getAllByRole("row")[1];
+      const row = invitationRow();
       expect(within(row).getByText("Admin")).toBeInTheDocument();
-      expect(within(row).getByText("Alice")).toBeInTheDocument();
-      await user.click(
-        within(row).getByRole("button", { name: "Cancel invitation" }),
-      );
-      const dialog = screen.getByRole("alertdialog", {
-        name: "Cancel this invitation?",
-      });
-      await user.click(
-        within(dialog).getByRole("button", { name: "Cancel invitation" }),
-      );
+      expect(within(row).getByText("Invited by Alice")).toBeInTheDocument();
+      await cancelFrom(user, row);
 
+      // No dialog asks first; the row is gone and the toast offers Undo.
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(screen.queryByText("Pending invitation")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "The invitation will be cancelled.",
+      );
+      expect(revoked).toEqual([]);
+
+      await new Promise((r) => setTimeout(r, UNDO * 2));
       await waitFor(() => expect(revoked).toEqual([ID]));
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "The invitation was cancelled.",
+        ),
+      );
+    });
+
+    it("brings the invitation back and sends nothing when the cancel is undone", async () => {
+      const revoked: string[] = [];
+      server.use(
+        pendingOne(ALICE_ROW.grn),
+        http.delete(
+          `${API_URL}/v1/orgs/acme/invitations/:invitation`,
+          ({ params }) => {
+            revoked.push(String(params.invitation));
+            return new HttpResponse(null, { status: 204 });
+          },
+        ),
+      );
+      const user = userEvent.setup();
+      await renderPeople();
+      await cancelFrom(user, invitationRow());
+
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      await new Promise((r) => setTimeout(r, UNDO * 3));
+
+      expect(screen.getByText("Pending invitation")).toBeInTheDocument();
+      expect(revoked).toEqual([]);
     });
 
     it("names an inviter who left by their identifier", async () => {
@@ -212,15 +307,13 @@ describe("members", () => {
 
       await renderPeople();
 
-      expect(screen.getByText("gone")).toBeInTheDocument();
+      expect(screen.getByText("Invited by gone")).toBeInTheDocument();
     });
 
     it("shows no such part with none pending", async () => {
       await renderPeople();
 
-      expect(
-        screen.queryByRole("region", { name: /Pending invitations/ }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Pending invitation")).not.toBeInTheDocument();
     });
 
     it("does not read them for a caller the server denies inviting", async () => {
@@ -305,14 +398,14 @@ describe("members", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select Alice" }));
     await user.click(screen.getByRole("checkbox", { name: "Select Bob" }));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add to group" }));
+    await user.click(screen.getByRole("button", { name: "Add to team" }));
     const dialog = screen.getByRole("alertdialog", {
-      name: "Add Alice and Bob to a group?",
+      name: "Add Alice and Bob to a team?",
     });
-    await user.click(within(dialog).getByRole("combobox", { name: "Group" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Team" }));
     await user.click(screen.getByRole("option", { name: "Engineering" }));
     await user.click(
-      within(dialog).getByRole("button", { name: "Add to group" }),
+      within(dialog).getByRole("button", { name: "Add to team" }),
     );
 
     expect(await screen.findByText("Added 2 members")).toBeInTheDocument();
@@ -322,7 +415,7 @@ describe("members", () => {
     ]);
   });
 
-  it("offers the group filter only where the organization has a group", () => {
+  it("offers the team filter only where the organization has a team", () => {
     const list = (teams: MemberFilters["teams"]) => (
       <TooltipProvider>
         <MemberList
@@ -336,10 +429,10 @@ describe("members", () => {
       </TooltipProvider>
     );
     const { rerender } = render(list([]));
-    expect(screen.queryByRole("combobox", { name: "Group" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
 
     rerender(list([{ value: "eng", label: "Engineering" }]));
-    expect(screen.getByRole("combobox", { name: "Group" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Team" })).toBeInTheDocument();
   });
 
   it("offers no team the server denies adding to", async () => {
@@ -351,14 +444,15 @@ describe("members", () => {
 
     await renderPeople();
     // Nothing to add until a row is selected.
-    expect(screen.queryByRole("button", { name: "Add to group" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add to team" })).toBeNull();
     await userEvent
       .setup()
       .click(screen.getAllByRole("checkbox", { name: /^Select / })[1]!);
 
     // Engineering is the only team, so adding is kept, inactive.
-    expect(
-      screen.getByRole("button", { name: "Add to group" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Add to team" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 });

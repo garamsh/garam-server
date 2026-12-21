@@ -70,4 +70,18 @@ describe("rename organization form", () => {
 
     expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
   });
+
+  it("offers no Save until the name differs from the one held", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<RenameOrgForm org="acme" name="Acme" />);
+    const form = within(container);
+    const save = form.getByRole("button", { name: "Save" });
+
+    expect(save).toBeDisabled();
+    await enter(user, form.getByLabelText("Name"), "!");
+    expect(save).toBeEnabled();
+    await user.clear(form.getByLabelText("Name"));
+    await enter(user, form.getByLabelText("Name"), "Acme");
+    expect(save).toBeDisabled();
+  });
 });

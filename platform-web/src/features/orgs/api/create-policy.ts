@@ -7,7 +7,7 @@ import { z } from "zod";
 import { garamFetchAuthenticated } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { BODY_INCOMPLETE, PolicyBodyForm, wireBody } from "./policy-body-form";
+import { PolicyBodyForm, wireBody } from "./policy-body-form";
 import { policyWriteRefusal, type PolicyWriteError } from "./policy-refusal";
 
 /**
@@ -24,8 +24,8 @@ const Schema = z.object({
 const CreatedParser = z.object({ id: z.string().min(1) });
 
 /**
- * Creates a role link, a guardrail or a permit of the organization and
- * opens the page of the one the policy service stored, a draft whose
+ * Creates a guardrail or a permit of the organization and opens the
+ * page of the one the policy service stored, a draft whose
  * first version is the one written (ADR-0169). The identifier is the
  * platform's, so none is sent.
  *
@@ -53,10 +53,7 @@ export async function createPolicy(
     return {
       status: "error",
       at: "body",
-      message:
-        fields.kind === "role-link"
-          ? BODY_INCOMPLETE
-          : "Write the policy's Cedar text.",
+      message: "Write the policy's Cedar text.",
     };
   }
 
@@ -78,10 +75,7 @@ export async function createPolicy(
   } catch (error) {
     // A refusal is a state the form renders, not a throw: the boundary
     // would replace the form and what was typed into it.
-    return policyWriteRefusal(
-      error,
-      body.data.kind === "role-link" ? "create-link" : "create-cedar",
-    );
+    return policyWriteRefusal(error, "create-cedar");
   }
 
   revalidatePath(`/console/orgs/${org}/permissions`, "layout");

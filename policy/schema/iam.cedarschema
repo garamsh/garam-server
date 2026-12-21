@@ -58,7 +58,7 @@ namespace Iam {
   // A bot, whether garam declares it (ADR-0189) or it was an agent
   // record before the rename (ADR-0203).
   @grn("bot") @caller("platform")
-  entity Bot in [OrgMembers, Org, Team, Project] { org: Org };
+  entity Bot in [OrgMembers, Org, Team, Project] { org: Org, owner?: User };
   @grn("user") @caller("platform")
   entity User in [OrgMembers, Team, Project];
 

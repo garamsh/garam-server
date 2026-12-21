@@ -21,6 +21,7 @@ type memberFixture struct {
 	slug                    string
 	owner, admin, member    *http.Cookie
 	ownerG, adminG, memberG grn.GRN
+	perms                   []permission
 }
 
 func newMemberFixture(t *testing.T) *memberFixture {
@@ -37,12 +38,22 @@ func newMemberFixture(t *testing.T) *memberFixture {
 	og := grn.Org(m.slug)
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(og, m.adminG, org.RoleAdmin)))
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(og, m.memberG, org.RoleMember)))
-	f.permit(
+	m.permitMore(
 		permission{m.ownerG, org.ActionOrgInvite}, permission{m.ownerG, org.ActionOrgDelete}, permission{m.ownerG, org.ActionOrgRead},
+		permission{m.ownerG, org.ActionOrgMemberList},
 		permission{m.adminG, org.ActionOrgInvite}, permission{m.adminG, org.ActionOrgRead},
 		permission{m.memberG, org.ActionOrgRead},
 	)
 	return m
+}
+
+// permitMore allows what the fixture already did and these as well:
+// the policy service stub answers by one list, so a test that adds a
+// member who acts restates it whole.
+func (m *memberFixture) permitMore(more ...permission) {
+	m.perms = append(m.perms, more...)
+	m.decisions.ExpectedCalls = nil
+	m.permit(m.perms...)
 }
 
 func (m *memberFixture) path(g grn.GRN) string {
@@ -173,4 +184,108 @@ func TestTransferOrgOwnership(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	assert.Equal(t, org.RoleOwner, m.roleOf(t, m.adminG))
 	assert.Equal(t, org.RoleAdmin, m.roleOf(t, m.ownerG))
+}
+
+func (m *memberFixture) suspendedAt(t *testing.T, g grn.GRN) bool {
+	t.Helper()
+	got, err := m.orgs.GetMember(testCtx(t), grn.Org(m.slug), g)
+	require.NoError(t, err)
+	return got.SuspendedAt != nil
+}
+
+func (m *memberFixture) suspension(g grn.GRN) string { return m.path(g) + "/suspension" }
+
+func TestSuspendOrgMember_AdminSuspendsAndResumesAMember(t *testing.T) {
+	m := newMemberFixture(t)
+
+	rec := m.do(t, "PUT", m.suspension(m.memberG), "", m.admin)
+	require.Equal(t, http.StatusOK, rec.Code)
+	got := decodeBody[apigen.Member](t, rec)
+	assert.NotNil(t, got.SuspendedAt, "the answer names when")
+	assert.Equal(t, apigen.Role("member"), got.Role, "the role is kept")
+	assert.True(t, m.suspendedAt(t, m.memberG))
+
+	again := m.do(t, "PUT", m.suspension(m.memberG), "", m.admin)
+	require.Equal(t, http.StatusOK, again.Code, "suspending one suspended already changes nothing")
+	assert.Equal(t, got.SuspendedAt, decodeBody[apigen.Member](t, again).SuspendedAt)
+
+	rec = m.do(t, "DELETE", m.suspension(m.memberG), "", m.admin)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Nil(t, decodeBody[apigen.Member](t, rec).SuspendedAt)
+	assert.False(t, m.suspendedAt(t, m.memberG))
+}
+
+func TestSuspendOrgMember_ListsTheStateOnTheMember(t *testing.T) {
+	m := newMemberFixture(t)
+	require.Equal(t, http.StatusOK, m.do(t, "PUT", m.suspension(m.memberG), "", m.admin).Code)
+
+	rec := m.do(t, "GET", "/orgs/"+m.slug+"/members", "", m.owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+	suspended := map[string]bool{}
+	for _, member := range decodeBody[[]apigen.Member](t, rec) {
+		suspended[member.UserGrn] = member.SuspendedAt != nil
+	}
+	assert.Equal(t, map[string]bool{
+		m.ownerG.String(): false, m.adminG.String(): false, m.memberG.String(): true,
+	}, suspended)
+}
+
+func TestSuspendOrgMember_Refusals(t *testing.T) {
+	m := newMemberFixture(t)
+	tests := []struct {
+		name   string
+		cookie *http.Cookie
+		target grn.GRN
+		status int
+		reason string
+	}{
+		{"a member cannot suspend", m.member, m.adminG, http.StatusForbidden, ""},
+		{"an admin cannot suspend an owner", m.admin, m.ownerG, http.StatusForbidden, ""},
+		{"nobody suspends themselves", m.admin, m.adminG, http.StatusConflict, org.ReasonSuspendSelf},
+		{"an owner does not suspend themselves", m.owner, m.ownerG, http.StatusConflict, org.ReasonSuspendSelf},
+		{"a member who is not here", m.admin, grn.New("root", user.ServiceType, "nobody"), http.StatusNotFound, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := m.do(t, "PUT", m.suspension(tt.target), "", tt.cookie)
+			assert.Equal(t, tt.status, rec.Code)
+			if tt.reason != "" {
+				require.NotNil(t, decodeBody[apigen.Error](t, rec).Reason)
+				assert.Equal(t, tt.reason, *decodeBody[apigen.Error](t, rec).Reason)
+			}
+		})
+	}
+	assert.False(t, m.suspendedAt(t, m.adminG), "a refusal leaves the member as they were")
+	assert.False(t, m.suspendedAt(t, m.ownerG))
+}
+
+func TestSuspendOrgMember_TheLastOwnerWhoActsCannotBeSuspended(t *testing.T) {
+	m := newMemberFixture(t)
+	second := grn.New("root", user.ServiceType, "second-owner-sub")
+	secondCookie := m.sessionCookieFor(t, "second-owner-sub", "Second")
+	require.NoError(t, m.orgs.AddMember(testCtx(t), org.NewMembership(grn.Org(m.slug), second, org.RoleOwner)))
+	m.permitMore(permission{second, org.ActionOrgInvite}, permission{second, org.ActionOrgDelete}, permission{second, org.ActionOrgRead})
+	require.Equal(t, http.StatusOK, m.do(t, "PUT", m.suspension(m.ownerG), "", secondCookie).Code)
+
+	// The first owner is suspended, so the second is the one left: the
+	// first, who still holds the permission, cannot suspend them.
+	rec := m.do(t, "PUT", m.suspension(second), "", m.owner)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Equal(t, org.ReasonLastOwner, *decodeBody[apigen.Error](t, rec).Reason)
+	assert.False(t, m.suspendedAt(t, second))
+
+	// Resuming the first gives the org two owners who act again.
+	require.Equal(t, http.StatusOK, m.do(t, "DELETE", m.suspension(m.ownerG), "", secondCookie).Code)
+	assert.Equal(t, http.StatusOK, m.do(t, "PUT", m.suspension(second), "", m.owner).Code)
+}
+
+func TestSuspendOrgMember_ASuspendedOwnerDoesNotCountAsTheOneLeft(t *testing.T) {
+	m := newMemberFixture(t)
+	second := grn.New("root", user.ServiceType, "second-owner-sub")
+	require.NoError(t, m.orgs.AddMember(testCtx(t), org.NewMembership(grn.Org(m.slug), second, org.RoleOwner)))
+	require.Equal(t, http.StatusOK, m.do(t, "PUT", m.suspension(second), "", m.owner).Code)
+
+	rec := m.do(t, "PATCH", m.path(m.ownerG), `{"role":"admin"}`, m.owner)
+	assert.Equal(t, http.StatusConflict, rec.Code, "the other owner is suspended, so this one is the last")
+	assert.Equal(t, org.ReasonLastOwner, *decodeBody[apigen.Error](t, rec).Reason)
 }

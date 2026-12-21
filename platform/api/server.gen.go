@@ -16,6 +16,51 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessEntryStanding.
+const (
+	AccessHeld              AccessEntryStanding = "held"
+	AccessOwnerNotInProject AccessEntryStanding = "ownerNotInProject"
+	AccessOwnerNotInTeam    AccessEntryStanding = "ownerNotInTeam"
+	AccessSuspended         AccessEntryStanding = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the AccessEntryStanding enum.
+func (e AccessEntryStanding) Valid() bool {
+	switch e {
+	case AccessHeld:
+		return true
+	case AccessOwnerNotInProject:
+		return true
+	case AccessOwnerNotInTeam:
+		return true
+	case AccessSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessSourceKind.
+const (
+	AccessFromGroup      AccessSourceKind = "group"
+	AccessFromMembership AccessSourceKind = "membership"
+	AccessFromProject    AccessSourceKind = "project"
+)
+
+// Valid indicates whether the value is a known member of the AccessSourceKind enum.
+func (e AccessSourceKind) Valid() bool {
+	switch e {
+	case AccessFromGroup:
+		return true
+	case AccessFromMembership:
+		return true
+	case AccessFromProject:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppDelivery.
 const (
 	AppDeliveryPull AppDelivery = "pull"
@@ -443,7 +488,9 @@ func (e BotUsageNoticesKind) Valid() bool {
 const (
 	ChangeEventMemberAdded       ChangeEventChange = "member_added"
 	ChangeEventMemberRemoved     ChangeEventChange = "member_removed"
+	ChangeEventMemberResumed     ChangeEventChange = "member_resumed"
 	ChangeEventMemberRoleChanged ChangeEventChange = "member_role_changed"
+	ChangeEventMemberSuspended   ChangeEventChange = "member_suspended"
 	ChangeEventOrgCreated        ChangeEventChange = "org_created"
 )
 
@@ -454,7 +501,11 @@ func (e ChangeEventChange) Valid() bool {
 		return true
 	case ChangeEventMemberRemoved:
 		return true
+	case ChangeEventMemberResumed:
+		return true
 	case ChangeEventMemberRoleChanged:
+		return true
+	case ChangeEventMemberSuspended:
 		return true
 	case ChangeEventOrgCreated:
 		return true
@@ -514,27 +565,6 @@ func (e ConnectionStatus) Valid() bool {
 	}
 }
 
-// Defines values for CoworkAgendaRole.
-const (
-	CoworkAgendaAccountable CoworkAgendaRole = "accountable"
-	CoworkAgendaAssignee    CoworkAgendaRole = "assignee"
-	CoworkAgendaAttendee    CoworkAgendaRole = "attendee"
-)
-
-// Valid indicates whether the value is a known member of the CoworkAgendaRole enum.
-func (e CoworkAgendaRole) Valid() bool {
-	switch e {
-	case CoworkAgendaAccountable:
-		return true
-	case CoworkAgendaAssignee:
-		return true
-	case CoworkAgendaAttendee:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for CoworkBotReadCheckAnswerDecision.
 const (
 	CoworkBotReadCheckAnswerDecisionAllow CoworkBotReadCheckAnswerDecision = "allow"
@@ -547,27 +577,6 @@ func (e CoworkBotReadCheckAnswerDecision) Valid() bool {
 	case CoworkBotReadCheckAnswerDecisionAllow:
 		return true
 	case CoworkBotReadCheckAnswerDecisionDeny:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkDefaultRole.
-const (
-	CoworkDefaultComment CoworkDefaultRole = "comment"
-	CoworkDefaultEdit    CoworkDefaultRole = "edit"
-	CoworkDefaultView    CoworkDefaultRole = "view"
-)
-
-// Valid indicates whether the value is a known member of the CoworkDefaultRole enum.
-func (e CoworkDefaultRole) Valid() bool {
-	switch e {
-	case CoworkDefaultComment:
-		return true
-	case CoworkDefaultEdit:
-		return true
-	case CoworkDefaultView:
 		return true
 	default:
 		return false
@@ -616,60 +625,6 @@ func (e CoworkFieldKind) Valid() bool {
 	case CoworkFieldSelect:
 		return true
 	case CoworkFieldText:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkFilterOperator.
-const (
-	CoworkFilterAfter          CoworkFilterOperator = "after"
-	CoworkFilterBefore         CoworkFilterOperator = "before"
-	CoworkFilterContains       CoworkFilterOperator = "contains"
-	CoworkFilterDoesNotContain CoworkFilterOperator = "does_not_contain"
-	CoworkFilterGreaterOrEqual CoworkFilterOperator = "greater_or_equal"
-	CoworkFilterGreaterThan    CoworkFilterOperator = "greater_than"
-	CoworkFilterIs             CoworkFilterOperator = "is"
-	CoworkFilterIsEmpty        CoworkFilterOperator = "is_empty"
-	CoworkFilterIsNot          CoworkFilterOperator = "is_not"
-	CoworkFilterIsNotEmpty     CoworkFilterOperator = "is_not_empty"
-	CoworkFilterLessOrEqual    CoworkFilterOperator = "less_or_equal"
-	CoworkFilterLessThan       CoworkFilterOperator = "less_than"
-	CoworkFilterOnOrAfter      CoworkFilterOperator = "on_or_after"
-	CoworkFilterOnOrBefore     CoworkFilterOperator = "on_or_before"
-)
-
-// Valid indicates whether the value is a known member of the CoworkFilterOperator enum.
-func (e CoworkFilterOperator) Valid() bool {
-	switch e {
-	case CoworkFilterAfter:
-		return true
-	case CoworkFilterBefore:
-		return true
-	case CoworkFilterContains:
-		return true
-	case CoworkFilterDoesNotContain:
-		return true
-	case CoworkFilterGreaterOrEqual:
-		return true
-	case CoworkFilterGreaterThan:
-		return true
-	case CoworkFilterIs:
-		return true
-	case CoworkFilterIsEmpty:
-		return true
-	case CoworkFilterIsNot:
-		return true
-	case CoworkFilterIsNotEmpty:
-		return true
-	case CoworkFilterLessOrEqual:
-		return true
-	case CoworkFilterLessThan:
-		return true
-	case CoworkFilterOnOrAfter:
-		return true
-	case CoworkFilterOnOrBefore:
 		return true
 	default:
 		return false
@@ -760,246 +715,6 @@ func (e CoworkNodeVersionKind) Valid() bool {
 	}
 }
 
-// Defines values for CoworkOptionColor.
-const (
-	CoworkOptionBlue   CoworkOptionColor = "blue"
-	CoworkOptionBrown  CoworkOptionColor = "brown"
-	CoworkOptionGray   CoworkOptionColor = "gray"
-	CoworkOptionGreen  CoworkOptionColor = "green"
-	CoworkOptionOrange CoworkOptionColor = "orange"
-	CoworkOptionPink   CoworkOptionColor = "pink"
-	CoworkOptionPurple CoworkOptionColor = "purple"
-	CoworkOptionRed    CoworkOptionColor = "red"
-	CoworkOptionYellow CoworkOptionColor = "yellow"
-)
-
-// Valid indicates whether the value is a known member of the CoworkOptionColor enum.
-func (e CoworkOptionColor) Valid() bool {
-	switch e {
-	case CoworkOptionBlue:
-		return true
-	case CoworkOptionBrown:
-		return true
-	case CoworkOptionGray:
-		return true
-	case CoworkOptionGreen:
-		return true
-	case CoworkOptionOrange:
-		return true
-	case CoworkOptionPink:
-		return true
-	case CoworkOptionPurple:
-		return true
-	case CoworkOptionRed:
-		return true
-	case CoworkOptionYellow:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkPageReserved.
-const (
-	CoworkPageReservedMemory CoworkPageReserved = "memory"
-)
-
-// Valid indicates whether the value is a known member of the CoworkPageReserved enum.
-func (e CoworkPageReserved) Valid() bool {
-	switch e {
-	case CoworkPageReservedMemory:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkPageCauseKind.
-const (
-	CoworkPageCauseItem     CoworkPageCauseKind = "item"
-	CoworkPageCauseRevert   CoworkPageCauseKind = "revert"
-	CoworkPageCauseTakeBack CoworkPageCauseKind = "takeBack"
-)
-
-// Valid indicates whether the value is a known member of the CoworkPageCauseKind enum.
-func (e CoworkPageCauseKind) Valid() bool {
-	switch e {
-	case CoworkPageCauseItem:
-		return true
-	case CoworkPageCauseRevert:
-		return true
-	case CoworkPageCauseTakeBack:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkPageEditAnswerOutcome.
-const (
-	CoworkPageEditApplied CoworkPageEditAnswerOutcome = "applied"
-	CoworkPageEditRetry   CoworkPageEditAnswerOutcome = "retry"
-)
-
-// Valid indicates whether the value is a known member of the CoworkPageEditAnswerOutcome enum.
-func (e CoworkPageEditAnswerOutcome) Valid() bool {
-	switch e {
-	case CoworkPageEditApplied:
-		return true
-	case CoworkPageEditRetry:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkPageEditAnswerReason.
-const (
-	CoworkPageEditChanged CoworkPageEditAnswerReason = "changed"
-	CoworkPageEditWriting CoworkPageEditAnswerReason = "writing"
-)
-
-// Valid indicates whether the value is a known member of the CoworkPageEditAnswerReason enum.
-func (e CoworkPageEditAnswerReason) Valid() bool {
-	switch e {
-	case CoworkPageEditChanged:
-		return true
-	case CoworkPageEditWriting:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkPageKind.
-const (
-	CoworkPageKindCanvas   CoworkPageKind = "canvas"
-	CoworkPageKindChatRoom CoworkPageKind = "chat_room"
-	CoworkPageKindFile     CoworkPageKind = "file"
-	CoworkPageKindPage     CoworkPageKind = "page"
-)
-
-// Valid indicates whether the value is a known member of the CoworkPageKind enum.
-func (e CoworkPageKind) Valid() bool {
-	switch e {
-	case CoworkPageKindCanvas:
-		return true
-	case CoworkPageKindChatRoom:
-		return true
-	case CoworkPageKindFile:
-		return true
-	case CoworkPageKindPage:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkPageRevertedOutcome.
-const (
-	CoworkPageRevertedChanged  CoworkPageRevertedOutcome = "changed"
-	CoworkPageRevertedRestored CoworkPageRevertedOutcome = "restored"
-	CoworkPageRevertedTrashed  CoworkPageRevertedOutcome = "trashed"
-)
-
-// Valid indicates whether the value is a known member of the CoworkPageRevertedOutcome enum.
-func (e CoworkPageRevertedOutcome) Valid() bool {
-	switch e {
-	case CoworkPageRevertedChanged:
-		return true
-	case CoworkPageRevertedRestored:
-		return true
-	case CoworkPageRevertedTrashed:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkPageVersionKind.
-const (
-	CoworkPageVersionCreate     CoworkPageVersionKind = "create"
-	CoworkPageVersionEdit       CoworkPageVersionKind = "edit"
-	CoworkPageVersionFile       CoworkPageVersionKind = "file"
-	CoworkPageVersionMove       CoworkPageVersionKind = "move"
-	CoworkPageVersionProperties CoworkPageVersionKind = "properties"
-	CoworkPageVersionRestore    CoworkPageVersionKind = "restore"
-	CoworkPageVersionRevert     CoworkPageVersionKind = "revert"
-	CoworkPageVersionRun        CoworkPageVersionKind = "run"
-	CoworkPageVersionSheet      CoworkPageVersionKind = "sheet"
-	CoworkPageVersionTakeBack   CoworkPageVersionKind = "takeBack"
-	CoworkPageVersionTrash      CoworkPageVersionKind = "trash"
-)
-
-// Valid indicates whether the value is a known member of the CoworkPageVersionKind enum.
-func (e CoworkPageVersionKind) Valid() bool {
-	switch e {
-	case CoworkPageVersionCreate:
-		return true
-	case CoworkPageVersionEdit:
-		return true
-	case CoworkPageVersionFile:
-		return true
-	case CoworkPageVersionMove:
-		return true
-	case CoworkPageVersionProperties:
-		return true
-	case CoworkPageVersionRestore:
-		return true
-	case CoworkPageVersionRevert:
-		return true
-	case CoworkPageVersionRun:
-		return true
-	case CoworkPageVersionSheet:
-		return true
-	case CoworkPageVersionTakeBack:
-		return true
-	case CoworkPageVersionTrash:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkPropertyKind.
-const (
-	CoworkPropertyCheckbox CoworkPropertyKind = "checkbox"
-	CoworkPropertyDate     CoworkPropertyKind = "date"
-	CoworkPropertyNumber   CoworkPropertyKind = "number"
-	CoworkPropertyPeople   CoworkPropertyKind = "people"
-	CoworkPropertyPerson   CoworkPropertyKind = "person"
-	CoworkPropertyRelation CoworkPropertyKind = "relation"
-	CoworkPropertySelect   CoworkPropertyKind = "select"
-	CoworkPropertyStatus   CoworkPropertyKind = "status"
-	CoworkPropertyText     CoworkPropertyKind = "text"
-)
-
-// Valid indicates whether the value is a known member of the CoworkPropertyKind enum.
-func (e CoworkPropertyKind) Valid() bool {
-	switch e {
-	case CoworkPropertyCheckbox:
-		return true
-	case CoworkPropertyDate:
-		return true
-	case CoworkPropertyNumber:
-		return true
-	case CoworkPropertyPeople:
-		return true
-	case CoworkPropertyPerson:
-		return true
-	case CoworkPropertyRelation:
-		return true
-	case CoworkPropertySelect:
-		return true
-	case CoworkPropertyStatus:
-		return true
-	case CoworkPropertyText:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for CoworkRunOutcome.
 const (
 	CoworkRunDone   CoworkRunOutcome = "done"
@@ -1022,8 +737,6 @@ func (e CoworkRunOutcome) Valid() bool {
 const (
 	CoworkShareComment CoworkShareRole = "comment"
 	CoworkShareEdit    CoworkShareRole = "edit"
-	CoworkShareManage  CoworkShareRole = "manage"
-	CoworkShareView    CoworkShareRole = "view"
 )
 
 // Valid indicates whether the value is a known member of the CoworkShareRole enum.
@@ -1032,10 +745,6 @@ func (e CoworkShareRole) Valid() bool {
 	case CoworkShareComment:
 		return true
 	case CoworkShareEdit:
-		return true
-	case CoworkShareManage:
-		return true
-	case CoworkShareView:
 		return true
 	default:
 		return false
@@ -1054,51 +763,6 @@ func (e CoworkSharedPageKind) Valid() bool {
 	case CoworkSharedCopy:
 		return true
 	case CoworkSharedNode:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkSortDirection.
-const (
-	CoworkSortAscending  CoworkSortDirection = "ascending"
-	CoworkSortDescending CoworkSortDirection = "descending"
-)
-
-// Valid indicates whether the value is a known member of the CoworkSortDirection enum.
-func (e CoworkSortDirection) Valid() bool {
-	switch e {
-	case CoworkSortAscending:
-		return true
-	case CoworkSortDescending:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkStatus.
-const (
-	CoworkStatusDoing   CoworkStatus = "doing"
-	CoworkStatusDone    CoworkStatus = "done"
-	CoworkStatusPlanned CoworkStatus = "planned"
-	CoworkStatusReview  CoworkStatus = "review"
-	CoworkStatusWaiting CoworkStatus = "waiting"
-)
-
-// Valid indicates whether the value is a known member of the CoworkStatus enum.
-func (e CoworkStatus) Valid() bool {
-	switch e {
-	case CoworkStatusDoing:
-		return true
-	case CoworkStatusDone:
-		return true
-	case CoworkStatusPlanned:
-		return true
-	case CoworkStatusReview:
-		return true
-	case CoworkStatusWaiting:
 		return true
 	default:
 		return false
@@ -1147,27 +811,6 @@ func (e CoworkView) Valid() bool {
 	case CoworkViewList:
 		return true
 	case CoworkViewTable:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CoworkViewLayout.
-const (
-	CoworkLayoutBoard    CoworkViewLayout = "board"
-	CoworkLayoutCalendar CoworkViewLayout = "calendar"
-	CoworkLayoutTable    CoworkViewLayout = "table"
-)
-
-// Valid indicates whether the value is a known member of the CoworkViewLayout enum.
-func (e CoworkViewLayout) Valid() bool {
-	switch e {
-	case CoworkLayoutBoard:
-		return true
-	case CoworkLayoutCalendar:
-		return true
-	case CoworkLayoutTable:
 		return true
 	default:
 		return false
@@ -1417,6 +1060,24 @@ func (e FoundKindKind) Valid() bool {
 	case FoundProject:
 		return true
 	case FoundTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GrantRole.
+const (
+	GrantRoleAdmin  GrantRole = "admin"
+	GrantRoleMember GrantRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the GrantRole enum.
+func (e GrantRole) Valid() bool {
+	switch e {
+	case GrantRoleAdmin:
+		return true
+	case GrantRoleMember:
 		return true
 	default:
 		return false
@@ -1696,11 +1357,13 @@ const (
 	AuthorizationPending OAuthErrorError = "authorization_pending"
 	ExpiredToken         OAuthErrorError = "expired_token"
 	InvalidClient        OAuthErrorError = "invalid_client"
+	InvalidDpopProof     OAuthErrorError = "invalid_dpop_proof"
 	InvalidGrant         OAuthErrorError = "invalid_grant"
 	InvalidRequest       OAuthErrorError = "invalid_request"
 	InvalidTarget        OAuthErrorError = "invalid_target"
 	SlowDown             OAuthErrorError = "slow_down"
 	UnsupportedGrantType OAuthErrorError = "unsupported_grant_type"
+	UseDpopNonce         OAuthErrorError = "use_dpop_nonce"
 )
 
 // Valid indicates whether the value is a known member of the OAuthErrorError enum.
@@ -1714,6 +1377,8 @@ func (e OAuthErrorError) Valid() bool {
 		return true
 	case InvalidClient:
 		return true
+	case InvalidDpopProof:
+		return true
 	case InvalidGrant:
 		return true
 	case InvalidRequest:
@@ -1723,6 +1388,8 @@ func (e OAuthErrorError) Valid() bool {
 	case SlowDown:
 		return true
 	case UnsupportedGrantType:
+		return true
+	case UseDpopNonce:
 		return true
 	default:
 		return false
@@ -2419,6 +2086,21 @@ func (e SessionTokenTokenType) Valid() bool {
 	}
 }
 
+// Defines values for TokenExchangeRequestActorTokenType.
+const (
+	TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestActorTokenType = "urn:ietf:params:oauth:token-type:jwt"
+)
+
+// Valid indicates whether the value is a known member of the TokenExchangeRequestActorTokenType enum.
+func (e TokenExchangeRequestActorTokenType) Valid() bool {
+	switch e {
+	case TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TokenExchangeRequestAudience.
 const (
 	TokenExchangeRequestAudienceCodehub TokenExchangeRequestAudience = "codehub"
@@ -2454,13 +2136,13 @@ func (e TokenExchangeRequestGrantType) Valid() bool {
 
 // Defines values for TokenExchangeRequestRequestedTokenType.
 const (
-	UrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
+	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenExchangeRequestRequestedTokenType enum.
 func (e TokenExchangeRequestRequestedTokenType) Valid() bool {
 	switch e {
-	case UrnIetfParamsOauthTokenTypeJwt:
+	case TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
 		return false
@@ -2547,6 +2229,34 @@ func (e ListGroupsParamsMember) Valid() bool {
 		return false
 	}
 }
+
+// AccessEntry defines model for AccessEntry.
+type AccessEntry struct {
+	// ResourceGrn The organization, a project or a team.
+	ResourceGrn  string       `json:"resourceGrn"`
+	ResourceName string       `json:"resourceName"`
+	Role         Role         `json:"role"`
+	Source       AccessSource `json:"source"`
+
+	// Standing `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and from a project `ownerNotInProject`, and not held, while its owner is not in that team or project (garam-server ADR-0363). `suspended` is every entry of a suspended member, and of a registered bot whose owner is suspended, none of which is held until the member is resumed.
+	Standing AccessEntryStanding `json:"standing"`
+}
+
+// AccessEntryStanding `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and from a project `ownerNotInProject`, and not held, while its owner is not in that team or project (garam-server ADR-0363). `suspended` is every entry of a suspended member, and of a registered bot whose owner is suspended, none of which is held until the member is resumed.
+type AccessEntryStanding string
+
+// AccessSource defines model for AccessSource.
+type AccessSource struct {
+	// Grn The organization, team or project the role comes through.
+	Grn string `json:"grn"`
+
+	// Kind `membership` is the member's own role in the organization; `group` a team the member is in, by a grant or by the team's own roles; `project` a project the member is in, by the project's own roles.
+	Kind AccessSourceKind `json:"kind"`
+	Name string           `json:"name"`
+}
+
+// AccessSourceKind `membership` is the member's own role in the organization; `group` a team the member is in, by a grant or by the team's own roles; `project` a project the member is in, by the project's own roles.
+type AccessSourceKind string
 
 // App An app's record (ADR-0192 decision 2). Every difference between apps is one of these settings.
 type App struct {
@@ -2706,8 +2416,11 @@ type AuthorizationCodeTokenRequest struct {
 	Code string `json:"code"`
 
 	// CodeVerifier 43 to 128 characters of RFC 7636's unreserved set.
-	CodeVerifier string                                 `json:"code_verifier"`
-	GrantType    AuthorizationCodeTokenRequestGrantType `json:"grant_type"`
+	CodeVerifier string `json:"code_verifier"`
+
+	// DeviceName What a native client runs on, shown on the session it opens. A web client's is ignored.
+	DeviceName *string                                `json:"device_name,omitempty"`
+	GrantType  AuthorizationCodeTokenRequestGrantType `json:"grant_type"`
 
 	// RedirectUri The same `redirect_uri` the authorization request sent.
 	RedirectUri string `json:"redirect_uri"`
@@ -3141,7 +2854,7 @@ type ChangeEvent struct {
 	// RoleAfter The role the member holds after; absent where it holds none.
 	RoleAfter *string `json:"roleAfter,omitempty"`
 
-	// RoleBefore The role the member held before; absent where it held none.
+	// RoleBefore The role the member held before; absent where it held none. A suspension or a resumption names the role the member keeps.
 	RoleBefore *string `json:"roleBefore,omitempty"`
 
 	// SubjectGrn The user a membership change is about, or the organization for its creation.
@@ -3400,8 +3113,6 @@ type Conversation struct {
 }
 
 // CoworkActionItem defines model for CoworkActionItem.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkActionItem struct {
 	Body *string `json:"body,omitempty"`
 
@@ -3412,50 +3123,7 @@ type CoworkActionItem struct {
 	Parent *string `json:"parent,omitempty"`
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Properties *CoworkProperties `json:"properties,omitempty"`
-}
-
-// CoworkAgenda defines model for CoworkAgenda.
-type CoworkAgenda struct {
-	Entries []CoworkAgendaEntry `json:"entries"`
-
-	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string `json:"nextPageToken,omitempty"`
-}
-
-// CoworkAgendaEntry defines model for CoworkAgendaEntry.
-type CoworkAgendaEntry struct {
-	// Page A page of an organization's Cowork (ADR-0356, ADR-0363).
-	Page CoworkPage `json:"page"`
-
-	// Roles The ways the page names the caller.
-	Roles []CoworkAgendaRole `json:"roles"`
-}
-
-// CoworkAgendaRole defines model for CoworkAgendaRole.
-type CoworkAgendaRole string
-
-// CoworkBlock One line of a page's markdown body. Its ID is the Yjs item ID of the line break that opens it, `first` for the first line, and holds while that line break stands (ADR-0363 decision 10).
-type CoworkBlock struct {
-	// Id Example: 2846113302:118
-	Id   string `json:"id"`
-	Text string `json:"text"`
-}
-
-// CoworkBlockEdit One block changed. With `block`, `was` and `text` the block is replaced, and with `block` and `was` alone it is removed. With `text` alone a new block is put after `after`, or first where `after` is absent.
-type CoworkBlockEdit struct {
-	// After The ID of the block a new one follows; absent puts it first.
-	After *string `json:"after,omitempty"`
-
-	// Block The ID of the block changed or removed, as `listCoworkPageBlocks` gave it.
-	Block *string `json:"block,omitempty"`
-
-	// Text Its new text, one line.
-	Text *string `json:"text,omitempty"`
-
-	// Was The block's text as it was read.
-	Was *string `json:"was,omitempty"`
 }
 
 // CoworkBotReadCheckAnswer defines model for CoworkBotReadCheckAnswer.
@@ -3492,14 +3160,6 @@ type CoworkCommentDraft struct {
 // CoworkCommentList defines model for CoworkCommentList.
 type CoworkCommentList struct {
 	Comments []CoworkComment `json:"comments"`
-}
-
-// CoworkCondition One test of a filter. `value` is of the property's kind, one person for people, and `me` stands for whoever queries where a person is named.
-type CoworkCondition struct {
-	// Operator How a condition compares. A text takes `is`, `is_not`, `contains` and `does_not_contain`, ignoring case; a number `is`, `is_not` and the four comparisons; a checkbox `is`; a date `is`, `before`, `after`, `on_or_before` and `on_or_after`, by the time it covers in the query's time zone; a person, a status and a select `is` and `is_not`; people `contains` and `does_not_contain`. Every kind but a checkbox takes `is_empty` and `is_not_empty`, which carry no value (ADR-0363).
-	Operator CoworkFilterOperator `json:"operator"`
-	Property string               `json:"property"`
-	Value    any                  `json:"value,omitempty"`
 }
 
 // CoworkCopy defines model for CoworkCopy.
@@ -3542,37 +3202,21 @@ type CoworkCopyWrite struct {
 	Version int `json:"version"`
 }
 
-// CoworkDateValue A date: a day as `YYYY-MM-DD` or a time in RFC 3339, and an end of the same form not before it.
-type CoworkDateValue struct {
-	End   *string `json:"end,omitempty"`
-	Start string  `json:"start"`
-}
-
-// CoworkDefaultRole The role every member holds on a page where no page says otherwise, `edit` where it was never set. Manage stays with the organization's owners and admins (ADR-0363 decision 9).
-type CoworkDefaultRole string
-
 // CoworkDrawer What a drawer says of its children.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkDrawer struct {
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	DefaultType *CoworkNodeType `json:"defaultType,omitempty"`
 	Fields      *[]CoworkField  `json:"fields,omitempty"`
 
 	// Template The body a new child of the default type starts with.
-	Template *string `json:"template,omitempty"`
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	View *CoworkView `json:"view,omitempty"`
+	Template *string     `json:"template,omitempty"`
+	View     *CoworkView `json:"view,omitempty"`
 }
 
 // CoworkExportFormat defines model for CoworkExportFormat.
 type CoworkExportFormat string
 
 // CoworkField defines model for CoworkField.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkField struct {
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Kind CoworkFieldKind `json:"kind"`
 	Name string          `json:"name"`
 
@@ -3581,8 +3225,6 @@ type CoworkField struct {
 }
 
 // CoworkFieldKind defines model for CoworkFieldKind.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkFieldKind string
 
 // CoworkFile defines model for CoworkFile.
@@ -3590,9 +3232,6 @@ type CoworkFile struct {
 	Bytes     int    `json:"bytes"`
 	MediaType string `json:"mediaType"`
 }
-
-// CoworkFilterOperator How a condition compares. A text takes `is`, `is_not`, `contains` and `does_not_contain`, ignoring case; a number `is`, `is_not` and the four comparisons; a checkbox `is`; a date `is`, `before`, `after`, `on_or_before` and `on_or_after`, by the time it covers in the query's time zone; a person, a status and a select `is` and `is_not`; people `contains` and `does_not_contain`. Every kind but a checkbox takes `is_empty` and `is_not_empty`, which carry no value (ADR-0363).
-type CoworkFilterOperator string
 
 // CoworkLiveEvent defines model for CoworkLiveEvent.
 type CoworkLiveEvent struct {
@@ -3604,10 +3243,7 @@ type CoworkLiveEvent struct {
 }
 
 // CoworkLivePush defines model for CoworkLivePush.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkLivePush struct {
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Node CoworkNode `json:"node"`
 
 	// Revision The revision the update was kept at.
@@ -3658,8 +3294,6 @@ type CoworkMeeting struct {
 }
 
 // CoworkMeetingDraft defines model for CoworkMeetingDraft.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkMeetingDraft struct {
 	// Body The notes it starts with, the drawer's template where absent.
 	Body *string `json:"body,omitempty"`
@@ -3674,13 +3308,10 @@ type CoworkMeetingDraft struct {
 	Parent *string `json:"parent,omitempty"`
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Properties *CoworkProperties `json:"properties,omitempty"`
 }
 
 // CoworkNode defines model for CoworkNode.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkNode struct {
 	// Author The GRN of whoever made it.
 	Author string `json:"author"`
@@ -3691,7 +3322,6 @@ type CoworkNode struct {
 	CreatedAt time.Time `json:"createdAt"`
 
 	// Drawer What a drawer says of its children.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *CoworkDrawer `json:"drawer,omitempty"`
 
 	// Editor The GRN of whoever last changed it.
@@ -3707,53 +3337,43 @@ type CoworkNode struct {
 	Path string `json:"path"`
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Properties CoworkProperties `json:"properties"`
 
 	// Reserved Set on the two drawers garam keeps.
 	Reserved *CoworkNodeReserved `json:"reserved,omitempty"`
 
 	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Schedule *CoworkSchedule `json:"schedule,omitempty"`
 
 	// Size The bytes it keeps, its file included, its versions not.
 	Size int64 `json:"size"`
 
 	// Todo What a to-do node says of itself, beside its drawer's properties (ADR-0294).
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Todo *CoworkTodo `json:"todo,omitempty"`
 
 	// TrashedFrom Set on a node moved to the trash, the path of the drawer it was in, empty for the top.
-	TrashedFrom *string `json:"trashedFrom,omitempty"`
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	Type    CoworkNodeType `json:"type"`
-	Version int            `json:"version"`
+	TrashedFrom *string        `json:"trashedFrom,omitempty"`
+	Type        CoworkNodeType `json:"type"`
+	Version     int            `json:"version"`
 }
 
 // CoworkNodeReserved Set on the two drawers garam keeps.
 type CoworkNodeReserved string
 
 // CoworkNodeChange defines model for CoworkNodeChange.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkNodeChange struct {
 	Body *string `json:"body,omitempty"`
 
 	// Drawer What a drawer says of its children.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *CoworkDrawer `json:"drawer,omitempty"`
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Properties *CoworkProperties `json:"properties,omitempty"`
 
 	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Schedule *CoworkSchedule `json:"schedule,omitempty"`
 
 	// Todo A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member or a bot: where absent, the assignee, else the writer (ADR-0336).
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Todo *CoworkTodoDraft `json:"todo,omitempty"`
 
 	// Version The version the body was written over.
@@ -3761,13 +3381,10 @@ type CoworkNodeChange struct {
 }
 
 // CoworkNodeDraft defines model for CoworkNodeDraft.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkNodeDraft struct {
 	Body *string `json:"body,omitempty"`
 
 	// Drawer What a drawer says of its children.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *CoworkDrawer `json:"drawer,omitempty"`
 	Name   string        `json:"name"`
 
@@ -3775,23 +3392,17 @@ type CoworkNodeDraft struct {
 	Parent *string `json:"parent,omitempty"`
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Properties *CoworkProperties `json:"properties,omitempty"`
 
 	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Schedule *CoworkSchedule `json:"schedule,omitempty"`
 
 	// Todo A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member or a bot: where absent, the assignee, else the writer (ADR-0336).
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Todo *CoworkTodoDraft `json:"todo,omitempty"`
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
-	Type *CoworkNodeType `json:"type,omitempty"`
+	Type *CoworkNodeType  `json:"type,omitempty"`
 }
 
 // CoworkNodeList defines model for CoworkNodeList.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkNodeList struct {
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string      `json:"nextPageToken,omitempty"`
@@ -3799,8 +3410,6 @@ type CoworkNodeList struct {
 }
 
 // CoworkNodeMove defines model for CoworkNodeMove.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkNodeMove struct {
 	// Name The name it takes there, its own where absent.
 	Name *string `json:"name,omitempty"`
@@ -3810,13 +3419,9 @@ type CoworkNodeMove struct {
 }
 
 // CoworkNodeType defines model for CoworkNodeType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkNodeType string
 
 // CoworkNodeVersion defines model for CoworkNodeVersion.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkNodeVersion struct {
 	At time.Time `json:"at"`
 
@@ -3824,22 +3429,18 @@ type CoworkNodeVersion struct {
 	Body *string `json:"body,omitempty"`
 
 	// Drawer What a drawer says of its children.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *CoworkDrawer         `json:"drawer,omitempty"`
 	Editor string                `json:"editor"`
 	Kind   CoworkNodeVersionKind `json:"kind"`
 	Path   string                `json:"path"`
 
 	// Properties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Properties CoworkProperties `json:"properties"`
 
 	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Schedule *CoworkSchedule `json:"schedule,omitempty"`
 
 	// Todo What a to-do node says of itself, beside its drawer's properties (ADR-0294).
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Todo    *CoworkTodo `json:"todo,omitempty"`
 	Version int         `json:"version"`
 }
@@ -3848,382 +3449,12 @@ type CoworkNodeVersion struct {
 type CoworkNodeVersionKind string
 
 // CoworkNodeVersionList defines model for CoworkNodeVersionList.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkNodeVersionList struct {
 	Versions []CoworkNodeVersion `json:"versions"`
 }
 
-// CoworkOption One value a select property takes.
-type CoworkOption struct {
-	Color CoworkOptionColor `json:"color"`
-
-	// Id Never changes, so a rename rewrites no value.
-	Id   string `json:"id"`
-	Name string `json:"name"`
-}
-
-// CoworkOptionColor defines model for CoworkOptionColor.
-type CoworkOptionColor string
-
-// CoworkPage A page of an organization's Cowork (ADR-0356, ADR-0363).
-type CoworkPage struct {
-	// Access What the caller may do with a page, so a client draws it without asking again (ADR-0363 decision 9).
-	Access CoworkPageAccess `json:"access"`
-
-	// Author The GRN of whoever made it.
-	Author string `json:"author"`
-
-	// Body Its markdown body, or a canvas; absent in a list.
-	Body      *string   `json:"body,omitempty"`
-	ChangedAt time.Time `json:"changedAt"`
-	CreatedAt time.Time `json:"createdAt"`
-
-	// Editor The GRN of whoever last changed it.
-	Editor string      `json:"editor"`
-	File   *CoworkFile `json:"file,omitempty"`
-	Id     string      `json:"id"`
-
-	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
-	Kind CoworkPageKind `json:"kind"`
-
-	// Parent The ID of the page it is under; absent at the top.
-	Parent *string `json:"parent,omitempty"`
-
-	// Position Orders it among its siblings, compared as text.
-	Position string `json:"position"`
-
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
-	Properties CoworkPropertyValues `json:"properties"`
-
-	// Reserved Set on the top page garam keeps for the bots' memory.
-	Reserved *CoworkPageReserved `json:"reserved,omitempty"`
-
-	// Runs The runs of the bots it was assigned to, the oldest first; absent where none ran.
-	Runs *[]CoworkRun `json:"runs,omitempty"`
-
-	// Sheet What a page says of its children (ADR-0356 decision 2).
-	Sheet CoworkSheet `json:"sheet"`
-
-	// Size The bytes it keeps, its file included, its versions not.
-	Size int64 `json:"size"`
-
-	// Title May be empty, and need not be unique among its siblings.
-	Title string `json:"title"`
-
-	// TrashedAt Set on a page in the trash.
-	TrashedAt *time.Time `json:"trashedAt,omitempty"`
-	Version   int        `json:"version"`
-}
-
-// CoworkPageReserved Set on the top page garam keeps for the bots' memory.
-type CoworkPageReserved string
-
-// CoworkPageAccess What the caller may do with a page, so a client draws it without asking again (ADR-0363 decision 9).
-type CoworkPageAccess struct {
-	// Own Whether the page holds access of its own rather than only what it takes from the page above it.
-	Own bool `json:"own"`
-
-	// Role What a principal may do with a page, each role taking what the one before it does: view reads it (`iam:document.read`), comment also comments and speaks in its conversation (`iam:document.comment`), edit also changes it (`iam:document.write`), and manage also shares and publishes it (`iam:document.manage`) (ADR-0363 decision 9).
-	Role CoworkShareRole `json:"role"`
-}
-
-// CoworkPageActionItem defines model for CoworkPageActionItem.
-type CoworkPageActionItem struct {
-	Body *string `json:"body,omitempty"`
-
-	// Parent The ID of the page it goes under, the meeting page where absent.
-	Parent *string `json:"parent,omitempty"`
-
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
-	Properties *CoworkPropertyValues `json:"properties,omitempty"`
-	Title      *string               `json:"title,omitempty"`
-}
-
-// CoworkPageBlocks defines model for CoworkPageBlocks.
-type CoworkPageBlocks struct {
-	Blocks []CoworkBlock `json:"blocks"`
-
-	// Version The version the blocks were read at.
-	Version int `json:"version"`
-}
-
-// CoworkPageCause What one change in a version was for (ADR-0363 decision 10).
-type CoworkPageCause struct {
-	// At The moment the page was taken back to; set where `kind` is `revert` and no version was named.
-	At *time.Time `json:"at,omitempty"`
-
-	// By The GRN of the person or the registered bot that made the change.
-	By string `json:"by"`
-
-	// Kind `item` for work on an item, `revert` for taking the page back to a version or a moment, `takeBack` for taking back one principal's changes.
-	Kind CoworkPageCauseKind `json:"kind"`
-
-	// Note The note the writer gave, where one did.
-	Note *string `json:"note,omitempty"`
-
-	// Page The ID of the item a bot was working on; set where `kind` is `item`.
-	Page *string `json:"page,omitempty"`
-
-	// Principal The GRN whose changes were taken back; set where `kind` is `takeBack`.
-	Principal *string `json:"principal,omitempty"`
-
-	// Version The version the page was taken back to where `kind` is `revert`, or the version since which a principal's changes were taken back where it is `takeBack`; absent for a revert to a moment.
-	Version *int `json:"version,omitempty"`
-}
-
-// CoworkPageCauseKind `item` for work on an item, `revert` for taking the page back to a version or a moment, `takeBack` for taking back one principal's changes.
-type CoworkPageCauseKind string
-
-// CoworkPageChange defines model for CoworkPageChange.
-type CoworkPageChange struct {
-	Body  *string `json:"body,omitempty"`
-	Title *string `json:"title,omitempty"`
-
-	// Version The version the change was written over.
-	Version int `json:"version"`
-}
-
-// CoworkPageDraft A new page; every field may be left out.
-type CoworkPageDraft struct {
-	// After The ID of the sibling it follows, first where absent.
-	After *string `json:"after,omitempty"`
-	Body  *string `json:"body,omitempty"`
-
-	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
-	Kind *CoworkPageKind `json:"kind,omitempty"`
-
-	// Parent The ID of the page it goes under, the top where absent.
-	Parent *string `json:"parent,omitempty"`
-
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
-	Properties *CoworkPropertyValues `json:"properties,omitempty"`
-	Title      *string               `json:"title,omitempty"`
-}
-
-// CoworkPageEdit defines model for CoworkPageEdit.
-type CoworkPageEdit struct {
-	Blocks []CoworkBlockEdit `json:"blocks"`
-
-	// Cause The ID of the item the edit is work on, recorded as the change's cause.
-	Cause *string `json:"cause,omitempty"`
-
-	// Note Why the edit was made, recorded with the change.
-	Note *string `json:"note,omitempty"`
-
-	// Version The version the blocks were read at.
-	Version int `json:"version"`
-}
-
-// CoworkPageEditAnswer defines model for CoworkPageEditAnswer.
-type CoworkPageEditAnswer struct {
-	// Blocks The IDs of the blocks that made it retry.
-	Blocks  *[]string                   `json:"blocks,omitempty"`
-	Outcome CoworkPageEditAnswerOutcome `json:"outcome"`
-
-	// Reason Set on `retry`: `writing` where another bot is writing a block, `changed` where a block no longer holds what `was` says.
-	Reason *CoworkPageEditAnswerReason `json:"reason,omitempty"`
-
-	// RetryAt When the other bot's mark ends; set where `reason` is `writing`.
-	RetryAt *time.Time `json:"retryAt,omitempty"`
-
-	// Version The version the edit made; set where it was applied.
-	Version *int `json:"version,omitempty"`
-}
-
-// CoworkPageEditAnswerOutcome defines model for CoworkPageEditAnswer.Outcome.
-type CoworkPageEditAnswerOutcome string
-
-// CoworkPageEditAnswerReason Set on `retry`: `writing` where another bot is writing a block, `changed` where a block no longer holds what `was` says.
-type CoworkPageEditAnswerReason string
-
-// CoworkPageKind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
-type CoworkPageKind string
-
-// CoworkPageList defines model for CoworkPageList.
-type CoworkPageList struct {
-	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string      `json:"nextPageToken,omitempty"`
-	Pages         []CoworkPage `json:"pages"`
-}
-
-// CoworkPageLivePush defines model for CoworkPageLivePush.
-type CoworkPageLivePush struct {
-	// Page A page of an organization's Cowork (ADR-0356, ADR-0363).
-	Page CoworkPage `json:"page"`
-
-	// Revision The revision the update was kept at.
-	Revision int64 `json:"revision"`
-}
-
-// CoworkPageMeetingDraft defines model for CoworkPageMeetingDraft.
-type CoworkPageMeetingDraft struct {
-	// Body The notes it starts with, its parent's template where absent.
-	Body *string `json:"body,omitempty"`
-
-	// NoteTaker A member or bot of the organization asked to take the notes.
-	NoteTaker *string `json:"noteTaker,omitempty"`
-
-	// Parent The ID of the page the meeting page goes under, the room page where absent.
-	Parent *string `json:"parent,omitempty"`
-
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
-	Properties *CoworkPropertyValues `json:"properties,omitempty"`
-
-	// Title The meeting page's title.
-	Title *string `json:"title,omitempty"`
-}
-
-// CoworkPageMove defines model for CoworkPageMove.
-type CoworkPageMove struct {
-	// After The ID of the sibling it follows, first where absent.
-	After *string `json:"after,omitempty"`
-
-	// Parent The ID of the page it goes under, the top where absent.
-	Parent *string `json:"parent,omitempty"`
-}
-
-// CoworkPageRevert Where to take the page back to: `version`, a version of this page, or `at`, a moment; exactly one is set. Under the page, a version names the moment it closed.
-type CoworkPageRevert struct {
-	At *time.Time `json:"at,omitempty"`
-
-	// Note Why, recorded with the change.
-	Note *string `json:"note,omitempty"`
-
-	// Under Whether the pages under it go back too; absent takes this page alone.
-	Under   *bool `json:"under,omitempty"`
-	Version *int  `json:"version,omitempty"`
-}
-
-// CoworkPageRevertAnswer defines model for CoworkPageRevertAnswer.
-type CoworkPageRevertAnswer struct {
-	// Pages Each page the revert changed, this page first.
-	Pages []CoworkPageReverted `json:"pages"`
-}
-
-// CoworkPageReverted defines model for CoworkPageReverted.
-type CoworkPageReverted struct {
-	// Outcome `changed` where its content went back, `trashed` where it was made since, `restored` where it was trashed since.
-	Outcome CoworkPageRevertedOutcome `json:"outcome"`
-	Page    string                    `json:"page"`
-
-	// Version The version the revert made on it; set where `outcome` is `changed`.
-	Version *int `json:"version,omitempty"`
-}
-
-// CoworkPageRevertedOutcome `changed` where its content went back, `trashed` where it was made since, `restored` where it was trashed since.
-type CoworkPageRevertedOutcome string
-
-// CoworkPageTakeBack defines model for CoworkPageTakeBack.
-type CoworkPageTakeBack struct {
-	// Note Why, recorded with the change.
-	Note *string `json:"note,omitempty"`
-
-	// Principal The GRN of the person or the bot whose changes are taken back.
-	Principal string `json:"principal"`
-
-	// Since The version after which that principal's changes are taken back.
-	Since int `json:"since"`
-}
-
-// CoworkPageTakeBackAnswer defines model for CoworkPageTakeBackAnswer.
-type CoworkPageTakeBackAnswer struct {
-	// Kept The fields it left standing because someone else changed them after: `title`, `property:<id>`, `sheet:<id>` or `view:<id>`.
-	Kept []string `json:"kept"`
-
-	// Version The version it made; absent where the principal made no change since `since`.
-	Version *int `json:"version,omitempty"`
-}
-
-// CoworkPageVersion defines model for CoworkPageVersion.
-type CoworkPageVersion struct {
-	At time.Time `json:"at"`
-
-	// Authors The GRNs of everyone whose changes it holds, the first to change first.
-	Authors []string `json:"authors"`
-
-	// Body Absent in a list.
-	Body *string `json:"body,omitempty"`
-
-	// Causes What its changes were for, where any change said; absent where none did.
-	Causes *[]CoworkPageCause    `json:"causes,omitempty"`
-	Editor string                `json:"editor"`
-	Kind   CoworkPageVersionKind `json:"kind"`
-
-	// Name The name a person or a bot put on it; absent where none did.
-	Name *string `json:"name,omitempty"`
-
-	// Parent The ID of the page it stood under; absent at the top.
-	Parent *string `json:"parent,omitempty"`
-
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
-	Properties CoworkPropertyValues `json:"properties"`
-
-	// Sheet What a page says of its children (ADR-0356 decision 2).
-	Sheet   *CoworkSheet `json:"sheet,omitempty"`
-	Title   string       `json:"title"`
-	Version int          `json:"version"`
-}
-
-// CoworkPageVersionKind defines model for CoworkPageVersion.Kind.
-type CoworkPageVersionKind string
-
-// CoworkPageVersionList defines model for CoworkPageVersionList.
-type CoworkPageVersionList struct {
-	Versions []CoworkPageVersion `json:"versions"`
-}
-
-// CoworkPageView One way a page shows its children. A board groups by a status or select property and a calendar places by a date property; a table does neither (ADR-0356 decision 4).
-type CoworkPageView struct {
-	DateBy *string `json:"dateBy,omitempty"`
-
-	// Filter Conditions every child shown passes.
-	Filter  []CoworkCondition `json:"filter"`
-	GroupBy *string           `json:"groupBy,omitempty"`
-
-	// Hidden The properties the view does not show.
-	Hidden *[]string        `json:"hidden,omitempty"`
-	Id     string           `json:"id"`
-	Layout CoworkViewLayout `json:"layout"`
-	Name   string           `json:"name"`
-	Sort   []CoworkSortKey  `json:"sort"`
-}
-
 // CoworkProperties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkProperties map[string]any
-
-// CoworkPropertyDefinition One property a page's children have beside the built-in ones. The built-in ones are `title`, `status` (status), `assignee` and `accountable` (person), `due` (date, a day), `when` (date), `attendees` (people) and `room` (relation), and no sheet defines them (ADR-0356).
-type CoworkPropertyDefinition struct {
-	// Day Makes a date a day or a range of days, never a time; only a date has it.
-	Day *bool `json:"day,omitempty"`
-
-	// Id Never changes, and names no built-in property. A definition a sheet change sends without one is given one.
-	Id *string `json:"id,omitempty"`
-
-	// Kind What a property holds. The list grows by ADR; `relation` is the built-in `room` alone and no sheet defines one (ADR-0356, ADR-0363).
-	Kind CoworkPropertyKind `json:"kind"`
-	Name string             `json:"name"`
-
-	// Options A select's values, in the order it sorts and groups them; only a select has them.
-	Options *[]CoworkOption `json:"options,omitempty"`
-}
-
-// CoworkPropertyKind What a property holds. The list grows by ADR; `relation` is the built-in `room` alone and no sheet defines one (ADR-0356, ADR-0363).
-type CoworkPropertyKind string
-
-// CoworkPropertyPatch defines model for CoworkPropertyPatch.
-type CoworkPropertyPatch struct {
-	// Properties The values to set by property ID, each as `CoworkPropertyValues` has it, and null for one to clear.
-	Properties map[string]any `json:"properties"`
-
-	// Version The version the values were written over.
-	Version int `json:"version"`
-}
-
-// CoworkPropertyValues A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
-type CoworkPropertyValues map[string]any
 
 // CoworkPublication defines model for CoworkPublication.
 type CoworkPublication struct {
@@ -4309,28 +3540,10 @@ type CoworkRoomMessageList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
-// CoworkRun A registered bot's run on a page assigned to it.
-type CoworkRun struct {
-	At time.Time `json:"at"`
-
-	// Bot The GRN of the bot that ran.
-	Bot     string           `json:"bot"`
-	Note    *string          `json:"note,omitempty"`
-	Outcome CoworkRunOutcome `json:"outcome"`
-}
-
 // CoworkRunOutcome defines model for CoworkRunOutcome.
 type CoworkRunOutcome string
 
-// CoworkRunReport defines model for CoworkRunReport.
-type CoworkRunReport struct {
-	Note    *string          `json:"note,omitempty"`
-	Outcome CoworkRunOutcome `json:"outcome"`
-}
-
 // CoworkSchedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkSchedule struct {
 	// Attendees The members and bots it is for, each by GRN and once.
 	Attendees []string `json:"attendees"`
@@ -4358,7 +3571,7 @@ type CoworkShare struct {
 	// Recipient The person's or the registered bot's GRN.
 	Recipient string `json:"recipient"`
 
-	// Role What a principal may do with a page, each role taking what the one before it does: view reads it (`iam:document.read`), comment also comments and speaks in its conversation (`iam:document.comment`), edit also changes it (`iam:document.write`), and manage also shares and publishes it (`iam:document.manage`) (ADR-0363 decision 9).
+	// Role What a recipient may do with a shared page; comment reads and comments.
 	Role CoworkShareRole `json:"role"`
 }
 
@@ -4367,18 +3580,16 @@ type CoworkShareDraft struct {
 	// Recipient The person's or the registered bot's GRN.
 	Recipient string `json:"recipient"`
 
-	// Role What a principal may do with a page, each role taking what the one before it does: view reads it (`iam:document.read`), comment also comments and speaks in its conversation (`iam:document.comment`), edit also changes it (`iam:document.write`), and manage also shares and publishes it (`iam:document.manage`) (ADR-0363 decision 9).
+	// Role What a recipient may do with a shared page; comment reads and comments.
 	Role *CoworkShareRole `json:"role,omitempty"`
 }
 
 // CoworkShareList defines model for CoworkShareList.
 type CoworkShareList struct {
-	// ListedOnly Narrows the page and the pages under it to those listed: the organization's role no longer reaches them, the caller stays listed as manage, and a list that would leave no manager is 400 `cowork.no_manager`. Absent keeps the page as it is (ADR-0363 decision 9).
-	ListedOnly *bool              `json:"listedOnly,omitempty"`
-	Shares     []CoworkShareDraft `json:"shares"`
+	Shares []CoworkShareDraft `json:"shares"`
 }
 
-// CoworkShareRole What a principal may do with a page, each role taking what the one before it does: view reads it (`iam:document.read`), comment also comments and speaks in its conversation (`iam:document.comment`), edit also changes it (`iam:document.write`), and manage also shares and publishes it (`iam:document.manage`) (ADR-0363 decision 9).
+// CoworkShareRole What a recipient may do with a shared page; comment reads and comments.
 type CoworkShareRole string
 
 // CoworkSharedChange defines model for CoworkSharedChange.
@@ -4408,7 +3619,7 @@ type CoworkSharedPage struct {
 	Owner     string `json:"owner"`
 	OwnerName string `json:"ownerName"`
 
-	// Role What a principal may do with a page, each role taking what the one before it does: view reads it (`iam:document.read`), comment also comments and speaks in its conversation (`iam:document.comment`), edit also changes it (`iam:document.write`), and manage also shares and publishes it (`iam:document.manage`) (ADR-0363 decision 9).
+	// Role What a recipient may do with a shared page; comment reads and comments.
 	Role     CoworkShareRole `json:"role"`
 	Share    string          `json:"share"`
 	SharedAt time.Time       `json:"sharedAt"`
@@ -4425,8 +3636,6 @@ type CoworkSharedPageList struct {
 
 // CoworkSharing defines model for CoworkSharing.
 type CoworkSharing struct {
-	// ListedOnly Whether only those listed reach the page and the pages under it.
-	ListedOnly  bool               `json:"listedOnly"`
 	Publication *CoworkPublication `json:"publication,omitempty"`
 
 	// Recipients Who it may be shared with.
@@ -4434,39 +3643,7 @@ type CoworkSharing struct {
 	Shares     []CoworkShare     `json:"shares"`
 }
 
-// CoworkSheet What a page says of its children (ADR-0356 decision 2).
-type CoworkSheet struct {
-	Properties []CoworkPropertyDefinition `json:"properties"`
-
-	// Template The body a new child starts with.
-	Template *string          `json:"template,omitempty"`
-	Views    []CoworkPageView `json:"views"`
-}
-
-// CoworkSheetChange defines model for CoworkSheetChange.
-type CoworkSheetChange struct {
-	// Sheet What a page says of its children (ADR-0356 decision 2).
-	Sheet CoworkSheet `json:"sheet"`
-
-	// Version The version the sheet was written over.
-	Version int `json:"version"`
-}
-
-// CoworkSortDirection defines model for CoworkSortDirection.
-type CoworkSortDirection string
-
-// CoworkSortKey One property a sort orders by: a status and a select in their order, the rest by value. A page without a value comes last either way; people and a relation do not order.
-type CoworkSortKey struct {
-	Direction CoworkSortDirection `json:"direction"`
-	Property  string              `json:"property"`
-}
-
-// CoworkStatus The value of a status property, in the order it sorts and groups. `waiting` waits on something outside, `review` on a person, and an item a bot sets to `review` tells the bot's owner once, in the Inbox (ADR-0363 decision 10).
-type CoworkStatus string
-
 // CoworkTodo What a to-do node says of itself, beside its drawer's properties (ADR-0294).
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkTodo struct {
 	// Accountable The GRN of the member or bot who answers for it.
 	Accountable string `json:"accountable"`
@@ -4478,14 +3655,11 @@ type CoworkTodo struct {
 	Due *string `json:"due,omitempty"`
 
 	// Runs The assignee bots' runs, the oldest first.
-	Runs []CoworkTodoRun `json:"runs"`
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Runs   []CoworkTodoRun  `json:"runs"`
 	Status CoworkTodoStatus `json:"status"`
 }
 
 // CoworkTodoDraft A to-do's own fields as a member writes them, replacing them whole; its runs are kept. Accountable is a member or a bot: where absent, the assignee, else the writer (ADR-0336).
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkTodoDraft struct {
 	// Accountable The GRN of the member or bot who answers for it.
 	Accountable *string `json:"accountable,omitempty"`
@@ -4494,14 +3668,11 @@ type CoworkTodoDraft struct {
 	Assignee *string `json:"assignee,omitempty"`
 
 	// Due The day it is due, `YYYY-MM-DD`.
-	Due *string `json:"due,omitempty"`
-	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	Due    *string           `json:"due,omitempty"`
 	Status *CoworkTodoStatus `json:"status,omitempty"`
 }
 
 // CoworkTodoRun defines model for CoworkTodoRun.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkTodoRun struct {
 	At time.Time `json:"at"`
 
@@ -4512,16 +3683,12 @@ type CoworkTodoRun struct {
 }
 
 // CoworkTodoRunReport defines model for CoworkTodoRunReport.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkTodoRunReport struct {
 	Note    *string          `json:"note,omitempty"`
 	Outcome CoworkRunOutcome `json:"outcome"`
 }
 
 // CoworkTodoStatus defines model for CoworkTodoStatus.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkTodoStatus string
 
 // CoworkUsage defines model for CoworkUsage.
@@ -4530,61 +3697,8 @@ type CoworkUsage struct {
 	Limit int64 `json:"limit"`
 }
 
-// CoworkVersionName defines model for CoworkVersionName.
-type CoworkVersionName struct {
-	// Name The name; empty takes the name off.
-	Name string `json:"name"`
-}
-
 // CoworkView defines model for CoworkView.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkView string
-
-// CoworkViewAnswer defines model for CoworkViewAnswer.
-type CoworkViewAnswer struct {
-	// Groups A board's columns in order, each present even where empty; absent for another layout.
-	Groups *[]CoworkViewGroup `json:"groups,omitempty"`
-
-	// NextPageToken Reads the next rows; absent after the last.
-	NextPageToken *string `json:"nextPageToken,omitempty"`
-
-	// Pages The rows, without their bodies.
-	Pages []CoworkPage `json:"pages"`
-}
-
-// CoworkViewGroup One column of a board.
-type CoworkViewGroup struct {
-	// Count How many rows the column holds in all.
-	Count int `json:"count"`
-
-	// Key The status or option ID of the column; absent for the pages holding none.
-	Key *string `json:"key,omitempty"`
-}
-
-// CoworkViewLayout defines model for CoworkViewLayout.
-type CoworkViewLayout string
-
-// CoworkViewQuery defines model for CoworkViewQuery.
-type CoworkViewQuery struct {
-	// Filter Used in place of the view's filter where present, without changing the view.
-	Filter *[]CoworkCondition `json:"filter,omitempty"`
-
-	// From Where a calendar's span starts; a calendar requires it.
-	From *time.Time `json:"from,omitempty"`
-
-	// PageToken The previous answer's `nextPageToken`.
-	PageToken *string `json:"pageToken,omitempty"`
-
-	// Sort Used in place of the view's sort where present, without changing the view.
-	Sort *[]CoworkSortKey `json:"sort,omitempty"`
-
-	// TimeZone The IANA time zone a day is read in, such as `Asia/Seoul`.
-	TimeZone string `json:"timeZone"`
-
-	// To Where a calendar's span ends, at most 92 days after `from`.
-	To *time.Time `json:"to,omitempty"`
-}
 
 // CreatedInstance defines model for CreatedInstance.
 type CreatedInstance struct {
@@ -4860,6 +3974,9 @@ type FoundObject struct {
 	Name *string `json:"name,omitempty"`
 }
 
+// GrantRole A role a team can be given; `owner` is a person's alone.
+type GrantRole string
+
 // GrnDescription defines model for GrnDescription.
 type GrnDescription struct {
 	// Actions The names of the actions whose resource types name `entityType`, sorted. `getRegistry` says what each applies to.
@@ -4895,6 +4012,9 @@ type GrnDescription struct {
 
 // Group defines model for Group.
 type Group struct {
+	// Grants The roles the team gives its members on the organization and its projects, ordered by resource GRN.
+	Grants []GroupGrant `json:"grants"`
+
 	// Grn Example: grn:acme/iam/group/eng
 	Grn    string `json:"grn"`
 	Name   string `json:"name"`
@@ -4910,6 +4030,31 @@ type GroupCreate struct {
 
 	// Roles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 	Roles *ScopedRoles `json:"roles,omitempty"`
+}
+
+// GroupGrant defines model for GroupGrant.
+type GroupGrant struct {
+	GrantedAt time.Time `json:"grantedAt"`
+
+	// GrantedBy GRN of the person who gave the grant.
+	GrantedBy string `json:"grantedBy"`
+
+	// ResourceGrn The organization or a project of it.
+	//
+	// Example: grn:root/iam/org/acme
+	ResourceGrn  string `json:"resourceGrn"`
+	ResourceName string `json:"resourceName"`
+
+	// Role A role a team can be given; `owner` is a person's alone.
+	Role GrantRole `json:"role"`
+}
+
+// GroupGrantPut defines model for GroupGrantPut.
+type GroupGrantPut struct {
+	ResourceGrn string `json:"resourceGrn"`
+
+	// Role A role a team can be given; `owner` is a person's alone.
+	Role GrantRole `json:"role"`
 }
 
 // GroupPage defines model for GroupPage.
@@ -5366,6 +4511,13 @@ type Member struct {
 	UserGrn     string     `json:"userGrn"`
 }
 
+// MemberAccess defines model for MemberAccess.
+type MemberAccess struct {
+	// Entries One entry per role and source, ordered by resource GRN and then by source GRN. The same role from two sources is two entries; the highest role on a resource is the one that counts.
+	Entries   []AccessEntry `json:"entries"`
+	MemberGrn string        `json:"memberGrn"`
+}
+
 // MemberRef A group or project member, addressed by GRN.
 type MemberRef struct {
 	// MemberGrn Example: grn:acme/iam/user/alice
@@ -5427,7 +4579,7 @@ type NotificationsPatch struct {
 
 // OAuthError RFC 6749's error response, with RFC 8628's codes (ADR-0120).
 type OAuthError struct {
-	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
+	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340). `invalid_dpop_proof` and `use_dpop_nonce` are RFC 9449's, of a native client's token request (ADR-0370).
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
 
@@ -5435,7 +4587,7 @@ type OAuthError struct {
 	Interval *int `json:"interval,omitempty"`
 }
 
-// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
+// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340). `invalid_dpop_proof` and `use_dpop_nonce` are RFC 9449's, of a native client's token request (ADR-0370).
 type OAuthErrorError string
 
 // OAuthFormCallback defines model for OAuthFormCallback.
@@ -5859,9 +5011,7 @@ type OrgSearch struct {
 
 // Organization defines model for Organization.
 type Organization struct {
-	// CoworkDefaultRole The role every member holds on a page where no page says otherwise, `edit` where it was never set. Manage stays with the organization's owners and admins (ADR-0363 decision 9).
-	CoworkDefaultRole *CoworkDefaultRole `json:"coworkDefaultRole,omitempty"`
-	CreatedAt         time.Time          `json:"createdAt"`
+	CreatedAt time.Time `json:"createdAt"`
 
 	// Grn Example: grn:garam/iam/org/acme
 	Grn  string `json:"grn"`
@@ -5882,9 +5032,7 @@ type OrganizationPage struct {
 
 // OrganizationPatch defines model for OrganizationPatch.
 type OrganizationPatch struct {
-	// CoworkDefaultRole The role every member holds on a page where no page says otherwise, `edit` where it was never set. Manage stays with the organization's owners and admins (ADR-0363 decision 9).
-	CoworkDefaultRole *CoworkDefaultRole `json:"coworkDefaultRole,omitempty"`
-	Name              *string            `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
 }
 
 // OwnershipTransfer defines model for OwnershipTransfer.
@@ -6610,7 +5758,10 @@ type Session struct {
 	Id        string      `json:"id"`
 	Kind      SessionKind `json:"kind"`
 
-	// Name What a CLI said it runs on, absent where it said nothing.
+	// LastUsedAt When a native client's session was last redeemed or refreshed, which its 90-day lapse counts from; absent for a browser's and a CLI's.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+
+	// Name What a CLI said it runs on, or the `device_name` a native client's session was opened with, absent where it said nothing.
 	Name *string `json:"name,omitempty"`
 }
 
@@ -6690,6 +5841,12 @@ type StoreProductList struct {
 
 // TokenExchangeRequest RFC 8693's token exchange request (ADR-0141).
 type TokenExchangeRequest struct {
+	// ActorToken A bot assertion signed with the session's key, which makes the exchange a desktop's for a bot (ADR-0372). Absent, the exchange is the CLI session's.
+	ActorToken *string `json:"actor_token,omitempty"`
+
+	// ActorTokenType Required with `actor_token`, read without it by nothing.
+	ActorTokenType *TokenExchangeRequestActorTokenType `json:"actor_token_type,omitempty"`
+
 	// Audience The one service the token is for.
 	Audience  TokenExchangeRequestAudience  `json:"audience"`
 	GrantType TokenExchangeRequestGrantType `json:"grant_type"`
@@ -6697,10 +5854,16 @@ type TokenExchangeRequest struct {
 	// RequestedTokenType Absent is the same.
 	RequestedTokenType *TokenExchangeRequestRequestedTokenType `json:"requested_token_type,omitempty"`
 
-	// SubjectToken The access token of a live CLI session.
+	// Scope The action names asked for, separated by spaces: at least one, required with an `actor_token` and refused without one.
+	Scope *string `json:"scope,omitempty"`
+
+	// SubjectToken The access token of a live session: a CLI session's, or with an `actor_token` a native client's session bound to a key.
 	SubjectToken     string                               `json:"subject_token"`
 	SubjectTokenType TokenExchangeRequestSubjectTokenType `json:"subject_token_type"`
 }
+
+// TokenExchangeRequestActorTokenType Required with `actor_token`, read without it by nothing.
+type TokenExchangeRequestActorTokenType string
 
 // TokenExchangeRequestAudience The one service the token is for.
 type TokenExchangeRequestAudience string
@@ -6719,7 +5882,7 @@ type TokenExchangeResponse struct {
 	// AccessToken The compact RS256 JWT.
 	AccessToken string `json:"access_token"`
 
-	// ExpiresIn Seconds the token lives: at most 300, and no more than the session has left.
+	// ExpiresIn Seconds the token lives: at most 300, at most 600 for a desktop's exchange for a bot, and no more than the session has left.
 	ExpiresIn       int                                  `json:"expires_in"`
 	IssuedTokenType TokenExchangeResponseIssuedTokenType `json:"issued_token_type"`
 
@@ -6865,20 +6028,17 @@ type CoworkMeetingID = string
 // CoworkNodeID defines model for coworkNode.
 type CoworkNodeID = string
 
-// CoworkPageID defines model for coworkPage.
-type CoworkPageID = string
-
 // CoworkShareID defines model for coworkShare.
 type CoworkShareID = string
-
-// CoworkViewID defines model for coworkView.
-type CoworkViewID = string
 
 // DeclarationID defines model for declaration.
 type DeclarationID = string
 
 // FileName defines model for fileName.
 type FileName = string
+
+// GrantResourceGrn defines model for grantResource.
+type GrantResourceGrn = string
 
 // GroupSlug defines model for group.
 type GroupSlug = string
@@ -6985,6 +6145,12 @@ type AuthorizeParamsCodeChallengeMethod string
 // RequestIssuerTokenFormdataBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
 type RequestIssuerTokenFormdataBody struct {
 	union json.RawMessage
+}
+
+// RequestIssuerTokenParams defines parameters for RequestIssuerToken.
+type RequestIssuerTokenParams struct {
+	// DPoP RFC 9449's proof, required by a native client's `authorization_code` and `refresh_token` requests and read by no other grant.
+	DPoP *string `json:"DPoP,omitempty"`
 }
 
 // RequestIssuerToken200JSONResponseBody defines the 200 response body for RequestIssuerToken for application/json ContentType.
@@ -7115,36 +6281,6 @@ type ReadChatParams struct {
 	UpTo ChatUpTo `form:"upTo" json:"upTo"`
 }
 
-// ListMyAssignedCoworkPagesParams defines parameters for ListMyAssignedCoworkPages.
-type ListMyAssignedCoworkPagesParams struct {
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// ListMyScheduledCoworkPagesParams defines parameters for ListMyScheduledCoworkPages.
-type ListMyScheduledCoworkPagesParams struct {
-	From time.Time `form:"from" json:"from"`
-
-	// To Not before `from`.
-	To time.Time `form:"to" json:"to"`
-
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// ListCoworkMemoryPagesParams defines parameters for ListCoworkMemoryPages.
-type ListCoworkMemoryPagesParams struct {
-	// Parent The ID of a page in the bot's memory.
-	Parent *string `form:"parent,omitempty" json:"parent,omitempty"`
-	Q      *string `form:"q,omitempty" json:"q,omitempty"`
-}
-
 // ListCoworkMemoryParams defines parameters for ListCoworkMemory.
 type ListCoworkMemoryParams struct {
 	// Parent The path of a drawer in the bot's memory, names joined by `/`.
@@ -7177,35 +6313,6 @@ type ListCoworkRoomMessagesParams struct {
 
 	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// SearchCoworkPagesParams defines parameters for SearchCoworkPages.
-type SearchCoworkPagesParams struct {
-	Q string `form:"q" json:"q"`
-
-	// Under The ID of the page whose descendants are searched.
-	Under *string `form:"under,omitempty" json:"under,omitempty"`
-}
-
-// ListCoworkPagesParams defines parameters for ListCoworkPages.
-type ListCoworkPagesParams struct {
-	// Parent The ID of the page whose children are listed.
-	Parent *string `form:"parent,omitempty" json:"parent,omitempty"`
-
-	// Trashed List the trash rather than a page's children.
-	Trashed *bool `form:"trashed,omitempty" json:"trashed,omitempty"`
-
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// PutCoworkPageFileParams defines parameters for PutCoworkPageFile.
-type PutCoworkPageFileParams struct {
-	// Version The version the file was written over.
-	Version int `form:"version" json:"version"`
 }
 
 // SearchCoworkParams defines parameters for SearchCowork.
@@ -7534,30 +6641,16 @@ type StartConnectionJSONRequestBody = ConnectionStart
 // PutConnectionAllowListJSONRequestBody defines body for PutConnectionAllowList for application/json ContentType.
 type PutConnectionAllowListJSONRequestBody = ConnectionAllowList
 
-// RememberCoworkPageJSONRequestBody defines body for RememberCoworkPage for application/json ContentType.
-type RememberCoworkPageJSONRequestBody = CoworkPageDraft
-
-// ChangeCoworkMemoryPageJSONRequestBody defines body for ChangeCoworkMemoryPage for application/json ContentType.
-type ChangeCoworkMemoryPageJSONRequestBody = CoworkPageChange
-
 // RememberCoworkJSONRequestBody defines body for RememberCowork for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type RememberCoworkJSONRequestBody = CoworkNodeDraft
 
 // ChangeCoworkMemoryJSONRequestBody defines body for ChangeCoworkMemory for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type ChangeCoworkMemoryJSONRequestBody = CoworkNodeChange
 
 // CreateCoworkNodeJSONRequestBody defines body for CreateCoworkNode for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CreateCoworkNodeJSONRequestBody = CoworkNodeDraft
 
 // ChangeCoworkNodeJSONRequestBody defines body for ChangeCoworkNode for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type ChangeCoworkNodeJSONRequestBody = CoworkNodeChange
 
 // CheckCoworkBotReadJSONRequestBody defines body for CheckCoworkBotRead for application/json ContentType.
@@ -7570,23 +6663,15 @@ type CommentCoworkNodeJSONRequestBody = CoworkCommentDraft
 type CatchUpCoworkLiveJSONRequestBody = CoworkLiveVector
 
 // PushCoworkLiveJSONRequestBody defines body for PushCoworkLive for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type PushCoworkLiveJSONRequestBody = CoworkLiveUpdate
 
 // MoveCoworkNodeJSONRequestBody defines body for MoveCoworkNode for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type MoveCoworkNodeJSONRequestBody = CoworkNodeMove
 
 // StartCoworkMeetingJSONRequestBody defines body for StartCoworkMeeting for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type StartCoworkMeetingJSONRequestBody = CoworkMeetingDraft
 
 // AddCoworkMeetingTodoJSONRequestBody defines body for AddCoworkMeetingTodo for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type AddCoworkMeetingTodoJSONRequestBody = CoworkActionItem
 
 // SetCoworkRoomMembersJSONRequestBody defines body for SetCoworkRoomMembers for application/json ContentType.
@@ -7598,50 +6683,14 @@ type PostCoworkRoomMessageJSONRequestBody = CoworkRoomMessageDraft
 // SetCoworkSharesJSONRequestBody defines body for SetCoworkShares for application/json ContentType.
 type SetCoworkSharesJSONRequestBody = CoworkShareList
 
-// CreateCoworkPageJSONRequestBody defines body for CreateCoworkPage for application/json ContentType.
-type CreateCoworkPageJSONRequestBody = CoworkPageDraft
-
-// ChangeCoworkPageJSONRequestBody defines body for ChangeCoworkPage for application/json ContentType.
-type ChangeCoworkPageJSONRequestBody = CoworkPageChange
-
-// EditCoworkPageJSONRequestBody defines body for EditCoworkPage for application/json ContentType.
-type EditCoworkPageJSONRequestBody = CoworkPageEdit
-
-// PushCoworkPageLiveJSONRequestBody defines body for PushCoworkPageLive for application/json ContentType.
-type PushCoworkPageLiveJSONRequestBody = CoworkLiveUpdate
-
-// MoveCoworkPageJSONRequestBody defines body for MoveCoworkPage for application/json ContentType.
-type MoveCoworkPageJSONRequestBody = CoworkPageMove
-
-// SetCoworkPagePropertiesJSONRequestBody defines body for SetCoworkPageProperties for application/json ContentType.
-type SetCoworkPagePropertiesJSONRequestBody = CoworkPropertyPatch
-
-// RevertCoworkPageJSONRequestBody defines body for RevertCoworkPage for application/json ContentType.
-type RevertCoworkPageJSONRequestBody = CoworkPageRevert
-
-// StartCoworkPageMeetingJSONRequestBody defines body for StartCoworkPageMeeting for application/json ContentType.
-type StartCoworkPageMeetingJSONRequestBody = CoworkPageMeetingDraft
-
-// AddCoworkPageActionItemJSONRequestBody defines body for AddCoworkPageActionItem for application/json ContentType.
-type AddCoworkPageActionItemJSONRequestBody = CoworkPageActionItem
-
-// ChangeCoworkPageSheetJSONRequestBody defines body for ChangeCoworkPageSheet for application/json ContentType.
-type ChangeCoworkPageSheetJSONRequestBody = CoworkSheetChange
-
-// TakeBackCoworkPageChangesJSONRequestBody defines body for TakeBackCoworkPageChanges for application/json ContentType.
-type TakeBackCoworkPageChangesJSONRequestBody = CoworkPageTakeBack
-
-// NameCoworkPageVersionJSONRequestBody defines body for NameCoworkPageVersion for application/json ContentType.
-type NameCoworkPageVersionJSONRequestBody = CoworkVersionName
-
-// QueryCoworkViewJSONRequestBody defines body for QueryCoworkView for application/json ContentType.
-type QueryCoworkViewJSONRequestBody = CoworkViewQuery
-
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupCreate
 
 // UpdateGroupJSONRequestBody defines body for UpdateGroup for application/json ContentType.
 type UpdateGroupJSONRequestBody = GroupPatch
+
+// PutGroupGrantJSONRequestBody defines body for PutGroupGrant for application/json ContentType.
+type PutGroupGrantJSONRequestBody = GroupGrantPut
 
 // AddGroupMemberJSONRequestBody defines body for AddGroupMember for application/json ContentType.
 type AddGroupMemberJSONRequestBody = MemberRef
@@ -7779,12 +6828,7 @@ type IssueRegisteredBotConnectionTokenJSONRequestBody = RegisteredBotConnectionT
 type PostBotCoworkRoomMessageJSONRequestBody = CoworkRoomMessageDraft
 
 // RecordCoworkTodoRunJSONRequestBody defines body for RecordCoworkTodoRun for application/json ContentType.
-//
-// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type RecordCoworkTodoRunJSONRequestBody = CoworkTodoRunReport
-
-// RecordCoworkPageRunJSONRequestBody defines body for RecordCoworkPageRun for application/json ContentType.
-type RecordCoworkPageRunJSONRequestBody = CoworkRunReport
 
 // ChangeBotCoworkSharedPageJSONRequestBody defines body for ChangeBotCoworkSharedPage for application/json ContentType.
 type ChangeBotCoworkSharedPageJSONRequestBody = CoworkSharedChange
@@ -7991,7 +7035,7 @@ type ServerInterface interface {
 	GetIssuerKeys(w http.ResponseWriter, r *http.Request)
 	// RequestIssuerToken Redeem an authorization code, refresh a client's session, or exchange a CLI session's access token.
 	// (POST /oauth/token)
-	RequestIssuerToken(w http.ResponseWriter, r *http.Request)
+	RequestIssuerToken(w http.ResponseWriter, r *http.Request, params RequestIssuerTokenParams)
 	// GetUserInfo Read who a session's access token signs in.
 	// (GET /oauth/userinfo)
 	GetUserInfo(w http.ResponseWriter, r *http.Request)
@@ -8256,86 +7300,44 @@ type ServerInterface interface {
 	// PutConnectionAllowList Set which of the organization's bots may use an app connection. Requires the `owner` or `admin` role.
 	// (PUT /v1/orgs/{org}/connections/{connection}/allow-list)
 	PutConnectionAllowList(w http.ResponseWriter, r *http.Request, org Org, connectionName ConnectionName)
-	// ListMyAssignedCoworkPages The pages of the organization's Cowork the caller is to do. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/agenda/assigned)
-	ListMyAssignedCoworkPages(w http.ResponseWriter, r *http.Request, org Org, params ListMyAssignedCoworkPagesParams)
-	// ListMyScheduledCoworkPages The pages of the organization's Cowork the caller is to attend, by time. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/agenda/scheduled)
-	ListMyScheduledCoworkPages(w http.ResponseWriter, r *http.Request, org Org, params ListMyScheduledCoworkPagesParams)
-	// ListCoworkMemoryPages List or search a registered bot's own memory pages. Requires being the bot or its owner, and `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/memory-pages/{bot})
-	ListCoworkMemoryPages(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListCoworkMemoryPagesParams)
-	// RememberCoworkPage Make a page in a registered bot's own memory. Requires being the bot, and `iam:document.write`.
-	// (POST /v1/orgs/{org}/cowork/memory-pages/{bot})
-	RememberCoworkPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// GetCoworkMemoryPage Read a page of a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/memory-pages/{bot}/{page})
-	GetCoworkMemoryPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkPageID CoworkPageID)
-	// ChangeCoworkMemoryPage Change a page of a registered bot's own memory. Requires being the bot, and `iam:document.write`.
-	// (PATCH /v1/orgs/{org}/cowork/memory-pages/{bot}/{page})
-	ChangeCoworkMemoryPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkPageID CoworkPageID)
 	// ListCoworkMemory List or search a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/memory/{bot})
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListCoworkMemoryParams)
 	// RememberCowork Make a node in a registered bot's own memory. Requires being the bot, and `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/memory/{bot})
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RememberCowork(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ForgetCoworkMemory Delete a node of a registered bot's own memory for good. Requires being the bot, and `iam:document.write`.
 	// (DELETE /v1/orgs/{org}/cowork/memory/{bot}/{node})
 	ForgetCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// GetCoworkMemory Read a node of a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/memory/{bot}/{node})
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// ChangeCoworkMemory Change a node of a registered bot's own memory. Requires being the bot, and `iam:document.write`.
 	// (PATCH /v1/orgs/{org}/cowork/memory/{bot}/{node})
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ChangeCoworkMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// ListMyCoworkSchedule The caller's schedules of the organization's Cowork. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/my-schedule)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListMyCoworkSchedule(w http.ResponseWriter, r *http.Request, org Org)
 	// ListMyCoworkTodos The caller's to-dos of the organization's Cowork. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/my-todos)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListMyCoworkTodos(w http.ResponseWriter, r *http.Request, org Org)
 	// ListCoworkNodes List the nodes in a drawer of the organization's Cowork. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListCoworkNodes(w http.ResponseWriter, r *http.Request, org Org, params ListCoworkNodesParams)
 	// CreateCoworkNode Make a node in a drawer of the organization's Cowork. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	CreateCoworkNode(w http.ResponseWriter, r *http.Request, org Org)
 	// TrashCoworkNode Move a node and what it holds to the trash. Requires `iam:document.write`.
 	// (DELETE /v1/orgs/{org}/cowork/nodes/{node})
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	TrashCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// GetCoworkNode Read a node of the organization's Cowork. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node})
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ChangeCoworkNode Change a node's body, properties or drawer. Requires `iam:document.write`.
 	// (PATCH /v1/orgs/{org}/cowork/nodes/{node})
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ChangeCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ListCoworkBacklinks The nodes that link a node of the organization's Cowork. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/backlinks)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListCoworkBacklinks(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// CheckCoworkBotRead Ask whether a bot may be handed a node to read. Requires `iam:document.read`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/bot-read-checks)
@@ -8343,7 +7345,7 @@ type ServerInterface interface {
 	// ListCoworkComments The comments on a page. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/comments)
 	ListCoworkComments(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
-	// CommentCoworkNode Comment on a page. Requires `iam:document.comment`.
+	// CommentCoworkNode Comment on a page. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/comments)
 	CommentCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ExportCoworkNode Export a page as a file. Requires `iam:document.read`.
@@ -8354,8 +7356,6 @@ type ServerInterface interface {
 	GetCoworkFile(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// PutCoworkFile Keep a file in a file node. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/file)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PutCoworkFile(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// JoinCoworkLive Open a page or a canvas for live editing. Requires `iam:document.write`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/live)
@@ -8368,13 +7368,9 @@ type ServerInterface interface {
 	StreamCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// PushCoworkLive Send an editor's Yjs update to a page or a canvas. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/live/updates)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PushCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// MoveCoworkNode Move or rename a node within the organization's Cowork. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/move)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	MoveCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// UnpinCoworkNode Unpin a node. Requires `iam:document.write`.
 	// (DELETE /v1/orgs/{org}/cowork/nodes/{node}/pin)
@@ -8382,10 +7378,10 @@ type ServerInterface interface {
 	// PinCoworkNode Pin a node for the organization. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/pin)
 	PinCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
-	// UnpublishCoworkNode Take a page off its public link. Requires `iam:document.manage`.
+	// UnpublishCoworkNode Take a page off its public link. Requires `iam:document.write`.
 	// (DELETE /v1/orgs/{org}/cowork/nodes/{node}/publication)
 	UnpublishCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
-	// PublishCoworkNode Publish a page at a public link. Requires `iam:document.manage`.
+	// PublishCoworkNode Publish a page at a public link. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/publication)
 	PublishCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// PurgeCoworkNode Delete for good a node in the trash. Requires `iam:document.write`.
@@ -8393,24 +7389,18 @@ type ServerInterface interface {
 	PurgeCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// RestoreCoworkNode Bring a node back from the trash. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/restore)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RestoreCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// GetCoworkRoom Who is in a chat room and its meetings. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/room)
 	GetCoworkRoom(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// StartCoworkMeeting Start a meeting in a chat room. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/room/meetings)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	StartCoworkMeeting(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// EndCoworkMeeting End a meeting of a chat room. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/end)
 	EndCoworkMeeting(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, coworkMeetingID CoworkMeetingID)
 	// AddCoworkMeetingTodo Add an action item of a meeting. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/room/meetings/{meeting}/todos)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, coworkMeetingID CoworkMeetingID)
 	// SetCoworkRoomMembers Set who is in a chat room. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/room/members)
@@ -8424,108 +7414,23 @@ type ServerInterface interface {
 	// GetCoworkSharing Who a page is shared with and whether it is published. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/sharing)
 	GetCoworkSharing(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
-	// SetCoworkShares Set who a page is shared with. Requires `iam:document.manage`.
+	// SetCoworkShares Set who a page is shared with. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/sharing)
 	SetCoworkShares(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// ListCoworkNodeVersions List a node's versions. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/versions)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListCoworkNodeVersions(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// GetCoworkNodeVersion Read one version of a node. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/versions/{version})
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetCoworkNodeVersion(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, version int)
-	// SearchCoworkPages Search the pages of the organization's Cowork. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/page-search)
-	SearchCoworkPages(w http.ResponseWriter, r *http.Request, org Org, params SearchCoworkPagesParams)
-	// GetCoworkPageTree The pages of the organization's Cowork as a tree, without bodies. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/page-tree)
-	GetCoworkPageTree(w http.ResponseWriter, r *http.Request, org Org)
-	// ListCoworkPages List the children of a page of the organization's Cowork, or its trash. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/pages)
-	ListCoworkPages(w http.ResponseWriter, r *http.Request, org Org, params ListCoworkPagesParams)
-	// CreateCoworkPage Make a page in the organization's Cowork. Requires `iam:document.write` on its parent.
-	// (POST /v1/orgs/{org}/cowork/pages)
-	CreateCoworkPage(w http.ResponseWriter, r *http.Request, org Org)
-	// TrashCoworkPage Put a page and its children in the trash. Requires `iam:document.write`.
-	// (DELETE /v1/orgs/{org}/cowork/pages/{page})
-	TrashCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// GetCoworkPage Read a page of the organization's Cowork. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/pages/{page})
-	GetCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// ChangeCoworkPage Change a page's title or body. Requires `iam:document.write`.
-	// (PATCH /v1/orgs/{org}/cowork/pages/{page})
-	ChangeCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// ListCoworkPageBacklinks The pages that link a page of the organization's Cowork. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/pages/{page}/backlinks)
-	ListCoworkPageBacklinks(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// ListCoworkPageBlocks List a page's blocks with their IDs. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/pages/{page}/blocks)
-	ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// EditCoworkPage Change a page's blocks, as a bot does. Requires `iam:document.write`.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/edits)
-	EditCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// PutCoworkPageFile Keep a file in a page of kind file. Requires `iam:document.write`.
-	// (PUT /v1/orgs/{org}/cowork/pages/{page}/file)
-	PutCoworkPageFile(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID, params PutCoworkPageFileParams)
-	// PushCoworkPageLive Send an editor's Yjs update to a page or a canvas. Requires `iam:document.write`.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/live/updates)
-	PushCoworkPageLive(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// MoveCoworkPage Move a page under another parent or among its siblings. Requires `iam:document.write` on the page and on its new parent.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/move)
-	MoveCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// SetCoworkPageProperties Set or clear some of a page's values. Requires `iam:document.write`.
-	// (PATCH /v1/orgs/{org}/cowork/pages/{page}/properties)
-	SetCoworkPageProperties(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// RestoreCoworkPage Bring a page back from the trash. Requires `iam:document.write`.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/restore)
-	RestoreCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// RevertCoworkPage Take a page, or a page and the pages under it, back to a version or a moment. Requires `iam:document.write` on each page it changes.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/revert)
-	RevertCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// StartCoworkPageMeeting Start a meeting in a chat room page. Requires `iam:document.write`.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/room/meetings)
-	StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// AddCoworkPageActionItem Add an action item of a meeting as a page. Requires `iam:document.write`.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/room/meetings/{meeting}/action-items)
-	AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID, coworkMeetingID CoworkMeetingID)
-	// ChangeCoworkPageSheet Replace the sheet a page's children follow. Requires `iam:document.write`.
-	// (PUT /v1/orgs/{org}/cowork/pages/{page}/sheet)
-	ChangeCoworkPageSheet(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// TakeBackCoworkPageChanges Take back one person's or one bot's changes to a page since a version. Requires `iam:document.write`.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/take-back)
-	TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// ListCoworkPageVersions List a page's versions. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/pages/{page}/versions)
-	ListCoworkPageVersions(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// GetCoworkPageVersion Read one version of a page. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/pages/{page}/versions/{version})
-	GetCoworkPageVersion(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID, version int)
-	// NameCoworkPageVersion Name a version of a page. Requires `iam:document.write`.
-	// (PUT /v1/orgs/{org}/cowork/pages/{page}/versions/{version}/name)
-	NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID, version int)
-	// QueryCoworkView Read a view of a page's children, filtered and sorted. Requires `iam:document.read`.
-	// (POST /v1/orgs/{org}/cowork/pages/{page}/views/{view}/query)
-	QueryCoworkView(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID, coworkViewID CoworkViewID)
-	// ListPinnedCoworkPages The organization's pinned pages. Requires `iam:document.read`.
-	// (GET /v1/orgs/{org}/cowork/pinned-pages)
-	ListPinnedCoworkPages(w http.ResponseWriter, r *http.Request, org Org)
 	// ListCoworkPins The organization's pinned nodes. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/pins)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListCoworkPins(w http.ResponseWriter, r *http.Request, org Org)
 	// SearchCowork Search the organization's Cowork. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/search)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	SearchCowork(w http.ResponseWriter, r *http.Request, org Org, params SearchCoworkParams)
 	// GetCoworkTree Every node of the organization's Cowork, without bodies. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/tree)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetCoworkTree(w http.ResponseWriter, r *http.Request, org Org)
 	// GetCoworkUsage How much the organization's Cowork holds. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/usage)
@@ -8554,10 +7459,16 @@ type ServerInterface interface {
 	// UpdateGroup Rename a group. Requires the `admin` role.
 	// (PATCH /v1/orgs/{org}/groups/{group})
 	UpdateGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
+	// PutGroupGrant Give a team a role on the organization or one of its projects. Requires `iam:policy.attach` on the organization.
+	// (PUT /v1/orgs/{org}/groups/{group}/grants)
+	PutGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
+	// DeleteGroupGrant Take a team's role on a resource away. Requires `iam:policy.attach` on the organization.
+	// (DELETE /v1/orgs/{org}/groups/{group}/grants/{resource})
+	DeleteGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug, grantResourceGrn GrantResourceGrn)
 	// ListGroupMembers List a group's members. Requires the `member` role.
 	// (GET /v1/orgs/{org}/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
-	// AddGroupMember Add a member to a group. Requires the `admin` role.
+	// AddGroupMember Add a member to a group. Requires `iam:group.member-add` on the group, and `iam:policy.attach` on the organization where the group holds grants.
 	// (POST /v1/orgs/{org}/groups/{group}/members)
 	AddGroupMember(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// RemoveGroupMember Remove a member from a group. Requires the `admin` role.
@@ -8671,6 +7582,9 @@ type ServerInterface interface {
 	// UpdateOrgMember Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
 	// (PATCH /v1/orgs/{org}/members/{member})
 	UpdateOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
+	// GetMemberAccess Say what roles a person or a bot holds and where each comes from. Requires `iam:org.member-list` on the organization.
+	// (GET /v1/orgs/{org}/members/{member}/access)
+	GetMemberAccess(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
 	// ResumeOrgMember Resume a suspended member. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
 	// (DELETE /v1/orgs/{org}/members/{member}/suspension)
 	ResumeOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
@@ -8901,12 +7815,7 @@ type ServerInterface interface {
 	PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
 	// RecordCoworkTodoRun Record a registered bot's run on the to-do assigned to it. Presents the bot's credential.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs)
-	//
-	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
-	// RecordCoworkPageRun Record a registered bot's run on a page assigned to it. Presents the bot's credential.
-	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/pages/{page}/runs)
-	RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkPageID CoworkPageID)
 	// ListBotCoworkShared The pages shared with the registered bot. Presents the bot's credential.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/shared)
 	ListBotCoworkShared(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
@@ -9191,8 +8100,35 @@ func (siw *ServerInterfaceWrapper) GetIssuerKeys(w http.ResponseWriter, r *http.
 // RequestIssuerToken operation middleware
 func (siw *ServerInterfaceWrapper) RequestIssuerToken(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestIssuerTokenParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "DPoP" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("DPoP")]; found {
+		var DPoP string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "DPoP", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "DPoP", valueList[0], &DPoP, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "DPoP", Err: err})
+			return
+		}
+
+		params.DPoP = &DPoP
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RequestIssuerToken(w, r)
+		siw.Handler.RequestIssuerToken(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11939,329 +10875,6 @@ func (siw *ServerInterfaceWrapper) PutConnectionAllowList(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
-// ListMyAssignedCoworkPages operation middleware
-func (siw *ServerInterfaceWrapper) ListMyAssignedCoworkPages(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListMyAssignedCoworkPagesParams
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListMyAssignedCoworkPages(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListMyScheduledCoworkPages operation middleware
-func (siw *ServerInterfaceWrapper) ListMyScheduledCoworkPages(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListMyScheduledCoworkPagesParams
-
-	// ------------- Required query parameter "from" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
-		}
-		return
-	}
-
-	// ------------- Required query parameter "to" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListMyScheduledCoworkPages(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListCoworkMemoryPages operation middleware
-func (siw *ServerInterfaceWrapper) ListCoworkMemoryPages(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListCoworkMemoryPagesParams
-
-	// ------------- Optional query parameter "parent" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "parent", r.URL.Query(), &params.Parent, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "parent"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "parent", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "q" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListCoworkMemoryPages(w, r, org, registeredBotSlug, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RememberCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) RememberCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RememberCoworkPage(w, r, org, registeredBotSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetCoworkMemoryPage operation middleware
-func (siw *ServerInterfaceWrapper) GetCoworkMemoryPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCoworkMemoryPage(w, r, org, registeredBotSlug, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ChangeCoworkMemoryPage operation middleware
-func (siw *ServerInterfaceWrapper) ChangeCoworkMemoryPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeCoworkMemoryPage(w, r, org, registeredBotSlug, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListCoworkMemory operation middleware
 func (siw *ServerInterfaceWrapper) ListCoworkMemory(w http.ResponseWriter, r *http.Request) {
 
@@ -13831,972 +12444,6 @@ func (siw *ServerInterfaceWrapper) GetCoworkNodeVersion(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
-// SearchCoworkPages operation middleware
-func (siw *ServerInterfaceWrapper) SearchCoworkPages(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params SearchCoworkPagesParams
-
-	// ------------- Required query parameter "q" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "under" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "under", r.URL.Query(), &params.Under, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "under"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "under", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SearchCoworkPages(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetCoworkPageTree operation middleware
-func (siw *ServerInterfaceWrapper) GetCoworkPageTree(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCoworkPageTree(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListCoworkPages operation middleware
-func (siw *ServerInterfaceWrapper) ListCoworkPages(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListCoworkPagesParams
-
-	// ------------- Optional query parameter "parent" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "parent", r.URL.Query(), &params.Parent, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "parent"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "parent", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "trashed" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "trashed", r.URL.Query(), &params.Trashed, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "trashed"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "trashed", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListCoworkPages(w, r, org, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// CreateCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) CreateCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateCoworkPage(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// TrashCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) TrashCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.TrashCoworkPage(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) GetCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCoworkPage(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ChangeCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) ChangeCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeCoworkPage(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListCoworkPageBacklinks operation middleware
-func (siw *ServerInterfaceWrapper) ListCoworkPageBacklinks(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListCoworkPageBacklinks(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListCoworkPageBlocks operation middleware
-func (siw *ServerInterfaceWrapper) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListCoworkPageBlocks(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// EditCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) EditCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.EditCoworkPage(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PutCoworkPageFile operation middleware
-func (siw *ServerInterfaceWrapper) PutCoworkPageFile(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params PutCoworkPageFileParams
-
-	// ------------- Required query parameter "version" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PutCoworkPageFile(w, r, org, coworkPageID, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PushCoworkPageLive operation middleware
-func (siw *ServerInterfaceWrapper) PushCoworkPageLive(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PushCoworkPageLive(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// MoveCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) MoveCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.MoveCoworkPage(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SetCoworkPageProperties operation middleware
-func (siw *ServerInterfaceWrapper) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetCoworkPageProperties(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RestoreCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) RestoreCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RestoreCoworkPage(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RevertCoworkPage operation middleware
-func (siw *ServerInterfaceWrapper) RevertCoworkPage(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RevertCoworkPage(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// StartCoworkPageMeeting operation middleware
-func (siw *ServerInterfaceWrapper) StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.StartCoworkPageMeeting(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// AddCoworkPageActionItem operation middleware
-func (siw *ServerInterfaceWrapper) AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "meeting" -------------
-	var coworkMeetingID CoworkMeetingID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "meeting", r.PathValue("meeting"), &coworkMeetingID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "meeting", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AddCoworkPageActionItem(w, r, org, coworkPageID, coworkMeetingID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ChangeCoworkPageSheet operation middleware
-func (siw *ServerInterfaceWrapper) ChangeCoworkPageSheet(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeCoworkPageSheet(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// TakeBackCoworkPageChanges operation middleware
-func (siw *ServerInterfaceWrapper) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.TakeBackCoworkPageChanges(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListCoworkPageVersions operation middleware
-func (siw *ServerInterfaceWrapper) ListCoworkPageVersions(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListCoworkPageVersions(w, r, org, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetCoworkPageVersion operation middleware
-func (siw *ServerInterfaceWrapper) GetCoworkPageVersion(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "version" -------------
-	var version int
-
-	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCoworkPageVersion(w, r, org, coworkPageID, version)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// NameCoworkPageVersion operation middleware
-func (siw *ServerInterfaceWrapper) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "version" -------------
-	var version int
-
-	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &version, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.NameCoworkPageVersion(w, r, org, coworkPageID, version)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// QueryCoworkView operation middleware
-func (siw *ServerInterfaceWrapper) QueryCoworkView(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "view" -------------
-	var coworkViewID CoworkViewID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &coworkViewID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.QueryCoworkView(w, r, org, coworkPageID, coworkViewID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListPinnedCoworkPages operation middleware
-func (siw *ServerInterfaceWrapper) ListPinnedCoworkPages(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListPinnedCoworkPages(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListCoworkPins operation middleware
 func (siw *ServerInterfaceWrapper) ListCoworkPins(w http.ResponseWriter, r *http.Request) {
 
@@ -15269,6 +12916,85 @@ func (siw *ServerInterfaceWrapper) UpdateGroup(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateGroup(w, r, org, groupSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutGroupGrant operation middleware
+func (siw *ServerInterfaceWrapper) PutGroupGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var groupSlug GroupSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &groupSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutGroupGrant(w, r, org, groupSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteGroupGrant operation middleware
+func (siw *ServerInterfaceWrapper) DeleteGroupGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var groupSlug GroupSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &groupSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "resource" -------------
+	var grantResourceGrn GrantResourceGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "resource", r.PathValue("resource"), &grantResourceGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteGroupGrant(w, r, org, groupSlug, grantResourceGrn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16735,6 +14461,41 @@ func (siw *ServerInterfaceWrapper) UpdateOrgMember(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrgMember(w, r, org, memberGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMemberAccess operation middleware
+func (siw *ServerInterfaceWrapper) GetMemberAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var memberGrn MemberGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &memberGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMemberAccess(w, r, org, memberGrn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19821,50 +17582,6 @@ func (siw *ServerInterfaceWrapper) RecordCoworkTodoRun(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
-// RecordCoworkPageRun operation middleware
-func (siw *ServerInterfaceWrapper) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "page" -------------
-	var coworkPageID CoworkPageID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RecordCoworkPageRun(w, r, org, registeredBotSlug, coworkPageID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListBotCoworkShared operation middleware
 func (siw *ServerInterfaceWrapper) ListBotCoworkShared(w http.ResponseWriter, r *http.Request) {
 
@@ -21190,6 +18907,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}", wrapper.UpdateOrgMember)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/suspension", wrapper.ResumeOrgMember)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/suspension", wrapper.SuspendOrgMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/access", wrapper.GetMemberAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/leave", wrapper.LeaveOrg)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/transfer-ownership", wrapper.TransferOrgOwnership)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups", wrapper.ListGroups)
@@ -21200,6 +18918,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members", wrapper.ListGroupMembers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members", wrapper.AddGroupMember)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members/{member}", wrapper.RemoveGroupMember)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/grants", wrapper.PutGroupGrant)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/grants/{resource}", wrapper.DeleteGroupGrant)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/projects", wrapper.ListProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/projects", wrapper.CreateProject)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}", wrapper.DeleteProject)
@@ -21390,38 +19110,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/export", wrapper.ExportCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/bot-read-checks", wrapper.CheckCoworkBotRead)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/published/{token}", wrapper.GetPublishedCoworkPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages", wrapper.ListCoworkPages)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages", wrapper.CreateCoworkPage)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}", wrapper.TrashCoworkPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}", wrapper.GetCoworkPage)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}", wrapper.ChangeCoworkPage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/restore", wrapper.RestoreCoworkPage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/move", wrapper.MoveCoworkPage)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/properties", wrapper.SetCoworkPageProperties)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/sheet", wrapper.ChangeCoworkPageSheet)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/views/{view}/query", wrapper.QueryCoworkView)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/edits", wrapper.EditCoworkPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/blocks", wrapper.ListCoworkPageBlocks)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/revert", wrapper.RevertCoworkPage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/take-back", wrapper.TakeBackCoworkPageChanges)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/versions", wrapper.ListCoworkPageVersions)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/versions/{version}", wrapper.GetCoworkPageVersion)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/versions/{version}/name", wrapper.NameCoworkPageVersion)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/live/updates", wrapper.PushCoworkPageLive)
-	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/file", wrapper.PutCoworkPageFile)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/backlinks", wrapper.ListCoworkPageBacklinks)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/room/meetings", wrapper.StartCoworkPageMeeting)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/room/meetings/{meeting}/action-items", wrapper.AddCoworkPageActionItem)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/page-search", wrapper.SearchCoworkPages)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/page-tree", wrapper.GetCoworkPageTree)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pinned-pages", wrapper.ListPinnedCoworkPages)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/agenda/assigned", wrapper.ListMyAssignedCoworkPages)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/agenda/scheduled", wrapper.ListMyScheduledCoworkPages)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory-pages/{bot}", wrapper.ListCoworkMemoryPages)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory-pages/{bot}", wrapper.RememberCoworkPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory-pages/{bot}/{page}", wrapper.GetCoworkMemoryPage)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory-pages/{bot}/{page}", wrapper.ChangeCoworkMemoryPage)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/pages/{page}/runs", wrapper.RecordCoworkPageRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/copies", wrapper.ListCoworkCopies)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/cowork/copies/{source}", wrapper.DeleteCoworkCopy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/copies/{source}", wrapper.GetCoworkCopy)

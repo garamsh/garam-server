@@ -7,14 +7,13 @@ import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
-import type { IamPolicyKind, RoleLinkChoices } from "@/features/orgs";
 import { createPolicy, type CreatePolicyState } from "@/features/orgs/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 import { orgHref } from "../../../../../_components/navigation";
 import { CedarEditor } from "../../_components/cedar-editor";
+import type { CreatableKind } from "../../_components/policy-actions";
 import { POLICY_KIND_LABEL } from "../../_components/policy-kind";
-import { RoleLinkFields } from "./role-link-fields";
 
 const initialState: CreatePolicyState = { status: "idle" };
 
@@ -22,30 +21,26 @@ const initialState: CreatePolicyState = { status: "idle" };
  * Creates a policy of a kind the caller is offered and opens it. It is
  * stored as a draft, so it decides nothing until activated on its own
  * page. A refusal is said where it belongs: the name's at the name, the
- * Cedar text's at the editor, a role link's above the buttons.
- * The fields are controlled, and the role form's choices, the kind and
- * the scope are sent from hidden inputs: the reset React runs after the
- * action returns a radio to its first state and keeps a hidden input as
- * it was.
+ * Cedar text's at the editor. The fields are controlled, and the kind
+ * is sent from a hidden input: the reset React runs after the action
+ * returns a radio to its first state and keeps a hidden input as it
+ * was. A role is not written here: the form points to the teams, whose
+ * pages give one (ADR-0363).
  */
 export function CreatePolicyForm({
   org,
-  orgGrn,
   offered,
-  choices,
 }: {
   org: string;
-  orgGrn: string;
   /** The kinds the caller is not known to be denied, in order. */
-  offered: readonly IamPolicyKind[];
-  choices: RoleLinkChoices;
+  offered: readonly CreatableKind[];
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     createPolicy,
     initialState,
   );
-  const [kind, setKind] = useState<IamPolicyKind>(offered[0] ?? "guardrail");
+  const [kind, setKind] = useState<CreatableKind>(offered[0] ?? "guardrail");
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const at = state.status === "error" ? state.at : undefined;
@@ -82,6 +77,12 @@ export function CreatePolicyForm({
             </span>
           </label>
         ))}
+        <p className="text-muted-foreground">
+          {t("permissions.new.roleNote")}{" "}
+          <Link href={orgHref(org, "teams")} className="underline">
+            {t("permissions.new.roleNoteLink")}
+          </Link>
+        </p>
       </fieldset>
       <FormField
         label={t("permissions.new.name")}
@@ -99,18 +100,11 @@ export function CreatePolicyForm({
           />
         )}
       </FormField>
-      {kind === "role-link" ? (
-        <>
-          <RoleLinkFields orgGrn={orgGrn} choices={choices} />
-          {at === "body" && <Refusal>{message}</Refusal>}
-        </>
-      ) : (
-        <CedarEditor
-          value={text}
-          onChange={setText}
-          error={at === "body" ? message : undefined}
-        />
-      )}
+      <CedarEditor
+        value={text}
+        onChange={setText}
+        error={at === "body" ? message : undefined}
+      />
       {at === "form" && <Refusal>{message}</Refusal>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>

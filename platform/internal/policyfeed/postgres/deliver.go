@@ -44,6 +44,10 @@ ORDER BY entity_type, entity_id LIMIT $1`
 const readState = `SELECT org, members, parent_types, parent_ids,
 	operations FROM policy_entity_state($1, $2)`
 
+// readBotOwner is the member a registered bot acts for. A bot with no
+// registration is declared by its organization and has no owner.
+const readBotOwner = `SELECT owner_grn FROM registered_bots WHERE grn = $1`
+
 const nextSequence = `SELECT nextval('policy_feed_sequence')`
 
 // dropMarks deletes each mark still at the generation the pass read.
@@ -104,7 +108,7 @@ func deliver(
 	}
 	result.Marks = len(marks)
 
-	entityMarks, linkMarks, scopedMarks, botMarks := splitMarks(marks)
+	entityMarks, linkMarks, scopedMarks, botMarks, teamMarks := splitMarks(marks)
 	entries, err := readEntries(ctx, tx, entityMarks)
 	if err != nil {
 		return result, err
@@ -144,6 +148,15 @@ func deliver(
 			return result, err
 		}
 	}
+	teams, err := readTeamLinks(ctx, tx, teamMarks)
+	if err != nil {
+		return result, err
+	}
+	if len(teams) > 0 {
+		if result.TeamSetAside, err = sender.SendTeamLinks(ctx, teams); err != nil {
+			return result, err
+		}
+	}
 	return result, settleMarks(ctx, tx, marks, result)
 }
 
@@ -152,12 +165,12 @@ type refusal struct{ code, reason string }
 
 // settleMarks deletes the marks the pass delivered, and records the
 // refusal on the mark of each link it set aside, a member's or a
-// group's or a project's, or a bot's.
+// group's or a project's, a bot's, or a team's grant.
 func settleMarks(
 	ctx context.Context, tx pgx.Tx, marks []mark, result policyfeed.Result,
 ) error {
 	refusals := make(map[policyfeed.Entity]refusal,
-		len(result.SetAside)+len(result.ScopedSetAside)+len(result.BotSetAside))
+		len(result.SetAside)+len(result.ScopedSetAside)+len(result.BotSetAside)+len(result.TeamSetAside))
 	for _, r := range result.SetAside {
 		key := policyfeed.Entity{Type: policyfeed.RoleLinkType, ID: r.Link.Org + " " + r.Link.User}
 		refusals[key] = refusal{r.Code, r.Reason}
@@ -168,6 +181,10 @@ func settleMarks(
 	}
 	for _, r := range result.BotSetAside {
 		key := policyfeed.Entity{Type: policyfeed.BotLinkType, ID: r.Link.Bot}
+		refusals[key] = refusal{r.Code, r.Reason}
+	}
+	for _, r := range result.TeamSetAside {
+		key := policyfeed.Entity{Type: policyfeed.TeamLinkType, ID: r.Link.Team + " " + r.Link.Resource}
 		refusals[key] = refusal{r.Code, r.Reason}
 	}
 	var drop, keep markColumns
@@ -219,9 +236,9 @@ func readMarkRows(ctx context.Context, tx pgx.Tx, limit int) ([]mark, error) {
 	return marks, pgxerr.Classify(err, "read marks", nil, nil)
 }
 
-// splitMarks separates the marks of the three kinds of role link from
+// splitMarks separates the marks of the four kinds of role link from
 // the entities'.
-func splitMarks(marks []mark) (entities, links, scoped, bots []mark) {
+func splitMarks(marks []mark) (entities, links, scoped, bots, teams []mark) {
 	for _, m := range marks {
 		switch m.entity.Type {
 		case policyfeed.RoleLinkType:
@@ -230,11 +247,41 @@ func splitMarks(marks []mark) (entities, links, scoped, bots []mark) {
 			scoped = append(scoped, m)
 		case policyfeed.BotLinkType:
 			bots = append(bots, m)
+		case policyfeed.TeamLinkType:
+			teams = append(teams, m)
 		default:
 			entities = append(entities, m)
 		}
 	}
-	return entities, links, scoped, bots
+	return entities, links, scoped, bots, teams
+}
+
+const readTeamLinkState = `SELECT role FROM policy_team_link_state($1)`
+
+// readTeamLinks reads the role each marked team holds on its resource,
+// in the marks' order. No row is a grant the table no longer holds,
+// and a link with no role.
+func readTeamLinks(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyfeed.TeamLink, error) {
+	batch := &pgx.Batch{}
+	links := make([]policyfeed.TeamLink, len(marks))
+	for i, m := range marks {
+		team, resource, ok := strings.Cut(m.entity.ID, " ")
+		if !ok {
+			return nil, errorx.New(errorx.KindInternal, "team link mark names no resource")
+		}
+		links[i] = policyfeed.TeamLink{Team: team, Resource: resource}
+		batch.Queue(readTeamLinkState, m.entity.ID)
+	}
+	results := tx.SendBatch(ctx, batch)
+	for i := range marks {
+		switch err := results.QueryRow().Scan(&links[i].Role); {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			_ = results.Close()
+			return nil, pgxerr.Classify(err, "read team link state", nil, nil)
+		}
+	}
+	return links, pgxerr.Classify(results.Close(), "read team link state", nil, nil)
 }
 
 const readBotLinkState = `SELECT worker, owner FROM policy_bot_link_state($1)`
@@ -332,7 +379,29 @@ func readEntries(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyfeed.Ent
 		}
 		entries = append(entries, policyfeed.Entry{Entity: m.entity, State: state})
 	}
-	return entries, pgxerr.Classify(results.Close(), "read entity state", nil, nil)
+	if err := pgxerr.Classify(results.Close(), "read entity state", nil, nil); err != nil {
+		return nil, err
+	}
+	return entries, readBotOwners(ctx, tx, entries)
+}
+
+// readBotOwners states the owner of each live bot among entries.
+func readBotOwners(ctx context.Context, tx pgx.Tx, entries []policyfeed.Entry) error {
+	for i := range entries {
+		e := &entries[i]
+		if e.Entity.Type != policyfeed.BotType || e.State == nil {
+			continue
+		}
+		var owner string
+		switch err := tx.QueryRow(ctx, readBotOwner, e.Entity.ID).Scan(&owner); {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return pgxerr.Classify(err, "read bot owner", nil, nil)
+		default:
+			e.State.Owner = &policyfeed.Entity{Type: policyfeed.UserType, ID: owner}
+		}
+	}
+	return nil
 }
 
 // scanState reads policy_entity_state's row. No row is an entity the
@@ -469,6 +538,30 @@ func (s *Store) BotLinkState(ctx context.Context, bot string) (policyfeed.LinkSt
 	if err != nil {
 		return policyfeed.LinkApplied,
 			errorx.Wrap(pgxerr.Classify(err, "read bot link mark", nil, nil), "await bot link")
+	}
+	switch {
+	case setAside > 0:
+		return policyfeed.LinkSetAside, nil
+	case pending > 0:
+		return policyfeed.LinkPending, nil
+	}
+	return policyfeed.LinkApplied, nil
+}
+
+const teamLinkState = `
+SELECT count(*) FILTER (WHERE set_aside_at IS NULL),
+       count(*) FILTER (WHERE set_aside_at IS NOT NULL)
+FROM policy_outbox
+WHERE entity_type = 'Iam::TeamLink' AND entity_id = $1`
+
+// TeamLinkState reports where the mark of a team's grant stands in the
+// outbox.
+func (s *Store) TeamLinkState(ctx context.Context, id string) (policyfeed.LinkState, error) {
+	var pending, setAside int64
+	err := s.pool.QueryRow(ctx, teamLinkState, id).Scan(&pending, &setAside)
+	if err != nil {
+		return policyfeed.LinkApplied,
+			errorx.Wrap(pgxerr.Classify(err, "read team link mark", nil, nil), "await team grant")
 	}
 	switch {
 	case setAside > 0:
