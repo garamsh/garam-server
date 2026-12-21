@@ -55,6 +55,46 @@ func (q *Queries) CreateCLISession(ctx context.Context, arg CreateCLISessionPara
 	return err
 }
 
+const createDeviceSession = `-- name: CreateDeviceSession :exec
+WITH pruned AS (
+    DELETE FROM sessions WHERE expires_at <= now()
+        AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
+)
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at,
+                      cnf_jkt, device_name, last_used_at)
+VALUES ($1, $2, $3, $4, 'cli', $7, $5, $6, $8, $9, $3)
+`
+
+type CreateDeviceSessionParams struct {
+	TokenHash        string
+	UserGrn          string
+	CreatedAt        pgtype.Timestamptz
+	ExpiresAt        pgtype.Timestamptz
+	RefreshHash      pgtype.Text
+	RefreshExpiresAt pgtype.Timestamptz
+	Name             pgtype.Text
+	CnfJkt           pgtype.Text
+	DeviceName       pgtype.Text
+}
+
+// A device's session is bound to a key (ADR-0362 decision 8): the
+// refresh token buys the next pair only for a proof by that key, so a
+// refresh with another key's proof updates no row and spends nothing.
+func (q *Queries) CreateDeviceSession(ctx context.Context, arg CreateDeviceSessionParams) error {
+	_, err := q.db.Exec(ctx, createDeviceSession,
+		arg.TokenHash,
+		arg.UserGrn,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.RefreshHash,
+		arg.RefreshExpiresAt,
+		arg.Name,
+		arg.CnfJkt,
+		arg.DeviceName,
+	)
+	return err
+}
+
 const createPasswordCredential = `-- name: CreatePasswordCredential :exec
 INSERT INTO password_credentials (user_grn, verifier, created_at, updated_at)
 VALUES ($1, $2, $3, $4)
@@ -158,7 +198,7 @@ func (q *Queries) GetPasswordCredential(ctx context.Context, userGrn string) (st
 }
 
 const getSession = `-- name: GetSession :one
-SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from FROM sessions WHERE token_hash = $1 AND expires_at > now()
+SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at FROM sessions WHERE token_hash = $1 AND expires_at > now()
 `
 
 func (q *Queries) GetSession(ctx context.Context, tokenHash string) (Session, error) {
@@ -175,12 +215,15 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash string) (Session, er
 		&i.RefreshHash,
 		&i.RefreshExpiresAt,
 		&i.SignedInFrom,
+		&i.CnfJkt,
+		&i.DeviceName,
+		&i.LastUsedAt,
 	)
 	return i, err
 }
 
 const getSessionByID = `-- name: GetSessionByID :one
-SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from FROM sessions WHERE id = $1 AND expires_at > now()
+SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at FROM sessions WHERE id = $1 AND expires_at > now()
 `
 
 // A token the issuer signed names the session it was exchanged from by
@@ -200,6 +243,9 @@ func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (Session, 
 		&i.RefreshHash,
 		&i.RefreshExpiresAt,
 		&i.SignedInFrom,
+		&i.CnfJkt,
+		&i.DeviceName,
+		&i.LastUsedAt,
 	)
 	return i, err
 }
@@ -322,7 +368,7 @@ func (q *Queries) IssueOAuthState(ctx context.Context, arg IssueOAuthStateParams
 }
 
 const listUserSessions = `-- name: ListUserSessions :many
-SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from FROM sessions
+SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at FROM sessions
 WHERE user_grn = $1 AND (expires_at > now() OR refresh_expires_at > now())
 ORDER BY created_at DESC, id
 `
@@ -347,6 +393,9 @@ func (q *Queries) ListUserSessions(ctx context.Context, userGrn string) ([]Sessi
 			&i.RefreshHash,
 			&i.RefreshExpiresAt,
 			&i.SignedInFrom,
+			&i.CnfJkt,
+			&i.DeviceName,
+			&i.LastUsedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -397,7 +446,7 @@ INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_fr
 SELECT $1, s.user_grn, $2, s.expires_at, s.id
 FROM sessions s
 WHERE s.id = $3 AND s.expires_at > now()
-RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from
+RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
 `
 
 type OpenSessionOfSignInParams struct {
@@ -422,6 +471,9 @@ func (q *Queries) OpenSessionOfSignIn(ctx context.Context, arg OpenSessionOfSign
 		&i.RefreshHash,
 		&i.RefreshExpiresAt,
 		&i.SignedInFrom,
+		&i.CnfJkt,
+		&i.DeviceName,
+		&i.LastUsedAt,
 	)
 	return i, err
 }
@@ -498,7 +550,8 @@ UPDATE sessions
 SET token_hash = $1, expires_at = $2,
     refresh_hash = $3, refresh_expires_at = $4
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
-RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from
+  AND cnf_jkt IS NULL
+RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
 `
 
 type RefreshCLISessionParams struct {
@@ -531,6 +584,56 @@ func (q *Queries) RefreshCLISession(ctx context.Context, arg RefreshCLISessionPa
 		&i.RefreshHash,
 		&i.RefreshExpiresAt,
 		&i.SignedInFrom,
+		&i.CnfJkt,
+		&i.DeviceName,
+		&i.LastUsedAt,
+	)
+	return i, err
+}
+
+const refreshDeviceSession = `-- name: RefreshDeviceSession :one
+UPDATE sessions
+SET token_hash = $1, expires_at = $2,
+    refresh_hash = $3, refresh_expires_at = $4,
+    last_used_at = now()
+WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
+  AND cnf_jkt = $6
+RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
+`
+
+type RefreshDeviceSessionParams struct {
+	TokenHash        string
+	ExpiresAt        pgtype.Timestamptz
+	NextRefreshHash  pgtype.Text
+	RefreshExpiresAt pgtype.Timestamptz
+	RefreshHash      pgtype.Text
+	CnfJkt           pgtype.Text
+}
+
+func (q *Queries) RefreshDeviceSession(ctx context.Context, arg RefreshDeviceSessionParams) (Session, error) {
+	row := q.db.QueryRow(ctx, refreshDeviceSession,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.NextRefreshHash,
+		arg.RefreshExpiresAt,
+		arg.RefreshHash,
+		arg.CnfJkt,
+	)
+	var i Session
+	err := row.Scan(
+		&i.TokenHash,
+		&i.UserGrn,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.ID,
+		&i.Kind,
+		&i.Name,
+		&i.RefreshHash,
+		&i.RefreshExpiresAt,
+		&i.SignedInFrom,
+		&i.CnfJkt,
+		&i.DeviceName,
+		&i.LastUsedAt,
 	)
 	return i, err
 }

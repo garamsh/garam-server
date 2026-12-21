@@ -10,8 +10,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -57,13 +59,17 @@ var (
 const (
 	maxNonce = 512
 	maxState = 1024
+	// maxDeviceName bounds what a device says it runs on, in characters,
+	// as sessions.device_name does.
+	maxDeviceName = 100
 )
 
 // Refresher spends a native client's refresh token.
 type Refresher interface {
-	// Refresh spends a live CLI session's refresh token for next, or
-	// answers authn.ErrRefreshTokenNotLive.
-	Refresh(ctx context.Context, refresh string, next authn.CLITokens) (*authn.Session, error)
+	// RefreshDevice spends a device session's refresh token for next
+	// where the session is bound to key, or answers
+	// authn.ErrRefreshTokenNotLive.
+	RefreshDevice(ctx context.Context, refresh, key string, next authn.CLITokens) (*authn.Session, error)
 }
 
 // Users is what the code flow reads a person through.
@@ -93,6 +99,34 @@ func WithClients(clients []Client, codes authn.AuthorizationCodeStore, refresher
 		}
 		i.flow = &codeFlow{clients: byID, codes: codes, refresher: refresher, users: users}
 	}
+}
+
+// hasNative reports whether a registered client is native.
+func (f *codeFlow) hasNative() bool {
+	for _, c := range f.clients {
+		if c.Kind == ClientNative {
+			return true
+		}
+	}
+	return false
+}
+
+// Nonce answers the DPoP nonce a native client's token request sends
+// back after use_dpop_nonce (RFC 9449 §8), or an error where the issuer
+// holds no verifier.
+func (i *Issuer) Nonce(ctx context.Context) (string, error) {
+	if i.proofs == nil {
+		return "", ErrInvalidRequest
+	}
+	return i.proofs.Nonce(ctx)
+}
+
+// prove verifies the proof of a native client's token request and
+// answers the thumbprint of the key that signed it. A proof missing or
+// refused is [dpop.ErrProofInvalid]; one that carries no nonce garam issued is
+// [dpop.ErrNonceRequired].
+func (i *Issuer) prove(ctx context.Context, proof string) (string, error) {
+	return i.proofs.Verify(ctx, proof, dpop.Request{Method: "POST", URL: i.issuer + TokenPath, Nonce: true})
 }
 
 // client answers the registered client id names.
@@ -290,6 +324,11 @@ type CodeRequest struct {
 	Code         string
 	RedirectURI  string
 	CodeVerifier string
+	// Proof is the DPoP header, required of a native client.
+	Proof string
+	// DeviceName is what a native client says it runs on, at most 100
+	// characters.
+	DeviceName string
 }
 
 // RedeemCode spends the code req presents and answers the session it
@@ -297,6 +336,9 @@ type CodeRequest struct {
 // [ErrInvalidClient]; a parameter missing or a verifier not of RFC
 // 7636's form is [ErrInvalidRequest]; a code not live, or presented
 // with another client, redirect URI or verifier, is [ErrInvalidGrant].
+// A native client's request is first checked for its DPoP proof, so a
+// proof missing or refused leaves the code unspent (RFC 9449): the
+// errors are [dpop.ErrProofInvalid] and [dpop.ErrNonceRequired].
 // The code is spent before the rest is compared, so a wrong verifier
 // spends it too.
 func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens, error) {
@@ -304,8 +346,16 @@ func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens,
 	if !ok {
 		return ClientTokens{}, ErrInvalidClient
 	}
-	if req.Code == "" || req.RedirectURI == "" || !validVerifier(req.CodeVerifier) {
+	if req.Code == "" || req.RedirectURI == "" || !validVerifier(req.CodeVerifier) ||
+		utf8.RuneCountInString(req.DeviceName) > maxDeviceName {
 		return ClientTokens{}, ErrInvalidRequest
+	}
+	key := ""
+	if client.Kind == ClientNative {
+		var err error
+		if key, err = i.prove(ctx, req.Proof); err != nil {
+			return ClientTokens{}, err
+		}
 	}
 	spent, err := i.flow.codes.Spend(ctx, req.Code)
 	switch {
@@ -323,11 +373,12 @@ func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens,
 	var session *authn.Session
 	switch client.Kind {
 	case ClientNative:
-		tokens, err := authn.NewCLITokens(now)
+		tokens, err := authn.NewDeviceTokens(now)
 		if err != nil {
 			return ClientTokens{}, err
 		}
-		if session, err = i.flow.codes.OpenCLI(ctx, spent.User, client.ID, tokens); err != nil {
+		session, err = i.flow.codes.OpenDevice(ctx, spent.User, client.ID, key, req.DeviceName, tokens)
+		if err != nil {
 			return ClientTokens{}, err
 		}
 		answer = ClientTokens{AccessToken: tokens.Access, RefreshToken: tokens.Refresh,
@@ -371,8 +422,11 @@ func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens,
 // RefreshClient spends a native client's refresh token for the next
 // pair. A client_id no registered client has is [ErrInvalidClient], a
 // refresh token missing [ErrInvalidRequest], and one not live, of a web
-// client, or of a session another client opened, [ErrInvalidGrant].
-func (i *Issuer) RefreshClient(ctx context.Context, clientID, refresh string) (ClientTokens, error) {
+// client, of a session another client opened, or of a session bound to
+// another key than the proof's, [ErrInvalidGrant]; the last is not
+// spent. The proof is [dpop.ErrProofInvalid] or [dpop.ErrNonceRequired]
+// where it is missing or refused (ADR-0362 decision 8).
+func (i *Issuer) RefreshClient(ctx context.Context, clientID, refresh, proof string) (ClientTokens, error) {
 	client, ok := i.client(clientID)
 	if !ok {
 		return ClientTokens{}, ErrInvalidClient
@@ -383,11 +437,15 @@ func (i *Issuer) RefreshClient(ctx context.Context, clientID, refresh string) (C
 	if client.Kind != ClientNative {
 		return ClientTokens{}, ErrInvalidGrant
 	}
-	next, err := authn.NewCLITokens(i.now())
+	key, err := i.prove(ctx, proof)
 	if err != nil {
 		return ClientTokens{}, err
 	}
-	session, err := i.flow.refresher.Refresh(ctx, refresh, next)
+	next, err := authn.NewDeviceTokens(i.now())
+	if err != nil {
+		return ClientTokens{}, err
+	}
+	session, err := i.flow.refresher.RefreshDevice(ctx, refresh, key, next)
 	switch {
 	case errors.Is(err, authn.ErrRefreshTokenNotLive):
 		return ClientTokens{}, ErrInvalidGrant

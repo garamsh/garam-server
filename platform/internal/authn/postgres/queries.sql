@@ -23,6 +23,28 @@ UPDATE sessions
 SET token_hash = sqlc.arg('token_hash'), expires_at = sqlc.arg('expires_at'),
     refresh_hash = sqlc.arg('next_refresh_hash'), refresh_expires_at = sqlc.arg('refresh_expires_at')
 WHERE refresh_hash = sqlc.arg('refresh_hash') AND refresh_expires_at > now() AND kind = 'cli'
+  AND cnf_jkt IS NULL
+RETURNING *;
+
+-- A device's session is bound to a key (ADR-0362 decision 8): the
+-- refresh token buys the next pair only for a proof by that key, so a
+-- refresh with another key's proof updates no row and spends nothing.
+-- name: CreateDeviceSession :exec
+WITH pruned AS (
+    DELETE FROM sessions WHERE expires_at <= now()
+        AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
+)
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at,
+                      cnf_jkt, device_name, last_used_at)
+VALUES ($1, $2, $3, $4, 'cli', sqlc.arg('name'), $5, $6, sqlc.arg('cnf_jkt'), sqlc.narg('device_name'), $3);
+
+-- name: RefreshDeviceSession :one
+UPDATE sessions
+SET token_hash = sqlc.arg('token_hash'), expires_at = sqlc.arg('expires_at'),
+    refresh_hash = sqlc.arg('next_refresh_hash'), refresh_expires_at = sqlc.arg('refresh_expires_at'),
+    last_used_at = now()
+WHERE refresh_hash = sqlc.arg('refresh_hash') AND refresh_expires_at > now() AND kind = 'cli'
+  AND cnf_jkt = sqlc.arg('cnf_jkt')
 RETURNING *;
 
 -- name: ListUserSessions :many

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -128,10 +129,21 @@ type Issuer struct {
 	// botOwners reads who owns a bot under an organization, nil where
 	// the issuer is given none (ADR-0362 decision 1).
 	botOwners *botOwners
+	// proofs verifies the DPoP proofs a native client's token requests
+	// carry (ADR-0362 decision 8), nil where the issuer is given none.
+	proofs *dpop.Verifier
 }
 
 // Option is a setting of [NewIssuer] beyond what every issuer has.
 type Option func(*Issuer)
+
+// WithDPoP gives the issuer the verifier of the proofs a native
+// client's code redemption and refreshes carry, which bind its session
+// to a key (ADR-0362 decision 8). An issuer that registers a native
+// client without it is refused at construction.
+func WithDPoP(proofs *dpop.Verifier) Option {
+	return func(i *Issuer) { i.proofs = proofs }
+}
 
 // WithSecondKey has the issuer publish key in its key set beside the
 // signing key and accept the tokens key signed, until until (ADR-0334).
@@ -153,6 +165,10 @@ func NewIssuer(issuer string, key *signer.Key, sessions Sessions, now func() tim
 	}
 	if built.now == nil {
 		built.now = time.Now
+	}
+	if built.flow != nil && built.proofs == nil && built.flow.hasNative() {
+		return nil, errorx.New(errorx.KindInvalidArgument,
+			"identity: a native client's session is bound to a key, so the issuer needs the DPoP verifier")
 	}
 	jwks, err := key.JWKS()
 	if err != nil {

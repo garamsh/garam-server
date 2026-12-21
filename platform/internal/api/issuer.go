@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -80,7 +81,7 @@ func (s *Server) Authorize(w http.ResponseWriter, r *http.Request, _ apigen.Auth
 // an authorization code, a native client's refresh token, or RFC
 // 8693's exchange of a CLI session's access token (ADR-0141, garam
 // ADR 0340).
-func (s *Server) RequestIssuerToken(w http.ResponseWriter, r *http.Request) {
+func (s *Server) RequestIssuerToken(w http.ResponseWriter, r *http.Request, params apigen.RequestIssuerTokenParams) {
 	if s.issuer == nil {
 		http.NotFound(w, r)
 		return
@@ -99,20 +100,47 @@ func (s *Server) RequestIssuerToken(w http.ResponseWriter, r *http.Request) {
 			Code:         form.Get("code"),
 			RedirectURI:  form.Get("redirect_uri"),
 			CodeVerifier: form.Get("code_verifier"),
+			DeviceName:   form.Get("device_name"),
+			Proof:        dpopProof(params),
 		})
-		writeClientTokens(w, tokens, err)
+		s.writeClientTokens(w, r, tokens, err)
 	case identity.GrantTypeRefreshToken:
-		tokens, err := s.issuer.RefreshClient(r.Context(), form.Get("client_id"), form.Get("refresh_token"))
-		writeClientTokens(w, tokens, err)
+		tokens, err := s.issuer.RefreshClient(r.Context(), form.Get("client_id"), form.Get("refresh_token"),
+			dpopProof(params))
+		s.writeClientTokens(w, r, tokens, err)
 	default:
 		writeOAuthError(w, oauthRefusal(apigen.UnsupportedGrantType,
 			"the grant is authorization_code, refresh_token or token exchange"))
 	}
 }
 
-// writeClientTokens answers a registered client's token request.
-func writeClientTokens(w http.ResponseWriter, tokens identity.ClientTokens, err error) {
+// dpopProof is the DPoP header of a token request, empty where it
+// sent none.
+func dpopProof(params apigen.RequestIssuerTokenParams) string {
+	if params.DPoP == nil {
+		return ""
+	}
+	return *params.DPoP
+}
+
+// writeClientTokens answers a registered client's token request. A
+// native client's proof refused is RFC 9449's invalid_dpop_proof, and
+// one without the nonce garam issued use_dpop_nonce with the nonce
+// beside it.
+func (s *Server) writeClientTokens(w http.ResponseWriter, r *http.Request, tokens identity.ClientTokens, err error) {
 	switch {
+	case errors.Is(err, dpop.ErrNonceRequired):
+		nonce, nonceErr := s.issuer.Nonce(r.Context())
+		if nonceErr != nil {
+			writeError(w, nonceErr)
+			return
+		}
+		w.Header().Set(dpop.NonceHeader, nonce)
+		writeOAuthError(w, oauthRefusal(apigen.UseDpopNonce, "retry with the nonce in DPoP-Nonce"))
+		return
+	case errors.Is(err, dpop.ErrProofInvalid):
+		writeOAuthError(w, oauthRefusal(apigen.InvalidDpopProof, "the DPoP proof is invalid"))
+		return
 	case errors.Is(err, identity.ErrInvalidClient):
 		writeOAuthError(w, oauthRefusal(apigen.InvalidClient, "client_id names no registered client"))
 		return

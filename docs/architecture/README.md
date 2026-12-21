@@ -2851,3 +2851,11 @@ ADRs:
   Chat message is drawn as Markdown; a source that answers 5xx is
   said in the banner and is not fatal; amends 0365 in decisions 2, 4
   and 5; accepted
+- [0370](./adr/0370-a-native-clients-session-is-bound-to-the-key-its-code-redemption-proved-refreshes-only-by-that-key-and-lapses-after-ninety-days-unused.md)
+  — a native client's code redemption and each refresh carry a DPoP
+  proof with a nonce garam issued; the session keeps the proof's key
+  and the device's name, a refresh by another key is refused and not
+  spent, the CLI's refresh no longer spends a bound session, and a
+  device's refresh token lapses 90 days after its last redemption or
+  refresh; the session list names the device and its last use; amends
+  0362; accepted

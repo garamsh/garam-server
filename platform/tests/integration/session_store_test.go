@@ -2,8 +2,11 @@ package integration_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,6 +15,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 func TestSessionStore_RoundTrip(t *testing.T) {
@@ -87,4 +91,88 @@ func TestSessionStore_CreatePrunesExpired(t *testing.T) {
 		"a session that is still live outlives the sweep")
 	assert.Equal(t, 1, countRows(t, p,
 		"SELECT count(*) FROM sessions WHERE token_hash = $1", authn.HashToken(fresh)))
+}
+
+// openDevice opens a device session for the user, bound to key.
+func openDevice(t *testing.T, p *pgxpool.Pool, userGRN grn.GRN, key, deviceName string) (authn.CLITokens, *authn.Session) {
+	t.Helper()
+	tokens, err := authn.NewDeviceTokens(time.Now())
+	require.NoError(t, err)
+	session, err := authnpg.NewAuthorizationCodeStore(p).OpenDevice(context.Background(), userGRN, "desktop", key, deviceName, tokens)
+	require.NoError(t, err)
+	return tokens, session
+}
+
+// deviceFixture is a person and the store a device's session lives in.
+func deviceFixture(t *testing.T) (*pgxpool.Pool, *authnpg.SessionStore, grn.GRN) {
+	t.Helper()
+	p := pool(t)
+	userGRN := grnOf("user", "ada")
+	require.NoError(t, userpg.New(p).Create(context.Background(), user.New(userGRN, "ada")))
+	return p, authnpg.NewSessionStore(p), userGRN
+}
+
+func TestSessionStore_ADevicesRefreshTokenBuysTheNextPairOnlyForItsKeyAndIsNotSpentByAnother(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	tokens, _ := openDevice(t, p, userGRN, "key-a-"+strings.Repeat("a", 37), "Ada's laptop")
+
+	next, err := authn.NewDeviceTokens(time.Now())
+	require.NoError(t, err)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "key-b-"+strings.Repeat("b", 37), next)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "another key's refresh")
+
+	_, err = s.Refresh(ctx, tokens.Refresh, next)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "a bound session is not refreshed as a CLI's, without its key")
+
+	refreshed, err := s.RefreshDevice(ctx, tokens.Refresh, "key-a-"+strings.Repeat("a", 37), next)
+	require.NoError(t, err, "the refresh by the other key left the token unspent")
+	assert.Equal(t, "key-a-"+strings.Repeat("a", 37), refreshed.Key)
+
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "key-a-"+strings.Repeat("a", 37), next)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "a refresh token is spent once")
+}
+
+func TestSessionStore_ADeviceUnusedForNinetyDaysCannotRefresh(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	key := "key-a-" + strings.Repeat("a", 37)
+	tokens, opened := openDevice(t, p, userGRN, key, "")
+	assert.WithinDuration(t, time.Now().Add(90*24*time.Hour), tokens.RefreshExpiresAt, time.Minute,
+		"a device's refresh token is made to last 90 days")
+	assert.WithinDuration(t, time.Now().Add(90*24*time.Hour), opened.RefreshExpiresAt, time.Minute)
+
+	// 90 days pass without a use: its refresh token is the one that
+	// lapsed.
+	_, err := p.Exec(ctx, `UPDATE sessions SET refresh_expires_at = now() - interval '1 second' WHERE id = $1`, opened.ID)
+	require.NoError(t, err)
+	next, err := authn.NewDeviceTokens(time.Now())
+	require.NoError(t, err)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, key, next)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
+}
+
+func TestSessionStore_AListedDeviceAnswersItsNameAndLastUse(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	key := "key-a-" + strings.Repeat("a", 37)
+	tokens, _ := openDevice(t, p, userGRN, key, "Ada's laptop")
+
+	listed, err := s.List(ctx, userGRN)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, "Ada's laptop", listed[0].DeviceName)
+	assert.Equal(t, key, listed[0].Key)
+	opened := listed[0].LastUsedAt
+	assert.WithinDuration(t, time.Now(), opened, time.Minute)
+
+	time.Sleep(20 * time.Millisecond)
+	next, err := authn.NewDeviceTokens(time.Now())
+	require.NoError(t, err)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, key, next)
+	require.NoError(t, err)
+	listed, err = s.List(ctx, userGRN)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.True(t, listed[0].LastUsedAt.After(opened), "a refresh moves the last use")
 }

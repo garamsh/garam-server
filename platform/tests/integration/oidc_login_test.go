@@ -24,6 +24,9 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -81,7 +84,8 @@ func newOIDCStack(t *testing.T) *oidcStack {
 	issuer, err := identity.NewIssuer(s.identifier, key, sessions, nil, identity.WithClients([]identity.Client{
 		{ID: "console", Kind: identity.ClientWeb, RedirectURIs: []string{consoleCallback}},
 		{ID: "desktop", Kind: identity.ClientNative, RedirectURIs: []string{desktopCallback}},
-	}, authnpg.NewAuthorizationCodeStore(p), sessions, users))
+	}, authnpg.NewAuthorizationCodeStore(p), sessions, users),
+		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)))
 	require.NoError(t, err)
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)),
@@ -92,6 +96,51 @@ func newOIDCStack(t *testing.T) *oidcStack {
 	s.client = listener.Client()
 	s.ctx = oidc.ClientContext(ctx, s.client)
 	return s
+}
+
+// dpopTransport is a native client's HTTP transport: it signs each
+// token request with key and, answered use_dpop_nonce, sends it again
+// with the nonce, as RFC 9449 §8 has a client do.
+type dpopTransport struct {
+	t      *testing.T
+	base   http.RoundTripper
+	key    *dpoptest.Key
+	target string
+	// proofs counts the proofs sent.
+	proofs int
+}
+
+func (d *dpopTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method != http.MethodPost || req.URL.String() != d.target {
+		return d.base.RoundTrip(req)
+	}
+	nonce := ""
+	for {
+		attempt := req.Clone(req.Context())
+		if req.GetBody != nil {
+			body, err := req.GetBody()
+			if err != nil {
+				return nil, err
+			}
+			attempt.Body = body
+		}
+		attempt.Header.Set(dpop.Header, d.key.Proof(d.t, http.MethodPost, d.target, nonce, ""))
+		d.proofs++
+		resp, err := d.base.RoundTrip(attempt)
+		if err != nil || nonce != "" || resp.Header.Get(dpop.NonceHeader) == "" {
+			return resp, err
+		}
+		nonce = resp.Header.Get(dpop.NonceHeader)
+		_ = resp.Body.Close()
+	}
+}
+
+// nativeContext is s.ctx with the HTTP client of a native client that
+// holds key.
+func (s *oidcStack) nativeContext(t *testing.T, key *dpoptest.Key) (context.Context, *dpopTransport) {
+	t.Helper()
+	transport := &dpopTransport{t: t, base: s.client.Transport, key: key, target: s.identifier + "/oauth/token"}
+	return oidc.ClientContext(context.Background(), &http.Client{Transport: transport}), transport
 }
 
 // config is the OAuth configuration a client builds from the discovery
@@ -185,28 +234,62 @@ func TestOIDCLogin_AStandardClientSignsInByTheCodeWithPKCE(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestOIDCLogin_ANativeClientSignsInOverLoopbackOnAnyPortAndRefreshes(t *testing.T) {
+func TestOIDCLogin_ANativeClientSignsInOverLoopbackOnAnyPortAndRefreshesWithItsKey(t *testing.T) {
 	s := newOIDCStack(t)
 	redirect := "http://127.0.0.1:49152/callback"
 	config, provider := s.config(t, "desktop", redirect)
+	key := dpoptest.NewKey(t)
+	ctx, transport := s.nativeContext(t, key)
 	verifier := oauth2.GenerateVerifier()
 	back := s.authorize(t, config.AuthCodeURL("s", oauth2.S256ChallengeOption(verifier)))
-	token, err := config.Exchange(s.ctx, back.Get("code"), oauth2.VerifierOption(verifier))
+	token, err := config.Exchange(ctx, back.Get("code"), oauth2.VerifierOption(verifier),
+		oauth2.SetAuthURLParam("device_name", "Ada's laptop"))
 	require.NoError(t, err)
 	require.NotEmpty(t, token.RefreshToken)
+	assert.GreaterOrEqual(t, transport.proofs, 2, "the first proof carried no nonce, and a later one the nonce garam answered")
 	raw, _ := token.Extra("id_token").(string)
 	_, err = provider.Verifier(&oidc.Config{ClientID: "desktop"}).Verify(s.ctx, raw)
 	require.NoError(t, err)
 
 	expired := &oauth2.Token{RefreshToken: token.RefreshToken, Expiry: time.Now().Add(-time.Minute)}
-	next, err := config.TokenSource(s.ctx, expired).Token()
+	next, err := config.TokenSource(ctx, expired).Token()
 	require.NoError(t, err)
 	assert.NotEqual(t, token.AccessToken, next.AccessToken)
 	assert.Equal(t, http.StatusOK, s.me(t, next.AccessToken))
 	assert.Equal(t, http.StatusUnauthorized, s.me(t, token.AccessToken), "a refresh replaces the access token")
 
-	_, err = config.TokenSource(s.ctx, expired).Token()
+	_, err = config.TokenSource(ctx, expired).Token()
 	assert.Error(t, err, "a refresh token is spent once")
+}
+
+func TestOIDCLogin_ANativeClientsTokenRequestsNeedAProofAndARefreshTheKeyOfTheSession(t *testing.T) {
+	s := newOIDCStack(t)
+	redirect := "http://127.0.0.1:49152/callback"
+	config, _ := s.config(t, "desktop", redirect)
+	exchange := func(ctx context.Context) (*oauth2.Token, error) {
+		verifier := oauth2.GenerateVerifier()
+		back := s.authorize(t, config.AuthCodeURL("s", oauth2.S256ChallengeOption(verifier)))
+		return config.Exchange(ctx, back.Get("code"), oauth2.VerifierOption(verifier))
+	}
+
+	_, err := exchange(s.ctx)
+	assert.Equal(t, "invalid_dpop_proof", refusalCode(t, err), "a redemption without a proof")
+
+	owner := dpoptest.NewKey(t)
+	ownerCtx, _ := s.nativeContext(t, owner)
+	token, err := exchange(ownerCtx)
+	require.NoError(t, err)
+
+	expired := &oauth2.Token{RefreshToken: token.RefreshToken, Expiry: time.Now().Add(-time.Minute)}
+	_, err = config.TokenSource(s.ctx, expired).Token()
+	assert.Equal(t, "invalid_dpop_proof", refusalCode(t, err), "a refresh without a proof")
+
+	thiefCtx, _ := s.nativeContext(t, dpoptest.NewKey(t))
+	_, err = config.TokenSource(thiefCtx, expired).Token()
+	assert.Equal(t, "invalid_grant", refusalCode(t, err), "a refresh by another key")
+
+	_, err = config.TokenSource(ownerCtx, expired).Token()
+	require.NoError(t, err, "the other key's refresh left the refresh token unspent")
 }
 
 // refusalCode answers the error code of a refused token request.

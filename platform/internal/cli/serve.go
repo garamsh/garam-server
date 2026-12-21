@@ -28,6 +28,8 @@ import (
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
 	"github.com/garamsh/garam-server/platform/internal/health"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
@@ -157,7 +159,8 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	issuer, err := identityIssuer(sessions, obs.logger,
-		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)))...)
+		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)),
+			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)))...)
 	if err != nil {
 		return err
 	}
