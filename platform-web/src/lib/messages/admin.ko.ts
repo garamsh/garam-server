@@ -93,4 +93,9 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.members.expires": "만료",
   "admin.members.actions": "동작",
   "admin.members.cancel": "초대 취소",
+  "admin.overview.start": "시작하기",
+  "admin.overview.startInvite": "구성원 초대하기",
+  "admin.overview.startCluster": "클러스터 등록하기",
+  "admin.overview.startBot": "봇 만들기",
+  "admin.overview.startDone": "완료",
 };

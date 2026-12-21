@@ -89,4 +89,9 @@ export const adminEn = {
   "admin.members.expires": "Expires",
   "admin.members.actions": "Actions",
   "admin.members.cancel": "Cancel invitation",
+  "admin.overview.start": "Get started",
+  "admin.overview.startInvite": "Invite a member",
+  "admin.overview.startCluster": "Register a cluster",
+  "admin.overview.startBot": "Make a bot",
+  "admin.overview.startDone": "Done",
 } as const;

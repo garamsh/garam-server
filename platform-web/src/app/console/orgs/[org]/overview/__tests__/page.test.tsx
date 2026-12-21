@@ -118,6 +118,60 @@ describe("Admin's overview", () => {
     ).toHaveAttribute("href", "/console/orgs/acme/products");
   });
 
+  it("puts three first steps where the zeros would be in an organization of one with no bot", async () => {
+    language.value = "en";
+    answer({ bots: [], invitations: [] });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        HttpResponse.json([]),
+      ),
+    );
+    await render();
+
+    expect(
+      screen.queryByRole("region", { name: "The organization in numbers" }),
+    ).toBeNull();
+    const start = screen.getByRole("region", { name: "Get started" });
+    const links = within(start).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "Invite a member",
+      "Register a cluster",
+      "Make a bot",
+    ]);
+    expect(links[1]).toHaveAttribute("href", "/console/orgs/acme/clusters");
+    // One member: there is no one to mail, so the button is not there.
+    expect(
+      screen.queryByRole("button", { name: "Mail everyone" }),
+    ).toBeNull();
+  });
+
+  it("checks a step once it is done", async () => {
+    language.value = "en";
+    answer({ bots: [], invitations: [] });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
+        HttpResponse.json({ bots: [] }),
+      ),
+    );
+    await render();
+
+    const start = screen.getByRole("region", { name: "Get started" });
+    // The default organization has one registered cluster.
+    expect(
+      within(
+        within(start).getByRole("link", { name: /Register a cluster/ }),
+      ).getByText("Done"),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        within(start).getByRole("link", { name: /Make a bot/ }),
+      ).queryByText("Done"),
+    ).toBeNull();
+  });
+
   it("lists a bot application and an unaccepted invitation, each with the page that settles it", async () => {
     language.value = "en";
     answer();
