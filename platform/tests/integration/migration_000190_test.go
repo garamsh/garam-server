@@ -14,8 +14,12 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -67,6 +71,18 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 			SELECT $1, $2, id, $1, '{}', 'jkt', now(), now() + interval '1 hour' FROM instance_keys`, id, place.String())
 	}
 	execSQL(t, p, `INSERT INTO bot_declaration_heads (instance_grn, head) VALUES ($1, 4)`, place.String())
+	at := time.Now().UTC().Truncate(time.Minute)
+	limitOf := func(id string) connection.UsageEvent {
+		e := modelEvent("limit-"+id, id, at, 0)
+		e.Type, e.Data.Limit = connection.UsageTypeLLMLimit, connection.LimitRequestsPerMinute
+		return e
+	}
+	for _, id := range []string{registered, "decl-live"} {
+		execSQL(t, p, `INSERT INTO bot_model_usage (instance_grn, source, event_id, org_grn, bot_id, period, at, route, model,
+				requests, input_tokens, output_tokens, refused, limit_kind, received_at)
+			VALUES ($1, '/sluice/node-a', 'before-' || $3, $2, $3, date_trunc('month', $4::timestamptz AT TIME ZONE 'UTC')::date, $4,
+				'anthropic', 'claude-sonnet', 1, 1, 1, 0, 'requestsPerMinute', $4)`, place.String(), org.String(), id, at)
+	}
 
 	require.NoError(t, m.Migrate(190))
 
@@ -117,6 +133,23 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, listed, 2)
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_parties WHERE grn = $1`, botOf(registered).String()))
+
+	require.NoError(t, s.KeepUsage(ctx, place, []connection.UsageEvent{limitOf(registered), limitOf("decl-live")}))
+	month, err := s.ModelUsage(ctx, org)
+	require.NoError(t, err)
+	require.Len(t, month.Models, 1, "usage is the declared bot's alone")
+	assert.Equal(t, botOf("decl-live"), month.Models[0].Bot)
+	assert.EqualValues(t, 2, month.Models[0].Limits)
+	events, err := orgeventpg.New(p).Events(ctx, org, listfilter.Filter{})
+	require.NoError(t, err)
+	var limits []grn.GRN
+	for _, e := range events {
+		if e.Kind == orgevent.BotModelLimit {
+			limits = append(limits, e.Who)
+		}
+	}
+	assert.Equal(t, []grn.GRN{botOf("decl-live"), botOf("decl-live")}, limits)
+	assert.Positive(t, startFeed(t, p), "the feed starts over two rows of one identifier")
 
 	_, err = s.Tombstone(ctx, place, registered)
 	require.NoError(t, err, "a row under another bot's identifier can be deleted")

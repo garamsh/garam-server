@@ -18,7 +18,27 @@
 -- is another kind's is kept as it is, answers as no bot, and is written
 -- to bot_identifier_conflicts; the bot tokens of such a declaration are
 -- deleted. No row makes this fail.
-LOCK TABLE bots, bot_declarations, registered_bots IN SHARE MODE;
+--
+-- The three tables take no write until this commits. A lock that is not
+-- had in 5 seconds is given up, so that nobody queues behind the wait,
+-- and asked for again, 12 times in all. A run that ends without them,
+-- or without a later lock, is undone whole.
+SET LOCAL lock_timeout = '5s';
+DO $$
+BEGIN
+    FOR v_try IN 1..12 LOOP
+        BEGIN
+            LOCK TABLE bots, bot_declarations, registered_bots IN SHARE ROW EXCLUSIVE MODE;
+            RETURN;
+        EXCEPTION WHEN lock_not_available THEN
+            IF v_try = 12 THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(1);
+    END LOOP;
+END
+$$;
 
 CREATE TABLE bot_identifiers (
     grn      text PRIMARY KEY CHECK (grn LIKE 'grn:%/iam/bot/%'),

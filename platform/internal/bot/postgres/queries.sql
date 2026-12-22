@@ -280,7 +280,9 @@ ORDER BY i.grn;
 -- The egress gateway's usage and limit events an instance's connector
 -- reported (garam#3103, REP-14). An event is kept once by the instance,
 -- its source and its id, and only where it names a Bot declaration
--- placed on the instance (REP-8); none answers zero rows.
+-- placed on the instance (REP-8) whose identifier is a declared bot's;
+-- none answers zero rows. A deleted declaration's is kept, since the
+-- gateway may tell of it late.
 
 -- name: KeepModelUsage :execrows
 INSERT INTO bot_model_usage (instance_grn, source, event_id, org_grn, bot_id, period, at, route, model,
@@ -291,6 +293,7 @@ SELECT i.grn, sqlc.arg('source'), sqlc.arg('event_id'), i.org_grn, d.id,
        sqlc.arg('output_tokens'), sqlc.arg('refused'), sqlc.narg('limit_kind'), sqlc.narg('retry_after'), now()
 FROM instances i
 JOIN bot_declarations d ON d.instance_grn = i.grn AND d.id = sqlc.arg('bot_id') AND d.kind = 'Bot'
+    AND bot_is('grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id, 'declared')
 WHERE i.grn = sqlc.arg('instance_grn')
 ON CONFLICT (instance_grn, source, event_id) DO NOTHING;
 
@@ -302,5 +305,6 @@ SELECT bot_id, route, model,
        max(at) FILTER (WHERE limit_kind IS NOT NULL)::timestamptz AS last_limit_at
 FROM bot_model_usage
 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+    AND bot_is('grn:' || grn_id(org_grn) || '/iam/bot/' || bot_id, 'declared')
 GROUP BY bot_id, route, model
 ORDER BY bot_id, route, model;

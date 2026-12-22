@@ -154,9 +154,7 @@ deleted, so a name another service or an audit record stored never
 resolves to a different resource than it did. For a `bot` the
 platform's `bot_identifiers` enforces it
 ([bot-records.md](./bot-records.md) §A bot garam declares). What
-enforces it for another type is not yet decided: an `operator`'s
-identifier, which its organization supplies, can be registered again
-after its deletion.
+enforces it for another type is not yet decided.
 
 Two prefixes are reserved. A `bot` identifier beginning `reg-` is drawn
 by garam for a bot registered with the organization, and no declaration
