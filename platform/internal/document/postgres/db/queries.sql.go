@@ -2353,6 +2353,46 @@ func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow
 	return i, err
 }
 
+const lockSubtree = `-- name: LockSubtree :many
+WITH RECURSIVE sub AS (
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
+)
+SELECT n.id FROM cowork_nodes n
+WHERE n.org_grn = $1 AND n.id IN (SELECT sub.id FROM sub)
+ORDER BY n.id
+FOR UPDATE OF n
+`
+
+type LockSubtreeParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// Locks a page and every page under it, in one order: a page locked is
+// neither restricted, moved nor given a page under it until the caller's
+// transaction ends.
+func (q *Queries) LockSubtree(ctx context.Context, arg LockSubtreeParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockSubtree, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markTrashed = `-- name: MarkTrashed :exec
 UPDATE cowork_nodes
 SET editor_grn = $1, version = version + 1, changed_at = now()

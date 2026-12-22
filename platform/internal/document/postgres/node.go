@@ -1306,9 +1306,14 @@ func (s *Store) Trail(ctx context.Context, org grn.GRN, id string) ([]string, er
 }
 
 // sameListed refuses unless the pages shared only to those listed under
-// the page pid, read in this transaction, are the ones checked: the set
-// a caller was asked about is the set a delete takes, or it takes none.
+// the page pid are the ones checked: the set a caller was asked about is
+// the set a delete takes, or it takes none. The subtree is locked before
+// it is read, so no page under it is restricted, moved in or made
+// between this read and the delete.
 func sameListed(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, checked []string) error {
+	if err := lockSubtree(ctx, q, org, pid); err != nil {
+		return err
+	}
 	rows, err := q.ListedWithin(ctx, db.ListedWithinParams{OrgGrn: org.String(), ID: pid})
 	if err != nil {
 		return pgxerr.Classify(err, "read the restrictions under the page", nil, nil)
@@ -1321,4 +1326,22 @@ func sameListed(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID
 		return document.ErrSubtreeChanged
 	}
 	return nil
+}
+
+// lockSubtree locks the page pid and every page under it. A page made
+// under one of them while the first read waited is not in that read, so
+// it reads until two reads agree: the pages of the second were all
+// locked before it, and a locked page takes no page under it.
+func lockSubtree(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID) error {
+	var locked []pgtype.UUID
+	for {
+		rows, err := q.LockSubtree(ctx, db.LockSubtreeParams{OrgGrn: org.String(), ID: pid})
+		if err != nil {
+			return pgxerr.Classify(err, "lock the pages under the page", nil, nil)
+		}
+		if slices.Equal(rows, locked) {
+			return nil
+		}
+		locked = rows
+	}
 }

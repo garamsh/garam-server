@@ -167,6 +167,20 @@ SET parent_id = sqlc.narg('parent'), position = @position, properties = @propert
     version = version + 1, changed_at = now()
 WHERE org_grn = @org_grn AND id = @id;
 
+-- name: LockSubtree :many
+-- Locks a page and every page under it, in one order: a page locked is
+-- neither restricted, moved nor given a page under it until the caller's
+-- transaction ends.
+WITH RECURSIVE sub AS (
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+SELECT n.id FROM cowork_nodes n
+WHERE n.org_grn = @org_grn AND n.id IN (SELECT sub.id FROM sub)
+ORDER BY n.id
+FOR UPDATE OF n;
+
 -- name: SetSubtreeTrashed :execrows
 -- A page and everything under it into the trash, or out of it where
 -- trashed is false. A page already in the trash keeps the time it went,
