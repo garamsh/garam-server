@@ -89,7 +89,11 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.template.saved": "틀로 저장했습니다",
   "cowork.template.of": "{name}의 틀",
   "cowork.copyOf": "{name} 사본",
-  "cowork.orgRole": "여기서는 아직 페이지별 조직 역할을 바꿀 수 없습니다.",
+  "cowork.sharingUnread":
+    "이 페이지를 누가 보는지 읽지 못해 바꾸지 않았습니다. 페이지를 새로고침해 주세요.",
+  "cowork.noLines": "이 페이지는 줄이 아니라 캔버스나 파일을 담습니다.",
+  "cowork.moveBack": "되돌리기",
+  "cowork.noManager": "명단의 누군가는 관리 권한이 있어야 합니다.",
   "cowork.share.view": "보기",
   "cowork.share.manage": "관리",
   "cowork.w.untitled": "제목 없음",

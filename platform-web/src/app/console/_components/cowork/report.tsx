@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
-import type { CoworkPerson } from "@/features/orgs";
+import type { CoworkPerson, CoworkTeam } from "@/features/orgs";
 import type { WirePage } from "@/features/orgs/actions";
 
 import { parseConsolePath } from "../navigation";
@@ -17,6 +17,7 @@ export type ShellCowork = {
   /** The bots' memory page, where the caller may read it. */
   memory?: string;
   people: CoworkPerson[];
+  teams: CoworkTeam[];
   timeZone: string;
   mayWrite: boolean;
 };

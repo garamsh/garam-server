@@ -1,0 +1,86 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it, vi } from "vitest";
+
+import { ReportShellCowork } from "@/app/console/_components/cowork/report";
+import { Toasts } from "@/app/console/_components/cowork/toasts";
+import { CoworkColumn } from "@/app/console/_components/cowork/tree-column";
+import { coworkEn as en } from "@/lib/messages/cowork.en";
+import { LocaleProvider } from "@/lib/messages/locale-context";
+import { coworkPage } from "@/testing/mocks/cowork";
+import { API_URL } from "@/testing/mocks/handlers";
+import { server } from "@/testing/setup";
+
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  usePathname: () => "/console/orgs/acme/cowork",
+}));
+
+const BASE = `${API_URL}/v1/orgs/acme/cowork`;
+const BOB = "grn:root/iam/user/bob";
+
+const PRIVATE = coworkPage({ id: "p-private", title: "Private" });
+const PLAN = coworkPage({
+  id: "p-plan",
+  title: "Plan",
+  position: "b",
+  access: { role: "manage", own: false },
+});
+
+describe("moving a page in the tree", () => {
+  it("says who reaches it changes under a restricted page, with the way back", async () => {
+    const moves: unknown[] = [];
+    server.use(
+      http.get(`${BASE}/nodes/p-private/sharing`, () =>
+        HttpResponse.json({
+          shares: [],
+          recipients: [],
+          listedOnly: true,
+        }),
+      ),
+      http.post(`${BASE}/pages/p-plan/move`, async ({ request }) => {
+        moves.push(await request.json());
+        return HttpResponse.json(PLAN);
+      }),
+    );
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PRIVATE, PLAN]}
+          pins={[]}
+          people={[
+            { id: BOB, name: "Bob", bot: false, you: true, owner: false },
+          ]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+        <Toasts />
+      </LocaleProvider>,
+    );
+    const user = userEvent.setup();
+    const row = await screen.findByRole("treeitem", { name: /Plan/ });
+    // The restriction is read after the tree is drawn.
+    await vi.waitFor(() =>
+      expect(
+        screen.getByTitle(en["cowork.w.shareChanged"]),
+      ).toBeInTheDocument(),
+    );
+
+    fireEvent.keyDown(row, { key: "ArrowRight", altKey: true });
+    expect(
+      await screen.findByText(en["cowork.w.moveChangesAccess"]),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.moveBack"] }),
+    );
+
+    await vi.waitFor(() => expect(moves).toHaveLength(2));
+    expect(moves[0]).toMatchObject({ parent: "p-private" });
+    expect(moves[1]).not.toHaveProperty("parent");
+  });
+});

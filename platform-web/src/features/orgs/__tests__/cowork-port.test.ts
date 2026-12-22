@@ -325,3 +325,79 @@ describe("a kept version", () => {
     expect(error.status).toBe(501);
   });
 });
+
+describe("duplicating a page", () => {
+  const copy = (over: object) => page({ id: "p2", ...over });
+
+  it("keeps a canvas a canvas, with its drawing", async () => {
+    const drawn = { kind: "canvas", body: "garam-canvas 1" } as const;
+    server.use(http.get(PAGE, () => HttpResponse.json(page(drawn))));
+    const sent = route("post", `${BASE}/pages`, () =>
+      HttpResponse.json(copy(drawn)),
+    );
+
+    await port().duplicatePage("p1", "Plan copy", []);
+
+    expect(sent[0]!.body).toMatchObject({
+      kind: "canvas",
+      body: "garam-canvas 1",
+      title: "Plan copy",
+      after: "p1",
+    });
+  });
+
+  it("copies a file's bytes into the new page", async () => {
+    const file = {
+      kind: "file",
+      body: undefined,
+      file: { mediaType: "application/pdf", bytes: 5 },
+    } as const;
+    server.use(
+      http.get(PAGE, () => HttpResponse.json(page(file))),
+      http.get(`${BASE}/nodes/p1/file`, () => new HttpResponse("bytes")),
+    );
+    route("post", `${BASE}/pages`, () => HttpResponse.json(copy(file)));
+    const put: { version: string | null; bytes: string }[] = [];
+    server.use(
+      http.put(`${BASE}/pages/p2/file`, async ({ request }) => {
+        put.push({
+          version: new URL(request.url).searchParams.get("version"),
+          bytes: await request.text(),
+        });
+        return HttpResponse.json(copy({ ...file, version: 2 }));
+      }),
+    );
+
+    await port().duplicatePage("p1", "a copy.pdf", []);
+
+    expect(put).toEqual([{ version: "1", bytes: "bytes" }]);
+  });
+});
+
+describe("a table view garam keeps with no filter", () => {
+  it("is read as one that filters and sorts nothing", async () => {
+    const view = {
+      id: "v",
+      name: "All",
+      layout: "table",
+      filter: null,
+      sort: null,
+    };
+    server.use(
+      http.get(PAGE, () =>
+        HttpResponse.json({
+          ...page(),
+          sheet: { properties: [], views: [view] },
+        }),
+      ),
+    );
+    const door = port();
+
+    await door.getPage("p1");
+
+    expect(door.wire("p1")!.sheet.views[0]).toMatchObject({
+      filter: [],
+      sort: [],
+    });
+  });
+});

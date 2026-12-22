@@ -1,10 +1,13 @@
-import { garamFetchAuthenticated } from "@/lib/garam";
+import { garamFetchAuthenticated, garamFetchEveryPage } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { getSession } from "@/features/auth";
+import { parseGrn } from "@/lib/grn";
 
 import { AgendaParser, PageListParser, PageParser } from "./cowork-page-shapes";
 import {
+  listGroupMembers,
+  lookupGroups,
   lookupOrgMembers,
   orgPath,
   refusableRead,
@@ -50,7 +53,11 @@ export function lookupCoworkRootPages(
   org: string,
 ): Promise<RefusableRead<CoworkPageList>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/pages`, PageListParser),
+    garamFetchEveryPage(
+      `${base(org)}/pages`,
+      PageListParser,
+      (found) => found.pages,
+    ).then((pages) => ({ pages })),
   );
 }
 
@@ -141,4 +148,28 @@ export async function lookupCoworkPeople(org: string): Promise<CoworkPerson[]> {
       owner: false,
     })),
   ];
+}
+
+/** A team a page may be shared with, and who is in it. */
+export interface CoworkTeam {
+  id: string;
+  name: string;
+  members: string[];
+}
+
+/** The organization's teams, none where they may not be read. */
+export async function lookupCoworkTeams(org: string): Promise<CoworkTeam[]> {
+  const groups = await lookupGroups(org);
+  if (groups.status !== "ok") return [];
+  return Promise.all(
+    groups.data.map(async ({ grn, name }) => {
+      const members = await listGroupMembers(org, parseGrn(grn)!.identifier);
+      return {
+        id: grn,
+        name,
+        members:
+          members.status === "ok" ? members.data.map((m) => m.memberGrn) : [],
+      };
+    }),
+  );
 }

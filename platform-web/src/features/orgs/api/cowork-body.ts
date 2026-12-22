@@ -99,6 +99,30 @@ export function blocksOf(body: Body): Block[] {
 const words = (b: Block) =>
   JSON.stringify([b.type, b.text, b.checked ?? false, b.ref, b.rows, b.bot]);
 
+/** For each numbered line held, the number its run began at. */
+function runStarts(held: Body | undefined) {
+  const starts = new Map<string, number>();
+  let start: number | undefined;
+  for (const { block, source } of held?.lines ?? []) {
+    if (block.type !== "number") {
+      start = undefined;
+      continue;
+    }
+    start ??= Number(/^\d+/.exec(source.trimStart())?.[0] ?? 1);
+    starts.set(block.id, start);
+  }
+  return starts;
+}
+
+/** Where the run beginning at `at` counts from: as it did before. */
+function startOf(blocks: Block[], at: number, starts: Map<string, number>) {
+  for (let i = at; i < blocks.length && blocks[i]!.type === "number"; i++) {
+    const start = starts.get(blocks[i]!.id);
+    if (start !== undefined) return start;
+  }
+  return 1;
+}
+
 /**
  * The body the person's lines make: what `held` read is written back as
  * it was where a line says the same, and a changed or new line is
@@ -110,9 +134,25 @@ export function writeBody(
   titleOf: (id: string) => string,
 ): { markdown: string; body: Body } {
   const known = new Map(held?.lines.map((l) => [l.block.id, l]));
+  const starts = runStarts(held);
+  // What the editor draws nothing for stays where it was: it goes to
+  // the next line that stayed, not away with a line that was deleted.
+  const present = new Set(blocks.map((b) => b.id));
+  const hidden = new Map<string, string[]>();
+  let carried: string[] = [];
+  for (const line of held?.lines ?? []) {
+    if (present.has(line.block.id)) {
+      hidden.set(line.block.id, [...carried, ...line.before]);
+      carried = [];
+    } else {
+      carried.push(...line.before);
+    }
+  }
   let number = 0;
-  const lines = blocks.map((block) => {
-    number = block.type === "number" ? number + 1 : 0;
+  const lines = blocks.map((block, at) => {
+    if (block.type !== "number") number = 0;
+    else if (number > 0) number++;
+    else number = startOf(blocks, at, starts);
     const was = known.get(block.id);
     let source =
       was && words(was.block) === words(block)
@@ -122,9 +162,9 @@ export function writeBody(
     if (block.type === "number") {
       source = source.replace(/^\d+(?=[.)]\s)/, String(number));
     }
-    return { block, source, before: was?.before ?? [] };
+    return { block, source, before: hidden.get(block.id) ?? [] };
   });
-  const body: Body = { lines, after: held?.after ?? [] };
+  const body: Body = { lines, after: [...carried, ...(held?.after ?? [])] };
   const markdown = [
     ...lines.flatMap((l) => [...l.before, l.source]),
     ...body.after,

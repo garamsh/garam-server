@@ -216,6 +216,7 @@ export {
   lookupCoworkPeople,
   lookupCoworkPinnedPages,
   lookupCoworkRootPages,
+  lookupCoworkTeams,
   lookupMyCoworkSchedule,
   lookupMyCoworkTodos,
   type CoworkAgenda,
@@ -223,6 +224,7 @@ export {
   type CoworkPageKind,
   type CoworkPageList,
   type CoworkPerson,
+  type CoworkTeam,
 } from "./api/cowork";
 export {
   getPublishedPage,

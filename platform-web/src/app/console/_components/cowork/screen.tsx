@@ -3,7 +3,6 @@
 import { Blocks } from "@garam/design/cowork/blocks/blocks.tsx";
 import { Collection } from "@garam/design/cowork/collection/collection.tsx";
 import { FormatBubble } from "@garam/design/cowork/editor/format-bubble.tsx";
-import { block } from "@garam/design/cowork/editor/blocks.ts";
 import {
   fromMarkdown,
   toMarkdown,
@@ -40,6 +39,7 @@ import {
   unpinCoworkNode,
   withBuiltins,
   type Builtin,
+  type WebCoworkPort,
   type WirePage,
   type WireSheet,
 } from "@/features/orgs/actions";
@@ -47,15 +47,18 @@ import type {
   CoworkComment,
   CoworkPerson,
   CoworkSharing,
+  CoworkTeam,
 } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { accessOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
 import { Comments } from "./comments";
 import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportMenu } from "./export-menu";
+import { createItemWrites } from "./item-writes";
 import { coworkHref, TYPE_ICON } from "./links";
 import { notify } from "./toasts";
 
@@ -66,6 +69,7 @@ export interface CoworkScreenProps {
   /** Every page of the tree, without bodies. */
   tree: WirePage[];
   people: CoworkPerson[];
+  teams: CoworkTeam[];
   timeZone: string;
   mayWrite: boolean;
   /** Null where the server did not let them be read. */
@@ -120,7 +124,7 @@ const said = (error: unknown) =>
  * export, the public link's address, the comments and what links it.
  */
 export function CoworkScreen(props: CoworkScreenProps) {
-  const env = useCoworkEnv(props.people);
+  const env = useCoworkEnv(props.people, props.teams);
   return (
     <CoworkProvider env={env}>
       <Screen {...props} viewer={env.viewer} />
@@ -150,6 +154,7 @@ function Screen({
     () => createCoworkPort(org, { timeZone }),
     [org, timeZone],
   );
+  const writes = useMemo(() => createItemWrites(port), [port]);
   const live = usePage(port, id);
   const tree = useMemo(() => readTree(wires, timeZone), [wires, timeZone]);
   const byId = useMemo(() => new Map(wires.map((w) => [w.id, w])), [wires]);
@@ -183,16 +188,15 @@ function Screen({
 
   const versions = useVersions(port, id, history, notify, live.adopt);
 
+  const own = useOwnAccess(port, wires);
+  const sharingWrites = useSharingWrites(port, id, sharing, notify);
+
   const current: Page | null = live.page && {
     ...live.page,
     order: tree[id]?.order ?? 0,
     view: listOnly ? "list" : live.page.view,
     columns,
-    ...(sharing &&
-      (sharing.shares.length > 0 || sharing.listedOnly) && {
-        share: sharing.shares.map((s) => ({ who: s.recipient, role: s.role })),
-        restricted: sharing.listedOnly,
-      }),
+    ...sharingWrites.access,
     publicLink: Boolean(sharing?.publication),
   };
 
@@ -205,7 +209,14 @@ function Screen({
     let going = true;
     port.queryView(id, view).then(
       (found) => {
-        if (going) setItems(found);
+        if (!going) return;
+        // A title still on its way stays over the one just read.
+        setItems(
+          found.map((item) => ({
+            ...item,
+            title: writes.pendingTitle(item.id) ?? item.title,
+          })),
+        );
       },
       (error: unknown) => {
         if (going) notify(said(error));
@@ -215,7 +226,7 @@ function Screen({
       going = false;
     };
     // `wires` changes where a write anywhere in the tree was kept.
-  }, [port, id, view, gathers, tick, wires]);
+  }, [port, writes, id, view, gathers, tick, wires]);
 
   if (live.fault) return <Refusal>{live.fault.message}</Refusal>;
   if (!current) {
@@ -230,7 +241,25 @@ function Screen({
   for (const item of items) {
     pages[item.id] = { ...item, order: tree[item.id]?.order ?? item.order };
   }
+  for (const [of, access] of Object.entries(own)) {
+    if (pages[of]) pages[of] = { ...pages[of], ...access };
+  }
   pages[id] = current;
+
+  // A list written over one that was not read would drop whom it named,
+  // so sharing waits for every page the access here comes from.
+  const accessRead = () => {
+    if (!sharing) return false;
+    if (sharingWrites.access.share || sharingWrites.access.restricted) {
+      return true;
+    }
+    for (let at = current.parent; at; at = pages[at]?.parent ?? null) {
+      const wire = byId.get(at);
+      if (!wire) return false;
+      if (wire.access.own) return own[at] !== undefined;
+    }
+    return true;
+  };
 
   const parent = current.parent;
   const parentWire = parent ? byId.get(parent) : undefined;
@@ -283,7 +312,7 @@ function Screen({
 
   const setValue = (of: string, prop: string, value: Value | null) =>
     void run(async () => {
-      const next = await port.setPageValues(of, { [prop]: value });
+      const next = await writes.values(of, { [prop]: value });
       if (of === id) live.adopt(next);
       reload();
     });
@@ -385,17 +414,16 @@ function Screen({
 
   const duplicate = () =>
     void run(async () => {
-      const made = await port.createPage(parent, id);
-      await port.changePage(
-        made.id,
-        {
-          title: t("cowork.copyOf", { name: titleOf(id) }),
-          blocks: current.blocks.map((b) => ({
-            ...b,
-            id: block(b.type, b.by).id,
-          })),
-        },
-        made.version,
+      // A file's type is read from its title's ending, so the copy
+      // keeps it.
+      const [, stem = "", ending = ""] =
+        (ownWire.kind === "file" && /^(.+)(\.[^.]+)$/.exec(current.title)) ||
+        [];
+      const name = stem || titleOf(id);
+      const made = await port.duplicatePage(
+        id,
+        t("cowork.copyOf", { name }) + ending,
+        current.blocks,
       );
       go(made.id);
     });
@@ -555,7 +583,15 @@ function Screen({
         actions={{
           go,
           setTitle: live.setTitle,
-          setBlocks: live.setBlocks,
+          // A canvas and a file have no lines: writing any would replace
+          // what they hold.
+          setBlocks: (blocks) => {
+            if (ownWire.kind === "canvas" || ownWire.kind === "file") {
+              notify(t("cowork.noLines"));
+              return;
+            }
+            live.setBlocks(blocks);
+          },
           setView,
           setValue: (prop, value) => setValue(id, prop, value),
           handTo: (bot) => setValue(id, "assignee", bot),
@@ -571,17 +607,18 @@ function Screen({
           removeProp: (prop) => removeProp(parent, prop),
           trash,
           duplicate,
-          saveTemplate,
+          ...(ownWire.kind === "page" && { saveTemplate }),
           applyTemplate: () => {
             if (template) live.setBlocks(fromMarkdown(template, viewer));
           },
           askBot: () => notify(t("cowork.askInChat")),
-          setShare: (grants, restricted) =>
-            void run(async () => {
-              await port.setSharing(id, grants ?? [], restricted ?? false);
-              router.refresh();
-            }),
-          setOrgRole: () => notify(t("cowork.orgRole")),
+          setShare: (grants, restricted) => {
+            if (!accessRead()) {
+              notify(t("cowork.sharingUnread"));
+              return;
+            }
+            sharingWrites.set(grants ?? [], restricted ?? false);
+          },
           setPublicLink: (on) =>
             void run(async () => {
               await port.publish(id, on);
@@ -614,13 +651,20 @@ function Screen({
                 return made;
               },
               setView,
-              setTitle: (of, title) =>
-                void run(async () => {
-                  const item = items.find((x) => x.id === of);
-                  if (!item) return;
-                  await port.changePage(of, { title }, item.version);
-                  reload();
-                }),
+              setTitle: (of, title) => {
+                const item = items.find((x) => x.id === of);
+                if (!item) return;
+                setItems((all) =>
+                  all.map((x) => (x.id === of ? { ...x, title } : x)),
+                );
+                void writes.title(of, title, item.version).then(
+                  () => reload(),
+                  (error: unknown) => {
+                    notify(said(error));
+                    reload();
+                  },
+                );
+              },
               setValue,
               movePage: (of, before) =>
                 void run(async () => {
@@ -737,4 +781,44 @@ function Screen({
       )}
     </div>
   );
+}
+
+/**
+ * The page's own access as the person has last set it. Each change is
+ * shown at once, so the next is made over it, and sent in order; the
+ * server's answer takes over once none is on its way.
+ */
+function useSharingWrites(
+  port: WebCoworkPort,
+  id: string,
+  sharing: CoworkSharing | null,
+  report: (message: string) => void,
+) {
+  const router = useRouter();
+  const [chosen, setSaid] = useState<OwnAccess | null>(null);
+  const [seen, setSeen] = useState(sharing);
+  const [out, setOut] = useState(0);
+  const tail = useRef(Promise.resolve());
+  if (seen !== sharing && out === 0) {
+    setSeen(sharing);
+    setSaid(null);
+  }
+  return {
+    access: chosen ?? (sharing ? accessOf(sharing) : {}),
+    set(grants: NonNullable<Page["share"]>, restricted: boolean) {
+      setSaid(grants.length || restricted ? { share: grants, restricted } : {});
+      setOut((n) => n + 1);
+      tail.current = tail.current.then(async () => {
+        try {
+          await port.setSharing(id, grants, restricted);
+        } catch (error) {
+          report(said(error));
+          setSaid(null);
+        } finally {
+          setOut((n) => n - 1);
+          router.refresh();
+        }
+      });
+    },
+  };
 }

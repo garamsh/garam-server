@@ -84,7 +84,11 @@ export const coworkEn = {
   "cowork.template.saved": "Saved as a template",
   "cowork.template.of": "Template of {name}",
   "cowork.copyOf": "Copy of {name}",
-  "cowork.orgRole": "The organization's role cannot be set on a page here yet.",
+  "cowork.sharingUnread":
+    "Who this page reaches could not be read, so it was not changed. Reload the page.",
+  "cowork.noLines": "This page holds a canvas or a file, not lines.",
+  "cowork.moveBack": "Move back",
+  "cowork.noManager": "Someone listed needs Manage.",
   "cowork.share.view": "View",
   "cowork.share.manage": "Manage",
   "cowork.w.untitled": "Untitled",

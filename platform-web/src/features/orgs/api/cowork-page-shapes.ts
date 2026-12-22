@@ -41,8 +41,15 @@ const View = z.object({
   id: z.string(),
   name: z.string(),
   layout: z.enum(["table", "board", "calendar"]),
-  filter: z.array(z.custom<Schemas["CoworkCondition"]>()),
-  sort: z.array(z.custom<Schemas["CoworkSortKey"]>()),
+  // The server writes a view that was never given either as null.
+  filter: z
+    .array(z.custom<Schemas["CoworkCondition"]>())
+    .nullable()
+    .transform((conditions) => conditions ?? []),
+  sort: z
+    .array(z.custom<Schemas["CoworkSortKey"]>())
+    .nullable()
+    .transform((keys) => keys ?? []),
   groupBy: z.string().optional(),
   dateBy: z.string().optional(),
   hidden: z.array(z.string()).optional(),

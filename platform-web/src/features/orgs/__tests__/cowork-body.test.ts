@@ -40,3 +40,23 @@ describe("a page's markdown as the editor's lines", () => {
     );
   });
 });
+
+describe("what a write keeps beside the lines", () => {
+  it("keeps a bot's comment where the line under it is deleted", () => {
+    const held = readBody("one\n<!-- bot note -->\ntwo\nthree", undefined, by);
+    const [one, , three] = blocksOf(held);
+
+    expect(writeBody([one!, three!], held, untitled).markdown).toBe(
+      "one\n<!-- bot note -->\nthree",
+    );
+  });
+
+  it("keeps a numbered run starting where it started", () => {
+    const held = readBody("3. one\n4. two\n5. three", undefined, by);
+    const [first, , third] = blocksOf(held);
+
+    expect(writeBody([first!, third!], held, untitled).markdown).toBe(
+      "3. one\n4. three",
+    );
+  });
+});

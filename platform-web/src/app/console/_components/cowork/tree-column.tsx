@@ -17,6 +17,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { IntentLink } from "../intent-link";
 import { parseConsolePath } from "../navigation";
+import { useOwnAccess } from "./access";
 import { useCoworkEnv } from "./env";
 import { coworkHref } from "./links";
 import { useShellCowork, type ShellCowork } from "./report";
@@ -42,7 +43,7 @@ function Column({
   shell: ShellCowork;
   onNavigate?: () => void;
 }) {
-  const env = useCoworkEnv(shell.people);
+  const env = useCoworkEnv(shell.people, shell.teams);
   return (
     <CoworkProvider env={env}>
       <Rows shell={shell} onNavigate={onNavigate} />
@@ -66,10 +67,14 @@ function Rows({
     () => createCoworkPort(org, { timeZone }),
     [org, timeZone],
   );
-  const pages = useMemo(
-    () => readTree(shell.tree, timeZone),
-    [shell.tree, timeZone],
-  );
+  const own = useOwnAccess(port, shell.tree);
+  const pages = useMemo(() => {
+    const read = readTree(shell.tree, timeZone);
+    for (const [id, access] of Object.entries(own)) {
+      if (read[id]) read[id] = { ...read[id], ...access };
+    }
+    return read;
+  }, [shell.tree, timeZone, own]);
   const roles = useMemo(
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
     [shell.tree],
@@ -100,11 +105,21 @@ function Rows({
       open(made.id);
     });
 
-  const move = ({ id, parent, before }: TreeMove) =>
+  const move = ({ id, parent, before, changesAccess }: TreeMove) =>
     run(async () => {
+      const was = pages[id]?.parent ?? null;
+      const siblings = childrenOf(was);
+      const after = siblings[siblings.findIndex((p) => p.id === id) - 1]?.id;
       const rest = childrenOf(parent).filter((p) => p.id !== id);
       const at = before ? rest.findIndex((p) => p.id === before) : rest.length;
       await port.movePage(id, parent, rest[at - 1]?.id);
+      // Said after the move, with the way back.
+      if (changesAccess) {
+        notify(t("cowork.w.moveChangesAccess"), {
+          label: t("cowork.moveBack"),
+          run: () => void run(() => port.movePage(id, was, after)),
+        });
+      }
     });
 
   const openTrash = () =>

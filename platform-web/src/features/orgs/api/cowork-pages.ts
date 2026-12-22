@@ -6,9 +6,12 @@ import { z } from "zod";
 import {
   GaramApiError,
   garamFetchAuthenticated,
+  garamRequest,
   parserFor,
   refusal,
 } from "@/lib/garam";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { PageListParser, PageParser, PageShape } from "./cowork-page-shapes";
@@ -118,10 +121,16 @@ async function reply<T>(run: () => Promise<T>): Promise<Reply<T>> {
     return { ok: true, value: await run() };
   } catch (error) {
     const { message } = refusal(error);
+    const api = error instanceof GaramApiError ? error : null;
     return {
       ok: false,
-      status: error instanceof GaramApiError ? error.status : 0,
-      message,
+      status: api?.status ?? 0,
+      // A list that would leave a page with nobody to manage it is told
+      // apart by its code alone.
+      message:
+        api?.reason?.code === "cowork.no_manager"
+          ? translator(await readLocale())("cowork.noManager")
+          : message,
     };
   }
 }
@@ -373,6 +382,31 @@ export async function editPage(
       send("POST", edit),
     ),
   );
+}
+
+/** Keeps in a file page the bytes another one holds. */
+export async function copyPageFile(
+  org: string,
+  from: string,
+  to: string,
+  version: number,
+) {
+  const made = await reply(async () => {
+    const held = await garamRequest(
+      `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(from))}/file`,
+    );
+    return garamFetchAuthenticated(
+      `${pagePath(org, to)}/file?version=${Version.parse(version)}`,
+      PageParser,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/octet-stream" },
+        body: await held.arrayBuffer(),
+      },
+    );
+  });
+  if (made.ok) redraw(org);
+  return made;
 }
 
 /** Keeps who a page is shared with, and whether only they reach it. */

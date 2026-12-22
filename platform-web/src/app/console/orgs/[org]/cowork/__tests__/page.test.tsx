@@ -15,7 +15,7 @@ import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
 import CoworkHome from "@/app/console/orgs/[org]/cowork/page";
 import { consoleEn as en } from "@/lib/messages/console.en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
-import { coworkPage } from "@/testing/mocks/cowork";
+import { answerCowork as answer, coworkPage } from "@/testing/mocks/cowork";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
@@ -96,44 +96,6 @@ const PLAN = coworkPage({
   body: "Ship it on Monday",
 });
 
-/** The Cowork reads of one organization over these pages. */
-function answer(pages: Page[]) {
-  const listed = pages.map((page) => ({ ...page, body: undefined }));
-  server.use(
-    http.get(`${API_URL}/v1/orgs/acme`, () =>
-      HttpResponse.json({
-        grn: "grn:root/iam/org/acme",
-        name: "Acme",
-        createdAt: "2026-12-01T00:00:00Z",
-      }),
-    ),
-    http.get(`${BASE}/page-tree`, () => HttpResponse.json({ pages: listed })),
-    http.get(`${BASE}/pinned-pages`, () =>
-      HttpResponse.json({ pages: listed.filter((p) => p.id === "p-plan") }),
-    ),
-    http.get(`${BASE}/pages`, ({ request }) => {
-      const parent = new URL(request.url).searchParams.get("parent");
-      return HttpResponse.json({
-        pages: listed.filter((p) => (p.parent ?? null) === parent),
-      });
-    }),
-    http.get(`${BASE}/pages/:id`, ({ params }) => {
-      const found = pages.find((p) => p.id === params.id);
-      return found ? HttpResponse.json(found) : problem(404, "not_found", "no");
-    }),
-    http.get(`${BASE}/pages/:id/backlinks`, () =>
-      HttpResponse.json({ pages: [] }),
-    ),
-    http.get(`${BASE}/nodes/:id/sharing`, () =>
-      HttpResponse.json({ shares: [], recipients: [], listedOnly: false }),
-    ),
-    http.get(`${BASE}/nodes/:id/comments`, () =>
-      HttpResponse.json({ comments: [] }),
-    ),
-    answerPermissionChecks(() => "allow"),
-  );
-}
-
 const params = (node: string) => Promise.resolve({ org: "acme", node });
 
 /** Renders one page's route and waits for the screen to read it. */
@@ -163,6 +125,27 @@ describe("the organization's Cowork home", () => {
       "/console/orgs/acme/cowork/p-plan",
     );
     expect(screen.queryByRole("link", { name: ".memory" })).toBeNull();
+  });
+
+  it("lists every page at the top, past the first list garam answers", async () => {
+    const more = coworkPage({ id: "p-more", title: "The last one" });
+    answer([PLAN, more]);
+    server.use(
+      http.get(`${BASE}/pages`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has("pageToken")
+            ? { pages: [more] }
+            : { pages: [PLAN], nextPageToken: "next" },
+        ),
+      ),
+    );
+    await renderServerComponent(
+      CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
+    );
+
+    expect(
+      screen.getByRole("link", { name: "The last one" }),
+    ).toBeInTheDocument();
   });
 
   it("says a refused read was refused, not that there is no page", async () => {
@@ -363,6 +346,21 @@ describe("a canvas page", () => {
       "true",
     );
     expect(within(editor).getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("offers no template of a canvas", async () => {
+    const drawing = board({ body: BOARD_BODY });
+    answer([drawing]);
+    await open("p-board");
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "More" }));
+
+    expect(
+      await screen.findByRole("menuitem", { name: /Duplicate/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /Save as template/ }),
+    ).toBeNull();
   });
 
   it("offers no editor for a canvas it cannot read, or one in the trash", async () => {

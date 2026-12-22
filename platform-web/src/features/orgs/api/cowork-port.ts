@@ -1,4 +1,5 @@
 import type {
+  Block,
   Grant,
   Page,
   Role,
@@ -64,6 +65,11 @@ export interface WebCoworkPort extends CoworkPort {
     id: string,
     edit: Schemas["CoworkPageEdit"],
   ) => Promise<Schemas["CoworkPageEditAnswer"]>;
+  /**
+   * A copy beside the page, of its kind: its lines, its canvas or its
+   * file.
+   */
+  duplicatePage: (id: string, title: string, blocks: Block[]) => Promise<Page>;
   /** The page as the server has it, kind and file included. */
   wire: (id: string) => WirePage | undefined;
 }
@@ -180,6 +186,28 @@ export function createCoworkPort(
         made = await send((await current(id)).version);
       }
       return keep(taken(made));
+    },
+    async duplicatePage(id, title, blocks) {
+      const wire = await current(id);
+      const body =
+        wire.kind === "page"
+          ? writeBody(blocks, bodies.get(id), titleOf).markdown
+          : wire.kind === "canvas"
+            ? wire.body
+            : undefined;
+      const made = taken(
+        await api.createPage(org, {
+          ...(wire.parent !== undefined && { parent: wire.parent }),
+          after: id,
+          kind: wire.kind,
+          title,
+          ...(body !== undefined && { body }),
+        }),
+      );
+      if (wire.kind !== "file" || !wire.file) return keep(made);
+      return keep(
+        taken(await api.copyPageFile(org, id, made.id, made.version)),
+      );
     },
     async trashPage(id) {
       keep(taken(await api.trashPage(org, id)));

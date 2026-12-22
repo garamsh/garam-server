@@ -9,6 +9,7 @@ import {
   lookupCoworkPeople,
   lookupCoworkPinnedPages,
   lookupCoworkSharing,
+  lookupCoworkTeams,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -59,11 +60,12 @@ export default async function CoworkNodePage({
   }
   if (found.status !== "ok") notFound();
 
-  const [sharing, comments, backlinks, pins] = await Promise.all([
+  const [sharing, comments, backlinks, pins, teams] = await Promise.all([
     lookupCoworkSharing(org, id),
     lookupCoworkComments(org, id),
     lookupCoworkPageBacklinks(org, id),
     lookupCoworkPinnedPages(org),
+    lookupCoworkTeams(org),
   ]);
   return (
     <CoworkScreen
@@ -72,6 +74,7 @@ export default async function CoworkNodePage({
       page={found.data}
       tree={tree.status === "ok" ? tree.data.pages : []}
       people={people}
+      teams={teams}
       timeZone={timeZone}
       mayWrite={permissions.get("write") !== "denied"}
       comments={comments.status === "ok" ? comments.data.comments : null}

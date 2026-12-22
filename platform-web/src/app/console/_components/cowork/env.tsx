@@ -5,7 +5,7 @@ import type { Word } from "@garam/design/cowork/env/words.ts";
 import type { FormatWord } from "@garam/design/cowork/editor/format-bubble.tsx";
 import { useMemo } from "react";
 
-import type { CoworkPerson } from "@/features/orgs";
+import type { CoworkPerson, CoworkTeam } from "@/features/orgs";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 /**
@@ -14,7 +14,10 @@ import { useLocale, useTranslator } from "@/lib/messages/locale-context";
  * word the screens say under `cowork.w.`, which the type of `t` keeps
  * whole.
  */
-export function useCoworkEnv(people: readonly CoworkPerson[]): CoworkEnv {
+export function useCoworkEnv(
+  people: readonly CoworkPerson[],
+  teams: CoworkTeam[],
+): CoworkEnv {
   const translate = useTranslator();
   const lang = useLocale();
   return useMemo(
@@ -28,9 +31,11 @@ export function useCoworkEnv(people: readonly CoworkPerson[]): CoworkEnv {
         name: name || id,
         bot,
       })),
-      teams: [],
+      teams,
+      // A page's body is markdown, which keeps neither.
+      omit: ["canvas", "file"],
     }),
-    [translate, lang, people],
+    [translate, lang, people, teams],
   );
 }
 
