@@ -272,6 +272,12 @@ namespace Iam {
     appliesTo { principal: [User, Bot], resource: [Org, Document], context: { reach?: String } };
   action "document.manage" in ["role-owner", "role-admin"]
     appliesTo { principal: [User], resource: [Org, Document], context: { reach?: String } };
+  // Having a personal bot of one's own do a task on the page (ADR-0395
+  // decision 11). It is asked of the person, and gives nothing they do
+  // not hold: an organization forbids it where its pages are not to
+  // reach its members' own AIs.
+  action "document.errand" in ["role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User], resource: [Org, Document], context: { reach?: String } };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192

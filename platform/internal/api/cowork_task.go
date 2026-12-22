@@ -31,6 +31,8 @@ type taskViewer struct {
 	orgs  map[grn.GRN]string
 	// writes are the pages the reader may write.
 	writes map[string]bool
+	// statuses are the organizations whose statuses the reader may see.
+	statuses map[grn.GRN]bool
 }
 
 func (v taskViewer) person(id string) apigen.CoworkTaskPerson { return coworkPerson(id, v.names[id]) }
@@ -72,7 +74,7 @@ func (v taskViewer) task(p document.TaskPage) (apigen.CoworkTask, error) {
 	t, values := p.Task, p.Node.Built()
 	out := apigen.CoworkTask{
 		Org: p.Org.Identifier, OrgName: v.orgs[p.Org], Page: p.Node.ID, Title: p.Node.Title,
-		Status: apigen.CoworkStatus(document.StatusOf(t)), Stage: apigen.CoworkTaskStage(t.StageFor(v.who)),
+		Status: apigen.CoworkStatus(document.StatusOf(t)), Stage: apigen.CoworkTaskStage(p.Stage(v.who)),
 		Assignee: v.person(t.Assignee), RequestedBy: v.person(t.RequestedBy), Accountable: v.optional(t.Accountable), Next: v.optional(t.Next),
 		Origin: optional(values[cowork.PropertyOrigin].String()), Last: v.move(p.Last), Moves: []apigen.CoworkTaskMoveKind{},
 		Later: p.Later, DoneAt: p.DoneAt,
@@ -92,6 +94,9 @@ func (v taskViewer) task(p document.TaskPage) (apigen.CoworkTask, error) {
 	if q := p.LastAnswered(); q != nil {
 		answered := v.question(t, *q)
 		out.Answered = &answered
+	}
+	if p.Errand != nil {
+		out.Errand = v.errand(*p.Errand)
 	}
 	if v.writes[p.Node.ID] {
 		for _, m := range append(t.MovesOf(v.who), cowork.MoveAssign) {
@@ -129,8 +134,9 @@ func (s *Server) tasksToAPI(r *http.Request, who *user.User, pages []document.Ta
 		return out, nil
 	}
 	var ids []string
-	orgs := map[grn.GRN]string{}
+	orgs, errands := map[grn.GRN]string{}, map[grn.GRN]bool{}
 	for _, p := range pages {
+		errands[p.Org] = errands[p.Org] || p.Errand != nil
 		ids = append(ids, namesOf(p)...)
 		if _, ok := orgs[p.Org]; !ok {
 			o, err := s.orgs.GetOrg(r.Context(), p.Org)
@@ -146,6 +152,9 @@ func (s *Server) tasksToAPI(r *http.Request, who *user.User, pages []document.Ta
 	}
 	writes, err := visible(s, r, &caller{user: who}, org.ActionDocumentWrite, pages, func(p document.TaskPage) grn.GRN { return docOf(p.Org, p.Node.ID) })
 	if err != nil {
+		return nil, err
+	}
+	if v.statuses, err = s.statusesSeen(r, who, errands); err != nil {
 		return nil, err
 	}
 	v.orgs, v.writes = orgs, make(map[string]bool, len(writes))

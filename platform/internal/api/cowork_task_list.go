@@ -127,9 +127,9 @@ func placeOf(c listfilter.Cursor) (document.TaskPlace, error) {
 func countTasks(tasks []document.TaskPage, who string) apigen.CoworkTaskCounts {
 	var out apigen.CoworkTaskCounts
 	for _, p := range tasks {
-		switch p.Task.StageFor(who) {
+		switch p.Stage(who) {
 		case cowork.StageYours:
-			if p.Later == nil && p.Task.Calls(who, p.Asks(who)) {
+			if p.Later == nil && p.Calls(who) {
 				out.Yours++
 			}
 		case cowork.StageDelivered:

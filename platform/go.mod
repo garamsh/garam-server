@@ -14,7 +14,7 @@ require (
 	github.com/garamsh/garam/bot/api v0.24.1-0.20261222220836-2dd5d97b62fe
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261222220836-2dd5d97b62fe
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261222220836-2dd5d97b62fe
-	github.com/garamsh/garam/lib/grn v0.0.0-20261222220836-2dd5d97b62fe
+	github.com/garamsh/garam/lib/grn v0.0.0-20261222224353-8e24f4dc370a
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261222220836-2dd5d97b62fe
 	github.com/garamsh/garam/lib/tracing v0.0.0-20261222220836-2dd5d97b62fe
 	github.com/go-jose/go-jose/v4 v4.1.9

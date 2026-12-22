@@ -105,13 +105,16 @@ type Organization struct {
 	// CoworkDefaultRole is the role every member holds on a Cowork page
 	// where no page says otherwise: view, comment or edit (ADR-0373).
 	CoworkDefaultRole string
+	// Errands says whether members may have bots of their own do the
+	// tasks assigned to them (ADR-0395 decision 11).
+	Errands bool
 }
 
 // NewOrganization constructs an Organization with the given GRN and
 // name, stamping CreatedAt and UpdatedAt from one instant.
 func NewOrganization(g grn.GRN, name string) *Organization {
 	now := time.Now().UTC()
-	return &Organization{GRN: g, Name: name, CreatedAt: now, UpdatedAt: now, CoworkDefaultRole: "edit"}
+	return &Organization{GRN: g, Name: name, CreatedAt: now, UpdatedAt: now, CoworkDefaultRole: "edit", Errands: true}
 }
 
 // Contents counts what this domain holds for one Organization that

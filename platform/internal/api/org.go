@@ -130,7 +130,7 @@ func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "name must not be empty"))
 		return
 	}
-	patch := org.Patch{Name: body.Name}
+	patch := org.Patch{Name: body.Name, Errands: body.Errands}
 	if body.CoworkDefaultRole != nil {
 		role, err := cowork.ParseDefaultRole(string(*body.CoworkDefaultRole))
 		if err != nil || *body.CoworkDefaultRole == "" {
