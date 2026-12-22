@@ -52,7 +52,7 @@ export async function openBotProfile(
       placeName: cluster.instanceName,
       owner: null,
       chatHref: null,
-      settingsHref: null,
+      settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}?tab=settings`),
     };
   }
   const owned =

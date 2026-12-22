@@ -506,6 +506,12 @@ describe("the organization's Chat", () => {
     expect(panel).toHaveFocus();
     expect(name).toHaveAttribute("aria-expanded", "true");
     expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
+    expect(
+      within(panel).getByRole("link", { name: "Settings" }),
+    ).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/agents/${CLUSTER_BOT.split("/").at(-1)}?tab=settings`,
+    );
     // The conversation is already open: the panel does not lead to it.
     expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
 

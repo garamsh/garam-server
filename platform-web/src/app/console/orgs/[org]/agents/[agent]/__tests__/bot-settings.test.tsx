@@ -251,7 +251,7 @@ describe("editing a declared bot's settings", () => {
     );
     expect(form.getByRole("link", { name: "Reload" })).toHaveAttribute(
       "href",
-      `/console/orgs/acme/agents/${BOT}`,
+      `/console/orgs/acme/agents/${BOT}?tab=settings`,
     );
     expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
     expect(sent).toEqual([]);

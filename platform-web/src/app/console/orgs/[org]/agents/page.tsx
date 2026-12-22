@@ -275,7 +275,8 @@ async function clusterBotRow(
       placeName: bot.instanceName,
       owner: null,
       chatHref: mayPost ? chatHref(org, bot.grn) : null,
-      settingsHref: null,
+      // Its page, on the settings tab where the caller has one.
+      settingsHref: orgHref(org, `agents/${slugFromGrn(bot.grn)}?tab=settings`),
     },
   };
 }

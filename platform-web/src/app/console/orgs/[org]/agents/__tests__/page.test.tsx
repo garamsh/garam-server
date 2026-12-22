@@ -182,6 +182,30 @@ describe("agents", () => {
     expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
   });
 
+  it("leads from a declared bot's row menu and profile to its page's settings", async () => {
+    const user = userEvent.setup();
+    answerClusterBot("Unknown", "NotReported");
+    await renderAgents();
+    const href = "/console/orgs/acme/agents/decl-0123456789abcdef?tab=settings";
+
+    const row = openerOf("Researcher").closest("tr") as HTMLElement;
+    await user.click(
+      within(row).getByRole("button", { name: "Actions for Researcher" }),
+    );
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute(
+      "href",
+      href,
+    );
+    await user.keyboard("{Escape}");
+
+    await user.click(openerOf("Researcher"));
+    expect(
+      within(screen.getByRole("complementary")).getByRole("link", {
+        name: "Settings",
+      }),
+    ).toHaveAttribute("href", href);
+  });
+
   it("gives each row one tab stop for the profile, and the row menu is the other", async () => {
     answerClusterBot("True");
     await renderAgents();

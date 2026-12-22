@@ -9,11 +9,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { routeTrouble } from "@/lib/model-route-state";
 
-/** The harnesses garam knows, each with the model API it calls. */
-const HARNESSES = [
-  { id: "claude-code", provider: "anthropic" },
-  { id: "codex", provider: "openai" },
-] as const;
+import { HARNESSES, routesOn, usableRoutes } from "./harness-routes";
 
 const SELECT = "h-8 rounded-md border bg-background px-2";
 
@@ -40,14 +36,8 @@ export function useEngine(
   const [harness, setHarness] = useState(declared.harness ?? HARNESSES[0].id);
   const [auth, setAuth] = useState<Auth>(declared.auth ?? "apiKey");
   const [route, setRoute] = useState(declared.accounts?.[0] ?? "");
-  // A harness garam does not know may use a route of either provider.
-  const provider = HARNESSES.find((h) => h.id === harness)?.provider;
-  const here = (routes ?? []).filter((r) =>
-    r.instanceGrn.endsWith(`/instance/${instance}`),
-  );
-  const usable = here.filter(
-    (r) => provider === undefined || r.provider === provider,
-  );
+  const here = routesOn(routes ?? [], instance);
+  const usable = usableRoutes(routes ?? [], instance, harness);
   return {
     harness,
     setHarness,

@@ -346,6 +346,13 @@ function RowActions({
             <Link href={row.href}>{t("console.memberList.open")}</Link>
           </DropdownMenuItem>
         )}
+        {row.profile?.settingsHref && (
+          <DropdownMenuItem asChild>
+            <Link href={row.profile.settingsHref}>
+              {t("botProfile.settings")}
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => addToTeam([row])}>
           {t("console.memberList.addToGroupItem")}
         </DropdownMenuItem>

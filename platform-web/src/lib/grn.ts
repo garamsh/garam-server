@@ -21,6 +21,11 @@ const NAME_MAX = 512;
 /** One segment: lowercase letters, digits and `-`, at most 64. */
 const SEGMENT = /^[a-z0-9-]{1,64}$/;
 
+/** Whether a string is one segment a GRN may carry, an identifier say. */
+export function isGrnSegment(value: string): boolean {
+  return SEGMENT.test(value);
+}
+
 /**
  * The identifier segment of a GRN. API paths address organizations,
  * groups, projects and policies by that last segment, so routes carry

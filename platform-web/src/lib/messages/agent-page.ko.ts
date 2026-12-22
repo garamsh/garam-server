@@ -73,6 +73,7 @@ export const agentPageKo: Record<keyof typeof agentPageEn, string> = {
   "agentPage.exec.rendered": "렌더링됨",
   "agentPage.exec.notRendered": "아직 렌더링되지 않음",
   "agentPage.exec.effective": "적용됨",
+  "agentPage.noModelRoute": "{place}에 {harness}용 모델 경로가 없습니다.",
   "agentPage.exec.noReport": "런타임 보고 없음",
   "agentPage.exec.reported": "리비전 {revision}, {when}에 보고",
   "agentPage.exec.generation": "세대",
