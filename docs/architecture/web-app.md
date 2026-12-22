@@ -199,8 +199,12 @@ the page: it leaves the screen and the port, and what was written on it
 and not kept is shown once, to copy or discard
 (`_components/cowork/closed-page.tsx`); any other failed read is tried
 again. A page lost after it was left says the same where its route answers
-not found or refused, to the tab that still holds the writing. A role on a
-page is the one the server says the reader has there (`access.role`); the
+not found or refused, to the tab that still holds the writing. A page
+shows its collection where a page is inside it or someone put a view on
+it: the server answers every page with a sheet, whose untouched table says
+neither. It lists the properties that have a value and offers the others
+to add. A file dropped or pasted on it is not taken, and it says so. A role
+on a page is the one the server says the reader has there (`access.role`); the
 share list says what was given. A page's comments are the shared
 screens' over `cowork-comments.ts`, on an organization's page and on one
 shared with the person, whose lines the shared editor draws read only,

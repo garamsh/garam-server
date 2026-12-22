@@ -85,6 +85,44 @@ describe("moving a page in the tree", () => {
   });
 });
 
+describe("a row of the tree", () => {
+  it("has the icon of its page's kind", () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[
+            PLAN,
+            coworkPage({ id: "p-room", title: "Lobby", kind: "chat_room" }),
+            coworkPage({ id: "p-file", title: "Scan", kind: "file" }),
+            coworkPage({ id: "p-canvas", title: "Sketch", kind: "canvas" }),
+          ]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+      </LocaleProvider>,
+    );
+
+    for (const [title, icon] of [
+      ["Plan", "lucide-file-text"],
+      ["Lobby", "lucide-messages-square"],
+      ["Scan", "lucide-paperclip"],
+      ["Sketch", "lucide-pen-tool"],
+    ]) {
+      expect(
+        screen
+          .getByRole("treeitem", { name: new RegExp(title) })
+          .querySelector(`svg.${icon}`),
+        title,
+      ).not.toBeNull();
+    }
+  });
+});
+
 describe("the column's trash", () => {
   it("opens the trash", () => {
     render(

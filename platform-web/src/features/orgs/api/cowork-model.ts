@@ -117,6 +117,9 @@ export function readProps(sheet: WireSheet): PropDef[] {
   );
 }
 
+/** The first view of a sheet nobody has written (garam lib/cowork). */
+export const UNTOUCHED_VIEW = "table";
+
 /**
  * A page of the server in the screens' shape. `order` is its place
  * among its siblings, which only a list of them can say.
@@ -139,7 +142,9 @@ export function readPage(
     valueBy: {},
     sheet: readProps(wire.sheet),
     view: layout,
-    collection: wire.sheet.views.length > 0,
+    // Every page is answered with a sheet, an untouched table first; a
+    // view somebody put on the page stands before it.
+    collection: view !== undefined && view.id !== UNTOUCHED_VIEW,
     group: view?.groupBy,
     dateProp: view?.dateBy,
     order,

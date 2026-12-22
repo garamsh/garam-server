@@ -38,6 +38,7 @@ import {
   pinCoworkNode,
   readProps,
   readTree,
+  UNTOUCHED_VIEW,
   unpinCoworkNode,
   withBuiltins,
   type Builtin,
@@ -95,12 +96,18 @@ function withView(
   change: { groupBy?: string; dateBy?: string } = {},
 ): WireSheet {
   const found = sheet.views.find((v) => v.layout === layout);
-  const view = found ?? {
-    id: `${layout}-${Date.now().toString(36)}`,
+  const view = {
     name,
     layout,
     filter: [],
     sort: [],
+    ...found,
+    // An untouched table says nothing, so one chosen takes an ID of its
+    // own.
+    id:
+      found && found.id !== UNTOUCHED_VIEW
+        ? found.id
+        : `${layout}-${Date.now().toString(36)}`,
   };
   // A board is grouped by something and a calendar placed by a date.
   const needs =
@@ -113,7 +120,7 @@ function withView(
     ...sheet,
     views: [
       { ...view, ...needs, ...change },
-      ...sheet.views.filter((v) => v.id !== view.id),
+      ...sheet.views.filter((v) => v !== found),
     ],
   };
 }
@@ -258,8 +265,10 @@ function Screen({
   const own = useOwnAccess(port, wires);
   const sharingWrites = useSharingWrites(port, id, sharing, viewer, notify);
 
+  const { view, picked, showView } = useShownView(live.page);
   const current: Page | null = live.page && {
     ...live.page,
+    collection: live.page.collection || picked,
     order: tree[id]?.order ?? 0,
     columns,
     ...sharingWrites.access,
@@ -269,7 +278,6 @@ function Screen({
   const gathers =
     current !== null &&
     (current.collection || wires.some((w) => w.parent === id));
-  const { view, showView } = useShownView(current);
   useEffect(() => {
     if (!gathers || !view) return;
     let going = true;
@@ -347,7 +355,7 @@ function Screen({
     (prop) =>
       current.values[prop] !== undefined ||
       usedBy(parentWire, prop) ||
-      (parent !== null && tree[parent]?.collection === true && prop !== "when"),
+      (parent !== null && prop !== "when"),
     name,
   );
   const ownWire = port.wire(id) ?? opened;
@@ -572,7 +580,11 @@ function Screen({
         actions={{
           go,
           setBlocks: live.setBlocks,
-          setView: showView,
+          // On a page with nothing inside, the view is put there for all.
+          setView: (of) => {
+            showView(of);
+            if (!gathers && of !== "list") setView(of);
+          },
           createPage: (title) => createIn(id, title),
           pickPage: (done) => setPicking({ done }),
           focusTitle: () => titleRef.current?.focus(),
@@ -700,13 +712,11 @@ function Screen({
           setValue: (prop, value) => setValue(id, prop, value),
           handTo: (bot) => setValue(id, "assignee", bot),
           addOption: (prop, option) => addOption(parent, prop, option),
-          addProp: (prop, kind) => {
-            if (!parent) {
-              notify(t("cowork.template.top"));
-              return;
-            }
-            void run(() => addProp(parent, prop, kind));
-          },
+          // A top page has no page above it to define a property.
+          ...(parent && {
+            addProp: (prop: string, kind: Kind) =>
+              void run(() => addProp(parent, prop, kind)),
+          }),
           renameProp: (prop, to) => renameProp(parent, prop, to),
           removeProp: (prop) => removeProp(parent, prop),
           trash,
@@ -715,7 +725,6 @@ function Screen({
           applyTemplate: () => {
             if (template) live.setBlocks(fromMarkdown(template, viewer));
           },
-          askBot: askInChat,
           setShare: (grants, restricted) => {
             if (!accessRead()) {
               notify(t("cowork.sharingUnread"));
