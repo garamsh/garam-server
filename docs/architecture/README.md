@@ -3125,3 +3125,7 @@ ADRs:
   addresses name the organization in `?org=` and are drawn by the
   organization's pages; the last opened organization is a
   cookie read against the caller's list; amends 0355; accepted
+- [0400](./adr/0400-a-declared-bot-reports-its-presence-with-its-bot-token-and-no-action-is-asked-of-it.md)
+  — a declared bot reports its own presence with its bot token,
+  delegated or not, and no action is asked of it; supersedes in part
+  ADR-0374 (decision 8); accepted

@@ -1189,6 +1189,17 @@ func (q *Queries) Now(ctx context.Context) (pgtype.Timestamptz, error) {
 	return column_1, err
 }
 
+const placedBotOrg = `-- name: PlacedBotOrg :one
+SELECT org_grn FROM placed_bots WHERE grn = $1
+`
+
+func (q *Queries) PlacedBotOrg(ctx context.Context, grn string) (string, error) {
+	row := q.db.QueryRow(ctx, placedBotOrg, grn)
+	var org_grn string
+	err := row.Scan(&org_grn)
+	return org_grn, err
+}
+
 const reassignExpected = `-- name: ReassignExpected :one
 UPDATE bot_assignments SET
     assignee_grn = $1,

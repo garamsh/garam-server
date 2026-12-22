@@ -713,7 +713,10 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   fence ([ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)),
   one bot to a report
   ([ADR-0396](./adr/0396-a-cluster-bots-status-is-reported-for-one-bot-at-a-time.md)),
-  and may say `working`, with the page in hand.
+  and may say `working`, with the page in hand. A bot an organization
+  declares holds no fence: it reports with its bot token as DPoP, for
+  itself alone, with no epoch, and no action is asked of the token
+  ([ADR-0400](./adr/0400-a-declared-bot-reports-its-presence-with-its-bot-token-and-no-action-is-asked-of-it.md)).
 - A PC tells all its bots in one request, `reportMyRunner`, counted by a
   revision: garam keeps the changes that follow the revision it holds,
   keeps all of them where the PC sends all, and answers the revision it

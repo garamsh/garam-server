@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -96,6 +97,9 @@ type delegatedServer struct {
 	// the organization, and declared whether its declaration is live.
 	clusterToken string
 	declared     *placedBot
+	// expiredToken is clusterToken as it was issued an hour ago.
+	expiredToken string
+	records      *botService
 }
 
 // placedBot is the declaration of the organization's one bot.
@@ -142,18 +146,30 @@ func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...
 	})
 	require.NoError(t, err)
 
+	longAgo, err := identity.NewIssuer(garamIdentifier, signing, deskSessions{}, func() time.Time { return time.Now().Add(-time.Hour) },
+		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}),
+		identity.WithPlacedBots(&placedBot{live: true}))
+	require.NoError(t, err)
+	expired, err := longAgo.IssueDelegation(context.Background(), identity.Delegation{
+		Owner: clusterOwner, Bot: clusterBot, Audience: garamIdentifier, Scope: scope,
+		ClientID: connectedGRN.String(), KeyThumbprint: key.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime,
+	})
+	require.NoError(t, err)
+
 	messages, events := &messageService{}, &credentialEvents{}
+	records := &botService{}
 	recipient := deskPeer
 	policy := allowing([2]grn.GRN{deskOwner, recipient})
 	bots := &connectionClusters{}
-	srv := machineapi.NewServer(&botService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, stubKeyring{}).
+	srv := machineapi.NewServer(records, nil, messages, unwatched(t), nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
 		WithIdentity(issuer, nil).
 		WithSendPolicy(policy, holding(recipient, deskOtherPeer, clusterPeer)).
 		WithCredentialAudit(events)
 	base, client := serveTLS(t, srv, connectedGRN)
 	return delegatedServer{base: base, client: client, key: key, token: issued.Token, clusterToken: cluster.Token, declared: declared,
-		messages: messages, events: events, policy: policy}
+		messages: messages, events: events, policy: policy,
+		expiredToken: expired.Token, records: records}
 }
 
 func newMachineKey(t *testing.T) *signer.Key {
@@ -316,4 +332,52 @@ func TestPostMessage_ABotThePolicyServiceRefusesIsReadInGaramsRecords(t *testing
 	status, answer, _ = d.do(t, http.MethodPost, "/messages", body, d.key)
 	assert.Equal(t, http.StatusServiceUnavailable, status, "not reached: "+answer)
 	assert.Empty(t, d.messages.calls)
+}
+
+// TestReportBotPresence_ADeclaredBotSaysItIsHereWithItsDelegatedToken
+// holds that the report takes the token that sends a message, with no
+// epoch, whatever actions it was granted, and for its own bot alone.
+func TestReportBotPresence_ADeclaredBotSaysItIsHereWithItsDelegatedToken(t *testing.T) {
+	presenceOf := func(g grn.GRN) string { return "/bots/" + url.PathEscape(g.String()) + "/presence" }
+	const working = `{"status":"working"}`
+	// The token is granted no action the report could ask for.
+	d := serveDelegatedWith(t, deskSessions{}, false, "iam:document.read")
+	d.declared.live = true
+	d.token = d.clusterToken
+
+	status, body, _ := d.do(t, http.MethodPut, presenceOf(clusterBot), working, d.key)
+	require.Equal(t, http.StatusNoContent, status, body)
+	require.Len(t, d.records.presence, 1)
+	assert.Equal(t, clusterBot, d.records.presence[0].call.subject)
+	assert.Equal(t, "working", d.records.presence[0].state)
+
+	for name, other := range map[string]grn.GRN{
+		"another bot":          grn.New("acme", "bot", "decl-b"),
+		"another organization": grn.New("other", "bot", "decl-a"),
+	} {
+		status, _, _ = d.do(t, http.MethodPut, presenceOf(other), working, d.key)
+		assert.Equal(t, http.StatusNotFound, status, name)
+	}
+
+	status, _, challenge := d.do(t, http.MethodPut, presenceOf(clusterBot), working, dpoptest.NewKey(t))
+	assert.Equal(t, http.StatusUnauthorized, status, "a proof of another key")
+	assert.NotEmpty(t, challenge)
+
+	req, err := http.NewRequest(http.MethodPut, d.base+presenceOf(clusterBot), strings.NewReader(working))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", dpop.TokenType+" "+d.token)
+	resp, err := d.client.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode, "no proof")
+
+	d.token = d.expiredToken
+	status, _, _ = d.do(t, http.MethodPut, presenceOf(clusterBot), working, d.key)
+	assert.Equal(t, http.StatusUnauthorized, status, "an expired token")
+
+	d.token, d.declared.live = d.clusterToken, false
+	status, _, _ = d.do(t, http.MethodPut, presenceOf(clusterBot), working, d.key)
+	assert.Equal(t, http.StatusUnauthorized, status, "a bot that was deleted")
+
+	assert.Len(t, d.records.presence, 1, "none of the refused was kept")
 }

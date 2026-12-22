@@ -80,7 +80,8 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 		for _, op := range spectest.Operations(t, l.spec, map[string]string{
 			"bot": deskBot.String(), "Garam-Contract-Version": operator.ContractVersion,
 		}) {
-			if op.Open {
+			// reportBotPresence asks no action of the token (ADR-0400).
+			if op.Open || op.ID == "reportBotPresence" {
 				continue
 			}
 			resp, raw := l.ask(t, op)
