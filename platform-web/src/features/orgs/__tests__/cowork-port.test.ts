@@ -6,6 +6,7 @@ import {
   createCoworkPort,
   LIVE_MS,
 } from "@/features/orgs/api/cowork-port";
+import { en } from "@/lib/messages/en";
 import { coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
@@ -188,9 +189,21 @@ describe("sharing", () => {
     await port().setSharing("p1", [{ who: bob, role: "view" }], true);
 
     expect(sent[0]!.body).toEqual({
-      shares: [{ recipient: bob, role: "view" }],
+      shares: [{ recipient: bob, role: "view", pageOnly: false }],
       listedOnly: true,
     });
+  });
+
+  it("says why a move is refused for want of a manager", async () => {
+    route("post", `${BASE}/pages/p1/move`, () =>
+      problem(400, "invalid_argument", "no manager", {
+        reason: "cowork.no_manager",
+      }),
+    );
+
+    await expect(port().movePage("p1", "p2")).rejects.toThrow(
+      en["cowork.noManagerMove"],
+    );
   });
 
   it("publishes and takes the link down", async () => {

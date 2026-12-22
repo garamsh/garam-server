@@ -95,6 +95,8 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.moveBack": "되돌리기",
   "cowork.noListDefault": "목록은 아직 기본 보기로 정할 수 없습니다.",
   "cowork.noManager": "명단의 누군가는 관리 권한이 있어야 합니다.",
+  "cowork.noManagerMove":
+    "거기로 옮기면 접근 권한을 관리할 사람이 남지 않습니다.",
   "cowork.share.view": "보기",
   "cowork.share.manage": "관리",
   "cowork.w.untitled": "제목 없음",
@@ -181,6 +183,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.share.title": "“{page}” 공유",
   "cowork.w.share.about": "이 페이지를 누가 보고 고칠 수 있는지",
   "cowork.w.share.add": "사람, 봇, 팀 더하기",
+  "cowork.w.share.unread": "공유 대상을 불러오지 못했어요.",
   "cowork.w.share.onlyManage": "누가 볼지는 관리 역할만 바꿀 수 있습니다.",
   "cowork.w.share.remove": "빼기",
   "cowork.w.share.restrictedHere": "여기 적힌 사람만",

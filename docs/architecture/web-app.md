@@ -184,10 +184,10 @@ page family
 `src/features/orgs/api/cowork-port.ts`, mounted by
 `_components/cowork/screen.tsx`. The port holds each body's lines and
 their IDs between reads, since a Markdown body carries none, and reads
-an open page again every five seconds. Listing a page's blocks, editing
-it by them, reverting it, taking a principal's changes back and naming a
-version are sent as the contract says and show the server's
-`cowork.unavailable` until it answers them. The console asks no bot to
+an open page again every five seconds. A role on a
+page is the one the server says the reader has there (`access.role`); the
+share list says what was given. It draws no task and no conversation of
+the shared screens: it gives them no port for either. The console asks no bot to
 write: the screens' bot actions say to ask in a chat. Beside the screens
 are the web's own pin, export, public link address, comments and
 backlinks. A schedule's time, and the calendar day it

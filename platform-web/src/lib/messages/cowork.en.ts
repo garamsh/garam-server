@@ -90,6 +90,7 @@ export const coworkEn = {
   "cowork.moveBack": "Move back",
   "cowork.noListDefault": "A list cannot be made the default view here yet.",
   "cowork.noManager": "Someone listed needs Manage.",
+  "cowork.noManagerMove": "Moving there would leave nobody to manage access.",
   "cowork.share.view": "View",
   "cowork.share.manage": "Manage",
   "cowork.w.untitled": "Untitled",
@@ -176,6 +177,7 @@ export const coworkEn = {
   "cowork.w.share.title": "Share “{page}”",
   "cowork.w.share.about": "Who can see and change this page",
   "cowork.w.share.add": "Add people, bots or teams",
+  "cowork.w.share.unread": "Who this page is shared with could not be read.",
   "cowork.w.share.onlyManage":
     "Only someone with Manage can change who has access.",
   "cowork.w.share.remove": "Remove",

@@ -114,7 +114,9 @@ describe("sharing a page", () => {
   it("says who must keep Manage where the last manager is removed", async () => {
     answer();
     writes(() =>
-      problem(409, "conflict", "no manager", { reason: "cowork.no_manager" }),
+      problem(400, "invalid_argument", "no manager", {
+        reason: "cowork.no_manager",
+      }),
     );
     const user = await open();
     render(<Toasts />);
@@ -137,8 +139,8 @@ describe("sharing a page", () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toEqual({
       shares: [
-        { recipient: BOB, role: "edit" },
-        { recipient: CAROL, role: "edit" },
+        { recipient: BOB, role: "edit", pageOnly: false },
+        { recipient: CAROL, role: "edit", pageOnly: false },
       ],
       listedOnly: false,
     });
@@ -155,11 +157,18 @@ describe("sharing a page", () => {
     );
     await add(user, "Bob");
 
-    const me = { recipient: aliceMembership.userGrn, role: "manage" };
+    const me = {
+      recipient: aliceMembership.userGrn,
+      role: "manage",
+      pageOnly: false,
+    };
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent).toEqual([
       { shares: [me], listedOnly: true },
-      { shares: [me, { recipient: BOB, role: "edit" }], listedOnly: true },
+      {
+        shares: [me, { recipient: BOB, role: "edit", pageOnly: false }],
+        listedOnly: true,
+      },
     ]);
   });
 

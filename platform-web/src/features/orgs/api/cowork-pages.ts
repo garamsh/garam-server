@@ -116,7 +116,10 @@ function send(method: string, body?: unknown): RequestInit {
       };
 }
 
-async function reply<T>(run: () => Promise<T>): Promise<Reply<T>> {
+async function reply<T>(
+  run: () => Promise<T>,
+  noManager: "cowork.noManager" | "cowork.noManagerMove" = "cowork.noManager",
+): Promise<Reply<T>> {
   try {
     return { ok: true, value: await run() };
   } catch (error) {
@@ -129,7 +132,7 @@ async function reply<T>(run: () => Promise<T>): Promise<Reply<T>> {
       // apart by its code alone.
       message:
         api?.reason?.code === "cowork.no_manager"
-          ? translator(await readLocale())("cowork.noManager")
+          ? translator(await readLocale())(noManager)
           : message,
     };
   }
@@ -243,12 +246,14 @@ export async function movePage(
   id: string,
   move: Schemas["CoworkPageMove"],
 ) {
-  const made = await reply(() =>
-    garamFetchAuthenticated(
-      `${pagePath(org, id)}/move`,
-      PageParser,
-      send("POST", move),
-    ),
+  const made = await reply(
+    () =>
+      garamFetchAuthenticated(
+        `${pagePath(org, id)}/move`,
+        PageParser,
+        send("POST", move),
+      ),
+    "cowork.noManagerMove",
   );
   if (made.ok) redraw(org);
   return made;

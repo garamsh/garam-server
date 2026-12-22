@@ -45,6 +45,13 @@ function taken<T>(reply: api.Reply<T>): T {
   throw new CoworkError(reply.message, reply.status);
 }
 
+// A screen's grant reaches the pages under its page too.
+const shareDraft = ({ who, role }: Grant) => ({
+  recipient: who,
+  role,
+  pageOnly: false,
+});
+
 /** How often an open page is read again for what others wrote. */
 export const LIVE_MS = 5000;
 
@@ -303,7 +310,7 @@ export function createCoworkPort(
     async setShares(id, grants) {
       taken(
         await api.setPageShares(org, id, {
-          shares: grants.map((g) => ({ recipient: g.who, role: g.role })),
+          shares: grants.map(shareDraft),
         }),
       );
     },
@@ -313,7 +320,7 @@ export function createCoworkPort(
     async setSharing(id, grants, listedOnly) {
       taken(
         await api.setPageShares(org, id, {
-          shares: grants.map((g) => ({ recipient: g.who, role: g.role })),
+          shares: grants.map(shareDraft),
           ...(listedOnly !== undefined && { listedOnly }),
         }),
       );
