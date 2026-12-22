@@ -45,3 +45,11 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# The dependencies are compiled optimised in the profile the tests run
+# in: what the tests wait for is Cedar and the cryptography, and CI
+# keeps the compiled dependencies between runs
+# (.github/workflows/cache.yml). The workspace's own crates stay as
+# quick to compile as before.
+[profile.dev.package."*"]
+opt-level = 1

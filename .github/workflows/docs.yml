@@ -1,0 +1,57 @@
+name: docs
+
+# Action pins take the form ci.yml states.
+
+# A test may read a file under docs/, and two changes verified apart,
+# one to each, can disagree once both landed. A push to `dev` that
+# changes docs/ alone runs the gates of the modules that read what it
+# changed, on what landed. ci.yml runs the whole set for any other push,
+# and docs/ is no input of a suite or an image.
+#
+# It is a workflow of its own because ci.yml's runs on `dev` replace the
+# one that waits: a run for docs/ alone would then drop the whole run a
+# merge before it is owed. These declare no concurrency group, so each
+# push has its own.
+on:
+  push:
+    branches: [dev]
+    paths: ["docs/**"]
+
+permissions: read-all
+
+jobs:
+  # `github.event.before` is what `dev` pointed at before the push.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      ci: ${{ steps.affected.outputs.ci }}
+      images: ${{ steps.affected.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: tooling/record-runner-image.sh
+      - id: affected
+        env:
+          BASE: ${{ github.event.before }}
+        run: AFFECTED_OUTPUT="$GITHUB_OUTPUT" make affected BASE="$BASE"
+
+  # `images` is empty when docs/ alone changed (tooling/ci/affected.sh).
+  ci:
+    needs: changes
+    if: needs.changes.outputs.images == '[]' && needs.changes.outputs.ci != '[]'
+    name: ci (${{ matrix.module }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.changes.outputs.ci) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      - uses: ./.github/actions/setup
+        with:
+          module: ${{ matrix.module }}
+      - env:
+          MODULE: ${{ matrix.module }}
+        run: make -C "$MODULE" ci

@@ -228,6 +228,11 @@ func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, s
 		}
 		page = bot.LogPage(at, entries, size)
 	}
+	place, err := q.GetDeclarationPlace(ctx, g.String())
+	if err != nil {
+		return bot.Page{}, pgxerr.Classify(err, "get declaration place", app.ErrInstanceNotFound, nil)
+	}
+	page.Place = bot.Place{Organization: place.Organization, Cluster: place.Cluster}
 	if err := tx.Commit(ctx); err != nil {
 		return bot.Page{}, errorx.Wrap(err, "commit", errorx.KindUnavailable)
 	}

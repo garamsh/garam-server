@@ -180,6 +180,26 @@ describe("editing a declared bot's settings", () => {
     },
   );
 
+  it("adds no task tools where the connector gives every bot them", async () => {
+    const sent = serveDeclaration();
+    server.use(
+      http.get(DECLARATION.replace(/declarations\/.*$/, "report"), () =>
+        HttpResponse.json({
+          lastContactAt: null,
+          report: { connector: { hub: true } },
+        }),
+      ),
+    );
+    const form = renderForm();
+
+    await saveWithApiKey(form);
+
+    expect(await form.findByRole("status")).toHaveTextContent("Saved.");
+    expect(
+      (sent[0] as { object: typeof object }).object.spec.permissions,
+    ).toEqual(object.spec.permissions);
+  });
+
   it("keeps the accounts after the one it edits", async () => {
     const sent = serveDeclaration();
     const form = renderForm(

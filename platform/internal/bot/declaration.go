@@ -192,6 +192,16 @@ type Page struct {
 	// TrustPolicy is the trusted signers the record's organization
 	// keeps, nil where it keeps none (DECL-17).
 	TrustPolicy *TrustPolicy
+	// Place is what a person named the record and its organization
+	// (DECL-20).
+	Place Place
+}
+
+// Place is cluster-connection's Place: the names a person gave a record's
+// organization and the record.
+type Place struct {
+	Organization string `json:"organization,omitempty"`
+	Cluster      string `json:"cluster,omitempty"`
 }
 
 // Position is where a record's log stands: the last position written,
