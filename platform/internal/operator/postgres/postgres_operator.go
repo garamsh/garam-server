@@ -325,7 +325,7 @@ func optionalGRN(g *grn.GRN) pgtype.Text {
 
 // holdManager refuses o's manager unless it is registered and serves no
 // manager itself (ADR-0124). o is newly registered under an identifier
-// no operator has had, so no control service names it (ADR-0397).
+// no operator has had, so no control service names it (ADR-0398).
 func holdManager(ctx context.Context, q *db.Queries, o *operator.Operator) error {
 	serves, err := q.HoldOperatorManager(ctx, o.Manager.String())
 	if err != nil {

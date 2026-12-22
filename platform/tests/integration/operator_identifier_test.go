@@ -15,7 +15,7 @@ import (
 )
 
 // TestOperatorIdentifier_IsUsedOnce holds that an identifier an
-// operator has been registered under registers no other (ADR-0397),
+// operator has been registered under registers no other (ADR-0398),
 // alone or in a pair, that the refusal is the one a live operator's
 // identifier gets, and that a refused pair records neither.
 func TestOperatorIdentifier_IsUsedOnce(t *testing.T) {

@@ -28,7 +28,7 @@ const ServiceType = "operator"
 var (
 	ErrOperatorNotFound = errorx.New(errorx.KindNotFound, "operator not found")
 	// ErrOperatorAlreadyRegistered refuses a second registration of one
-	// GRN: an operator's identifier is used once (ADR-0397). It is the
+	// GRN: an operator's identifier is used once (ADR-0398). It is the
 	// same answer whether an operator stands under the GRN or not, so
 	// the caller learns that the identifier is taken and nothing else.
 	ErrOperatorAlreadyRegistered = errorx.New(errorx.KindAlreadyExists, "the operator identifier is taken: an identifier is used once")

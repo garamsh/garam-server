@@ -58,7 +58,7 @@ as its record is written and gives none back, not when the operator is
 deleted and not when its organization is (migration 000191). A
 registration under a taken identifier is answered 409 with one text,
 whether or not an operator stands under it
-([ADR-0397](./adr/0397-an-operators-identifier-is-used-once.md)).
+([ADR-0398](./adr/0398-an-operators-identifier-is-used-once.md)).
 
 A record mints nothing. What it does is admit: the machine listener
 reads it on every request, joined to the token the request presents,
@@ -135,7 +135,7 @@ among them, to these terms.
   organization other than the row. Deleting a cluster manager leaves its
   control service naming it, and no operator is registered under that
   identifier again
-  ([ADR-0397](./adr/0397-an-operators-identifier-is-used-once.md)).
+  ([ADR-0398](./adr/0398-an-operators-identifier-is-used-once.md)).
 - **It is read on the list.** `ListByOrg` answers every record with
   its manager, and the console joins them:
   - each record naming no manager is an Operator;

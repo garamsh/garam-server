@@ -16,7 +16,7 @@ import (
 type Store interface {
 	// Register records the operator, or ErrOperatorAlreadyRegistered
 	// when the organization has ever registered one under that GRN
-	// (ADR-0397). It answers
+	// (ADR-0398). It answers
 	// the operator as stored, read in the same transaction.
 	Register(ctx context.Context, o *Operator) (*Operator, error)
 	// RegisterPair records a manager and its control service, whose

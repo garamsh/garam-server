@@ -4,7 +4,7 @@
 -- registered an operator under. A registration takes the identifier as
 -- its row is written, and nothing gives one back: not the operator's
 -- deletion and not its organization's, so the table references neither
--- (ADR-0397).
+-- (ADR-0398).
 --
 -- What this does to stored rows: operator_identifiers is filled from the
 -- operators there are and from the operator GRNs other rows still name.

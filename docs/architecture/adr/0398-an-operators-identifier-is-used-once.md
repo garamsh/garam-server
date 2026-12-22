@@ -1,4 +1,4 @@
-# ADR 0397: An operator's identifier is used once
+# ADR 0398: An operator's identifier is used once
 
 > Status: accepted; supersedes in part ADR-0124 (that registering a
 > deleted cluster manager's identifier again rejoins the pair)
