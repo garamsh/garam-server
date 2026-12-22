@@ -125,6 +125,37 @@ describe("a row of the tree", () => {
   });
 });
 
+describe("the column's tree", () => {
+  it("draws no row for the bots' memory", async () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[
+            PLAN,
+            coworkPage({
+              id: "p-memory",
+              title: ".memory",
+              reserved: "memory",
+            }),
+          ]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+      </LocaleProvider>,
+    );
+
+    expect(
+      await screen.findByRole("treeitem", { name: /Plan/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: /memory/ })).toBeNull();
+  });
+});
+
 describe("the Cowork row", () => {
   it("opens the trash from its menu", async () => {
     render(

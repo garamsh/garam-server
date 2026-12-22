@@ -67,8 +67,10 @@ function Rows({
   // tree says: no share list is read to draw it.
   const pages = useMemo(() => {
     const read = readTree(shell.tree, timeZone);
-    for (const { id, access } of shell.tree) {
-      if (access.own && read[id]) read[id] = { ...read[id], share: [] };
+    for (const { id, access, reserved } of shell.tree) {
+      // The bots' memory is no row of the tree (ADR-0390).
+      if (reserved === "memory") delete read[id];
+      else if (access.own && read[id]) read[id] = { ...read[id], share: [] };
     }
     return read;
   }, [shell.tree, timeZone]);
