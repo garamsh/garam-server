@@ -953,6 +953,54 @@ func sameIDs(held, checked []string) error {
 	return nil
 }
 
+// raisesNobody refuses with ErrMoveGains where the page pid, put under
+// parent, would give anybody a higher role on it than now. What is under
+// it takes what it gives, so it is asked for them too. A page shared only
+// to those listed gives what its list does wherever it is, and nothing is
+// shared at the top. The restrictions above both places are the same or
+// the caller was asked to manage the page (sameChain), so they hold a
+// role as low there as here. The organization's lock (LockMoves), which a
+// share takes too, is held.
+func raisesNobody(ctx context.Context, q *queries, org grn.GRN, pid, parent pgtype.UUID) error {
+	if !parent.Valid {
+		return nil
+	}
+	listed, err := q.NodeListedOnly(ctx, db.NodeListedOnlyParams{ID: pid, OrgGrn: org.String()})
+	if err != nil || listed {
+		return pgxerr.Classify(err, "read the page's restriction", document.ErrUnknownNode, nil)
+	}
+	held, err := sharesReaching(ctx, q, org, pid)
+	if err != nil {
+		return err
+	}
+	joins, err := sharesReaching(ctx, q, org, parent)
+	if err != nil {
+		return err
+	}
+	everyone, err := q.CoworkDefaultRole(ctx, org.String())
+	if err != nil {
+		return pgxerr.Classify(err, "read the organization's default role", nil, nil)
+	}
+	if document.Raises(held, joins, document.ShareRole(everyone)) {
+		return document.ErrMoveGains
+	}
+	return nil
+}
+
+// sharesReaching reads the shares that reach the page pid and what is
+// under it: its own and those of the pages above it.
+func sharesReaching(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) ([]document.ShareDraft, error) {
+	rows, err := q.SharesReaching(ctx, db.SharesReachingParams{OrgGrn: org.String(), ID: pid})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the shares that reach the page", nil, nil)
+	}
+	out := make([]document.ShareDraft, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, document.ShareDraft{Recipient: r.RecipientGrn, Role: document.ShareRole(r.Role)})
+	}
+	return out, nil
+}
+
 // keepsManagers runs change and refuses it with ErrNoManager where it
 // leaves a page shared only to those listed, pid or one under it, with
 // nobody to manage it that had somebody before (ADR-0373 decision 6).
@@ -1054,6 +1102,11 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 			}
 		}
 		if m.Parent != cur.Parent {
+			if !m.Manages {
+				if err := raisesNobody(ctx, q, org, pid, parent); err != nil {
+					return err
+				}
+			}
 			if err := roomFor(ctx, q, org, parent); err != nil {
 				return err
 			}

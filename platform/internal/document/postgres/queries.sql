@@ -176,6 +176,20 @@ WITH RECURSIVE up AS (
 )
 SELECT id FROM up WHERE listed_only ORDER BY depth;
 
+-- name: SharesReaching :many
+-- The shares of a page and of the pages above it that give what is under
+-- each: one of a page alone reaches nothing below.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT s.recipient_grn, s.role FROM up JOIN cowork_shares s ON s.node_id = up.id AND NOT s.page_only;
+
+-- name: CoworkDefaultRole :one
+-- The role every member of an organization holds on its pages.
+SELECT cowork_default_role FROM orgs WHERE grn = @org_grn;
+
 -- name: ListedWithin :many
 -- The pages shared only to those listed among a page and the pages
 -- under it, in the trash or not.

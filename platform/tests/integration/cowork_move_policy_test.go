@@ -145,6 +145,103 @@ func TestDocumentAccess_AMoveGivesWhoMakesItNoMore(t *testing.T) {
 	assert.Equal(t, http.StatusOK, status, "a place among its siblings gives nothing: %v", out)
 }
 
+// TestDocumentAccess_AMoveByAnEditorRaisesNobody holds that who may only
+// edit a page moves it nowhere it would give anybody more, on it or on
+// what is under it, whether by one move or by several, and that they move
+// it wherever it gives nobody more (ADR-0373).
+func TestDocumentAccess_AMoveByAnEditorRaisesNobody(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	bob, cy := given{w.user("bob"), "edit"}, w.user("cy")
+	shared := func(title string, to ...given) string {
+		t.Helper()
+		id := w.page(title, "page")["id"].(string)
+		w.list(id, false, append(to, bob)...)
+		return id
+	}
+	id := shared("Merger")
+	child := w.child("Under", id)["id"].(string)
+	raises := func(what, page, under string) {
+		t.Helper()
+		status, out := w.move("bob", page, under)
+		assert.Equal(t, http.StatusForbidden, status, "%s: %v", what, out)
+		assert.Equal(t, "cowork.move_gains", reason(out), what)
+	}
+	moves := func(what, page, under string) {
+		t.Helper()
+		status, out := w.move("bob", page, under)
+		require.Equal(t, http.StatusOK, status, "%s: %v", what, out)
+	}
+	asBefore := func(who string) {
+		t.Helper()
+		for _, page := range []string{id, child} {
+			assert.Equal(t, "view", w.roleOf(who, page))
+		}
+	}
+
+	managed, edited := shared("Managed by cy", given{cy, "manage"}), shared("Edited by cy", given{cy, "edit"})
+	raises("to where cy manages", id, managed)
+	raises("to where cy edits", id, edited)
+	raises("to a page under one", id, w.child("Deep", managed)["id"].(string))
+	raises("the page under it by itself", child, edited)
+	status, out := w.as("bob", http.MethodPost, nodes+"/"+id+"/move", map[string]any{"parent": "/Edited by cy"})
+	assert.Equal(t, http.StatusForbidden, status, "by the deprecated route: %v", out)
+	asBefore("cy")
+	raises("to where a team edits", id, shared("Edited by eng", given{w.eng, "edit"}))
+	asBefore("dee")
+	raises("to where a bot edits", id, shared("Edited by a bot", given{w.bot.GRN, "edit"}))
+
+	between := shared("Between")
+	moves("to where the same are given the same", id, between)
+	raises("on from there", id, edited)
+	raises("with the page it is under", between, edited)
+	asBefore("cy")
+	moves("to where cy has what every member has", id, shared("Viewed by cy", given{cy, "view"}))
+	status, out = w.assign("ada", shared("A task of cy's"), cy.String())
+	require.Equal(t, http.StatusOK, status, out)
+	moves("to a page cy has alone", id, out["page"].(string))
+	asBefore("cy")
+
+	// The page's own shares and those above it count for what it gives.
+	w.list(id, false, bob, given{cy, "edit"})
+	moves("to where cy has what the page gives", id, edited)
+	w.list(id, false)
+	other := shared("Edited by cy too", given{cy, "edit"})
+	moves("to where cy has what they had above", id, other)
+	assert.Equal(t, "edit", w.roleOf("cy", child))
+	raises("to where cy has more than that", id, managed)
+	beside := w.child("Beside", other)["id"].(string)
+	status, out = w.as("bob", http.MethodPost, pages+"/"+beside+"/move", map[string]any{"parent": other, "after": id})
+	assert.Equal(t, http.StatusOK, status, "a place among its siblings: %v", out)
+
+	w.list(id, false, given{w.user("bob"), "manage"})
+	moves("by who manages it", id, managed)
+	assert.Equal(t, "manage", w.roleOf("cy", child))
+}
+
+// TestDocumentAccess_AMoveByAnEditorTakesNoPageOutOfItsList holds that
+// who may only edit a page moves it out of no page shared only to those
+// listed, to the top or under a page open to all, where every member
+// would come to it.
+func TestDocumentAccess_AMoveByAnEditorTakesNoPageOutOfItsList(t *testing.T) {
+	w := newAccessWorld(t)
+	bob := given{w.user("bob"), "edit"}
+	listed, open := w.page("Listed", "page")["id"].(string), w.page("Open", "page")["id"].(string)
+	w.list(listed, true, bob)
+	within := w.child("Within", listed)["id"].(string)
+	id := w.child("Secret", listed)["id"].(string)
+	for what, under := range map[string]any{"under an open page": open, "to the top": nil} {
+		status, out := w.as("bob", http.MethodPost, pages+"/"+id+"/move", map[string]any{"parent": under})
+		assert.Equal(t, http.StatusForbidden, status, "%s: %v", what, out)
+	}
+	assert.Empty(t, w.roleOf("cy", id))
+	status, out := w.move("bob", id, within)
+	assert.Equal(t, http.StatusOK, status, "within it nobody comes to it: %v", out)
+	free := w.child("Free", open)["id"].(string)
+	status, out = w.as("bob", http.MethodPost, pages+"/"+free+"/move", map[string]any{"parent": nil})
+	assert.Equal(t, http.StatusOK, status, "an open page goes to the top: %v", out)
+}
+
 // TestDocumentAccess_WhoMayEditAPageDeletesNoneUnderItTheyMayNot holds
 // ADR-0373 decision 8 of an ordinary share to edit: a page under it that
 // is shared to others only, or with its holder alone, is not deleted with

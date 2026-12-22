@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -77,10 +78,10 @@ var (
 	// has the page alone.
 	ErrPageOnly = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.page_only",
 		"only this page is shared with you: you may change what it says, and not move it, delete it or put a page under it", nil)
-	// ErrMoveGains is a move that would give whoever makes it more on the
-	// page than they hold (ADR-0373).
+	// ErrMoveGains is a move that would give anybody more on the page than
+	// they hold, by someone who does not manage it (ADR-0373).
 	ErrMoveGains = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.move_gains",
-		"moving this page there would let you manage it: ask someone who manages it to move it", nil)
+		"moving this page there would give someone more on it than they have: ask someone who manages it to move it", nil)
 	// ErrUnknownShare is a share that does not exist or is not the
 	// caller's: the answer is the same.
 	ErrUnknownShare = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_share", "nothing is shared with you here", nil)
@@ -319,6 +320,34 @@ type ShareStore interface {
 	// ChangeShared writes a shared page's body as a recipient who may
 	// edit it, over version.
 	ChangeShared(ctx context.Context, recipient, share, body string, version int) (SharedPage, error)
+}
+
+// Raises says whether a page that held gives to, by its own shares and
+// those of the pages above it, gives anybody more once those of joins
+// reach it in place of the ones above it. Every member holds everyone, so
+// a share that gives a person or a team no more raises nobody; a bot
+// holds it not. Recipients are compared as they are named: whoever has
+// the role by a team and is given it by name counts as raised.
+func Raises(held, joins []ShareDraft, everyone ShareRole) bool {
+	has := make(map[string]int, len(held))
+	for _, s := range held {
+		has[s.Recipient] = max(has[s.Recipient], s.Role.rank())
+	}
+	for _, s := range joins {
+		most := has[s.Recipient]
+		if g, err := grn.Parse(s.Recipient); err == nil && g.ServiceType != "bot" {
+			most = max(most, everyone.rank())
+		}
+		if s.Role.rank() > most {
+			return true
+		}
+	}
+	return false
+}
+
+// rank is the place of the role among the four, the weakest 1 and none 0.
+func (r ShareRole) rank() int {
+	return slices.Index(cowork.Roles, cowork.Role(r)) + 1
 }
 
 // ShareDrafts checks who a page is to be shared with: each once, at
