@@ -540,16 +540,28 @@ function Screen({
   const template = parentWire?.sheet.template;
 
   // What a template that gathers the pages inside asks of this one: a
-  // table put first, and what puts the views back.
+  // table put first, and what puts the views back, which leaves views
+  // changed again since alone. Both wait for what was typed to be kept,
+  // since a view is written over the page's version too.
+  const changeViews = (change: (s: WireSheet) => WireSheet) =>
+    live.afterSaves(async () => {
+      live.adopt(await port.changeSheet(id, change));
+      reload();
+    });
   const gather = async () => {
-    await live.saved();
     let before: WireSheet["views"] = [];
-    const kept = await onSheet(id, (s) => {
+    await changeViews((s) => {
       before = s.views;
       return withView(s, "table", t("cowork.w.view.table"));
     });
-    if (!kept) return undefined;
-    return () => void onSheet(id, (s) => ({ ...s, views: before }));
+    const wrote = JSON.stringify(port.wire(id)?.sheet);
+    return () =>
+      void run(async () => {
+        // The sheet is read again: another writer may have changed it.
+        await port.getPage(id);
+        if (JSON.stringify(port.wire(id)?.sheet) !== wrote) return;
+        await changeViews((s) => ({ ...s, views: before }));
+      });
   };
 
   const body = (blocks: Block[], readOnly: boolean) => {

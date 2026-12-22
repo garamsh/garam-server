@@ -207,6 +207,8 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.ownerNamed": "공간 주인 {who}",
   "cowork.w.empty": "비어 있음",
   "cowork.w.fromTemplate": "템플릿에서 시작",
+  "cowork.w.templateFailed": "템플릿을 적용하지 못했습니다: {why}",
+  "cowork.w.templateUnsaved": "쓴 글이 아직 저장되지 않았습니다",
   "cowork.w.template.meeting": "회의록",
   "cowork.w.template.todo": "할 일",
   "cowork.w.template.project": "프로젝트",

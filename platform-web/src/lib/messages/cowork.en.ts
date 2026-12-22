@@ -202,6 +202,8 @@ export const coworkEn = {
   "cowork.w.ownerNamed": "{who}, the space's owner,",
   "cowork.w.empty": "Empty",
   "cowork.w.fromTemplate": "Start from a template",
+  "cowork.w.templateFailed": "The template was not applied: {why}",
+  "cowork.w.templateUnsaved": "what you wrote is not saved yet",
   "cowork.w.template.meeting": "Meeting notes",
   "cowork.w.template.todo": "To-do",
   "cowork.w.template.project": "Project",

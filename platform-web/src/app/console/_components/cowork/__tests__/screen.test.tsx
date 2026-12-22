@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -247,37 +248,73 @@ describe("a page's properties", () => {
 });
 
 describe("an empty page started from a built-in template", () => {
-  it("takes the lines and the table, and Ctrl+Z takes both back", async () => {
-    let kept = page({ id: "p-new", title: "" });
-    await open("p-new", [kept]);
-    const keep = (over: object) => {
+  /** An empty page whose writes are kept, one version a write. */
+  async function empty(id: string) {
+    let kept = page({ id, title: "" });
+    await open(id, [kept]);
+    const stale = vi.fn();
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const sheetAsked = vi.fn();
+    const keep = (version: number, over: object) => {
+      if (version !== kept.version) {
+        stale();
+        return problem(409, "conflict", "stale");
+      }
       kept = { ...kept, ...over, version: kept.version + 1 };
       return HttpResponse.json(kept);
     };
     server.use(
-      http.get(`${BASE}/pages/p-new`, () => HttpResponse.json(kept)),
-      http.patch(`${BASE}/pages/p-new`, async ({ request }) => {
-        const { title, body } = (await request.json()) as Partial<typeof kept>;
-        return keep({ ...(title !== undefined && { title }), body });
+      http.get(`${BASE}/pages/${id}`, () => HttpResponse.json(kept)),
+      http.patch(`${BASE}/pages/${id}`, async ({ request }) => {
+        const { version, title, body } = (await request.json()) as Partial<
+          typeof kept
+        > & { version: number };
+        return keep(version, {
+          ...(title !== undefined && title !== null && { title }),
+          ...(body !== undefined && body !== null && { body }),
+        });
       }),
-      http.put(`${BASE}/pages/p-new/sheet`, async ({ request }) => {
-        const { sheet } = (await request.json()) as Pick<typeof kept, "sheet">;
-        return keep({ sheet });
+      http.put(`${BASE}/pages/${id}/sheet`, async ({ request }) => {
+        const { version, sheet } = (await request.json()) as {
+          version: number;
+          sheet: (typeof kept)["sheet"];
+        };
+        sheetAsked();
+        await held;
+        return keep(version, { sheet });
       }),
     );
     const user = userEvent.setup();
-
     await user.click(
       screen.getByRole("button", { name: en["cowork.w.template.project"] }),
     );
+    await waitFor(() => expect(sheetAsked).toHaveBeenCalled());
+    return { user, release: () => release(), stale, kept: () => kept };
+  }
+  const goals = () => screen.queryByText(en["cowork.w.template.project.goals"]);
+
+  it("takes the lines and the table, and Ctrl+Z takes both back", async () => {
+    const at = await empty("p-first");
+    at.release();
     await waitFor(() => expect(tab()).toBeInTheDocument());
-    const goals = () =>
-      screen.queryByText(en["cowork.w.template.project.goals"]);
-    expect(goals()).toBeInTheDocument();
+    await waitFor(() => expect(goals()).toBeInTheDocument());
 
     (document.activeElement as HTMLElement | null)?.blur();
-    await user.keyboard("{Control>}z{/Control}");
+    await at.user.keyboard("{Control>}z{/Control}");
     await waitFor(() => expect(tab()).toBeNull());
     expect(goals()).toBeNull();
+  });
+
+  it("sends what is typed while the table is written after it", async () => {
+    const at = await empty("p-typed");
+    const title = screen.getByRole("textbox", { name: en["cowork.w.title"] });
+    title.textContent = "Mine";
+    fireEvent.input(title);
+    at.release();
+
+    await waitFor(() => expect(at.kept().body).toContain("## Goals"));
+    expect(at.kept().title).toBe("Mine");
+    expect(at.stale).not.toHaveBeenCalled();
   });
 });
