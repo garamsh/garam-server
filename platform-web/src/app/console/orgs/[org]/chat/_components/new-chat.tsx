@@ -66,7 +66,15 @@ export function NewChat({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          opener.current?.focus();
+          // Opened from the phone's drawer, the opener left with it: the
+          // button that opens the drawer takes the focus instead.
+          const from = opener.current;
+          if (from?.isConnected && from !== document.body) from.focus();
+          else {
+            document
+              .querySelector<HTMLElement>("[data-sidebar-trigger]")
+              ?.focus();
+          }
         }}
         className="gap-0 rounded-2xl p-0 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:max-w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none sm:max-w-120"
         // An Escape that cancels an input method's composition is the

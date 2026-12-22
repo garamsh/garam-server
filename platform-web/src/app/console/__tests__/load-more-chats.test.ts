@@ -85,8 +85,7 @@ describe("moreChats", () => {
       name: "Engineers",
       unread: 1,
     });
-    expect(page?.rows[0]?.last).toHaveLength(80);
-    expect(page?.rows[1]).toMatchObject({ name: "old", last: null });
+    expect(page?.rows[1]).toMatchObject({ name: "old" });
   });
 
   it("names a bot declared on a cluster and counts it as a bot to chat with", async () => {

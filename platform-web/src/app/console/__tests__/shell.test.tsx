@@ -370,11 +370,10 @@ const chats: ShellChats = {
       group: true,
       name: "eng",
       unread: 3,
-      last: "ship it",
       at: null,
     },
-    { with: MINA, group: false, name: "Mina", unread: 0, last: "ok", at: null },
-    { with: OPS, group: false, name: "Ops", unread: 1, last: null, at: null },
+    { with: MINA, group: false, name: "Mina", unread: 0, at: null },
+    { with: OPS, group: false, name: "Ops", unread: 1, at: null },
   ],
   next: null,
   unread: 4,
@@ -451,6 +450,17 @@ describe("the sidebar under Chat", () => {
     );
   });
 
+  it("carries the open chat with the +, so leaving the dialog goes back to it", () => {
+    path.current = "/console/orgs/acme/chat";
+    path.search = `with=${encodeURIComponent(ENG)}`;
+    render(chatSidebar(chats));
+
+    expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/chat?with=${encodeURIComponent(ENG)}&new=1`,
+    );
+  });
+
   it("keeps the + when there is no chat yet, the page saying the rest", () => {
     renderChat({ rows: [], next: null, unread: 0 });
 
@@ -479,7 +489,6 @@ describe("the sidebar under Chat", () => {
           group: false,
           name: "Late",
           unread: 0,
-          last: null,
           at: null,
         },
       ],
@@ -510,7 +519,6 @@ describe("the sidebar under Chat", () => {
           group: false,
           name: "Late",
           unread: 2,
-          last: null,
           at: null,
         },
         {
@@ -518,7 +526,6 @@ describe("the sidebar under Chat", () => {
           group: false,
           name: "Last",
           unread: 0,
-          last: null,
           at: null,
         },
       ],
@@ -565,7 +572,6 @@ describe("the sidebar under Chat", () => {
           group: false,
           name: "Late",
           unread: 2,
-          last: null,
           at: null,
         },
       ],

@@ -77,7 +77,7 @@ export type ReadAt = { now: string; timeZone: string };
 
 /**
  * One chat in the page's own list, which a phone shows in place of the
- * menu's: its last message under its name and when it was said.
+ * menu's: its name and when its last message was said.
  */
 export function ChatPreviewRow({
   org,
@@ -104,31 +104,24 @@ export function ChatPreviewRow({
         className="flex h-16 min-w-0 items-center gap-3 px-4 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
       >
         <ChatMark grn={chat.with} name={chat.name} size={44} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-baseline gap-2">
-            <span className="min-w-0 flex-1 truncate font-semibold">
-              {chat.name}
-            </span>
-            {when && chat.at && (
-              <time
-                dateTime={chat.at}
-                className="shrink-0 text-caption text-muted-foreground"
-              >
-                {when}
-              </time>
-            )}
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-semibold">
+            {chat.name}
           </span>
-          <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">
-              {chat.last}
-            </span>
-            {chat.unread > 0 && (
-              <UnreadDot
-                label={t("chat.unread", { count: chat.unread })}
-                className="size-2"
-              />
-            )}
-          </span>
+          {chat.unread > 0 && (
+            <UnreadDot
+              label={t("chat.unread", { count: chat.unread })}
+              className="size-2"
+            />
+          )}
+          {when && chat.at && (
+            <time
+              dateTime={chat.at}
+              className="shrink-0 text-caption text-muted-foreground"
+            >
+              {when}
+            </time>
+          )}
         </span>
       </IntentLink>
     </li>

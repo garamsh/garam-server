@@ -572,6 +572,7 @@ export function ShellTopBar(read: Props) {
             size="icon"
             className="size-11"
             aria-label={t("shell.sidebar")}
+            data-sidebar-trigger=""
           >
             <Menu />
           </Button>
