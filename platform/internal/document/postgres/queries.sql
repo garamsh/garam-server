@@ -213,15 +213,30 @@ DELETE FROM cowork_publications p USING sub WHERE p.node_id = sub.id AND p.org_g
 -- Where a page goes among the children of
 -- parent: after the sibling after_id, first where after_id is the zero
 -- UUID. before is the position of the sibling that follows, '' where
--- none does.
+-- none does. The bots' memory page is hidden and stands at '0', before
+-- which nothing sorts, so it is not a sibling that follows.
 SELECT coalesce((SELECT a.position FROM cowork_nodes a WHERE a.org_grn = @org_grn AND a.id = @after_id), '')::text AS after_position,
        coalesce((SELECT min(b.position COLLATE "C") FROM cowork_nodes b
                  WHERE b.org_grn = @org_grn AND b.parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid
                    AND b.id <> @moving::uuid
+                   AND b.reserved IS DISTINCT FROM 'memory'
                    AND (@after_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
                         OR b.position COLLATE "C" > (SELECT a.position FROM cowork_nodes a WHERE a.org_grn = @org_grn AND a.id = @after_id))), '')::text AS before_position,
        EXISTS (SELECT 1 FROM cowork_nodes a WHERE a.org_grn = @org_grn AND a.id = @after_id
                AND a.parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid)::boolean AS after_found;
+
+-- name: SiblingsTiedAfter :many
+-- The siblings under parent that hold position and are listed after
+-- after_id, in the order they are listed.
+SELECT id FROM cowork_nodes
+WHERE org_grn = @org_grn AND parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid
+  AND position = @position AND id > @after_id AND id <> @moving::uuid
+ORDER BY id FOR UPDATE;
+
+-- name: RespacePage :exec
+-- Moves a page among its siblings without changing what it shows, so no
+-- version is made of it.
+UPDATE cowork_nodes SET position = @position WHERE org_grn = @org_grn AND id = @id;
 
 -- name: InsertNode :one
 INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size,
