@@ -48,6 +48,7 @@ import {
 } from "./_components/keep-thread";
 import { MarkRead } from "./_components/mark-read";
 import { openBot, type OpenBot } from "./_components/open-bot-profile";
+import { outcomes, type Outcome } from "./_components/outcomes";
 import { ThreadFrame } from "./_components/thread-frame";
 import { ThreadScroll } from "./_components/thread-scroll";
 import { Transcript } from "./_components/transcript";
@@ -257,15 +258,16 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   // Without the session nobody's words are known to be the reader's.
   const page: RefusableRead<ChatMessages> =
     session.status === "unreachable" ? session : thread;
-  // The caller's last word, where the bot has not answered it.
   const last = page.status === "ok" ? page.data.messages.at(-1) : undefined;
+  // Where each of the caller's messages the bot has not answered stands.
+  const marks =
+    kind === "agent" && page.status === "ok" && me !== null
+      ? outcomes(page.data.messages, me, open, !query.page)
+      : new Map<string, Outcome>();
+  // The newest of those an answer may still come to.
   const asked =
-    kind === "agent" &&
-    page.status === "ok" &&
-    page.data.canPost &&
-    !query.page &&
-    last?.sender === me
-      ? last
+    page.status === "ok"
+      ? page.data.messages.findLast((m) => marks.get(m.id) === "waiting")
       : undefined;
   const declared =
     chatBots.status === "ok"
@@ -278,6 +280,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const drawing = (
     <Pane t={t} thread>
       <Thread
+        marks={marks}
         asked={asked}
         noModel={noModel}
         frame={frame}
@@ -373,6 +376,7 @@ function Thread({
   frame,
   bot,
   withBot,
+  marks,
   asked,
   noModel,
   unread,
@@ -391,7 +395,9 @@ function Thread({
   bot: OpenBot | null;
   /** Whether the other end is a bot, the one end a member writes to. */
   withBot: boolean;
-  /** The caller's last message, where it has no answer. */
+  /** The caller's messages with no answer, by identifier. */
+  marks: ReadonlyMap<string, Outcome>;
+  /** The newest of them an answer may still come to. */
   asked: ChatMessages["messages"][number] | undefined;
   /** Whether the bot is declared with no way to a model. */
   noModel: boolean;
@@ -467,10 +473,40 @@ function Thread({
   const working = bot?.answers === true && !noModel;
   const waited = asked ? Date.parse(read.now) - Date.parse(asked.sentAt) : null;
 
+  // What stands under a message with no answer. The reason and the way to
+  // the settings are of the bot as it is now, so what was lost before has
+  // neither.
+  const unanswered = (message: ChatMessages["messages"][number]) => {
+    const mark = marks.get(message.id);
+    if (mark === undefined) return null;
+    const lost = mark === "lost";
+    return (
+      <Unanswered
+        org={org}
+        id={message.id}
+        to={grn}
+        name={name}
+        body={message.body}
+        sentAt={message.sentAt}
+        now={read.now}
+        working={working}
+        lost={lost}
+        quiet={message.id !== asked?.id}
+        reason={
+          lost ? null : noModel ? t("chat.noModel") : (bot?.trouble ?? null)
+        }
+        settingsHref={!lost && noModel ? settingsHref : null}
+        // A message of an older page stays as it is when sent again.
+        mayPost={canPost && !pageToken}
+      />
+    );
+  };
+
   const transcript = (
     <Transcript
       read={read}
       messages={messages.map((message) => ({
+        after: unanswered(message),
         id: message.id,
         sender: message.sender,
         name: nameOf(message.sender),
@@ -523,21 +559,6 @@ function Thread({
           </ChatTasks>
         ) : (
           transcript
-        )}
-        {asked && (
-          <Unanswered
-            key={asked.id}
-            org={org}
-            to={grn}
-            name={name}
-            body={asked.body}
-            sentAt={asked.sentAt}
-            now={read.now}
-            working={working}
-            reason={noModel ? t("chat.noModel") : (bot?.trouble ?? null)}
-            settingsHref={noModel ? settingsHref : null}
-            mayPost={mayPost}
-          />
         )}
         {pageToken && (
           <Button asChild variant="ghost" size="sm" className="self-center">

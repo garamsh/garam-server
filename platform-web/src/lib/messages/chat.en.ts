@@ -29,7 +29,7 @@ export const chatEn = {
   "chat.yesterday": "Yesterday",
   "chat.back": "Back to the chats",
   "chat.answering": "Waiting for {name}",
-  "chat.noAnswer": "No answer yet.",
+  "chat.noAnswer": "No answer came.",
   "chat.noModel": "This bot has no model set.",
   "chat.botState": "Status: {state}.",
   "chat.sendAgain": "Send again",

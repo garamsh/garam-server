@@ -17,24 +17,30 @@ import { ANSWER_MS } from "./answer-wait";
 const idle: RegistrationState = { status: "idle" };
 
 /**
- * What stands under the reader's last message while the bot has not
- * answered it. A bot known to be working or starting is waited for, for
- * five minutes; after that, or where it is not, it is said that no answer
- * came, why where the server told, and the message can be sent again.
+ * What stands under a message of the reader's the bot has not answered.
+ * A bot known to be working or starting is waited for, for five minutes;
+ * after that, where it is not, or where no answer is coming, it is said
+ * that none came, why where the server told, and the message can be sent
+ * again, as one that answers this one so this one's mark goes.
  */
 export function Unanswered({
   org,
+  id,
   to,
   name,
   body,
   sentAt,
   now,
   working,
+  lost = false,
+  quiet = false,
   reason,
   settingsHref,
   mayPost,
 }: {
   org: string;
+  /** The message's own identifier. */
+  id: string;
   to: string;
   name: string;
   /** The message as it was written, which is what is sent again. */
@@ -42,6 +48,10 @@ export function Unanswered({
   sentAt: string;
   now: string;
   working: boolean;
+  /** Whether no answer is coming, however lately it was sent. */
+  lost?: boolean;
+  /** Whether a later message already shows the bot being waited for. */
+  quiet?: boolean;
   reason: string | null;
   /** The bot's own page, where its settings are what would mend it. */
   settingsHref: string | null;
@@ -59,22 +69,26 @@ export function Unanswered({
   }, [late, sentAt]);
   const [state, send, pending] = useActionState(postChatMessage, idle);
 
-  if (working && !late) {
+  if (working && !late && !lost) {
+    if (quiet) return null;
     return (
-      <div role="status" className="flex items-center gap-2.5">
-        <ChatMark grn={to} name={name} size={32} />
-        <span className="sr-only">{t("chat.answering", { name })}</span>
-        <span aria-hidden className="flex gap-1">
-          <Dot />
-          <Dot className="[animation-delay:200ms]" />
-          <Dot className="[animation-delay:400ms]" />
-        </span>
-      </div>
+      <li>
+        <div role="status" className="flex items-center gap-2.5">
+          <ChatMark grn={to} name={name} size={32} />
+          <span className="sr-only">{t("chat.answering", { name })}</span>
+          <span aria-hidden className="flex gap-1">
+            <Dot />
+            <Dot className="[animation-delay:200ms]" />
+            <Dot className="[animation-delay:400ms]" />
+          </span>
+        </div>
+      </li>
     );
   }
   return (
-    <div
-      role="status"
+    <li
+      // What was long lost is read in its place, not announced.
+      role={lost ? undefined : "status"}
       className="-mt-3 flex flex-col items-end gap-1 text-right text-xs text-muted-foreground"
     >
       <p>
@@ -91,6 +105,7 @@ export function Unanswered({
             <input type="hidden" name="org" value={org} />
             <input type="hidden" name="to" value={to} />
             <input type="hidden" name="body" value={body} />
+            <input type="hidden" name="repliedTo" value={id} />
             <Button
               type="submit"
               variant="outline"
@@ -109,7 +124,7 @@ export function Unanswered({
           {state.message}
         </p>
       )}
-    </div>
+    </li>
   );
 }
 
