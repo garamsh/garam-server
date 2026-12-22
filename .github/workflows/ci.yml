@@ -20,14 +20,9 @@ name: ci
 # verified the same way. A pull request into any other branch starts
 # nothing.
 
-# `closed` starts no job: such a run joins the pull request's group
-# below, which cancels the run a merged or closed one left, and each job
-# of its own is skipped before it asks for a runner.
-
 on:
   pull_request:
     branches: [main, dev, "goal/**"]
-    types: [opened, synchronize, reopened, closed]
   push:
     branches: [dev]
     # No image and no suite reads docs/; docs.yml runs the gates that do.
@@ -38,9 +33,8 @@ on:
 permissions: read-all
 
 # A push that supersedes a pull request's head cancels the run reading
-# the old one. The group is keyed on the pull request's number, which
-# `closed` has too, where `github.ref` of a merged one is `dev`, and
-# this would join the group of its runs. On `dev` the run in progress
+# the old one. The group is keyed on the pull request's number, by which
+# ci-closed.yml joins it. On `dev` the run in progress
 # finishes, and of the merges that wait behind it the newest runs, whose
 # tree holds the others'. `github.workflow` keeps this group apart from
 # another workflow's, a group being scoped to the repository.
@@ -60,7 +54,6 @@ jobs:
   # A promotion into `main` runs every module (git.md §Promotion), as a
   # push to `dev` does.
   changes:
-    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     outputs:
       ci: ${{ steps.affected.outputs.ci }}
@@ -269,7 +262,7 @@ jobs:
   # would have it wait for a runner first, and the run that replaces
   # this one waits for that.
   ci-ok:
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    if: ${{ !cancelled() }}
     needs: [changes, ci, image, suites, stack-suites, shards-check]
     runs-on: ubuntu-24.04
     steps:

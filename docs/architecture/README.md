@@ -316,7 +316,7 @@ on hosted runners.
   `github.workflow` and the pull request's number, with
   `cancel-in-progress` there, so a push that replaces a head stops the
   run reading the old one, and so does closing or merging the pull
-  request, whose run holds no job. On `dev`, where it is `github.ref`,
+  request (`ci-closed.yml`), whose run takes no runner. On `dev`, where it is `github.ref`,
   the run in progress finishes.
   `release.yml` declares none, and the absence is what enforces it: a
   group cancels a pending run of that group when a newer one queues

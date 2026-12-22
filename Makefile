@@ -11,7 +11,8 @@ include tooling/make/stack.mk
 # The modules, in the order tooling/ci/modules lists them, and the
 # ones whose Makefile defines a verb. A module leaves out a verb it has
 # no use for rather than defining an empty one.
-MODULES := $(shell sed 's/\#.*//' tooling/ci/modules | awk 'NF {print $$1}')
+MODULE_TABLE := $(shell sed 's/\#.*//' tooling/ci/modules | awk 'NF {print $$1}')
+MODULES := $(MODULE_TABLE)
 modules-with = $(strip $(foreach m,$(MODULES),$(if $(shell grep -q '^$(1):' $(m)/Makefile && echo y),$(m))))
 
 # Every verb a module answers, run in each module defining it, in table
@@ -28,6 +29,7 @@ VERBS := ci install format lint test build gen check-gen stack-up suites integra
 .PHONY: image-check image-save image-load
 
 $(VERBS):
+	@test -z '$(filter-out $(MODULE_TABLE),$(MODULES))' || { echo '$@: tooling/ci/modules lists no $(filter-out $(MODULE_TABLE),$(MODULES))' >&2; exit 1; }
 	@test -n '$(call modules-with,$@)' || { echo '$@: no module defines it — tooling/ci/modules or a module Makefile is misread'; exit 1; }
 	@echo '$@: $(words $(call modules-with,$@)) modules — $(call modules-with,$@)'
 	@failed=; for m in $(call modules-with,$@); do \
