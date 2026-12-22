@@ -62,7 +62,7 @@ export function ChatRow({
       >
         <ChatMark grn={chat.with} name={chat.name} size={22} />
         <span className="min-w-0 flex-1 truncate">{chat.name}</span>
-        <UnreadBadge count={chat.unread} />
+        {!current && <UnreadDot count={chat.unread} />}
       </IntentLink>
     </li>
   );
@@ -118,7 +118,7 @@ export function ChatPreviewRow({
             <span className="min-w-0 flex-1 truncate text-muted-foreground">
               {chat.last}
             </span>
-            <UnreadBadge count={chat.unread} />
+            <UnreadDot count={chat.unread} large />
           </span>
         </span>
       </IntentLink>
@@ -156,13 +156,26 @@ export function CandidateRow({
   );
 }
 
-/** How many messages wait unread, said as a badge; nothing at zero. */
-export function UnreadBadge({ count }: { count: number }) {
+/**
+ * That messages wait unread, as a dot; the number is said, not shown.
+ * Nothing at zero. `large` is the page's own list, a finger's read.
+ */
+export function UnreadDot({
+  count,
+  large = false,
+}: {
+  count: number;
+  large?: boolean;
+}) {
   const t = useTranslator();
   if (count <= 0) return null;
   return (
-    <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
-      <span aria-hidden>{count}</span>
+    <span className="inline-flex shrink-0">
+      <span
+        aria-hidden
+        data-unread
+        className={cn("rounded-full bg-brand", large ? "size-2" : "size-1.75")}
+      />
       <span className="sr-only">{t("chat.unread", { count })}</span>
     </span>
   );
