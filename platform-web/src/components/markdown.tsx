@@ -24,6 +24,29 @@ export function Markdown({ text, chip }: { text: string; chip?: Chip }) {
   );
 }
 
+/** A body's words on one line, without the marks Markdown sets. */
+export function plainText(text: string): string {
+  const words = (tokens: Token[]): string =>
+    tokens
+      .map((token) => {
+        if (token.type === "list") {
+          return (token as Tokens.List).items
+            .map((item) => words(item.tokens))
+            .join(" ");
+        }
+        if (token.type === "heading" || token.type === "paragraph") {
+          return `${words(token.tokens ?? [])} `;
+        }
+        if ("tokens" in token && token.tokens) return words(token.tokens);
+        if (token.type === "space" || token.type === "br") return " ";
+        return "text" in token ? String(token.text) : token.raw;
+      })
+      .join("");
+  return words(Lexer.lex(text, { gfm: true, breaks: true }))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** The reference a link is, if it is one. */
 const referenceOf = (link: Tokens.Link): Reference | undefined => {
   const m = /^(node|person):(\S+)$/.exec(link.href.trim());

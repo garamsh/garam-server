@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { GaramApiError, garamFetchAuthenticated, parserFor } from "@/lib/garam";
+import {
+  GaramApiError,
+  GaramUnreachableError,
+  garamFetchAuthenticated,
+  parserFor,
+} from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { lookupBotPlaces } from "./bots";
@@ -18,6 +23,8 @@ export type BotDeclaration = {
   auth?: "apiKey" | "subscription";
   model?: string;
   accounts?: string[];
+  /** Whether it may use a paid key, as a model route's is. */
+  paidKeys?: boolean;
 };
 
 type Declaration = components["schemas"]["Declaration"];
@@ -51,6 +58,7 @@ const Edited = z.object({
         auth: z.enum(["apiKey", "subscription"]).optional(),
         model: z.string().optional(),
         accounts: z.array(z.string()).optional(),
+        paidKeys: z.boolean().optional(),
       })
       .optional(),
   }),
@@ -85,4 +93,24 @@ export async function readBotDeclaration(
     }
   }
   return null;
+}
+
+/**
+ * Whether a bot is declared with no way to a model: it signs in by a key
+ * and may not use a paid one, which is what every model route holds
+ * (garam `bot/operator/internal/workspaceaccess/issuer.go`), so it runs
+ * and never answers. False where that cannot be read.
+ */
+export async function lacksModel(org: string, bot: string): Promise<boolean> {
+  try {
+    const declared = await readBotDeclaration(org, bot);
+    return (
+      declared !== null &&
+      declared.auth !== "subscription" &&
+      declared.paidKeys !== true
+    );
+  } catch (error) {
+    if (error instanceof GaramUnreachableError) return false;
+    throw error;
+  }
 }

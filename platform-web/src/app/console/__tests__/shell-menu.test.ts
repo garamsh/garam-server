@@ -64,7 +64,6 @@ describe("the organization's menu", () => {
 
   it("lists Admin as one level under four headings, with no row for a page that is a view of another", () => {
     const admin = SHELL_MENU.find((entry) => entry.id === "admin");
-    expect(admin?.expanded).toBe(true);
     expect(flatItems(admin?.items ?? [])).toHaveLength(
       admin?.items.length ?? -1,
     );

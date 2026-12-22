@@ -15,6 +15,12 @@ import type { BotProfile } from "../../../../_components/bot-profile";
 import { orgHref } from "../../../../_components/navigation";
 import { availabilityState } from "../../apps/[app]/[instance]/_components/declared-bot-state";
 
+const PRESENCE = {
+  online: "ok",
+  away: "warn",
+  offline: "neutral",
+} as const;
+
 type Reads = {
   agents: Awaited<ReturnType<typeof lookupAgents>>;
   registered: Awaited<ReturnType<typeof lookupRegisteredBots>>;
@@ -22,37 +28,48 @@ type Reads = {
   t: ReturnType<typeof translator>;
 };
 
+/** The bot a chat is open with. */
+export type OpenBot = {
+  profile: BotProfile;
+  /**
+   * What its state says of why it would not answer; null for a bot that
+   * is working, and for one whose state was not read.
+   */
+  trouble: string | null;
+};
+
 /**
- * The profile of the bot a chat is open with, from the lists the Chat
- * page already read, as Bots draws it. It reads only what that bot's
+ * The bot a chat is open with, from the lists the Chat page already
+ * read, its profile as Bots draws it. It reads only what that bot's
  * state needs; a bot none of the lists names has no profile.
  */
-export async function openBotProfile(
+export async function openBot(
   org: string,
   grn: string,
   name: string,
   { agents, registered, chatBots, t }: Reads,
-): Promise<BotProfile | null> {
+): Promise<OpenBot | null> {
   const cluster =
     chatBots.status === "ok"
       ? chatBots.data.find((bot) => bot.grn === grn)
       : undefined;
   if (cluster) {
-    const state = availabilityState(
-      await lookupBotAvailability(org, slugFromGrn(grn)),
-      cluster.instanceName,
-      t,
-    );
+    const availability = await lookupBotAvailability(org, slugFromGrn(grn));
+    const state = availabilityState(availability, cluster.instanceName, t);
+    const read = availability !== "refused" && availability !== "unread";
     return {
-      grn,
-      name,
-      state: { tone: state.tone, label: state.label },
-      detail: state.sentence,
-      place: "cluster",
-      placeName: cluster.instanceName,
-      owner: null,
-      chatHref: null,
-      settingsHref: null,
+      profile: {
+        grn,
+        name,
+        state: { tone: state.tone, label: state.label },
+        detail: state.sentence,
+        place: "cluster",
+        placeName: cluster.instanceName,
+        owner: null,
+        chatHref: null,
+        settingsHref: null,
+      },
+      trouble: read && state.tone !== "ok" ? state.sentence : null,
     };
   }
   const owned =
@@ -63,24 +80,26 @@ export async function openBotProfile(
     const presence = await lookupPresence(org);
     const status =
       presence.status === "ok" ? (presence.data.get(grn) ?? "offline") : null;
+    const label =
+      status === null
+        ? t("console.agentStatus.notChecked")
+        : t(`people.presence.${status}`);
     return {
-      grn,
-      name,
-      state:
-        status === null
-          ? { tone: "neutral", label: t("console.agentStatus.notChecked") }
-          : {
-              tone: { online: "ok", away: "warn", offline: "neutral" }[
-                status
-              ] as BotProfile["state"]["tone"],
-              label: t(`people.presence.${status}`),
-            },
-      detail: null,
-      place: "pc",
-      placeName: null,
-      owner: owned.owner.name,
-      chatHref: null,
-      settingsHref: null,
+      profile: {
+        grn,
+        name,
+        state: { tone: status === null ? "neutral" : PRESENCE[status], label },
+        detail: null,
+        place: "pc",
+        placeName: null,
+        owner: owned.owner.name,
+        chatHref: null,
+        settingsHref: null,
+      },
+      trouble:
+        status === null || status === "online"
+          ? null
+          : t("chat.botState", { state: label }),
     };
   }
   const agent =
@@ -98,17 +117,20 @@ export async function openBotProfile(
   const holder = holderOf(agent, names);
   const health = agentHealth("reported", agent, holder?.name ?? null, t);
   return {
-    grn,
-    name: agentDisplayName({
-      identifier: slugFromGrn(grn),
-      name: agent.name ?? null,
-    }),
-    state: { tone: health.tone, label: health.label },
-    detail: health.detail,
-    place: "cluster",
-    placeName: holder?.name ?? null,
-    owner: null,
-    chatHref: null,
-    settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}`),
+    profile: {
+      grn,
+      name: agentDisplayName({
+        identifier: slugFromGrn(grn),
+        name: agent.name ?? null,
+      }),
+      state: { tone: health.tone, label: health.label },
+      detail: health.detail,
+      place: "cluster",
+      placeName: holder?.name ?? null,
+      owner: null,
+      chatHref: null,
+      settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}`),
+    },
+    trouble: health.tone === "ok" ? null : health.detail,
   };
 }

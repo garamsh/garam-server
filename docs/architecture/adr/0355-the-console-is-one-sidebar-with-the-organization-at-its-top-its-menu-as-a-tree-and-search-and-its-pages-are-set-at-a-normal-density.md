@@ -1,6 +1,7 @@
 # ADR 0355: The console is one sidebar with the organization at its top, its menu as a tree and search, and its pages are set at a normal density
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0384](./0384-only-the-menus-current-entry-is-unfolded-and-a-chat-is-a-pane-whose-messages-alone-scroll-with-a-face-on-every-bot-and-the-reason-no-answer-came.md) (what is unfolded)
 > Date: 2026-12-21
 
 Drafted for garam#3189, the UI and UX review of the console, after

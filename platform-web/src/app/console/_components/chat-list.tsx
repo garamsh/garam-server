@@ -6,25 +6,28 @@ import { useState, useTransition } from "react";
 import { Button } from "@garam/design/ui/button";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { ChatSections } from "./chat-rows";
+import { ChatPreviewRow, ChatRow, type ReadAt } from "./chat-rows";
 import { moreChats } from "./load-more-chats";
 import type { ShellChat, ShellChats } from "./org-shell";
 
 /**
- * What the sidebar's menu holds under Chat (ADR-0276, mockup 8 OChat): the
- * caller's groups and direct chats with an unread count on each, the
- * latest first, and the one on screen marked. The first page is what the
- * organization's layout read; "More chats" reads the next by its cursor
+ * The caller's chats, the latest first, with an unread count on each
+ * (ADR-0276): under Chat in the sidebar's menu, the one on screen
+ * marked, and given `preview` as the page's own list, with each chat's
+ * last message. The first page is what the server read; "More chats" reads the next by its cursor
  * and adds it below. A new read of the layout replaces what was added,
  * since the pages after it are only as old as the first.
  */
 export function ChatList({
   org,
   chats,
+  preview,
   onNavigate,
 }: {
   org: string;
   chats: ShellChats | null | undefined;
+  /** Draws the page's list, its times against this. */
+  preview?: ReadAt;
   onNavigate?: () => void;
 }) {
   const t = useTranslator();
@@ -39,7 +42,7 @@ export function ChatList({
 
   if (!chats) {
     return (
-      <p className="px-3 py-2 text-sm text-muted-foreground">
+      <p className="px-2 py-1.5 text-sm text-muted-foreground">
         {t("chat.listUnavailable")}
       </p>
     );
@@ -66,18 +69,32 @@ export function ChatList({
   };
 
   return (
-    <nav aria-label={t("chat.list")} className="flex flex-col gap-4">
-      <ChatSections
-        org={org}
-        rows={rows}
-        currentWith={current}
-        onNavigate={onNavigate}
-      />
+    <nav aria-label={t("chat.list")} className="flex flex-col">
+      <ul className="flex flex-col gap-px">
+        {rows.map((chat) =>
+          preview ? (
+            <ChatPreviewRow
+              key={chat.with}
+              org={org}
+              chat={chat}
+              read={preview}
+            />
+          ) : (
+            <ChatRow
+              key={chat.with}
+              org={org}
+              chat={chat}
+              current={chat.with === current}
+              onNavigate={onNavigate}
+            />
+          ),
+        )}
+      </ul>
       {next && (
         <Button
           type="button"
           variant="ghost"
-          className="justify-start px-3"
+          className="justify-start px-2 text-muted-foreground max-md:h-11"
           disabled={pending}
           onClick={more}
         >
@@ -85,7 +102,7 @@ export function ChatList({
         </Button>
       )}
       {failed && (
-        <p role="alert" className="px-3 text-sm text-muted-foreground">
+        <p role="alert" className="px-2 text-sm text-muted-foreground">
           {t("chat.moreFailed")}
         </p>
       )}

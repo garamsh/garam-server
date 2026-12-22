@@ -2,7 +2,7 @@
 
 import {
   Check,
-  ChevronRight,
+  ChevronDown,
   ChevronsUpDown,
   Menu,
   Package,
@@ -12,11 +12,10 @@ import {
   Store,
   UserRound,
 } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Fragment,
   useEffect,
-  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -87,7 +86,7 @@ type Navigate = { onNavigate?: () => void };
  * that leads to it (`aria-current`), in the accent colour.
  */
 const ROW =
-  "flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent active:bg-sidebar-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground has-data-[pending=true]:bg-sidebar-accent has-data-[pending=true]:font-medium has-data-[pending=true]:text-sidebar-accent-foreground";
+  "flex h-8 max-md:h-11 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent active:bg-sidebar-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground has-data-[pending=true]:bg-sidebar-accent has-data-[pending=true]:font-medium has-data-[pending=true]:text-sidebar-accent-foreground";
 
 const ICON = "size-4 shrink-0 text-muted-foreground";
 
@@ -136,7 +135,7 @@ function OrgSwitcher({ orgs, onNavigate }: Props & Navigate) {
           <button
             type="button"
             aria-label={t("shell.switchOrg", { name })}
-            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left max-md:h-11 outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
           >
             {location.kind === "store" ? (
               <span className="flex size-6 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
@@ -183,7 +182,7 @@ function OrgSwitcher({ orgs, onNavigate }: Props & Navigate) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button asChild variant="ghost" size="icon-sm">
+      <Button asChild variant="ghost" size="icon-sm" className="max-md:size-11">
         <IntentLink
           href="/console/orgs"
           onClick={onNavigate}
@@ -206,7 +205,7 @@ function SearchButton() {
       <button
         type="button"
         onClick={openPalette}
-        className="flex h-8 w-full items-center gap-2 rounded-md border bg-background px-2 text-sm text-muted-foreground shadow-xs outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex h-8 w-full items-center gap-2 rounded-md border bg-background max-md:h-11 px-2 text-sm text-muted-foreground shadow-xs outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <Search aria-hidden className="size-4" />
         <span className="flex-1 text-left">{t("shell.search")}</span>
@@ -241,7 +240,7 @@ function ItemRow({
   return (
     <li>
       {item.group && !hidden.has(item.segment) && (
-        <p className="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+        <p className="px-2 pt-2.5 pb-1 text-caption font-medium text-muted-foreground">
           {t(item.group)}
         </p>
       )}
@@ -250,8 +249,8 @@ function ItemRow({
           href={itemHref(org, item)}
           onClick={onNavigate}
           aria-current={current === item.segment ? "page" : undefined}
-          className={cn(ROW, "text-sidebar-foreground/90")}
-          style={{ paddingLeft: `${2.25 + depth * 0.75}rem` }}
+          className={ROW}
+          style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
         >
           <span className="truncate">{t(item.label)}</span>
         </IntentLink>
@@ -296,139 +295,108 @@ function EntryNode({
   org,
   segment,
   hidden,
-  toggled,
-  onToggle,
   onNavigate,
 }: {
   entry: ShellEntry;
   org: string;
   segment: string;
   hidden: ReadonlySet<string>;
-  toggled: boolean | undefined;
-  onToggle: (open: boolean) => void;
   onNavigate?: () => void;
 }) {
   const t = useTranslator();
   const shell = useOrgShell();
-  const id = useId();
+  const inChat = useSearchParams().has("with");
   const sublist = useSublist(entry, hidden);
-  const inside =
-    entry.home === "" ? segment === "" : entryOf(segment)?.id === entry.id;
-  // The entry that holds the page on screen is always unfolded, so the
-  // page's row is always in view; any other one as the caller left it.
-  const open =
-    sublist !== null && (inside || entry.expanded === true || toggled === true);
+  // The entry that holds the page on screen is the one unfolded.
+  const open = entryOf(segment)?.id === entry.id;
+  const unfolded = open && sublist !== null;
+  // A chat on screen is marked on its own row under Chat.
+  const current =
+    open &&
+    (sublist === null || segment === entry.home) &&
+    !(sublist === "chat" && inChat);
   const label = t(entry.label);
+  const action =
+    unfolded &&
+    sublist === "chat" &&
+    entry.action &&
+    !hidden.has(entry.action.segment) &&
+    shell?.chats?.bots !== false
+      ? entry.action
+      : undefined;
 
   return (
     <li>
-      <div className="group/row relative">
+      <div className="relative">
         <IntentLink
           href={orgHref(org, entry.home)}
           onClick={onNavigate}
-          aria-current={
-            inside && (sublist === null || segment === entry.home)
-              ? "page"
-              : undefined
-          }
-          className={cn(ROW, sublist !== null && "pr-8")}
+          aria-current={current ? "page" : undefined}
+          className={cn(
+            ROW,
+            open && "font-medium text-sidebar-accent-foreground",
+            unfolded && "pr-8",
+            action && "pr-15 max-md:pr-20",
+          )}
         >
           <entry.icon aria-hidden className={ICON} />
           <span className="flex-1 truncate">{label}</span>
-          {entry.id === "chat" && (
-            // The count over every conversation, not the first page's.
+          {entry.id === "chat" && !unfolded && (
+            // The count over every conversation, not the first page's;
+            // unfolded, each chat carries its own.
             <UnreadBadge count={shell?.chats?.unread ?? 0} />
           )}
           {entry.id === "inbox" && <YoursBadge />}
         </IntentLink>
-        {sublist !== null && inside && !entry.expanded && (
-          <ChevronRight
+        {action && (
+          <IntentLink
+            href={orgHref(org, action.segment)}
+            onClick={onNavigate}
+            aria-label={t(action.label)}
+            title={t(action.label)}
+            className="absolute top-1 right-8 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:top-0 max-md:size-11"
+          >
+            <Plus aria-hidden className="size-4" />
+          </IntentLink>
+        )}
+        {unfolded && (
+          <ChevronDown
             aria-hidden
-            className="pointer-events-none absolute top-2 right-2 size-4 rotate-90 text-muted-foreground"
+            className="pointer-events-none absolute top-2 right-2 size-4 text-muted-foreground max-md:top-3.5"
           />
         )}
-        {sublist !== null && !inside && !entry.expanded && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={open ? id : undefined}
-            aria-label={t(open ? "shell.collapse" : "shell.expand", {
-              name: label,
-            })}
-            onClick={() => onToggle(!open)}
-            className={cn(
-              "absolute top-1 right-1 flex size-6 items-center justify-center rounded text-muted-foreground outline-none transition-opacity duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 group-hover/row:opacity-100",
-              open ? "opacity-100" : "opacity-0",
-            )}
-          >
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                "size-4 transition-transform duration-200 ease-out",
-                open && "rotate-90",
-              )}
-            />
-          </button>
-        )}
       </div>
-      {open && (
-        <div
-          id={id}
-          className="animate-in duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none"
-        >
-          <div>
-            {sublist === "chat" ? (
-              <div className="flex flex-col gap-px py-0.5 pl-4">
-                {entry.action &&
-                  !hidden.has(entry.action.segment) &&
-                  shell?.chats?.bots !== false && (
-                    <IntentLink
-                      href={orgHref(org, entry.action.segment)}
-                      onClick={onNavigate}
-                      className={cn(ROW, "text-muted-foreground")}
-                    >
-                      <Plus aria-hidden className="size-4" />
-                      {t(entry.action.label)}
-                    </IntentLink>
-                  )}
-                <ChatList
-                  org={org}
-                  chats={shell?.chats}
-                  onNavigate={onNavigate}
-                />
-              </div>
-            ) : sublist === "cowork" ? (
-              <div className="py-0.5 pl-4">
-                <CoworkColumn onNavigate={onNavigate} />
-              </div>
-            ) : (
-              <ul aria-label={label} className="flex flex-col gap-px py-0.5">
-                {sublist
-                  .flatMap((item) =>
-                    // The entry's own row leads to its first page; what
-                    // that page holds is listed under it.
-                    item.segment === entry.home
-                      ? (item.children ?? [])
-                      : [item],
-                  )
-                  .filter((item) => item.under === undefined)
-                  .map((item) => (
-                    <ItemRow
-                      key={item.segment}
-                      item={item}
-                      org={org}
-                      current={
-                        entry.items.find((own) => own.segment === segment)
-                          ?.under ?? segment
-                      }
-                      hidden={hidden}
-                      depth={0}
-                      onNavigate={onNavigate}
-                    />
-                  ))}
-              </ul>
-            )}
-          </div>
+      {unfolded && (
+        <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
+          {sublist === "chat" ? (
+            <ChatList org={org} chats={shell?.chats} onNavigate={onNavigate} />
+          ) : sublist === "cowork" ? (
+            <CoworkColumn onNavigate={onNavigate} />
+          ) : (
+            <ul aria-label={label} className="flex flex-col gap-px">
+              {sublist
+                .flatMap((item) =>
+                  // The entry's own row leads to its first page; what
+                  // that page holds is listed under it.
+                  item.segment === entry.home ? (item.children ?? []) : [item],
+                )
+                .filter((item) => item.under === undefined)
+                .map((item) => (
+                  <ItemRow
+                    key={item.segment}
+                    item={item}
+                    org={org}
+                    current={
+                      entry.items.find((own) => own.segment === segment)
+                        ?.under ?? segment
+                    }
+                    hidden={hidden}
+                    depth={0}
+                    onNavigate={onNavigate}
+                  />
+                ))}
+            </ul>
+          )}
         </div>
       )}
     </li>
@@ -437,18 +405,13 @@ function EntryNode({
 
 /**
  * An organization's menu as one tree (ADR-0355): each entry opens its
- * page, and one with lists under it unfolds them in place, open where
- * the page on screen is inside it and wherever the caller unfolded it.
+ * page, and the one the page on screen is inside is unfolded in place,
+ * and no other.
  */
 function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
   const t = useTranslator();
   const location = parseConsolePath(usePathname());
   const shell = useOrgShell();
-  // What the caller unfolded, per organization: another organization's
-  // menu opens as its own pages leave it.
-  const [toggled, setToggled] = useState<
-    Record<string, Record<string, boolean>>
-  >({});
   if (location.kind !== "org" || isUnknownOrg(location, orgs)) return null;
 
   const hidden = new Set(shell?.hidden);
@@ -465,13 +428,6 @@ function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
             org={location.org}
             segment={location.section.segment}
             hidden={hidden}
-            toggled={toggled[location.org]?.[entry.id]}
-            onToggle={(open) =>
-              setToggled((was) => ({
-                ...was,
-                [location.org]: { ...was[location.org], [entry.id]: open },
-              }))
-            }
             onNavigate={onNavigate}
           />
         </Fragment>
@@ -527,7 +483,12 @@ function Foot({ nickname, onNavigate }: Props & Navigate) {
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button asChild variant="ghost" size="icon-sm">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon-sm"
+              className="max-md:size-11"
+            >
               <IntentLink
                 href="/console/store"
                 onClick={onNavigate}
@@ -600,21 +561,29 @@ export function ShellTopBar(props: Props) {
     window.addEventListener(OPEN_PALETTE, onOpen);
     return () => window.removeEventListener(OPEN_PALETTE, onOpen);
   }, []);
-  const name =
-    location.kind === "org"
+  // On Chat the page is the list of chats, so the bar titles it.
+  const shell = useOrgShell();
+  const chatOf =
+    location.kind === "org" && location.section.segment === "chat"
+      ? location.org
+      : null;
+  const name = chatOf
+    ? t("chat.title")
+    : location.kind === "org"
       ? (props.orgs?.find((org) => org.slug === location.org)?.name ??
         location.org)
       : location.kind === "store"
         ? t("store.title")
         : "garam";
   return (
-    <div className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur md:hidden">
+    <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur group-has-[[data-thread]]/console:hidden md:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button
             type="button"
             variant="ghost"
             size="icon"
+            className="size-11"
             aria-label={t("shell.sidebar")}
           >
             <Menu />
@@ -639,7 +608,17 @@ export function ShellTopBar(props: Props) {
           <SidebarContent {...props} onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
-      <span className="truncate font-semibold">{name}</span>
+      <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
+      {chatOf && shell?.chats?.bots !== false && (
+        <Button asChild variant="ghost" size="icon" className="size-11">
+          <IntentLink
+            href={orgHref(chatOf, "chat?new=1")}
+            aria-label={t("chat.new")}
+          >
+            <Plus />
+          </IntentLink>
+        </Button>
+      )}
     </div>
   );
 }

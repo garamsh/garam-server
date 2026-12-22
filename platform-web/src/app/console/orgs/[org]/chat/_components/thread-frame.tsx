@@ -1,45 +1,68 @@
 "use client";
 
-import { MemberMark, type MarkKind } from "@/components/member-mark";
+import { ArrowLeft, ChevronRight } from "lucide-react";
+
+import { StatusDot } from "@/components/status-dot";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { Button } from "@garam/design/ui/button";
 
 import {
   BotProfilePanel,
+  placeText,
   useBotProfile,
   type BotProfile,
 } from "../../../../_components/bot-profile";
+import { ChatMark } from "../../../../_components/chat-rows";
+import { IntentLink } from "../../../../_components/intent-link";
+import { orgHref } from "../../../../_components/navigation";
 
 /**
- * The open conversation with its header. Where the other end is a bot,
- * its name is a button that opens the bot's profile beside the
- * conversation and closes it again (garam ADR-0365); the panel is the
- * one Bots opens.
+ * The open conversation: one line on who it is with, what was said, which
+ * alone scrolls, and at the bottom where to write or why one cannot.
+ * Where the other end is a bot, its name is a button that opens the
+ * bot's profile beside the conversation and closes it again (garam
+ * ADR-0365); the panel is the one Bots opens.
  */
 export function ThreadFrame({
+  org,
+  grn,
   name,
-  heading,
   caption,
-  mark,
   profile,
+  foot,
   children,
 }: {
+  org: string;
+  grn: string;
   name: string;
-  /** The header's title: the name, or the group's with its `#`. */
-  heading: string;
+  /** What the line under the name says where it is no bot's state. */
   caption: string | null;
-  mark: MarkKind;
   /** The bot's profile; none where the other end is not a bot. */
   profile: BotProfile | null;
+  /** What stands under the messages; none where they were not read. */
+  foot?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const t = useTranslator();
   const panel = useBotProfile();
   const shown = profile !== null && panel.grn === profile.grn;
   return (
-    <div className="flex items-start gap-6">
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <header className="flex items-center gap-3 border-b pb-3">
-          <MemberMark kind={mark} name={name} />
-          <div className="flex min-w-0 flex-col">
-            <h2 className="truncate text-lg font-semibold">
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b px-6 max-md:gap-1 max-md:px-2">
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className="size-11 md:hidden"
+          >
+            <IntentLink href={orgHref(org, "chat")} aria-label={t("chat.back")}>
+              <ArrowLeft />
+            </IntentLink>
+          </Button>
+          <ChatMark grn={grn} name={name} size={36} />
+          <div className="relative flex min-w-0 flex-col rounded-md px-2 py-0.5 has-[button:hover]:bg-accent max-md:min-h-11 max-md:justify-center">
+            <h1 className="flex min-w-0 text-base leading-snug font-semibold">
               {profile ? (
                 <button
                   type="button"
@@ -50,20 +73,40 @@ export function ThreadFrame({
                       ? panel.close()
                       : panel.open(profile.grn, event.currentTarget)
                   }
-                  className="max-w-full truncate rounded-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  // The whole block opens it, the state's line included.
+                  className="flex min-w-0 items-center gap-0.5 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                 >
-                  {heading}
+                  <span className="truncate">{name}</span>
+                  <ChevronRight
+                    aria-hidden
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
                 </button>
               ) : (
-                heading
+                <span className="truncate">{name}</span>
               )}
-            </h2>
-            {caption && (
-              <p className="text-sm text-muted-foreground">{caption}</p>
+            </h1>
+            {profile ? (
+              <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                <StatusDot {...profile.state} className="text-xs" />
+                <span aria-hidden>·</span>
+                <span className="truncate">
+                  {placeText(profile.place, profile.placeName, t)}
+                </span>
+              </p>
+            ) : (
+              caption && (
+                <p className="text-xs text-muted-foreground">{caption}</p>
+              )
             )}
           </div>
         </header>
         {children}
+        {foot && (
+          <div className="shrink-0 px-6 pt-2 pb-5 max-md:px-3 max-md:pb-3">
+            <div className="mx-auto w-full max-w-190">{foot}</div>
+          </div>
+        )}
       </div>
       {shown && (
         <BotProfilePanel

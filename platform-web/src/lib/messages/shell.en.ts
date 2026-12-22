@@ -9,8 +9,6 @@ export const shellEn = {
   "shell.menu": "Menu",
   "shell.sidebar": "Sidebar",
   "shell.search": "Search",
-  "shell.expand": "Open {name}",
-  "shell.collapse": "Close {name}",
   "shell.switchOrg": "{name}, switch organization",
   "shell.settings": "App settings",
   "shell.theme": "Theme",

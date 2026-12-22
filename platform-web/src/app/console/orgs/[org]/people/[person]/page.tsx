@@ -190,7 +190,7 @@ export default async function PersonPage({ params }: Params) {
   return (
     <>
       <DetailPage
-        mark={<MemberMark kind="person" name={name} className="size-7" />}
+        mark={<MemberMark kind="person" name={name} size={28} />}
         name={name}
         idLabel={t("people.member.idLabel")}
         id={person}

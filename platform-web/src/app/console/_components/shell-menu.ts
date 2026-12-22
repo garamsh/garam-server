@@ -43,8 +43,6 @@ export type ShellEntry = {
   action?: { label: MessageKey; segment: string };
   /** Shown to administrators only (decision 3). */
   adminOnly?: boolean;
-  /** Always unfolded, with no fold button, wherever the page on screen is. */
-  expanded?: boolean;
   /** Opens the second group, set a little apart from the first. */
   apart?: boolean;
 };
@@ -109,7 +107,6 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     icon: Settings,
     home: "overview",
     adminOnly: true,
-    expanded: true,
     items: [
       { label: "shell.admin.overview", segment: "overview" },
       {

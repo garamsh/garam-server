@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { Markdown } from "@/components/markdown";
+import { Markdown, plainText } from "@/components/markdown";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 
 function draw(text: string, chip?: Parameters<typeof Markdown>[0]["chip"]) {
@@ -66,5 +66,13 @@ describe("Markdown", () => {
 
     expect(screen.getByText("node:n-plan:Plan")).toBeVisible();
     expect(screen.getByText("person:grn-ada:Ada")).toBeVisible();
+  });
+});
+
+describe("plainText", () => {
+  it("gives a message's words on one line, without its marks", () => {
+    expect(
+      plainText("# Done\n\n**Three** `files`\n\n- one\n- [two](https://a.b)"),
+    ).toBe("Done Three files one two");
   });
 });
