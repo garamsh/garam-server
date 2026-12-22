@@ -331,14 +331,21 @@ func (s *Server) Logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Me returns the signed-in user.
+// Me returns the signed-in user, and whether the account has a
+// password to change (ADR-0378).
 func (s *Server) Me(w http.ResponseWriter, r *http.Request) {
 	u, err := s.currentUser(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
+	_, err = s.credentials.Get(r.Context(), u.GRN)
+	if err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
+		writeError(w, err)
+		return
+	}
+	hasPassword := err == nil
+	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname, HasPassword: &hasPassword})
 }
 
 // UpdateMe changes the signed-in user's nickname. A user is named by

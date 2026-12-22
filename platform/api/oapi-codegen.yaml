@@ -6,3 +6,18 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
+  # Operations garam's description holds and this server does not build
+  # yet: conversations on a page (garam ADR-0379). The change that builds
+  # one takes it off this list; until then its route is not served.
+  exclude-operation-ids:
+    - changeBotCoworkSharedPageComment
+    - changeCoworkComment
+    - changeCoworkCopyComment
+    - changeCoworkSharedPageComment
+    - deleteBotCoworkSharedPageComment
+    - deleteCoworkComment
+    - deleteCoworkCopyComment
+    - deleteCoworkSharedPageComment
+    - listBotCoworkSharedPageComments
+    - listCoworkCopyComments
+    - listCoworkSharedPageComments

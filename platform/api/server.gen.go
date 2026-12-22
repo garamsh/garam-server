@@ -7860,38 +7860,8 @@ type DeleteCoworkCopyParams struct {
 	CommentsRevision *int64 `form:"commentsRevision,omitempty" json:"commentsRevision,omitempty"`
 }
 
-// ListCoworkCopyCommentsParams defines parameters for ListCoworkCopyComments.
-type ListCoworkCopyCommentsParams struct {
-	// Thread Reads the one conversation this comment began, open or resolved.
-	Thread *CoworkThreadOf `form:"thread,omitempty" json:"thread,omitempty"`
-
-	// Resolved Lists the resolved conversations in place of the open ones.
-	Resolved *CoworkResolved `form:"resolved,omitempty" json:"resolved,omitempty"`
-
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
 // ListMyCoworkNoticesParams defines parameters for ListMyCoworkNotices.
 type ListMyCoworkNoticesParams struct {
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
-// ListCoworkSharedPageCommentsParams defines parameters for ListCoworkSharedPageComments.
-type ListCoworkSharedPageCommentsParams struct {
-	// Thread Reads the one conversation this comment began, open or resolved.
-	Thread *CoworkThreadOf `form:"thread,omitempty" json:"thread,omitempty"`
-
-	// Resolved Lists the resolved conversations in place of the open ones.
-	Resolved *CoworkResolved `form:"resolved,omitempty" json:"resolved,omitempty"`
-
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -8357,21 +8327,6 @@ type ListBotCoworkNoticesParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
-// ListBotCoworkSharedPageCommentsParams defines parameters for ListBotCoworkSharedPageComments.
-type ListBotCoworkSharedPageCommentsParams struct {
-	// Thread Reads the one conversation this comment began, open or resolved.
-	Thread *CoworkThreadOf `form:"thread,omitempty" json:"thread,omitempty"`
-
-	// Resolved Lists the resolved conversations in place of the open ones.
-	Resolved *CoworkResolved `form:"resolved,omitempty" json:"resolved,omitempty"`
-
-	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
-	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
-
-	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
-	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
-}
-
 // ListBotCoworkTasksParams defines parameters for ListBotCoworkTasks.
 type ListBotCoworkTasksParams struct {
 	// Done List the tasks that are done in place of the open ones.
@@ -8465,9 +8420,6 @@ type PutCoworkCopyJSONRequestBody = CoworkCopyWrite
 // CommentCoworkCopyJSONRequestBody defines body for CommentCoworkCopy for application/json ContentType.
 type CommentCoworkCopyJSONRequestBody = CoworkCommentDraft
 
-// ChangeCoworkCopyCommentJSONRequestBody defines body for ChangeCoworkCopyComment for application/json ContentType.
-type ChangeCoworkCopyCommentJSONRequestBody = CoworkCommentChange
-
 // SetCoworkCopySharesJSONRequestBody defines body for SetCoworkCopyShares for application/json ContentType.
 type SetCoworkCopySharesJSONRequestBody = CoworkShareList
 
@@ -8479,9 +8431,6 @@ type ChangeCoworkSharedPageJSONRequestBody = CoworkSharedChange
 
 // CommentCoworkSharedPageJSONRequestBody defines body for CommentCoworkSharedPage for application/json ContentType.
 type CommentCoworkSharedPageJSONRequestBody = CoworkCommentDraft
-
-// ChangeCoworkSharedPageCommentJSONRequestBody defines body for ChangeCoworkSharedPageComment for application/json ContentType.
-type ChangeCoworkSharedPageCommentJSONRequestBody = CoworkCommentChange
 
 // ChangeMyPasswordJSONRequestBody defines body for ChangeMyPassword for application/json ContentType.
 type ChangeMyPasswordJSONRequestBody = PasswordChange
@@ -8556,9 +8505,6 @@ type CheckCoworkBotReadJSONRequestBody = CoworkBotReadCheckRequest
 
 // CommentCoworkNodeJSONRequestBody defines body for CommentCoworkNode for application/json ContentType.
 type CommentCoworkNodeJSONRequestBody = CoworkCommentDraft
-
-// ChangeCoworkCommentJSONRequestBody defines body for ChangeCoworkComment for application/json ContentType.
-type ChangeCoworkCommentJSONRequestBody = CoworkCommentChange
 
 // CatchUpCoworkLiveJSONRequestBody defines body for CatchUpCoworkLive for application/json ContentType.
 type CatchUpCoworkLiveJSONRequestBody = CoworkLiveVector
@@ -8803,9 +8749,6 @@ type ChangeBotCoworkSharedPageJSONRequestBody = CoworkSharedChange
 
 // CommentBotCoworkSharedPageJSONRequestBody defines body for CommentBotCoworkSharedPage for application/json ContentType.
 type CommentBotCoworkSharedPageJSONRequestBody = CoworkCommentDraft
-
-// ChangeBotCoworkSharedPageCommentJSONRequestBody defines body for ChangeBotCoworkSharedPageComment for application/json ContentType.
-type ChangeBotCoworkSharedPageCommentJSONRequestBody = CoworkCommentChange
 
 // SetBotIsolationJSONRequestBody defines body for SetBotIsolation for application/json ContentType.
 type SetBotIsolationJSONRequestBody = BotIsolationBody
@@ -9091,18 +9034,9 @@ type ServerInterface interface {
 	// PutCoworkCopy Keep or bring in step the copy of a shared personal page.
 	// (PUT /v1/me/cowork/copies/{source})
 	PutCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
-	// ListCoworkCopyComments The conversations on a shared personal page as its owner.
-	// (GET /v1/me/cowork/copies/{source}/comments)
-	ListCoworkCopyComments(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource, params ListCoworkCopyCommentsParams)
 	// CommentCoworkCopy Comment on a shared personal page as its owner.
 	// (POST /v1/me/cowork/copies/{source}/comments)
 	CommentCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
-	// DeleteCoworkCopyComment Delete a comment on a shared personal page as its owner.
-	// (DELETE /v1/me/cowork/copies/{source}/comments/{comment})
-	DeleteCoworkCopyComment(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource, coworkCommentID CoworkCommentID)
-	// ChangeCoworkCopyComment Change a comment on a shared personal page as its owner, or resolve or reopen its conversation.
-	// (PATCH /v1/me/cowork/copies/{source}/comments/{comment})
-	ChangeCoworkCopyComment(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource, coworkCommentID CoworkCommentID)
 	// SetCoworkCopyShares Set who a shared personal page is shared with.
 	// (PUT /v1/me/cowork/copies/{source}/shares)
 	SetCoworkCopyShares(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
@@ -9124,18 +9058,9 @@ type ServerInterface interface {
 	// ChangeCoworkSharedPage Change the body of a page shared with the caller to edit.
 	// (PATCH /v1/me/cowork/shared/{share})
 	ChangeCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID)
-	// ListCoworkSharedPageComments The conversations on a page shared with the caller.
-	// (GET /v1/me/cowork/shared/{share}/comments)
-	ListCoworkSharedPageComments(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID, params ListCoworkSharedPageCommentsParams)
 	// CommentCoworkSharedPage Comment on a page shared with the caller.
 	// (POST /v1/me/cowork/shared/{share}/comments)
 	CommentCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID)
-	// DeleteCoworkSharedPageComment Delete a comment on a page shared with the caller.
-	// (DELETE /v1/me/cowork/shared/{share}/comments/{comment})
-	DeleteCoworkSharedPageComment(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID, coworkCommentID CoworkCommentID)
-	// ChangeCoworkSharedPageComment Change a comment on a page shared with the caller, or resolve or reopen its conversation.
-	// (PATCH /v1/me/cowork/shared/{share}/comments/{comment})
-	ChangeCoworkSharedPageComment(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID, coworkCommentID CoworkCommentID)
 	// ExportCoworkSharedPage Export a page shared with the caller as a file.
 	// (GET /v1/me/cowork/shared/{share}/export)
 	ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, coworkShareID CoworkShareID, params ExportCoworkSharedPageParams)
@@ -9394,12 +9319,6 @@ type ServerInterface interface {
 	// CommentCoworkNode Comment on a page. Requires `iam:document.comment`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/comments)
 	CommentCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
-	// DeleteCoworkComment Delete a comment on a page. Requires `iam:document.comment`, or `iam:document.manage` for another writer's.
-	// (DELETE /v1/orgs/{org}/cowork/nodes/{node}/comments/{comment})
-	DeleteCoworkComment(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, coworkCommentID CoworkCommentID)
-	// ChangeCoworkComment Change a comment on a page, or resolve or reopen its conversation. Requires `iam:document.comment`.
-	// (PATCH /v1/orgs/{org}/cowork/nodes/{node}/comments/{comment})
-	ChangeCoworkComment(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, coworkCommentID CoworkCommentID)
 	// ExportCoworkNode Export a page as a file. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/export)
 	ExportCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, params ExportCoworkNodeParams)
@@ -10015,18 +9934,9 @@ type ServerInterface interface {
 	// ChangeBotCoworkSharedPage Change a page shared with the registered bot to edit. Presents the bot's credential.
 	// (PATCH /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share})
 	ChangeBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID)
-	// ListBotCoworkSharedPageComments The conversations on a page shared with the registered bot.
-	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments)
-	ListBotCoworkSharedPageComments(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID, params ListBotCoworkSharedPageCommentsParams)
 	// CommentBotCoworkSharedPage Comment on a page shared with the registered bot. Presents the bot's credential.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments)
 	CommentBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID)
-	// DeleteBotCoworkSharedPageComment Delete a comment on a page shared with the registered bot.
-	// (DELETE /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments/{comment})
-	DeleteBotCoworkSharedPageComment(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID, coworkCommentID CoworkCommentID)
-	// ChangeBotCoworkSharedPageComment Change a comment on a page shared with the registered bot, or resolve or reopen its conversation.
-	// (PATCH /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments/{comment})
-	ChangeBotCoworkSharedPageComment(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID, coworkCommentID CoworkCommentID)
 	// ListBotCoworkTasks List the tasks in a registered bot's Inbox. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/tasks)
 	ListBotCoworkTasks(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotCoworkTasksParams)
@@ -10998,87 +10908,6 @@ func (siw *ServerInterfaceWrapper) PutCoworkCopy(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
-// ListCoworkCopyComments operation middleware
-func (siw *ServerInterfaceWrapper) ListCoworkCopyComments(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "source" -------------
-	var coworkCopySource CoworkCopySource
-
-	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &coworkCopySource, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListCoworkCopyCommentsParams
-
-	// ------------- Optional query parameter "thread" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "thread", r.URL.Query(), &params.Thread, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "thread"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "resolved" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "resolved", r.URL.Query(), &params.Resolved, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resolved"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resolved", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListCoworkCopyComments(w, r, coworkCopySource, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // CommentCoworkCopy operation middleware
 func (siw *ServerInterfaceWrapper) CommentCoworkCopy(w http.ResponseWriter, r *http.Request) {
 
@@ -11096,76 +10925,6 @@ func (siw *ServerInterfaceWrapper) CommentCoworkCopy(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CommentCoworkCopy(w, r, coworkCopySource)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DeleteCoworkCopyComment operation middleware
-func (siw *ServerInterfaceWrapper) DeleteCoworkCopyComment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "source" -------------
-	var coworkCopySource CoworkCopySource
-
-	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &coworkCopySource, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "comment" -------------
-	var coworkCommentID CoworkCommentID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "comment", r.PathValue("comment"), &coworkCommentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteCoworkCopyComment(w, r, coworkCopySource, coworkCommentID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ChangeCoworkCopyComment operation middleware
-func (siw *ServerInterfaceWrapper) ChangeCoworkCopyComment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "source" -------------
-	var coworkCopySource CoworkCopySource
-
-	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &coworkCopySource, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "comment" -------------
-	var coworkCommentID CoworkCommentID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "comment", r.PathValue("comment"), &coworkCommentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeCoworkCopyComment(w, r, coworkCopySource, coworkCommentID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11341,87 +11100,6 @@ func (siw *ServerInterfaceWrapper) ChangeCoworkSharedPage(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
-// ListCoworkSharedPageComments operation middleware
-func (siw *ServerInterfaceWrapper) ListCoworkSharedPageComments(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "share" -------------
-	var coworkShareID CoworkShareID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "share", r.PathValue("share"), &coworkShareID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "share", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListCoworkSharedPageCommentsParams
-
-	// ------------- Optional query parameter "thread" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "thread", r.URL.Query(), &params.Thread, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "thread"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "resolved" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "resolved", r.URL.Query(), &params.Resolved, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resolved"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resolved", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListCoworkSharedPageComments(w, r, coworkShareID, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // CommentCoworkSharedPage operation middleware
 func (siw *ServerInterfaceWrapper) CommentCoworkSharedPage(w http.ResponseWriter, r *http.Request) {
 
@@ -11439,76 +11117,6 @@ func (siw *ServerInterfaceWrapper) CommentCoworkSharedPage(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CommentCoworkSharedPage(w, r, coworkShareID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DeleteCoworkSharedPageComment operation middleware
-func (siw *ServerInterfaceWrapper) DeleteCoworkSharedPageComment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "share" -------------
-	var coworkShareID CoworkShareID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "share", r.PathValue("share"), &coworkShareID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "share", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "comment" -------------
-	var coworkCommentID CoworkCommentID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "comment", r.PathValue("comment"), &coworkCommentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteCoworkSharedPageComment(w, r, coworkShareID, coworkCommentID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ChangeCoworkSharedPageComment operation middleware
-func (siw *ServerInterfaceWrapper) ChangeCoworkSharedPageComment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "share" -------------
-	var coworkShareID CoworkShareID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "share", r.PathValue("share"), &coworkShareID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "share", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "comment" -------------
-	var coworkCommentID CoworkCommentID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "comment", r.PathValue("comment"), &coworkCommentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeCoworkSharedPageComment(w, r, coworkShareID, coworkCommentID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14578,94 +14186,6 @@ func (siw *ServerInterfaceWrapper) CommentCoworkNode(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CommentCoworkNode(w, r, org, coworkNodeID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DeleteCoworkComment operation middleware
-func (siw *ServerInterfaceWrapper) DeleteCoworkComment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "node" -------------
-	var coworkNodeID CoworkNodeID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "comment" -------------
-	var coworkCommentID CoworkCommentID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "comment", r.PathValue("comment"), &coworkCommentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteCoworkComment(w, r, org, coworkNodeID, coworkCommentID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ChangeCoworkComment operation middleware
-func (siw *ServerInterfaceWrapper) ChangeCoworkComment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "node" -------------
-	var coworkNodeID CoworkNodeID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "comment" -------------
-	var coworkCommentID CoworkCommentID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "comment", r.PathValue("comment"), &coworkCommentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeCoworkComment(w, r, org, coworkNodeID, coworkCommentID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -22422,105 +21942,6 @@ func (siw *ServerInterfaceWrapper) ChangeBotCoworkSharedPage(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
-// ListBotCoworkSharedPageComments operation middleware
-func (siw *ServerInterfaceWrapper) ListBotCoworkSharedPageComments(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "share" -------------
-	var coworkShareID CoworkShareID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "share", r.PathValue("share"), &coworkShareID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "share", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListBotCoworkSharedPageCommentsParams
-
-	// ------------- Optional query parameter "thread" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "thread", r.URL.Query(), &params.Thread, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "thread"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "resolved" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "resolved", r.URL.Query(), &params.Resolved, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resolved"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resolved", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageSize" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "pageToken" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListBotCoworkSharedPageComments(w, r, org, registeredBotSlug, coworkShareID, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // CommentBotCoworkSharedPage operation middleware
 func (siw *ServerInterfaceWrapper) CommentBotCoworkSharedPage(w http.ResponseWriter, r *http.Request) {
 
@@ -22556,112 +21977,6 @@ func (siw *ServerInterfaceWrapper) CommentBotCoworkSharedPage(w http.ResponseWri
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CommentBotCoworkSharedPage(w, r, org, registeredBotSlug, coworkShareID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// DeleteBotCoworkSharedPageComment operation middleware
-func (siw *ServerInterfaceWrapper) DeleteBotCoworkSharedPageComment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "share" -------------
-	var coworkShareID CoworkShareID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "share", r.PathValue("share"), &coworkShareID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "share", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "comment" -------------
-	var coworkCommentID CoworkCommentID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "comment", r.PathValue("comment"), &coworkCommentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteBotCoworkSharedPageComment(w, r, org, registeredBotSlug, coworkShareID, coworkCommentID)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ChangeBotCoworkSharedPageComment operation middleware
-func (siw *ServerInterfaceWrapper) ChangeBotCoworkSharedPageComment(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "share" -------------
-	var coworkShareID CoworkShareID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "share", r.PathValue("share"), &coworkShareID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "share", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "comment" -------------
-	var coworkCommentID CoworkCommentID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "comment", r.PathValue("comment"), &coworkCommentID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "comment", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ChangeBotCoworkSharedPageComment(w, r, org, registeredBotSlug, coworkShareID, coworkCommentID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24107,8 +23422,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/publication", wrapper.PublishCoworkNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/comments", wrapper.ListCoworkComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/comments", wrapper.CommentCoworkNode)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/comments/{comment}", wrapper.DeleteCoworkComment)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/comments/{comment}", wrapper.ChangeCoworkComment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/export", wrapper.ExportCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/bot-read-checks", wrapper.CheckCoworkBotRead)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/published/{token}", wrapper.GetPublishedCoworkPage)
@@ -24166,26 +23479,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/copies/{source}", wrapper.GetCoworkCopy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/cowork/copies/{source}", wrapper.PutCoworkCopy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/cowork/copies/{source}/shares", wrapper.SetCoworkCopyShares)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/copies/{source}/comments", wrapper.ListCoworkCopyComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/cowork/copies/{source}/comments", wrapper.CommentCoworkCopy)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/cowork/copies/{source}/comments/{comment}", wrapper.DeleteCoworkCopyComment)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/cowork/copies/{source}/comments/{comment}", wrapper.ChangeCoworkCopyComment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/recipients", wrapper.ListCoworkRecipients)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/shared", wrapper.ListCoworkSharedWithMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/shared/{share}", wrapper.GetCoworkSharedPage)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/cowork/shared/{share}", wrapper.ChangeCoworkSharedPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/shared/{share}/comments", wrapper.ListCoworkSharedPageComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/cowork/shared/{share}/comments", wrapper.CommentCoworkSharedPage)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/cowork/shared/{share}/comments/{comment}", wrapper.DeleteCoworkSharedPageComment)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/cowork/shared/{share}/comments/{comment}", wrapper.ChangeCoworkSharedPageComment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/cowork/shared/{share}/export", wrapper.ExportCoworkSharedPage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared", wrapper.ListBotCoworkShared)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}", wrapper.GetBotCoworkSharedPage)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}", wrapper.ChangeBotCoworkSharedPage)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments", wrapper.ListBotCoworkSharedPageComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments", wrapper.CommentBotCoworkSharedPage)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments/{comment}", wrapper.DeleteBotCoworkSharedPageComment)
-	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments/{comment}", wrapper.ChangeBotCoworkSharedPageComment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/presence", wrapper.ListPresence)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/presence", wrapper.ReportPresence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work-items", wrapper.ListWorkItems)

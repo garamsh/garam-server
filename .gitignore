@@ -29,6 +29,9 @@ Thumbs.db
 # What `make -C platform mutation` writes: a report of one run, not a record
 /platform/mutation.json
 
+# What `make -C platform integration-<k>of<n>` writes: the tests it ran
+/platform/.integration-ran/
+
 # Playwright MCP scratch output
 .playwright-mcp/
 

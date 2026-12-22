@@ -98,6 +98,17 @@ func sharedPageToAPI(p document.SharedPage, role document.ShareRole, withBody bo
 	return out
 }
 
+// A part of a request garam's description holds and this server does not
+// build yet is refused and never passed over: a comment meant for a
+// conversation would stand outside it, and a copy's comments the owner's
+// PC has not kept would be lost.
+var (
+	errThreads = errorx.New(errorx.KindUnimplemented,
+		"this server does not yet hold comments in conversations or on a page's words")
+	errCopyRevision = errorx.New(errorx.KindUnimplemented,
+		"this server does not yet answer the revision of a copy's comments")
+)
+
 func shareDraftsFromAPI(in []apigen.CoworkShareDraft) []document.ShareDraft {
 	out := make([]document.ShareDraft, 0, len(in))
 	for _, d := range in {
@@ -111,6 +122,18 @@ func shareDraftsFromAPI(in []apigen.CoworkShareDraft) []document.ShareDraft {
 		out = append(out, draft)
 	}
 	return out
+}
+
+// commentBody reads what a comment says.
+func commentBody(r *http.Request) (string, error) {
+	var body apigen.CoworkCommentDraft
+	if err := decodeJSON(r, &body); err != nil {
+		return "", err
+	}
+	if body.Thread != nil || body.Place != nil {
+		return "", errThreads
+	}
+	return body.Body, nil
 }
 
 // writeExport sends a page as the file of format, an attachment that a
@@ -211,10 +234,14 @@ func (s *Server) UnpublishCoworkNode(w http.ResponseWriter, r *http.Request, org
 }
 
 // ListCoworkComments answers the comments on a page.
-func (s *Server) ListCoworkComments(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, _ apigen.ListCoworkCommentsParams) {
+func (s *Server) ListCoworkComments(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, params apigen.ListCoworkCommentsParams) {
 	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if params.Thread != nil || (params.Resolved != nil && *params.Resolved) {
+		writeError(w, errThreads)
 		return
 	}
 	out, err := s.cowork.NodeComments(r.Context(), c.org, id)
@@ -232,12 +259,12 @@ func (s *Server) CommentCoworkNode(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkCommentDraft
-	if err := decodeJSON(r, &body); err != nil {
+	said, err := commentBody(r)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out, err := s.cowork.CommentNode(r.Context(), c.org, c.user.GRN.String(), id, body.Body)
+	out, err := s.cowork.CommentNode(r.Context(), c.org, c.user.GRN.String(), id, said)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -358,8 +385,6 @@ func (s *Server) PutCoworkCopy(w http.ResponseWriter, r *http.Request, source ap
 }
 
 // DeleteCoworkCopy stops sharing a personal page.
-// This server answers no revision of a copy's comments, so one that is
-// named is not known to be the latest, and nothing is deleted.
 func (s *Server) DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, source apigen.CoworkCopySource, params apigen.DeleteCoworkCopyParams) {
 	me, err := s.me(r)
 	if err != nil {
@@ -367,7 +392,7 @@ func (s *Server) DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, source
 		return
 	}
 	if params.CommentsRevision != nil {
-		writeError(w, document.ErrCopyComments)
+		writeError(w, errCopyRevision)
 		return
 	}
 	if err := s.cowork.DeleteCopy(r.Context(), me, source); err != nil {
@@ -404,12 +429,12 @@ func (s *Server) CommentCoworkCopy(w http.ResponseWriter, r *http.Request, sourc
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkCommentDraft
-	if err := decodeJSON(r, &body); err != nil {
+	said, err := commentBody(r)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	c, err := s.cowork.CommentCopy(r.Context(), me, source, body.Body)
+	c, err := s.cowork.CommentCopy(r.Context(), me, source, said)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -597,8 +622,8 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient 
 }
 
 func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient sharee, share string) {
-	var body apigen.CoworkCommentDraft
-	if err := decodeJSON(r, &body); err != nil {
+	said, err := commentBody(r)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -610,7 +635,7 @@ func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient
 		writeError(w, err)
 		return
 	}
-	c, err := s.cowork.CommentShared(r.Context(), recipient.id(), share, body.Body)
+	c, err := s.cowork.CommentShared(r.Context(), recipient.id(), share, said)
 	if err != nil {
 		writeError(w, err)
 		return
