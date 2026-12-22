@@ -51,13 +51,43 @@ export async function useTheme(page: Page, theme: "light" | "dark") {
   }, theme);
 }
 
+/** What this file reads of React's own tree. */
+type Fiber = {
+  child: Fiber | null;
+  sibling: Fiber | null;
+  memoizedState: unknown;
+};
+
 /**
- * Waits until React has hydrated the console shell: the palette listens
- * for its keys from then on, so a scan that follows it reads the page
- * as a visitor can use it. React marks the document it hydrated.
+ * Waits until React has hydrated the page, so a key or a click that
+ * follows is heard. The document is marked first, and each `<Suspense>`
+ * part hydrates on its own after that: the command palette listens for
+ * its keys from one that draws nothing, which leaves no element to wait
+ * for. So this reads React's tree and waits until no part is left as
+ * the server sent it.
  */
 export async function expectHydrated(page: Page) {
-  await page.waitForFunction(() =>
-    Object.keys(document).some((key) => key.startsWith("__reactContainer")),
-  );
+  await page.waitForFunction(() => {
+    const key = Object.keys(document).find((name) =>
+      name.startsWith("__reactContainer"),
+    );
+    if (key === undefined) return false;
+    const root = (
+      document as unknown as Record<string, { stateNode: { current: Fiber } }>
+    )[key]!;
+    const left: Fiber[] = [root.stateNode.current];
+    for (let fiber = left.pop(); fiber; fiber = left.pop()) {
+      const state = fiber.memoizedState;
+      if (
+        typeof state === "object" &&
+        state !== null &&
+        "dehydrated" in state &&
+        state.dehydrated !== null
+      )
+        return false;
+      if (fiber.sibling) left.push(fiber.sibling);
+      if (fiber.child) left.push(fiber.child);
+    }
+    return true;
+  });
 }

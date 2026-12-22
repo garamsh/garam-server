@@ -8923,6 +8923,16 @@ ${err.toString()}`);
     if (!d) throw new Error("no document " + handle);
     return d;
   }
+  function firstFrom(held, clock) {
+    let low = 0;
+    let high = held.length;
+    while (low < high) {
+      const middle = low + high >> 1;
+      if (held[middle].clock < clock) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
   globalThis.engine = {
     open(state) {
       const d = new Doc();
@@ -8988,7 +8998,8 @@ ${err.toString()}`);
     // pairs: the first of a pair by the offset before it and the second by
     // the one after it, as relative positions of association 0 and -1
     // read. A deleted one answers where it stood, and one the text never
-    // held -1. The text is gone over once, however many are asked for.
+    // held -1. The text is gone over once, and each item looks up those
+    // it holds, so asking for many costs little more than asking for one.
     offsetsOf(handle, ids) {
       const wanted = /* @__PURE__ */ new Map();
       const at = ids.split(" ").map((id2, i) => {
@@ -8997,12 +9008,15 @@ ${err.toString()}`);
         wanted.get(client).push({ clock, i });
         return -1;
       });
+      for (const held of wanted.values()) held.sort((a, b) => a.clock - b.clock);
       let index = 0;
       for (let item = doc2(handle).getText(FIELD)._start; item; item = item.right) {
         const live = !item.deleted && item.content instanceof ContentString;
-        for (const w of wanted.get(item.id.client) || []) {
-          const within = w.clock - item.id.clock;
-          if (within >= 0 && within < item.length) at[w.i] = index + (live ? within + w.i % 2 : 0);
+        const held = wanted.get(item.id.client) || [];
+        for (let n = firstFrom(held, item.id.clock); n < held.length; n++) {
+          const within = held[n].clock - item.id.clock;
+          if (within >= item.length) break;
+          at[held[n].i] = index + (live ? within + held[n].i % 2 : 0);
         }
         if (live) index += item.length;
       }
