@@ -96,8 +96,11 @@ deciding some other way.
 It is not in this queue either. `team_mail` holds it under the team's
 GRN, the team's named contact receives, or that of the nearest team
 above it where none can, or the organization's owners and
-administrators, and the first to take a piece holds it. Nothing wakes.
-The same record bounds what a bot sends by the rows it wrote.
+administrators, and the first to take a piece holds it. A member's bot
+receives only while its owner is in the team too, and none does that the
+writer may not write to. The writer is told which team receives and
+reads the answer where they read their others. Nothing wakes. The same
+record bounds what a bot sends by the rows it wrote.
 
 **Mail to a registered personal bot is not in this queue**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).

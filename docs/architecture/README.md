@@ -3018,8 +3018,9 @@ ADRs:
   exist permit it, which `role-worker` gains; `more` is told and no
   number; a team's mail is one table whose holder is set by one update,
   its named contact receiving, or the nearest team's above, or the
-  administrators; `groups.parent_grn` puts a team under one other, five
-  levels at most, and gives no role and is not told to the policy
-  service; what a bot sends is bounded from the rows it wrote; who is
-  gone is said only to who knew them; adds to 0351 decision 1, 0363 and
-  0382 decision 2; accepted, not built
+  administrators, and never a bot the writer may not write to; a name
+  alone is no close match; `groups.parent_grn` puts a team under one
+  other, five levels at most, and gives no role and is not told to the
+  policy service; what a bot sends is bounded from the rows it wrote;
+  who is gone is said only to who knew them; adds to 0278, 0351 decision
+  1, 0363 and 0382 decision 2; accepted, not built
