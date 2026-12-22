@@ -41,7 +41,7 @@ CREATE TABLE presence_runners (
     heard_at  timestamptz NOT NULL
 );
 
-CREATE INDEX presence_runners_owner_idx ON presence_runners (owner_grn, heard_at);
+CREATE INDEX presence_runners_owner_idx ON presence_runners (owner_grn);
 
 CREATE TABLE presence_states (
     runner          text NOT NULL REFERENCES presence_runners (runner) ON DELETE CASCADE,
