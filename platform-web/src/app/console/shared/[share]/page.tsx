@@ -7,11 +7,8 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../_components/api-unreachable";
-import {
-  Comments,
-  EditShared,
-  ExportMenu,
-} from "../../_components/cowork/share";
+import { Comments, EditShared } from "../../_components/cowork/comments";
+import { ExportMenu } from "../../_components/cowork/export-menu";
 import { PageHeader } from "../../_components/page-header";
 
 /** Head metadata for a shared page, in the request's language. */

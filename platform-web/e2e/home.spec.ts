@@ -1,8 +1,9 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext } from "@playwright/test";
 
 import { axeViolations, expectHydrated, useTheme } from "./axe";
+import { makePage } from "./cowork";
 import { expect, holdSession, test } from "./fixtures";
-import { seedMember } from "./seed";
+import { type Seed, seedMember } from "./seed";
 
 /** Signs the browser in as `token`'s session at the run's origin. */
 async function signInAs(
@@ -14,25 +15,13 @@ async function signInAs(
   await holdSession(context, baseURL, token);
 }
 
-/**
- * Makes a to-do the caller holds, through Cowork's own dialog: the
- * sidebar's New, a name, the To-do kind, and Ctrl+Enter, which opens
- * what it made.
- */
-async function addTodo(page: Page, org: string, orgName: string, name: string) {
-  await page.goto(`/console/orgs/${org}/cowork`);
-  await expectHydrated(page);
-  await page
-    .getByRole("region", { name: orgName, exact: true })
-    .getByRole("button", { name: "New", exact: true })
-    .click();
-  const dialog = page.getByRole("alertdialog", { name: `Add to ${orgName}` });
-  // The dialog opens on its first field (ADR-0358).
-  await expect(dialog.getByLabel("Name")).toBeFocused();
-  await page.keyboard.type(name);
-  await dialog.getByRole("radio", { name: /^To-do/ }).click();
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(page).toHaveURL(new RegExp(`/console/orgs/${org}/cowork/.+`));
+/** Makes a to-do the caller holds, and answers its address. */
+async function addTodo(seed: Seed, title: string) {
+  const made = await makePage(seed, {
+    title,
+    properties: { assignee: seed.userGrn },
+  });
+  return `/console/orgs/${seed.orgSlug}/cowork/${made.id}`;
 }
 
 test.describe("Home", () => {
@@ -50,8 +39,7 @@ test.describe("Home", () => {
     signedIn,
   }) => {
     const name = `Ship ${signedIn.orgSlug}`;
-    await addTodo(page, signedIn.orgSlug, signedIn.orgName, name);
-    const item = page.url();
+    const item = await addTodo(signedIn, name);
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
     await expect(
@@ -102,12 +90,7 @@ test.describe("Home", () => {
 
   for (const theme of ["light", "dark"] as const) {
     test(`passes axe in the ${theme} theme`, async ({ page, signedIn }) => {
-      await addTodo(
-        page,
-        signedIn.orgSlug,
-        signedIn.orgName,
-        `Ship ${signedIn.orgSlug}`,
-      );
+      await addTodo(signedIn, `Ship ${signedIn.orgSlug}`);
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}`);
       await expect(page.getByRole("list", { name: "Today" })).toBeVisible();

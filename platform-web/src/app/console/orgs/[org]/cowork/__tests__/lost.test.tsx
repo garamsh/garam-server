@@ -1,0 +1,109 @@
+import { act, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { dropPorts } from "@/app/console/_components/cowork/ports";
+import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
+import { coworkEn as en } from "@/lib/messages/cowork.en";
+import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
+import { API_URL } from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
+import { renderServerComponent } from "@/testing/render";
+import { server } from "@/testing/setup";
+
+vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  usePathname: () => "/console/orgs/acme/cowork/p-plan",
+}));
+
+// Longer than the open page waits before it reads again.
+const LIVE_MS = 10_000;
+
+const PAGE = `${API_URL}/v1/orgs/acme/cowork/pages/p-plan`;
+const PLAN = coworkPage({
+  id: "p-plan",
+  title: "Launch plan",
+  body: "Ship it on Monday",
+  access: { role: "edit", own: false },
+});
+
+async function open() {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  answerCowork([PLAN]);
+  await renderServerComponent(
+    CoworkNodePage({
+      params: Promise.resolve({ org: "acme", node: "p-plan" }),
+    }),
+  );
+  await screen.findByRole("textbox", { name: "Title" });
+}
+
+/** The server refuses the page from here on. */
+const takeAway = () =>
+  server.use(
+    http.get(PAGE, () => problem(404, "not_found", "no")),
+    http.patch(PAGE, () => problem(404, "not_found", "no")),
+  );
+
+const poll = () => act(() => vi.advanceTimersByTimeAsync(LIVE_MS));
+
+afterEach(() => {
+  vi.useRealTimers();
+  dropPorts();
+});
+
+describe("a page the reader loses", () => {
+  it("leaves the screen", async () => {
+    await open();
+    takeAway();
+
+    await poll();
+
+    expect(await screen.findByText(en["cowork.closed"])).toBeInTheDocument();
+    expect(screen.queryByText("Ship it on Monday")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(en["cowork.closed.written"]),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows what was not kept, to copy or to discard", async () => {
+    await open();
+    const user = userEvent.setup();
+    const copied = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+    takeAway();
+
+    await user.type(screen.getByRole("textbox", { name: "Title" }), " draft");
+    await poll();
+
+    await screen.findByText(en["cowork.closed"]);
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.closed.copy"] }),
+    );
+    expect(copied).toHaveBeenCalledWith(expect.stringContaining("draft"));
+
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.closed.discard"] }),
+    );
+    expect(
+      screen.queryByText(en["cowork.closed.written"]),
+    ).not.toBeInTheDocument();
+  });
+
+  it("stays where a read only failed", async () => {
+    await open();
+    server.use(http.get(PAGE, () => HttpResponse.error()));
+
+    await poll();
+
+    expect(screen.getByRole("textbox", { name: "Title" })).toBeInTheDocument();
+    expect(screen.queryByText(en["cowork.closed"])).not.toBeInTheDocument();
+  });
+});

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/app/console/orgs/[org]/(home)/page";
 import { renderServerComponent } from "@/testing/render";
 import { API_URL, alice, reportedAgent } from "@/testing/mocks/handlers";
+import { coworkPage } from "@/testing/mocks/cowork";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
@@ -23,72 +24,39 @@ function params(org: string) {
   return { params: Promise.resolve({ org }) };
 }
 
-const node = (
-  id: string,
-  name: string,
-  type: string,
-  extra: Record<string, unknown>,
-) => ({
-  id,
-  path: `plans/${name}`,
-  parent: "plans",
-  name,
-  type,
-  properties: {},
-  author: alice.grn,
-  editor: alice.grn,
-  version: 1,
-  size: 0,
-  createdAt: "2026-12-13T09:00:00Z",
-  changedAt: "2026-12-13T09:00:00Z",
-  ...extra,
+const NOTES = coworkPage({
+  id: "n-notes",
+  title: "Read release notes",
+  properties: { assignee: alice.grn, status: "planned", due: "2026-12-21" },
 });
-
-const NOTES = node("n-notes", "Read release notes", "todo", {
-  todo: {
-    assignee: alice.grn,
-    accountable: alice.grn,
-    status: "planned",
-    due: "2026-12-21",
-    runs: [],
-  },
-});
-const DONE = node("n-done", "Old chore", "todo", {
-  todo: {
-    assignee: alice.grn,
-    accountable: alice.grn,
-    status: "done",
-    due: "2026-12-01",
-    runs: [],
-  },
-});
-const MEETING = node("n-meeting", "Release meeting", "schedule", {
-  schedule: {
-    start: "2026-12-21T05:00:00Z",
-    end: "2026-12-21T06:00:00Z",
-    attendees: [alice.grn],
-  },
-});
-const PAST = node("n-past", "Last week's sync", "schedule", {
-  schedule: {
-    start: "2026-12-14T05:00:00Z",
-    end: "2026-12-14T06:00:00Z",
+const MEETING = coworkPage({
+  id: "n-meeting",
+  title: "Release meeting",
+  properties: {
+    when: { start: "2026-12-21T05:00:00Z", end: "2026-12-21T06:00:00Z" },
     attendees: [alice.grn],
   },
 });
 
-/** The caller's day: their to-dos, their schedule and their chats. */
+const entries = (pages: unknown[], role: string) => ({
+  entries: pages.map((page) => ({ page, roles: [role] })),
+});
+
+/**
+ * The caller's day: their to-dos, their schedule and their chats. The
+ * server leaves out what is done or past.
+ */
 function today({
   todos = [] as unknown[],
   schedule = [] as unknown[],
   conversations = [] as unknown[],
 } = {}) {
   server.use(
-    http.get(`${API_URL}/v1/orgs/acme/cowork/my-todos`, () =>
-      HttpResponse.json({ nodes: todos }),
+    http.get(`${API_URL}/v1/orgs/acme/cowork/agenda/assigned`, () =>
+      HttpResponse.json(entries(todos, "assignee")),
     ),
-    http.get(`${API_URL}/v1/orgs/acme/cowork/my-schedule`, () =>
-      HttpResponse.json({ nodes: schedule }),
+    http.get(`${API_URL}/v1/orgs/acme/cowork/agenda/scheduled`, () =>
+      HttpResponse.json(entries(schedule, "attendee")),
     ),
     http.get(`${API_URL}/v1/orgs/acme/chat`, () =>
       HttpResponse.json({ conversations, unread: 0 }),
@@ -133,8 +101,8 @@ describe("Home", () => {
 
   it("shows the caller's next to-do, next meeting and what a bot last said, each opening it", async () => {
     today({
-      todos: [DONE, NOTES],
-      schedule: [PAST, MEETING],
+      todos: [NOTES],
+      schedule: [MEETING],
       conversations: [botSaid],
     });
     await renderServerComponent(HomePage(params("acme")));
@@ -203,8 +171,27 @@ describe("Home", () => {
     ).toHaveTextContent(/^2 bots · 1 person$/);
   });
 
+  it("asks for the meetings from now to within the span the server takes", async () => {
+    today();
+    let asked = new URLSearchParams();
+    server.use(
+      http.get(
+        `${API_URL}/v1/orgs/acme/cowork/agenda/scheduled`,
+        ({ request }) => {
+          asked = new URL(request.url).searchParams;
+          return HttpResponse.json(entries([MEETING], "attendee"));
+        },
+      ),
+    );
+
+    await renderServerComponent(HomePage(params("acme")));
+
+    expect(asked.get("from")).toBe("2026-12-21T03:00:00.000Z");
+    expect(asked.get("to")).toBe("2027-03-21T03:00:00.000Z");
+  });
+
   it("leaves a row with nothing in it out", async () => {
-    today({ schedule: [PAST, MEETING] });
+    today({ schedule: [MEETING] });
     await renderServerComponent(HomePage(params("acme")));
 
     const links = within(
@@ -215,7 +202,7 @@ describe("Home", () => {
   });
 
   it("opens on Chat rather than on empty rows when nothing is due", async () => {
-    today({ todos: [DONE], schedule: [PAST] });
+    today();
 
     await expect(
       renderServerComponent(HomePage(params("acme"))),
@@ -238,7 +225,7 @@ describe("Home", () => {
   it("says a read garam never answered rather than opening on Chat", async () => {
     today();
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/cowork/my-todos`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/cowork/agenda/assigned`, () =>
         HttpResponse.error(),
       ),
     );
