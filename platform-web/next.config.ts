@@ -67,6 +67,10 @@ const nextConfig: NextConfig = {
           source: "/console/documents/:share",
           destination: "/console/shared/:share",
         },
+        {
+          source: "/console/documents/:share/export",
+          destination: "/console/shared/:share/export",
+        },
       ],
       afterFiles: [],
       fallback: [],

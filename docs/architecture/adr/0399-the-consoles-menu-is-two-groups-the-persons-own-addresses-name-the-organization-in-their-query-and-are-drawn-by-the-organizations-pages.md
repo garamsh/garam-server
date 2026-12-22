@@ -41,9 +41,11 @@ stand.
    already draw them.
 4. **The chosen organization is the one last opened,** kept in a cookie
    read only against the caller's own list: an organization they left
-   falls back to their first. A tab keeps the organization it was in, so
-   another tab's choice does not move it, and an address naming one wins
-   over both.
+   falls back to their first. It is written as an organization is picked
+   in the menu and as a tab arrives at one, by its path or by `?org=`. A
+   tab keeps the organization it was in, so another tab's choice does not
+   move it: the cookie decides a page of no organization only in a tab
+   that has shown none. An address naming one wins over both.
 
 ## Rationale
 

@@ -68,6 +68,9 @@ test.describe("signed in", () => {
     await menu.getByRole("link", { name: "Teams", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
     await expect(
+      menu.getByRole("link", { name: "Teams", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
       page.getByText(signedIn.groupName, { exact: true }),
     ).toBeVisible();
     await teams.getByRole("link", { name: "Bots", exact: true }).click();

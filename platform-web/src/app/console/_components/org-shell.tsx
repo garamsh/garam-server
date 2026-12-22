@@ -75,13 +75,8 @@ function subscribe(listener: () => void): () => void {
 /** The year the last opened organization is remembered for. */
 const CHOSEN_SECONDS = 365 * 24 * 60 * 60;
 
-/**
- * Remembers the organization as the one last opened (ADR-0399). Only a
- * page under its own address counts: `?org=` on the upper group's
- * addresses says whose screen is shown and chooses nothing.
- */
-function rememberChosen(org: string) {
-  if (!window.location.pathname.startsWith("/console/orgs/")) return;
+/** Remembers the organization as the one last opened (ADR-0399). */
+export function rememberChosen(org: string) {
   document.cookie = `${CHOSEN_ORG_COOKIE}=${org}; Path=/console; Max-Age=${CHOSEN_SECONDS}; SameSite=Lax`;
 }
 
@@ -90,12 +85,15 @@ function rememberChosen(org: string) {
  * nothing. It writes from an effect, so the store is only ever written
  * in a browser and no request on the server sees another's answers.
  * Where a read was `missed`, a part that came back empty stays as it was
- * last reported, so an outage does not empty the menu.
+ * last reported, so an outage does not empty the menu. A report of the
+ * cookie's choice (`chosen`) names the tab's organization only while the
+ * tab has none, so another tab's choice does not move this one.
  */
 export function ReportOrgShell({
   missed = false,
+  chosen = false,
   ...shell
-}: OrgShell & { missed?: boolean }) {
+}: OrgShell & { missed?: boolean; chosen?: boolean }) {
   useEffect(() => {
     const last = missed ? reports.get(shell.org) : undefined;
     const next = last
@@ -111,15 +109,18 @@ export function ReportOrgShell({
     reports = new Map(reports).set(next.org, next);
     // A name is read from the caller's own list: no name, no claim that
     // the organization is theirs.
-    if (next.name !== null) {
+    if (next.name !== null && (!chosen || onTab === null)) {
+      // Written as the tab arrives at it, not on each read of the page,
+      // which a tab left open does by itself.
+      if (!chosen && onTab !== next.org) rememberChosen(next.org);
       onTab = next.org;
-      rememberChosen(next.org);
     }
     for (const listener of listeners) listener();
     // The props arrive as one serialized object per render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     missed,
+    chosen,
     shell.org,
     shell.name,
     shell.user?.grn,

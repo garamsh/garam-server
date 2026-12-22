@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PresenceBeat } from "@/app/console/_components/presence-beat";
@@ -41,14 +41,12 @@ describe("the caller's own presence", () => {
       vi.advanceTimersByTime(45_000);
     });
     expect(report.mock.calls.length).toBe(first + 1);
-    expect(screen.getByRole("img", { name: "Online" })).toBeInTheDocument();
   });
 
   it("reports away while the tab is hidden and online when it returns", () => {
     mount();
     act(() => show(true));
     expect(report).toHaveBeenLastCalledWith("acme", "away");
-    expect(screen.getByRole("img", { name: "Away" })).toBeInTheDocument();
     act(() => show(false));
     expect(report).toHaveBeenLastCalledWith("acme", "online");
   });
@@ -62,7 +60,6 @@ describe("the caller's own presence", () => {
     report.mockClear();
     act(() => show(true));
     expect(report).not.toHaveBeenCalled();
-    expect(screen.getByRole("img", { name: "Away" })).toBeInTheDocument();
   });
 
   it("writes away once the other tab has been silent for a beat and a half", () => {
@@ -73,6 +70,11 @@ describe("the caller's own presence", () => {
     mount();
     act(() => show(true));
     expect(report).toHaveBeenLastCalledWith("acme", "away");
+  });
+
+  it("draws nothing over the account", () => {
+    const { container } = mount();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("stops reporting when it is unmounted", () => {

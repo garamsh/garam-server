@@ -1,4 +1,3 @@
-import { Bot } from "lucide-react";
 import type { Metadata } from "next";
 
 import { lookupPersonalBots } from "@/features/orgs";
@@ -38,7 +37,6 @@ export default async function MyBotsPage() {
       {header}
       {bots.length === 0 ? (
         <EmptyState
-          icon={Bot}
           title={t("shell.mybots.none")}
           description={t("shell.mybots.howto")}
         />

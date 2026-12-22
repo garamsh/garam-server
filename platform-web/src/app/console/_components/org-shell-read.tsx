@@ -20,7 +20,14 @@ import { readChats, settle } from "./read-chats";
  * one throw let through is the redirect to sign-in, which is the
  * session ending.
  */
-export async function OrgShellRead({ org }: { org: Promise<string> }) {
+export async function OrgShellRead({
+  org,
+  chosen = false,
+}: {
+  org: Promise<string>;
+  /** Read for the cookie's choice, on a page of no organization. */
+  chosen?: boolean;
+}) {
   const slug = await org;
   const gated = CONSOLE_SECTIONS.filter((entry) => entry.reads);
   const checks = gated.flatMap((entry) =>
@@ -64,6 +71,7 @@ export async function OrgShellRead({ org }: { org: Promise<string> }) {
   return (
     <ReportOrgShell
       missed={missed}
+      chosen={chosen}
       org={slug}
       name={name ?? null}
       user={user && { grn: user.grn, nickname: user.nickname }}

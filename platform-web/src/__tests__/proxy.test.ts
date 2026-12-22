@@ -226,6 +226,7 @@ describe("the addresses of the menu's upper group", () => {
   it.each([
     ["/console/documents", "/console/shared"],
     ["/console/documents/s-1", "/console/shared/s-1"],
+    ["/console/documents/s-1/export", "/console/shared/s-1/export"],
   ])("draws %s with the page at %s", async (from, page) => {
     const response = await unstable_getResponseFromNextConfig({
       url: `http://localhost:3000${from}`,

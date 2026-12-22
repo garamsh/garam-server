@@ -8,6 +8,7 @@ export const shellEn = {
   "shell.account": "Your account",
   "shell.menu": "Menu",
   "shell.sidebar": "Sidebar",
+  "shell.closeSidebar": "Close the sidebar",
   "shell.search": "Find",
   "shell.switchOrg": "{name}, switch organization",
   "shell.settings": "Display settings",

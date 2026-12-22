@@ -10,6 +10,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.account": "내 계정",
   "shell.menu": "메뉴",
   "shell.sidebar": "사이드바",
+  "shell.closeSidebar": "사이드바 닫기",
   "shell.search": "찾기",
   "shell.switchOrg": "{name}, 조직 바꾸기",
   "shell.settings": "화면 설정",

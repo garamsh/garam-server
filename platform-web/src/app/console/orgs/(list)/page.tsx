@@ -7,12 +7,12 @@ import { Separator } from "@garam/design/ui/separator";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
-import { ApiUnreachable } from "../_components/api-unreachable";
-import { listConsoleOrgs } from "../_components/console-orgs";
-import { OrgTile } from "../_components/org-tile";
-import { ListPage } from "../_components/templates/list-page";
-import { JoinByInvitationForm } from "./_components/join-by-invitation-form";
-import { CreateOrgForm } from "./new/_components/create-org-form";
+import { ApiUnreachable } from "../../_components/api-unreachable";
+import { listConsoleOrgs } from "../../_components/console-orgs";
+import { OrgTile } from "../../_components/org-tile";
+import { ListPage } from "../../_components/templates/list-page";
+import { JoinByInvitationForm } from "../_components/join-by-invitation-form";
+import { CreateOrgForm } from "../new/_components/create-org-form";
 
 /** Head metadata for the organizations route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {

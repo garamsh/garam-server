@@ -25,5 +25,5 @@ export function WithChosenOrg({
 async function ChosenOrgShell() {
   const list = await settle(listConsoleOrgs());
   const org = list?.status === "ok" ? await chooseOrg(list.orgs) : null;
-  return org && <OrgShellRead org={Promise.resolve(org)} />;
+  return org && <OrgShellRead org={Promise.resolve(org)} chosen />;
 }

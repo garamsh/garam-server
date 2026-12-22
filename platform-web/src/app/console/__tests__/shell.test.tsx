@@ -112,7 +112,7 @@ describe("the sidebar's top and foot", () => {
       screen.getAllByRole("complementary", { name: "Sidebar" }),
     ).toHaveLength(1);
     expect(screen.getByRole("button", { name: /Find/ })).toHaveTextContent(
-      /K$/,
+      /^Find$/,
     );
     expect(screen.getByRole("link", { name: "Store" })).toHaveAttribute(
       "href",

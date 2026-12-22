@@ -32,6 +32,7 @@ import {
 } from "@garam/design/ui/dropdown-menu";
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetTitle,
@@ -57,7 +58,12 @@ import {
   type ConsoleOrg,
 } from "./navigation";
 import type { OrgRole } from "./org-role";
-import { useConsoleLocation, useMenuOrg, useOrgShell } from "./org-shell";
+import {
+  rememberChosen,
+  useConsoleLocation,
+  useMenuOrg,
+  useOrgShell,
+} from "./org-shell";
 import { OrgTile } from "./org-tile";
 import { SearchButton } from "./search-button";
 import { PresenceBeat } from "./presence-beat";
@@ -104,7 +110,7 @@ function OrgSwitcher({ orgs, chosen = null, onNavigate }: Props & Navigate) {
   const name = current?.name ?? active;
 
   return (
-    <div className="flex items-center gap-0.5 px-2 pt-2.5 pb-2">
+    <div className="flex items-center px-2 pt-2.5 pb-2">
       {name === null ? (
         <IntentLink
           href="/console/orgs"
@@ -125,7 +131,10 @@ function OrgSwitcher({ orgs, chosen = null, onNavigate }: Props & Navigate) {
                 ? "page"
                 : undefined
             }
-            className={cn(ROW, "h-9 flex-1 gap-2")}
+            className={cn(
+              ROW,
+              "h-9 flex-1 gap-2 aria-[current=page]:bg-transparent",
+            )}
           >
             <OrgTile name={name} org={active!} size="md" />
             <span className="min-w-0 flex-1 truncate font-semibold">
@@ -138,19 +147,27 @@ function OrgSwitcher({ orgs, chosen = null, onNavigate }: Props & Navigate) {
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="max-md:size-11"
+                className="max-md:h-11 max-md:w-8"
                 aria-label={t("shell.switchOrg", { name })}
                 title={t("shell.switchOrg", { name })}
               >
                 <ChevronsUpDown aria-hidden />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-60">
+            {/* Over the row, from the window's left edge. */}
+            <DropdownMenuContent
+              align="end"
+              collisionPadding={8}
+              className="w-75"
+            >
               {orgs?.map((org) => (
-                <DropdownMenuItem key={org.slug} asChild>
+                <DropdownMenuItem key={org.slug} asChild className="h-9">
                   <IntentLink
                     href={`/console/orgs/${org.slug}`}
-                    onClick={onNavigate}
+                    onClick={() => {
+                      rememberChosen(org.slug);
+                      onNavigate?.();
+                    }}
                     // The organization, not the page: the menu's row
                     // marks the page, and only it.
                     aria-current={org.slug === active ? "true" : undefined}
@@ -174,7 +191,7 @@ function OrgSwitcher({ orgs, chosen = null, onNavigate }: Props & Navigate) {
             asChild
             variant="ghost"
             size="icon-sm"
-            className="max-md:size-11"
+            className="max-md:h-11 max-md:w-8"
           >
             <IntentLink
               href="/console/orgs"
@@ -333,8 +350,8 @@ function EntryNode({
           className={cn(
             ROW,
             open && "font-medium text-sidebar-accent-foreground",
-            unfolded && "pr-8",
-            action && "pr-15 max-md:pr-20",
+            unfolded && sublist !== "chat" && "pr-8",
+            action && "pr-8 max-md:pr-13",
             unfolded && sublist === "cowork" && "pr-22 max-md:pr-32",
           )}
         >
@@ -361,7 +378,7 @@ function EntryNode({
             onClick={onNavigate}
             aria-label={t(action.label)}
             title={t(action.label)}
-            className="absolute top-1.25 right-8 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:top-0 max-md:size-11"
+            className="absolute top-1.25 right-2 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:top-0 max-md:size-11"
           >
             <Plus aria-hidden className="size-4" />
           </IntentLink>
@@ -369,7 +386,7 @@ function EntryNode({
         {unfolded && sublist === "cowork" && (
           <CoworkRowActions onNavigate={onNavigate} />
         )}
-        {unfolded && (
+        {unfolded && sublist !== "chat" && (
           <ChevronDown
             aria-hidden
             className="pointer-events-none absolute top-2.25 right-2 size-4 text-muted-foreground max-md:top-3.5"
@@ -508,17 +525,14 @@ function StoreMenu({ onNavigate }: Navigate) {
 }
 
 /** The account, the store and the app's settings, at the sidebar's foot. */
-function Foot({ nickname, chosen = null, onNavigate }: Props & Navigate) {
+function Foot({ nickname, onNavigate }: Props & Navigate) {
   const t = useTranslator();
   const location = useConsoleLocation();
-  const org = useMenuOrg(chosen);
   return (
     <div className="flex items-center gap-1 border-t px-2 py-2">
-      <div className="relative min-w-0 flex-1">
+      <div className="min-w-0 flex-1">
         <UserMenu nickname={nickname} withName />
-        {location.kind !== "store" && org !== null && (
-          <PresenceBeat org={org} />
-        )}
+        {location.kind === "org" && <PresenceBeat org={location.org} />}
       </div>
       <TooltipProvider>
         <Tooltip>
@@ -669,6 +683,11 @@ export function ShellTopBar(read: Props) {
             {t("shell.sidebar")}
           </SheetDescription>
           <SidebarContent {...props} onNavigate={() => setOpen(false)} />
+          {/* Out of sight, where a screen reader and a keyboard reach
+              it; on screen only while it has the focus. */}
+          <SheetClose className="sr-only rounded-md bg-background px-3 py-2 text-sm focus-visible:not-sr-only focus-visible:absolute focus-visible:right-2 focus-visible:bottom-16 focus-visible:ring-3 focus-visible:ring-ring/50">
+            {t("shell.closeSidebar")}
+          </SheetClose>
         </SheetContent>
       </Sheet>
       <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
