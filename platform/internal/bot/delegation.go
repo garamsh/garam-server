@@ -318,7 +318,8 @@ func (s *service) placedServices(ctx context.Context, device, bot grn.GRN) ([]de
 // garamActions are the actions a cluster's bot may be signed a token
 // for at garam's own routes (ADR-0382 decision 2). Each is listed by
 // name: another iam action is refused until it is added here.
-var garamActions = []string{message.ActionSend, document.ActionRead, document.ActionWrite}
+// Commenting on a page is one of its own beside writing it (ADR-0388).
+var garamActions = []string{message.ActionSend, document.ActionRead, document.ActionComment, document.ActionWrite}
 
 // garamActionsOf answers scope's names, each one of garamActions, or
 // ErrScopeRefused where scope names none or anything else.

@@ -19,11 +19,12 @@ import (
 )
 
 // The actions a route of the Cowork asks of a caller (ADR-0277).
-// Reading is ActionRead; writing a document, or changing one a member
-// may edit, is ActionWrite.
+// Reading is ActionRead, commenting on a page ActionComment; writing a
+// document, or changing one a member may edit, is ActionWrite.
 const (
-	ActionRead  = "iam:document.read"
-	ActionWrite = "iam:document.write"
+	ActionRead    = "iam:document.read"
+	ActionComment = "iam:document.comment"
+	ActionWrite   = "iam:document.write"
 )
 
 // Format is how a body is written.

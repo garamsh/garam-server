@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/audit"
+	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
@@ -192,28 +194,75 @@ func (s *Store) read(ctx context.Context, g grn.GRN) (registration.Bot, error) {
 	return bot(r.RegisteredBot, r.OwnerName)
 }
 
-func (s *Store) Send(ctx context.Context, botGRN, person grn.GRN, body string) (registration.Mail, error) {
-	r, err := s.q.SendRegisteredBotMail(ctx, db.SendRegisteredBotMailParams{
-		BotGrn: botGRN.String(), PersonGrn: person.String(), Body: body, MaxWaiting: registration.MaxWaiting,
+func (s *Store) Send(ctx context.Context, botGRN, writer grn.GRN, body string) (registration.Mail, error) {
+	if writer.ServiceType == registration.ServiceType {
+		return s.sendAsBot(ctx, botGRN, writer, body, "")
+	}
+	return send(ctx, s.q, db.SendRegisteredBotMailParams{BotGrn: botGRN.String(), PersonGrn: optionalText(writer.String()), Body: body})
+}
+
+// sendAsBot stores mail of the bot writer, with the record of its send,
+// answering the mail inReplyTo names where it names one.
+func (s *Store) sendAsBot(ctx context.Context, botGRN, writer grn.GRN, body, inReplyTo string) (registration.Mail, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return registration.Mail{}, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	m, err := send(ctx, s.q.WithTx(tx), db.SendRegisteredBotMailParams{
+		BotGrn: botGRN.String(), FromBotGrn: optionalText(writer.String()), Body: body, InReplyTo: optionalText(inReplyTo),
 	})
+	if err != nil {
+		return registration.Mail{}, err
+	}
+	if err := auditpg.RecordSend(ctx, tx, audit.Authorized(writer, botGRN, m.ID, m.CreatedAt)); err != nil {
+		return registration.Mail{}, err
+	}
+	return m, pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+}
+
+// send runs one insert of mail and says why it stored none.
+func send(ctx context.Context, q *db.Queries, p db.SendRegisteredBotMailParams) (registration.Mail, error) {
+	p.MaxWaiting = registration.MaxWaiting
+	r, err := q.SendRegisteredBotMail(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
-		// The insert selects from the active bot, so no row is no bot,
-		// a bot not active, or a full mailbox; the bot is read to tell
-		// them apart.
-		held, err := s.read(ctx, botGRN)
-		if err != nil {
-			return registration.Mail{}, err
-		}
-		if held.State != registration.StateActive {
-			return registration.Mail{}, registration.ErrNotActive
-		}
-		return registration.Mail{}, registration.ErrMailboxFull
+		return registration.Mail{}, unsent(ctx, q, p)
 	}
 	if err != nil {
-		return registration.Mail{}, pgxerr.Classify(err, "send mail", registration.ErrBotNotFound, nil)
+		return registration.Mail{}, pgxerr.Classify(err, "send mail", registration.ErrBotNotFound, registration.ErrAnswered)
 	}
-	return mail(r.ID, r.BotGrn, r.PersonGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
+	return mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
 }
+
+// unsent says why the insert of p stored nothing: a recipient that
+// holds no mail, a writer that is no bot of its organization, or a full
+// mailbox.
+func unsent(ctx context.Context, q *db.Queries, p db.SendRegisteredBotMailParams) error {
+	org, err := q.BotMailOrg(ctx, p.BotGrn)
+	if err != nil {
+		return pgxerr.Classify(err, "read the bot's organization", nil, nil)
+	}
+	if org == "" {
+		// A registration that is not active is told apart from no bot.
+		if _, err := q.GetRegisteredBot(ctx, p.BotGrn); err != nil {
+			return pgxerr.Classify(err, "get registered bot", registration.ErrBotNotFound, nil)
+		}
+		return registration.ErrNotActive
+	}
+	if p.FromBotGrn.Valid {
+		from, err := q.BotMailOrg(ctx, p.FromBotGrn.String)
+		if err != nil {
+			return pgxerr.Classify(err, "read the writer's organization", nil, nil)
+		}
+		if from != org {
+			return registration.ErrBotNotFound
+		}
+	}
+	return registration.ErrMailboxFull
+}
+
+// optionalText is s, NULL where empty.
+func optionalText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 
 func (s *Store) Waiting(ctx context.Context, botGRN grn.GRN, max int) ([]registration.Mail, error) {
 	rows, err := s.q.ListWaitingMailOfBot(ctx, db.ListWaitingMailOfBotParams{BotGrn: botGRN.String(), Max: int32(max)})
@@ -222,7 +271,7 @@ func (s *Store) Waiting(ctx context.Context, botGRN grn.GRN, max int) ([]registr
 	}
 	out := make([]registration.Mail, 0, len(rows))
 	for _, r := range rows {
-		m, err := mail(r.ID, r.BotGrn, r.PersonGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
+		m, err := mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
 		if err != nil {
 			return nil, err
 		}
@@ -236,12 +285,27 @@ func (s *Store) Take(ctx context.Context, botGRN grn.GRN, id string) error {
 	return pgxerr.Classify(err, "take mail", registration.ErrMailNotFound, nil)
 }
 
+func (s *Store) Held(ctx context.Context, botGRN grn.GRN, id string) (registration.Mail, error) {
+	r, err := s.q.GetMailOfBot(ctx, db.GetMailOfBotParams{ID: id, BotGrn: botGRN.String()})
+	if err != nil {
+		return registration.Mail{}, pgxerr.Classify(err, "get mail", registration.ErrMailNotFound, nil)
+	}
+	return mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
+}
+
 func (s *Store) Reply(ctx context.Context, botGRN grn.GRN, id, body string) (registration.Mail, error) {
+	held, err := s.Held(ctx, botGRN, id)
+	if err != nil {
+		return registration.Mail{}, err
+	}
+	if held.Person.ServiceType == registration.ServiceType {
+		return s.sendAsBot(ctx, held.Person, botGRN, body, held.ID)
+	}
 	r, err := s.q.ReplyRegisteredBotMail(ctx, db.ReplyRegisteredBotMailParams{ID: id, BotGrn: botGRN.String(), Body: body})
 	if err != nil {
 		return registration.Mail{}, pgxerr.Classify(err, "reply to mail", registration.ErrMailNotFound, registration.ErrAnswered)
 	}
-	return mail(r.ID, r.BotGrn, r.PersonGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
+	return mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
 }
 
 func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter) ([]registration.Mail, error) {
@@ -257,7 +321,7 @@ func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter
 	}
 	out := make([]registration.Mail, 0, len(rows))
 	for _, r := range rows {
-		m, err := mail(r.ID, r.BotGrn, r.PersonGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
+		m, err := mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
 		if err != nil {
 			return nil, err
 		}
@@ -431,9 +495,9 @@ func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 	}, nil
 }
 
-func mail(id, botGRN, person, direction, body string, inReplyTo pgtype.Text, at pgtype.Timestamptz) (registration.Mail, error) {
+func mail(id, botGRN, writer, direction, body string, inReplyTo pgtype.Text, at pgtype.Timestamptz) (registration.Mail, error) {
 	bg, err1 := grn.Parse(botGRN)
-	pg, err2 := grn.Parse(person)
+	pg, err2 := grn.Parse(writer)
 	if err := errors.Join(err1, err2); err != nil {
 		return registration.Mail{}, errorx.Wrap(err, "stored mail", errorx.KindInternal)
 	}

@@ -551,6 +551,8 @@ func TestMintDelegation_SignsGaramsActionsAsAskedAndNoMore(t *testing.T) {
 		{"iam:document.read"},
 		{"iam:document.write"},
 		{"iam:document.write", "iam:message.send"},
+		{"iam:document.comment"},
+		{"iam:document.comment", "iam:message.send"},
 	} {
 		t.Run(strings.Join(scope, " "), func(t *testing.T) {
 			f := newClusterFixture(t)

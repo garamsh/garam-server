@@ -3,7 +3,9 @@
 > Status: accepted; superseded in part by
 > [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 > (decisions 4 and 5: the owner reaches the registration and the SOUL
-> through the bot-owner role on the bot);
+> through the bot-owner role on the bot); amended by
+> [ADR-0388](./0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)
+> (decision 8: bots mail bots, and a declared bot holds mail);
 > decisions 3, 5 and 10 superseded by
 > [ADR-0393](./0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
 > (a seat both sides agree to; leaving ends a registration)
