@@ -121,10 +121,23 @@ export function createCoworkPort(
   const keepList = (found: WirePage[]) =>
     inOrder(found).map(([wire, at]) => keep(wire, at));
 
+  // Nothing is kept of a page the person may no longer read.
+  const forget = (id: string) => {
+    bodies.delete(id);
+    pages.delete(id);
+    versions.delete(id);
+  };
+  // What a read answers for a page that is not the person's to read, or
+  // is not there. Any other failure may pass.
+  const gone = (status: number) => status === 403 || status === 404;
+
   const read = (id: string) => {
     const found = api
       .getPage(org, id)
-      .then((reply) => keep(taken(reply)))
+      .then((reply) => {
+        if (!reply.ok && gone(reply.status)) forget(id);
+        return keep(taken(reply));
+      })
       .finally(() => reading.delete(id));
     reading.set(id, found);
     return found;
@@ -248,7 +261,7 @@ export function createCoworkPort(
       );
     },
 
-    openLive(id, onChange) {
+    openLive(id, onChange, onLost) {
       let closed = false;
       let reading = false;
       const timer = setInterval(async () => {
@@ -257,16 +270,22 @@ export function createCoworkPort(
         const known = pages.get(id)?.version;
         const reply = await api.getPage(org, id).catch(() => undefined);
         reading = false;
-        // A read that failed is read again at the next turn.
-        if (closed || !reply?.ok || reply.value.version === known) return;
-        onChange(keep(reply.value));
+        if (closed || !reply) return;
+        if (!reply.ok) {
+          // A read that only failed is read again at the next turn.
+          if (!gone(reply.status)) return;
+          close();
+          forget(id);
+          onLost?.(new CoworkError(reply.message, reply.status));
+          return;
+        }
+        if (reply.value.version !== known) onChange(keep(reply.value));
       }, LIVE_MS);
-      return {
-        close: () => {
-          closed = true;
-          clearInterval(timer);
-        },
+      const close = () => {
+        closed = true;
+        clearInterval(timer);
       };
+      return { close };
     },
 
     async queryView(id, layout: ViewType, days?: Days) {

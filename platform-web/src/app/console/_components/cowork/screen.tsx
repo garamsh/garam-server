@@ -58,6 +58,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { accessOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
+import { ClosedPage } from "./closed-page";
 import { Comments } from "./comments";
 import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportMenu } from "./export-menu";
@@ -237,7 +238,14 @@ function Screen({
     // `wires` changes where a write anywhere in the tree was kept.
   }, [port, writes, id, view, days, gathers, tick, wires]);
 
-  if (live.fault) return <Refusal>{live.fault.message}</Refusal>;
+  if (live.fault) {
+    const { status } = live.fault as Error & { status?: number };
+    return status === 403 || status === 404 ? (
+      <ClosedPage port={port} id={id} />
+    ) : (
+      <Refusal>{live.fault.message}</Refusal>
+    );
+  }
   if (!current) {
     return (
       <p role="status" className="p-6 text-sm text-muted-foreground">

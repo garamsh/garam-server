@@ -26,23 +26,48 @@ async function call<T>(
 }
 
 type Page = { id: string; version: number; title: string; body?: string };
+type Sharing = {
+  shares: { recipient: string; role: string }[];
+  listedOnly: boolean;
+};
 
 export const readPage = (seed: Seed, id: string) =>
   call<Page>(seed, "GET", `/pages/${id}`);
 
 export const readSharing = (seed: Seed, id: string) =>
-  call<{ shares: { recipient: string; role: string }[] }>(
+  call<Sharing>(seed, "GET", `/nodes/${id}/sharing`);
+
+/** Shares a page with these alone. */
+export const shareOnly = (
+  seed: Seed,
+  id: string,
+  shares: { recipient: string; role: "view" | "edit" }[],
+) =>
+  call<unknown>(seed, "PUT", `/nodes/${id}/sharing`, {
+    shares,
+    listedOnly: true,
+  });
+
+/** Writes a page's body over the version it is at. */
+export async function writeBody(seed: Seed, id: string, body: string) {
+  const { version } = await readPage(seed, id);
+  await call<Page>(seed, "PATCH", `/pages/${id}`, { version, body });
+}
+
+export const listVersions = (seed: Seed, id: string) =>
+  call<{ versions: { version: number; tag?: string; name?: string }[] }>(
     seed,
     "GET",
-    `/nodes/${id}/sharing`,
+    `/pages/${id}/versions`,
   );
 
-/** Makes a page at the top of the Cowork, with what it is given. */
+/** Makes a page, at the top of the Cowork unless given a parent. */
 export const makePage = (
   seed: Seed,
   draft: {
     title: string;
     body?: string;
+    parent?: string;
     properties?: Record<string, unknown>;
   },
 ) => call<Page>(seed, "POST", "/pages", draft);

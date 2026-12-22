@@ -184,7 +184,11 @@ page family
 `src/features/orgs/api/cowork-port.ts`, mounted by
 `_components/cowork/screen.tsx`. The port holds each body's lines and
 their IDs between reads, since a Markdown body carries none, and reads
-an open page again every five seconds. A role on a
+an open page again every five seconds. A read answered 403 or 404 closes
+the page: it leaves the screen and the port, and what was written on it
+and not kept is shown once, to copy or discard
+(`_components/cowork/closed-page.tsx`); any other failed read is tried
+again. A role on a
 page is the one the server says the reader has there (`access.role`); the
 share list says what was given. It draws no task and no conversation of
 the shared screens: it gives them no port for either. The console asks no bot to

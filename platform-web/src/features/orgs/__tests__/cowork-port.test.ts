@@ -177,6 +177,62 @@ describe("an open page", () => {
     expect(seen).toEqual([2]);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it.each([403, 404])(
+    "says a page is lost on a %i, forgets it and stops",
+    async (status) => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      let answered = () => HttpResponse.json(page());
+      server.use(http.get(PAGE, () => answered()));
+      const door = port();
+      await door.getPage("p1");
+      const lost: (Error & { status?: number })[] = [];
+      door.openLive(
+        "p1",
+        () => {},
+        (error) => lost.push(error),
+      );
+      answered = () => problem(status, "not_found", "gone");
+
+      vi.advanceTimersByTime(LIVE_MS);
+      await vi.waitFor(() => expect(lost).toHaveLength(1));
+
+      expect(lost[0]!.status).toBe(status);
+      expect(door.wire("p1")).toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it("keeps a page a read of which only failed", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let reads = 0;
+    let answered = () => HttpResponse.json(page());
+    server.use(
+      http.get(PAGE, () => {
+        reads += 1;
+        return answered();
+      }),
+    );
+    const door = port();
+    await door.getPage("p1");
+    const lost = vi.fn();
+    const live = door.openLive("p1", () => {}, lost);
+    for (const failed of [
+      () => problem(503, "unavailable", "later"),
+      () => HttpResponse.error(),
+    ]) {
+      answered = failed;
+      const before = reads;
+      await vi.waitFor(() => {
+        vi.advanceTimersByTime(LIVE_MS);
+        expect(reads).toBeGreaterThan(before);
+      });
+    }
+
+    expect(lost).not.toHaveBeenCalled();
+    expect(door.wire("p1")).toBeDefined();
+    live.close();
+  });
 });
 
 describe("sharing", () => {
