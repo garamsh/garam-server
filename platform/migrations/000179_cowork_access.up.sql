@@ -55,6 +55,18 @@ ALTER TABLE policy_outbox ADD CONSTRAINT policy_outbox_entity_type_check
                            'Iam::Instance', 'Iam::BotLink', 'Iam::TeamLink',
                            'Iam::Document', 'Iam::Listing', 'Iam::DocumentAccess'));
 
+-- A page's restriction the policy service refuses for good is set aside
+-- like a link is, and kept for the refusal's code and reason: a mark of
+-- no other page kind is, so the page's entity and shares wait for it.
+ALTER TABLE policy_outbox DROP CONSTRAINT policy_outbox_set_aside_check;
+
+ALTER TABLE policy_outbox ADD CONSTRAINT policy_outbox_set_aside_check CHECK (
+    (set_aside_code IS NULL) = (set_aside_at IS NULL)
+    AND (set_aside_reason IS NULL) = (set_aside_at IS NULL)
+    AND (set_aside_at IS NULL
+         OR entity_type IN ('Iam::RoleLink', 'Iam::ScopedRoleLink', 'Iam::BotLink',
+                            'Iam::TeamLink', 'Iam::DocumentAccess')));
+
 -- What one Iam::DocumentAccess mark names, by its first word:
 --   share <page GRN> <principal GRN>: the role the principal holds on the
 --       page by a share, no row where it holds none.
@@ -155,6 +167,10 @@ AS $function$
         SELECT 'Iam::Document', cowork_document_grn(q.org_grn, q.id) FROM cowork_nodes n
             JOIN cowork_nodes q ON q.id = n.parent_id
             WHERE p_type = 'Iam::Document' AND n.id = cowork_document_id(p_id)
+        UNION ALL
+        SELECT 'Iam::OrgMembers', n.org_grn FROM cowork_nodes n
+            WHERE p_type = 'Iam::Document' AND n.id = cowork_document_id(p_id)
+              AND n.listed_only
         UNION ALL
         SELECT 'Iam::Listing', cowork_listing_grn(n.org_grn, n.id) FROM cowork_shares s
             JOIN cowork_nodes n ON n.id = s.node_id

@@ -56,7 +56,11 @@ fn world_with(sub_under: Named) -> World {
     entities.extend([
         page(PLAN, ACME),
         page(SUB, sub_under),
-        page(SECRET, ACME),
+        json!({
+            "uid": reference(SECRET),
+            "attrs": {"org": {"__entity": reference(ACME)}},
+            "parents": [reference(ACME), reference(ACME_MEMBERS)],
+        }),
         page(HOME, ACME),
         page(MEMORY, HOME),
         json!({
@@ -246,7 +250,8 @@ fn the_default_role_is_one_permit_for_the_members_of_the_organization() {
             principal is Iam::User in Iam::OrgMembers::"grn:root/iam/org/acme",
             action in [Iam::Action::"document.read", Iam::Action::"document.comment"],
             resource in Iam::Org::"grn:root/iam/org/acme"
-        );"#,
+        )
+        unless { resource in Iam::OrgMembers::"grn:root/iam/org/acme" };"#,
     );
     let policies = world.compose(&members(&[LEE]), &[default]);
 
@@ -295,4 +300,42 @@ fn tenant_isolation_keeps_a_share_inside_its_organization() {
     );
     let policies = world.compose(&members(&[MIA]), &[share]);
     assert!(!allowed(&world, &policies, MIA, READ, PLAN));
+}
+
+#[test]
+fn on_a_page_listed_only_the_list_is_the_most_a_person_holds() {
+    let world = world();
+    let default = policy(
+        "doc-default-edit-1",
+        r#"permit (
+            principal is Iam::User in Iam::OrgMembers::"grn:root/iam/org/acme",
+            action in [Iam::Action::"document.read", Iam::Action::"document.comment",
+                       Iam::Action::"document.write"],
+            resource in Iam::Org::"grn:root/iam/org/acme"
+        )
+        unless { resource in Iam::OrgMembers::"grn:root/iam/org/acme" };"#,
+    );
+    let view = policy(
+        "doc-share-view-1",
+        r#"permit (
+            principal == Iam::User::"grn:acme/iam/user/lee",
+            action in [Iam::Action::"document.read"],
+            resource in Iam::Document::"grn:acme/iam/document/secret"
+        );"#,
+    );
+    let listed = policy(
+        "doc-listed-1",
+        r#"forbid (principal, action, resource in Iam::Document::"grn:acme/iam/document/secret")
+            unless { principal in Iam::Listing::"grn:acme/iam/listing/secret" };"#,
+    );
+    let policies = world.compose(&members(&[LEE]), &[default, view, listed]);
+
+    assert!(allowed(&world, &policies, LEE, READ, SECRET));
+    for action in [COMMENT, WRITE, MANAGE] {
+        assert!(!allowed(&world, &policies, LEE, action, SECRET), "{action}");
+    }
+    assert!(
+        allowed(&world, &policies, LEE, WRITE, PLAN),
+        "a page not listed only keeps the default role"
+    );
 }

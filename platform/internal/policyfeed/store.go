@@ -25,6 +25,10 @@ type Result struct {
 	// TeamSetAside holds the teams' grants the service refused for
 	// good, whose marks the pass kept as it kept SetAside's.
 	TeamSetAside []TeamLinkRefusal
+	// DocumentSetAside holds the accesses of pages the service refused
+	// for good, whose marks the pass kept as it kept SetAside's, and
+	// the marks of the page's entity and shares it withheld for them.
+	DocumentSetAside []DocumentAccessRefusal
 }
 
 // LinkState is where the marks of a role link stand in the outbox.

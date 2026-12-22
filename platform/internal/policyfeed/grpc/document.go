@@ -27,7 +27,8 @@ import (
 // removed again is no fault, as SendLinks's. No writer is named: the
 // service takes the caller `platform` alone to write under the prefix
 // `doc-`.
-func (s *Sender) SendDocumentAccess(ctx context.Context, access []policyfeed.DocumentAccess) error {
+func (s *Sender) SendDocumentAccess(ctx context.Context, access []policyfeed.DocumentAccess) ([]policyfeed.DocumentAccessRefusal, error) {
+	var refused []policyfeed.DocumentAccessRefusal
 	for _, a := range access {
 		var err error
 		switch a.Kind {
@@ -40,11 +41,17 @@ func (s *Sender) SendDocumentAccess(ctx context.Context, access []policyfeed.Doc
 		default:
 			err = errorx.New(errorx.KindInternal, "document access names no kind")
 		}
-		if err != nil {
-			return err
+		switch {
+		case err == nil:
+		case permanent(err):
+			refused = append(refused, policyfeed.DocumentAccessRefusal{
+				Access: a, Code: status.Code(err).String(), Reason: err.Error(),
+			})
+		default:
+			return nil, err
 		}
 	}
-	return nil
+	return refused, nil
 }
 
 // documentRoles are the roles a share holds, in the order they are
@@ -137,10 +144,10 @@ func (s *Sender) sendDocumentDefault(ctx context.Context, a policyfeed.DocumentA
 	}
 	if held != "" {
 		source := fmt.Sprintf(
-			"permit (principal is Iam::User in Iam::OrgMembers::%q, action in [%s], resource in Iam::Org::%q);",
-			a.Org, actionList(held), a.Org)
+			"permit (principal is Iam::User in Iam::OrgMembers::%q, action in [%s], resource in Iam::Org::%q)\n  unless { resource in Iam::OrgMembers::%q };",
+			a.Org, actionList(held), a.Org, a.Org)
 		err = s.writeBody(ctx, orgGRN, defaultPolicy(orgGRN, held), "document default "+string(held),
-			&policyv1.PolicyBody{Body: &policyv1.PolicyBody_Permit{Permit: source}}, false)
+			&policyv1.PolicyBody{Body: &policyv1.PolicyBody_Permit{Permit: source}}, true)
 		if err != nil {
 			return err
 		}

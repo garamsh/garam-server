@@ -143,6 +143,13 @@ type TeamLink struct {
 	Role string
 }
 
+// DocumentType is the mark kind of a page's entity (ADR-0373).
+const DocumentType = "Iam::Document"
+
+// ListingType is the mark kind of the principals a page is shared
+// with (ADR-0373).
+const ListingType = "Iam::Listing"
+
 // DocumentAccessType is the mark kind of a page's access (ADR-0373).
 // Its id is a kind word and the GRNs it names, each after a space:
 // `share <page> <principal>`, `restrict <page>` and `default <org>`.
@@ -183,6 +190,16 @@ type DocumentAccess struct {
 	// who registered it, empty where the page is no bot's home and,
 	// for Owner, where the bot is the organization's own.
 	Bot, Owner string
+}
+
+// DocumentAccessRefusal is a page's access the policy service refused
+// for good. Its mark is set aside, and the page's entity and the permits
+// of its shares are withheld while it is, so a page whose restriction
+// the service would not hold is not held open (ADR-0373).
+type DocumentAccessRefusal struct {
+	Access DocumentAccess
+	Code   string
+	Reason string
 }
 
 // Entry is one entity a pass delivers.

@@ -150,6 +150,15 @@ ALTER TABLE policy_outbox ADD CONSTRAINT policy_outbox_entity_type_check
                            'Iam::ScopedRoleLink', 'Iam::Supervisor', 'Iam::Installation',
                            'Iam::Instance', 'Iam::BotLink', 'Iam::TeamLink'));
 
+ALTER TABLE policy_outbox DROP CONSTRAINT policy_outbox_set_aside_check;
+
+ALTER TABLE policy_outbox ADD CONSTRAINT policy_outbox_set_aside_check CHECK (
+    (set_aside_code IS NULL) = (set_aside_at IS NULL)
+    AND (set_aside_reason IS NULL) = (set_aside_at IS NULL)
+    AND (set_aside_at IS NULL
+         OR entity_type IN ('Iam::RoleLink', 'Iam::ScopedRoleLink', 'Iam::BotLink',
+                            'Iam::TeamLink')));
+
 DROP FUNCTION cowork_document_id(text);
 DROP FUNCTION cowork_listing_grn(text, uuid);
 DROP FUNCTION cowork_document_grn(text, uuid);

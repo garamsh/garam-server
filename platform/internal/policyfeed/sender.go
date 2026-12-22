@@ -45,6 +45,9 @@ type Sender interface {
 	// open again and a page deleted leave no policy behind. A write or
 	// removal made again is no fault. A refusal is the error and the
 	// pass is sent again, as no policy the platform writes here is one
-	// the service may refuse for its own fault.
-	SendDocumentAccess(ctx context.Context, access []DocumentAccess) error
+	// the service may refuse for its own fault. A write the service
+	// refuses with a code that no retry clears is returned in the
+	// refusals and the rest are still sent: one page's refusal stops
+	// no other page's, and no suspension or removal.
+	SendDocumentAccess(ctx context.Context, access []DocumentAccess) ([]DocumentAccessRefusal, error)
 }

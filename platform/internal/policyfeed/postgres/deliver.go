@@ -36,10 +36,28 @@ type mark struct {
 // holds the lock, so one replica delivers at a time.
 const holdFeed = `SELECT enabled FROM policy_feed FOR UPDATE SKIP LOCKED`
 
+// readMarks reads a batch of pending marks. A page's restriction goes
+// first, so a batch cut at the limit never leaves a restriction for a
+// later pass behind the entities and shares of the pages it shuts. The
+// entity, the listing and the shares of a page whose restriction is set
+// aside are not read: the service holds no restriction for them, and a
+// page it learns of without one is open to the default role. They stay
+// pending, and are read once the restriction is marked again and
+// delivered.
 const readMarks = `
-SELECT entity_type, entity_id, generation FROM policy_outbox
-WHERE set_aside_at IS NULL
-ORDER BY entity_type, entity_id LIMIT $1`
+SELECT o.entity_type, o.entity_id, o.generation FROM policy_outbox o
+WHERE o.set_aside_at IS NULL
+  AND NOT EXISTS (
+	SELECT 1 FROM policy_outbox r
+	WHERE r.entity_type = 'Iam::DocumentAccess' AND r.set_aside_at IS NOT NULL
+	  AND r.entity_id = 'restrict ' || CASE o.entity_type
+			WHEN 'Iam::Document' THEN o.entity_id
+			WHEN 'Iam::Listing' THEN replace(o.entity_id, '/iam/listing/', '/iam/document/')
+			WHEN 'Iam::DocumentAccess' THEN split_part(o.entity_id, ' ', 2)
+		END)
+ORDER BY (o.entity_type = 'Iam::DocumentAccess' AND o.entity_id LIKE 'restrict %') DESC,
+	o.entity_type, o.entity_id
+LIMIT $1`
 
 const readState = `SELECT org, members, parent_types, parent_ids,
 	operations FROM policy_entity_state($1, $2)`
@@ -120,10 +138,22 @@ func deliver(
 	if err != nil {
 		return result, err
 	}
+	// A restriction the service refuses for good is set aside. The
+	// pass does not go past it for its page: the entity and the shares
+	// of that page are not sent, which is the page held shut to the
+	// service as it was before the pass.
+	var withheld map[string]bool
 	if len(restrictions) > 0 {
-		if err := sender.SendDocumentAccess(ctx, restrictions); err != nil {
+		if result.DocumentSetAside, err = sender.SendDocumentAccess(ctx, restrictions); err != nil {
 			return result, err
 		}
+		withheld = make(map[string]bool, len(result.DocumentSetAside))
+		for _, r := range result.DocumentSetAside {
+			withheld[r.Access.Doc] = true
+		}
+	}
+	if len(withheld) > 0 {
+		entityMarks, docMarks, marks = withhold(withheld, entityMarks, docMarks, marks)
 	}
 	entries, err := readEntries(ctx, tx, entityMarks)
 	if err != nil {
@@ -178,9 +208,11 @@ func deliver(
 		return result, err
 	}
 	if len(access) > 0 {
-		if err := sender.SendDocumentAccess(ctx, access); err != nil {
+		refused, err := sender.SendDocumentAccess(ctx, access)
+		if err != nil {
 			return result, err
 		}
+		result.DocumentSetAside = append(result.DocumentSetAside, refused...)
 	}
 	return result, settleMarks(ctx, tx, marks, result)
 }
@@ -196,6 +228,38 @@ func splitRestrictions(marks []mark) (restrict, others []mark) {
 		}
 	}
 	return restrict, others
+}
+
+// withhold takes out of the pass the entity and the shares of the pages
+// whose restriction was refused, and out of the marks the pass settles,
+// so the marks stay pending. A restriction is kept: settleMarks sets it
+// aside.
+func withhold(
+	pages map[string]bool, entities, documents, marks []mark,
+) (entitiesLeft, documentsLeft, marksLeft []mark) {
+	held := func(m mark) bool {
+		switch m.entity.Type {
+		case policyfeed.DocumentType:
+			return pages[m.entity.ID]
+		case policyfeed.ListingType:
+			return pages[strings.Replace(m.entity.ID, "/iam/listing/", "/iam/document/", 1)]
+		case policyfeed.DocumentAccessType:
+			kind, rest, _ := strings.Cut(m.entity.ID, " ")
+			doc, _, _ := strings.Cut(rest, " ")
+			return kind == policyfeed.DocumentShare && pages[doc]
+		}
+		return false
+	}
+	keep := func(in []mark) []mark {
+		var out []mark
+		for _, m := range in {
+			if !held(m) {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	return keep(entities), keep(documents), keep(marks)
 }
 
 // refusal is why the service refused a link, which a mark is kept for.
@@ -223,6 +287,18 @@ func settleMarks(
 	}
 	for _, r := range result.TeamSetAside {
 		key := policyfeed.Entity{Type: policyfeed.TeamLinkType, ID: r.Link.Team + " " + r.Link.Resource}
+		refusals[key] = refusal{r.Code, r.Reason}
+	}
+	for _, r := range result.DocumentSetAside {
+		key := policyfeed.Entity{Type: policyfeed.DocumentAccessType}
+		switch r.Access.Kind {
+		case policyfeed.DocumentShare:
+			key.ID = r.Access.Kind + " " + r.Access.Doc + " " + r.Access.Principal
+		case policyfeed.DocumentDefault:
+			key.ID = r.Access.Kind + " " + r.Access.Org
+		default:
+			key.ID = r.Access.Kind + " " + r.Access.Doc
+		}
 		refusals[key] = refusal{r.Code, r.Reason}
 	}
 	var drop, keep markColumns
