@@ -45,6 +45,10 @@ is rebuilt; until then it shows the word it showed before.
 | Deferring a task, ending the deferral | Later, Bring back |
 | Task notice | Notifications, beside Tasks in the Inbox |
 
+The menu and page of the clusters an organization's bots run on say
+"Bot clusters" ("봇 클러스터"), so they are not taken for an app's
+cluster; a sentence that is clear without it says "cluster".
+
 ## Keeping it short
 
 A screen says each thing once and briefly ([ADR-0354](./adr/0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)), in both
@@ -67,8 +71,8 @@ message catalogues (`platform-web/src/lib/messages/*.en.ts` and
 colour of each state a bot is shown in. Which state a bot is in is the
 console's derivation. A bot record's is from its two reports
 (`platform-web/src/app/console/_components/agent-status.ts`); a
-declared bot's, on its place's page, is from garam's availability
-judgement and the place's report
+declared bot's, on its place's page, the Bots list, its profile and its
+own page, is from garam's availability judgement and the place's report
 (`platform-web/src/app/console/orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state.ts`),
 which alone derives "Place offline", "Stopped" and "No report yet" as
 states.
