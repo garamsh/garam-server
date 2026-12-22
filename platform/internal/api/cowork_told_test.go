@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -93,8 +94,12 @@ func (s tellingCowork) ChangeShared(ctx context.Context, recipient, share, _ str
 	return s.SharedPage(ctx, recipient, share)
 }
 
-func (s tellingCowork) CommentShared(_ context.Context, _, _, body string) (document.Comment, error) {
-	return document.Comment{ID: "c1", Body: body}, nil
+func (s tellingCowork) ShareOn(_ context.Context, recipient, share string) (document.CommentsOn, error) {
+	return document.CommentsOn{Recipient: recipient, Share: share}, nil
+}
+
+func (s tellingCowork) Comment(_ context.Context, _ document.CommentsOn, who string, d document.CommentDraft, _ document.CommentTelling) (document.Comment, error) {
+	return document.Comment{ID: "c1", Thread: "c1", Author: who, Body: d.Body}, nil
 }
 
 func (s tellingCowork) NameVersion(_ context.Context, _ grn.GRN, _, _ string, version int, name string) (document.NodeVersion, error) {
@@ -117,6 +122,9 @@ type coworkWrite struct {
 	// back says that the assignee is the one the page had, which the
 	// store answers and the body does not name.
 	back bool
+	// asks is the action the token is for, where it is not
+	// iam:document.write.
+	asks string
 }
 
 // coworkWrites are every such operation. One garam adds is written here,
@@ -143,7 +151,8 @@ var coworkWrites = map[string]coworkWrite{
 	"recordCoworkPageRun":        {body: `{"outcome":"done"}`},
 	"recordCoworkTodoRun":        {body: `{"outcome":"done"}`},
 	"changeBotCoworkSharedPage":  {body: `{"version":3,"body":"Sent"}`},
-	"commentBotCoworkSharedPage": {body: `{"body":"Sent"}`},
+	"commentCoworkNode":          {body: `{"body":"Sent"}`, asks: org.ActionDocumentComment},
+	"commentBotCoworkSharedPage": {body: `{"body":"Sent"}`, asks: org.ActionDocumentComment},
 	// The bots' memory keeps no tasks.
 	"rememberCoworkPage":     {body: `{"title":"Sent"}`},
 	"rememberCowork":         {body: `{"name":"Sent","type":"page"}`},
@@ -154,7 +163,8 @@ var coworkWrites = map[string]coworkWrite{
 
 // TestCoworkWrites_EveryOneADelegatedTokenMakes calls every operation of
 // openapi.yaml that writes Cowork by a bot's delegated token for
-// iam:document.write alone. Such a token may not read: the answer holds
+// iam:document.write alone, or for the one action it asks instead. Such a
+// token may not read: the answer holds
 // what was sent, the ID and the version, and nothing the page says
 // (ADR-0381 decision 12). Nor may it give anybody but the bot a task,
 // which takes iam:message.send, and every operation that sets an
@@ -190,7 +200,7 @@ func TestCoworkWrites_EveryOneADelegatedTokenMakes(t *testing.T) {
 		send := func(body string, scope ...string) *httptest.ResponseRecorder {
 			return d.sendWith(t, op.Method, path, body, d.issueFor(t, d.bot, scope...), d.proving, op.Header)
 		}
-		rec := send(way.body, org.ActionDocumentWrite)
+		rec := send(way.body, cmp.Or(way.asks, org.ActionDocumentWrite))
 		if !written {
 			assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code,
 				"%s writes Cowork by a delegated token and is not among coworkWrites: %s", op.ID, rec.Body.String())

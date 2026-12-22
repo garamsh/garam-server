@@ -192,8 +192,8 @@ type CommentsOn struct {
 type CommentTelling struct {
 	// Readers is whether each person or bot it was asked about may read
 	// the page. A write that tells one it was not asked about answers
-	// UnaskedReadersError. A copy's readers are its owner and its recipients, and
-	// nobody is asked.
+	// UnaskedReadersError. A copy's readers are its owner and its
+	// recipients, and nobody is asked.
 	Readers map[string]bool
 	// Refused is why the writer may not mention someone, by whom. It
 	// holds where the write newly mentions them.
