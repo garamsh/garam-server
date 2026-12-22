@@ -18,6 +18,7 @@ trap 'rm -rf "$scratch"' EXIT INT TERM
 repo=$scratch/repo
 mkdir -p "$repo/tooling/ci" "$repo/lib" "$repo/app" "$repo/web" "$repo/docs"
 cp tooling/ci/affected.sh "$repo/tooling/ci/"
+export AFFECTED_OWN_JOB=web
 cat >"$repo/tooling/ci/modules" <<'TABLE'
 # A comment, and a blank line after it.
 
@@ -84,6 +85,8 @@ has '  lib: changed (lib/lib.go)'
 has '  app: depends on lib'
 has '  web: depends on lib'
 has 'affected: 3 of 4 modules'
+grep -qxF 'ci=["web","lib app"]' "$scratch/github-output" \
+	|| fail "web's gate is not a job of its own beside the others': $(cat "$scratch/github-output")"
 grep -q '^  tooling:' "$out" && fail "tooling was selected by a change to lib: $(cat "$out")"
 
 # A module's suites are a job for each line its suites-parts prints:
@@ -194,6 +197,14 @@ if (cd "$repo" && tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
 else
 	has 'affected: app is a workspace module and tooling/ci/modules does not list it'
 fi
+
+# A module given a job of its own that the table does not list is
+# refused, so one renamed there does not join the others unseen.
+cases=$((cases + 1))
+if (cd "$repo" && AFFECTED_OWN_JOB=gone tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
+	fail "an unlisted module was given a job of its own: $(cat "$out")"
+fi
+has 'affected: AFFECTED_OWN_JOB names gone, and tooling/ci/modules lists no such module'
 
 # A module inside another's folder owns its own files, as platform/yjs
 # inside platform: a change there selects it, and the outer module only

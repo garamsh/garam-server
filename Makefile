@@ -15,7 +15,9 @@ MODULES := $(shell sed 's/\#.*//' tooling/ci/modules | awk 'NF {print $$1}')
 modules-with = $(strip $(foreach m,$(MODULES),$(if $(shell grep -q '^$(1):' $(m)/Makefile && echo y),$(m))))
 
 # Every verb a module answers, run in each module defining it, in table
-# order. `ci` is the whole set: every module's fast gate, Docker-free.
+# order, each whatever the ones before it answered. `ci` is the whole
+# set: every module's fast gate, Docker-free. MODULES='a b' narrows a
+# verb to those, as ci.yml's jobs do.
 # `stack-up` brings up what each module's suites need and `suites` runs
 # them; `shards-check` checks what the suites run in shards covered;
 # `install` installs every web package from its lockfile.
@@ -28,7 +30,9 @@ VERBS := ci install format lint test build gen check-gen stack-up suites integra
 $(VERBS):
 	@test -n '$(call modules-with,$@)' || { echo '$@: no module defines it — tooling/ci/modules or a module Makefile is misread'; exit 1; }
 	@echo '$@: $(words $(call modules-with,$@)) modules — $(call modules-with,$@)'
-	@set -e; for m in $(call modules-with,$@); do $(MAKE) --no-print-directory -C $$m $@; done
+	@failed=; for m in $(call modules-with,$@); do \
+		echo "$@: $$m"; $(MAKE) --no-print-directory -C $$m $@ || failed="$$failed $$m"; \
+	done; test -z "$$failed" || { echo "$@: failed in$$failed" >&2; exit 1; }
 
 # affected prints the modules a change since BASE can affect, each with
 # its reason; tooling/ci/affected.sh states how it chooses. CI runs the
