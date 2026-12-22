@@ -7,14 +7,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -518,4 +522,18 @@ func TestChatStore_ClusterBotsAreTheLiveBotsOfTheOrganizationsInstances(t *testi
 	other, err := store.Bots(ctx, grnOf("org", "someone-else"))
 	require.NoError(t, err)
 	assert.Empty(t, other, "another organization holds none of this one's bots")
+
+	// A cluster bot's own word of itself is kept for those its
+	// organization places and for no other (ADR-0374 decision 1).
+	execution := botpg.NewExecutionStore(w.pool)
+	require.NoError(t, execution.ReportPlacedPresence(ctx, grn.New(slug, "bot", "decl-chatbots-helper"), presence.Doing{Status: presence.Online}))
+	for _, id := range []string{"decl-chatbots-gone", "decl-chatbots-secret"} {
+		assert.ErrorIs(t, execution.ReportPlacedPresence(ctx, grn.New(slug, "bot", id), presence.Doing{Status: presence.Online}), bot.ErrBotNotFound, id)
+	}
+	// Other tests of this database report presence of their own.
+	rows, err := w.pool.Query(ctx, `SELECT runner FROM presence_runners WHERE starts_with(runner, $1)`, "bot/grn:"+slug+"/")
+	require.NoError(t, err)
+	runners, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bot/" + helper}, runners)
 }

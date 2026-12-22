@@ -75,25 +75,27 @@ func (s *Server) ReportRuntimeState(w http.ResponseWriter, r *http.Request, botG
 
 // ReportBotPresence records that a bot is online, at work, away or
 // offline (ADR-0280, ADR-0395 decision 3). The caller reports for the
-// bot it authenticates as and is refused every other one, under the
-// same execution fence and epoch as ReportRuntimeState.
+// bot it authenticates as and is refused every other one. A declared
+// bot presents its bot token as DPoP, delegated or not, and holds no
+// epoch or fence (ADR-0374 decision 1); no action is asked of the
+// token, so what a bot may send does not decide whether it is here.
+// Every other caller reports under the same execution fence and epoch
+// as ReportRuntimeState.
 func (s *Server) ReportBotPresence(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) {
+	if presentsDPoP(r) {
+		s.reportPlacedPresence(w, r, botGRN)
+		return
+	}
 	caller, subject, fence, ok := fencedParties(w, r, botGRN)
 	if !ok {
 		return
 	}
-	var report machinegen.BotPresenceReport
-	if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
-		writeError(w, errorx.Wrap(err, "presence report", errorx.KindInvalidArgument))
+	report, doing, ok := presenceReport(w, r)
+	if !ok {
 		return
 	}
 	if report.Epoch == nil {
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "a report under an execution fence carries the epoch"))
-		return
-	}
-	doing, err := presence.ParseDoing(string(report.Status), report.Page)
-	if err != nil {
-		writeError(w, err)
 		return
 	}
 	if fence == nil {
@@ -104,6 +106,43 @@ func (s *Server) ReportBotPresence(w http.ResponseWriter, r *http.Request, botGR
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) reportPlacedPresence(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) {
+	caller, ok := s.botCaller(w, r, anyAction)
+	if !ok {
+		return
+	}
+	subject, err := grn.Parse(botGRN)
+	if err != nil {
+		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
+		return
+	}
+	_, doing, ok := presenceReport(w, r)
+	if !ok {
+		return
+	}
+	if err := s.records.ReportPlacedPresence(r.Context(), caller.Bot, subject, doing); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// presenceReport reads the report of a request's body. It writes the
+// refusal itself.
+func presenceReport(w http.ResponseWriter, r *http.Request) (machinegen.BotPresenceReport, presence.Doing, bool) {
+	var report machinegen.BotPresenceReport
+	if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
+		writeError(w, errorx.Wrap(err, "presence report", errorx.KindInvalidArgument))
+		return report, presence.Doing{}, false
+	}
+	doing, err := presence.ParseDoing(string(report.Status), report.Page)
+	if err != nil {
+		writeError(w, err)
+		return report, presence.Doing{}, false
+	}
+	return report, doing, true
 }
 
 // MintBotAccessToken answers a token for a bot the calling operator

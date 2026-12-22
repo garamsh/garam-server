@@ -144,6 +144,34 @@ func (s *ExecutionStore) ReportRuntimeState(ctx context.Context, botGRN grn.GRN,
 	return rowToBot(row)
 }
 
+// ReportPlacedPresence records what a declared bot is doing, in the
+// organization its declaration places it in.
+func (s *ExecutionStore) ReportPlacedPresence(ctx context.Context, botGRN grn.GRN, doing presence.Doing) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	org, err := s.q.WithTx(tx).PlacedBotOrg(ctx, botGRN.String())
+	if errors.Is(err, pgx.ErrNoRows) {
+		return bot.ErrBotNotFound
+	}
+	if err != nil {
+		return errorx.Wrap(err, "report presence: placed bot", errorx.KindUnavailable)
+	}
+	orgGRN, err := grn.Parse(org)
+	if err != nil {
+		return errorx.Wrap(err, "report presence: bot org grn", errorx.KindInternal)
+	}
+	if err := presencepg.Report(ctx, tx, presence.BotWord(orgGRN, botGRN, doing), time.Now().UTC()); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errorx.Wrap(err, "commit", errorx.KindUnavailable)
+	}
+	return nil
+}
+
 // ReportPresence records what the bot assigned at epoch is doing. The
 // execution fence admits it first and the epoch fences it, in the one
 // transaction, as ReportRuntimeState does; a report that only repeats

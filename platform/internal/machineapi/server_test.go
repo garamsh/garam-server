@@ -103,6 +103,14 @@ func (s *botService) ReportPresence(_ context.Context, caller, botGRN grn.GRN, e
 	return s.err
 }
 
+func (s *botService) ReportPlacedPresence(_ context.Context, caller, botGRN grn.GRN, doing presence.Doing) error {
+	if caller != botGRN {
+		return bot.ErrBotNotFound
+	}
+	s.presence = append(s.presence, stateReport{call: call{operator: caller, subject: botGRN}, state: string(doing.Status)})
+	return s.err
+}
+
 // decider is the policydecision.Service a send is asked through, in
 // memory: the sender and recipient pairs it allows and no other, and
 // the answer a service that cannot decide gives. Evaluate is the whole

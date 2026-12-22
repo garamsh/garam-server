@@ -54,6 +54,11 @@ type Store interface {
 	// transaction the execution fence admits first (ADR-0280). A report
 	// the write floor turns away is accepted and changes nothing.
 	ReportPresence(ctx context.Context, botGRN grn.GRN, epoch int, doing presence.Doing, fence Fencing) error
+	// ReportPlacedPresence records what a declared and placed bot is
+	// doing, one its token spoke for. It holds no epoch and no
+	// execution fence. A bot that is not declared, placed and live is
+	// ErrBotNotFound.
+	ReportPlacedPresence(ctx context.Context, botGRN grn.GRN, doing presence.Doing) error
 	// CountByOrg counts the organization's bots, which deleting the
 	// organization removes with it. An
 	// organization that does not exist holds none, so the zero

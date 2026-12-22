@@ -37,6 +37,9 @@ type RecordService interface {
 	// ReportRuntimeState (ADR-0280). The caller reports for the identity
 	// it authenticated as and for no other.
 	ReportPresence(ctx context.Context, caller, botGRN grn.GRN, epoch int, doing presence.Doing, fence Fencing) error
+	// ReportPlacedPresence records what a declared bot says it is doing
+	// with its bot token, for itself alone: another is ErrBotNotFound.
+	ReportPlacedPresence(ctx context.Context, caller, botGRN grn.GRN, doing presence.Doing) error
 	// MintAccessToken answers a token the bot authenticates with in
 	// place of a certificate, for a bot the calling operator holds at
 	// the current epoch, accepted by garam where
@@ -177,6 +180,13 @@ func (s *recordService) ReportPresence(ctx context.Context, caller, botGRN grn.G
 		return errorx.New(errorx.KindInternal, "bot: the fence names another bot")
 	}
 	return s.store.ReportPresence(ctx, botGRN, epoch, doing, fence)
+}
+
+func (s *recordService) ReportPlacedPresence(ctx context.Context, caller, botGRN grn.GRN, doing presence.Doing) error {
+	if caller != botGRN {
+		return ErrBotNotFound
+	}
+	return s.store.ReportPlacedPresence(ctx, botGRN, doing)
 }
 
 // operates refuses a caller that is not an operator. A bot
