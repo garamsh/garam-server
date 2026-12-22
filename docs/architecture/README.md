@@ -287,12 +287,17 @@ on hosted runners.
   table `tooling/ci/modules`). One `ci (<module>)` job runs
   `make -C <module> ci` for each selected module, and one
   `suites (<module>)` job runs `make -C <module> stack-up suites` for
-  each that has suites. `ci-ok` needs all of them and fails when one
-  failed, was cancelled, or was skipped while modules were selected for
-  it. A promotion into `main` selects every module. Neither `main` nor
-  `dev` has branch protection or a ruleset, measured on 2026-10-28, so
-  no required check names a job; requiring `ci-ok` is the owner's
-  setting.
+  each that has suites. The platform's suites are four jobs, the
+  targets `make -C platform suites-parts` names: three shards of
+  `integration`, which divide its tests by name, and the other two
+  suites together. `integration-shards-check` fails unless the shards
+  ran every test the suite declares once
+  (`tooling/ci/go-test-shard.sh`). `ci-ok` needs all of them and fails
+  when one failed, was cancelled, or was skipped while modules were
+  selected for it. A promotion into `main` selects every module.
+  Neither `main` nor `dev` has branch protection or a ruleset,
+  measured on 2026-10-28, so no required check names a job; requiring
+  `ci-ok` is the owner's setting.
 - **A superseded run is cancelled; a release run is not.** `ci.yml` and
   `images.yml` each declare a concurrency group keyed on
   `github.workflow` and `github.ref` — under their one trigger that ref

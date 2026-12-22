@@ -6,7 +6,8 @@
 include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
-.PHONY: ci format lint test build gen check-gen stack-up suites integration policy-service e2e mutation
+.PHONY: ci format lint test build gen check-gen stack-up suites suites-parts integration integration-shards-check
+.PHONY: policy-service e2e e2e-policy-service mutation
 
 # A third tool directive on the terms go.mk states, and the only one no
 # whole-set name reaches: `mutation` is invoked by hand and by nothing
@@ -80,6 +81,18 @@ stack-up:
 
 suites: integration e2e policy-service
 
+# The same suites in parts CI runs side by side, each on a stack of its
+# own: `integration` in shards, since on one runner it takes longer
+# than go test's default limit of ten minutes, and the other two
+# together. tooling/ci/affected.sh asks for the names.
+INTEGRATION_SHARDS := 1of3 2of3 3of3
+SUITES_PARTS := $(INTEGRATION_SHARDS:%=integration-%) e2e-policy-service
+
+suites-parts:
+	@echo '$(SUITES_PARTS)'
+
+e2e-policy-service: e2e policy-service
+
 INTEGRATION_PKGS = $(call go-test-pkgs,./tests/integration/...)
 INTEGRATION_TEST_FILES = $(call go-test-files,./tests/integration/...)
 E2E_PKGS = $(call go-test-pkgs,./tests/e2e/...)
@@ -88,14 +101,42 @@ E2E_TEST_FILES = $(call go-test-files,./tests/e2e/...)
 # integration runs the store round-trips and the services over them in
 # process, against real Postgres, and the Transit custodian against the
 # dev OpenBao (see deploy/local's db-up).
-integration:
+#
+# integration-<k>of<n> runs one shard of it and leaves the names it ran
+# in INTEGRATION_RAN_DIR; integration-shards-check fails unless the
+# shards recorded there ran every test the suite declares once
+# (tooling/ci/go-test-shard.sh). It needs no stack.
+INTEGRATION_TIMEOUT := 20m
+INTEGRATION_RAN_DIR ?= $(CURDIR)/.integration-ran
+INTEGRATION_ENV = GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' GARAM_TEST_OPENBAO_ADDR='https://$(OPENBAO_HOST_ADDR)' \
+	GARAM_TEST_OPENBAO_CONTAINER='$(OPENBAO_CONTAINER)'
+
+define integration-needs
 	@echo 'integration: $(words $(INTEGRATION_PKGS)) packages, $(words $(INTEGRATION_TEST_FILES)) test files, against $(TEST_DB_NAME) and the openbao at $(OPENBAO_HOST_ADDR)'
 	@test -n '$(INTEGRATION_PKGS)' || { echo 'integration: nothing to run — no package under ./tests/integration/... holds a test file'; exit 1; }
 	@test -n '$(TEST_DATABASE_URL)' || { echo "integration: no postgres published on this host — run make -C platform stack-up" >&2; exit 1; }
 	@test -n '$(OPENBAO_HOST_ADDR)' && test -n '$(OPENBAO_CONTAINER)' || { echo "integration: no openbao published on this host — run make -C platform stack-up" >&2; exit 1; }
-	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' GARAM_TEST_OPENBAO_ADDR='https://$(OPENBAO_HOST_ADDR)' \
-		GARAM_TEST_OPENBAO_CONTAINER='$(OPENBAO_CONTAINER)' \
-		go test -count=1 $(INTEGRATION_PKGS)
+endef
+
+integration:
+	$(integration-needs)
+	$(INTEGRATION_ENV) go test -count=1 -timeout $(INTEGRATION_TIMEOUT) $(INTEGRATION_PKGS)
+
+# The shards split one package's tests; a second package would need a
+# split of its own, so it fails here rather than running in no shard.
+define integration-one-package
+	@test '$(words $(INTEGRATION_PKGS))' = 1 || { echo 'integration: the shards read one package, and ./tests/integration/... holds $(words $(INTEGRATION_PKGS))' >&2; exit 1; }
+endef
+
+.PHONY: $(INTEGRATION_SHARDS:%=integration-%)
+$(INTEGRATION_SHARDS:%=integration-%): integration-%:
+	$(integration-needs)
+	$(integration-one-package)
+	$(INTEGRATION_ENV) ../tooling/ci/go-test-shard.sh run $* '$(INTEGRATION_RAN_DIR)' $(INTEGRATION_PKGS) -timeout $(INTEGRATION_TIMEOUT)
+
+integration-shards-check:
+	$(integration-one-package)
+	@../tooling/ci/go-test-shard.sh check '$(INTEGRATION_RAN_DIR)' $(addprefix tests/integration/,$(INTEGRATION_TEST_FILES))
 
 # policy-service runs the platform's suites that ask the stack's real
 # policy service: what it decides, what the relay writes to it and what
