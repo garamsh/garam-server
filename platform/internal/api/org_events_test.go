@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"testing"
@@ -80,10 +81,13 @@ func (m *memoryOrgEvents) SendMail(_ context.Context, o, sender grn.GRN, subject
 	return k, nil
 }
 
-func (m *memoryOrgEvents) MailOf(_ context.Context, user grn.GRN, f listfilter.Filter) ([]orgevent.Mail, error) {
+func (m *memoryOrgEvents) MailOf(_ context.Context, user grn.GRN, of orgevent.From, f listfilter.Filter) ([]orgevent.Mail, error) {
 	var out []orgevent.Mail
 	for i := len(m.mail) - 1; i >= 0; i-- {
 		k := m.mail[i]
+		if !of.Org.IsZero() && k.Org != of.Org || slices.Contains(of.Except, k.Org) {
+			continue
+		}
 		for _, u := range m.orgs.members[k.Org] {
 			if u == user && olderThan(k.SentAt, k.ID, f.After) && len(out) < f.Limit {
 				out = append(out, k)

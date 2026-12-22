@@ -78,7 +78,7 @@ func TestListMyCoworkNotices_AnswersOnlyThePagesStillReadAndCountsThem(t *testin
 
 	store.notices = nil
 	rec = f.do(t, "GET", "/me/cowork/notices", "", f.member)
-	assert.JSONEq(t, `{"notices":[],"unread":0}`, rec.Body.String())
+	assert.JSONEq(t, `{"notices":[],"unread":0,"orgs":[{"org":"`+f.slug+`","name":"acme","state":"read"}]}`, rec.Body.String())
 }
 
 // TestReadMyCoworkNotices_TakesNamesOrAnEndAndNotBoth holds the two

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -114,35 +115,104 @@ func (s *Server) told(r *http.Request, who *user.User, notices []document.Notice
 	return out, nil
 }
 
-// notices answers a page of what Cowork tells who, and how many of the
-// latest maxUnread that are unread they may read. A notice of a page who
-// may not read any more is neither listed nor counted.
+// noticesAfter answers up to max of the notices q asks for that who may
+// read, after the cursor, and how many of the latest maxUnread that are
+// unread they may read. A notice of a page who may not read any more is
+// neither listed nor counted.
+func (s *Server) noticesAfter(r *http.Request, who *user.User, q document.NoticeQuery, from listfilter.Cursor, max int) ([]document.Notice, int, error) {
+	after := document.Cursor{ID: from.ID}
+	if !from.IsZero() {
+		var err error
+		if after.At, err = from.Time(); err != nil {
+			return nil, 0, err
+		}
+	}
+	list := q
+	list.After, list.Max = after, max
+	var listed []document.Notice
+	err := s.eachNotice(r, list, who, func(ns []document.Notice) bool {
+		listed = append(listed, ns...)
+		return len(listed) < max
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	q.Unread, q.Max = true, maxUnread
+	unreads, err := s.cowork.Notices(r.Context(), q)
+	if err != nil {
+		return nil, 0, err
+	}
+	if unreads, err = s.told(r, who, unreads); err != nil {
+		return nil, 0, err
+	}
+	return listed[:min(len(listed), max)], len(unreads), nil
+}
+
+func noticeCursor(n document.Notice) listfilter.Cursor { return listfilter.At(n.At, n.ID) }
+
+// notices answers a page of what Cowork tells who.
 func (s *Server) notices(r *http.Request, who *user.User, p listfilter.Page, unread bool) (apigen.CoworkNoticeList, error) {
 	out := apigen.CoworkNoticeList{Notices: []apigen.CoworkNotice{}}
-	after := document.Cursor{ID: p.After.ID}
-	if !p.After.IsZero() {
-		var err error
-		if after.At, err = p.After.Time(); err != nil {
+	listed, count, err := s.noticesAfter(r, who, document.NoticeQuery{Who: who.GRN, Unread: unread}, p.After, p.Size+1)
+	if err != nil {
+		return out, err
+	}
+	out.Unread = count
+	listed, out.NextPageToken = listfilter.Cut(listed, p, noticeCursor)
+	for _, n := range listed {
+		out.Notices = append(out.Notices, noticeToAPI(n))
+	}
+	return out, nil
+}
+
+type noticePart struct {
+	notices []document.Notice
+	unread  int
+}
+
+// everyNotices answers a page of what Cowork tells who in every
+// organization, each read by itself. Those of a personal page are of
+// none, and are answered where none is named.
+func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, p listfilter.Page) (apigen.CoworkNoticeList, error) {
+	out := apigen.CoworkNoticeList{Notices: []apigen.CoworkNotice{}}
+	at, err := placesOf(p)
+	if err != nil {
+		return out, err
+	}
+	for part := range at {
+		if _, err := at.after(part).Time(); err != nil {
 			return out, err
 		}
 	}
-	var listed []document.Notice
-	err := s.eachNotice(r, document.NoticeQuery{Who: who.GRN, After: after, Unread: unread, Max: p.Size + 1}, who, func(ns []document.Notice) bool {
-		listed = append(listed, ns...)
-		return len(listed) <= p.Size
+	orgs, err := s.ownOrgs(r.Context(), who.GRN, only)
+	if err != nil {
+		return out, err
+	}
+	part := func(r *http.Request, of string, q document.NoticeQuery) (noticePart, error) {
+		ns, unread, err := s.noticesAfter(r, who, q, at.after(of), p.Size+1)
+		return noticePart{notices: ns, unread: unread}, err
+	}
+	read, states, err := eachOrg(s, r, orgs, func(r *http.Request, o ownOrg) (noticePart, error) {
+		return part(r, o.grn.String(), document.NoticeQuery{Who: who.GRN, Org: o.grn})
 	})
 	if err != nil {
 		return out, err
 	}
-	unreads, err := s.cowork.Notices(r.Context(), document.NoticeQuery{Who: who.GRN, Unread: true, Max: maxUnread})
-	if err != nil {
-		return out, err
+	out.Orgs = states
+	if only == nil {
+		if read[noOrg], err = part(r, noOrg, document.NoticeQuery{Who: who.GRN, OwnCopies: true}); err != nil {
+			return out, err
+		}
 	}
-	if unreads, err = s.told(r, who, unreads); err != nil {
-		return out, err
+	parts := make(map[string][]document.Notice, len(read))
+	for of, v := range read {
+		parts[of] = v.notices
+		out.Unread = min(out.Unread+v.unread, maxUnread)
 	}
-	out.Unread = len(unreads)
-	listed, out.NextPageToken = listfilter.Cut(listed, p, func(n document.Notice) listfilter.Cursor { return listfilter.At(n.At, n.ID) })
+	listed, next := mergeParts(parts, p.Size, at, func(a, b document.Notice) int {
+		return cmp.Or(b.At.Compare(a.At), cmp.Compare(b.ID, a.ID))
+	}, noticeCursor)
+	out.NextPageToken = next
 	for _, n := range listed {
 		out.Notices = append(out.Notices, noticeToAPI(n))
 	}
@@ -189,7 +259,17 @@ func (s *Server) ListMyCoworkNotices(w http.ResponseWriter, r *http.Request, par
 		writeError(w, err)
 		return
 	}
-	s.listNotices(w, r, who, params.PageSize, params.PageToken, false)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.NoticesPerPage)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out, err := s.everyNotices(r, who, params.OnlyOrg, p)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // ListBotCoworkNotices lists the comments that mention or answer a

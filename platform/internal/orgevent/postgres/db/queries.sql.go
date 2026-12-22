@@ -74,13 +74,17 @@ JOIN org_mail k ON k.id = r.mail_id
 JOIN orgs o ON o.grn = k.org_grn
 LEFT JOIN users u ON u.grn = k.sender_grn
 WHERE r.user_grn = $1
-  AND (r.sent_at < $2 OR (r.sent_at = $2 AND k.id::text < $3::text))
+  AND ($2::text = '' OR k.org_grn = $2::text)
+  AND NOT (k.org_grn = ANY($3::text[]))
+  AND (r.sent_at < $4 OR (r.sent_at = $4 AND k.id::text < $5::text))
 ORDER BY r.sent_at DESC, k.id DESC
-LIMIT $4
+LIMIT $6
 `
 
 type ListMyOrgMailParams struct {
 	UserGrn  string
+	OrgGrn   string
+	Skip     []string
 	Before   pgtype.Timestamptz
 	BeforeID string
 	Max      int32
@@ -100,6 +104,8 @@ type ListMyOrgMailRow struct {
 func (q *Queries) ListMyOrgMail(ctx context.Context, arg ListMyOrgMailParams) ([]ListMyOrgMailRow, error) {
 	rows, err := q.db.Query(ctx, listMyOrgMail,
 		arg.UserGrn,
+		arg.OrgGrn,
+		arg.Skip,
 		arg.Before,
 		arg.BeforeID,
 		arg.Max,

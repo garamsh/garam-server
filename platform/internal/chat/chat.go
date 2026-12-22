@@ -75,6 +75,8 @@ type Conversation struct {
 	IsGroup bool
 	Last    *Message
 	Unread  int
+	// Place is where it stands in its organization's list.
+	Place listfilter.Cursor
 }
 
 // MessagePage is one page of a conversation, oldest first. Next is the
@@ -116,6 +118,21 @@ type Bot struct {
 	Declared json.RawMessage
 }
 
+// Party is who a conversation is with, as the organization names them.
+type Party struct {
+	// Name is empty where they have none to show.
+	Name string
+	// Teams are the groups they are a member of, by name. A group has
+	// none.
+	Teams []Team
+}
+
+// Team is a group by the organization's name for it.
+type Team struct {
+	GRN  string
+	Name string
+}
+
 // Store keeps the organizations' chats. Every read and write is of one
 // organization, and one organization's participant never reaches
 // another's.
@@ -146,6 +163,9 @@ type Store interface {
 	// to by me, and each group me is in. p's cursor is one a page of
 	// this list answered; another is listfilter.ErrToken.
 	Conversations(ctx context.Context, org grn.GRN, me string, p listfilter.Page) (ConversationPage, error)
+	// Parties answers who each of with is in the organization, by its
+	// GRN.
+	Parties(ctx context.Context, org grn.GRN, with []string) (map[string]Party, error)
 	// Messages answers a page of the conversation of me with peer, the
 	// latest, or the one older than the page p's cursor names.
 	Messages(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, p listfilter.Page) (MessagePage, error)

@@ -28,3 +28,7 @@ func PartiesOf(u *user.User) policydecision.Question { return partiesOf(u) }
 func (s *Server) HoldPresenceStream(who, org grn.GRN) (func(), bool) {
 	return s.presenceStream.hold(who, org)
 }
+
+// SetOrgReadWithin sets the time one organization of a list has to
+// answer in.
+func (s *Server) SetOrgReadWithin(d time.Duration) { s.orgReadWithin = d }

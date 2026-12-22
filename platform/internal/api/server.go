@@ -103,6 +103,9 @@ type Server struct {
 	cowork         document.NodeStore
 	// titles holds the pages' titles a status names.
 	titles pageTitles
+	// orgReadWithin is the time one organization of a list has, zero for
+	// orgReadTime.
+	orgReadWithin time.Duration
 	// coworkEdits writes the bots' edits of pages, those sent together as
 	// one (ADR-0380).
 	coworkEdits *document.Batcher

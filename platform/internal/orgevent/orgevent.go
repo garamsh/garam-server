@@ -80,6 +80,13 @@ type Mail struct {
 	Recipients int
 }
 
+// From is which organizations' mail is asked for: that of Org, or, where
+// Org is zero, of every one but those of Except.
+type From struct {
+	Org    grn.GRN
+	Except []grn.GRN
+}
+
 // Store keeps the mail and reads the events of the organizations.
 type Store interface {
 	// Events answers the events of org, newest first, after the one f
@@ -88,9 +95,9 @@ type Store interface {
 	// SendMail keeps one mail from sender and one delivery for each
 	// member of org at that moment, in one transaction.
 	SendMail(ctx context.Context, org, sender grn.GRN, subject, body string) (Mail, error)
-	// MailOf answers the mails sent to user, newest first, after the one
-	// f names, whichever organization sent them.
-	MailOf(ctx context.Context, user grn.GRN, f listfilter.Filter) ([]Mail, error)
+	// MailOf answers the mails sent to user from the organizations of
+	// asks for, newest first, after the one f names.
+	MailOf(ctx context.Context, user grn.GRN, of From, f listfilter.Filter) ([]Mail, error)
 }
 
 // Text answers s when it is UTF-8 without control characters other than,

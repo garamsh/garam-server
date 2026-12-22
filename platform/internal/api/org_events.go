@@ -1,6 +1,8 @@
 package api
 
 import (
+	"cmp"
+	"context"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -8,6 +10,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // WithOrgEvents gives the server the store of the organizations' events
@@ -110,18 +113,61 @@ func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ap
 		writeError(w, err)
 		return
 	}
-	mail, err := s.orgEvents.MailOf(r.Context(), u.GRN, p.Filter())
+	out, err := s.everyMail(r, u.GRN, params.OnlyOrg, p)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	mail, next := listfilter.Cut(mail, p, func(m orgevent.Mail) listfilter.Cursor { return listfilter.At(m.SentAt, m.ID) })
-	out := apigen.OrgMailList{Mail: make([]apigen.OrgMail, 0, len(mail)), NextPageToken: next}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// everyMail answers a page of the mail that reached who, each
+// organization's read by itself. That of one they are not an active
+// member of is answered where none is named.
+func (s *Server) everyMail(r *http.Request, who grn.GRN, only *string, p listfilter.Page) (apigen.OrgMailList, error) {
+	var out apigen.OrgMailList
+	at, err := placesOf(p)
+	if err != nil {
+		return out, err
+	}
+	for part := range at {
+		if _, err := at.after(part).Time(); err != nil {
+			return out, err
+		}
+	}
+	orgs, err := s.ownOrgs(r.Context(), who, only)
+	if err != nil {
+		return out, err
+	}
+	part := func(ctx context.Context, of string, from orgevent.From) ([]orgevent.Mail, error) {
+		return s.orgEvents.MailOf(ctx, who, from, listfilter.Filter{Limit: p.Size + 1, After: at.after(of)})
+	}
+	read, states, err := eachOrg(s, r, orgs, func(r *http.Request, o ownOrg) ([]orgevent.Mail, error) {
+		return part(r.Context(), o.grn.String(), orgevent.From{Org: o.grn})
+	})
+	if err != nil {
+		return out, err
+	}
+	out.Orgs = states
+	if only == nil {
+		left := orgevent.From{}
+		for _, o := range orgs {
+			left.Except = append(left.Except, o.grn)
+		}
+		if read[noOrg], err = part(r.Context(), noOrg, left); err != nil {
+			return out, err
+		}
+	}
+	mail, next := mergeParts(read, p.Size, at, func(a, b orgevent.Mail) int {
+		return cmp.Or(b.SentAt.Compare(a.SentAt), cmp.Compare(b.ID, a.ID))
+	}, func(m orgevent.Mail) listfilter.Cursor { return listfilter.At(m.SentAt, m.ID) })
+	out.NextPageToken = next
+	out.Mail = make([]apigen.OrgMail, 0, len(mail))
 	for _, m := range mail {
 		out.Mail = append(out.Mail, apigen.OrgMail{
 			Id: m.ID, Org: m.Org.String(), OrgName: m.OrgName, Sender: m.Sender.String(), SenderName: m.SenderName,
 			Subject: m.Subject, Body: m.Body, SentAt: m.SentAt,
 		})
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }

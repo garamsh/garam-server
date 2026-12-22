@@ -131,6 +131,9 @@ func (s *botCowork) EditBlocks(_ context.Context, _ grn.GRN, _, _, reach string,
 func (s *botCowork) Notices(_ context.Context, q document.NoticeQuery) ([]document.Notice, error) {
 	out := []document.Notice{}
 	for _, n := range s.notices {
+		if !q.Org.IsZero() && n.Org != q.Org || q.OwnCopies && !n.Org.IsZero() {
+			continue
+		}
 		if (q.After.ID == "" || n.At.Before(q.After.At)) && !(q.Unread && n.Read) && len(out) < q.Max {
 			out = append(out, n)
 		}

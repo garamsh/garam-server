@@ -666,6 +666,84 @@ func (q *Queries) OrphanedChatTurns(ctx context.Context, max int32) ([]OrphanedC
 	return items, nil
 }
 
+const partyNames = `-- name: PartyNames :many
+SELECT w.grn::text AS grn,
+       coalesce((SELECT p.name FROM cowork_parties p WHERE p.org_grn = $1::text AND p.grn = w.grn AND p.name <> '' LIMIT 1),
+                (SELECT g.name FROM groups g WHERE g.org_grn = $1::text AND g.grn = w.grn),
+                '')::text AS name
+FROM unnest($2::text[]) AS w(grn)
+`
+
+type PartyNamesParams struct {
+	OrgGrn string
+	Grns   []string
+}
+
+type PartyNamesRow struct {
+	Grn  string
+	Name string
+}
+
+// The names the organization shows for those a conversation is with: a
+// member, a bot or a group.
+func (q *Queries) PartyNames(ctx context.Context, arg PartyNamesParams) ([]PartyNamesRow, error) {
+	rows, err := q.db.Query(ctx, partyNames, arg.OrgGrn, arg.Grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PartyNamesRow
+	for rows.Next() {
+		var i PartyNamesRow
+		if err := rows.Scan(&i.Grn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const partyTeams = `-- name: PartyTeams :many
+SELECT m.member_grn, g.grn, g.name
+FROM group_members m JOIN groups g ON g.grn = m.group_grn
+WHERE g.org_grn = $1::text AND m.member_grn = ANY($2::text[])
+ORDER BY g.name, g.grn
+`
+
+type PartyTeamsParams struct {
+	OrgGrn string
+	Grns   []string
+}
+
+type PartyTeamsRow struct {
+	MemberGrn string
+	Grn       string
+	Name      string
+}
+
+func (q *Queries) PartyTeams(ctx context.Context, arg PartyTeamsParams) ([]PartyTeamsRow, error) {
+	rows, err := q.db.Query(ctx, partyTeams, arg.OrgGrn, arg.Grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PartyTeamsRow
+	for rows.Next() {
+		var i PartyTeamsRow
+		if err := rows.Scan(&i.MemberGrn, &i.Grn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseChatTurns = `-- name: ReleaseChatTurns :exec
 UPDATE bot_chat_turns SET claim_expires_at = now()
 WHERE bot_grn = $1 AND claim_holder = $2

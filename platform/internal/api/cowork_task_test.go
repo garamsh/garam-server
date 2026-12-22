@@ -660,7 +660,7 @@ func TestListMyCoworkTasks_AnswersTheInboxInItsOrderAndCountsAllOfIt(t *testing.
 	assert.Equal(t, []string{done}, pages(ended))
 	assert.Equal(t, apigen.CoworkTaskCounts{Done: 1}, ended.Counts)
 	past := f.do(t, "GET", "/me/cowork/tasks/done?to=2020-01-01T00:00:00Z", "", f.reader)
-	assert.JSONEq(t, `{"tasks":[],"counts":{"yours":0,"delivered":0,"doing":0,"waiting":0,"done":0}}`, past.Body.String())
+	assert.JSONEq(t, `{"tasks":[],"counts":{"yours":0,"delivered":0,"doing":0,"waiting":0,"done":0},"orgs":[{"org":"`+f.slug+`","name":"acme","state":"read"}]}`, past.Body.String())
 	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", "/me/cowork/tasks/done?from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z", "", f.reader).Code)
 }
 

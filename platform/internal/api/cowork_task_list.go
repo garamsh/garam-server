@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -21,8 +22,7 @@ import (
 // index names the pages, the policy service says which the reader may
 // read, and only those are opened. No list changes anything.
 
-// taskReader is whose Inbox is read, in one organization or, where org
-// is zero, in every one.
+// taskReader is whose Inbox is read, in one organization.
 type taskReader struct {
 	who *user.User
 	org grn.GRN
@@ -143,67 +143,168 @@ func countTasks(tasks []document.TaskPage, who string) apigen.CoworkTaskCounts {
 	return out
 }
 
-// openList answers a page of the reader's open tasks.
-func (s *Server) openList(r *http.Request, t taskReader, p listfilter.Page) (apigen.CoworkTaskList, error) {
-	var out apigen.CoworkTaskList
+// openAfter answers up to max of the reader's open tasks that stand
+// after the place of the cursor, in the order they are listed, and the
+// counts of the whole list.
+func (s *Server) openAfter(r *http.Request, t taskReader, from listfilter.Cursor, max int) ([]document.TaskPage, apigen.CoworkTaskCounts, error) {
+	var counts apigen.CoworkTaskCounts
 	var after document.TaskPlace
-	if !p.After.IsZero() {
+	if !from.IsZero() {
 		var err error
-		if after, err = placeOf(p.After); err != nil {
-			return out, err
+		if after, err = placeOf(from); err != nil {
+			return nil, counts, err
 		}
 	}
 	named, err := s.cowork.Named(r.Context(), document.TaskQuery{Who: t.who.GRN, Org: t.org})
 	if err != nil {
-		return out, err
+		return nil, counts, err
 	}
 	if named, err = s.readable(r, t, named); err != nil {
-		return out, err
+		return nil, counts, err
 	}
 	tasks, err := s.openTasks(r, t, named, false)
+	if err != nil {
+		return nil, counts, err
+	}
+	who := t.who.GRN.String()
+	document.OrderTasks(tasks, who)
+	counts = countTasks(tasks, who)
+	if counts.Done, err = s.countDone(r, t, document.TaskQuery{}, document.MaxDoneTasks); err != nil {
+		return nil, counts, err
+	}
+	for !from.IsZero() && len(tasks) > 0 && tasks[0].Place(who).Compare(after) <= 0 {
+		tasks = tasks[1:]
+	}
+	return tasks[:min(len(tasks), max)], counts, nil
+}
+
+// doneAfter is openAfter of the done tasks of a span, the latest done
+// first.
+func (s *Server) doneAfter(r *http.Request, t taskReader, q document.TaskQuery, from listfilter.Cursor, max int) ([]document.TaskPage, apigen.CoworkTaskCounts, error) {
+	var counts apigen.CoworkTaskCounts
+	var err error
+	if counts.Done, err = s.countDone(r, t, q, document.MaxDoneTasks); err != nil {
+		return nil, counts, err
+	}
+	if !from.IsZero() {
+		q.After.ID = from.ID
+		if q.After.At, err = from.Time(); err != nil {
+			return nil, counts, err
+		}
+	}
+	tasks, err := s.doneIn(r, t, q, max)
+	return tasks, counts, err
+}
+
+func doneAt(p document.TaskPage) time.Time {
+	if p.DoneAt == nil {
+		return time.Time{}
+	}
+	return *p.DoneAt
+}
+
+func doneCursor(p document.TaskPage) listfilter.Cursor { return listfilter.At(doneAt(p), p.Node.ID) }
+
+// openList answers a page of the reader's open tasks in one
+// organization.
+func (s *Server) openList(r *http.Request, t taskReader, p listfilter.Page) (apigen.CoworkTaskList, error) {
+	var out apigen.CoworkTaskList
+	tasks, counts, err := s.openAfter(r, t, p.After, p.Size+1)
 	if err != nil {
 		return out, err
 	}
 	who := t.who.GRN.String()
-	document.OrderTasks(tasks, who)
-	out.Counts = countTasks(tasks, who)
-	if out.Counts.Done, err = s.countDone(r, t, document.TaskQuery{}, document.MaxDoneTasks); err != nil {
-		return out, err
-	}
-	for !p.After.IsZero() && len(tasks) > 0 && tasks[0].Place(who).Compare(after) <= 0 {
-		tasks = tasks[1:]
-	}
+	out.Counts = counts
 	tasks, out.NextPageToken = listfilter.Cut(tasks, p, func(t document.TaskPage) listfilter.Cursor { return placeCursor(t.Place(who)) })
 	out.Tasks, err = s.tasksToAPI(r, t.who, tasks)
 	return out, err
 }
 
-// doneList answers a page of the reader's done tasks of a span.
+// doneList answers a page of the reader's done tasks of a span in one
+// organization.
 func (s *Server) doneList(r *http.Request, t taskReader, q document.TaskQuery, p listfilter.Page) (apigen.CoworkTaskList, error) {
 	var out apigen.CoworkTaskList
-	var err error
-	if out.Counts.Done, err = s.countDone(r, t, q, document.MaxDoneTasks); err != nil {
-		return out, err
-	}
-	if !p.After.IsZero() {
-		q.After.ID = p.After.ID
-		if q.After.At, err = p.After.Time(); err != nil {
-			return out, err
-		}
-	}
-	tasks, err := s.doneIn(r, t, q, p.Size+1)
+	tasks, counts, err := s.doneAfter(r, t, q, p.After, p.Size+1)
 	if err != nil {
 		return out, err
 	}
-	tasks, out.NextPageToken = listfilter.Cut(tasks, p, func(t document.TaskPage) listfilter.Cursor {
-		var at time.Time
-		if t.DoneAt != nil {
-			at = *t.DoneAt
-		}
-		return listfilter.At(at, t.Node.ID)
-	})
+	out.Counts = counts
+	tasks, out.NextPageToken = listfilter.Cut(tasks, p, doneCursor)
 	out.Tasks, err = s.tasksToAPI(r, t.who, tasks)
 	return out, err
+}
+
+// listedTask is a task of one organization's part of a list of them all.
+type listedTask struct {
+	page document.TaskPage
+	task apigen.CoworkTask
+}
+
+type taskPart struct {
+	tasks  []listedTask
+	counts apigen.CoworkTaskCounts
+}
+
+// everyTasks answers a page of the caller's tasks of every organization,
+// each read by after.
+func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, p listfilter.Page,
+	after func(*http.Request, taskReader, listfilter.Cursor) ([]document.TaskPage, apigen.CoworkTaskCounts, error),
+	check func(listfilter.Cursor) error, before func(a, b document.TaskPage) int, cursor func(document.TaskPage) listfilter.Cursor,
+) (apigen.CoworkTaskList, error) {
+	var out apigen.CoworkTaskList
+	at, err := placesOf(p)
+	if err != nil {
+		return out, err
+	}
+	// A place that does not read is the token's fault and no
+	// organization's.
+	for part := range at {
+		if err := check(at.after(part)); err != nil {
+			return out, err
+		}
+	}
+	orgs, err := s.ownOrgs(r.Context(), who.GRN, only)
+	if err != nil {
+		return out, err
+	}
+	read, states, err := eachOrg(s, r, orgs, func(r *http.Request, o ownOrg) (taskPart, error) {
+		var part taskPart
+		pages, counts, err := after(r, taskReader{who: who, org: o.grn}, at.after(o.grn.String()))
+		if err != nil {
+			return part, err
+		}
+		tasks, err := s.tasksToAPI(r, who, pages)
+		if err != nil {
+			return part, err
+		}
+		part.counts = counts
+		for i, page := range pages {
+			part.tasks = append(part.tasks, listedTask{page: page, task: tasks[i]})
+		}
+		return part, nil
+	})
+	if err != nil {
+		return out, err
+	}
+	out.Orgs = states
+	parts := make(map[string][]listedTask, len(read))
+	for of, part := range read {
+		parts[of] = part.tasks
+		out.Counts.Yours += part.counts.Yours
+		out.Counts.Delivered += part.counts.Delivered
+		out.Counts.Doing += part.counts.Doing
+		out.Counts.Waiting += part.counts.Waiting
+		out.Counts.Done = min(out.Counts.Done+part.counts.Done, document.MaxDoneTasks)
+	}
+	listed, next := mergeParts(parts, p.Size, at,
+		func(a, b listedTask) int { return before(a.page, b.page) },
+		func(t listedTask) listfilter.Cursor { return cursor(t.page) })
+	out.NextPageToken = next
+	out.Tasks = make([]apigen.CoworkTask, 0, len(listed))
+	for _, t := range listed {
+		out.Tasks = append(out.Tasks, t.task)
+	}
+	return out, nil
 }
 
 func (s *Server) writeTasks(w http.ResponseWriter, out apigen.CoworkTaskList, err error) {
@@ -226,7 +327,14 @@ func (s *Server) ListMyCoworkTasks(w http.ResponseWriter, r *http.Request, param
 		writeError(w, err)
 		return
 	}
-	out, err := s.openList(r, taskReader{who: who}, p)
+	key := who.GRN.String()
+	out, err := s.everyTasks(r, who, params.OnlyOrg, p,
+		func(r *http.Request, t taskReader, from listfilter.Cursor) ([]document.TaskPage, apigen.CoworkTaskCounts, error) {
+			return s.openAfter(r, t, from, p.Size+1)
+		},
+		func(c listfilter.Cursor) error { _, err := placeOf(c); return err },
+		func(a, b document.TaskPage) int { return a.Place(key).Compare(b.Place(key)) },
+		func(t document.TaskPage) listfilter.Cursor { return placeCursor(t.Place(key)) })
 	s.writeTasks(w, out, err)
 }
 
@@ -254,7 +362,15 @@ func (s *Server) ListMyDoneCoworkTasks(w http.ResponseWriter, r *http.Request, p
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "to is not before from"))
 		return
 	}
-	out, err := s.doneList(r, taskReader{who: who}, q, p)
+	out, err := s.everyTasks(r, who, params.OnlyOrg, p,
+		func(r *http.Request, t taskReader, from listfilter.Cursor) ([]document.TaskPage, apigen.CoworkTaskCounts, error) {
+			return s.doneAfter(r, t, q, from, p.Size+1)
+		},
+		func(c listfilter.Cursor) error { _, err := c.Time(); return err },
+		func(a, b document.TaskPage) int {
+			return cmp.Or(doneAt(b).Compare(doneAt(a)), cmp.Compare(b.Node.ID, a.Node.ID))
+		},
+		doneCursor)
 	s.writeTasks(w, out, err)
 }
 

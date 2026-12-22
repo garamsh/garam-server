@@ -68,6 +68,8 @@ JOIN org_mail k ON k.id = r.mail_id
 JOIN orgs o ON o.grn = k.org_grn
 LEFT JOIN users u ON u.grn = k.sender_grn
 WHERE r.user_grn = @user_grn
+  AND (@org_grn::text = '' OR k.org_grn = @org_grn::text)
+  AND NOT (k.org_grn = ANY(@skip::text[]))
   AND (r.sent_at < @before OR (r.sent_at = @before AND k.id::text < @before_id::text))
 ORDER BY r.sent_at DESC, k.id DESC
 LIMIT @max;

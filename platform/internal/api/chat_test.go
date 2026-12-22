@@ -33,6 +33,17 @@ type memoryChat struct {
 	groups   map[grn.GRN]map[string]map[string]bool
 	messages []chatRow
 	reads    map[string]int
+	// parties is who a conversation is with, by GRN, in each
+	// organization.
+	parties map[grn.GRN]map[string]chat.Party
+	// fail is what reading an organization's conversations answers,
+	// after waiting for stall's end of its time.
+	fail  map[grn.GRN]error
+	stall map[grn.GRN]bool
+}
+
+func (m *memoryChat) Parties(_ context.Context, o grn.GRN, _ []string) (map[string]chat.Party, error) {
+	return m.parties[o], nil
 }
 
 type chatRow struct {
@@ -105,7 +116,14 @@ func (m *memoryChat) HasDirectChat(_ context.Context, o grn.GRN, me, peer string
 	return false, nil
 }
 
-func (m *memoryChat) Conversations(_ context.Context, o grn.GRN, me string, p listfilter.Page) (chat.ConversationPage, error) {
+func (m *memoryChat) Conversations(ctx context.Context, o grn.GRN, me string, p listfilter.Page) (chat.ConversationPage, error) {
+	if m.stall[o] {
+		<-ctx.Done()
+		return chat.ConversationPage{}, ctx.Err()
+	}
+	if err := m.fail[o]; err != nil {
+		return chat.ConversationPage{}, err
+	}
 	var out []chat.Conversation
 	seen := map[string]bool{}
 	unread := 0
@@ -120,12 +138,15 @@ func (m *memoryChat) Conversations(_ context.Context, o grn.GRN, me string, p li
 				continue
 			}
 			msg := r.Message
-			c.Last = &msg
+			c.Last, c.Place = &msg, listfilter.Cursor{Key: strconv.Itoa(r.seq), ID: peer}
 			if r.Sender != me && r.seq > m.reads[m.key(o, me, peer)] {
 				c.Unread++
 			}
 		}
 		unread += c.Unread
+		if c.Place.IsZero() {
+			c.Place = listfilter.Cursor{Key: "0", ID: peer}
+		}
 		out = append(out, c)
 	}
 	for g, members := range m.groups[o] {
@@ -153,9 +174,7 @@ func (m *memoryChat) Conversations(_ context.Context, o grn.GRN, me string, p li
 		out = out[at+1:]
 	}
 	page := chat.ConversationPage{Unread: unread}
-	page.Conversations, page.Next = listfilter.Cut(out, p, func(c chat.Conversation) listfilter.Cursor {
-		return listfilter.Cursor{ID: c.With}
-	})
+	page.Conversations, page.Next = listfilter.Cut(out, p, func(c chat.Conversation) listfilter.Cursor { return c.Place })
 	return page, nil
 }
 

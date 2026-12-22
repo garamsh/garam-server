@@ -91,6 +91,19 @@ func TestCoworkNotices_ACommentsTellPeopleAndBotsBesideThePagesOwn(t *testing.T)
 	assert.Equal(t, "n-1", told(ada, false)[0].Page, "to its owner a copy is their own page")
 	assert.Equal(t, "Diary", told(ada, false)[0].Title)
 	assert.True(t, told(ada, false)[0].Org.IsZero())
+
+	// A list of every organization asks for one at a time, and for the
+	// copies, which are of none, once.
+	of := func(who grn.GRN, org grn.GRN, copies bool) []string {
+		ns, err := l.store.Notices(ctx, document.NoticeQuery{Who: who, Max: 10, Org: org, OwnCopies: copies})
+		require.NoError(t, err)
+		return kinds(ns)
+	}
+	assert.Equal(t, []string{"assigned "}, of(bob, l.w.org, false))
+	assert.Empty(t, of(bob, grnOf("org", "someone-else"), false))
+	assert.Empty(t, of(bob, grn.GRN{}, true), "a page's notice is of its organization")
+	assert.Len(t, of(ada, grn.GRN{}, true), 1)
+	assert.Empty(t, of(ada, l.w.org, false), "a copy's notice is of no organization")
 }
 
 // TestCoworkNotices_AReadMarkGoesUpToTheOneNamedAndANewOneIsUnread holds

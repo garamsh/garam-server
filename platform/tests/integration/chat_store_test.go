@@ -163,6 +163,36 @@ func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 // TestChatStore_AConversationOutlivesTheParticipantWhoLeft holds that a
 // bot or member who is no longer a participant leaves the conversation
 // readable to the other, which is how the store tells the API to read
+// TestChatStore_PartiesAreNamedAsTheOrganizationNamesThem holds that
+// whom a conversation is with is named, with their teams, by the
+// organization asked and no other.
+func TestChatStore_PartiesAreNamedAsTheOrganizationNamesThem(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatparties")
+	store := chatpg.New(w.pool)
+	bot, group, stranger := grnOf("bot", "reviewer").String(), grnOf("group", "release").String(), grnOf("user", "stranger").String()
+
+	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Reviewer', 'active', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), w.owner.String())
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'release', now(), now()), ($3, $2, 'alpha', now(), now())`, group, w.org.String(), grnOf("group", "alpha").String())
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $3), ($2, $3)`, group, grnOf("group", "alpha").String(), bot)
+	require.NoError(t, err)
+
+	with := []string{bot, group, stranger}
+	got, err := store.Parties(ctx, w.org, with)
+	require.NoError(t, err)
+	assert.Equal(t, chat.Party{Name: "Reviewer", Teams: []chat.Team{{GRN: grnOf("group", "alpha").String(), Name: "alpha"}, {GRN: group, Name: "release"}}}, got[bot], "teams by name")
+	assert.Equal(t, chat.Party{Name: "release"}, got[group], "a group has no teams")
+	assert.Empty(t, got[stranger].Name)
+
+	elsewhere, err := store.Parties(ctx, grnOf("org", "someone-else"), with)
+	require.NoError(t, err)
+	for _, party := range elsewhere {
+		assert.Equal(t, chat.Party{}, party)
+	}
+}
+
 // but not to write.
 func TestChatStore_AConversationOutlivesTheParticipantWhoLeft(t *testing.T) {
 	ctx := context.Background()
