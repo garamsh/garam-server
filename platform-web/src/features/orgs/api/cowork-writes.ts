@@ -8,6 +8,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import type { components } from "@garam/platform-sdk-ts/api";
 
+import { wordedRefusal } from "./cowork-refusal";
 import type { RegistrationState } from "./registration-writes";
 
 type Schemas = components["schemas"];
@@ -38,7 +39,11 @@ async function send(
           },
     );
   } catch (error) {
-    return refusal(error);
+    const key = wordedRefusal(error);
+    const told = refusal(error);
+    return key
+      ? { ...told, message: translator(await readLocale())(key) }
+      : told;
   }
   revalidatePath(`/console/orgs/${org}/cowork`, "layout");
   return { status: "done" };

@@ -6,6 +6,8 @@ import {
   createCoworkPort,
   LIVE_MS,
 } from "@/features/orgs/api/cowork-port";
+import { createTaskPort } from "@/features/orgs/api/cowork-tasks";
+import { restoreCoworkNode } from "@/features/orgs/api/cowork-writes";
 import { en } from "@/lib/messages/en";
 import { coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -320,6 +322,49 @@ describe("sharing", () => {
     );
   });
 
+  it.each([
+    ["cowork.page_only", "cowork.pageOnly", "post", "/pages/p1/move"],
+    ["cowork.page_only", "cowork.pageOnly", "delete", "/pages/p1"],
+    ["cowork.page_only", "cowork.pageOnly", "post", "/pages/p1/restore"],
+    ["cowork.page_only", "cowork.pageOnly", "post", "/pages"],
+    ["cowork.move_gains", "cowork.moveGains", "post", "/pages/p1/move"],
+  ] as const)(
+    "words the refusal %s as %s for %s %s",
+    async (reason, key, method, path) => {
+      route(method, `${BASE}${path}`, () =>
+        problem(403, "permission_denied", "refused", { reason }),
+      );
+      const door = port();
+      const sent = path.endsWith("/move")
+        ? door.movePage("p1", "p2")
+        : path.endsWith("/restore")
+          ? door.restorePage("p1")
+          : method === "delete"
+            ? door.trashPage("p1")
+            : door.createPage("p1");
+
+      await expect(sent).rejects.toThrow(en[key]);
+    },
+  );
+
+  it("words the refusal of bringing a page back out of the trash", async () => {
+    route("post", `${BASE}/pages/p1/restore`, () =>
+      problem(403, "permission_denied", "refused", {
+        reason: "cowork.page_only",
+      }),
+    );
+    const fields = new FormData();
+    fields.set("org", "acme");
+    fields.set("id", "p1");
+
+    const state = await restoreCoworkNode({ status: "idle" }, fields);
+
+    expect(state).toMatchObject({
+      status: "error",
+      message: en["cowork.pageOnly"],
+    });
+  });
+
   it("publishes and takes the link down", async () => {
     const url = `${BASE}/nodes/p1/publication`;
     const put = route("put", url, () => HttpResponse.json({}));
@@ -579,5 +624,18 @@ describe("what # offers", () => {
     expect(await port().findPages!("pla")).toEqual([
       { id: "p1", name: "Plan" },
     ]);
+  });
+});
+
+describe("a page that is no task", () => {
+  it("is handed to the shared screens as not found", async () => {
+    route("get", `${PAGE}/task`, () =>
+      problem(400, "invalid_request", "no task", { reason: "cowork.task" }),
+    );
+
+    await expect(createTaskPort("acme").getTask("p1")).rejects.toMatchObject({
+      status: 404,
+      code: "cowork.task",
+    });
   });
 });

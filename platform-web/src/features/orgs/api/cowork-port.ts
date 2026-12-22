@@ -9,13 +9,16 @@ import type {
   ViewType,
 } from "@garam/design/cowork/port/model.ts";
 import type {
+  CommentPort,
   CoworkPort,
   Days,
   Named,
+  TaskPort,
 } from "@garam/design/cowork/port/port.ts";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { keepStarts, readBody } from "./cowork-body";
+import { commentMethods } from "./cowork-comments";
 import {
   inOrder,
   readPage,
@@ -26,6 +29,8 @@ import {
   writeValue,
 } from "./cowork-model";
 import * as api from "./cowork-pages";
+import { createTaskPort } from "./cowork-tasks";
+import { inTime } from "./cowork-wait";
 
 type Schemas = components["schemas"];
 
@@ -58,7 +63,12 @@ export const LIVE_MS = 5000;
  * the sheet, the narrowing of access, the public link, and the lines a
  * bot's edit names.
  */
-export interface WebCoworkPort extends CoworkPort {
+export interface WebCoworkPort
+  extends
+    Omit<CoworkPort, keyof TaskPort | keyof CommentPort>,
+    // Going to a task's page or a conversation is the screen's to do.
+    Omit<TaskPort, "openTask">,
+    Omit<CommentPort, "openComment"> {
   /** Changes what a page says of its children, over its version. */
   changeSheet: (
     id: string,
@@ -101,6 +111,16 @@ export function createCoworkPort(
   const reading = new Map<string, Promise<Page>>();
   const pages = new Map<string, WirePage>();
   const versions = new Map<string, Map<number, number>>();
+  // What the screen was last given of each page, which a list read in
+  // between does not move.
+  const given = new Map<string, string>();
+
+  const markOf = (wire: WirePage) =>
+    `${wire.version} ${wire.commentsState?.revision}`;
+  function told(page: Page) {
+    given.set(page.id, markOf(pages.get(page.id)!));
+    return page;
+  }
 
   const shared = new Map<
     string,
@@ -132,6 +152,7 @@ export function createCoworkPort(
     pages.delete(id);
     versions.delete(id);
     shared.delete(id);
+    given.delete(id);
   };
   // What a read answers for a page that is not the person's to read, or
   // is not there. Any other failure may pass.
@@ -217,14 +238,23 @@ export function createCoworkPort(
   }
 
   const port: WebCoworkPort = {
+    ...createTaskPort(org),
+    ...commentMethods({ org }),
     wire: (id) => pages.get(id),
 
     async listPages(parent, options) {
       return keepList(
-        taken(await api.listPages(org, parent, options?.trashed ?? false)),
+        taken(
+          await api.listPages(
+            org,
+            parent,
+            options?.trashed ?? false,
+            options?.withoutTasks,
+          ),
+        ),
       );
     },
-    getPage: read,
+    getPage: async (id) => told(await read(id)),
     async createPage(parent, after) {
       return keep(
         taken(
@@ -256,7 +286,7 @@ export function createCoworkPort(
       );
       // The person's lines are now the ones held, under their IDs.
       if (written) bodies.set(id, written);
-      return keep(made);
+      return told(keep(made));
     },
     async setPageValues(id, values: Record<string, Value | null>) {
       const properties = Object.fromEntries(
@@ -274,7 +304,7 @@ export function createCoworkPort(
         await read(id);
         made = await send((await current(id)).version);
       }
-      return keep(taken(made));
+      return told(keep(taken(made)));
     },
     async duplicatePage(id, title, blocks) {
       const wire = await current(id);
@@ -322,8 +352,7 @@ export function createCoworkPort(
       const timer = setInterval(async () => {
         if (reading) return;
         reading = true;
-        const known = pages.get(id)?.version;
-        const reply = await api.getPage(org, id).catch(() => undefined);
+        const reply = await inTime(api.getPage(org, id)).catch(() => undefined);
         reading = false;
         if (closed || !reply) return;
         if (!reply.ok) {
@@ -334,7 +363,11 @@ export function createCoworkPort(
           onLost?.(new CoworkError(reply.message, reply.status));
           return;
         }
-        if (reply.value.version !== known) onChange(whole(reply.value));
+        const wire = reply.value;
+        // An answer older than what is held says nothing new.
+        if (wire.version < (pages.get(id)?.version ?? 0)) return;
+        if (markOf(wire) === given.get(id)) return;
+        onChange(told(whole(wire)));
       }, LIVE_MS);
       const close = () => {
         closed = true;
@@ -391,12 +424,14 @@ export function createCoworkPort(
     async changeSheet(id, change) {
       const page = await read(id);
       const wire = await current(id);
-      return keep(
-        taken(
-          await api.changeSheet(org, id, {
-            version: page.version,
-            sheet: change(wire.sheet),
-          }),
+      return told(
+        keep(
+          taken(
+            await api.changeSheet(org, id, {
+              version: page.version,
+              sheet: change(wire.sheet),
+            }),
+          ),
         ),
       );
     },
@@ -412,7 +447,7 @@ export function createCoworkPort(
           ...(options?.tree && { under: true }),
         }),
       );
-      return read(id);
+      return told(await read(id));
     },
     async takeBackChanges(id, who, since) {
       taken(
@@ -421,7 +456,7 @@ export function createCoworkPort(
           since: await versionNumber(id, since),
         }),
       );
-      return read(id);
+      return told(await read(id));
     },
 
     async listBlocks(id) {

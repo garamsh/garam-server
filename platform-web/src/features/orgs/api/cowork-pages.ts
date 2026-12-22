@@ -15,6 +15,7 @@ import { translator } from "@/lib/messages";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { PageListParser, PageParser, PageShape } from "./cowork-page-shapes";
+import { wordedRefusal } from "./cowork-refusal";
 import { SharingParser } from "./cowork-sharing";
 
 type Schemas = components["schemas"];
@@ -131,6 +132,7 @@ function send(method: string, body?: unknown): RequestInit {
       };
 }
 
+/** The refusals the console words itself, told apart by code alone. */
 async function reply<T>(
   run: () => Promise<T>,
   noManager: "cowork.noManager" | "cowork.noManagerMove" = "cowork.noManager",
@@ -140,15 +142,14 @@ async function reply<T>(
   } catch (error) {
     const { message } = refusal(error);
     const api = error instanceof GaramApiError ? error : null;
+    const code = api?.reason?.code;
+    // A list that would leave a page with nobody to manage it says which
+    // of the two writes would.
+    const key = code === "cowork.no_manager" ? noManager : wordedRefusal(error);
     return {
       ok: false,
       status: api?.status ?? 0,
-      // A list that would leave a page with nobody to manage it is told
-      // apart by its code alone.
-      message:
-        api?.reason?.code === "cowork.no_manager"
-          ? translator(await readLocale())(noManager)
-          : message,
+      message: key ? translator(await readLocale())(key) : message,
     };
   }
 }
@@ -179,11 +180,13 @@ export async function listPages(
   org: string,
   parent: string | null,
   trashed: boolean,
+  withoutTasks = false,
 ) {
   return reply(() => {
     const query = new URLSearchParams();
     if (parent !== null) query.set("parent", Id.parse(parent));
     if (trashed) query.set("trashed", "true");
+    if (withoutTasks) query.set("withoutTasks", "true");
     const said = query.toString();
     return everyPage(`${cowork(org)}/pages${said ? `?${said}` : ""}`);
   });

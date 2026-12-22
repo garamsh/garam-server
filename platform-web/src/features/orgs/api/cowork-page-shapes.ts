@@ -3,6 +3,8 @@ import { z } from "zod";
 import { parserFor } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
+import { CommentsStateShape } from "./cowork-sharing";
+
 type Schemas = components["schemas"];
 
 const Option = z.object({
@@ -75,6 +77,7 @@ export const PageShape = z.object({
   trashedAt: z.string().optional(),
   file: z.object({ mediaType: z.string(), bytes: z.number() }).optional(),
   runs: z.array(z.custom<Schemas["CoworkRun"]>()).optional(),
+  commentsState: CommentsStateShape.optional(),
   author: z.string(),
   editor: z.string(),
   version: z.number(),

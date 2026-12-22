@@ -146,6 +146,7 @@ export function readPage(
     by: wire.editor,
     at: Date.parse(wire.changedAt),
     ...(wire.trashedAt && { trashed: true }),
+    ...(wire.commentsState && { commentsState: wire.commentsState }),
   };
 }
 

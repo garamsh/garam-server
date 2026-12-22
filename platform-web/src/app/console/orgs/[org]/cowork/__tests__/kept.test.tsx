@@ -35,6 +35,7 @@ async function open(after?: () => void) {
   const shown = await renderServerComponent(
     CoworkNodePage({
       params: Promise.resolve({ org: "acme", node: "p-plan" }),
+      searchParams: Promise.resolve({}),
     }),
   );
   await screen.findByRole("textbox", { name: "Title" });

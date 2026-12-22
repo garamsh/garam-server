@@ -8,6 +8,7 @@ import {
   ShellSidebarFallback,
   ShellTopBar,
 } from "@/app/console/_components/shell-sidebar";
+import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import type { OrgRole } from "@/app/console/_components/org-role";
 import type { ShellChats } from "@/app/console/_components/org-shell";
@@ -439,16 +440,16 @@ describe("the sidebar under Chat", () => {
       "href",
       "/console/orgs/acme/chat?with=" + encodeURIComponent(ENG),
     );
-    expect(within(eng).getByLabelText("3 unread")).toBeInTheDocument();
+    expect(within(eng).getByText("3 unread")).toBeInTheDocument();
     expect(within(list).getByRole("link", { name: /Mina/ })).toHaveAttribute(
       "href",
       "/console/orgs/acme/chat?with=" + encodeURIComponent(MINA),
     );
     expect(
-      within(list).queryByLabelText("0 unread"),
+      within(list).queryByText("0 unread"),
       "a chat with nothing unread shows no count",
     ).not.toBeInTheDocument();
-    expect(within(list).getByLabelText("1 unread")).toBeInTheDocument();
+    expect(within(list).getByText("1 unread")).toBeInTheDocument();
   });
 
   it("marks the chat that is open", () => {
@@ -580,7 +581,7 @@ describe("the menu's Chat row", () => {
     const menu = screen.getByRole("list", { name: "Menu" });
     const chat = within(menu).getByRole("link", { name: /^Chat/ });
     expect(
-      within(chat).getByLabelText("9 unread"),
+      within(chat).getByText("9 unread"),
       "the whole count, not the page's rows (4)",
     ).toBeInTheDocument();
   });
@@ -590,9 +591,9 @@ describe("the menu's Chat row", () => {
 
     const menu = screen.getByRole("list", { name: "Menu" });
     expect(
-      within(
-        within(menu).getByRole("link", { name: /^Chat/ }),
-      ).queryByLabelText(/unread/),
+      within(within(menu).getByRole("link", { name: /^Chat/ })).queryByText(
+        /unread/,
+      ),
     ).toBeNull();
   });
 });
@@ -603,5 +604,15 @@ describe("the sidebar's frame while it is read", () => {
     const [bar, frame] = Array.from(container.children);
     expect(bar).toHaveClass("h-12", "md:hidden");
     expect(frame).toHaveClass("hidden", "md:flex");
+  });
+});
+
+describe("the menu's Inbox row", () => {
+  it("carries the number of the person's turn", async () => {
+    answerTasks([coworkTask({ page: "p-1", title: "Review" })]);
+    renderSidebar("member");
+
+    const row = await screen.findByText("1 waiting for you");
+    expect(row.closest("li")).toHaveTextContent("Inbox");
   });
 });
