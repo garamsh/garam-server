@@ -427,7 +427,8 @@ func NewToken() (string, error) {
 }
 
 // ErrOutsideList is a share of a page under one shared only to those
-// listed with recipients that list does not name: a page under a
+// listed with recipients that are not on that list, by name or through a
+// team: a page under a
 // restricted one is shared only to the principals of its list
 // (ADR-0356 decision 9). It names the recipients that are not.
 func ErrOutsideList(recipients []string) error {

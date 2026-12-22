@@ -290,8 +290,10 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 }
 
 // withinListedAncestors refuses recipients that a page above the page
-// pid, shared only to those listed, does not list: what is under a
-// restricted page is shared only to the principals of its list.
+// pid, shared only to those listed, does not list, by name or through a
+// team: what is under a restricted page is shared only to the principals
+// of its list. The share of somebody who leaves the team later stays, and
+// the restriction above holds it back.
 func withinListedAncestors(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, recipients []string) error {
 	rows, err := q.ListedAncestorShares(ctx, db.ListedAncestorSharesParams{OrgGrn: org.String(), ID: pid})
 	if err != nil {

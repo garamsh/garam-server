@@ -63,8 +63,10 @@ WITH RECURSIVE up AS (
 SELECT id, reserved, title FROM up ORDER BY depth;
 
 -- name: ListedAncestorShares :many
--- The principals each page above a page that is shared only to those
--- listed names: one row for each, the ancestor's ID beside it.
+-- The principals on the list of each page above a page that is shared only
+-- to those listed: one row for each, the ancestor's ID beside it. Who is in
+-- a team on the list is on it, a registered bot where its owner is in the
+-- team too, as the policy feed says it (policy_entity_state).
 WITH RECURSIVE up AS (
     SELECT p.id, p.parent_id FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
     WHERE c.org_grn = @org_grn AND c.id = @id
@@ -73,7 +75,15 @@ WITH RECURSIVE up AS (
 )
 SELECT u.id AS ancestor, coalesce(s.recipient_grn, '')::text AS recipient_grn
 FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
-LEFT JOIN cowork_shares s ON s.node_id = u.id;
+LEFT JOIN cowork_shares s ON s.node_id = u.id
+UNION
+SELECT u.id, m.member_grn
+FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
+JOIN cowork_shares s ON s.node_id = u.id
+JOIN group_members m ON m.group_grn = s.recipient_grn
+LEFT JOIN registered_bots b ON b.grn = m.member_grn
+WHERE b.grn IS NULL
+   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn);
 
 -- name: ListedChain :many
 -- The pages shared only to those listed among a page and the pages

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -326,7 +327,7 @@ func TestDocumentAccess_TakingSomebodyOutOfATeamIsNotStoppedByAPage(t *testing.T
 	w := newAccessWorld(t)
 	w.defaultRole("view")
 	top := w.page("Top", "page")["id"].(string)
-	w.list(top, true, given{w.eng, "manage"}, given{w.user("dee"), "view"})
+	w.list(top, true, given{w.eng, "manage"})
 	status, out := w.as("dee", http.MethodPost, pages, map[string]any{"title": "Hidden", "parent": top})
 	require.Equal(t, http.StatusCreated, status, out)
 	low := out["id"].(string)
@@ -352,6 +353,45 @@ func TestDocumentAccess_TakingSomebodyOutOfATeamIsNotStoppedByAPage(t *testing.T
 	require.NoError(t, orgs.AddGroupMember(ctx, w.eng, w.user("cy")))
 	settled()
 	assert.Equal(t, "manage", w.roleOf("cy", low))
+}
+
+// TestDocumentAccess_WhoIsInATeamOnTheListAboveIsOnIt holds that a page
+// under a restricted one is shared with, and restricted by, somebody its
+// list names only through a team, held to the team's role, and that
+// nobody else is: neither one outside the team nor a bot in it whose owner
+// is not.
+func TestDocumentAccess_WhoIsInATeamOnTheListAboveIsOnIt(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	ctx, orgs := t.Context(), orgpg.New(w.pool)
+	top := w.page("Top", "page")["id"].(string)
+	w.list(top, true, given{w.eng, "edit"})
+	low := w.child("Low", top)["id"].(string)
+
+	w.list(low, false, given{w.user("dee"), "manage"})
+	assert.Equal(t, "edit", w.roleOf("dee", low), "the list above holds them to the team's role")
+	require.NoError(t, orgs.AddGroupMember(ctx, w.eng, w.bot.GRN))
+	for name, who := range map[string]grn.GRN{"outside the team": w.user("bob"), "a bot whose owner is outside it": w.bot.GRN} {
+		status, out := w.share(low, map[string]any{"shares": w.shares([]given{{who, "view"}})})
+		assert.Equal(t, http.StatusBadRequest, status, "%s: %v", name, out)
+		assert.Contains(t, out["detail"], "only to those on that list", name)
+	}
+	require.NoError(t, orgs.AddGroupMember(ctx, w.eng, w.user("ada")))
+	w.list(low, false, given{w.user("dee"), "manage"}, given{w.bot.GRN, "view"})
+
+	// Restricting a page puts who does it on its list.
+	w.list(top, true, given{w.eng, "manage"})
+	status, out := w.as("dee", http.MethodPut, nodes+"/"+low+"/sharing", map[string]any{"listedOnly": true, "shares": []map[string]any{}})
+	require.Equal(t, http.StatusOK, status, out)
+	assert.True(t, mentions(map[string]any{"shares": out["shares"]}, w.user("dee").String()), "%v", out["shares"])
+	assert.Equal(t, "manage", w.roleOf("dee", low))
+
+	require.NoError(t, orgs.RemoveGroupMember(ctx, w.eng, w.user("dee")))
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 20*time.Millisecond)
+	assert.Empty(t, w.roleOf("dee", low), "out of the team, the list above refuses them")
+	sharing, err := documentpg.New(w.pool, yjsEngine(t)).Sharing(ctx, orgRootGRN("acme"), low)
+	require.NoError(t, err)
+	assert.Len(t, sharing.Shares, 1, "and their share stays")
 }
 
 // TestDocumentAccess_AMoveThatLeavesAPageWithNobodyToManageItIsRefused

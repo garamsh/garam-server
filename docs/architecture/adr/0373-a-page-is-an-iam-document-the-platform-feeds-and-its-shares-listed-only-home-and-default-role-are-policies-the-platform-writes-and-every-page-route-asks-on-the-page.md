@@ -189,7 +189,12 @@ say.
      member who is suspended, or who the page is restricted away from,
      is refused.
    - A page under one shared only to those listed is shared only with
-     principals on that list, else 400 `cowork.outside_list`.
+     principals on that list, else 400 `cowork.outside_list`. Somebody in
+     a team on the list is on it, and so is a bot in the team whose owner
+     is in it too, whether they are shared with or are put on the list by
+     restricting the page. The cap of decision 2 holds for them. The share
+     stays where they leave the team later, and the forbid of the page
+     above refuses them.
    - A meeting is started, and a page it names as default parent is
      written to, only where the page is checked as any page is; an
      action item needs `document.write` on the meeting's page.
