@@ -144,6 +144,25 @@ describe("sharing a page", () => {
     });
   });
 
+  it("keeps the sharer as manager in what follows narrowing a page", async () => {
+    answer();
+    const sent = writes();
+    const user = await open();
+
+    await user.click(shareButton());
+    await user.click(
+      screen.getByRole("checkbox", { name: /^Only those listed/ }),
+    );
+    await add(user, "Bob");
+
+    const me = { recipient: aliceMembership.userGrn, role: "manage" };
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent).toEqual([
+      { shares: [me], listedOnly: true },
+      { shares: [me, { recipient: BOB, role: "edit" }], listedOnly: true },
+    ]);
+  });
+
   it("writes nothing over a list it could not read", async () => {
     answer();
     server.use(

@@ -199,7 +199,7 @@ function Screen({
   const versions = useVersions(port, id, history, notify, live.adopt);
 
   const own = useOwnAccess(port, wires);
-  const sharingWrites = useSharingWrites(port, id, sharing, notify);
+  const sharingWrites = useSharingWrites(port, id, sharing, viewer, notify);
 
   const current: Page | null = live.page && {
     ...live.page,
@@ -819,6 +819,7 @@ function useSharingWrites(
   port: WebCoworkPort,
   id: string,
   sharing: CoworkSharing | null,
+  viewer: string,
   report: (message: string) => void,
 ) {
   const router = useRouter();
@@ -832,7 +833,16 @@ function useSharingWrites(
   }
   return {
     access: chosen ?? (sharing ? accessOf(sharing) : {}),
-    set(grants: NonNullable<Page["share"]>, restricted: boolean) {
+    set(next: NonNullable<Page["share"]>, restricted: boolean) {
+      // Narrowing a page makes the server list the sharer with manage.
+      // The list shown has to hold that too, or the write made over it
+      // before the server is read again leaves the page no manager.
+      const narrows =
+        restricted && !(chosen ?? (sharing && accessOf(sharing)))?.restricted;
+      const grants =
+        narrows && !next.some((g) => g.who === viewer)
+          ? [...next, { who: viewer, role: "manage" as const }]
+          : next;
       setSaid(grants.length || restricted ? { share: grants, restricted } : {});
       setOut((n) => n + 1);
       tail.current = tail.current.then(async () => {
