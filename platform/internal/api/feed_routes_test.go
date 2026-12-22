@@ -65,6 +65,7 @@ var feedClassification = map[string]string{
 	"switchOffBot":                 "writes bot_switch_offs, which no trigger watches",
 	"switchOnBot":                  "writes bot_switch_offs, which no trigger watches",
 	"updateMyPreferences":          "writes users.preferences, which no trigger watches",
+	"changeMyPassword":             "writes password_credentials, sessions, device_authorizations and audit_account_events, which no trigger watches",
 	"requestBotRegistration":       "writes registered_bots, which no trigger watches (ADR-0251)",
 	"reviseBotSoul":                "writes registered_bots, which no trigger watches (ADR-0251)",
 	"approveBotRegistration":       "writes registered_bots, which no trigger watches (ADR-0251)",

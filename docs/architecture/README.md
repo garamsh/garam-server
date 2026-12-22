@@ -2924,6 +2924,8 @@ ADRs:
   owners and administrators as `repo.release` is; no action contains
   it; accepted, built in the policy service and the platform's role
   table; supersedes nothing
+- [0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)
+  — A person changes their own password from a browser session, and every other sign-in ends
 - [0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)
   — a cluster's bot asks a token for garam's own routes by the issuer's
   identifier, compared whole, with no app's deployment and no service

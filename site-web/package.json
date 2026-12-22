@@ -14,8 +14,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@garam/design": "github:garamsh/garam#de1a3e927a8d474bf66c79b4c83a9256738b46d9&path:/lib/design",
-    "@garam/platform-sdk-ts": "github:garamsh/garam#de1a3e927a8d474bf66c79b4c83a9256738b46d9&path:/lib/platform-sdk-ts",
+    "@garam/design": "github:garamsh/garam#a7d35948663a05f78146d02d70f7339c99251b5f&path:/lib/design",
+    "@garam/platform-sdk-ts": "github:garamsh/garam#a7d35948663a05f78146d02d70f7339c99251b5f&path:/lib/platform-sdk-ts",
     "lucide-react": "1.28.0",
     "next": "16.3.1",
     "pretendard": "1.3.9",
