@@ -63,8 +63,9 @@ type Fiber = {
  * follows is heard. The document is marked first, and each `<Suspense>`
  * part hydrates on its own after that: the command palette listens for
  * its keys from one that draws nothing, which leaves no element to wait
- * for. So this reads React's tree and waits until no part is left as
- * the server sent it.
+ * for. So this reads React's tree and waits until neither the root nor
+ * any part of it is left as the server sent it. React marks the document
+ * before its first commit, when the root holds nothing yet.
  */
 export async function expectHydrated(page: Page) {
   await page.waitForFunction(() => {
@@ -81,8 +82,8 @@ export async function expectHydrated(page: Page) {
       if (
         typeof state === "object" &&
         state !== null &&
-        "dehydrated" in state &&
-        state.dehydrated !== null
+        (("isDehydrated" in state && state.isDehydrated) ||
+          ("dehydrated" in state && state.dehydrated !== null))
       )
         return false;
       if (fiber.sibling) left.push(fiber.sibling);
