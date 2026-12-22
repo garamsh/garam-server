@@ -38,6 +38,11 @@ func RecoverPanics(next http.Handler) http.Handler {
 			if v == nil {
 				return
 			}
+			// The one panic that asks net/http to drop the connection,
+			// which ends an answer already begun as not the whole.
+			if v == http.ErrAbortHandler {
+				panic(v)
+			}
 			// A recovered panic carries no kind of its own. It is this
 			// process's own defect, which is what KindInternal names.
 			writeError(w, errorx.New(errorx.KindInternal,

@@ -753,6 +753,7 @@ func (q *queries) openVersion(ctx context.Context, org grn.GRN, id string, r db.
 	if r.HasBody {
 		v.Body = string(held[3])
 	}
+	v.FileID = uuidString(r.FileID)
 	return v, nil
 }
 

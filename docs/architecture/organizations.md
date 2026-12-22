@@ -504,8 +504,19 @@ page nothing narrows, and that what a page says is sealed
   setting, or at once for an upload given up. The rows in
   `cowork_object_deletions` are those still to delete
   (`000189_cowork_uploads.up.sql`).
-- Not built: ranges, the file of an earlier version, a revert that takes
-  a file back, and the move of the files in the database (ADR-0385).
+- A file is read whole or by one range, with `If-Range` against its
+  `ETag`, by a member or a registered bot; several ranges get the whole.
+  Only the pieces a range touches are read and opened, one at a time,
+  and a process keeps the last 16 opened, for a minute. Who asks is
+  decided on every request. An answer that cannot be completed ends
+  short of its `Content-Length`, with the connection dropped.
+- `?version=` reads the file that version had, and a revert takes the
+  file back. A version that recorded no file leaves the page's file as
+  it is.
+- `garam cowork files sweep` lists the objects under the deployment's
+  prefix that no row names and are older than 7 days, and deletes them
+  only with `--delete`.
+- Not built: the move of the files in the database (ADR-0385).
 - Members with `iam:document.write` pin up to 20 nodes for the whole
   organization; a pin is no version, and a reserved node or one in the
   trash is not pinned

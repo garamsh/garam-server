@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/cowork"
@@ -32,6 +33,7 @@ type uploadCowork struct {
 	pieces  iter.Seq2[[]byte, error]
 	usage   document.FilesUsage
 	held    *document.Holder
+	asked   int
 }
 
 func (s *uploadCowork) StartUpload(_ context.Context, _ grn.GRN, _ string, d document.UploadDraft) (document.Upload, error) {
@@ -69,8 +71,10 @@ func (s *uploadCowork) file() document.Node {
 		File: &document.FileInfo{ID: anyUpload, Name: "a.bin", MediaType: "application/octet-stream", Bytes: int(s.size)}}
 }
 
-func (s *uploadCowork) File(context.Context, grn.GRN, string) (document.Node, iter.Seq2[[]byte, error], error) {
-	return s.file(), s.pieces, nil
+func (s *uploadCowork) File(_ context.Context, _ grn.GRN, _, _ string, version int) (document.File, error) {
+	s.asked = version
+	return document.File{Name: "a.bin", MediaType: "application/octet-stream", Size: s.size, Tag: anyUpload,
+		Read: func(context.Context, int64, int64) iter.Seq2[[]byte, error] { return s.pieces }}, nil
 }
 
 func (s *uploadCowork) Usage(context.Context, grn.GRN) (int64, error) { return 7, nil }
@@ -199,7 +203,7 @@ func TestCoworkFile_AnAnswerThatBreaksEndsShort(t *testing.T) {
 			}
 		}
 	}
-	srv := httptest.NewServer(f.handler)
+	srv := httptest.NewServer(api.RecoverPanics(f.handler))
 	defer srv.Close()
 	get := func(query string) (int, string, error) {
 		req, err := http.NewRequest(http.MethodGet, srv.URL+"/v1"+f.path("/cowork/nodes/"+liveID+"/file"+query), nil)
@@ -218,10 +222,9 @@ func TestCoworkFile_AnAnswerThatBreaksEndsShort(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, status)
 	assert.Equal(t, "halfhalf", body)
-	status, _, _ = get("?version=3")
-	assert.Equal(t, http.StatusOK, status)
 	status, _, _ = get("?version=2")
-	assert.Equal(t, http.StatusNotImplemented, status, "an older version is not answered with the latest's file")
+	assert.Equal(t, http.StatusOK, status)
+	assert.Equal(t, 2, store.asked, "the store is asked for the version named")
 
 	store.pieces = yields("half", document.ErrFilesUnavailable)
 	status, body, err = get("")
@@ -262,4 +265,38 @@ func TestCoworkFile_APieceIsReadOnceTheOneBeforeHasLeft(t *testing.T) {
 	f.handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, []int{0, 1, 2}, left)
+}
+
+// TestCoworkFile_WhoAsksIsDecidedOnEveryRequest downloads with a bot's
+// credential, then takes its access away, and then moves the file into
+// another bot's memory.
+func TestCoworkFile_WhoAsksIsDecidedOnEveryRequest(t *testing.T) {
+	f, store, token := newUploadFixture(t)
+	store.size = 4
+	store.pieces = func(yield func([]byte, error) bool) { yield([]byte("data"), nil) }
+	other, _ := f.activeBot(t)
+	at := f.path("/cowork/nodes/" + liveID + "/file")
+
+	rec := f.bearerDo(t, http.MethodGet, at, "", token)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "data", rec.Body.String())
+
+	var taken []permission
+	for p := range f.allowed {
+		if p.action == org.ActionDocumentRead {
+			taken = append(taken, p)
+			delete(f.allowed, p)
+		}
+	}
+	rec = f.bearerDo(t, http.MethodGet, at, "", token)
+	assert.Equal(t, http.StatusNotFound, rec.Code, "the next request is refused")
+
+	for _, p := range taken {
+		f.allowed[p] = true
+	}
+	rec = f.bearerDo(t, http.MethodGet, at, "", token)
+	require.Equal(t, http.StatusOK, rec.Code, "the control: given back")
+	store.memory[liveID] = other.Grn
+	rec = f.bearerDo(t, http.MethodGet, at, "", token)
+	assert.Equal(t, http.StatusNotFound, rec.Code, "another bot's memory")
 }

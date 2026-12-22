@@ -632,3 +632,48 @@ func (q *Queries) TakePiece(ctx context.Context, arg TakePieceParams) (int32, er
 	err := row.Scan(&attempt)
 	return attempt, err
 }
+
+const unknownObjects = `-- name: UnknownObjects :many
+SELECT o.id::uuid AS object_id FROM unnest($1::uuid[]) AS o (id)
+WHERE NOT EXISTS (SELECT 1 FROM cowork_blob_pieces p WHERE p.object_id = o.id)
+  AND NOT EXISTS (SELECT 1 FROM cowork_object_deletions d WHERE d.object_id = o.id)
+`
+
+// Which of some objects of the store no row names.
+func (q *Queries) UnknownObjects(ctx context.Context, ids []pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, unknownObjects, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var object_id pgtype.UUID
+		if err := rows.Scan(&object_id); err != nil {
+			return nil, err
+		}
+		items = append(items, object_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionFile = `-- name: VersionFile :one
+SELECT file_id FROM cowork_node_versions WHERE node_id = $1 AND version >= $2 ORDER BY version LIMIT 1
+`
+
+type VersionFileParams struct {
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+// The file of the version a page stood at, read off the first version
+// kept at it or after: a new file is a version no later change takes in.
+func (q *Queries) VersionFile(ctx context.Context, arg VersionFileParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, versionFile, arg.NodeID, arg.Version)
+	var file_id pgtype.UUID
+	err := row.Scan(&file_id)
+	return file_id, err
+}

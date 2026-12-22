@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/document/blob"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
@@ -23,7 +24,7 @@ import (
 // sealed (ADR-0356 decisions 7 and 11, ADR-0379). It takes the database
 // and the root key serve api takes, and shows no title, text or key.
 func newCoworkCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "cowork", Short: "Show and change how the Cowork is sealed"}
+	cmd := &cobra.Command{Use: "cowork", Short: "Show and change how the Cowork is sealed and keeps files"}
 	status := &cobra.Command{
 		Use:   "status",
 		Short: "Count the rows left in plaintext, and list the space keys and those that do not open",
@@ -64,8 +65,65 @@ func newCoworkCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  withCowork(coworkRewrap),
 	}
-	cmd.AddCommand(status, unseal, rotate, rewrap)
+	cmd.AddCommand(status, unseal, rotate, rewrap, newCoworkFilesCommand())
 	return cmd
+}
+
+// sweptAge is how old an object no row names is before the sweep takes
+// it: an upload under way, and a database a little behind the store, have
+// younger ones.
+const sweptAge = 7 * 24 * time.Hour
+
+// newCoworkFilesCommand looks after the store of Cowork files
+// (ADR-0385 decision 6).
+func newCoworkFilesCommand() *cobra.Command {
+	cmd := &cobra.Command{Use: "files", Short: "Look after the store of Cowork files"}
+	var remove bool
+	sweep := &cobra.Command{
+		Use:   "sweep",
+		Short: "List the objects of the store that no row names, and delete them when told",
+		Long: "List the objects under this deployment's prefix that no row of " +
+			"its database names and that are older than 7 days. Nothing is " +
+			"deleted without --delete.\n\n" +
+			"A database restored from an earlier time, and a prefix another " +
+			"deployment writes under, make objects in use look unknown: read " +
+			"the list before deleting. It takes the settings of the store " +
+			"that serve api takes.",
+		Args: cobra.NoArgs,
+		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+			files, err := coworkFileSettings()
+			if err != nil {
+				return err
+			}
+			return coworkSweep(ctx, out, store.WithFiles(documentpg.Files{
+				Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
+			}), time.Now().Add(-sweptAge), remove)
+		}),
+	}
+	sweep.Flags().BoolVar(&remove, "delete", false, "delete the objects listed")
+	cmd.AddCommand(sweep)
+	return cmd
+}
+
+func coworkSweep(ctx context.Context, out io.Writer, store *documentpg.Store, before time.Time, remove bool) error {
+	found := 0
+	err := store.SweepFiles(ctx, before, remove, func(o blob.Object) error {
+		found++
+		_, err := fmt.Fprintf(out, "%s stored %s\n", o.Name, o.Modified.UTC().Format(time.RFC3339))
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	done := "none deleted, run with --delete to delete them"
+	if remove {
+		done = "deleted"
+	}
+	if found == 0 {
+		done = "nothing to delete"
+	}
+	_, err = fmt.Fprintf(out, "%d objects no row names: %s\n", found, done)
+	return err
 }
 
 // withCowork runs a command over the Cowork's store.

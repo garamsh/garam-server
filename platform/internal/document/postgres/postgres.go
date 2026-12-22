@@ -27,6 +27,8 @@ type Store struct {
 	keys   *seal.Keyring
 	files  Files
 	held   *document.Holder
+	// opened are the pieces of files read lately.
+	opened pieceCache
 
 	mu sync.Mutex
 	// resting is until when this process leaves an older space key be

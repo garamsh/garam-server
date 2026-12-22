@@ -185,6 +185,21 @@ type Upload struct {
 	ExpiresAt time.Time
 }
 
+// File is one file of a page, read by range. Its bytes do not change.
+type File struct {
+	// Name is what it is saved as: its own, or its page's title where it
+	// was kept without one.
+	Name      string
+	MediaType string
+	Size      int64
+	// Tag is another for other bytes.
+	Tag string
+	// Read yields the bytes from from to to, both counted in, piece
+	// after piece, and none where from is not under Size. An error is the
+	// last thing it yields.
+	Read func(ctx context.Context, from, to int64) iter.Seq2[[]byte, error]
+}
+
 // FileStore keeps the files of pages. An upload is reached by who
 // started it alone, and is ErrUploadUnknown to anyone else and once it
 // lapsed.
@@ -205,9 +220,10 @@ type FileStore interface {
 	// PutFile sends a whole file of at most MaxFileBytes over a version
 	// of a page, 0 for the latest. It is named by the page's title.
 	PutFile(ctx context.Context, org grn.GRN, editor, id string, version int, data []byte) (Node, error)
-	// File answers a page and the bytes of its file, piece after piece.
-	// An error is the last thing it yields.
-	File(ctx context.Context, org grn.GRN, id string) (Node, iter.Seq2[[]byte, error], error)
+	// File answers the file the page id had at a version, 0 for the
+	// latest; a page of a bot's memory only where reach is its home. A
+	// version that recorded no file answers ErrNoFile.
+	File(ctx context.Context, org grn.GRN, id, reach string, version int) (File, error)
 	FilesUsage(ctx context.Context, org grn.GRN) (FilesUsage, error)
 	// HoldPiece takes one of the places a process has for a piece of by
 	// in memory, which release gives back, or refuses with a RetryError.

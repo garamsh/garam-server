@@ -128,3 +128,14 @@ ORDER BY due_from, object_id LIMIT @max;
 
 -- name: ObjectsDeleted :exec
 DELETE FROM cowork_object_deletions WHERE object_id = ANY(@ids::uuid[]);
+
+-- name: VersionFile :one
+-- The file of the version a page stood at, read off the first version
+-- kept at it or after: a new file is a version no later change takes in.
+SELECT file_id FROM cowork_node_versions WHERE node_id = @node_id AND version >= @version ORDER BY version LIMIT 1;
+
+-- name: UnknownObjects :many
+-- Which of some objects of the store no row names.
+SELECT o.id::uuid AS object_id FROM unnest(@ids::uuid[]) AS o (id)
+WHERE NOT EXISTS (SELECT 1 FROM cowork_blob_pieces p WHERE p.object_id = o.id)
+  AND NOT EXISTS (SELECT 1 FROM cowork_object_deletions d WHERE d.object_id = o.id);

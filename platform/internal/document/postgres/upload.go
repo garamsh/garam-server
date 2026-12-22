@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"errors"
-	"iter"
 	"log/slog"
 	"time"
 
@@ -515,13 +514,28 @@ func (s *Store) replaceFile(ctx context.Context, q *queries, org grn.GRN, by str
 	if next.File, err = q.finishBlob(ctx, org, f, called); err != nil {
 		return document.Node{}, err
 	}
-	if err := q.SetNodeFile(ctx, db.SetNodeFileParams{ID: f.blob.PageID, FileID: f.blob.ID}); err != nil {
-		return document.Node{}, pgxerr.Classify(err, "set the page's file", nil, nil)
-	}
-	if err := q.DeleteNodeFile(ctx, f.blob.PageID); err != nil {
-		return document.Node{}, pgxerr.Classify(err, "delete the file before", nil, nil)
+	if err := q.putFile(ctx, f.blob.PageID, f.blob.ID); err != nil {
+		return document.Node{}, err
 	}
 	return next, s.keep(ctx, q, org, cur, &next, write{kind: kindFile})
+}
+
+// putFile makes the finished file id the one of the page, in the place
+// of one the database keeps too.
+func (q *queries) putFile(ctx context.Context, page, id pgtype.UUID) error {
+	if err := q.SetNodeFile(ctx, db.SetNodeFileParams{ID: page, FileID: id}); err != nil {
+		return pgxerr.Classify(err, "set the page's file", nil, nil)
+	}
+	return pgxerr.Classify(q.DeleteNodeFile(ctx, page), "delete the file before", nil, nil)
+}
+
+// fileInfo reads what the file id of the store is.
+func (q *queries) fileInfo(ctx context.Context, org grn.GRN, id string) (*document.FileInfo, error) {
+	b, err := q.GetBlob(ctx, db.GetBlobParams{OrgGrn: org.String(), ID: mustID(id)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a file", document.ErrNoFile, nil)
+	}
+	return q.openBlobInfo(ctx, org, b)
 }
 
 // finishBlob ends the upload of f, whose type is that of a file named
@@ -629,69 +643,6 @@ func (s *Store) sendWhole(ctx context.Context, org grn.GRN, by string, u documen
 		data = data[n:]
 	}
 	return s.FinishUpload(ctx, org, by, u.ID)
-}
-
-// File implements document.FileStore.
-func (s *Store) File(ctx context.Context, org grn.GRN, id string) (document.Node, iter.Seq2[[]byte, error], error) {
-	var n document.Node
-	var err error
-	// A file replaced between the reads of the page and of its file is
-	// read again.
-	for range txTries {
-		if n, err = s.Node(ctx, org, id); err != nil {
-			return document.Node{}, nil, err
-		}
-		if n.Kind != document.NodeFile {
-			return document.Node{}, nil, document.ErrNotFile
-		}
-		if n.File == nil {
-			return document.Node{}, nil, document.ErrNoFile
-		}
-		var pieces iter.Seq2[[]byte, error]
-		if pieces, err = s.filePieces(ctx, org, n); !errors.Is(err, document.ErrNoFile) {
-			return n, pieces, err
-		}
-	}
-	return document.Node{}, nil, err
-}
-
-// filePieces reads the bytes of the file n has, ErrNoFile where it has
-// gone meanwhile.
-func (s *Store) filePieces(ctx context.Context, org grn.GRN, n document.Node) (iter.Seq2[[]byte, error], error) {
-	q := s.reads()
-	if n.File.ID == "" {
-		data, err := q.fileData(ctx, org, mustID(n.ID))
-		if err != nil {
-			return nil, err
-		}
-		return func(yield func([]byte, error) bool) { yield(data, nil) }, nil
-	}
-	if s.files.Store == nil {
-		return nil, document.ErrFilesUnavailable
-	}
-	b, err := q.GetBlob(ctx, db.GetBlobParams{OrgGrn: org.String(), ID: mustID(n.File.ID)})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read a file", document.ErrNoFile, nil)
-	}
-	key, err := q.blobKey(ctx, org, b)
-	if err != nil {
-		return nil, err
-	}
-	pieces, err := q.ListPieces(ctx, b.ID)
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read a file's pieces", nil, nil)
-	}
-	if len(pieces) != cowork.PieceCount(b.Size) {
-		return nil, document.ErrNoFile
-	}
-	return func(yield func([]byte, error) bool) {
-		for _, p := range pieces {
-			data, err := s.readPiece(ctx, key, b, p)
-			if !yield(data, err) || err != nil {
-				return
-			}
-		}
-	}, nil
 }
 
 // ClearFiles deletes the uploads that lapsed and what the store is to

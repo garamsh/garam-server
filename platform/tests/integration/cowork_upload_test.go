@@ -152,10 +152,10 @@ func uploadFile(t *testing.T, store *documentpg.Store, org grn.GRN, by string, d
 
 func fileBytes(t *testing.T, store *documentpg.Store, org grn.GRN, id string) []byte {
 	t.Helper()
-	_, pieces, err := store.File(context.Background(), org, id)
+	f, err := store.File(context.Background(), org, id, "", 0)
 	require.NoError(t, err)
 	out := []byte{}
-	for data, err := range pieces {
+	for data, err := range f.Read(context.Background(), 0, f.Size-1) {
 		require.NoError(t, err)
 		out = append(out, data...)
 	}
@@ -416,7 +416,7 @@ func TestCoworkUpload_SendingAndDeletingFillsTheOrganizationsOwnRoom(t *testing.
 		_, err = w.store.TrashNode(ctx, w.org, w.ada, n.ID, nil)
 		require.NoError(t, err)
 		require.NoError(t, w.store.PurgeNode(ctx, w.org, w.ada, n.ID, true, nil))
-		_, _, err = w.store.File(ctx, w.org, n.ID)
+		_, err = w.store.File(ctx, w.org, n.ID, "", 0)
 		require.ErrorIs(t, err, document.ErrUnknownNode)
 		sent++
 		w.clear(t)
@@ -838,7 +838,7 @@ func TestCoworkUpload_AFileOfTheDatabaseGivesWayToOneOfTheStore(t *testing.T) {
 	ada := w.owner.String()
 	cold := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	assert.Equal(t, secret+" bytes", string(fileBytes(t, cold, w.org, w.file)), "it needs no store")
-	_, _, err := cold.File(ctx, w.org, w.sent)
+	_, err := cold.File(ctx, w.org, w.sent, "", 0)
 	assert.ErrorIs(t, err, document.ErrFilesUnavailable, "a file of a store this process has none of is not missing")
 	_, err = cold.StartUpload(ctx, w.org, ada, document.UploadDraft{Name: "a", Size: 1})
 	assert.ErrorIs(t, err, document.ErrFilesUnconfigured)
@@ -886,10 +886,10 @@ func TestCoworkUpload_APieceThatDoesNotOpenEndsTheAnswer(t *testing.T) {
 	var second string
 	require.NoError(t, w.pool.QueryRow(ctx, `SELECT object_id::text FROM cowork_blob_pieces WHERE number = 1`).Scan(&second))
 	require.NoError(t, held.Put(ctx, second, randomBytes(40)))
-	_, pieces, err := w.store.File(ctx, w.org, n.ID)
+	f, err := w.store.File(ctx, w.org, n.ID, "", 0)
 	require.NoError(t, err)
 	read, ended := 0, error(nil)
-	for data, err := range pieces {
+	for data, err := range f.Read(ctx, 0, f.Size-1) {
 		read, ended = read+len(data), err
 	}
 	assert.Equal(t, pieceSize, read)

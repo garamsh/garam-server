@@ -759,7 +759,7 @@ func (q *Queries) GetNodeFile(ctx context.Context, arg GetNodeFileParams) (GetNo
 
 const getNodeVersion = `-- name: GetNodeVersion :one
 SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
-       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at
+       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at, v.file_id
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = $1 AND v.node_id = $2 AND v.version = $3
 `
@@ -787,6 +787,7 @@ type GetNodeVersionRow struct {
 	EditorGrn        string
 	Name             []byte
 	At               pgtype.Timestamptz
+	FileID           pgtype.UUID
 }
 
 func (q *Queries) GetNodeVersion(ctx context.Context, arg GetNodeVersionParams) (GetNodeVersionRow, error) {
@@ -809,6 +810,7 @@ func (q *Queries) GetNodeVersion(ctx context.Context, arg GetNodeVersionParams) 
 		&i.EditorGrn,
 		&i.Name,
 		&i.At,
+		&i.FileID,
 	)
 	return i, err
 }
@@ -2037,7 +2039,7 @@ func (q *Queries) ListNodeShares(ctx context.Context, nodeID pgtype.UUID) ([]Lis
 
 const listNodeVersions = `-- name: ListNodeVersions :many
 SELECT v.version, v.kind, v.title, v.parent_id, ''::text AS body, v.properties, v.sheet,
-       v.key_version, v.title_sealed, NULL::bytea AS body_sealed, v.properties_sealed, v.sheet_sealed, false::boolean AS has_body, v.editor_grn, v.name, v.at
+       v.key_version, v.title_sealed, NULL::bytea AS body_sealed, v.properties_sealed, v.sheet_sealed, false::boolean AS has_body, v.editor_grn, v.name, v.at, v.file_id
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = $1 AND v.node_id = $2
 ORDER BY v.version DESC
@@ -2065,6 +2067,7 @@ type ListNodeVersionsRow struct {
 	EditorGrn        string
 	Name             []byte
 	At               pgtype.Timestamptz
+	FileID           pgtype.UUID
 }
 
 func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsParams) ([]ListNodeVersionsRow, error) {
@@ -2093,6 +2096,7 @@ func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsPara
 			&i.EditorGrn,
 			&i.Name,
 			&i.At,
+			&i.FileID,
 		); err != nil {
 			return nil, err
 		}
@@ -5013,7 +5017,7 @@ func (q *Queries) VersionAuthors(ctx context.Context, nodeID pgtype.UUID) ([]Ver
 
 const versionFrom = `-- name: VersionFrom :one
 SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
-       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at
+       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at, v.file_id
 FROM cowork_node_versions v WHERE v.node_id = $1 AND v.version >= $2
 ORDER BY v.version LIMIT 1
 `
@@ -5040,6 +5044,7 @@ type VersionFromRow struct {
 	EditorGrn        string
 	Name             []byte
 	At               pgtype.Timestamptz
+	FileID           pgtype.UUID
 }
 
 // The first version kept at version or after it.
@@ -5063,6 +5068,7 @@ func (q *Queries) VersionFrom(ctx context.Context, arg VersionFromParams) (Versi
 		&i.EditorGrn,
 		&i.Name,
 		&i.At,
+		&i.FileID,
 	)
 	return i, err
 }

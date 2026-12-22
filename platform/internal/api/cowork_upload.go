@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
-	"strconv"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -25,11 +23,8 @@ import (
 // 4 MiB at 70 kB a second, past what the listener gives a request.
 const pieceTime = time.Minute
 
-var (
-	errViewUnconfigured = errorx.NewWithCode(errorx.KindFailedPrecondition, "cowork.view_unconfigured",
-		"this garam has no host to show a file from", nil)
-	errOlderFile = errorx.New(errorx.KindUnimplemented, "only the file of a page's latest version is served")
-)
+var errViewUnconfigured = errorx.NewWithCode(errorx.KindFailedPrecondition, "cowork.view_unconfigured",
+	"this garam has no host to show a file from", nil)
 
 // uploader is who sends a file, a registered bot too. A delegated
 // token's scope is asked before the draft or the upload is read, which
@@ -279,83 +274,6 @@ func (s *Server) ViewCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug 
 		return
 	}
 	writeError(w, errViewUnconfigured)
-}
-
-// GetCoworkFile downloads a file node's file. Whatever type it claims,
-// it is served as opaque bytes and never rendered.
-func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, params apigen.GetCoworkFileParams) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	release, err := s.holdPiece(c, document.Receiving)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	defer release()
-	n, pieces, err := s.cowork.File(r.Context(), c.org, id)
-	if err == nil && params.Version != nil && *params.Version != n.Version {
-		err = errOlderFile
-		if *params.Version < 1 || *params.Version > n.Version {
-			err = document.ErrVersion
-		}
-	}
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	// The headers wait for the first piece, so a file that is not read
-	// at all is refused.
-	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Time{})
-	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
-	begun := false
-	for data, err := range pieces {
-		if err != nil {
-			// Once begun, the answer ends short of the length it named.
-			if !begun {
-				writeError(w, err)
-			}
-			return
-		}
-		if !begun {
-			fileHeaders(w, n)
-			begun = true
-		}
-		_ = rc.SetWriteDeadline(time.Now().Add(pieceTime))
-		if _, err := w.Write(data); err != nil {
-			return
-		}
-		// The next piece is read once this one has left.
-		if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
-			return
-		}
-	}
-	if !begun {
-		fileHeaders(w, n)
-	}
-}
-
-func fileHeaders(w http.ResponseWriter, n document.Node) {
-	h := w.Header()
-	h.Set("Content-Type", "application/octet-stream")
-	h.Set("Content-Length", strconv.Itoa(n.File.Bytes))
-	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": fileName(n)}))
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	h.Set("Cache-Control", "private, no-store")
-	w.WriteHeader(http.StatusOK)
-}
-
-// fileName is what a file is saved as: its own name, or its page's
-// title where it was kept without one.
-func fileName(n document.Node) string {
-	if n.File.Name != "" {
-		return n.File.Name
-	}
-	return n.Title
 }
 
 func coworkFileToAPI(f *document.FileInfo) *apigen.CoworkFile {

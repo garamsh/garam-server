@@ -317,7 +317,7 @@ DELETE FROM cowork_node_versions WHERE node_id = @node_id AND version = @version
 -- name: VersionFrom :one
 -- The first version kept at version or after it.
 SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
-       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at
+       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at, v.file_id
 FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version >= @version
 ORDER BY v.version LIMIT 1;
 
@@ -509,14 +509,14 @@ DELETE FROM cowork_nodes WHERE org_grn = @org_grn AND id = @id;
 
 -- name: ListNodeVersions :many
 SELECT v.version, v.kind, v.title, v.parent_id, ''::text AS body, v.properties, v.sheet,
-       v.key_version, v.title_sealed, NULL::bytea AS body_sealed, v.properties_sealed, v.sheet_sealed, false::boolean AS has_body, v.editor_grn, v.name, v.at
+       v.key_version, v.title_sealed, NULL::bytea AS body_sealed, v.properties_sealed, v.sheet_sealed, false::boolean AS has_body, v.editor_grn, v.name, v.at, v.file_id
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = @org_grn AND v.node_id = @node_id
 ORDER BY v.version DESC;
 
 -- name: GetNodeVersion :one
 SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
-       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at
+       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at, v.file_id
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = @org_grn AND v.node_id = @node_id AND v.version = @version;
 

@@ -185,6 +185,9 @@ type NodeVersion struct {
 	Properties Properties
 	Sheet      *cowork.Sheet
 	Editor     string
+	// FileID is the ID of the file the page had, '' where the version
+	// recorded none, which does not say that it had none.
+	FileID string
 	// Name is what a person or a bot called it, '' where none did.
 	Name string
 	// Authors are whose changes it holds, the first to change first, and
