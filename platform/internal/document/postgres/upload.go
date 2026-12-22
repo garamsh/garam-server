@@ -59,7 +59,9 @@ func (s *Store) WithFiles(f Files) *Store {
 }
 
 // HoldPiece implements document.FileStore.
-func (s *Store) HoldPiece() (release func(), err error) { return s.held.Hold() }
+func (s *Store) HoldPiece(way document.Way, org grn.GRN, by string) (release func(), err error) {
+	return s.held.Hold(way, org, by)
+}
 
 // FilesUsage implements document.FileStore.
 func (s *Store) FilesUsage(ctx context.Context, org grn.GRN) (document.FilesUsage, error) {
@@ -92,12 +94,13 @@ func (s *Store) StartUpload(ctx context.Context, org grn.GRN, by string, d docum
 	if err != nil {
 		return document.Upload{}, err
 	}
-	return s.startUpload(ctx, org, by, d)
+	return s.startUpload(ctx, org, by, d, true)
 }
 
 // startUpload reserves the room of d, which is checked: a draft of
-// PutFile names no file and may name no version.
-func (s *Store) startUpload(ctx context.Context, org grn.GRN, by string, d document.UploadDraft) (document.Upload, error) {
+// PutFile names no file and may name no version. The bounds of one's
+// unfinished uploads are not asked of a file already here, unbounded.
+func (s *Store) startUpload(ctx context.Context, org grn.GRN, by string, d document.UploadDraft, bounded bool) (document.Upload, error) {
 	if s.files.Store == nil {
 		return document.Upload{}, document.ErrFilesUnconfigured
 	}
@@ -126,12 +129,16 @@ func (s *Store) startUpload(ctx context.Context, org grn.GRN, by string, d docum
 		if _, err := q.LockFilesOf(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization's files", nil, nil)
 		}
-		open, err := q.CountOpenUploads(ctx, db.CountOpenUploadsParams{OrgGrn: org.String(), StartedBy: by})
-		if err != nil {
-			return pgxerr.Classify(err, "count uploads", nil, nil)
-		}
-		if open >= document.MaxUploads {
-			return document.ErrUploads
+		var reserved int64
+		if bounded {
+			mine, err := q.OpenUploads(ctx, db.OpenUploadsParams{OrgGrn: org.String(), StartedBy: by})
+			if err != nil {
+				return pgxerr.Classify(err, "count uploads", nil, nil)
+			}
+			if mine.Open >= document.MaxUploads {
+				return document.ErrUploads
+			}
+			reserved = mine.Reserved
 		}
 		usage, err := s.filesUsage(ctx, q, org)
 		if err != nil {
@@ -139,6 +146,9 @@ func (s *Store) startUpload(ctx context.Context, org grn.GRN, by string, d docum
 		}
 		if d.Size > usage.Left() {
 			return document.FilesFull(usage)
+		}
+		if err := document.MayReserve(reserved, d.Size, s.files.FilesLimit); err != nil {
+			return err
 		}
 		version, fileKey, name, _, err := q.sealBlob(ctx, org, id, page, blobValues{key: key, name: d.Name})
 		if err != nil {
@@ -560,6 +570,15 @@ func (s *Store) readPiece(ctx context.Context, key cowork.FileKey, b db.CoworkBl
 // it is deleted at once where the store answers, and otherwise at a
 // later clearing.
 func (s *Store) CancelUpload(ctx context.Context, org grn.GRN, by, id string) error {
+	return s.cancelUpload(ctx, org, pgtype.Text{String: by, Valid: true}, id)
+}
+
+// CancelAnyUpload implements document.FileStore.
+func (s *Store) CancelAnyUpload(ctx context.Context, org grn.GRN, id string) error {
+	return s.cancelUpload(ctx, org, pgtype.Text{}, id)
+}
+
+func (s *Store) cancelUpload(ctx context.Context, org grn.GRN, by pgtype.Text, id string) error {
 	bid, err := uploadID(id)
 	if err != nil {
 		return err
@@ -587,7 +606,7 @@ func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, ove
 	if _, err := nodeID(id); err != nil {
 		return document.Node{}, err
 	}
-	u, err := s.startUpload(ctx, org, editor, document.UploadDraft{Size: int64(len(data)), Page: id, Version: over})
+	u, err := s.startUpload(ctx, org, editor, document.UploadDraft{Size: int64(len(data)), Page: id, Version: over}, false)
 	if err != nil {
 		return document.Node{}, err
 	}

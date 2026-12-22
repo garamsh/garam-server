@@ -129,7 +129,9 @@ func (s tellingCowork) FinishUpload(context.Context, grn.GRN, string, string) (d
 
 func (s tellingCowork) CancelUpload(context.Context, grn.GRN, string, string) error { return nil }
 
-func (s tellingCowork) HoldPiece() (func(), error) { return func() {}, nil }
+func (s tellingCowork) HoldPiece(document.Way, grn.GRN, string) (func(), error) {
+	return func() {}, nil
+}
 
 // tellingLive is a page whose live state says kept.
 type tellingLive struct{ *liveStub }

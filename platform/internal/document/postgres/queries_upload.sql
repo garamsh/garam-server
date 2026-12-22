@@ -15,8 +15,9 @@ SELECT coalesce((SELECT sum(b.size) FROM cowork_blobs b WHERE b.org_grn = @org_g
        (SELECT min(d.due_from + CASE WHEN d.of_page THEN make_interval(secs => @keep_seconds::double precision) ELSE interval '0' END)
         FROM cowork_object_deletions d WHERE d.org_grn = @org_grn)::timestamptz AS returns_at;
 
--- name: CountOpenUploads :one
-SELECT count(*)::integer FROM cowork_blobs
+-- name: OpenUploads :one
+-- How many uploads one has unfinished, and the room they reserve.
+SELECT count(*)::integer AS open, coalesce(sum(size), 0)::bigint AS reserved FROM cowork_blobs
 WHERE org_grn = @org_grn AND started_by = @started_by AND state = 'uploading' AND expires_at > now();
 
 -- name: InsertBlob :one
@@ -104,8 +105,10 @@ WHERE n.id = @id;
 SELECT * FROM cowork_blobs WHERE org_grn = @org_grn AND id = @id;
 
 -- name: CancelUpload :execrows
+-- Of anyone's where started_by is not set.
 DELETE FROM cowork_blobs
-WHERE org_grn = @org_grn AND id = @id AND started_by = @started_by AND state = 'uploading' AND expires_at > now();
+WHERE org_grn = @org_grn AND id = @id AND (sqlc.narg('started_by')::text IS NULL OR started_by = sqlc.narg('started_by')::text)
+  AND state = 'uploading' AND expires_at > now();
 
 -- name: ClearLapsedUploads :many
 -- Deletes uploads that lapsed, past those another process holds.

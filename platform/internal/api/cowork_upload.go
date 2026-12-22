@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime"
@@ -12,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -20,8 +22,8 @@ import (
 // caller may still write where it goes is asked at every call.
 
 // pieceTime is how long a part has to arrive, and a piece to be taken:
-// 4 MiB on a slow link, past what the listener gives a request.
-const pieceTime = 2 * time.Minute
+// 4 MiB at 70 kB a second, past what the listener gives a request.
+const pieceTime = time.Minute
 
 var (
 	errViewUnconfigured = errorx.NewWithCode(errorx.KindFailedPrecondition, "cowork.view_unconfigured",
@@ -54,6 +56,15 @@ func (s *Server) uploadCall(r *http.Request, orgSlug apigen.Org, id apigen.Cowor
 	}
 	if u.New {
 		return c, u, s.mayUnder(r, c, u.Parent, org.ActionDocumentWrite)
+	}
+	// An upload that made its page may be asked about before the policy
+	// service knows the page.
+	page, err := documentGRN(c.org, u.Page)
+	if err == nil {
+		err = s.awaitMarks(r.Context(), c.org.String(), policyfeed.Entity{Type: policyfeed.DocumentType, ID: page.String()})
+	}
+	if err != nil {
+		return nil, document.Upload{}, err
 	}
 	return c, u, s.mayOn(r, c, u.Page, org.ActionDocumentWrite)
 }
@@ -112,17 +123,37 @@ func (s *Server) GetCoworkUpload(w http.ResponseWriter, r *http.Request, orgSlug
 	writeJSON(w, http.StatusOK, uploadToAPI(u))
 }
 
-// CancelCoworkUpload gives an upload up.
+// CancelCoworkUpload gives an upload up. Whoever started it may, with
+// its page closed to them or gone, and so may an owner or an admin of
+// the organization: the room it reserves is theirs to take back.
 func (s *Server) CancelCoworkUpload(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkUploadID) {
-	c, _, err := s.uploadCall(r, orgSlug, id)
+	c, err := s.uploader(r, orgSlug)
 	if err == nil {
-		err = s.cowork.CancelUpload(r.Context(), c.org, c.user.GRN.String(), id)
+		err = s.cancelUpload(r.Context(), c, id)
 	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// cancelUpload cancels the upload id for c. Anyone else's is unknown to
+// those who do not manage the organization, a bot and a delegated token
+// among them.
+func (s *Server) cancelUpload(ctx context.Context, c *caller, id string) error {
+	err := s.cowork.CancelUpload(ctx, c.org, c.user.GRN.String(), id)
+	if !errors.Is(err, document.ErrUploadUnknown) || !c.user.OnBehalfOf.IsZero() || isRegisteredBot(c.user) {
+		return err
+	}
+	m, lookup := s.orgs.GetMember(ctx, c.org, c.user.GRN)
+	if lookup != nil {
+		return lookup
+	}
+	if m.Role != org.RoleOwner && m.Role != org.RoleAdmin {
+		return err
+	}
+	return s.cowork.CancelAnyUpload(ctx, c.org, id)
 }
 
 // PutCoworkUploadPart keeps one part of an upload.
@@ -137,7 +168,7 @@ func (s *Server) PutCoworkUploadPart(w http.ResponseWriter, r *http.Request, org
 		writeError(w, cowork.ErrUploadPart)
 		return
 	}
-	release, err := s.cowork.HoldPiece()
+	release, err := s.holdPiece(c, document.Sending)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -176,10 +207,15 @@ func allowBody(w http.ResponseWriter) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(pieceTime))
 }
 
-// readFile reads a whole file sent in one request, held to
+// holdPiece takes a place for a piece of c in memory.
+func (s *Server) holdPiece(c *caller, way document.Way) (release func(), err error) {
+	return s.cowork.HoldPiece(way, c.org, c.user.GRN.String())
+}
+
+// readFile reads a whole file c sends in one request, held to
 // document.MaxFileBytes by the store.
-func (s *Server) readFile(w http.ResponseWriter, r *http.Request) (data []byte, release func(), err error) {
-	if release, err = s.cowork.HoldPiece(); err != nil {
+func (s *Server) readFile(w http.ResponseWriter, r *http.Request, c *caller) (data []byte, release func(), err error) {
+	if release, err = s.holdPiece(c, document.Sending); err != nil {
 		return nil, nil, err
 	}
 	allowBody(w)
@@ -202,14 +238,21 @@ func (s *Server) FinishCoworkUpload(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	release, err := s.cowork.HoldPiece()
+	release, err := s.holdPiece(c, document.Sending)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	defer release()
-	n, err := s.cowork.FinishUpload(r.Context(), c.org, c.user.GRN.String(), id)
+	ctx, raised := s.recording(r.Context())
+	n, err := s.cowork.FinishUpload(ctx, c.org, c.user.GRN.String(), id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	// A new page is read and its upload's end sent again only once the
+	// policy service knows it.
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -246,7 +289,7 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	release, err := s.cowork.HoldPiece()
+	release, err := s.holdPiece(c, document.Receiving)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -283,6 +326,10 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		}
 		_ = rc.SetWriteDeadline(time.Now().Add(pieceTime))
 		if _, err := w.Write(data); err != nil {
+			return
+		}
+		// The next piece is read once this one has left.
+		if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return
 		}
 	}

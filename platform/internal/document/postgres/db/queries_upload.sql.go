@@ -13,15 +13,17 @@ import (
 
 const cancelUpload = `-- name: CancelUpload :execrows
 DELETE FROM cowork_blobs
-WHERE org_grn = $1 AND id = $2 AND started_by = $3 AND state = 'uploading' AND expires_at > now()
+WHERE org_grn = $1 AND id = $2 AND ($3::text IS NULL OR started_by = $3::text)
+  AND state = 'uploading' AND expires_at > now()
 `
 
 type CancelUploadParams struct {
 	OrgGrn    string
 	ID        pgtype.UUID
-	StartedBy string
+	StartedBy pgtype.Text
 }
 
+// Of anyone's where started_by is not set.
 func (q *Queries) CancelUpload(ctx context.Context, arg CancelUploadParams) (int64, error) {
 	result, err := q.db.Exec(ctx, cancelUpload, arg.OrgGrn, arg.ID, arg.StartedBy)
 	if err != nil {
@@ -56,23 +58,6 @@ func (q *Queries) ClearLapsedUploads(ctx context.Context, max int32) ([]pgtype.U
 		return nil, err
 	}
 	return items, nil
-}
-
-const countOpenUploads = `-- name: CountOpenUploads :one
-SELECT count(*)::integer FROM cowork_blobs
-WHERE org_grn = $1 AND started_by = $2 AND state = 'uploading' AND expires_at > now()
-`
-
-type CountOpenUploadsParams struct {
-	OrgGrn    string
-	StartedBy string
-}
-
-func (q *Queries) CountOpenUploads(ctx context.Context, arg CountOpenUploadsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countOpenUploads, arg.OrgGrn, arg.StartedBy)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
 }
 
 const deleteNodeFile = `-- name: DeleteNodeFile :exec
@@ -570,6 +555,29 @@ DELETE FROM cowork_object_deletions WHERE object_id = ANY($1::uuid[])
 func (q *Queries) ObjectsDeleted(ctx context.Context, ids []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, objectsDeleted, ids)
 	return err
+}
+
+const openUploads = `-- name: OpenUploads :one
+SELECT count(*)::integer AS open, coalesce(sum(size), 0)::bigint AS reserved FROM cowork_blobs
+WHERE org_grn = $1 AND started_by = $2 AND state = 'uploading' AND expires_at > now()
+`
+
+type OpenUploadsParams struct {
+	OrgGrn    string
+	StartedBy string
+}
+
+type OpenUploadsRow struct {
+	Open     int32
+	Reserved int64
+}
+
+// How many uploads one has unfinished, and the room they reserve.
+func (q *Queries) OpenUploads(ctx context.Context, arg OpenUploadsParams) (OpenUploadsRow, error) {
+	row := q.db.QueryRow(ctx, openUploads, arg.OrgGrn, arg.StartedBy)
+	var i OpenUploadsRow
+	err := row.Scan(&i.Open, &i.Reserved)
+	return i, err
 }
 
 const releasePiece = `-- name: ReleasePiece :exec

@@ -36,6 +36,7 @@ import (
 // serve composes it, with three people: ada and bob, members of acme,
 // and eve, a member of another organization and of none of acme.
 type coworkHTTP struct {
+	acme    grn.GRN
 	t       *testing.T
 	server  *httptest.Server
 	tokens  map[string]string
@@ -59,7 +60,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 	acme, other := orgRootGRN("acme"), orgRootGRN("other")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(other, "other")))
-	h := &coworkHTTP{t: t, tokens: map[string]string{}, store: documentpg.New(p, yjsEngine(t), keys).WithFiles(filesIn(memory.New()))}
+	h := &coworkHTTP{t: t, acme: acme, tokens: map[string]string{}, store: documentpg.New(p, yjsEngine(t), keys).WithFiles(filesIn(memory.New()))}
 	for name, in := range map[string]grn.GRN{"ada": acme, "bob": acme, "eve": other} {
 		who := grn.New(grn.RootOwner, user.ServiceType, name)
 		require.NoError(t, users.Create(ctx, user.New(who, name)))

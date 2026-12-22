@@ -492,7 +492,13 @@ page nothing narrows, and that what a page says is sealed
   part. The page, or its version, is made when the upload finishes. A
   person or a bot has 20 open at once in an organization, and a bot's
   whole upload is one of its writes. Who sends is asked about at every
-  part.
+  part. Their unfinished uploads reserve a quarter of the organization's
+  room at most, or one file alone past it. Whoever started an upload
+  cancels it without the page, and so does an owner or an admin.
+- A process holds 16 pieces at once for what is sent and 16 for what is
+  taken: 4 of each for a person or a bot, and half for an organization,
+  past which it answers 429. A piece has a minute to cross, and the next
+  is read once it has left.
 - A file goes with the last page and version that name it. Its room is
   back once the store has deleted its objects: seven days later, a
   setting, or at once for an upload given up. The rows in

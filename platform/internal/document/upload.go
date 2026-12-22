@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/garamsh/garam/lib/cowork"
@@ -21,10 +22,15 @@ const (
 	// MaxUploads is how many uploads a person or a bot has open at once
 	// in an organization.
 	MaxUploads = 20
-	// MaxPiecesHeld is how many pieces a process holds in memory at
-	// once, those sent and those read.
+	// reservedShare is the part of an organization's room that the
+	// unfinished uploads of one person or bot reserve at most: 1 over it.
+	reservedShare = 4
+	// MaxPiecesHeld is how many pieces a process holds in memory at once
+	// of each Way, of which one organization holds half at most.
 	MaxPiecesHeld = 16
-	// retryHeld is how soon a caller past MaxPiecesHeld tries again.
+	// MaxPiecesOfCaller is how many of them one person or bot holds.
+	MaxPiecesOfCaller = 4
+	// retryHeld is how soon a caller past one of these tries again.
 	retryHeld = 2 * time.Second
 )
 
@@ -48,8 +54,15 @@ var (
 	ErrUploads    = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.uploads",
 		fmt.Sprintf("a person or a bot has at most %d uploads open at once in an organization", MaxUploads),
 		map[string]string{"max": strconv.Itoa(MaxUploads)})
+	// ErrUploadsRoom is one person or bot reserving past their share.
+	ErrUploadsRoom = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.uploads_room",
+		"your unfinished uploads reserve as much of the organization's room as one may", nil)
 	errPartUnderWay = errorx.NewWithCode(errorx.KindAborted, "cowork.upload_part_busy", "the part is being sent already", nil)
 	errPiecesHeld   = errorx.New(errorx.KindUnavailable, "as many parts of files are under way as this process takes")
+	// ErrPiecesShare is a caller, or their organization, holding its
+	// share of those a process takes.
+	ErrPiecesShare = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.pieces_held",
+		"as many parts of files are under way for you or your organization as are taken at once", nil)
 )
 
 // RetryError is a refusal that passes, with when to try again.
@@ -119,6 +132,16 @@ type FilesUsage struct {
 // Left is what a new file may take.
 func (u FilesUsage) Left() int64 { return max(0, u.Limit-u.Used-u.Reserved-u.Returning) }
 
+// MayReserve refuses size more bytes to a caller whose unfinished
+// uploads reserve reserved of limit. One file alone may be past the
+// share.
+func MayReserve(reserved, size, limit int64) error {
+	if reserved > 0 && size > limit/reservedShare-reserved {
+		return ErrUploadsRoom
+	}
+	return nil
+}
+
 // UploadDraft is a file about to be sent: over the file of the page
 // Page as it stood at Version, or as a new page under Parent, or
 // at the top where that is empty.
@@ -176,6 +199,9 @@ type FileStore interface {
 	// kept, and answers the page again where it did before.
 	FinishUpload(ctx context.Context, org grn.GRN, by, id string) (Node, error)
 	CancelUpload(ctx context.Context, org grn.GRN, by, id string) error
+	// CancelAnyUpload gives up an upload whoever started it, for those
+	// who manage the organization.
+	CancelAnyUpload(ctx context.Context, org grn.GRN, id string) error
 	// PutFile sends a whole file of at most MaxFileBytes over a version
 	// of a page, 0 for the latest. It is named by the page's title.
 	PutFile(ctx context.Context, org grn.GRN, editor, id string, version int, data []byte) (Node, error)
@@ -183,24 +209,71 @@ type FileStore interface {
 	// An error is the last thing it yields.
 	File(ctx context.Context, org grn.GRN, id string) (Node, iter.Seq2[[]byte, error], error)
 	FilesUsage(ctx context.Context, org grn.GRN) (FilesUsage, error)
-	// HoldPiece takes one of the MaxPiecesHeld places for a piece in
-	// memory, which release gives back, or refuses with a RetryError.
-	HoldPiece() (release func(), err error)
+	// HoldPiece takes one of the places a process has for a piece of by
+	// in memory, which release gives back, or refuses with a RetryError.
+	HoldPiece(way Way, org grn.GRN, by string) (release func(), err error)
 }
 
-// Holder bounds the pieces a process holds in memory.
-type Holder struct{ places chan struct{} }
+// Way is which way a piece goes. Each has places of its own, so those
+// taking files do not stop those sending them.
+type Way int
 
-// NewHolder constructs a Holder of n places.
-func NewHolder(n int) *Holder { return &Holder{places: make(chan struct{}, n)} }
+// The ways of a piece.
+const (
+	Sending Way = iota
+	Receiving
+)
+
+// Holder bounds the pieces a process holds in memory.
+type Holder struct {
+	mu   sync.Mutex
+	all  int
+	ways [2]places
+}
+
+// places are those of one Way that are taken.
+type places struct {
+	all             int
+	orgs, ofCallers map[string]int
+}
+
+// NewHolder constructs a Holder of n places each way.
+func NewHolder(n int) *Holder {
+	h := &Holder{all: n}
+	for i := range h.ways {
+		h.ways[i] = places{orgs: map[string]int{}, ofCallers: map[string]int{}}
+	}
+	return h
+}
 
 // Hold implements FileStore's HoldPiece.
-func (h *Holder) Hold() (release func(), err error) {
-	select {
-	case h.places <- struct{}{}:
-		return func() { <-h.places }, nil
-	default:
+func (h *Holder) Hold(way Way, org grn.GRN, by string) (release func(), err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, o := &h.ways[way], org.String()
+	caller := o + " " + by
+	switch {
+	case p.ofCallers[caller] >= MaxPiecesOfCaller || p.orgs[o] >= max(1, h.all/2):
+		return nil, &RetryError{ErrPiecesShare, retryHeld}
+	case p.all >= h.all:
 		return nil, &RetryError{errPiecesHeld, retryHeld}
+	}
+	p.all++
+	p.orgs[o]++
+	p.ofCallers[caller]++
+	return func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		p.all--
+		give(p.orgs, o)
+		give(p.ofCallers, caller)
+	}, nil
+}
+
+// give gives one of key's places back, and forgets a key with none.
+func give(taken map[string]int, key string) {
+	if taken[key]--; taken[key] == 0 {
+		delete(taken, key)
 	}
 }
 

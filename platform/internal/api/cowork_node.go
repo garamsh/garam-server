@@ -909,7 +909,7 @@ func (s *Server) PutCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	data, release, err := s.readFile(w, r)
+	data, release, err := s.readFile(w, r, c)
 	if err != nil {
 		writeError(w, err)
 		return

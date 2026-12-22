@@ -79,7 +79,9 @@ func (s *uploadCowork) FilesUsage(context.Context, grn.GRN) (document.FilesUsage
 	return s.usage, nil
 }
 
-func (s *uploadCowork) HoldPiece() (func(), error) { return s.held.Hold() }
+func (s *uploadCowork) HoldPiece(way document.Way, org grn.GRN, by string) (func(), error) {
+	return s.held.Hold(way, org, by)
+}
 
 func newUploadFixture(t *testing.T) (*registrationFixture, *uploadCowork, string) {
 	t.Helper()
@@ -158,11 +160,11 @@ func TestCoworkUpload_ARefusalSaysWhatAClientNeeds(t *testing.T) {
 }
 
 // TestCoworkUpload_NoMorePartsThanAProcessHolds takes the one place this
-// process has.
+// process has for what is sent.
 func TestCoworkUpload_NoMorePartsThanAProcessHolds(t *testing.T) {
 	f, store, token := newUploadFixture(t)
 	store.size = 1
-	release, err := store.HoldPiece()
+	release, err := store.HoldPiece(document.Sending, grn.New(grn.RootOwner, "org", "elsewhere"), "someone")
 	require.NoError(t, err)
 	send := func() *httptest.ResponseRecorder {
 		return f.bearerDo(t, http.MethodPut, f.path("/cowork/uploads/"+anyUpload+"/parts/0"), "x", token)
@@ -229,4 +231,35 @@ func TestCoworkFile_AnAnswerThatBreaksEndsShort(t *testing.T) {
 	store.pieces = yields(document.ErrFilesUnavailable)
 	status, _, _ = get("")
 	assert.Equal(t, http.StatusServiceUnavailable, status, "a file not read at all is refused")
+}
+
+// flushes counts what has left an answer.
+type flushes struct {
+	*httptest.ResponseRecorder
+	n int
+}
+
+func (f *flushes) Flush() { f.n++ }
+
+// TestCoworkFile_APieceIsReadOnceTheOneBeforeHasLeft asks, as each piece
+// is read, how many have left.
+func TestCoworkFile_APieceIsReadOnceTheOneBeforeHasLeft(t *testing.T) {
+	f, store, _ := newUploadFixture(t)
+	store.size = 3
+	rec := &flushes{ResponseRecorder: httptest.NewRecorder()}
+	var left []int
+	store.pieces = func(yield func([]byte, error) bool) {
+		for range 3 {
+			left = append(left, rec.n)
+			if !yield([]byte("x"), nil) {
+				return
+			}
+		}
+	}
+	req := httptest.NewRequest(http.MethodGet, "/v1"+f.path("/cowork/nodes/"+liveID+"/file"), nil)
+	req.AddCookie(f.member)
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentRead}] = true
+	f.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []int{0, 1, 2}, left)
 }

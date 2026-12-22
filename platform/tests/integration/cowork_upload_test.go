@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	"github.com/garamsh/garam-server/platform/internal/document/blob/s3"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -236,8 +238,9 @@ func TestCoworkUpload_AnInterruptedOneIsResumedAndFinished(t *testing.T) {
 	status, _, out := h.do("ada", http.MethodPost, at+"/finish", nil)
 	assert.Equal(t, http.StatusConflict, status)
 	assert.Equal(t, "cowork.upload_incomplete", out["reason"])
-	for _, method := range []string{http.MethodGet, http.MethodDelete} {
-		status, _, out = h.do("bob", method, at, nil)
+	h.member("cy")
+	for method, who := range map[string]string{http.MethodGet: "bob", http.MethodDelete: "cy"} {
+		status, _, out = h.do(who, method, at, nil)
 		assert.Equal(t, http.StatusNotFound, status, "an upload is its starter's alone")
 		assert.Equal(t, "cowork.upload_unknown", out["reason"])
 	}
@@ -477,7 +480,9 @@ func TestCoworkUpload_WhatTheStoreHoldsStaysWithinTheLimit(t *testing.T) {
 	var all sync.WaitGroup
 	refused := atomic.Int64{}
 	for i := range 6 {
-		by := []string{w.ada, w.sender.String()}[i%2]
+		// Each is their own, so the room is what they meet and not the
+		// share of one.
+		by := grn.New(grn.RootOwner, user.ServiceType, "sender"+strconv.Itoa(i)).String()
 		all.Go(func() {
 			for range 40 {
 				u, err := w.store.StartUpload(ctx, w.org, by, document.UploadDraft{Name: "a.bin", Size: size})

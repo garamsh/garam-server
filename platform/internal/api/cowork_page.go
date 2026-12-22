@@ -767,7 +767,7 @@ func (s *Server) PutCoworkPageFile(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, document.ErrVersion)
 		return
 	}
-	data, release, err := s.readFile(w, r)
+	data, release, err := s.readFile(w, r, c)
 	if err != nil {
 		writeError(w, err)
 		return
