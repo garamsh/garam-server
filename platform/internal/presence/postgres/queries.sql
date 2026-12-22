@@ -44,7 +44,10 @@ RETURNING org_grn;
 -- that says what is held already is not written.
 INSERT INTO presence_states (runner, participant_grn, org_grn, status, since, page)
 SELECT @runner, d.who, NULLIF(d.org, ''), d.status, @now, n.id
-FROM unnest(@who::text[], @org::text[], @status::text[], @page::text[]) AS d(who, org, status, page)
+FROM (
+    SELECT unnest(@who::text[]) AS who, unnest(@org::text[]) AS org,
+           unnest(@status::text[]) AS status, unnest(@page::text[]) AS page
+) d
 LEFT JOIN cowork_nodes n ON n.id = NULLIF(d.page, '')::uuid AND n.org_grn = d.org
 ON CONFLICT (runner, participant_grn) DO UPDATE
 SET org_grn = EXCLUDED.org_grn, status = EXCLUDED.status, page = EXCLUDED.page,

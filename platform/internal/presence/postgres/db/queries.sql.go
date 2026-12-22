@@ -30,6 +30,50 @@ func (q *Queries) ActiveRegisteredBot(ctx context.Context, arg ActiveRegisteredB
 	return found, err
 }
 
+const activeRegisteredBots = `-- name: ActiveRegisteredBots :many
+SELECT b.grn FROM registered_bots b
+WHERE b.org_grn = $1 AND b.grn = ANY($2::text[]) AND b.state = 'active'
+`
+
+type ActiveRegisteredBotsParams struct {
+	OrgGrn string
+	Bots   []string
+}
+
+func (q *Queries) ActiveRegisteredBots(ctx context.Context, arg ActiveRegisteredBotsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeRegisteredBots, arg.OrgGrn, arg.Bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const announceChange = `-- name: AnnounceChange :exec
+SELECT pg_notify($1::text, o.org) FROM unnest($2::text[]) AS o(org)
+`
+
+type AnnounceChangeParams struct {
+	Channel string
+	Orgs    []string
+}
+
+func (q *Queries) AnnounceChange(ctx context.Context, arg AnnounceChangeParams) error {
+	_, err := q.db.Exec(ctx, announceChange, arg.Channel, arg.Orgs)
+	return err
+}
+
 const changeWorkItem = `-- name: ChangeWorkItem :one
 UPDATE org_work_items SET state = $1, updated_at = $2
 WHERE org_grn = $3 AND id = $4
@@ -75,6 +119,52 @@ func (q *Queries) ChangeWorkItem(ctx context.Context, arg ChangeWorkItemParams) 
 	return i, err
 }
 
+const dropOldRunners = `-- name: DropOldRunners :exec
+DELETE FROM presence_runners WHERE owner_grn = $1 AND heard_at < $2
+`
+
+type DropOldRunnersParams struct {
+	OwnerGrn string
+	Before   pgtype.Timestamptz
+}
+
+func (q *Queries) DropOldRunners(ctx context.Context, arg DropOldRunnersParams) error {
+	_, err := q.db.Exec(ctx, dropOldRunners, arg.OwnerGrn, arg.Before)
+	return err
+}
+
+const endOtherStates = `-- name: EndOtherStates :many
+UPDATE presence_states SET status = 'offline', since = $1, page = NULL
+WHERE runner = $2 AND status <> 'offline' AND NOT participant_grn = ANY($3::text[])
+RETURNING org_grn
+`
+
+type EndOtherStatesParams struct {
+	Now    pgtype.Timestamptz
+	Runner string
+	Who    []string
+}
+
+func (q *Queries) EndOtherStates(ctx context.Context, arg EndOtherStatesParams) ([]pgtype.Text, error) {
+	rows, err := q.db.Query(ctx, endOtherStates, arg.Now, arg.Runner, arg.Who)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.Text
+	for rows.Next() {
+		var org_grn pgtype.Text
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getWorkItem = `-- name: GetWorkItem :one
 SELECT id, assignee_grn, given_by_grn, title, context, state, created_at, updated_at
 FROM org_work_items WHERE org_grn = $1 AND id = $2
@@ -109,6 +199,49 @@ func (q *Queries) GetWorkItem(ctx context.Context, arg GetWorkItemParams) (GetWo
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const hearRunner = `-- name: HearRunner :exec
+UPDATE presence_runners SET heard_at = $1, revision = $2 WHERE runner = $3
+`
+
+type HearRunnerParams struct {
+	Now      pgtype.Timestamptz
+	Revision int64
+	Runner   string
+}
+
+func (q *Queries) HearRunner(ctx context.Context, arg HearRunnerParams) error {
+	_, err := q.db.Exec(ctx, hearRunner, arg.Now, arg.Revision, arg.Runner)
+	return err
+}
+
+const holdRunner = `-- name: HoldRunner :one
+INSERT INTO presence_runners (runner, owner_grn, heard_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (runner) DO UPDATE SET runner = EXCLUDED.runner
+RETURNING revision, heard_at, (xmax = 0)::boolean AS made
+`
+
+type HoldRunnerParams struct {
+	Runner   string
+	OwnerGrn string
+	Now      pgtype.Timestamptz
+}
+
+type HoldRunnerRow struct {
+	Revision int64
+	HeardAt  pgtype.Timestamptz
+	Made     bool
+}
+
+// Locks the runner's row until the transaction ends, making it where
+// there is none, and answers it as it was: when it was heard before.
+func (q *Queries) HoldRunner(ctx context.Context, arg HoldRunnerParams) (HoldRunnerRow, error) {
+	row := q.db.QueryRow(ctx, holdRunner, arg.Runner, arg.OwnerGrn, arg.Now)
+	var i HoldRunnerRow
+	err := row.Scan(&i.Revision, &i.HeardAt, &i.Made)
 	return i, err
 }
 
@@ -159,35 +292,137 @@ func (q *Queries) InsertWorkItem(ctx context.Context, arg InsertWorkItemParams) 
 	return i, err
 }
 
-const listPresence = `-- name: ListPresence :many
-SELECT p.participant_grn, p.status, p.seen_at FROM org_presence p
-WHERE p.org_grn = $1 AND (
-    EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = p.org_grn AND m.user_grn = p.participant_grn)
- OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = p.org_grn AND a.grn = p.participant_grn)
- OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = p.org_grn AND b.grn = p.participant_grn AND b.state = 'active')
-)
-ORDER BY p.participant_grn
+const keepStates = `-- name: KeepStates :many
+INSERT INTO presence_states (runner, participant_grn, org_grn, status, since, page)
+SELECT $1, d.who, NULLIF(d.org, ''), d.status, $2, n.id
+FROM (
+    SELECT unnest($3::text[]) AS who, unnest($4::text[]) AS org,
+           unnest($5::text[]) AS status, unnest($6::text[]) AS page
+) d
+LEFT JOIN cowork_nodes n ON n.id = NULLIF(d.page, '')::uuid AND n.org_grn = d.org
+ON CONFLICT (runner, participant_grn) DO UPDATE
+SET org_grn = EXCLUDED.org_grn, status = EXCLUDED.status, page = EXCLUDED.page,
+    since = CASE WHEN presence_states.status = EXCLUDED.status THEN presence_states.since ELSE EXCLUDED.since END
+WHERE (presence_states.org_grn, presence_states.status, presence_states.page)
+      IS DISTINCT FROM (EXCLUDED.org_grn, EXCLUDED.status, EXCLUDED.page)
+RETURNING org_grn
 `
 
-type ListPresenceRow struct {
-	ParticipantGrn string
-	Status         string
-	SeenAt         pgtype.Timestamptz
+type KeepStatesParams struct {
+	Runner string
+	Now    pgtype.Timestamptz
+	Who    []string
+	Org    []string
+	Status []string
+	Page   []string
 }
 
-// Only a participant the organization still has: a member who left, a
-// bot that was deleted and a bot whose registration ended are not
-// listed, whatever they last reported.
-func (q *Queries) ListPresence(ctx context.Context, orgGrn string) ([]ListPresenceRow, error) {
-	rows, err := q.db.Query(ctx, listPresence, orgGrn)
+// A page is kept where it is of the participant's organization. A row
+// that says what is held already is not written.
+func (q *Queries) KeepStates(ctx context.Context, arg KeepStatesParams) ([]pgtype.Text, error) {
+	rows, err := q.db.Query(ctx, keepStates,
+		arg.Runner,
+		arg.Now,
+		arg.Who,
+		arg.Org,
+		arg.Status,
+		arg.Page,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListPresenceRow
+	var items []pgtype.Text
 	for rows.Next() {
-		var i ListPresenceRow
-		if err := rows.Scan(&i.ParticipantGrn, &i.Status, &i.SeenAt); err != nil {
+		var org_grn pgtype.Text
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSaid = `-- name: ListSaid :many
+SELECT s.participant_grn, s.status, s.since, s.page, r.heard_at
+FROM presence_states s JOIN presence_runners r ON r.runner = s.runner
+WHERE s.org_grn = $1::text AND (
+    EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = s.org_grn AND m.user_grn = s.participant_grn)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = s.org_grn AND a.grn = s.participant_grn)
+ OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = s.org_grn AND b.grn = s.participant_grn AND b.state = 'active')
+)
+`
+
+type ListSaidRow struct {
+	ParticipantGrn string
+	Status         string
+	Since          pgtype.Timestamptz
+	Page           pgtype.UUID
+	HeardAt        pgtype.Timestamptz
+}
+
+// Only of a participant the organization still has: a member who left, a
+// bot that was deleted and a bot whose registration ended are not
+// listed, whatever was last said of them.
+func (q *Queries) ListSaid(ctx context.Context, orgGrn string) ([]ListSaidRow, error) {
+	rows, err := q.db.Query(ctx, listSaid, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSaidRow
+	for rows.Next() {
+		var i ListSaidRow
+		if err := rows.Scan(
+			&i.ParticipantGrn,
+			&i.Status,
+			&i.Since,
+			&i.Page,
+			&i.HeardAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSaidOfOwnBots = `-- name: ListSaidOfOwnBots :many
+SELECT s.participant_grn, s.status, s.since, s.page, r.heard_at
+FROM presence_states s JOIN presence_runners r ON r.runner = s.runner
+WHERE s.org_grn IS NULL AND s.participant_grn = ANY($1::text[])
+`
+
+type ListSaidOfOwnBotsRow struct {
+	ParticipantGrn string
+	Status         string
+	Since          pgtype.Timestamptz
+	Page           pgtype.UUID
+	HeardAt        pgtype.Timestamptz
+}
+
+func (q *Queries) ListSaidOfOwnBots(ctx context.Context, bots []string) ([]ListSaidOfOwnBotsRow, error) {
+	rows, err := q.db.Query(ctx, listSaidOfOwnBots, bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSaidOfOwnBotsRow
+	for rows.Next() {
+		var i ListSaidOfOwnBotsRow
+		if err := rows.Scan(
+			&i.ParticipantGrn,
+			&i.Status,
+			&i.Since,
+			&i.Page,
+			&i.HeardAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -252,39 +487,6 @@ func (q *Queries) ListWorkItems(ctx context.Context, arg ListWorkItemsParams) ([
 	return items, nil
 }
 
-const reportPresence = `-- name: ReportPresence :exec
-INSERT INTO org_presence (org_grn, participant_grn, status, seen_at)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_grn, participant_grn)
-DO UPDATE SET status = EXCLUDED.status, seen_at = EXCLUDED.seen_at
-WHERE (org_presence.status = EXCLUDED.status AND org_presence.seen_at <= $5)
-   OR (org_presence.status <> EXCLUDED.status AND org_presence.seen_at <= $6)
-`
-
-type ReportPresenceParams struct {
-	OrgGrn        string
-	Who           string
-	Status        string
-	SeenAt        pgtype.Timestamptz
-	SameBefore    pgtype.Timestamptz
-	ChangedBefore pgtype.Timestamptz
-}
-
-// A write the floor refuses changes nothing: a report of the same status
-// needs the last one to be older than @same_before, and a change of
-// status older than @changed_before (ADR-0278 decision 1).
-func (q *Queries) ReportPresence(ctx context.Context, arg ReportPresenceParams) error {
-	_, err := q.db.Exec(ctx, reportPresence,
-		arg.OrgGrn,
-		arg.Who,
-		arg.Status,
-		arg.SeenAt,
-		arg.SameBefore,
-		arg.ChangedBefore,
-	)
-	return err
-}
-
 const resolvesParticipant = `-- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)
@@ -303,4 +505,58 @@ func (q *Queries) ResolvesParticipant(ctx context.Context, arg ResolvesParticipa
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const reviveStates = `-- name: ReviveStates :many
+UPDATE presence_states SET since = $1
+WHERE runner = $2 AND status <> 'offline'
+RETURNING org_grn
+`
+
+type ReviveStatesParams struct {
+	Now    pgtype.Timestamptz
+	Runner string
+}
+
+// What a runner said before it fell silent holds from now, once it is
+// heard again.
+func (q *Queries) ReviveStates(ctx context.Context, arg ReviveStatesParams) ([]pgtype.Text, error) {
+	rows, err := q.db.Query(ctx, reviveStates, arg.Now, arg.Runner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.Text
+	for rows.Next() {
+		var org_grn pgtype.Text
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const saidOf = `-- name: SaidOf :one
+SELECT status, page FROM presence_states WHERE runner = $1 AND participant_grn = $2
+`
+
+type SaidOfParams struct {
+	Runner string
+	Who    string
+}
+
+type SaidOfRow struct {
+	Status string
+	Page   pgtype.UUID
+}
+
+func (q *Queries) SaidOf(ctx context.Context, arg SaidOfParams) (SaidOfRow, error) {
+	row := q.db.QueryRow(ctx, saidOf, arg.Runner, arg.Who)
+	var i SaidOfRow
+	err := row.Scan(&i.Status, &i.Page)
+	return i, err
 }
