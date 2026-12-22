@@ -51,6 +51,10 @@ func Links(body string) []string {
 	return out
 }
 
+// NodeLinks answers the identifiers of the pages a body names by a page
+// link alone, the first named first: a task's line is one.
+func NodeLinks(body string) []string { return references(body, nodeScheme) }
+
 // Mentions answers the people and bots a body mentions.
 func Mentions(body string) []string { return references(body, personScheme) }
 

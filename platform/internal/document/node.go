@@ -203,6 +203,9 @@ type NodeDraft struct {
 	Properties Properties
 	// Sheet is what the new page says of its children.
 	Sheet *cowork.Sheet
+	// Given is whom the page is shared with for the task its values make
+	// of it.
+	Given Given
 }
 
 // NodeChange is a change to a page's title and body: each field that
@@ -518,6 +521,8 @@ type LegacyChange struct {
 	// there and was asked nothing about it. So does one whose reach is
 	// another by the time the change is made.
 	Writable map[string]string
+	// Given is whom the page is shared with for the task Patch gives.
+	Given Given
 }
 
 // CheckVersion refuses a write over version where cur has moved on:

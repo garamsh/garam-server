@@ -43,16 +43,6 @@ func (s *Server) ChangeCoworkSharedPageComment(w http.ResponseWriter, r *http.Re
 	unserved(w, r)
 }
 
-// ListMyCoworkTasks is not served.
-func (s *Server) ListMyCoworkTasks(w http.ResponseWriter, r *http.Request, _ apigen.ListMyCoworkTasksParams) {
-	unserved(w, r)
-}
-
-// ListMyDoneCoworkTasks is not served.
-func (s *Server) ListMyDoneCoworkTasks(w http.ResponseWriter, r *http.Request, _ apigen.ListMyDoneCoworkTasksParams) {
-	unserved(w, r)
-}
-
 // ChangeMyPassword is not served.
 func (s *Server) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 	unserved(w, r)
@@ -68,56 +58,6 @@ func (s *Server) ChangeCoworkComment(w http.ResponseWriter, r *http.Request, _ a
 	unserved(w, r)
 }
 
-// ListCoworkQuestions is not served.
-func (s *Server) ListCoworkQuestions(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID) {
-	unserved(w, r)
-}
-
-// AnswerCoworkQuestion is not served.
-func (s *Server) AnswerCoworkQuestion(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID, _ apigen.QuestionId) {
-	unserved(w, r)
-}
-
-// WithdrawCoworkQuestion is not served.
-func (s *Server) WithdrawCoworkQuestion(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID, _ apigen.QuestionId) {
-	unserved(w, r)
-}
-
-// GetCoworkTask is not served.
-func (s *Server) GetCoworkTask(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID) {
-	unserved(w, r)
-}
-
-// ResumeCoworkTask is not served.
-func (s *Server) ResumeCoworkTask(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID) {
-	unserved(w, r)
-}
-
-// DeferCoworkTask is not served.
-func (s *Server) DeferCoworkTask(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID) {
-	unserved(w, r)
-}
-
-// ListCoworkTaskMoves is not served.
-func (s *Server) ListCoworkTaskMoves(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID, _ apigen.ListCoworkTaskMovesParams) {
-	unserved(w, r)
-}
-
-// MoveCoworkTask is not served.
-func (s *Server) MoveCoworkTask(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID) {
-	unserved(w, r)
-}
-
-// ListCoworkPageTasks is not served.
-func (s *Server) ListCoworkPageTasks(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.CoworkPageID) {
-	unserved(w, r)
-}
-
-// CreateCoworkTask is not served.
-func (s *Server) CreateCoworkTask(w http.ResponseWriter, r *http.Request, _ apigen.Org) {
-	unserved(w, r)
-}
-
 // ListBotCoworkSharedPageComments is not served.
 func (s *Server) ListBotCoworkSharedPageComments(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.RegisteredBotSlug, _ apigen.CoworkShareID, _ apigen.ListBotCoworkSharedPageCommentsParams) {
 	unserved(w, r)
@@ -130,10 +70,5 @@ func (s *Server) DeleteBotCoworkSharedPageComment(w http.ResponseWriter, r *http
 
 // ChangeBotCoworkSharedPageComment is not served.
 func (s *Server) ChangeBotCoworkSharedPageComment(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.RegisteredBotSlug, _ apigen.CoworkShareID, _ apigen.CoworkCommentID) {
-	unserved(w, r)
-}
-
-// ListBotCoworkTasks is not served.
-func (s *Server) ListBotCoworkTasks(w http.ResponseWriter, r *http.Request, _ apigen.Org, _ apigen.RegisteredBotSlug, _ apigen.ListBotCoworkTasksParams) {
 	unserved(w, r)
 }

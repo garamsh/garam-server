@@ -132,3 +132,25 @@ LIMIT 1;
 INSERT INTO cowork_shares AS s (node_id, recipient_grn, role, shared_by, page_only) VALUES (@node_id, @recipient_grn, @role, @shared_by, true)
 ON CONFLICT (node_id, recipient_grn, page_only)
 DO UPDATE SET role = CASE WHEN s.role = 'edit' OR EXCLUDED.role = 'view' THEN s.role ELSE EXCLUDED.role END;
+
+-- name: HoldsOrigin :one
+-- Whether what a task is made from is there for who to read: a message
+-- of a chat they are in, a mail they sent, were sent or delivered, a
+-- message of the room page or a comment on the page. id is null where
+-- the name is no UUID.
+SELECT (
+    @kind::text = 'chat' AND EXISTS (
+        SELECT 1 FROM org_messages m WHERE m.org_grn = @org_grn AND m.id = sqlc.narg('id')::uuid AND (
+            NOT m.to_group AND @who::text IN (m.sender_grn, m.recipient_grn)
+         OR m.to_group AND EXISTS (SELECT 1 FROM group_members g WHERE g.group_grn = m.recipient_grn AND g.member_grn = @who)))
+ OR @kind = 'mail' AND EXISTS (
+        SELECT 1 FROM registered_bot_mail bm JOIN registered_bots b ON b.grn = bm.bot_grn
+        WHERE bm.id = @named::text AND b.org_grn = @org_grn AND @who IN (bm.bot_grn, bm.person_grn))
+ OR @kind = 'org-mail' AND EXISTS (
+        SELECT 1 FROM org_mail k JOIN org_mail_recipients r ON r.mail_id = k.id
+        WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND r.user_grn = @who)
+ OR @kind = 'room' AND EXISTS (
+        SELECT 1 FROM cowork_room_messages rm WHERE rm.room_id = sqlc.narg('page')::uuid AND rm.id = sqlc.narg('id')::uuid)
+ OR @kind = 'comment' AND EXISTS (
+        SELECT 1 FROM cowork_comments c WHERE c.node_id = sqlc.narg('page')::uuid AND c.id = sqlc.narg('id')::uuid)
+)::boolean AS held;

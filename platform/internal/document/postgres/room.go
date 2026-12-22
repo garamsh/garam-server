@@ -245,6 +245,11 @@ func (s *Store) PostRoomMessage(ctx context.Context, org grn.GRN, id, sender, bo
 func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string, d document.MeetingDraft) (document.Meeting, error) {
 	var out document.Meeting
 	err := s.tx(ctx, org, "start meeting", func(q *queries) error {
+		if d.Parent != nil {
+			if err := holdReach(ctx, q, org, *d.Parent, d.Page.Given); err != nil {
+				return err
+			}
+		}
 		r, pid, err := open(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -345,6 +350,11 @@ func (s *Store) EndMeeting(ctx context.Context, org grn.GRN, roomID, meetingID s
 func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, meetingID string, a document.ActionItem) (document.Node, error) {
 	var out document.Node
 	err := s.tx(ctx, org, "add action item", func(q *queries) error {
+		if a.Parent != nil {
+			if err := holdReach(ctx, q, org, *a.Parent, a.Todo.Given); err != nil {
+				return err
+			}
+		}
 		_, pid, err := room(ctx, q, org, roomID)
 		if err != nil {
 			return err

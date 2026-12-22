@@ -176,6 +176,52 @@ func (q *Queries) EndTaskLaters(ctx context.Context, arg EndTaskLatersParams) er
 	return err
 }
 
+const holdsOrigin = `-- name: HoldsOrigin :one
+SELECT (
+    $1::text = 'chat' AND EXISTS (
+        SELECT 1 FROM org_messages m WHERE m.org_grn = $2 AND m.id = $3::uuid AND (
+            NOT m.to_group AND $4::text IN (m.sender_grn, m.recipient_grn)
+         OR m.to_group AND EXISTS (SELECT 1 FROM group_members g WHERE g.group_grn = m.recipient_grn AND g.member_grn = $4)))
+ OR $1 = 'mail' AND EXISTS (
+        SELECT 1 FROM registered_bot_mail bm JOIN registered_bots b ON b.grn = bm.bot_grn
+        WHERE bm.id = $5::text AND b.org_grn = $2 AND $4 IN (bm.bot_grn, bm.person_grn))
+ OR $1 = 'org-mail' AND EXISTS (
+        SELECT 1 FROM org_mail k JOIN org_mail_recipients r ON r.mail_id = k.id
+        WHERE k.id = $3::uuid AND k.org_grn = $2 AND r.user_grn = $4)
+ OR $1 = 'room' AND EXISTS (
+        SELECT 1 FROM cowork_room_messages rm WHERE rm.room_id = $6::uuid AND rm.id = $3::uuid)
+ OR $1 = 'comment' AND EXISTS (
+        SELECT 1 FROM cowork_comments c WHERE c.node_id = $6::uuid AND c.id = $3::uuid)
+)::boolean AS held
+`
+
+type HoldsOriginParams struct {
+	Kind   string
+	OrgGrn string
+	ID     pgtype.UUID
+	Who    string
+	Named  string
+	Page   pgtype.UUID
+}
+
+// Whether what a task is made from is there for who to read: a message
+// of a chat they are in, a mail they sent, were sent or delivered, a
+// message of the room page or a comment on the page. id is null where
+// the name is no UUID.
+func (q *Queries) HoldsOrigin(ctx context.Context, arg HoldsOriginParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsOrigin,
+		arg.Kind,
+		arg.OrgGrn,
+		arg.ID,
+		arg.Who,
+		arg.Named,
+		arg.Page,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const insertAnswer = `-- name: InsertAnswer :exec
 INSERT INTO cowork_answers (node_id, question_id, by_grn, said, key_version)
 VALUES ($1, $2, $3, $4, $5)

@@ -15,7 +15,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/cowork"
-	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -42,6 +41,7 @@ type botCowork struct {
 	moved    int
 	grants   []document.Grant
 	reaches  []string
+	taskFake
 }
 
 func (s *botCowork) MemoryOf(_ context.Context, _ grn.GRN, id string) (string, string, error) {
@@ -135,7 +135,7 @@ func (s *botCowork) ReadNotices(_ context.Context, who grn.GRN, read document.No
 }
 
 func newBotCowork() *botCowork {
-	return &botCowork{nodes: map[string]document.Node{}, memory: map[string]string{}}
+	return &botCowork{nodes: map[string]document.Node{}, memory: map[string]string{}, taskFake: newTaskFake()}
 }
 
 func (s *botCowork) Own(context.Context, grn.GRN, []string) (map[string]bool, error) {
@@ -149,12 +149,15 @@ func (s *botCowork) ParentSheets(context.Context, grn.GRN, []string) (map[string
 func (s *botCowork) Node(_ context.Context, _ grn.GRN, id string) (document.Node, error) {
 	n, ok := s.nodes[id]
 	if !ok || s.memory[id] != "" {
-		return document.Node{}, errorx.New(errorx.KindNotFound, "no such page")
+		return document.Node{}, document.ErrUnknownNode
 	}
 	return n, nil
 }
 
 func (s *botCowork) CreateNode(_ context.Context, _ grn.GRN, author string, d document.NodeDraft) (document.Node, error) {
+	if err := s.share(d.Given); err != nil {
+		return document.Node{}, err
+	}
 	n := document.Node{ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", len(s.nodes)+1), Title: d.Title, Kind: d.Kind, Parent: d.Parent,
 		Properties: d.Properties, Author: author, Editor: author, Version: 1}
 	if n.Kind == "" {
