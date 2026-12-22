@@ -462,9 +462,9 @@ func TestDocumentAccess_ADelegatedTokensRoleIsHeldToItsScope(t *testing.T) {
 	assert.Equal(t, "comment", w.roleOfBotAsking(id, read, comment))
 	assert.Equal(t, "edit", w.roleOfBotAsking(id, read, comment, write))
 	assert.Equal(t, "edit", w.roleOfBotAsking(id, read, comment, write, manage), "a scope gives no more than the page does")
-	assert.Equal(t, "view", w.roleOfBotAsking(id, read, write), "edit comments too, which this token does not")
+	assert.Equal(t, "edit", w.roleOfBotAsking(id, read, write), "a token that writes edits, though it may not comment")
 
 	status, raw := w.asBot(http.MethodPatch, pages+"/"+id, map[string]any{"version": versionOf(page), "title": "By the bot"}, write)
 	require.Equal(t, http.StatusOK, status, raw)
-	assert.Contains(t, raw, `"role":"view"`, "what a write answers shows the page, so its role is no less than view")
+	assert.Contains(t, raw, `"role":"edit"`, "what a write answers says the page may be written")
 }

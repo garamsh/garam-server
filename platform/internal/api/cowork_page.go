@@ -44,8 +44,10 @@ type pageFacts struct {
 // its own (ADR-0363 decision 9), with the sheet of the page above it,
 // which says what of its values it is shown with. A bot's delegated token
 // holds no action its scope does not name, as mayOn holds it to: only the
-// read is taken as given, the page being in the answer. The answers are
-// asked in batches.
+// read is taken as given, the page being in the answer. Who may write is
+// answered edit, whether they may comment or not, so the role never says
+// less than a change of the page would be let do. The answers are asked in
+// batches.
 func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (map[string]pageFacts, error) {
 	out := make(map[string]pageFacts, len(nodes))
 	if len(nodes) == 0 {
@@ -70,10 +72,13 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 		}
 		for i, n := range chunk {
 			allowed := decisions[i*per : (i+1)*per]
-			role, _ := cowork.RoleFrom(func(a cowork.Action) bool {
+			may := func(a cowork.Action) bool {
 				inScope := c.user.OnBehalfOf.IsZero() || a == cowork.ActionRead ||
 					identity.RequireScope(c.user.Scope, documentActions[a]) == nil
 				return inScope && allowed[slices.Index(actions, a)].Allowed
+			}
+			role, _ := cowork.RoleFrom(func(a cowork.Action) bool {
+				return may(a) || a == cowork.ActionComment && may(cowork.ActionWrite)
 			})
 			out[n.ID] = pageFacts{access: apigen.CoworkPageAccess{Role: apigen.CoworkShareRole(role)}}
 		}

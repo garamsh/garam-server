@@ -78,7 +78,8 @@ say.
    says. For a bot that presents a delegated token `access.role` is what the
    token may do: the strongest role each of whose actions both the page
    allows and the token's scope names. It is `view` at the least, the page
-   being in the answer.
+   being in the answer, and `edit` where the token may write, though its
+   scope does not name the comment.
 
    Policies the platform writes carry the prefix `doc-`. Every
    policy ID `grn:<org>/policy/doc-…` is written by the platform with
@@ -170,7 +171,9 @@ say.
      manage to nobody who stays is given a manager: the oldest owner on a
      page under no other restricted one, and on a page under one a member
      who manages that one, unsuspended before suspended, or, where nobody
-     does for now, whom its list gives manage. It is a share whose
+     does for now, whom its list gives manage. In that last case whoever is
+     given the page may only read it at first, held lower by the list above,
+     and manages it once their role there is raised. It is a share whose
      `shared_by` is the organization. No other page changes hands: the page
      of a team that has no member stays as it is when somebody else leaves.
    - **The trash counts.** A page in the trash keeps its list and its place
