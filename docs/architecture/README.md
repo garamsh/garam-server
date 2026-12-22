@@ -3109,3 +3109,8 @@ ADRs:
   and every other tag is refused; only the highest `v0.1.N` is latest;
   no development build takes a `0.1.N-dev.*` or `-rc.*` tag;
   supersedes 0157 in part; accepted
+- [0398](./adr/0398-an-operators-identifier-is-used-once.md)
+  — an operator's identifier registers one operator, ever:
+  `operator_identifiers` takes it as the record is written, neither the
+  operator's nor the organization's deletion gives it back, and a taken
+  one is one 409; supersedes in part 0124

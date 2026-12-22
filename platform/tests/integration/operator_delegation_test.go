@@ -560,9 +560,9 @@ func TestReference_RechecksTheActorEveryTime(t *testing.T) {
 }
 
 // TestReference_DeletionLeavesNoTransferableAuthority holds the
-// cascades: deleting a controller takes it out of every grant, so a
-// later registration of the same identifier revives nothing, and
-// deleting the hosted operator removes its grants and authorities.
+// cascades: deleting a controller takes it out of every grant, so what
+// was minted for it is revoked, and deleting the hosted operator removes
+// its grants and authorities.
 func TestReference_DeletionLeavesNoTransferableAuthority(t *testing.T) {
 	ctx := context.Background()
 	f := newDelegationFixture(t)
@@ -571,7 +571,6 @@ func TestReference_DeletionLeavesNoTransferableAuthority(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, f.store.Delete(ctx, f.controller))
-	register(t, f.store, "controller")
 	_, err = f.service.Reference(ctx, f.hosted, minted.Ref)
 	require.ErrorIs(t, err, operator.ErrAuthorityRevoked)
 

@@ -135,12 +135,9 @@ func TestOperatorStore_Manager(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, lone.Manager)
 	assert.Equal(t, manager.GRN, *lone.Manager)
-	// The deleted manager may be registered again, and not as anyone's
-	// control service while one names it.
-	_, err = register("aurora", "standalone")
-	assert.ErrorIs(t, err, operator.ErrIdentityIsManager)
+	// The deleted manager's identifier registers no other operator.
 	_, err = register("aurora", "")
-	require.NoError(t, err)
+	assert.ErrorIs(t, err, operator.ErrOperatorAlreadyRegistered)
 
 	// The organization's deletion takes the pair with it.
 	require.NoError(t, orgs.DeleteOrg(ctx, orgRootGRN("acme")))
@@ -192,12 +189,12 @@ func TestOperatorStore_RegisterPair(t *testing.T) {
 	assert.ErrorIs(t, err, operator.ErrOperatorAlreadyRegistered)
 	absent("borealis")
 
-	// A deleted manager's control service still names it, so a pair
-	// under that manager's identifier is refused whole.
+	// A deleted manager's identifier is taken, so a pair under it is
+	// refused whole.
 	require.NoError(t, s.Delete(ctx, scopedGRN("acme", operator.ServiceType, "aurora")))
 	m, c = pair("aurora", "aurora-control-two")
 	_, err = s.RegisterPair(ctx, m, c)
-	assert.ErrorIs(t, err, operator.ErrManagerHasControlService)
+	assert.ErrorIs(t, err, operator.ErrOperatorAlreadyRegistered)
 	absent("aurora", "aurora-control-two")
 
 	// The control for the refusals: a pair of fresh identifiers.
