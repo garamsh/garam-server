@@ -260,7 +260,7 @@ export function DeclareBotForm({
             {t("orgBots.declared", { name: state.name })}
             <Link
               className="underline"
-              href={`/console/orgs/${org}/apps/${state.installation}/${state.instance}`}
+              href={`/console/orgs/${org}/connectors/services/${state.installation}/${state.instance}`}
             >
               {t("orgBots.see")}
             </Link>

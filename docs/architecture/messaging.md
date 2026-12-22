@@ -91,6 +91,17 @@ stores nothing and answers 503, so an adapter retries it, and a
 deployment with no service address fails at start rather than
 deciding some other way.
 
+**Decided, not built: mail to a team**
+([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)).
+It is not in this queue either. `team_mail` holds it under the team's
+GRN, the team's named contact receives, or that of the nearest team
+above it where none can, or the organization's owners and
+administrators, and the first to take a piece holds it. A member's bot
+receives only while its owner is in the team too, and none does that the
+writer may not write to. The writer is told which team receives and
+reads the answer where they read their others. Nothing wakes. The same
+record bounds what a bot sends by the rows it wrote.
+
 **Mail a bot reads by its tools is not in this queue**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md),
 [ADR-0388](./adr/0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)).

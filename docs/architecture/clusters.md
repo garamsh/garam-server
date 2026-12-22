@@ -273,9 +273,10 @@ instance, first met here.
   connecting again, disconnecting (after an RFC 7009 revocation where the
   provider names an endpoint), a changed allow list and a refused renewal
   are each a row of `audit_connection_events`, which no route reads yet.
-  The App connections screen of an organization's console
-  (`/console/orgs/{org}/connections`, under Admin → Settings) connects,
-  lists, allows and disconnects them.
+  The Services group of an organization's Connectors screen
+  (`/console/orgs/{org}/connectors`, under Admin → Running) connects,
+  lists, allows and disconnects them
+  ([ADR-0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)).
 - **A cluster's connector is handed a connection's access token for one
   of its workspaces**
   ([garam ADR-0344](https://github.com/garamsh/garam/blob/878f7a2d8b5945eab36c8c63c5de0c4c091a5d55/docs/architecture/adr/0344-a-clusters-connector-is-its-egress-gateways-token-broker-and-asks-garam-for-each-app-connection-token-by-interface-4-not-the-live-channel.md)).

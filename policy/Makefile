@@ -9,7 +9,7 @@
 include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
-.PHONY: ci format lint test build gen check-gen stack-up suites integration
+.PHONY: ci format lint test build gen check-gen stack-up suites suites-parts integration compile-cache
 
 ci: format lint test build check-gen
 
@@ -47,6 +47,15 @@ check-gen:
 	@out="$$(cd ../platform && go test ./internal/identity -run TestAudiencesNameAManifestServiceOrAnException -count=1 -v 2>&1)"; \
 		status=$$?; echo "$$out" | grep -v '^$$'; test $$status -eq 0 || { echo 'check-gen: an audience disagrees with the manifests'; exit 1; }; \
 		echo "$$out" | grep -q -- '--- PASS: TestAudiencesNameAManifestServiceOrAnException' || { echo 'check-gen: the audience test did not run'; exit 1; }
+
+# compile-cache compiles the dependencies the gate and the suites use,
+# and leaves the workspace's own crates out of target/: cargo compares
+# times, so one kept from another commit could pass for this one's
+# (.github/workflows/cache.yml).
+compile-cache:
+	cargo clippy --workspace --all-targets --locked
+	cargo build --workspace --all-targets --locked
+	cargo clean --locked $(patsubst crates/%/Cargo.toml,-p %,$(CRATES))
 
 # What each verb covers, counted on its own line and failing on zero:
 # cargo given an empty workspace, and buf given no file, exit 0 reading
@@ -114,6 +123,11 @@ $(CVC5):
 	rm $@.zip
 
 suites: integration
+
+# The suites as CI runs them, with the verb of deploy/local that brings
+# up what they need (tooling/ci/affected.sh).
+suites-parts:
+	@echo integration db-up
 
 # `#[sqlx::test]` draws every test's connections from one budget per
 # test binary: the master pool holds 20 (sqlx-postgres 0.9.0

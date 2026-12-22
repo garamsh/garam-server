@@ -15,7 +15,7 @@ import type { Translate } from "@/lib/messages";
 import {
   availabilityState,
   declaredBotState,
-} from "../orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state";
+} from "../orgs/[org]/connectors/services/[app]/[instance]/_components/declared-bot-state";
 
 /** A bot's one state as a dot and its word, and the sentence behind it. */
 export type BotState = {

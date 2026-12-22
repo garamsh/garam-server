@@ -128,6 +128,8 @@ export async function declareBot(
     }
     return refusal(error);
   }
-  revalidatePath(`/console/orgs/${org}/apps/${installation}/${instance}`);
+  revalidatePath(
+    `/console/orgs/${org}/connectors/services/${installation}/${instance}`,
+  );
   return { status: "declared", name, installation, instance };
 }

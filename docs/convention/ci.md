@@ -197,10 +197,10 @@ is the whole set over both toolchains. The rest:
 
 Locally the suites are `make db-up integration e2e`,
 `make -C platform stack-up policy-service`, `make backend-up web-e2e` and `make web-image-e2e`. CI
-runs `make -C <module> ci` and `make -C <module> stack-up suites` for
-each module `make affected` selects; the image check builds two images
-before it checks one, so it runs from a workflow of its own that a
-documentation-only pull request does not start.
+runs `make -C <module> ci` for each module `make affected` selects, each
+target `make -C <module> suites-parts` prints, and `make image-check`
+for each image the change reaches; the suites run the images that built
+rather than building their own.
 
 ### GitHub Actions specifics
 

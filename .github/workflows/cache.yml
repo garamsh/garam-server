@@ -1,0 +1,92 @@
+name: cache
+
+# Action pins take the form ci.yml states.
+
+# Writes the caches every pull request reads. GitHub lets a pull request
+# read what its base branch cached and nothing another pull request did,
+# so a cache written by a pull request serves that one alone, and the
+# repository's 10 GB held only the last three pull requests' (measured
+# 2026-12-22). `dev` is the default branch and every pull request's
+# base, a promotion's head included, so its run is the one that writes.
+#
+# It checks nothing, and a failure here costs the next runs time and no
+# verdict. The images' layers are ci.yml's to write, whose run on `dev`
+# builds every image to check it.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "**"
+      - "!docs/**"
+
+permissions: read-all
+
+# The run in progress finishes, so what it compiled is written, and of
+# those queued behind it only the newest runs.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  # Go's module and build caches, written once for each go.sum: every
+  # dependency is compiled there, and a run compiles the packages that
+  # changed since.
+  go:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: platform/go.mod
+          cache: false
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ hashFiles('**/go.sum') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: make -C platform compile-cache
+
+  # policy's dependencies, compiled for its gate and its suites.
+  cargo:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            policy/target
+          key: cargo-${{ hashFiles('policy/Cargo.lock', 'policy/**/Cargo.toml', 'policy/rust-toolchain.toml') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: make -C policy compile-cache
+
+  # The pnpm store with every package of the lockfile.
+  pnpm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          package-json-file: package.json
+          install: false
+          node-version-file: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: platform-web/.nvmrc
+          package-manager-cache: false
+      - id: store
+        run: echo "path=$(pnpm store path --silent)" >>"$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile

@@ -21,6 +21,7 @@ const Schema = z.object({
   app: z.string().trim().min(1),
   scope: z.enum(["organization", "projects"]),
   projects: z.array(z.string().min(1)),
+  next: z.enum(["register"]).optional(),
 });
 
 /**
@@ -38,12 +39,13 @@ export async function installApp(
     app: formData.get("app"),
     scope: formData.get("scope"),
     projects: formData.getAll("projects"),
+    next: formData.get("next") ?? undefined,
   });
   if (!parsed.success) {
     return { status: "error", message: "The form did not arrive complete." };
   }
 
-  const { org, app, scope, projects } = parsed.data;
+  const { org, app, scope, projects, next } = parsed.data;
   if (scope === "projects" && projects.length === 0) {
     return { status: "error", message: "Choose at least one project." };
   }
@@ -65,6 +67,10 @@ export async function installApp(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/apps`, "layout");
-  redirect(`/console/orgs/${org}/apps/${encodeURIComponent(app)}`);
+  revalidatePath(`/console/orgs/${org}/connectors`, "layout");
+  redirect(
+    next === "register"
+      ? `/console/orgs/${org}/connectors?register#bot-clusters`
+      : `/console/orgs/${org}/connectors/services/${encodeURIComponent(app)}`,
+  );
 }

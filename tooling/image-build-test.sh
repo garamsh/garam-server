@@ -173,6 +173,40 @@ elif ! grep -Fq -- 'build -t garam/server:ci -f deploy/local/Dockerfile .' "$log
 	fail "check build ran other arguments: $(cat "$log")"
 fi
 
+# `gha` reads the layer cache and writes nothing to it, and `gha-write`
+# does both; each image has the scope its repository names.
+cases=$((cases + 1))
+if ! run --cache gha; then
+	fail 'refused --cache gha'
+elif [ "$(grep -c -- '--cache-from type=gha,scope=garam/' "$log")" != 4 ] || grep -q -- '--cache-to' "$log"; then
+	fail "--cache gha did not read four scopes and write none: $(cat "$log")"
+fi
+cases=$((cases + 1))
+if ! run --cache gha-write; then
+	fail 'refused --cache gha-write'
+elif ! grep -Fq -- '--cache-from type=gha,scope=garam/policy --cache-to type=gha,mode=max,scope=garam/policy ' "$log" \
+	|| [ "$(grep -c -- '--cache-to' "$log")" != 4 ]; then
+	fail "--cache gha-write did not write four scopes: $(cat "$log")"
+fi
+refused '--cache takes gha or gha-write' --cache local
+
+# --only builds the one image named and refuses one no release builds.
+cases=$((cases + 1))
+if ! run --only garam/policy; then
+	fail 'refused --only garam/policy'
+elif [ "$(grep '^build ' "$log")" != 'build -t garam/policy:ci -f deploy/local/Dockerfile.policy .' ]; then
+	fail "--only garam/policy built other than that image: $(cat "$log")"
+fi
+refused 'builds no image into garam/gone' --only garam/gone
+
+# Every image a release builds is one CI builds: the root Makefile's
+# image-check has an entry for each.
+cases=$((cases + 1))
+for image in $(tooling/image-build.sh --names | sed 's|.* garam/\(.*\):.*|\1|'); do
+	grep -q "^IMAGE_CHECK_$image := .*IMAGE_ONLY=garam/$image\$" Makefile \
+		|| fail "the root Makefile has no IMAGE_CHECK_$image, so no pull request builds garam/$image"
+done
+
 [ "$failed" -eq 0 ] || {
 	echo "image-build-test: $failed of $cases cases failed" >&2
 	exit 1

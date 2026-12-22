@@ -49,7 +49,7 @@ export async function revokeInstanceKey(
   }
 
   revalidatePath(
-    `/console/orgs/${org}/apps/${installation}/${instance}`,
+    `/console/orgs/${org}/connectors/services/${installation}/${instance}`,
     "layout",
   );
   return { status: "revoked", kid };

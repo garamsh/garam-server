@@ -744,7 +744,7 @@ describe("the organization's Chat", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  describe("with the caller's last message unanswered", () => {
+  describe("with a message of the caller's unanswered", () => {
     const asked = (sentAt: string, to = CLUSTER_BOT) => ({
       messages: [{ ...message("1", ALICE, to, "are you there"), sentAt }],
       canPost: true,
@@ -798,7 +798,7 @@ describe("the organization's Chat", () => {
       await render(CLUSTER_BOT);
 
       expect(screen.getByText("Waiting for Researcher")).toBeInTheDocument();
-      expect(screen.queryByText(/No answer yet/)).toBeNull();
+      expect(screen.queryByText(/No answer/)).toBeNull();
     });
 
     it("waits for a bot that is starting as for a working one", async () => {
@@ -866,7 +866,7 @@ describe("the organization's Chat", () => {
         await render(CLUSTER_BOT);
 
         expect(screen.getByText("Waiting for Researcher")).toBeInTheDocument();
-        expect(screen.queryByText(/No answer yet/)).toBeNull();
+        expect(screen.queryByText(/No answer/)).toBeNull();
       },
     );
 
@@ -887,12 +887,12 @@ describe("the organization's Chat", () => {
       ).toBeNull();
     });
 
-    it("says no more than that no answer came where the server tells nothing", async () => {
+    it("says no more than that there is no answer yet where the server tells nothing", async () => {
       answer(none, asked(LONG_AGO));
       answerBot("True", { harness: "claude-code", paidKeys: true });
       await render(CLUSTER_BOT);
 
-      expect(screen.getByText(/No answer yet/)).toHaveTextContent(
+      expect(screen.getByText(/No answer/)).toHaveTextContent(
         /^No answer yet\.$/,
       );
     });
@@ -901,15 +901,102 @@ describe("the organization's Chat", () => {
       answer(none, {
         messages: [
           message("1", ALICE, CLUSTER_BOT, "are you there"),
-          message("2", CLUSTER_BOT, ALICE, "yes"),
+          { ...message("2", CLUSTER_BOT, ALICE, "yes"), repliedTo: "1" },
         ],
         canPost: true,
       });
       answerBot("False", {});
       await render(CLUSTER_BOT);
 
-      expect(screen.queryByText(/No answer yet/)).toBeNull();
+      expect(screen.queryByText(/No answer/)).toBeNull();
       expect(within(screen.getByRole("log")).queryByRole("status")).toBeNull();
+    });
+
+    it("keeps each unanswered message's own mark under it, past later answers", async () => {
+      answer(none, {
+        messages: [
+          message("1", ALICE, CLUSTER_BOT, "first"),
+          message("2", ALICE, CLUSTER_BOT, "second"),
+          message("3", ALICE, CLUSTER_BOT, "third"),
+          { ...message("4", CLUSTER_BOT, ALICE, "done"), repliedTo: "3" },
+        ],
+        canPost: true,
+      });
+      answerBot("True", { harness: "claude-code", paidKeys: true });
+      await render(CLUSTER_BOT);
+
+      const marks = screen.getAllByText("No answer came.");
+      expect(marks).toHaveLength(2);
+      expect(
+        screen.getAllByRole("button", { name: "Send again" }),
+      ).toHaveLength(2);
+      const items = within(screen.getByRole("log")).getAllByRole("listitem");
+      const at = (text: string) =>
+        items.findIndex((item) => item.textContent?.includes(text));
+      expect(marks[0].closest("li")).toBe(items[at("first") + 1]);
+      expect(marks[1].closest("li")).toBe(items[at("second") + 1]);
+    });
+
+    it.each([
+      ["busy with an earlier one", "True"],
+      ["that is off", "False"],
+    ] as const)(
+      "says of messages queued for a bot %s that there is no answer yet, and offers to send only the newest",
+      async (_, status) => {
+        answer(none, {
+          messages: ["first", "second", "third"].map((body, at) => ({
+            ...message(String(at + 1), ALICE, CLUSTER_BOT, body),
+            sentAt: LONG_AGO,
+          })),
+          canPost: true,
+        });
+        answerBot(status, { harness: "claude-code", paidKeys: true });
+        await render(CLUSTER_BOT);
+
+        expect(screen.getAllByText(/No answer yet/)).toHaveLength(3);
+        expect(screen.queryByText(/No answer came/)).toBeNull();
+        const send = screen.getByRole("button", { name: "Send again" });
+        expect(send.closest("li")?.previousElementSibling).toHaveTextContent(
+          "third",
+        );
+      },
+    );
+
+    it("takes another bot's one answer naming no message as answering all before it", async () => {
+      answer(
+        none,
+        {
+          messages: [
+            message("1", ALICE, BOT, "first"),
+            message("2", ALICE, BOT, "second"),
+            message("3", BOT, ALICE, "both done"),
+          ],
+          canPost: true,
+        },
+        [],
+        [bot(BOT, "Helper", "active")],
+      );
+      await render(BOT);
+
+      expect(screen.queryByText(/No answer/)).toBeNull();
+    });
+
+    it("takes the mark off a message once it was sent again", async () => {
+      answer(none, {
+        messages: [
+          message("1", ALICE, CLUSTER_BOT, "are you there"),
+          {
+            ...message("2", ALICE, CLUSTER_BOT, "are you there"),
+            repliedTo: "1",
+          },
+          { ...message("3", CLUSTER_BOT, ALICE, "yes"), repliedTo: "2" },
+        ],
+        canPost: true,
+      });
+      answerBot("True", { harness: "claude-code", paidKeys: true });
+      await render(CLUSTER_BOT);
+
+      expect(screen.queryByText(/No answer/)).toBeNull();
     });
 
     it("gives an offline bot's state as the reason", async () => {

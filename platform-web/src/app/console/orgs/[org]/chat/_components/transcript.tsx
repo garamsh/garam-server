@@ -20,6 +20,8 @@ export type Said = {
   /** What was written, and as it is drawn. */
   text: string;
   body: React.ReactNode;
+  /** The list item that stands under it, where it has no answer. */
+  after?: React.ReactNode;
 };
 
 /**
@@ -100,6 +102,7 @@ export function Transcript({
                 </div>
               </li>
             )}
+            {message.after}
           </Fragment>
         );
       })}

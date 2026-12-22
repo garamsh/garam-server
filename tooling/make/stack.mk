@@ -12,15 +12,16 @@ STACK_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 TEST_DB_NAME ?= garam_test$(shell git rev-parse --git-dir | sed -n 's|.*/worktrees/|_|p')
 export TEST_DB_NAME
 
-# IMAGE_BUILD_CACHE=gha has `backend-up` and `image-build` read and
-# write their layers in the GitHub Actions cache, which only a CI run
-# holds (#1519). Empty, the default, builds as before.
-IMAGE_BUILD_CACHE ?=
-ifneq ($(filter-out gha,$(IMAGE_BUILD_CACHE)),)
-$(error IMAGE_BUILD_CACHE is '$(IMAGE_BUILD_CACHE)', and gha is the one cache it can name)
+# STACK_PREBUILT=1 has the stack and the browser suites run the images
+# `make image-load` put in the local store, garam/<name>:ci, and build
+# none: a CI run builds each image once and every suite reads that one
+# (.github/workflows/ci.yml). Empty, the default, builds from the tree.
+STACK_PREBUILT ?=
+ifneq ($(filter-out 1,$(STACK_PREBUILT)),)
+$(error STACK_PREBUILT is '$(STACK_PREBUILT)', and 1 is the one value it takes)
 endif
 
-COMPOSE_LOCAL := docker compose -f $(STACK_ROOT)/deploy/local/docker-compose.yml$(if $(IMAGE_BUILD_CACHE), -f $(STACK_ROOT)/deploy/local/docker-compose.gha-cache.yml)
+COMPOSE_LOCAL := docker compose -f $(STACK_ROOT)/deploy/local/docker-compose.yml$(if $(STACK_PREBUILT), -f $(STACK_ROOT)/deploy/local/docker-compose.prebuilt.yml)
 export COMPOSE_LOCAL
 
 # Where the api and the dev Postgres are published on this host, asked
@@ -59,3 +60,9 @@ TEST_DATABASE_URL ?= $(if $(DB_HOST_ADDR),postgres://garam:garam@$(DB_HOST_ADDR)
 # URL names the stack's own `garam` rather than a database of its own.
 # Empty and overridable on the same terms as the line above.
 WEB_E2E_DATABASE_URL ?= $(if $(DB_HOST_ADDR),postgres://garam:garam@$(DB_HOST_ADDR)/garam?sslmode=disable)
+
+# Where a shard of a suite leaves the names of the tests it ran, and
+# where `shards-check` reads them. SHARDS_RAN_ROOT holds a folder for
+# each module, so one place carries every module's records.
+SHARDS_RAN_ROOT ?=
+SHARDS_RAN_DIR ?= $(if $(SHARDS_RAN_ROOT),$(SHARDS_RAN_ROOT)/$(notdir $(CURDIR)),$(CURDIR)/.shards-ran)
