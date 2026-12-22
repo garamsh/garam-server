@@ -1,14 +1,16 @@
 # ADR 0394: garam answers an organization's contacts from its own rows, matches them by letter pairs in the platform, shows only what the policy service permits, and keeps a team's mail in one table
 
 > Status: accepted, not built; adds to what ADR-0351 decision 1 gives
-> the worker role and to ADR-0382 decision 2's list
+> the worker role, to ADR-0382 decision 2's list and to ADR-0363, whose
+> teams stood in one level
 > Date: 2026-12-23
 
 The server's side of garam ADR-0396, which holds what the owner decided:
-a bot's contacts are its teams' members and the other teams' addresses,
-and the rest is searched. This record decides where entries come from,
-how work is matched, what a caller may see, and how mail to a team is
-kept and taken.
+a bot's contacts are its teams' members and the near teams' addresses,
+the rest is searched, and a team may stand inside a team. This record
+decides where entries come from, how work is matched, what a caller may
+see, how mail to a team is kept and taken, and how teams stand under
+each other.
 
 ## Contents
 - Context
@@ -31,6 +33,14 @@ kept and taken.
   resource and no team.
 - A person signing in with Google who has no name there gets their email
   address as their nickname (`platform/internal/authn/google.go`).
+- **No team sits in a team today**, as `policy/schema/iam.cedarschema`
+  says. `Team` is `in [Org, Listing]`, and `policy_entity_state` feeds a
+  person or a bot the teams of its own `group_members` rows as parents.
+  A registered bot has one only while its owner is in the same team
+  (ADR-0363 decision 6). A team's grant is a policy whose principal is
+  `in` the team, and Cedar's `in` follows parents all the way up.
+- `addGroupMember` asks `iam:policy.attach` where the team holds a
+  grant, since a member then holds it too. It looks at that team alone.
 - `platform/migrations` creates no extension, and
   [deployment-needs.md](../deployment-needs.md) promises none.
 
@@ -104,10 +114,18 @@ kept and taken.
 8. **`groups.contact_grn` names who receives for a team**: a member of
    it, set under `iam:group.update`. It receives while it is in the team
    and can act: a person who is not suspended, a bot that is live, not
-   switched off and whose owner is not suspended. Otherwise the
-   organization's owners and administrators who are not suspended
-   receive, of whom ADR-0366 keeps one at least. This is worked out when
-   mail is read and is not stored with the mail.
+   switched off and whose owner is not suspended. Past every team above
+   it, the organization's owners and administrators who are not
+   suspended receive, of whom ADR-0366 keeps one at least. This is
+   worked out when mail is read and is not stored with the mail.
+   - **Where that contact cannot, or none is named, the contact of the
+     team above receives**, then of the one above that, by the same
+     test. Only past the top do the owners and administrators.
+   - One function answers who receives for a team, and the list, the
+     take, the answer and the team's page all call it. It reads at most
+     five teams.
+   - So a contact named, a contact gone or a team moved changes who
+     reads what waits, at the next read, with no write to the mail.
 9. **`team_mail` holds a team's mail, in the shape a shared inbox
    needs.** A row is one piece in or one answer out: the organization,
    the team, the direction, the writer, the body, the piece it answers,
@@ -123,8 +141,9 @@ kept and taken.
      anything and nothing is lost between.
    - Who may take is the receivers of decision 8. When a team lets all
      its members receive, one column on the team says so, and the
-     members and bots of the team may read and take. The rows and the
-     update stay as they are.
+     members and bots of the team may read and take. A team beneath it
+     with no contact goes on to its contact, not to all its members. The
+     rows and the update stay as they are.
    - The mail goes when the team does.
 10. **Mail to a team is `sendTeamMail`**, asked `iam:message.send` on
     the team for a bot, whose resource types gain `Team`, and
@@ -140,9 +159,10 @@ kept and taken.
     or deletes a team. It is read only for a caller with mail, a chat or
     a task to or from that GRN, in that organization. `instead` is
     worked out when asked: the seat the bot was in (ADR-0393), the first
-    of its teams that stands, who answered for it where they are still a
-    member, then the administrators; each only if the caller may see it.
-    An account that is deleted takes its rows with it.
+    of its teams that stands or the nearest that stood above one, who
+    answered for it where they are still a member, then the
+    administrators; each only if the caller may see it. An account that
+    is deleted takes its rows with it.
 12. **A bot's bounds are counted from the rows it wrote**: thirty an
     hour, ten an hour and forty a day to one address, and ten an hour to
     addresses it did not write to in 30 days. The count and the write
@@ -178,6 +198,58 @@ kept and taken.
       address and never its bot's GRN, so none is rewritten when a bot
       changes.
     - `sendRegisteredBotMail` goes on taking a bot's own GRN.
+15. **`groups.parent_grn` names the team above, or is null at the top.**
+    It is of the same organization, by a foreign key on the organization
+    and the team together.
+    - **Five levels at most.** At ten teams under each, three levels
+      hold 111 teams, which is a thousand bots in teams of ten; at five
+      under each, four hold 156. The fifth is to spare. The bound keeps
+      a `path` on one line and every walk up to four steps.
+    - **A write that sets a parent takes one lock for the
+      organization**, walks up from the new parent, and is refused with
+      400 where it meets the team itself, or where the new parent's
+      level and the height of what hangs under the team pass five. Under
+      one lock, two moves that each are fine cannot close a circle
+      together. A check that no circle stands is a test and not a
+      trigger.
+    - **A move writes one row.** Everything beneath goes along, since
+      each row names only the team above it. No id, member, grant, share
+      or mail is written.
+    - **Deleting a team gives the teams directly beneath it the parent
+      it had**, in the same transaction and under the same lock.
+      Nothing is inherited, so this gives and takes no permission, and
+      no level grows deeper. The team's own members, grants and mail go
+      as they do today.
+    - `Group` answers `parent` and `path`; `createGroup` and
+      `updateGroup` take `parent`, null for the top. `listGroups`
+      answers each team's `parent`, from which a screen draws the tree.
+16. **Who may move a team is who may change both it and the team it goes
+    under**: `iam:group.update` on each. To the top, on it alone.
+    `createGroup` with a parent asks `iam:group.create` on the
+    organization as today, and `iam:group.update` on the parent.
+    - A move gives no permission, so `iam:policy.attach` is not asked.
+      It can give the waiting mail of a team with no contact to the
+      contact above. Who may change the team can name a contact already,
+      and who may change the one above agrees to receive.
+    - The team it leaves is not asked: it loses mail it only had for
+      want of a contact.
+    - **A directory does not decide where a team stands.** A SCIM Group
+      (ADR-0363 decision 16) makes a team at the top, a group among a
+      Group's `members` makes no parent, and no SCIM write moves a team
+      placed in garam. A Group a directory deletes lifts the teams
+      beneath it, so its `DELETE` is never refused for a tree it does
+      not know.
+17. **A team gives nothing to the teams beneath it, and the policy
+    service is not told of the tree.** `Team` stays `in [Org, Listing]`,
+    `policy_entity_state` stays as it is, and a role or a share reaches
+    the rows of `group_members` for that team alone. The platform reads
+    `parent_grn` for the near teams, the `path` and who receives, and no
+    decision reads it.
+    - The near teams and each name of a `path` are asked
+      `iam:group.read` like any other entry, and one that is refused is
+      left out with no sign.
+    - An entry is matched by the names of its own teams, and not by
+      those above.
 
 ## What was measured
 
@@ -203,8 +275,22 @@ foretell an organization's.
 - **It is fast enough with no index.** On one core of a machine other
   work was loading, preparing 10,000 entries took 57 to 110 ms, once in
   30 seconds, and matching one query 3 to 5 ms at the median. Reading
-  the rows from PostgreSQL is not in these times.
+  the 10,000 rows from a PostgreSQL 17 beside it took 3 ms.
+- **PostgreSQL's own ways find less.** The first form of this matching,
+  without the rule for a letter that is off and with one wording, was
+  run beside them over introductions some of which were in both
+  languages:
 
+  | Query | Pairs | `ILIKE` | Text search, `simple` | `pg_trgm` |
+  |---|---|---|---|---|
+  | a name with two letters swapped | 54% | 1% | 25% | 46% |
+  | the introduction's words in another form | 100% | 2% | 82% | 55% |
+  | the same with the other language's beside | 100% | 0% | 82% | 10% |
+  | other words for the same | 27% | 0% | 17% | 2% |
+  | median time | 4.5 ms | 2.2 ms | 0.1 ms | 0.8 ms |
+
+  Pairs kept in a GIN index, with the platform ranking what it finds,
+  found as much as pairs in memory and took 11 ms.
 - **Same words in another form are found; another word for the same is
   not.** "카드 승인 실패" does not find "결제 오류" by any of these. That
   takes a model or a dictionary, and none is brought in.
@@ -234,7 +320,8 @@ foretell an organization's.
 - **A dictionary of synonyms in garam.** It would be written in the
   words of whoever writes it, and an organization's differ.
 - **An index table of pieces.** It must follow every change of a name, a
-  role, a team and a membership, to save a read this size does not need.
+  role, a team and a membership, and was slower than memory at this
+  size.
 - **An action `iam:contact.read`.** A forbid already written on reading
   a bot or a team would not hold for it.
 - **Leaving out what is refused after the page is cut.** A short page
@@ -242,6 +329,30 @@ foretell an organization's.
 - **Storing a team's mail in its contact's mailbox.** It would stay with
   a contact who left, and a second table would follow for a shared
   inbox.
+- **A role of a team reaching the teams beneath it**, by `Team in
+  [Team]` in the schema and the parent fed with it. It is one line of
+  schema, and saves giving a role to each team of a branch. But a
+  member added five levels down would then hold every grant above, and
+  a move would give a whole branch new roles in one write.
+  - `iam:policy.attach` would have to be asked of every move, and of
+    every member added where any team above holds a grant. Who
+    administers one team could then no longer add a member to it, and a
+    SCIM write, which has nobody to ask, would give roles by itself.
+  - The rule that a bot holds a team's role only beside its owner is of
+    one team. With the owner in one team of a branch and the bot in
+    another, it would have to be decided again.
+  - Shares of Cowork pages and mentions of a team are read from
+    `group_members` in SQL as well as decided by the policy service.
+    Each would have to walk the tree, or the two would disagree on who
+    can open a page.
+  - What is chosen can be widened later. Taking an inherited role away
+    from those who came to rely on it cannot be done quietly.
+- **Refusing to delete a team that has teams beneath.** A directory's
+  `DELETE` would fail for a reason the directory cannot see. Deleting
+  them too would end teams nobody named.
+- **The path in the address, or a column that holds it.** A move would
+  rewrite a row for every team beneath.
+- **No bound on the levels.** Each walk would need one of its own.
 - **A lease on what is taken.** A person may take a day to answer. The
   holder is shown with since when, and gives it back.
 
@@ -249,9 +360,14 @@ foretell an organization's.
 
 - A bot of an organization may read the names of its members, bots and
   teams. The policy service's schema and the platform ship together.
-- The first part adds no table.
+- The first part adds no table, and the column `groups.parent_grn`.
+  Every team there is stands at the top, as it does now.
 - An organization with no team contacts has its administrators read the
-  mail of every team.
+  mail of every team. A contact on each top team ends that.
+- A role for a branch is a grant on each team of it, and a team that
+  joins the branch later has none of them until one is given.
+- The policy service's entities and marks are what they were: a move
+  marks nothing.
 - Past 1,000 candidates asked about, an entry the caller may see can be
   missed. It takes a caller who may see almost none of what matches.
 

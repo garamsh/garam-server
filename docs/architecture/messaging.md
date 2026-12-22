@@ -94,10 +94,10 @@ deciding some other way.
 **Decided, not built: mail to a team**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)).
 It is not in this queue either. `team_mail` holds it under the team's
-GRN, the team's named contact receives, or the organization's owners and
-administrators where none can, and the first to take a piece holds it.
-Nothing wakes. The same record bounds what a bot sends by the rows it
-wrote.
+GRN, the team's named contact receives, or that of the nearest team
+above it where none can, or the organization's owners and
+administrators, and the first to take a piece holds it. Nothing wakes.
+The same record bounds what a bot sends by the rows it wrote.
 
 **Mail to a registered personal bot is not in this queue**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
