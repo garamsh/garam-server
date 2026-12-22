@@ -30,12 +30,14 @@ import type {
 import type { Days } from "@garam/design/cowork/port/port.ts";
 import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
+import { cn } from "@garam/design/lib/utils";
 import { Download } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CopyField } from "@/components/copy-field";
+import { Markdown } from "@/components/markdown";
 import {
   isBuiltin,
   pinCoworkNode,
@@ -50,7 +52,12 @@ import {
   type WireSheet,
   commentMethods,
 } from "@/features/orgs/actions";
-import type { CoworkPerson, CoworkSharing, CoworkTeam } from "@/features/orgs";
+import type {
+  CoworkPerson,
+  CoworkRoomMessage,
+  CoworkSharing,
+  CoworkTeam,
+} from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -63,6 +70,7 @@ import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportDialog } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
+import { RoomMessages } from "./room-messages";
 import { ViewActions } from "./view-actions";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
@@ -84,6 +92,8 @@ export interface CoworkScreenProps {
   /** A comment the address names, to open the page at. */
   comment?: string;
   sharing: CoworkSharing | null;
+  /** A chat room's messages; null where they could not be read. */
+  messages: CoworkRoomMessage[] | null;
   backlinks: WirePage[];
   pinned: boolean;
   /** Whether the server holds tasks (ADR-0377). */
@@ -221,6 +231,7 @@ function Screen({
   timeZone,
   mayWrite,
   sharing,
+  messages,
   backlinks,
   pinned,
   tasks,
@@ -580,7 +591,24 @@ function Screen({
     return () => void run(putBack);
   };
 
+  // A canvas, a file and a chat room are not written in lines, and only
+  // a page is shared (ADR-0299).
+  const lined = ownWire.kind === "page";
+
   const body = (blocks: Block[], readOnly: boolean) => {
+    if (ownWire.kind === "chat_room") {
+      const written = ownWire.body ?? opened.body;
+      return (
+        <div className="flex flex-col gap-6">
+          {written && <Markdown text={written} />}
+          <RoomMessages
+            messages={messages}
+            people={people}
+            timeZone={timeZone}
+          />
+        </div>
+      );
+    }
     if (ownWire.kind === "canvas") {
       const content = ownWire.body ?? opened.body ?? "";
       const drawn = content ? (
@@ -646,15 +674,14 @@ function Screen({
     );
   };
 
-  // A canvas and a file have no lines, so the screen is not to offer a
-  // template for an empty page.
-  const shown: Page =
-    ownWire.kind === "canvas" || ownWire.kind === "file"
-      ? {
-          ...current,
-          blocks: [{ id: "body", type: "canvas", text: "", by: current.by }],
-        }
-      : current;
+  // With no lines of its own, the screen is not to offer a template for
+  // an empty page.
+  const shown: Page = lined
+    ? current
+    : {
+        ...current,
+        blocks: [{ id: "body", type: "canvas", text: "", by: current.by }],
+      };
 
   // What the person may do to a page is that page's to say: a page may
   // be theirs to write where the organization is not (ADR-0373). A page
@@ -695,7 +722,14 @@ function Screen({
 
   return (
     // The page takes the pane to its edges, as the prototype draws it.
-    <div data-fill className="flex min-h-full flex-1 flex-col gap-3">
+    <div
+      data-fill
+      className={cn(
+        "flex min-h-full flex-1 flex-col gap-3",
+        // The shared header always draws Share: the control before its ⋯.
+        !lined && "[&_*:has(+[data-page-more])]:hidden",
+      )}
+    >
       {publicLink && hydrated && (
         <div className="px-6 pt-3">
           <CopyField
@@ -740,14 +774,14 @@ function Screen({
         actions={{
           go,
           setTitle: live.setTitle,
-          // A canvas and a file take no lines, so no template starts one.
-          ...(ownWire.kind === "page" && {
+          // Only a page takes lines, so no template starts another kind.
+          ...(lined && {
             starts: { write: live.write, gather },
           }),
-          // A canvas and a file have no lines: writing any would replace
-          // what they hold.
+          // Another kind has no lines: writing any would replace what it
+          // holds.
           setBlocks: (blocks) => {
-            if (ownWire.kind === "canvas" || ownWire.kind === "file") {
+            if (!lined) {
               notify(t("cowork.noLines"));
               return;
             }
