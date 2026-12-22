@@ -33,13 +33,13 @@ on:
 permissions: read-all
 
 # A push that supersedes a pull request's head cancels the run reading
-# the old one: `github.ref` is its merge ref, one value per pull
-# request, unchanged by a push to it. On `dev` the run in progress
+# the old one. The group is keyed on the pull request's number, by which
+# ci-closed.yml joins it. On `dev` the run in progress
 # finishes, and of the merges that wait behind it the newest runs, whose
 # tree holds the others'. `github.workflow` keeps this group apart from
 # another workflow's, a group being scoped to the repository.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -74,27 +74,29 @@ jobs:
             || github.base_ref == 'main' && 'a promotion into main runs every module' || '' }}
         run: AFFECTED_OUTPUT="$GITHUB_OUTPUT" make affected BASE="$BASE"
 
-  # Each selected module's fast gate, `make -C <module> ci`. Nothing
-  # here checks out garam: what the modules take from it is fetched at
+  # The selected modules' fast gates, `make -C <module> ci` for each: a
+  # job for each of the long ones and one for the others
+  # (tooling/ci/affected.sh). `make ci` runs every one of a job's and
+  # names those that failed. Nothing here checks out garam: what the modules take from it is fetched at
   # the version their go.mod or package.json pins (ADR-0333).
   ci:
     needs: changes
     if: needs.changes.outputs.ci != '[]'
-    name: ci (${{ matrix.module }})
+    name: ci (${{ matrix.modules }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        module: ${{ fromJSON(needs.changes.outputs.ci) }}
+        modules: ${{ fromJSON(needs.changes.outputs.ci) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
-          module: ${{ matrix.module }}
+          module: ${{ matrix.modules }}
       - env:
-          MODULE: ${{ matrix.module }}
-        run: make -C "$MODULE" ci
+          MODULES: ${{ matrix.modules }}
+        run: make ci MODULES="$MODULES"
 
   # Each image a release publishes, and the test image (ADR-0092),
   # unless docs/ alone changed: built once in the run, from what
@@ -255,8 +257,12 @@ jobs:
   # `changes` selected something for it; a job is skipped rightly only
   # when its list is empty. alls-green reads every job's result from
   # `needs`.
+  #
+  # A cancelled run ends it as cancelled, which is not a pass. always()
+  # would have it wait for a runner first, and the run that replaces
+  # this one waits for that.
   ci-ok:
-    if: always()
+    if: ${{ !cancelled() }}
     needs: [changes, ci, image, suites, stack-suites, shards-check]
     runs-on: ubuntu-24.04
     steps:

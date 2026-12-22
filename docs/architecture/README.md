@@ -287,9 +287,10 @@ on hosted runners.
   one, or a root file or one in no module changed
   (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
   file under `docs/` selects only the gate of a module with a string
-  naming it or its folder. One `ci (<module>)`
-  job runs `make -C <module> ci` for each selected module, and one job
-  runs each line the module's `suites-parts` prints: a target of its
+  naming it or its folder. One `ci (…)` job runs the gate of each of
+  platform, policy and platform-web, and one those of the other
+  selected modules, which are about as short as a job's setup; and one
+  job runs each line the module's `suites-parts` prints: a target of its
   suites and the verbs of `deploy/local` that bring up what it needs.
   Those needing a database alone start at once; those running this
   repository's images wait for the `image` jobs, which build each
@@ -312,9 +313,10 @@ on hosted runners.
   `ci-ok` is the owner's setting.
 - **A superseded run is cancelled; a release run is not.** `ci.yml`
   declares a concurrency group keyed on
-  `github.workflow` and `github.ref`, on a pull request its merge ref,
-  one value per pull request, with `cancel-in-progress` there, so a
-  push that replaces a head stops the run reading the old one. On `dev`
+  `github.workflow` and the pull request's number, with
+  `cancel-in-progress` there, so a push that replaces a head stops the
+  run reading the old one, and so does closing or merging the pull
+  request (`ci-closed.yml`), whose run takes no runner. On `dev`, where it is `github.ref`,
   the run in progress finishes.
   `release.yml` declares none, and the absence is what enforces it: a
   group cancels a pending run of that group when a newer one queues
