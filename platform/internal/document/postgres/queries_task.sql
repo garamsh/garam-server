@@ -164,8 +164,9 @@ SELECT (
             NOT m.to_group AND @who::text IN (m.sender_grn, m.recipient_grn)
          OR m.to_group AND EXISTS (SELECT 1 FROM group_members g WHERE g.group_grn = m.recipient_grn AND g.member_grn = @who)))
  OR @kind = 'mail' AND EXISTS (
-        SELECT 1 FROM registered_bot_mail bm JOIN registered_bots b ON b.grn = bm.bot_grn
-        WHERE bm.id = @named::text AND b.org_grn = @org_grn AND @who IN (bm.bot_grn, bm.person_grn))
+        SELECT 1 FROM registered_bot_mail bm
+        WHERE bm.id = @named::text AND grn_org(bm.bot_grn) = grn_id(@org_grn)
+          AND @who IN (bm.bot_grn, bm.person_grn, bm.from_bot_grn))
  OR @kind = 'org-mail' AND EXISTS (
         SELECT 1 FROM org_mail k
         WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND (k.sender_grn = @who

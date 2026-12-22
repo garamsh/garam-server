@@ -138,6 +138,8 @@ type delegatedRead struct {
 	// the organization, and declared whether its declaration is live.
 	issueDeclared func(t *testing.T) string
 	declared      *placedBot
+	// issueDeclaredFor is issueDeclared for another scope.
+	issueDeclaredFor func(t *testing.T, scope ...string) string
 	// issueFor is issue for another bot and scope.
 	issueFor func(t *testing.T, bot grn.GRN, scope ...string) string
 	proving  *dpoptest.Key
@@ -200,13 +202,16 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		t.Helper()
 		return issueBehind(t, owner, "sid-desk", bot, scope...)
 	}
+	issueDeclaredFor := func(t *testing.T, scope ...string) string {
+		t.Helper()
+		return issueBehind(t, orgGRNOf(f.slug), "", grn.New(f.slug, "bot", "decl-1"), scope...)
+	}
 	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, bot: botGRN, slug: slug, registered: active,
 		path: f.path("/cowork/nodes/" + planID + "/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
 		issue:        func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
 		issueCluster: func(t *testing.T) string { return issueBehind(t, owner, "", botGRN, "iam:document.read") },
-		declared:     declared, issueDeclared: func(t *testing.T) string {
-			return issueBehind(t, orgGRNOf(f.slug), "", grn.New(f.slug, "bot", "decl-1"), "iam:document.read")
-		}}
+		declared:     declared, issueDeclaredFor: issueDeclaredFor,
+		issueDeclared: func(t *testing.T) string { return issueDeclaredFor(t, "iam:document.read") }}
 }
 
 func (d delegatedRead) post(t *testing.T, token string, proving *dpoptest.Key) *httptest.ResponseRecorder {

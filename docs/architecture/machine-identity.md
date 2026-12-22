@@ -515,9 +515,10 @@ decides the target and garam ADR-0367 the client's side.
   cluster's exchange the audience is a deployment the bot's
   declaration names a service of, or garam's own, the issuer's
   identifier, which needs neither and whose scopes are
-  `iam:message.send`, `iam:document.read` and `iam:document.write`,
-  listed by name
-  ([ADR-0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)). Each
+  `iam:message.send`, `iam:document.read`, `iam:document.comment` and
+  `iam:document.write`, listed by name
+  ([ADR-0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md),
+  [ADR-0388](./adr/0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)). Each
   answer is a credential event (§Credential events), which records no
   exchange today.
 - **The key is held outside the workspace.** The bot's egress gateway

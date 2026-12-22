@@ -6,6 +6,7 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -145,9 +146,11 @@ func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 	writeJSON(w, http.StatusNoContent, nil)
 }
 
-// ReplyRegisteredBotMail stores the bot's answer to mail it holds.
+// ReplyRegisteredBotMail stores the bot's answer to mail it holds. An
+// answer to another bot reaches it as mail does, so it asks what mail to
+// that bot asks (ADR-0388).
 func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, mail apigen.RegisteredBotMailId) {
-	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
+	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -161,7 +164,18 @@ func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	m, err := s.registrations.Reply(r.Context(), held, mail, req.Body)
+	held, err := s.registrations.Held(r.Context(), who.GRN, mail)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if held.Person.ServiceType == registration.ServiceType {
+		if err := s.authorizeOn(r, orgGRN(orgSlug), held.Person, who, message.ActionSend); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	m, err := s.registrations.Reply(audit.OnBehalfOf(r.Context(), who.OnBehalfOf), who.GRN, mail, req.Body)
 	if err != nil {
 		writeError(w, err)
 		return
