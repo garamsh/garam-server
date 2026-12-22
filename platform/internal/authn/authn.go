@@ -63,6 +63,10 @@ const MaxLivePasswordAttempts = 1024
 // names neither (ADR-0041).
 var ErrPasswordRejected = errorx.New(errorx.KindUnauthenticated, "username or password is incorrect")
 
+// ErrNoPassword refuses a password change on an account that signs in
+// by a provider and holds no password (ADR-0378).
+var ErrNoPassword = errorx.New(errorx.KindFailedPrecondition, "this account has no password")
+
 // ErrPasswordTooShort and ErrPasswordTooLong refuse a password at
 // registration. Neither carries what was sent.
 var (

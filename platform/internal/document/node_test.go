@@ -85,6 +85,21 @@ func TestApplyProperties_SetsClearsAndRefusesWhatNoPropertyTakes(t *testing.T) {
 	assert.ErrorIs(t, err, document.ErrReserved)
 }
 
+// TestProperties_NoWriteNamesWhatATasksMovesAloneWrite holds that who a
+// task waits on, who asked for it and what it came from are written by
+// no page made and no values changed, cleared among them.
+func TestProperties_NoWriteNamesWhatATasksMovesAloneWrite(t *testing.T) {
+	cur := document.Node{ID: "n", Version: 2}
+	for _, id := range []string{"next", "requested_by", "origin"} {
+		for _, v := range []any{alice, nil} {
+			_, err := document.NodeDraft{Title: "p", Properties: document.Properties{id: raw(v)}}.Prepare(nil)
+			assert.ErrorIs(t, err, document.ErrServerProperty, id)
+			_, err = document.ApplyProperties(cur, nil, alice, 0, map[string]json.RawMessage{id: raw(v)})
+			assert.ErrorIs(t, err, document.ErrServerProperty, id)
+		}
+	}
+}
+
 func TestApplyProperties_ValuesOfTheParentsSheet(t *testing.T) {
 	sheet := cowork.NewSheet()
 	sheet.Properties = []cowork.Definition{

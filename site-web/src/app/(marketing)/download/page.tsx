@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 
 import { env } from "@/env";
 import {
+  distroOf,
+  InstallCommand,
+  isRepositoryPublished,
   listReleases,
   ReleaseList,
   SigningKey,
@@ -11,9 +15,13 @@ import {
 import type { Locale } from "@/lib/locale";
 import { readLocale } from "@/lib/locale-server";
 
-const WORDS: Record<Locale, { title: string; lead: React.ReactNode }> = {
+const WORDS: Record<
+  Locale,
+  { title: string; lead: React.ReactNode; files: string }
+> = {
   en: {
     title: "Download garam",
+    files: "Download package files",
     lead: (
       <>
         The <code className="font-mono">garam</code> package installs the
@@ -23,6 +31,7 @@ const WORDS: Record<Locale, { title: string; lead: React.ReactNode }> = {
   },
   ko: {
     title: "garam 내려받기",
+    files: "패키지 파일 내려받기",
     lead: (
       <>
         <code className="font-mono">garam</code> 패키지가 데스크톱 앱과, 이
@@ -38,9 +47,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Where the desktop app is downloaded: the `garam` package carries it,
- * and the page shows the key that signs it so a download can be
- * checked. It is in the visitor's language (ADR-0361).
+ * Where the desktop app is downloaded: the `garam` package carries it.
+ * Once the package repositories exist, the command that registers one
+ * comes first and the files are folded under it; until then the files
+ * are the page. Beside them is the key that signs them, so a download
+ * can be checked. It is in the visitor's language (ADR-0361).
  */
 export default async function DownloadPage() {
   // Read at request time, never prerendered: an image is built without
@@ -48,8 +59,27 @@ export default async function DownloadPage() {
   // to the first visitor of every new pod. The index itself is still
   // cached for a minute by `listReleases`' fetch.
   await connection();
-  const [listing, locale] = await Promise.all([listReleases(), readLocale()]);
+  const [listing, published, locale, sent] = await Promise.all([
+    listReleases(),
+    isRepositoryPublished(),
+    readLocale(),
+    headers(),
+  ]);
   const words = WORDS[locale];
+  const files = (
+    <>
+      <ReleaseList listing={listing} locale={locale} />
+      {/* How to check a download is shown only beside one to check:
+          its steps start from a file's sha256 in the list. */}
+      {listing.state === "ready" && listing.releases.length > 0 && (
+        <SigningKey
+          fingerprint={env.GARAM_SIGNING_KEY_FINGERPRINT}
+          keyUrl={signingKeyUrlOf(listing.baseUrl)}
+          locale={locale}
+        />
+      )}
+    </>
+  );
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-12 px-6 py-16 max-sm:py-10">
       <header className="flex flex-col gap-3">
@@ -60,15 +90,21 @@ export default async function DownloadPage() {
           {words.lead}
         </p>
       </header>
-      <ReleaseList listing={listing} locale={locale} />
-      {/* How to check a download is shown only beside one to check:
-          its steps start from a file's sha256 in the list. */}
-      {listing.state === "ready" && listing.releases.length > 0 && (
-        <SigningKey
-          fingerprint={env.GARAM_SIGNING_KEY_FINGERPRINT}
-          keyUrl={signingKeyUrlOf(listing.baseUrl)}
-          locale={locale}
-        />
+      {published ? (
+        <>
+          <InstallCommand
+            distro={distroOf(sent.get("user-agent"))}
+            locale={locale}
+          />
+          <details className="min-w-0">
+            <summary className="cursor-pointer py-3 font-medium">
+              {words.files}
+            </summary>
+            <div className="flex flex-col gap-12 pt-4">{files}</div>
+          </details>
+        </>
+      ) : (
+        files
       )}
     </div>
   );

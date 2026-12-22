@@ -22,9 +22,15 @@ const connectorSlug = "garam-bot-connector"
 // garam-bot-connector in it.
 func connectorInstallation(t *testing.T, p *pgxpool.Pool, slug string) *app.Installation {
 	t.Helper()
+	require.NoError(t, orgpg.New(p).CreateOrg(context.Background(), org.NewOrganization(orgRootGRN(slug), slug)))
+	return connectorIn(t, p, slug)
+}
+
+// connectorIn installs garam-bot-connector in the organization slug.
+func connectorIn(t *testing.T, p *pgxpool.Pool, slug string) *app.Installation {
+	t.Helper()
 	ctx := context.Background()
 	s := apppg.New(p)
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN(slug), slug)))
 	g, err := app.AppGRN(grn.RootOwner, connectorSlug)
 	require.NoError(t, err)
 	connector, err := s.GetApp(ctx, g)

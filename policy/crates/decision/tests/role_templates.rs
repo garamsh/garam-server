@@ -13,6 +13,12 @@ const ROLE_GO: &str = concat!(
     "/../../../platform/internal/org/role.go"
 );
 
+/// Where the constants role.go takes from the document package stand.
+const DOCUMENT_GO: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../../platform/internal/document/document.go"
+);
+
 /// What platform/internal/org/role.go grants, read as text: the
 /// platform's package is internal, so nothing outside its module can
 /// import it. Roles leave the platform in #1689's fourth slice, which
@@ -33,6 +39,15 @@ fn identifiers(text: &str) -> impl Iterator<Item = &str> {
         .filter(|word| word.starts_with("Action") && word.len() > "Action".len())
 }
 
+/// The `Action…` constants of a Go source, each with what it is set to.
+fn action_constants(source: &str) -> impl Iterator<Item = (&str, &str)> {
+    source.lines().filter_map(|line| {
+        let (name, value) = line.trim().split_once(" = ")?;
+        let name = name.trim();
+        (name.starts_with("Action") && !name.contains(' ')).then_some((name, value))
+    })
+}
+
 fn block<'a>(source: &'a str, opening: &str) -> &'a str {
     let (_, rest) = source
         .split_once(opening)
@@ -46,16 +61,20 @@ impl RoleTable {
     fn read() -> Self {
         let source = fs::read_to_string(ROLE_GO).expect("role.go is readable");
 
-        let actions: BTreeMap<String, String> = source
-            .lines()
-            .filter_map(|line| {
-                let (name, value) = line.trim().split_once(" = ")?;
-                let name = name.trim();
-                let is_constant = name.starts_with("Action") && !name.contains(' ');
-                Some((
-                    name.to_string(),
-                    quoted(value).filter(|_| is_constant)?.to_string(),
-                ))
+        let document = fs::read_to_string(DOCUMENT_GO).expect("document.go is readable");
+        let document: BTreeMap<&str, &str> = action_constants(&document)
+            .filter_map(|(name, value)| Some((name, quoted(value)?)))
+            .collect();
+
+        let actions: BTreeMap<String, String> = action_constants(&source)
+            .filter_map(|(name, value)| {
+                let action = match value.strip_prefix("document.") {
+                    Some(constant) => document
+                        .get(constant)
+                        .unwrap_or_else(|| panic!("document.go defines no {constant}")),
+                    None => quoted(value)?,
+                };
+                Some((name.to_string(), action.to_string()))
             })
             .collect();
 

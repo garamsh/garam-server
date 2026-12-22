@@ -254,6 +254,80 @@ func (s *Server) LoginPassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
 }
 
+// errNotABrowserSession refuses a password change on a CLI's or a
+// desktop's session (ADR-0378).
+var errNotABrowserSession = errorx.New(errorx.KindPermissionDenied, "a password is changed from a browser session")
+
+// ChangeMyPassword replaces the signed-in account's password, given the
+// current one, and ends the account's other sign-ins (ADR-0378). Only a
+// person's browser session reaches it: a bot's, a delegated and a
+// connection token name no session row, so they are refused as no
+// session.
+func (s *Server) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
+	current, err := s.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if current.session.Kind != authn.SessionBrowser {
+		writeError(w, errNotABrowserSession)
+		return
+	}
+	var body apigen.PasswordChange
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.changePassword(r, current, authn.Password(body.CurrentPassword), authn.Password(body.NewPassword)); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// changePassword checks the current password under the sign-in's own
+// bound and writes the new one.
+func (s *Server) changePassword(r *http.Request, current signedIn, old, next authn.Password) error {
+	// Refused before an attempt is spent: neither needs a hash.
+	if err := authn.CheckNewPassword(next); err != nil {
+		return err
+	}
+	g := current.user.GRN
+	held, err := s.credentials.Get(r.Context(), g)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return authn.ErrNoPassword
+	}
+	if err != nil {
+		return err
+	}
+	attempt, err := randomHex(16)
+	if err != nil {
+		return err
+	}
+	if err := s.attempts.Record(r.Context(), attempt, passwordAttemptTTL); err != nil {
+		return err
+	}
+	if err := held.Match(old); err != nil {
+		return err
+	}
+	s.releaseAttempt(r, g, attempt)
+	fresh, err := authn.NewVerifier(next)
+	if err != nil {
+		return err
+	}
+	return s.credentials.Change(r.Context(), g, held, fresh, current.session.ID)
+}
+
+// releaseAttempt frees the slot of a verification that succeeded, so
+// what accumulates against the bound is failures.
+func (s *Server) releaseAttempt(r *http.Request, g grn.GRN, attempt string) {
+	if err := s.attempts.Release(r.Context(), attempt); err != nil {
+		slog.WarnContext(r.Context(), "password attempt not released",
+			slog.String("error", err.Error()),
+			slog.String("user_id", g.String()))
+	}
+}
+
 // verifyPassword resolves the username to the user its password
 // authenticates, or refuses. A wrong password and a username no
 // credential belongs to leave by the same return with the same error:
@@ -295,13 +369,7 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 		return nil, err
 	}
 	s.upgradeVerifier(r, g, verifier, p)
-	// The slot is freed only by a verification that succeeded, so what
-	// accumulates against the bound is failures.
-	if err := s.attempts.Release(r.Context(), attempt); err != nil {
-		slog.WarnContext(r.Context(), "password attempt not released",
-			slog.String("error", err.Error()),
-			slog.String("user_id", g.String()))
-	}
+	s.releaseAttempt(r, g, attempt)
 	return u, nil
 }
 
@@ -323,7 +391,7 @@ func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier
 			slog.String("user_id", g.String()))
 		return
 	}
-	if err := s.credentials.Replace(r.Context(), g, fresh); err != nil {
+	if err := s.credentials.Replace(r.Context(), g, held, fresh); err != nil {
 		slog.WarnContext(r.Context(), "password verifier not upgraded",
 			slog.String("error", err.Error()),
 			slog.String("user_id", g.String()))

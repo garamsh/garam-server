@@ -3,6 +3,7 @@ package org
 import (
 	"slices"
 
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -198,9 +199,9 @@ const (
 	// access, is ActionDocumentManage. A member's role holds the first
 	// alone: the rest come to a member from the organization's default
 	// role and from the shares of a page (ADR-0373).
-	ActionDocumentRead    = "iam:document.read"
+	ActionDocumentRead    = document.ActionRead
 	ActionDocumentComment = "iam:document.comment"
-	ActionDocumentWrite   = "iam:document.write"
+	ActionDocumentWrite   = document.ActionWrite
 	ActionDocumentManage  = "iam:document.manage"
 
 	// Reading the bots an org holds and watching one work. The org
