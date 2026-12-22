@@ -637,7 +637,9 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   runners speak of one participant the strongest word holds, so closing
   one browser leaves another's. Every change is kept, and the same word
   within ten seconds writes nothing. A runner not heard for 30 days is
-  deleted when its owner makes another.
+  deleted when a runner is made: its owner's all, and a few of anyone's.
+  A cluster's bot that is moved to a new epoch or lineage stops being
+  `working` there and then, and is `online` until it says otherwise.
 - A member reports `online`, `away` or `offline` for themselves and for
   an active registered bot they hold `iam:bot.pc-host` on, which its
   owner holds through the bot-owner role, and for no one else

@@ -11,13 +11,15 @@ SELECT EXISTS (
     WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active'
 )::boolean AS found;
 
--- name: HoldRunner :one
--- Locks the runner's row until the transaction ends, making it where
--- there is none, and answers it as it was: when it was heard before.
+-- name: MakeRunner :execrows
 INSERT INTO presence_runners (runner, owner_grn, heard_at)
 VALUES (@runner, @owner_grn, @now)
-ON CONFLICT (runner) DO UPDATE SET runner = EXCLUDED.runner
-RETURNING heard_at, (xmax = 0)::boolean AS made;
+ON CONFLICT (runner) DO NOTHING;
+
+-- name: LockRunner :one
+-- Locks the row until the transaction ends and writes no new one, and
+-- answers when the runner was heard before.
+SELECT heard_at FROM presence_runners WHERE runner = @runner FOR UPDATE;
 
 -- name: SaidOf :one
 SELECT status, page FROM presence_states WHERE runner = @runner AND participant_grn = @who;
@@ -32,6 +34,16 @@ UPDATE presence_runners SET heard_at = greatest(heard_at, @now) WHERE runner = @
 DELETE FROM presence_runners WHERE runner IN (
     SELECT o.runner FROM presence_runners o
     WHERE o.owner_grn = @owner_grn AND o.heard_at < @before
+    FOR UPDATE SKIP LOCKED
+);
+
+-- name: SweepRunners :exec
+-- A few of anyone's, for those no report names again: the runner of a
+-- bot that was deleted or of a PC that is gone.
+DELETE FROM presence_runners WHERE runner IN (
+    SELECT o.runner FROM presence_runners o
+    WHERE o.heard_at < @before
+    LIMIT 100
     FOR UPDATE SKIP LOCKED
 );
 
@@ -59,7 +71,8 @@ WHERE (presence_states.org_grn, presence_states.status, presence_states.page)
       IS DISTINCT FROM (EXCLUDED.org_grn, EXCLUDED.status, EXCLUDED.page)
 RETURNING org_grn;
 
--- name: ListSaid :many Only of a participant the organization still
+-- name: ListSaid :many
+-- Only of a participant the organization still
 -- has: a member who left, a bot that was deleted and a bot whose
 -- registration ended are not listed, whatever was last said of them.
 SELECT s.participant_grn, s.status, s.since, s.page, r.heard_at

@@ -73,10 +73,19 @@ func TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema(t *testing.T) {
 	assert.True(t, got[ada].SeenAt.Equal(t0.Add(time.Second)))
 	assert.Contains(t, got, bot)
 
+	row := func() string {
+		var at string
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT ctid::text FROM presence_runners WHERE runner = $1`,
+			presence.BotWord(w.org, botID, doing(presence.Online)).Runner).Scan(&at))
+		return at
+	}
+	before := row()
+
 	// The same word sooner than MinGap writes nothing; a later one moves
 	// when it was heard and not since when it holds.
 	report(presence.BotWord(w.org, botID, doing(presence.Online)), t0.Add(presence.MinGap-time.Second))
 	assert.True(t, listed(t0.Add(time.Minute))[bot].SeenAt.Equal(t0), "a repeat under the floor writes nothing")
+	assert.Equal(t, before, row(), "not even a new version of the runner's row")
 	report(presence.BotWord(w.org, botID, doing(presence.Online)), t0.Add(time.Minute))
 	held := listed(t0.Add(time.Minute))[bot]
 	assert.True(t, held.SeenAt.Equal(t0.Add(time.Minute)))
@@ -101,6 +110,9 @@ func TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema(t *testing.T) {
 	var runners int
 	require.NoError(t, w.pool.QueryRow(ctx, `SELECT count(*) FROM presence_runners WHERE owner_grn = $1`, ada).Scan(&runners))
 	assert.Equal(t, 1, runners)
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT count(*) FROM presence_runners WHERE heard_at < $1`,
+		month.Add(-presence.RunnerKept)).Scan(&runners))
+	assert.Zero(t, runners, "nor is one kept that no report will name again")
 
 	entries, err := store.Entries(ctx, other, month)
 	require.NoError(t, err)

@@ -147,33 +147,6 @@ func (q *Queries) HearRunner(ctx context.Context, arg HearRunnerParams) error {
 	return err
 }
 
-const holdRunner = `-- name: HoldRunner :one
-INSERT INTO presence_runners (runner, owner_grn, heard_at)
-VALUES ($1, $2, $3)
-ON CONFLICT (runner) DO UPDATE SET runner = EXCLUDED.runner
-RETURNING heard_at, (xmax = 0)::boolean AS made
-`
-
-type HoldRunnerParams struct {
-	Runner   string
-	OwnerGrn string
-	Now      pgtype.Timestamptz
-}
-
-type HoldRunnerRow struct {
-	HeardAt pgtype.Timestamptz
-	Made    bool
-}
-
-// Locks the runner's row until the transaction ends, making it where
-// there is none, and answers it as it was: when it was heard before.
-func (q *Queries) HoldRunner(ctx context.Context, arg HoldRunnerParams) (HoldRunnerRow, error) {
-	row := q.db.QueryRow(ctx, holdRunner, arg.Runner, arg.OwnerGrn, arg.Now)
-	var i HoldRunnerRow
-	err := row.Scan(&i.HeardAt, &i.Made)
-	return i, err
-}
-
 const insertWorkItem = `-- name: InsertWorkItem :one
 INSERT INTO org_work_items (org_grn, assignee_grn, given_by_grn, title, context, state)
 VALUES ($1, $2, $3, $4, $5, 'working')
@@ -293,9 +266,9 @@ type ListSaidRow struct {
 	HeardAt        pgtype.Timestamptz
 }
 
-// Only of a participant the organization still has: a member who left, a
-// bot that was deleted and a bot whose registration ended are not
-// listed, whatever was last said of them.
+// Only of a participant the organization still
+// has: a member who left, a bot that was deleted and a bot whose
+// registration ended are not listed, whatever was last said of them.
 func (q *Queries) ListSaid(ctx context.Context, orgGrn string) ([]ListSaidRow, error) {
 	rows, err := q.db.Query(ctx, listSaid, orgGrn)
 	if err != nil {
@@ -376,6 +349,39 @@ func (q *Queries) ListWorkItems(ctx context.Context, arg ListWorkItemsParams) ([
 	return items, nil
 }
 
+const lockRunner = `-- name: LockRunner :one
+SELECT heard_at FROM presence_runners WHERE runner = $1 FOR UPDATE
+`
+
+// Locks the row until the transaction ends and writes no new one, and
+// answers when the runner was heard before.
+func (q *Queries) LockRunner(ctx context.Context, runner string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, lockRunner, runner)
+	var heard_at pgtype.Timestamptz
+	err := row.Scan(&heard_at)
+	return heard_at, err
+}
+
+const makeRunner = `-- name: MakeRunner :execrows
+INSERT INTO presence_runners (runner, owner_grn, heard_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (runner) DO NOTHING
+`
+
+type MakeRunnerParams struct {
+	Runner   string
+	OwnerGrn string
+	Now      pgtype.Timestamptz
+}
+
+func (q *Queries) MakeRunner(ctx context.Context, arg MakeRunnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, makeRunner, arg.Runner, arg.OwnerGrn, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resolvesParticipant = `-- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)
@@ -448,4 +454,20 @@ func (q *Queries) SaidOf(ctx context.Context, arg SaidOfParams) (SaidOfRow, erro
 	var i SaidOfRow
 	err := row.Scan(&i.Status, &i.Page)
 	return i, err
+}
+
+const sweepRunners = `-- name: SweepRunners :exec
+DELETE FROM presence_runners WHERE runner IN (
+    SELECT o.runner FROM presence_runners o
+    WHERE o.heard_at < $1
+    LIMIT 100
+    FOR UPDATE SKIP LOCKED
+)
+`
+
+// A few of anyone's, for those no report names again: the runner of a
+// bot that was deleted or of a PC that is gone.
+func (q *Queries) SweepRunners(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, sweepRunners, before)
+	return err
 }

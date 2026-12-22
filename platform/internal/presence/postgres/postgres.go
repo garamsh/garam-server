@@ -71,12 +71,11 @@ func (s *Store) Report(ctx context.Context, w presence.Word, now time.Time) erro
 // presence.MinGap ago writes nothing.
 func Report(ctx context.Context, tx pgx.Tx, w presence.Word, now time.Time) error {
 	q := db.New(tx)
-	held, err := q.HoldRunner(ctx, db.HoldRunnerParams{Runner: w.Runner, OwnerGrn: w.Owner.String(), Now: stamp(now)})
+	made, heard, err := hold(ctx, q, w, now)
 	if err != nil {
-		return pgxerr.Classify(err, "hold runner", nil, nil)
+		return err
 	}
-	heard := held.HeardAt.Time
-	if !held.Made {
+	if !made {
 		said, err := q.SaidOf(ctx, db.SaidOfParams{Runner: w.Runner, Who: w.Who})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return pgxerr.Classify(err, "read what a runner said", nil, nil)
@@ -88,7 +87,7 @@ func Report(ctx context.Context, tx pgx.Tx, w presence.Word, now time.Time) erro
 	if err := q.HearRunner(ctx, db.HearRunnerParams{Runner: w.Runner, Now: stamp(now)}); err != nil {
 		return pgxerr.Classify(err, "hear runner", nil, nil)
 	}
-	if !held.Made && now.Sub(heard) > presence.TTL {
+	if !made && now.Sub(heard) > presence.TTL {
 		if _, err := q.ReviveStates(ctx, db.ReviveStatesParams{Runner: w.Runner, Now: stamp(now)}); err != nil {
 			return pgxerr.Classify(err, "revive what a runner said", nil, nil)
 		}
@@ -99,12 +98,39 @@ func Report(ctx context.Context, tx pgx.Tx, w presence.Word, now time.Time) erro
 	}); err != nil {
 		return pgxerr.Classify(err, "keep what a runner said", nil, nil)
 	}
-	if held.Made {
-		if err := q.DropOldRunners(ctx, db.DropOldRunnersParams{OwnerGrn: w.Owner.String(), Before: stamp(now.Add(-presence.RunnerKept))}); err != nil {
+	if made {
+		before := stamp(now.Add(-presence.RunnerKept))
+		if err := q.DropOldRunners(ctx, db.DropOldRunnersParams{OwnerGrn: w.Owner.String(), Before: before}); err != nil {
 			return pgxerr.Classify(err, "drop old runners", nil, nil)
+		}
+		if err := q.SweepRunners(ctx, before); err != nil {
+			return pgxerr.Classify(err, "sweep old runners", nil, nil)
 		}
 	}
 	return nil
+}
+
+// hold locks w's runner until the transaction ends, making it where
+// there is none, and answers when it was heard before.
+func hold(ctx context.Context, q *db.Queries, w presence.Word, now time.Time) (bool, time.Time, error) {
+	for {
+		n, err := q.MakeRunner(ctx, db.MakeRunnerParams{Runner: w.Runner, OwnerGrn: w.Owner.String(), Now: stamp(now)})
+		if err != nil {
+			return false, time.Time{}, pgxerr.Classify(err, "make runner", nil, nil)
+		}
+		if n == 1 {
+			return true, now, nil
+		}
+		heard, err := q.LockRunner(ctx, w.Runner)
+		// One dropped between the two statements is made again.
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return false, time.Time{}, pgxerr.Classify(err, "lock runner", nil, nil)
+		}
+		return false, heard.Time, nil
+	}
 }
 
 // Entries implements presence.Store.

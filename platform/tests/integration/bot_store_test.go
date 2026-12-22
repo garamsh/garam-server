@@ -357,8 +357,25 @@ func TestBotStore_ReportsPresenceUnderTheFenceAndTheFloor(t *testing.T) {
 	status, _ = read()
 	assert.Equal(t, "working", status, "a change is kept however soon it comes")
 
+
 	assert.ErrorIs(t, s.ReportPresence(ctx, held, assigned.Epoch+1, presence.Doing{Status: presence.Away}, fence), bot.ErrStaleEpoch)
 	assert.ErrorIs(t, s.ReportPresence(ctx, grnOf("bot", "missing"), 1, presence.Doing{Status: presence.Away}, tokenless(grnOf("bot", "missing"))), bot.ErrBotNotFound)
+
+	// A bot whose work is taken over is at work no longer.
+	atWork := func() {
+		_, err := p.Exec(ctx, `UPDATE presence_states SET status = 'working' WHERE participant_grn = $1`, held.String())
+		require.NoError(t, err)
+	}
+	atWork()
+	_, err = p.Exec(ctx, `UPDATE bot_executions SET lineage = gen_random_uuid() WHERE bot_grn = $1`, held.String())
+	require.NoError(t, err)
+	status, _ = read()
+	assert.Equal(t, "online", status, "a new lineage")
+	atWork()
+	_, err = s.Assign(ctx, held, operator)
+	require.NoError(t, err)
+	status, _ = read()
+	assert.Equal(t, "online", status, "a new epoch")
 }
 
 // TestBotStore_RefusesAPresenceReportWhoseTokenIsNotTheCurrentOne
