@@ -3100,3 +3100,8 @@ ADRs:
   readers may read all that was read; one switch turns errands off; adds
   to 0368, 0374 and 0381; supersedes 0278 and 0280 in part and 0354's
   menu; accepted, not built
+- [0397](./adr/0397-an-operators-identifier-is-used-once.md)
+  — an operator's identifier registers one operator, ever:
+  `operator_identifiers` takes it as the record is written, neither the
+  operator's nor the organization's deletion gives it back, and a taken
+  one is one 409; supersedes in part 0124

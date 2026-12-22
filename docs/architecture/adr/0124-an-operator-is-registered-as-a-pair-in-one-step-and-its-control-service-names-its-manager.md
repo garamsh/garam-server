@@ -1,6 +1,8 @@
 # ADR 0124: An Operator is registered as a pair in one step, and its control service names its manager
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0397](./0397-an-operators-identifier-is-used-once.md)
+> (registering a deleted cluster manager's identifier again)
 > Date: 2026-10-20
 
 Drafted for #1636, for which the Garam PM reserved this number. The

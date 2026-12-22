@@ -53,6 +53,13 @@ would name something other than the operator that exists. What the
 domain applies is the GRN segment rule, and the schema applies it again
 where nothing routes around it.
 
+**An identifier is used once.** `operator_identifiers` takes every GRN
+as its record is written and gives none back, not when the operator is
+deleted and not when its organization is (migration 000191). A
+registration under a taken identifier is answered 409 with one text,
+whether or not an operator stands under it
+([ADR-0397](./adr/0397-an-operators-identifier-is-used-once.md)).
+
 A record mints nothing. What it does is admit: the machine listener
 reads it on every request, joined to the token the request presents,
 so an operator authenticates only while its organization still holds
@@ -115,8 +122,8 @@ among them, to these terms.
   - a cluster manager the organization holds no record of;
   - one that is itself a control service;
   - one another control service already names;
-  - a record a control service names as its cluster manager;
-  - for a link, a record that already names one.
+  - for a link, a record a control service names as its cluster
+    manager, or one that already names one.
 - **The rows are held in a fixed order.** A registration inserts
   first and holds the cluster manager `FOR KEY SHARE` after, so it
   takes the organization's row before any record's, as an
@@ -126,8 +133,9 @@ among them, to these terms.
 - **It names the identity.** `platform/migrations/000062` holds the
   column unique, without a foreign key, and naming a record of the same
   organization other than the row. Deleting a cluster manager leaves its
-  control service naming it, and registering that identifier again
-  rejoins them.
+  control service naming it, and no operator is registered under that
+  identifier again
+  ([ADR-0397](./adr/0397-an-operators-identifier-is-used-once.md)).
 - **It is read on the list.** `ListByOrg` answers every record with
   its manager, and the console joins them:
   - each record naming no manager is an Operator;

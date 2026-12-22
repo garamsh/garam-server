@@ -28,10 +28,10 @@ const ServiceType = "operator"
 var (
 	ErrOperatorNotFound = errorx.New(errorx.KindNotFound, "operator not found")
 	// ErrOperatorAlreadyRegistered refuses a second registration of one
-	// GRN. Registering is idempotent in effect and not in answer: the
-	// caller learns the identifier is taken rather than being told it
-	// registered what somebody else did.
-	ErrOperatorAlreadyRegistered = errorx.New(errorx.KindAlreadyExists, "operator is already registered")
+	// GRN: an operator's identifier is used once (ADR-0397). It is the
+	// same answer whether an operator stands under the GRN or not, so
+	// the caller learns that the identifier is taken and nothing else.
+	ErrOperatorAlreadyRegistered = errorx.New(errorx.KindAlreadyExists, "the operator identifier is taken: an identifier is used once")
 	// ErrNotAnOperator refuses a caller or a stored identity that is
 	// not an operator.
 	ErrNotAnOperator = errorx.New(errorx.KindPermissionDenied, "the identity is not an operator")
@@ -48,8 +48,8 @@ var (
 	// ErrManagerAlreadySet refuses setting the manager of a record that
 	// names one: the link is set once and never moves (ADR-0124).
 	ErrManagerAlreadySet = errorx.New(errorx.KindFailedPrecondition, "the record already names its manager")
-	// ErrIdentityIsManager refuses registering as a control service an
-	// identity a control service already names as its manager.
+	// ErrIdentityIsManager refuses making a control service of a record
+	// another control service names as its manager.
 	ErrIdentityIsManager = errorx.New(errorx.KindFailedPrecondition, "a control service names this identity as its manager")
 )
 

@@ -375,33 +375,27 @@ func TestOperatorKey_WithdrawalRefusesTheNextRequestOnAnOpenConnection(t *testin
 	assert.Equal(t, 1, *connections, "every request travelled over one connection")
 }
 
-// TestOperatorKey_AReusedIdentifierRevivesNothingOfTheDeletedRegistration
-// holds the registration incarnation (ADR-0102): deleting an operator
-// takes its keys and their tokens, and registering the same identifier
-// again neither accepts the old key's fresh assertion nor resolves its
-// old token, while a key issued to the new registration exchanges.
-func TestOperatorKey_AReusedIdentifierRevivesNothingOfTheDeletedRegistration(t *testing.T) {
+// TestOperatorKey_ADeletedRegistrationsKeyAndTokenProveNothing holds
+// that deleting an operator takes its keys and their tokens: neither a
+// fresh assertion under the key nor the token already issued is
+// accepted afterwards.
+func TestOperatorKey_ADeletedRegistrationsKeyAndTokenProveNothing(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	store := operatorpg.New(p)
 	svc := keyService(store)
 	subject := registerOperator(t, p, scopedGRN("acme", operator.ServiceType, "controller"))
-	earlier, _ := issueKey(t, store, subject, operator.KeyRotationFirst)
-	earlierToken, err := svc.ExchangeAssertion(ctx, testSource, subject, freshAssertion(t, earlier, subject), nil)
-	require.NoError(t, err)
+	private, _ := issueKey(t, store, subject, operator.KeyRotationFirst)
+	token, err := svc.ExchangeAssertion(ctx, testSource, subject, freshAssertion(t, private, subject), nil)
+	require.NoError(t, err, "the control: the registration's key exchanges")
 
 	require.NoError(t, store.Delete(ctx, subject))
-	registerOperator(t, p, subject)
 
-	_, err = store.ResolveToken(ctx, earlierToken.Hash())
+	_, err = store.ResolveToken(ctx, token.Hash())
 	assert.ErrorIs(t, err, operator.ErrTokenInvalid)
-	_, err = svc.ExchangeAssertion(ctx, testSource, subject, freshAssertion(t, earlier, subject), nil)
-	assert.ErrorIs(t, err, operator.ErrClientInvalid, "the earlier incarnation's key proves nothing")
-
-	current, _ := issueKey(t, store, subject, operator.KeyRotationFirst)
-	_, err = svc.ExchangeAssertion(ctx, testSource, subject, freshAssertion(t, current, subject), nil)
-	assert.NoError(t, err, "the control: the new registration's key exchanges")
+	_, err = svc.ExchangeAssertion(ctx, testSource, subject, freshAssertion(t, private, subject), nil)
+	assert.ErrorIs(t, err, operator.ErrClientInvalid)
 }
 
 // TestOperatorKey_RefusesAnotherTenantsIdentityOrAudience holds the
