@@ -51,7 +51,7 @@ func TestCoworkTasks_AnOriginIsHeldForWhoCouldReadIt(t *testing.T) {
 		{cowork.Origin{Kind: cowork.OriginChat, ID: said}, []string{w.ada, w.bob}, []string{eve, bot}},
 		{cowork.Origin{Kind: cowork.OriginChat, ID: told}, []string{w.bob}, []string{eve, w.ada}},
 		{cowork.Origin{Kind: cowork.OriginMail, ID: mail}, []string{w.ada, bot}, []string{eve, w.bob}},
-		{cowork.Origin{Kind: cowork.OriginOrgMail, ID: letter}, []string{w.bob}, []string{eve}},
+		{cowork.Origin{Kind: cowork.OriginOrgMail, ID: letter}, []string{w.ada, w.bob}, []string{eve, bot}},
 		{cowork.Origin{Kind: cowork.OriginRoom, Page: w.page.ID, ID: line}, []string{w.ada}, nil},
 		{cowork.Origin{Kind: cowork.OriginComment, Page: w.page.ID, ID: comment}, []string{w.ada}, nil},
 	} {

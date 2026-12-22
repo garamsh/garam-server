@@ -206,8 +206,9 @@ SELECT (
         SELECT 1 FROM registered_bot_mail bm JOIN registered_bots b ON b.grn = bm.bot_grn
         WHERE bm.id = $5::text AND b.org_grn = $2 AND $4 IN (bm.bot_grn, bm.person_grn))
  OR $1 = 'org-mail' AND EXISTS (
-        SELECT 1 FROM org_mail k JOIN org_mail_recipients r ON r.mail_id = k.id
-        WHERE k.id = $3::uuid AND k.org_grn = $2 AND r.user_grn = $4)
+        SELECT 1 FROM org_mail k
+        WHERE k.id = $3::uuid AND k.org_grn = $2 AND (k.sender_grn = $4
+           OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = $4)))
  OR $1 = 'room' AND EXISTS (
         SELECT 1 FROM cowork_room_messages rm WHERE rm.room_id = $6::uuid AND rm.id = $3::uuid)
  OR $1 = 'comment' AND EXISTS (

@@ -167,8 +167,9 @@ SELECT (
         SELECT 1 FROM registered_bot_mail bm JOIN registered_bots b ON b.grn = bm.bot_grn
         WHERE bm.id = @named::text AND b.org_grn = @org_grn AND @who IN (bm.bot_grn, bm.person_grn))
  OR @kind = 'org-mail' AND EXISTS (
-        SELECT 1 FROM org_mail k JOIN org_mail_recipients r ON r.mail_id = k.id
-        WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND r.user_grn = @who)
+        SELECT 1 FROM org_mail k
+        WHERE k.id = sqlc.narg('id')::uuid AND k.org_grn = @org_grn AND (k.sender_grn = @who
+           OR EXISTS (SELECT 1 FROM org_mail_recipients r WHERE r.mail_id = k.id AND r.user_grn = @who)))
  OR @kind = 'room' AND EXISTS (
         SELECT 1 FROM cowork_room_messages rm WHERE rm.room_id = sqlc.narg('page')::uuid AND rm.id = sqlc.narg('id')::uuid)
  OR @kind = 'comment' AND EXISTS (
