@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -250,6 +251,9 @@ func (s *Server) FinishCoworkUpload(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
+	// The place goes back once: after the finish, or as a panic leaves it.
+	release = sync.OnceFunc(release)
+	defer release()
 	ctx, raised := s.recording(r.Context())
 	n, err := s.cowork.FinishUpload(ctx, c.org, c.user.GRN.String(), id)
 	// The first piece is read no more, and the wait for the policy

@@ -557,7 +557,7 @@ page nothing narrows, and that what a page says is sealed
   back once the store has deleted its objects: seven days later, a
   setting, or at once for an upload given up. The rows in
   `cowork_object_deletions` are those still to delete
-  (`000193_cowork_uploads.up.sql`).
+  (`000194_cowork_uploads.up.sql`).
 - A file is read whole or by one range, with `If-Range` against its
   `ETag`, by a member or a registered bot; several ranges get the whole.
   Only the pieces a range touches are read and opened, one at a time,

@@ -522,11 +522,20 @@ func (s *Store) replaceFile(ctx context.Context, q *queries, org grn.GRN, by str
 
 // sameFileAs refuses an upload over version, 0 for none named, where
 // the page's file is no longer the one it had there. A version that
-// moved for another reason, as a new title, is no conflict.
+// moved for another reason, as a new title, is no conflict, except over
+// a file the database keeps: no version records which of those a page
+// had, so a moved version refuses it.
 func (q *queries) sameFileAs(ctx context.Context, cur document.Node, version int) error {
 	err := document.CheckVersion(cur, version)
 	if !errors.Is(err, document.ErrConflict) {
 		return err
+	}
+	now := ""
+	if cur.File != nil {
+		if cur.File.ID == "" {
+			return document.ErrConflict
+		}
+		now = cur.File.ID
 	}
 	of, err := q.VersionFile(ctx, db.VersionFileParams{NodeID: mustID(cur.ID), Version: int32(version)})
 	if err != nil {
@@ -536,7 +545,7 @@ func (q *queries) sameFileAs(ctx context.Context, cur document.Node, version int
 	if of.Valid {
 		was = uuidString(of)
 	}
-	if was != cur.File.ID {
+	if was != now {
 		return document.ErrConflict
 	}
 	return nil
