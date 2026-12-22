@@ -39,6 +39,8 @@ func (connectedInstances) GetInstance(_ context.Context, g grn.GRN) (*app.Instan
 	return &app.Instance{GRN: g}, nil
 }
 
+func (connectedInstances) ListKeys(context.Context, grn.GRN) ([]app.Key, error) { return nil, nil }
+
 // delegatedConnection is the connection token route accepting the
 // bot's delegated token that connectedGRN's connector asked for.
 type delegatedConnection struct {

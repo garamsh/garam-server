@@ -604,6 +604,11 @@ an order against it is an item at its first process plus a record
   narrows that with a forbid, a bot places an order for itself and reads
   only its own, and the platform mails a process's owners when an item
   reaches it ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+  A bot's delegated token reaches no order: no action of the catalogue
+  names an order a bot places as itself, and `iam:product.order` is a
+  person's, for an organization
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)
+  decision 2).
 - An organization sets the limits on the orders its products receive: how
   many a calendar month in UTC, withdrawn orders included, how many one
   person places against it in 24 hours, and how many hours its bots spend

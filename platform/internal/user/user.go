@@ -54,11 +54,12 @@ type User struct {
 	// the one action the route needs (ADR-0374 decision 2).
 	Scope []string
 	// DelegationDevice and DelegationSession are the device that asked
-	// for that delegated token and the session behind it, which a
-	// request held open reads the three switches by again; empty for
-	// everyone else.
-	DelegationDevice  string
-	DelegationSession string
+	// for that delegated token and the session behind it, and
+	// DelegationIssuedAt when it was issued, which a request held open
+	// reads the three switches by again; empty for everyone else.
+	DelegationDevice   string
+	DelegationSession  string
+	DelegationIssuedAt time.Time
 }
 
 // Preferences are what a person chose for themselves, kept with the

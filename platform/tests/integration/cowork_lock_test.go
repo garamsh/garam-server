@@ -338,21 +338,22 @@ func TestCoworkLocks_WhatIsDoneToCopiesTogetherMeetsNoDeadlock(t *testing.T) {
 
 // together runs two of each act at the same time, waiting before each as
 // paced says, and holds that none meets a deadlock or fails but by a
-// refusal. An act a busy machine left undone, as the others were always
-// first, runs on without them.
+// refusal.
 func (l liveWorld) together(t *testing.T, seen *deadlocks, acts map[string]func() error, paced map[string]time.Duration) {
 	t.Helper()
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	done, refused := map[string]int{}, map[string]int{}
 	until := time.Now().Add(lockLoad(t))
+	// What a busy machine left undone, as the others were always first,
+	// runs on without them, beside restores so a page is out of the trash.
 	running := func(name string) bool {
 		if time.Now().Before(until) {
 			return true
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		return done[name] == 0 && time.Now().Before(until.Add(30*time.Second))
+		return (done[name] == 0 || name == "restore" && len(done) < len(acts)) && time.Now().Before(until.Add(30*time.Second))
 	}
 	for name, act := range acts {
 		for range 2 {

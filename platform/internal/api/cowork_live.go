@@ -11,6 +11,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
@@ -194,11 +195,13 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 // with the bot's registration, with the bot's switch and its owner's
 // suspension beside it. A delegated token's proof is spent and
 // cannot be asked again, so its three switches are: the bot is on, its
-// owner is not suspended and the device that asked still stands.
+// owner is not suspended and the device that asked still stands, with
+// the key it proved itself by.
 func (s *Server) stillCalls(r *http.Request, c *caller) bool {
 	if !c.user.OnBehalfOf.IsZero() {
-		return s.issuer != nil && s.issuer.StillAccepted(r.Context(), c.user.OnBehalfOf, c.user.GRN,
-			c.user.DelegationDevice, c.user.DelegationSession) == nil
+		return s.issuer != nil && s.issuer.StillAccepted(r.Context(), identity.Accepted{
+			Owner: c.user.OnBehalfOf, Bot: c.user.GRN, ClientID: c.user.DelegationDevice,
+			SessionID: c.user.DelegationSession, IssuedAt: c.user.DelegationIssuedAt}) == nil
 	}
 	again, err := s.actor(r)
 	if err != nil || again.GRN != c.user.GRN {
