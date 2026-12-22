@@ -33,7 +33,7 @@ func TestCoworkReferences_BacklinksHoldAgainstTheSchema(t *testing.T) {
 	require.NoError(t, err)
 	gone, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Old notes", Body: &links})
 	require.NoError(t, err)
-	_, err = store.TrashNode(ctx, w.org, ada, gone.ID)
+	_, err = store.TrashNode(ctx, w.org, ada, gone.ID, nil)
 	require.NoError(t, err)
 	heading := "# Deploy recovery\n" + target.ID
 	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Heading", Body: &heading})

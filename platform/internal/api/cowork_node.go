@@ -387,6 +387,29 @@ func legacyTodoValues(td *apigen.CoworkTodoDraft) map[string]json.RawMessage {
 	return out
 }
 
+// defaultTodo fills what a new to-do's draft leaves out: planned where
+// it names no status, and accountable the assignee it names, else the
+// editor (ADR-0336). A to-do that is made names someone, so it is on
+// that person's agenda.
+func defaultTodo(props map[string]json.RawMessage, editor string) {
+	status := string(cowork.PropertyStatus)
+	if _, ok := props[status]; !ok || string(props[status]) == "null" {
+		props[status] = jsonOf(string(cowork.StatusPlanned))
+	}
+	accountable := string(cowork.PropertyAccountable)
+	if raw, ok := props[accountable]; ok && string(raw) != "null" {
+		return
+	}
+	who := editor
+	if raw, ok := props[string(cowork.PropertyAssignee)]; ok && string(raw) != "null" {
+		var assignee string
+		if json.Unmarshal(raw, &assignee) == nil && assignee != "" {
+			who = assignee
+		}
+	}
+	props[accountable] = jsonOf(who)
+}
+
 func legacyScheduleValues(sc *apigen.CoworkSchedule) map[string]json.RawMessage {
 	out := map[string]json.RawMessage{}
 	if sc == nil {
@@ -487,7 +510,7 @@ func legacySheet(d *apigen.CoworkDrawer, cur *cowork.Sheet) cowork.Sheet {
 
 // legacyDraft reads a deprecated node draft as a page draft under the
 // page parent, whose sheet names the fields of its values.
-func legacyDraft(body apigen.CoworkNodeDraft, parentID string, parent *document.Node) (document.NodeDraft, error) {
+func legacyDraft(body apigen.CoworkNodeDraft, editor, parentID string, parent *document.Node) (document.NodeDraft, error) {
 	d := document.NodeDraft{Parent: parentID, Title: body.Name, Body: body.Body, Kind: document.NodePage}
 	props := map[string]json.RawMessage{}
 	if body.Properties != nil {
@@ -503,6 +526,7 @@ func legacyDraft(body apigen.CoworkNodeDraft, parentID string, parent *document.
 			d.Sheet = &sheet
 		case apigen.CoworkTodoNode:
 			maps.Copy(props, legacyTodoValues(todoOrEmpty(body.Todo)))
+			defaultTodo(props, editor)
 		case apigen.CoworkScheduleNode:
 			maps.Copy(props, legacyScheduleValues(body.Schedule))
 		default:
@@ -606,7 +630,7 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	d, err := legacyDraft(body, parentID, parent)
+	d, err := legacyDraft(body, c.user.GRN.String(), parentID, parent)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -711,11 +735,12 @@ func (s *Server) TrashCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	if err := s.mayDeleteUnder(r, c, id); err != nil {
+	checked, err := s.mayDeleteUnder(r, c, id, org.ActionDocumentWrite)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id)
+	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id, checked)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1044,7 +1069,7 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, errorx.New(errorx.KindUnavailable, "Cowork is not configured"))
 		return
 	}
-	held, err := s.botCall(r, orgSlug, bot, org.ActionDocumentWrite)
+	held, err := s.botActor(r, orgSlug, bot, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1058,7 +1083,7 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.String(), id, document.Run{
+	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.GRN.String(), id, document.Run{
 		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
 	})
 	if err != nil {
@@ -1207,7 +1232,7 @@ func (s *Server) RememberCowork(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	d, err := legacyDraft(body, parent, nil)
+	d, err := legacyDraft(body, bot.String(), parent, nil)
 	if err != nil {
 		writeError(w, err)
 		return

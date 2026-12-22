@@ -73,13 +73,14 @@ var (
 	ErrReserved = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.reserved",
 		"the bots' memory is kept by garam: it is not made, moved, renamed or deleted, "+
 			"nothing is filed in it here, and what is in the trash is restored before it is changed", nil)
-	ErrUnknownNode   = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown", "no such page", nil)
-	ErrUnknownParent = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_parent", "no such page to go under", nil)
-	ErrUnknownAfter  = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_after", "the page to follow is not among its new siblings", nil)
-	ErrNotTrashed    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_trashed", "only a page in the trash is restored or deleted for good", nil)
-	ErrTrashed       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.trashed", "a page in the trash is restored before it is changed", nil)
-	ErrNotFile       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_file", "only a file page keeps a file", nil)
-	ErrFileSize      = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.file_size",
+	ErrUnknownNode    = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown", "no such page", nil)
+	ErrUnknownParent  = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_parent", "no such page to go under", nil)
+	ErrUnknownAfter   = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_after", "the page to follow is not among its new siblings", nil)
+	ErrSubtreeChanged = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.subtree_changed", "the pages under it changed while it was checked, try again", nil)
+	ErrNotTrashed     = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_trashed", "only a page in the trash is restored or deleted for good", nil)
+	ErrTrashed        = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.trashed", "a page in the trash is restored before it is changed", nil)
+	ErrNotFile        = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_file", "only a file page keeps a file", nil)
+	ErrFileSize       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.file_size",
 		fmt.Sprintf("a file is at most %d MiB", MaxFileBytes>>20), map[string]string{"mib": strconv.Itoa(MaxFileBytes >> 20)})
 	ErrNoFile = errorx.NewWithCode(errorx.KindNotFound, "cowork.no_file", "the file page has no file yet", nil)
 	ErrFull   = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.full",
@@ -262,14 +263,18 @@ type NodeStore interface {
 	// ChangeSheet replaces a page's sheet over a version.
 	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int) (Node, error)
 	MoveNode(ctx context.Context, org grn.GRN, editor, id string, m NodeMove) (Node, error)
-	// TrashNode marks a page and everything under it trashed.
-	TrashNode(ctx context.Context, org grn.GRN, editor, id string) (Node, error)
+	// TrashNode marks a page and everything under it trashed. checked
+	// is the pages shared only to those listed under it that the caller
+	// was asked about; where the pages under it, read in the same
+	// transaction, are others, it refuses with ErrSubtreeChanged.
+	TrashNode(ctx context.Context, org grn.GRN, editor, id string, checked []string) (Node, error)
 	// RestoreNode clears the mark on a page in the trash and on what is
 	// under it.
 	RestoreNode(ctx context.Context, org grn.GRN, editor, id string) (Node, error)
 	// PurgeNode deletes for good a page in the trash and what it holds.
-	// privileged lets it delete what another member made.
-	PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool) error
+	// privileged lets it delete what another member made. checked is as
+	// TrashNode's.
+	PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool, checked []string) error
 	Versions(ctx context.Context, org grn.GRN, id string) ([]NodeVersion, error)
 	Version(ctx context.Context, org grn.GRN, id string, version int) (NodeVersion, error)
 	// Scan answers up to max pages outside the trash and the bots'

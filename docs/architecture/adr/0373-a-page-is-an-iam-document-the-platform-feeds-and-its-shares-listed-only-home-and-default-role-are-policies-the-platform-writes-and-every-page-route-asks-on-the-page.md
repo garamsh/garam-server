@@ -141,6 +141,39 @@ say.
    - The migration's way down stops with an error while a listed page
      or a view share remains, since going down would widen access.
 
+9. **What the third review added.**
+   - A bot that presents a delegated token is asked as its owner and
+     as itself on every path: the page routes, the lists, the search,
+     the tree, the views, the backlinks, the old node lists, the bot's
+     `/shared` routes, a room's messages and the run records. One
+     value, the caller, carries the bot, its owner and its scope to
+     every question, and no function takes a bot's GRN alone. A page
+     restricted to the bot, whose list does not hold the owner, is not
+     the bot's to read.
+   - A batch is cut at its limit with the restrictions first, so a
+     restriction is never left for a later pass behind the entities of
+     the pages it shuts. A restriction the policy service refuses for
+     good is set aside with its code and reason; the entity, the
+     listing and the shares of that page are not sent and stay
+     pending, and the pass goes on to every other page, to every stop
+     and to every removal.
+   - Moving a page under a restricted page takes back the public links
+     of the moved subtree in the same transaction.
+   - A meeting is found by its ID, and not among the room's latest.
+   - A page the caller cannot read and an ID that names none cost the
+     policy service the same number of questions.
+   - A stream that opened with a delegated token reads the token's
+     three switches again at each keep-alive, and closes where the bot
+     is switched off, its owner suspended or the device gone.
+   - A subtree that is trashed or purged is deleted over the set of
+     restricted pages the caller was asked about, read again in the
+     delete's own transaction; a different set refuses the delete,
+     409 `cowork.subtree_changed`. A purge asks `document.manage` on
+     the restricted pages under it, a trash `document.write`.
+   - A to-do made through the deprecated node route is planned, and
+     accountable to its assignee, else to its maker, as it was before
+     pages (ADR-0336), so it is on the maker's agenda.
+
 ## Rejected alternatives
 
 - **Keep the organization's role gate and add the page's after it.**

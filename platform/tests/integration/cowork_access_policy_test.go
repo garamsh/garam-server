@@ -25,6 +25,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -53,6 +56,9 @@ type accessWorld struct {
 	rp   *realPolicy
 	eng  grn.GRN
 	bot  registration.Bot
+	// issuer signs the delegated tokens of ada's desktop, which asks as
+	// the bot ada registered.
+	issuer *identity.Issuer
 }
 
 func newAccessWorld(t *testing.T) *accessWorld {
@@ -96,11 +102,18 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	t.Cleanup(func() { stop(); <-done })
 	gate := policyfeed.NewGate(rp.store, svc, 10*time.Second)
 
+	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskSessions{owner: w.user("ada")}, nil,
+		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
+		identity.WithBotOwners(regs, orgs, noPersonalBots{}))
+	require.NoError(t, err)
+	w.issuer = issuer
+
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, rp.asked,
 		cli.NewAuthorityService(p, rp.asked),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithFeed(gate).
+		WithIdentity(issuer).
 		WithPolicyRelay(&listedPolicies{}).
 		WithCowork(documentpg.New(p, yjsEngine(t)))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{

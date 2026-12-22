@@ -100,7 +100,7 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, "Uno", renamed.Title)
 
-	trashed, err := store.TrashNode(ctx, w.org, bob, one.ID)
+	trashed, err := store.TrashNode(ctx, w.org, bob, one.ID, nil)
 	require.NoError(t, err)
 	require.NotNil(t, trashed.TrashedAt)
 	under, err := store.Node(ctx, w.org, two.ID)
@@ -145,13 +145,13 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, "hello", string(data))
 
-	_, err = store.TrashNode(ctx, w.org, bob, file.ID)
+	_, err = store.TrashNode(ctx, w.org, bob, file.ID, nil)
 	require.NoError(t, err)
-	assert.ErrorIs(t, store.PurgeNode(ctx, w.org, ada, file.ID, false), document.ErrNotYours)
-	require.NoError(t, store.PurgeNode(ctx, w.org, bob, file.ID, false))
+	assert.ErrorIs(t, store.PurgeNode(ctx, w.org, ada, file.ID, false, nil), document.ErrNotYours)
+	require.NoError(t, store.PurgeNode(ctx, w.org, bob, file.ID, false, nil))
 	_, err = store.Node(ctx, w.org, file.ID)
 	assert.ErrorIs(t, err, document.ErrUnknownNode)
-	assert.ErrorIs(t, store.PurgeNode(ctx, w.org, ada, one.ID, true), document.ErrNotTrashed)
+	assert.ErrorIs(t, store.PurgeNode(ctx, w.org, ada, one.ID, true, nil), document.ErrNotTrashed)
 
 	tree, err := store.Tree(ctx, w.org)
 	require.NoError(t, err)

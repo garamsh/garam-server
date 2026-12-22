@@ -6,6 +6,7 @@ import (
 	"errors"
 	"mime"
 	"path"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -906,13 +907,31 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 			return document.ErrNoChange
 		}
 		moved, err = moveTo(ctx, q, org, editor, cur, parent, in, position, "move")
+		if err != nil || m.Parent == cur.Parent || !parent.Valid {
+			return err
+		}
+		// A page that goes under a restricted page is no longer open to
+		// whoever holds its link: the public links of it and of what is
+		// under it are taken back, as they are where the page above is
+		// restricted, and a manager publishes again what is to be public.
+		listed, err := q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: parent})
+		if err != nil {
+			return pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
+		}
+		if len(listed) == 0 {
+			return nil
+		}
+		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "take back the public links", nil, nil)
+		}
+		moved, err = readHeld(ctx, q, org, pid)
 		return err
 	})
 	return moved, err
 }
 
 // TrashNode implements document.NodeStore.
-func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string) (document.Node, error) {
+func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, checked []string) (document.Node, error) {
 	var trashed document.Node
 	err := s.tx(ctx, org, "trash page", func(q *db.Queries) error {
 		cur, err := lock(ctx, q, org, id, "")
@@ -926,6 +945,9 @@ func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string) (
 			return document.ErrTrashed
 		}
 		pid, _ := nodeID(cur.ID)
+		if err := sameListed(ctx, q, org, pid, checked); err != nil {
+			return err
+		}
 		if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: true, OrgGrn: org.String(), ID: pid}); err != nil {
 			return pgxerr.Classify(err, "trash page", nil, nil)
 		}
@@ -1022,7 +1044,7 @@ func lastPosition(ctx context.Context, q *db.Queries, org grn.GRN, parent pgtype
 }
 
 // PurgeNode implements document.NodeStore.
-func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool) error {
+func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool, checked []string) error {
 	return s.tx(ctx, org, "purge page", func(q *db.Queries) error {
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
@@ -1035,6 +1057,9 @@ func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, p
 			return document.ErrNotYours
 		}
 		pid, _ := nodeID(cur.ID)
+		if err := sameListed(ctx, q, org, pid, checked); err != nil {
+			return err
+		}
 		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
 		return pgxerr.Classify(err, "purge page", nil, nil)
 	})
@@ -1278,4 +1303,22 @@ func (s *Store) Trail(ctx context.Context, org grn.GRN, id string) ([]string, er
 		out = append(out, up[i].Title)
 	}
 	return append(out, n.Title), nil
+}
+
+// sameListed refuses unless the pages shared only to those listed under
+// the page pid, read in this transaction, are the ones checked: the set
+// a caller was asked about is the set a delete takes, or it takes none.
+func sameListed(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, checked []string) error {
+	rows, err := q.ListedWithin(ctx, db.ListedWithinParams{OrgGrn: org.String(), ID: pid})
+	if err != nil {
+		return pgxerr.Classify(err, "read the restrictions under the page", nil, nil)
+	}
+	held := uuidStrings(rows)
+	want := slices.Clone(checked)
+	slices.Sort(held)
+	slices.Sort(want)
+	if !slices.Equal(held, want) {
+		return document.ErrSubtreeChanged
+	}
+	return nil
 }

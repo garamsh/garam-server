@@ -145,15 +145,35 @@ func TestDocumentAccess_AnUnreadablePageIsNotFoundAndAReadableOneIsForbidden(t *
 
 func TestDocumentAccess_MeetingsAndActionItemsAskThePageTheyWriteTo(t *testing.T) {
 	w := newAccessWorld(t)
-	w.defaultRole("view")
+	w.defaultRole("edit")
 	room := w.page("Talk", "chat_room")
 	roomID := room["id"].(string)
-	status, _ := w.as("cy", http.MethodPost, nodes+"/"+roomID+"/room/meetings", map[string]any{"title": "Sync"})
-	refused(t, status, "a viewer starts no meeting")
-	status, _ = w.as("cy", http.MethodPost, pages+"/"+roomID+"/room/meetings", map[string]any{"title": "Sync"})
-	refused(t, status, "nor through the page route")
-	status, _ = w.as("ada", http.MethodPost, pages+"/"+roomID+"/room/meetings", map[string]any{"title": "Sync"})
-	assert.NotEqual(t, http.StatusForbidden, status, "an editor does")
+	// cy edits the room and only reads Plans, which a meeting page and
+	// an action item can be put under.
+	plans := w.page("Plans", "page")
+	plansID := plans["id"].(string)
+	status, out := w.share(plansID, map[string]any{
+		"shares": []map[string]any{
+			{"recipient": w.user("ada").String(), "role": "manage"},
+			{"recipient": w.user("cy").String(), "role": "view"},
+		},
+		"listedOnly": true,
+	})
+	require.Equal(t, http.StatusOK, status, out)
+
+	meetings := pages + "/" + roomID + "/room/meetings"
+	status, _ = w.as("cy", http.MethodPost, meetings, map[string]any{"title": "Sync", "parent": plansID})
+	refused(t, status, "an editor of the room starts no meeting under a page they only read")
+	status, _ = w.as("cy", http.MethodPost, nodes+"/"+roomID+"/room/meetings", map[string]any{"title": "Sync", "parent": plansID})
+	refused(t, status, "nor through the node route")
+	status, meeting := w.as("cy", http.MethodPost, meetings, map[string]any{"title": "Sync"})
+	require.Equal(t, http.StatusCreated, status, "control: under the room itself they do: %v", meeting)
+
+	items := meetings + "/" + meeting["id"].(string) + "/action-items"
+	status, _ = w.as("cy", http.MethodPost, items, map[string]any{"title": "Follow up", "parent": plansID})
+	refused(t, status, "an action item goes under a page they only read")
+	status, out = w.as("cy", http.MethodPost, items, map[string]any{"title": "Follow up"})
+	assert.Equal(t, http.StatusCreated, status, "control: under the meeting page it does: %v", out)
 }
 
 func TestDocumentAccess_RestrictingAPageRevokesThePublicLinksUnderIt(t *testing.T) {
@@ -174,17 +194,73 @@ func TestDocumentAccess_MovingAndRestoringChangeTheRestrictionOnlyForAManager(t 
 	w := newAccessWorld(t)
 	w.defaultRole("edit")
 	secret := w.page("Secret", "page")
-	w.listOnly(secret["id"].(string), "bob")
+	secretID := secret["id"].(string)
+	// bob edits the restricted page, so the move is stopped by the
+	// restriction it would change and not by a write he lacks.
+	status, out := w.share(secretID, map[string]any{
+		"shares": []map[string]any{
+			{"recipient": w.user("ada").String(), "role": "manage"},
+			{"recipient": w.user("bob").String(), "role": "edit"},
+		},
+		"listedOnly": true,
+	})
+	require.Equal(t, http.StatusOK, status, out)
 	loose := w.page("Loose", "page")
-	status, out := w.as("bob", http.MethodPost, pages+"/"+loose["id"].(string)+"/move", map[string]any{"parent": secret["id"]})
-	refused(t, status, "an editor moves nothing under a restricted page")
-	_ = out
+	status, out = w.as("bob", http.MethodPost, pages+"/"+loose["id"].(string)+"/move", map[string]any{"parent": secretID})
+	assert.Equal(t, http.StatusForbidden, status, "an editor moves nothing under a restricted page: %v", out)
+	status, out = w.as("ada", http.MethodPost, pages+"/"+loose["id"].(string)+"/move", map[string]any{"parent": secretID})
+	assert.Equal(t, http.StatusOK, status, "a manager does: %v", out)
 
-	inside := w.child("Inside", secret["id"].(string))
-	w.shareWith2(inside["id"].(string), map[string]string{"bob": "edit"})
+	inside := w.child("Inside", secretID)
 	status, _ = w.as("bob", http.MethodPost, pages+"/"+inside["id"].(string)+"/move", map[string]any{})
 	refused(t, status, "an editor does not lift a page out of a restriction")
 	status, out = w.as("ada", http.MethodPost, pages+"/"+inside["id"].(string)+"/move", map[string]any{})
+	assert.Equal(t, http.StatusOK, status, "a manager does: %v", out)
+}
+
+// TestDocumentAccess_APageMovedUnderARestrictedOneLosesItsPublicLinks
+// holds that a page that goes under a restricted page is no longer open
+// to whoever holds its link.
+func TestDocumentAccess_APageMovedUnderARestrictedOneLosesItsPublicLinks(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	secret := w.page("Secret", "page")
+	w.listOnly(secret["id"].(string))
+	open := w.page("Open", "page")
+	id := open["id"].(string)
+	status, out := w.as("ada", http.MethodPut, nodes+"/"+id+"/publication", nil)
+	require.Equal(t, http.StatusOK, status, out)
+	status, out = w.as("ada", http.MethodPost, pages+"/"+id+"/move", map[string]any{"parent": secret["id"]})
+	require.Equal(t, http.StatusOK, status, out)
+	status, out = w.as("ada", http.MethodGet, nodes+"/"+id+"/sharing", nil)
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Nil(t, out["publication"], "the link of a page moved under a restricted one is gone")
+}
+
+// TestDocumentAccess_RestoringAPageToTheTopAsksManageWhereItLeavesARestriction
+// holds that a page whose parent is in the trash too comes back at the
+// top, out of the restriction it was under, which only a manager may do.
+func TestDocumentAccess_RestoringAPageToTheTopAsksManageWhereItLeavesARestriction(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	secret := w.page("Secret", "page")
+	secretID := secret["id"].(string)
+	status, out := w.share(secretID, map[string]any{
+		"shares": []map[string]any{
+			{"recipient": w.user("ada").String(), "role": "manage"},
+			{"recipient": w.user("bob").String(), "role": "edit"},
+		},
+		"listedOnly": true,
+	})
+	require.Equal(t, http.StatusOK, status, out)
+	inside := w.child("Inside", secretID)
+	insideID := inside["id"].(string)
+	status, out = w.as("ada", http.MethodDelete, pages+"/"+secretID, nil)
+	require.Equal(t, http.StatusOK, status, out)
+
+	status, out = w.as("bob", http.MethodPost, pages+"/"+insideID+"/restore", nil)
+	refused(t, status, "an editor restores nothing out of a restriction")
+	status, out = w.as("ada", http.MethodPost, pages+"/"+insideID+"/restore", nil)
 	assert.Equal(t, http.StatusOK, status, "a manager does: %v", out)
 }
 
@@ -228,4 +304,95 @@ func TestDocumentAccess_ATeamIsNotDeletedWhileItIsTheOnlyManagerOfAListedPage(t 
 	require.NoError(t, w.pool.QueryRow(context.Background(),
 		`SELECT count(*) FROM cowork_shares WHERE recipient_grn = $1`, w.eng.String()).Scan(&left))
 	assert.Zero(t, left, "its shares go with it")
+}
+
+// TestDocumentAccess_APageRouteNotServedYetAsksThePageFirst holds that a
+// route that answers 501 answers it only to a caller who may act on the
+// page, and a page the caller cannot read as one that is not there.
+func TestDocumentAccess_APageRouteNotServedYetAsksThePageFirst(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	page := w.page("Plans", "page")
+	id := page["id"].(string)
+	secret := w.page("Secret", "page")
+	secretID := secret["id"].(string)
+	w.listOnly(secretID)
+	routes := []struct{ method, path string }{
+		{http.MethodGet, "/blocks"},
+		{http.MethodPost, "/edits"},
+		{http.MethodPost, "/revert"},
+		{http.MethodPost, "/take-back"},
+		{http.MethodPut, "/versions/1/name"},
+	}
+	for _, r := range routes {
+		status, _ := w.as("ada", r.method, pages+"/"+id+r.path, map[string]any{})
+		assert.Equal(t, http.StatusNotImplemented, status, "a manager is told it is not served: %s", r.path)
+		status, _ = w.as("cy", r.method, pages+"/"+secretID+r.path, map[string]any{})
+		assert.Equal(t, http.StatusNotFound, status, "a page cy cannot read is not there: %s", r.path)
+		if r.method != http.MethodGet {
+			status, _ = w.as("cy", r.method, pages+"/"+id+r.path, map[string]any{})
+			assert.Equal(t, http.StatusForbidden, status, "a viewer may not write it: %s", r.path)
+		}
+	}
+}
+
+// TestDocumentAccess_PurgingAsksManageOnWhatIsRestrictedUnderThePage
+// holds that an editor of a restricted page under a page trashes the
+// page with it, and does not purge it, which is the manager's.
+func TestDocumentAccess_PurgingAsksManageOnWhatIsRestrictedUnderThePage(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	top := w.page("Plans", "page")
+	topID := top["id"].(string)
+	hidden := w.child("Budget", topID)
+	status, out := w.share(hidden["id"].(string), map[string]any{
+		"shares": []map[string]any{
+			{"recipient": w.user("ada").String(), "role": "manage"},
+			{"recipient": w.user("bob").String(), "role": "edit"},
+		},
+		"listedOnly": true,
+	})
+	require.Equal(t, http.StatusOK, status, out)
+
+	status, out = w.as("bob", http.MethodDelete, pages+"/"+topID, nil)
+	require.Equal(t, http.StatusOK, status, "an editor of what is under it trashes it: %v", out)
+	status, out = w.as("bob", http.MethodPost, nodes+"/"+topID+"/purge", nil)
+	assert.Equal(t, http.StatusForbidden, status, "but does not purge what they do not manage: %v", out)
+	status, out = w.as("ada", http.MethodPost, nodes+"/"+topID+"/purge", nil)
+	assert.Equal(t, http.StatusOK, status, "a manager does: %v", out)
+}
+
+// TestDocumentAccess_AMeetingIsFoundByItsIDWhateverItsAge holds that an
+// action item goes to a meeting that is not among a room's latest.
+func TestDocumentAccess_AMeetingIsFoundByItsIDWhateverItsAge(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	room := w.page("Talk", "chat_room")
+	roomID := room["id"].(string)
+	var first string
+	for i := range 25 {
+		status, m := w.as("ada", http.MethodPost, pages+"/"+roomID+"/room/meetings", map[string]any{"title": "Sync"})
+		require.Equal(t, http.StatusCreated, status, m)
+		id := m["id"].(string)
+		if i == 0 {
+			first = id
+		}
+		status, out := w.as("ada", http.MethodPost, nodes+"/"+roomID+"/room/meetings/"+id+"/end", nil)
+		require.Equal(t, http.StatusOK, status, out)
+	}
+	status, out := w.as("ada", http.MethodPost, pages+"/"+roomID+"/room/meetings/"+first+"/action-items", map[string]any{"title": "Late"})
+	assert.Equal(t, http.StatusCreated, status, "the first of 25 meetings is found: %v", out)
+}
+
+// TestDocumentAccess_ATodoMadeWithoutAnAssigneeIsTheCreatorsToDo holds
+// that a to-do the legacy node route creates is planned and accountable
+// to its editor, so it is in their list.
+func TestDocumentAccess_ATodoMadeWithoutAnAssigneeIsTheCreatorsToDo(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	status, out := w.as("bob", http.MethodPost, nodes, map[string]any{"type": "todo", "name": "Pay the invoice"})
+	require.Equal(t, http.StatusCreated, status, out)
+	status, list := w.as("bob", http.MethodGet, "/v1/orgs/acme/cowork/my-todos", nil)
+	require.Equal(t, http.StatusOK, status, list)
+	assert.True(t, mentions(list, "Pay the invoice"), "the to-do is in the creator's list: %v", list)
 }

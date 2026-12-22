@@ -153,6 +153,15 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			if err := s.mayOn(r.WithContext(policydecision.AsProbe(r.Context())), c, id, org.ActionDocumentRead); err != nil {
 				return
 			}
+			// A delegated token's three switches are read again: the bot
+			// was switched off, its owner suspended or the device that
+			// asked disconnected since the stream opened.
+			if !c.user.OnBehalfOf.IsZero() {
+				if s.issuer == nil || s.issuer.StillAccepted(r.Context(), c.user.OnBehalfOf, c.user.GRN,
+					c.user.DelegationDevice, c.user.DelegationSession) != nil {
+					return
+				}
+			}
 			if _, err := io.WriteString(w, keepAliveComment); err != nil {
 				return
 			}

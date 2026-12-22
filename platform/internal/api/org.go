@@ -410,12 +410,19 @@ func (s *Server) pageDenial(r *http.Request, c *caller, orgGRN, target grn.GRN, 
 	if err != nil {
 		return err
 	}
-	if !found || action == org.ActionDocumentRead {
+	if action == org.ActionDocumentRead {
 		return missing
 	}
+	// The question is asked whether or not the page is there, so a page
+	// the caller may not read and an ID that names none cost the same
+	// number of questions to the policy service, and its latency does
+	// not tell them apart.
 	readable, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, target, org.ActionDocumentRead)
 	if err != nil {
 		return err
+	}
+	if !found {
+		return missing
 	}
 	if !readable {
 		return missing

@@ -141,9 +141,11 @@ func (s *Server) mayUnder(r *http.Request, c *caller, parent, action string) err
 
 // mayAsBot refuses unless the registered bot held holds action on the
 // page id: its credential is the whole of its authority (ADR-0294), and
-// a page it was not given is no page of its own.
-func (s *Server) mayAsBot(r *http.Request, org, held grn.GRN, id, action string) error {
-	c := &caller{org: org, user: &user.User{GRN: held}}
+// a page it was not given is no page of its own. held is the party the
+// route resolved, so a delegated token is asked as the bot for its
+// owner and never as the bot alone (ADR-0374 decision 4).
+func (s *Server) mayAsBot(r *http.Request, org grn.GRN, held *user.User, id, action string) error {
+	c := &caller{org: org, user: held}
 	return s.mayOn(r, c, id, action)
 }
 
@@ -164,7 +166,8 @@ func (s *Server) PurgeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	if err := s.mayDeleteUnder(r, c, id); err != nil {
+	checked, err := s.mayDeleteUnder(r, c, id, org.ActionDocumentManage)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -174,7 +177,7 @@ func (s *Server) PurgeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	ctx, raised := s.recording(r.Context())
-	if err := s.cowork.PurgeNode(ctx, c.org, c.user.GRN.String(), id, manager); err != nil {
+	if err := s.cowork.PurgeNode(ctx, c.org, c.user.GRN.String(), id, manager, checked); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -320,23 +323,25 @@ func (s *Server) mayRestore(r *http.Request, c *caller, id string) error {
 	return s.mayReach(r, c, id, n.Parent, "")
 }
 
-// mayDeleteUnder refuses unless the caller may write every page shared
-// only to those listed under the page id: a subtree that goes to the
-// trash or is purged takes them with it, and a page the caller may not
-// write is not theirs to delete. The answer names no title.
-func (s *Server) mayDeleteUnder(r *http.Request, c *caller, id string) error {
+// mayDeleteUnder refuses unless the caller holds action on every page
+// shared only to those listed under the page id: a subtree that goes to
+// the trash or is purged takes them with it, and a page the caller may
+// not write, or for a purge manage, is not theirs to delete. The answer
+// names no title. It answers the set it asked about, which the delete
+// holds to in its own transaction, and refuses where that is another.
+func (s *Server) mayDeleteUnder(r *http.Request, c *caller, id, action string) ([]string, error) {
 	listed, err := s.cowork.ListedUnder(r.Context(), c.org, id)
 	if err != nil || len(listed) == 0 {
-		return err
+		return nil, err
 	}
-	kept, err := visible(s, r, c, org.ActionDocumentWrite, listed, func(id string) grn.GRN { return docOf(c.org, id) })
+	kept, err := visible(s, r, c, action, listed, func(id string) grn.GRN { return docOf(c.org, id) })
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(kept) != len(listed) {
-		return errorx.New(errorx.KindPermissionDenied, "a page under it is one you may not delete")
+		return nil, errorx.New(errorx.KindPermissionDenied, "a page under it is one you may not delete")
 	}
-	return nil
+	return listed, nil
 }
 
 // reads says whether the policy service lets who read the page, a

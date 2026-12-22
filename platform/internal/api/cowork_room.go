@@ -199,11 +199,11 @@ func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.Registe
 	if s.cowork == nil {
 		return chatSelf{}, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
-	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
+	held, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		return chatSelf{}, err
 	}
-	who := chatSelf{org: orgGRN(orgSlug), me: held.String()}
+	who := chatSelf{org: orgGRN(orgSlug), me: held.GRN.String()}
 	if err := s.mayAsBot(r, who.org, held, id, action); err != nil {
 		return chatSelf{}, err
 	}
@@ -348,22 +348,11 @@ func (s *Server) mayStartMeeting(r *http.Request, c *caller, room string, parent
 // which the action item is linked from, and where the to-do goes: under
 // the parent the draft names, or else under the meeting page's own.
 func (s *Server) mayAddActionItem(r *http.Request, c *caller, room, meeting string, parent *string) error {
-	rm, err := s.cowork.Room(r.Context(), c.org, room)
+	m, err := s.cowork.Meeting(r.Context(), c.org, room, meeting)
 	if err != nil {
 		return err
 	}
-	page := ""
-	for _, m := range append([]document.Meeting{}, rm.Meetings...) {
-		if m.ID == meeting {
-			page = m.Page
-		}
-	}
-	if rm.Live != nil && rm.Live.ID == meeting {
-		page = rm.Live.Page
-	}
-	if page == "" {
-		return document.ErrNoMeeting
-	}
+	page := m.Page
 	if err := s.mayOn(r, c, page, org.ActionDocumentWrite); err != nil {
 		return err
 	}

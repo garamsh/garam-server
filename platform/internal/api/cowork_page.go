@@ -14,7 +14,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
-	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -47,9 +46,9 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 		questions := make([]policydecision.Question, 0, len(chunk)*per)
 		for _, n := range chunk {
 			for _, act := range actions {
-				questions = append(questions, policydecision.Question{
-					Subject: c.user.GRN, Action: documentActions[act], Resource: docOf(c.org, n.ID), Probe: true,
-				})
+				q := partiesOf(c.user)
+				q.Action, q.Resource, q.Probe = documentActions[act], docOf(c.org, n.ID), true
+				questions = append(questions, q)
 			}
 		}
 		decisions, err := s.decisions.Evaluations(r.Context(), questions)
@@ -114,6 +113,16 @@ func sheetToAPI(sheet cowork.Sheet) apigen.CoworkSheet {
 	}
 	if out.Views == nil {
 		out.Views = []apigen.CoworkPageView{}
+	}
+	// A view's filter and sort are lists the spec requires, empty where
+	// the view has none, and never null.
+	for i := range out.Views {
+		if out.Views[i].Filter == nil {
+			out.Views[i].Filter = []apigen.CoworkCondition{}
+		}
+		if out.Views[i].Sort == nil {
+			out.Views[i].Sort = []apigen.CoworkSortKey{}
+		}
 	}
 	return out
 }
@@ -464,11 +473,12 @@ func (s *Server) TrashCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	if err := s.mayDeleteUnder(r, c, id); err != nil {
+	checked, err := s.mayDeleteUnder(r, c, id, org.ActionDocumentWrite)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id)
+	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id, checked)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -831,7 +841,7 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, errorx.New(errorx.KindUnavailable, "Cowork is not configured"))
 		return
 	}
-	held, err := s.botCall(r, orgSlug, bot, org.ActionDocumentWrite)
+	held, err := s.botActor(r, orgSlug, bot, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -845,14 +855,14 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.String(), id, document.Run{
+	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.GRN.String(), id, document.Run{
 		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
 	})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	botCaller := &caller{org: orgGRN(orgSlug), user: &user.User{GRN: held}}
+	botCaller := &caller{org: orgGRN(orgSlug), user: held}
 	a, err := s.accessOf(r, botCaller, []document.Node{n})
 	if err != nil {
 		writeError(w, err)

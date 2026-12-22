@@ -103,7 +103,7 @@ func TestCoworkSharing_PagesCopiesAndPublicationsHoldAgainstTheSchema(t *testing
 	pub, err = store.Publish(ctx, w.org, ada, page.ID)
 	require.NoError(t, err)
 
-	_, err = store.TrashNode(ctx, w.org, ada, page.ID)
+	_, err = store.TrashNode(ctx, w.org, ada, page.ID, nil)
 	require.NoError(t, err)
 	_, err = store.Published(ctx, pub.Token)
 	assert.ErrorIs(t, err, document.ErrUnpublished, "a page in the trash is not public")

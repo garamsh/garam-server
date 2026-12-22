@@ -148,6 +148,19 @@ func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience stri
 	return claims, accepted, nil
 }
 
+// StillAccepted reads again the three switches a delegated token was
+// accepted under: the bot is on and its owner still the owner, the
+// registrant not suspended, and the device and session that asked still
+// standing. A request held open past its acceptance, a stream, asks it
+// each time it would otherwise go on, as the proof that opened it is
+// spent and cannot be asked again. A refusal is [ErrDelegationRefused].
+func (i *Issuer) StillAccepted(ctx context.Context, owner, bot grn.GRN, clientID, sessionID string) error {
+	if i.botOwners == nil {
+		return errorx.New(errorx.KindUnavailable, "identity: no bot token is accepted here")
+	}
+	return i.readSwitches(ctx, owner, bot, clientID, sessionID)
+}
+
 // readSwitches reads, at this request, what the token's issuing
 // assumed (ADR-0362 decision 9): the bot's owner is still owner and the
 // bot is on, which [Issuer.OwnerOf] reads, a suspended registrant, an

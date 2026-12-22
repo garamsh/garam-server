@@ -406,8 +406,8 @@ func (s *Server) ListCoworkRecipients(w http.ResponseWriter, r *http.Request) {
 // organization is listed where the policy service lets recipient read
 // it: a share is no other road to a page than the page's own routes
 // (ADR-0373).
-func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient string) {
-	pages, err := s.cowork.SharedWith(r.Context(), recipient)
+func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient sharee) {
+	pages, err := s.cowork.SharedWith(r.Context(), recipient.id())
 	if err != nil {
 		writeError(w, err)
 		return
@@ -424,22 +424,30 @@ func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient st
 	writeJSON(w, http.StatusOK, out)
 }
 
-// sharedSubject is recipient as the policy service is asked about it.
-func sharedSubject(recipient string) (*user.User, error) {
-	g, err := grn.Parse(recipient)
-	if err != nil {
-		return nil, errorx.New(errorx.KindPermissionDenied, "not a member of this org")
+// sharee is who a route of what is shared acts as: the party the
+// policy service is asked about, which for a bot's delegated token is
+// the bot for its owner, and never the bot alone (ADR-0374 decision 4).
+type sharee struct{ who *user.User }
+
+func (e sharee) id() string { return e.who.GRN.String() }
+
+// sharee is the signed-in member who calls a route of what is shared
+// with them.
+func (s *Server) sharee(r *http.Request) (sharee, error) {
+	if s.cowork == nil {
+		return sharee{}, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
-	return &user.User{GRN: g}, nil
+	u, err := s.currentUser(r)
+	if err != nil {
+		return sharee{}, err
+	}
+	return sharee{u}, nil
 }
 
 // readableShared keeps the shared pages recipient may read: a copy, and
 // a page of an organization the policy service lets recipient read.
-func (s *Server) readableShared(r *http.Request, recipient string, pages []document.SharedPage) ([]document.SharedPage, error) {
-	who, err := sharedSubject(recipient)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) readableShared(r *http.Request, recipient sharee, pages []document.SharedPage) ([]document.SharedPage, error) {
+	who := recipient.who
 	byOrg := map[string][]document.SharedPage{}
 	for _, p := range pages {
 		if p.Kind == document.SharedNode {
@@ -471,19 +479,15 @@ func (s *Server) readableShared(r *http.Request, recipient string, pages []docum
 // mayOnShared refuses unless the policy service lets recipient take
 // action on the organization's page a share names, as it does on the
 // page's own routes. A copy is the owner's own and is not asked.
-func (s *Server) mayOnShared(r *http.Request, recipient string, p document.SharedPage, action string) error {
+func (s *Server) mayOnShared(r *http.Request, recipient sharee, p document.SharedPage, action string) error {
 	if p.Kind != document.SharedNode {
 		return nil
 	}
-	who, err := sharedSubject(recipient)
-	if err != nil {
-		return err
-	}
-	return s.mayOn(r, &caller{org: orgGRN(p.Org), user: who}, p.Node, action)
+	return s.mayOn(r, &caller{org: orgGRN(p.Org), user: recipient.who}, p.Node, action)
 }
 
-func (s *Server) sharedPage(w http.ResponseWriter, r *http.Request, recipient, share string) {
-	p, err := s.cowork.SharedPage(r.Context(), recipient, share)
+func (s *Server) sharedPage(w http.ResponseWriter, r *http.Request, recipient sharee, share string) {
+	p, err := s.cowork.SharedPage(r.Context(), recipient.id(), share)
 	if err == nil {
 		err = s.mayOnShared(r, recipient, p, org.ActionDocumentRead)
 	}
@@ -494,13 +498,13 @@ func (s *Server) sharedPage(w http.ResponseWriter, r *http.Request, recipient, s
 	writeJSON(w, http.StatusOK, sharedPageToAPI(p, true))
 }
 
-func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient, share string) {
+func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient sharee, share string) {
 	var body apigen.CoworkSharedChange
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	cur, err := s.cowork.SharedPage(r.Context(), recipient, share)
+	cur, err := s.cowork.SharedPage(r.Context(), recipient.id(), share)
 	if err == nil {
 		err = s.mayOnShared(r, recipient, cur, org.ActionDocumentWrite)
 	}
@@ -508,7 +512,7 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient,
 		writeError(w, err)
 		return
 	}
-	p, err := s.cowork.ChangeShared(r.Context(), recipient, share, body.Body, body.Version)
+	p, err := s.cowork.ChangeShared(r.Context(), recipient.id(), share, body.Body, body.Version)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -516,13 +520,13 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient,
 	writeJSON(w, http.StatusOK, sharedPageToAPI(p, true))
 }
 
-func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient, share string) {
+func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient sharee, share string) {
 	var body apigen.CoworkCommentDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	cur, err := s.cowork.SharedPage(r.Context(), recipient, share)
+	cur, err := s.cowork.SharedPage(r.Context(), recipient.id(), share)
 	if err == nil {
 		err = s.mayOnShared(r, recipient, cur, org.ActionDocumentComment)
 	}
@@ -530,7 +534,7 @@ func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient
 		writeError(w, err)
 		return
 	}
-	c, err := s.cowork.CommentShared(r.Context(), recipient, share, body.Body)
+	c, err := s.cowork.CommentShared(r.Context(), recipient.id(), share, body.Body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -540,7 +544,7 @@ func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient
 
 // ListCoworkSharedWithMe answers the pages shared with the caller.
 func (s *Server) ListCoworkSharedWithMe(w http.ResponseWriter, r *http.Request) {
-	me, err := s.me(r)
+	me, err := s.sharee(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -550,7 +554,7 @@ func (s *Server) ListCoworkSharedWithMe(w http.ResponseWriter, r *http.Request) 
 
 // GetCoworkSharedPage reads a page shared with the caller.
 func (s *Server) GetCoworkSharedPage(w http.ResponseWriter, r *http.Request, share apigen.CoworkShareID) {
-	me, err := s.me(r)
+	me, err := s.sharee(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -560,7 +564,7 @@ func (s *Server) GetCoworkSharedPage(w http.ResponseWriter, r *http.Request, sha
 
 // ChangeCoworkSharedPage writes a page shared with the caller to edit.
 func (s *Server) ChangeCoworkSharedPage(w http.ResponseWriter, r *http.Request, share apigen.CoworkShareID) {
-	me, err := s.me(r)
+	me, err := s.sharee(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -570,7 +574,7 @@ func (s *Server) ChangeCoworkSharedPage(w http.ResponseWriter, r *http.Request, 
 
 // CommentCoworkSharedPage comments on a page shared with the caller.
 func (s *Server) CommentCoworkSharedPage(w http.ResponseWriter, r *http.Request, share apigen.CoworkShareID) {
-	me, err := s.me(r)
+	me, err := s.sharee(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -580,12 +584,12 @@ func (s *Server) CommentCoworkSharedPage(w http.ResponseWriter, r *http.Request,
 
 // ExportCoworkSharedPage sends a page shared with the caller as a file.
 func (s *Server) ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, share apigen.CoworkShareID, params apigen.ExportCoworkSharedPageParams) {
-	me, err := s.me(r)
+	me, err := s.sharee(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	p, err := s.cowork.SharedPage(r.Context(), me, share)
+	p, err := s.cowork.SharedPage(r.Context(), me.id(), share)
 	if err == nil {
 		err = s.mayOnShared(r, me, p, org.ActionDocumentRead)
 	}
@@ -596,16 +600,17 @@ func (s *Server) ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, 
 	writeExport(w, p.Name, p.Body, params.Format)
 }
 
-// sharingBot is the registered bot presenting its credential, by GRN.
-func (s *Server) sharingBot(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, action string) (string, error) {
+// sharingBot is the registered bot presenting its credential or its
+// delegated token, and the owner that token speaks for.
+func (s *Server) sharingBot(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, action string) (sharee, error) {
 	if s.cowork == nil {
-		return "", errorx.New(errorx.KindUnavailable, "Cowork is not configured")
+		return sharee{}, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
-	held, err := s.botCall(r, orgSlug, bot, action)
+	who, err := s.botActor(r, orgSlug, bot, action)
 	if err != nil {
-		return "", err
+		return sharee{}, err
 	}
-	return held.String(), nil
+	return sharee{who}, nil
 }
 
 // ListBotCoworkShared answers the pages shared with the bot.
