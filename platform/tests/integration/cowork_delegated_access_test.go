@@ -12,13 +12,16 @@ import (
 	"encoding/pem"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -56,7 +59,7 @@ func (s deskSessions) GetByID(_ context.Context, id string) (*authn.Session, err
 	if id != "sid-desk" {
 		return nil, authn.ErrSessionNotFound
 	}
-	return &authn.Session{User: s.owner, ID: id, Kind: authn.SessionCLI, ExpiresAt: time.Now().Add(time.Hour)}, nil
+	return &authn.Session{User: s.owner, ID: id, Kind: authn.SessionCLI, Key: "device-key", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
 // noPersonalBots holds no bot an owner registered outside an
@@ -345,7 +348,7 @@ func TestDocumentAccess_OnARestrictedPageTheListIsTheMostAPersonHolds(t *testing
 // speaks for the organization and stands behind no session, and what it
 // reaches is the bot's alone. The organization's own reach opens no page
 // shared only to those listed, no scope is passed over, and the token is
-// refused once its device is cut.
+// refused once its declaration is deleted or its device cut.
 func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing.T) {
 	w := newAccessWorld(t)
 	ctx := context.Background()
@@ -391,10 +394,41 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	require.Equal(t, http.StatusOK, status, "opened again: "+raw)
 
 	// A stream it holds open asks this again at each keep-alive.
-	require.NoError(t, w.issuer.StillAccepted(ctx, grn.Org("acme"), placed, device.String(), ""))
+	held := func(issued time.Time) error {
+		return w.issuer.StillAccepted(ctx, identity.Accepted{
+			Owner: grn.Org("acme"), Bot: placed, ClientID: device.String(), IssuedAt: issued})
+	}
+	apps, keys := apppg.New(w.pool), connectorKeys(t)
+	require.NoError(t, apps.BindKey(ctx, device, keys[0], nil))
+	require.NoError(t, held(time.Now()))
+	require.NoError(t, apps.RevokeKey(ctx, device, keys[0].KID()))
+	require.ErrorIs(t, held(time.Now()), identity.ErrDelegationRefused, "the key that asked was withdrawn")
+	require.NoError(t, apps.BindKey(ctx, device, keys[1], nil))
+	require.NoError(t, held(time.Now().Add(time.Minute)), "a token asked for with the key it holds now")
+
+	// A bot declared where no trigger marks it for the feed is one the
+	// policy service has not heard of, which is asked again.
+	unmarked := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
+		cfg.ConnConfig.RuntimeParams["session_replication_role"] = "replica"
+	})
+	_, _, err = botpg.New(unmarked).Declare(ctx, device, "decl-acme-unheard", object(t, "unheard"))
+	require.NoError(t, err)
+	status, raw = w.asDelegated(identity.Delegation{
+		Owner: grn.Org("acme"), Bot: grn.New("acme", "bot", "decl-acme-unheard"), Scope: []string{read}, ClientID: device.String(),
+	}, http.MethodGet, path, nil)
+	assert.Equal(t, http.StatusServiceUnavailable, status, raw)
+
+	// The bot of a declaration that was deleted is nobody's to the
+	// policy service, which is a refusal and not a service unreached.
+	_, err = botpg.New(w.pool).Tombstone(ctx, device, id)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond)
+	status, raw = ask(http.MethodGet, path, nil, read)
+	assert.Equal(t, http.StatusForbidden, status, raw)
+
 	_, err = w.pool.Exec(ctx, `DELETE FROM instances WHERE grn = $1`, device.String())
 	require.NoError(t, err)
-	require.ErrorIs(t, w.issuer.StillAccepted(ctx, grn.Org("acme"), placed, device.String(), ""), identity.ErrDelegationRefused)
+	require.ErrorIs(t, held(time.Now().Add(time.Minute)), identity.ErrDelegationRefused, "the device is gone")
 	status, _ = ask(http.MethodGet, pages, nil, read)
 	assert.Equal(t, http.StatusUnauthorized, status, "the device is cut")
 }

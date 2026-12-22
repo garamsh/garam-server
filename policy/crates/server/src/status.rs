@@ -22,6 +22,10 @@ pub(crate) enum ServiceError {
     /// (ADR-0366).
     #[error("the actor is refused: {0}")]
     Actor(&'static str),
+    /// A question's actor that is a bot of someone other than its
+    /// subject, or that this service holds none of (ADR-0366).
+    #[error("the actor is refused: its bot is not the subject's")]
+    ActorNotSubjects,
     /// A write to an entity type another service owns (ADR-0130 §8).
     #[error("this caller does not own {0}")]
     NotOwned(String),
@@ -95,6 +99,7 @@ impl ServiceError {
             Self::Missing(_)
                 | Self::Grounds(_)
                 | Self::Actor(_)
+                | Self::ActorNotSubjects
                 | Self::Decision(
                     Error::Evaluation(_) | Error::PrincipalNotApplicable(_) | Error::Entities(_)
                 )
@@ -140,7 +145,11 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
         }
         ServiceError::Decision(Error::PrincipalNotApplicable(_)) => {
             tracing::info!(error = ?error, "refused a question: the action does not apply to the principal");
-            principal_not_applicable(error)
+            refused_for(error, PRINCIPAL_NOT_APPLICABLE)
+        }
+        ServiceError::ActorNotSubjects => {
+            tracing::info!(error = ?error, "refused a question: its bot is not the subject's");
+            refused_for(error, ACTOR_NOT_SUBJECTS)
         }
         ServiceError::Missing(_)
         | ServiceError::Malformed(_)
@@ -179,7 +188,11 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
 /// the action does not apply to carries (ADR-0167).
 pub(crate) const PRINCIPAL_NOT_APPLICABLE: &str = "PRINCIPAL_NOT_APPLICABLE";
 
-/// The domain of that `ErrorInfo`: whose reason it is.
+/// The reason a refusal of a bot that is not its subject's carries, so
+/// the platform answers it as a refusal and not as a failure to ask.
+pub(crate) const ACTOR_NOT_SUBJECTS: &str = "ACTOR_NOT_SUBJECTS";
+
+/// The domain of those `ErrorInfo`s: whose reason it is.
 pub(crate) const REASON_DOMAIN: &str = "garam.policy.v1";
 
 /// `google.rpc.Status`, the message `grpc-status-details-bin` holds.
@@ -205,11 +218,11 @@ struct ErrorInfo {
 /// `INVALID_ARGUMENT`, as every refused question is, with the cause
 /// named in an `ErrorInfo` detail so a client reads it without reading
 /// the message (ADR-0167).
-fn principal_not_applicable(error: &ServiceError) -> Status {
+fn refused_for(error: &ServiceError, reason: &str) -> Status {
     use prost::Message;
     let message = error.to_string();
     let info = ErrorInfo {
-        reason: PRINCIPAL_NOT_APPLICABLE.to_owned(),
+        reason: reason.to_owned(),
         domain: REASON_DOMAIN.to_owned(),
     };
     let details = RpcStatus {
@@ -311,11 +324,29 @@ mod tests {
     }
 
     #[test]
+    fn a_bot_that_is_not_the_subjects_is_named_in_an_error_info() {
+        let error = ServiceError::ActorNotSubjects;
+
+        let status = to_status(&error);
+
+        assert_eq!(status.code(), tonic::Code::InvalidArgument);
+        assert_eq!(
+            infos(&status),
+            vec![ErrorInfo {
+                reason: "ACTOR_NOT_SUBJECTS".into(),
+                domain: "garam.policy.v1".into(),
+            }]
+        );
+        assert!(error.is_the_questions());
+    }
+
+    #[test]
     fn every_other_refusal_of_a_question_names_no_cause() {
         for error in [
             ServiceError::Decision(Error::Evaluation(cause())),
             ServiceError::Decision(Error::Entities(cause())),
             ServiceError::Missing("the subject"),
+            ServiceError::Actor("its type is not bot"),
         ] {
             let status = to_status(&error);
 
