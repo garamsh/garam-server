@@ -7,10 +7,11 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useShellCowork } from "@/app/console/_components/cowork/report";
 import { usePageActions } from "@/app/console/_components/page-actions";
+import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
 import CoworkHome from "@/app/console/orgs/[org]/cowork/page";
@@ -22,12 +23,12 @@ import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
+const pushed = vi.hoisted(() => vi.fn());
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-const pushed = vi.hoisted(() => [] as string[]);
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -35,10 +36,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  useRouter: () => ({
-    refresh: () => {},
-    push: (url: string) => pushed.push(url),
-  }),
+  useRouter: () => ({ refresh: () => {}, push: pushed }),
   usePathname: () => "/console/orgs/acme/cowork/p-plan",
 }));
 
@@ -118,8 +116,10 @@ async function open(node: string) {
 
 beforeEach(() => {
   language.value = "en";
-  pushed.length = 0;
+  pushed.mockClear();
 });
+
+afterEach(() => dropPorts());
 
 describe("the organization's Cowork home", () => {
   it("lists the pages at the top, without the bots' memory", async () => {
@@ -239,7 +239,7 @@ describe("the palette's new kinds", () => {
     fireEvent.click(await screen.findByRole("button", { name: label }));
 
     await waitFor(() =>
-      expect(pushed).toEqual(["/console/orgs/acme/cowork/p-made"]),
+      expect(pushed.mock.calls).toEqual([["/console/orgs/acme/cowork/p-made"]]),
     );
     expect(sent).toEqual([{ kind, after: "p-plan" }]);
   });
@@ -280,12 +280,11 @@ describe("a to-do's done button", () => {
   });
 
   it.each([
-    ["a page with no status", undefined, "allow"],
-    ["a to-do already done", "done", "allow"],
-    ["a caller who may only view", "doing", "deny"],
-  ] as const)("is not on %s", async (_, status, effect) => {
-    answer([todo(status)]);
-    server.use(answerPermissionChecks(() => effect));
+    ["a page with no status", undefined, "edit"],
+    ["a to-do already done", "done", "edit"],
+    ["a caller who may only view", "doing", "view"],
+  ] as const)("is not on %s", async (_, status, role) => {
+    answer([{ ...todo(status), access: { role, own: false } }]);
     await open("p-plan");
 
     await screen.findByRole("textbox", { name: "Title" });
@@ -319,7 +318,7 @@ describe("a page on the shared screens", () => {
   });
 
   it("edits nothing for a caller who may only view it", async () => {
-    answer([PLAN]);
+    answer([{ ...PLAN, access: { role: "view", own: false } }]);
     server.use(answerPermissionChecks(() => "deny"));
     await open("p-plan");
 
@@ -330,6 +329,36 @@ describe("a page on the shared screens", () => {
       "aria-readonly",
       "true",
     );
+  });
+
+  it("takes the person to Chat to ask a bot", async () => {
+    answer([coworkPage({ id: "p-plan", title: "Launch plan" })]);
+    await open("p-plan");
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Ask a bot" }));
+
+    await waitFor(() =>
+      expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/chat"),
+    );
+  });
+
+  it("marks a backlink with the kind of the page that links", async () => {
+    answer([PLAN]);
+    server.use(
+      http.get(`${BASE}/pages/p-plan/backlinks`, () =>
+        HttpResponse.json({
+          pages: [
+            coworkPage({ id: "p-board", title: "Board", kind: "canvas" }),
+          ],
+        }),
+      ),
+    );
+    await open("p-plan");
+
+    const link = await screen.findByRole("link", { name: "Board" });
+    expect(link.querySelector(".lucide-pen-tool")).not.toBeNull();
   });
 
   it("says a page that is not there is not there", async () => {
@@ -355,9 +384,11 @@ describe("a canvas page", () => {
   ].join("\n");
 
   it("draws a canvas page by page and edits no markdown body", async () => {
-    const drawing = board({ body: BOARD_BODY });
+    const drawing = board({
+      body: BOARD_BODY,
+      access: { role: "view", own: false },
+    });
     answer([drawing]);
-    server.use(answerPermissionChecks(() => "deny"));
     await open("p-board");
 
     expect(
@@ -374,6 +405,12 @@ describe("a canvas page", () => {
     server.use(
       http.patch(`${BASE}/nodes/:node`, async ({ request }) => {
         sent.push((await request.json()) as { version: number; body: string });
+        const body = sent[0].body.replace('"name":"Plan"', '"name":"Saved"');
+        server.use(
+          http.get(`${BASE}/pages/p-board`, () =>
+            HttpResponse.json({ ...drawing, body, version: 5 }),
+          ),
+        );
         return HttpResponse.json({ ...drawing, version: 5 });
       }),
     );
@@ -401,6 +438,8 @@ describe("a canvas page", () => {
     );
     expect(sent).toHaveLength(1);
     expect(sent[0].version).toBe(4);
+    // What was saved is read before the editor closes.
+    expect(screen.getByRole("img", { name: "Page 1: Saved" })).toBeVisible();
     const lines = sent[0].body.split("\n");
     expect(lines.slice(0, 3)).toEqual(BOARD_BODY.split("\n"));
     expect(JSON.parse(lines[3])).toMatchObject({ id: "e2", type: "ellipse" });

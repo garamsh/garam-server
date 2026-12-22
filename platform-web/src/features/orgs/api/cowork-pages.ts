@@ -98,6 +98,21 @@ const TakeBackParser = parserFor<Schemas["CoworkPageTakeBackAnswer"]>()(
   }),
 );
 
+// How long one call waits. The browser sends Server Actions one at a
+// time, so a call that never answered would hold every save behind it.
+const CALL_LIMIT_MS = 15_000;
+
+function called<T>(
+  path: string,
+  parser: Parameters<typeof garamFetchAuthenticated<T>>[1],
+  init?: RequestInit,
+): Promise<T> {
+  return garamFetchAuthenticated(path, parser, {
+    ...init,
+    signal: AbortSignal.timeout(CALL_LIMIT_MS),
+  });
+}
+
 const Id = z.string().min(1).max(512);
 const Version = z.number().int().positive();
 
@@ -148,7 +163,7 @@ async function everyPage(path: string) {
   const all: Schemas["CoworkPage"][] = [];
   let token: string | undefined;
   do {
-    const found = await garamFetchAuthenticated(
+    const found = await called(
       token === undefined
         ? path
         : `${path}${path.includes("?") ? "&" : "?"}pageToken=${encodeURIComponent(token)}`,
@@ -177,7 +192,7 @@ export async function listPages(
 }
 
 export async function getPage(org: string, id: string) {
-  return reply(() => garamFetchAuthenticated(pagePath(org, id), PageParser));
+  return reply(() => called(pagePath(org, id), PageParser));
 }
 
 export async function createPage(
@@ -185,11 +200,7 @@ export async function createPage(
   draft: Schemas["CoworkPageDraft"],
 ) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
-      `${cowork(org)}/pages`,
-      PageParser,
-      send("POST", draft),
-    ),
+    called(`${cowork(org)}/pages`, PageParser, send("POST", draft)),
   );
   if (made.ok) redraw(org);
   return made;
@@ -201,11 +212,7 @@ export async function changePage(
   change: Schemas["CoworkPageChange"],
 ) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
-      pagePath(org, id),
-      PageParser,
-      send("PATCH", change),
-    ),
+    called(pagePath(org, id), PageParser, send("PATCH", change)),
   );
   if (made.ok && change.title !== undefined) redraw(org);
   return made;
@@ -217,11 +224,7 @@ export async function setPageProperties(
   patch: Schemas["CoworkPropertyPatch"],
 ) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
-      `${pagePath(org, id)}/properties`,
-      PageParser,
-      send("PATCH", patch),
-    ),
+    called(`${pagePath(org, id)}/properties`, PageParser, send("PATCH", patch)),
   );
   if (made.ok) redraw(org);
   return made;
@@ -233,11 +236,7 @@ export async function changeSheet(
   change: Schemas["CoworkSheetChange"],
 ) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
-      `${pagePath(org, id)}/sheet`,
-      PageParser,
-      send("PUT", change),
-    ),
+    called(`${pagePath(org, id)}/sheet`, PageParser, send("PUT", change)),
   );
   if (made.ok) redraw(org);
   return made;
@@ -249,12 +248,7 @@ export async function movePage(
   move: Schemas["CoworkPageMove"],
 ) {
   const made = await reply(
-    () =>
-      garamFetchAuthenticated(
-        `${pagePath(org, id)}/move`,
-        PageParser,
-        send("POST", move),
-      ),
+    () => called(`${pagePath(org, id)}/move`, PageParser, send("POST", move)),
     "cowork.noManagerMove",
   );
   if (made.ok) redraw(org);
@@ -263,7 +257,7 @@ export async function movePage(
 
 export async function trashPage(org: string, id: string) {
   const made = await reply(() =>
-    garamFetchAuthenticated(pagePath(org, id), PageParser, send("DELETE")),
+    called(pagePath(org, id), PageParser, send("DELETE")),
   );
   if (made.ok) redraw(org);
   return made;
@@ -271,11 +265,7 @@ export async function trashPage(org: string, id: string) {
 
 export async function restorePage(org: string, id: string) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
-      `${pagePath(org, id)}/restore`,
-      PageParser,
-      send("POST"),
-    ),
+    called(`${pagePath(org, id)}/restore`, PageParser, send("POST")),
   );
   if (made.ok) redraw(org);
   return made;
@@ -291,7 +281,7 @@ export async function queryView(
     const rows: Schemas["CoworkPage"][] = [];
     let pageToken: string | undefined;
     do {
-      const found = await garamFetchAuthenticated(
+      const found = await called(
         `${pagePath(org, id)}/views/${encodeURIComponent(Id.parse(view))}/query`,
         ViewAnswerParser,
         send("POST", { ...query, pageToken }),
@@ -307,16 +297,14 @@ export async function queryView(
 export async function listVersions(org: string, id: string) {
   return reply(async () => {
     const path = `${pagePath(org, id)}/versions`;
-    const { versions } = await garamFetchAuthenticated(path, VersionListParser);
+    const { versions } = await called(path, VersionListParser);
     const whole: Schemas["CoworkPageVersion"][] = [];
     for (let at = 0; at < versions.length; at += 8) {
       whole.push(
         ...(await Promise.all(
           versions
             .slice(at, at + 8)
-            .map((v) =>
-              garamFetchAuthenticated(`${path}/${v.version}`, VersionParser),
-            ),
+            .map((v) => called(`${path}/${v.version}`, VersionParser)),
         )),
       );
     }
@@ -331,7 +319,7 @@ export async function nameVersion(
   name: string,
 ) {
   return reply(() =>
-    garamFetchAuthenticated(
+    called(
       `${pagePath(org, id)}/versions/${Version.parse(version)}/name`,
       VersionParser,
       send("PUT", { name }),
@@ -345,11 +333,7 @@ export async function revertPage(
   revert: Schemas["CoworkPageRevert"],
 ) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
-      `${pagePath(org, id)}/revert`,
-      RevertParser,
-      send("POST", revert),
-    ),
+    called(`${pagePath(org, id)}/revert`, RevertParser, send("POST", revert)),
   );
   if (made.ok) redraw(org);
   return made;
@@ -361,7 +345,7 @@ export async function takeBackPageChanges(
   takeBack: Schemas["CoworkPageTakeBack"],
 ) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
+    called(
       `${pagePath(org, id)}/take-back`,
       TakeBackParser,
       send("POST", takeBack),
@@ -372,9 +356,7 @@ export async function takeBackPageChanges(
 }
 
 export async function listPageBlocks(org: string, id: string) {
-  return reply(() =>
-    garamFetchAuthenticated(`${pagePath(org, id)}/blocks`, BlocksParser),
-  );
+  return reply(() => called(`${pagePath(org, id)}/blocks`, BlocksParser));
 }
 
 export async function editPage(
@@ -383,11 +365,7 @@ export async function editPage(
   edit: Schemas["CoworkPageEdit"],
 ) {
   return reply(() =>
-    garamFetchAuthenticated(
-      `${pagePath(org, id)}/edits`,
-      EditParser,
-      send("POST", edit),
-    ),
+    called(`${pagePath(org, id)}/edits`, EditParser, send("POST", edit)),
   );
 }
 
@@ -402,7 +380,7 @@ export async function copyPageFile(
     const held = await garamRequest(
       `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(from))}/file`,
     );
-    return garamFetchAuthenticated(
+    return called(
       `${pagePath(org, to)}/file?version=${Version.parse(version)}`,
       PageParser,
       {
@@ -423,7 +401,7 @@ export async function setPageShares(
   list: Schemas["CoworkShareList"],
 ) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
+    called(
       `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(id))}/sharing`,
       z.unknown(),
       send("PUT", list),
@@ -436,7 +414,7 @@ export async function setPageShares(
 /** Puts a page at a public link, or takes the link down. */
 export async function publishPage(org: string, id: string, on: boolean) {
   const made = await reply(() =>
-    garamFetchAuthenticated(
+    called(
       `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(id))}/publication`,
       z.unknown(),
       send(on ? "PUT" : "DELETE"),
@@ -449,7 +427,7 @@ export async function publishPage(org: string, id: string, on: boolean) {
 /** Who a page is shared with, read by the screens as they open it. */
 export async function getSharing(org: string, id: string) {
   return reply(() =>
-    garamFetchAuthenticated(
+    called(
       `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(id))}/sharing`,
       SharingParser,
     ),
@@ -459,7 +437,7 @@ export async function getSharing(org: string, id: string) {
 /** The pages whose title or body holds the words, the best first. */
 export async function searchPages(org: string, words: string) {
   return reply(async () => {
-    const found = await garamFetchAuthenticated(
+    const found = await called(
       `${cowork(org)}/page-search?q=${encodeURIComponent(words)}`,
       PageListParser,
     );

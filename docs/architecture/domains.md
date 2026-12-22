@@ -447,17 +447,20 @@ on the next handshake without a restart (ADR-0040). The key goes through
 the rule above on every read; the certificate beside it is public. It
 depends on `errorx` only. One domain reads it, the messaging domain's
 `platform/internal/message/transit`, for the OpenBao token on every call
-(ADR-0104); `platform/internal/ca` reads the key-encryption key through
+(ADR-0104), which the Cowork's root key shares (ADR-0379);
+`platform/internal/ca` reads the key-encryption key through
 it, and the composition root reads the machine listener's pair through
 it.
 
 `platform/internal/ca` holds the sealer the key-encryption key opens
 (ADR-0016): the message signing keys are sealed through it unless a
-transit provider holds them (ADR-0104). It signs nothing, and garam
+transit provider holds them (ADR-0104), and in development the
+Cowork's space keys (ADR-0379). It signs nothing, and garam
 holds no certificate authority of its own (ADR-0118). The rows of
 `certificate_authorities` an earlier release wrote are dropped with
 the table (ADR-0121), so no sealed authority key is kept. The
-composition root alone imports `platform/internal/ca`.
+composition root and `platform/internal/document/seal` import
+`platform/internal/ca`.
 
 `platform/internal/health` holds what liveness and readiness mean and
 the two probes every serve command mounts (ADR-0021). No domain imports

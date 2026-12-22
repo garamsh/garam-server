@@ -1,0 +1,7 @@
+# A role with the token file, which logs in to nothing.
+# expects: is refused beside api.transit.tokenFile
+api:
+  transit:
+    identityFile: ""
+    tokenFile: /vault/secrets/token
+    authRole: garam-api

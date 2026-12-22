@@ -124,8 +124,9 @@ of it is disposable:
   here it is thrown away with the temporary directory, so nothing
   renews.
 - The certificate that root signs is valid for a month.
-- The key-encryption key seals message signing keys that exist only in
-  this cluster's database.
+- The key-encryption key seals message signing keys, and stands in for
+  the Cowork's root key (ADR-0379), both only in this cluster's
+  database.
 
 **A real key-encryption key is not like this.** A cluster that loses one
 loses every key sealed under it, with no recovery

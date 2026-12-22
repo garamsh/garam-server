@@ -830,7 +830,9 @@ func (s *Server) ListCoworkPageBacklinks(w http.ResponseWriter, r *http.Request,
 
 // GetCoworkPageTree answers every page outside the trash and the
 // memory.
-func (s *Server) GetCoworkPageTree(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+// This server keeps no tasks yet, so a tree asked for without them
+// leaves nothing out.
+func (s *Server) GetCoworkPageTree(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, _ apigen.GetCoworkPageTreeParams) {
 	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)

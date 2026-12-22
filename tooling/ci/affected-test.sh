@@ -86,6 +86,25 @@ has '  web: depends on lib'
 has 'affected: 3 of 4 modules'
 grep -q '^  tooling:' "$out" && fail "tooling was selected by a change to lib: $(cat "$out")"
 
+# A module's suites are one job, and a job for each part where it
+# names them.
+cases=$((cases + 1))
+printf 'ci:\nsuites:\nsuites-parts:\n\t@echo part-1 part-2\n' >"$repo/web/Makefile"
+rm -f "$scratch/github-output"
+change lib/lib.go
+grep -qxF 'suites=[{"module":"lib","target":"suites"},{"module":"web","target":"part-1"},{"module":"web","target":"part-2"}]' "$scratch/github-output" \
+	|| fail "the suites are not lib's one job and web's two parts: $(cat "$scratch/github-output")"
+
+# Parts that name nothing would run no suite and read as a pass.
+cases=$((cases + 1))
+printf 'ci:\nsuites:\nsuites-parts:\n\t@true\n' >"$repo/web/Makefile"
+if (cd "$repo" && tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
+	fail "a suites-parts naming no target was not refused: $(cat "$out")"
+else
+	has 'affected: make -C web suites-parts named no target'
+fi
+printf 'ci:\nsuites:\n' >"$repo/web/Makefile"
+
 cases=$((cases + 1))
 change go.work
 has '  lib: root file go.work'

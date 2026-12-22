@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
 import CoworkHome from "@/app/console/orgs/[org]/cowork/page";
@@ -50,6 +51,9 @@ beforeEach(() => {
     },
   );
 });
+
+// A port outlives its route, and would carry one test's pages into the next.
+afterEach(() => dropPorts());
 
 /** Draws one page's screen on a server that holds tasks. */
 async function open() {

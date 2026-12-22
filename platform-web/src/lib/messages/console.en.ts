@@ -21,6 +21,20 @@ export const consoleEn = {
   "console.sessions.pageTitle": "Sessions — garam",
   "console.sessions.subject": "your sessions",
 
+  // The password form on that page.
+  "console.password.title": "Change password",
+  "console.password.current": "Current password",
+  "console.password.new": "New password",
+  "console.password.hint":
+    "At least 15 characters. Your other sessions are signed out.",
+  "console.password.submit": "Change password",
+  "console.password.changing": "Changing…",
+  "console.password.changed": "Password changed.",
+  "console.password.wrong": "The current password is wrong.",
+  "console.password.length": "The new password must be 15 to 128 characters.",
+  "console.password.none": "This account has no password.",
+  "console.password.tooMany": "Too many attempts. Try again later.",
+
   // The "Your access" panel (your-access.tsx, access-reading.ts).
   "console.access.title": "Your access",
   "console.access.everything": "You can do everything.",

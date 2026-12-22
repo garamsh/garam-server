@@ -32,6 +32,20 @@ function report(next: ShellCowork | null) {
   for (const listener of listeners) listener();
 }
 
+/**
+ * Takes a page the reader may no longer read off the list column, until
+ * the route reports again.
+ */
+export function forgetShellPage(id: string) {
+  if (reported === null) return;
+  const others = (pages: WirePage[]) => pages.filter((page) => page.id !== id);
+  report({
+    ...reported,
+    tree: others(reported.tree),
+    pins: others(reported.pins),
+  });
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

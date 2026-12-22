@@ -1248,13 +1248,28 @@ func (s *fakePasswordCredentialStore) Get(_ context.Context, userGRN grn.GRN) (a
 	return v, nil
 }
 
-func (s *fakePasswordCredentialStore) Replace(_ context.Context, userGRN grn.GRN, v authn.Verifier) error {
+func (s *fakePasswordCredentialStore) Replace(_ context.Context, userGRN grn.GRN, held, fresh authn.Verifier) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.replaceRefused {
 		return errorx.New(errorx.KindUnavailable, "password credential store is gone")
 	}
-	s.byUser[userGRN.String()] = v
+	if s.byUser[userGRN.String()] == held {
+		s.byUser[userGRN.String()] = fresh
+	}
+	return nil
+}
+
+// Change writes over the verifier held. Ending the other sign-ins and
+// recording the change are the Postgres statement's, which the
+// integration tests exercise.
+func (s *fakePasswordCredentialStore) Change(_ context.Context, userGRN grn.GRN, held, fresh authn.Verifier, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.byUser[userGRN.String()] != held {
+		return authn.ErrPasswordRejected
+	}
+	s.byUser[userGRN.String()] = fresh
 	return nil
 }
 

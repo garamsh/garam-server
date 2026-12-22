@@ -389,7 +389,7 @@ func TestDocumentAccess_WhoIsInATeamOnTheListAboveIsOnIt(t *testing.T) {
 	require.NoError(t, orgs.RemoveGroupMember(ctx, w.eng, w.user("dee")))
 	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 20*time.Millisecond)
 	assert.Empty(t, w.roleOf("dee", low), "out of the team, the list above refuses them")
-	sharing, err := documentpg.New(w.pool, yjsEngine(t)).Sharing(ctx, orgRootGRN("acme"), low)
+	sharing, err := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)).Sharing(ctx, orgRootGRN("acme"), low)
 	require.NoError(t, err)
 	assert.Len(t, sharing.Shares, 1, "and their share stays")
 }

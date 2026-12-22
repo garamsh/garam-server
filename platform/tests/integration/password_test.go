@@ -56,7 +56,7 @@ func TestPasswordCredentialStore_RoundTrip(t *testing.T) {
 
 	second, err := authn.NewVerifier(integrationPassword)
 	require.NoError(t, err)
-	require.NoError(t, credentials.Replace(ctx, alice, second))
+	require.NoError(t, credentials.Replace(ctx, alice, first, second))
 	held, err = credentials.Get(ctx, alice)
 	require.NoError(t, err)
 	assert.Equal(t, second, held)

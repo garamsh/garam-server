@@ -6,13 +6,13 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261221235321-f37d92d00971
-	github.com/garamsh/garam/bot/api v0.22.1-0.20261221235321-f37d92d00971
-	github.com/garamsh/garam/lib/cowork v0.0.0-20261221235321-f37d92d00971
-	github.com/garamsh/garam/lib/errorx v0.0.0-20261221235321-f37d92d00971
-	github.com/garamsh/garam/lib/grn v0.0.0-20261221235321-f37d92d00971
-	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261221235321-f37d92d00971
-	github.com/garamsh/garam/lib/tracing v0.0.0-20261221235321-f37d92d00971
+	github.com/garamsh/garam/api v0.0.0-20261222062104-07248f8b7c12
+	github.com/garamsh/garam/bot/api v0.22.1-0.20261222062104-07248f8b7c12
+	github.com/garamsh/garam/lib/cowork v0.0.0-20261222062104-07248f8b7c12
+	github.com/garamsh/garam/lib/errorx v0.0.0-20261222062104-07248f8b7c12
+	github.com/garamsh/garam/lib/grn v0.0.0-20261222062104-07248f8b7c12
+	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261222062104-07248f8b7c12
+	github.com/garamsh/garam/lib/tracing v0.0.0-20261222062104-07248f8b7c12
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/uuid v1.6.0
@@ -36,6 +36,7 @@ require (
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
+	golang.org/x/sync v0.25.0
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261005182115-fad411399dd8
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
@@ -99,9 +100,9 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
-	github.com/garamsh/garam/garam-cli v0.0.0-20261221235321-f37d92d00971 // indirect
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261221235321-f37d92d00971 // indirect
-	github.com/garamsh/garam/lib/session v0.0.0-20261221235321-f37d92d00971 // indirect
+	github.com/garamsh/garam/garam-cli v0.0.0-20261222062104-07248f8b7c12 // indirect
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261222062104-07248f8b7c12 // indirect
+	github.com/garamsh/garam/lib/session v0.0.0-20261222062104-07248f8b7c12 // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-gremlins/gremlins v0.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -234,7 +235,6 @@ require (
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/exp v0.0.0-20261011100332-faecfb24eb49 // indirect
-	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261209163622-71384a4e5764 // indirect
 	golang.org/x/term v0.49.0 // indirect

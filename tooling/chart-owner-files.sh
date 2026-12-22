@@ -20,18 +20,40 @@
 # none, as the kubelet resolves it. For the signing key and the Apple
 # key it also holds that the process reads the path the copy wrote.
 #
-# CHART_DIR, CHART_FULL_VALUES and HELM arrive in the environment;
-# deploy/charts/Makefile holds them. The value file is the one that
-# names the signing key's Secret for both workloads.
+# The OpenBao identity is a service account token no copy is made of
+# (ADR-0379): the kubelet writes it 0600 to the pod's account and opens
+# it to the pod's fsGroup for reading, 0640, and the process refuses any
+# wider mode. That holds only in a pod that names an fsGroup, so for the
+# api in the default render, which logs in, and the machine listener in
+# the full one it reads the fsGroup, the audience, the expiry, the
+# directory and the path the process reads.
+#
+# CHART_DIR, CHART_FULL_VALUES, CHART_DEFAULT_VALUES and HELM arrive in
+# the environment; deploy/charts/Makefile holds them. The full value
+# file is the one that names the signing key's Secret for both
+# workloads.
 
 set -e
-echo "chart-owner-files: key material, policy pair, signing key, Apple key, registry credential key, app connections and live channel SVID, from $CHART_FULL_VALUES — mode, owner and directory only, $CHART_DIR/README.md §What the checks are complete over"
+echo "chart-owner-files: key material, policy pair, signing key, Apple key, registry credential key, app connections, live channel SVID and OpenBao identity, from $CHART_FULL_VALUES and $CHART_DEFAULT_VALUES — mode, owner and directory only, $CHART_DIR/README.md §What the checks are complete over"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
-$HELM template garam "$CHART_DIR" --values "$CHART_FULL_VALUES" >"$out/raw"
-awk -v d="$out" '/^---$/ { n++ } { print > (d "/doc" n) }' "$out/raw"
+for v in full default; do
+	mkdir "$out/$v"
+	if [ "$v" = full ]; then values="$CHART_FULL_VALUES"; else values="$CHART_DEFAULT_VALUES"; fi
+	$HELM template garam "$CHART_DIR" --values "$values" >"$out/$v/raw"
+	awk -v d="$out/$v" '/^---$/ { n++ } { print > (d "/doc" n) }' "$out/$v/raw"
+done
 
 checked=0
+
+# deployment <render> <workload>: the file its Deployment is in.
+deployment() {
+	doc=""
+	for f in "$out/$1"/doc*; do
+		if grep -q '^kind: Deployment$' "$f" && grep -q "app.kubernetes.io/component: $2\$" "$f"; then doc="$f"; fi
+	done
+	test -n "$doc" || { echo "chart-owner-files: the $1 render holds no $2 Deployment — the parse is broken"; exit 1; }
+}
 
 # copy <workload> <name> <mode> <dir> [<file> [<env>]]: the copy named
 # <name> in the <workload> pod, installed <mode> under <dir>; with
@@ -44,11 +66,7 @@ copy() {
 	dir="$4"
 	file="${5:-}"
 	env="${6:-GARAM_POLICY_SIGNING_KEY_FILE}"
-	doc=""
-	for f in "$out"/doc*; do
-		if grep -q '^kind: Deployment$' "$f" && grep -q "app.kubernetes.io/component: $comp\$" "$f"; then doc="$f"; fi
-	done
-	test -n "$doc" || { echo "chart-owner-files: the render holds no $comp Deployment — the parse is broken"; exit 1; }
+	deployment full "$comp"
 	init="$(awk -v n="$name" '$0 == "        - name: " n { p = 1; print; next } p && /^        - name: / { p = 0 } p { print }' "$doc")"
 	test -n "$init" || { echo "chart-owner-files: $comp renders no $name init container"; exit 1; }
 	echo "$init" | grep -q "install -m $mode \"[^\"]*/\$f\" \"$dir/\$f\"" \
@@ -82,3 +100,26 @@ copy machine connections 0400 /run/garam/connections connection-kek.hex GARAM_CO
 copy api spiffe-svid 0400 /run/garam/spiffe-svid tls.key GARAM_SPIFFE_KEY_FILE
 copy machine spiffe-svid 0400 /run/garam/spiffe-svid tls.key GARAM_SPIFFE_KEY_FILE
 test "$checked" -eq 10 || { echo "chart-owner-files: $checked copies read, expected 10"; exit 1; }
+
+# identity <render> <workload> <dir>: the service account token the
+# <workload> pod logs in to OpenBao with, at <dir>/token.
+identity() {
+	deployment "$1" "$2"
+	gid="$(sed -n 's/^        fsGroup: \([0-9]*\)$/\1/p' "$doc")"
+	test -n "$gid" && grep -q "^        runAsGroup: $gid\$" "$doc" \
+		|| { echo "chart-owner-files: $2's pod names no fsGroup its containers run in, so its OpenBao identity is written 0644 or to a group they are not in"; exit 1; }
+	volume="$(awk '$0 == "        - name: transit-identity" { p = 1; next } p && /^(        - name: |[^ ])/ { p = 0 } p { print }' "$doc")"
+	echo "$volume" | grep -q 'audience: "[^"]' && echo "$volume" | grep -qE 'expirationSeconds: [1-9][0-9]*$' \
+		&& echo "$volume" | grep -q 'path: token$' \
+		|| { echo "chart-owner-files: $2's OpenBao identity is not a token of one audience and an expiry"; exit 1; }
+	! echo "$volume" | grep -qi 'mode:' \
+		|| { echo "chart-owner-files: $2's OpenBao identity sets a mode of its own"; exit 1; }
+	awk '/^          volumeMounts:$/ { p = 1; next } /^[^ ]|^      [a-z]/ { p = 0 } p { print }' "$doc" | grep -A2 'name: transit-identity$' | tr -d '\n' | grep -q "mountPath: $3 .*readOnly: true" \
+		|| { echo "chart-owner-files: $2's container does not mount $3 read-only"; exit 1; }
+	grep -A1 'name: GARAM_TRANSIT_IDENTITY_FILE$' "$doc" | grep -q "value: \"$3/token\"" \
+		|| { echo "chart-owner-files: $2's process does not read $3/token"; exit 1; }
+	echo "chart-owner-files: $2 transit-identity — projected for its audience to fsGroup $gid, mounted read-only at $3"
+}
+
+identity default api /run/garam/openbao
+identity full machine /run/garam/openbao

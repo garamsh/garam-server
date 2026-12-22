@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LocaleProvider } from "@/lib/messages/locale-context";
+import { portFor } from "@/app/console/_components/cowork/ports";
 import { AppSettingsMenu, UserMenu } from "@/app/console/_components/user-menu";
 import { commentMethods } from "@/features/orgs/actions";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
@@ -68,6 +69,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
     localStorage.setItem("garam.unsent.draft.task-1", "{}");
+    const held = portFor("alice", "acme", "UTC");
 
     await user.click(screen.getByRole("button", { name: "Your account" }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
@@ -75,6 +77,8 @@ describe("user menu", () => {
     expect(loggedOut).toHaveBeenCalled();
     // What was written of a task leaves with the person.
     expect(localStorage.getItem("garam.unsent.draft.task-1")).toBeNull();
+    // So does the port holding what the server had not kept.
+    expect(portFor("alice", "acme", "UTC")).not.toBe(held);
   });
 
   it("drops the comments written and not sent as the person signs out", async () => {

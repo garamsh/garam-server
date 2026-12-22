@@ -3,6 +3,10 @@ export {
   decideDeviceCode,
   type DecideDeviceCodeState,
 } from "./api/decide-device-code";
+export {
+  changePassword,
+  type ChangePasswordState,
+} from "./api/change-password";
 export { logOut } from "./api/log-out";
 export { revokeSession, type RevokeSessionState } from "./api/revoke-session";
 export {

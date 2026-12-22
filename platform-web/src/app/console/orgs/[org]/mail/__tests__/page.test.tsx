@@ -51,7 +51,8 @@ describe("the mail an administrator sent to every member", () => {
     expect(
       items.map((item) => within(item).getByRole("heading").textContent),
     ).toEqual(["Office closed", "Welcome"]);
-    expect(within(items[0]).getByText(/From Sam/)).toBeInTheDocument();
+    expect(within(items[0]).getByText("Sam")).toBeInTheDocument();
+    expect(within(items[0]).getByText("Acme")).toBeInTheDocument();
     expect(within(items[0]).getByText(/See you Monday/)).toBeInTheDocument();
     expect(screen.queryByText("Globex only")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -144,8 +145,10 @@ describe("the mail an administrator sent to every member", () => {
 
     await renderServerComponent(OrgMailPage(params));
 
-    expect(screen.getByRole("list", { name: "수신함" })).toBeInTheDocument();
-    expect(screen.getByText(/Sam 님이 보냄/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "받은 편지함" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Sam")).toBeInTheDocument();
     language.value = "en";
   });
 });

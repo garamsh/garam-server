@@ -40,11 +40,15 @@ type fakeBao struct {
 	denyLogin   bool
 	renewStatus int
 	forbidAll   bool
+	// namespaces is each request's X-Vault-Namespace, nil where none
+	// was sent, by path.
+	namespaces map[string][]string
 }
 
 func (f *fakeBao) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.namespaces[r.URL.Path] = r.Header.Values("X-Vault-Namespace")
 	switch r.URL.Path {
 	case "/v1/auth/jwt/login", "/v1/auth/workload/jwt/login":
 		var req map[string]string
@@ -93,11 +97,12 @@ func (f *fakeBao) grant(w http.ResponseWriter, token string) {
 // loginCustodian starts f over TLS and answers a custodian that logs in
 // to it, with the identity file written owner-only and a clock the test
 // moves.
-func loginCustodian(t *testing.T, f *fakeBao, mount string) (*transit.Custodian, string, *time.Time) {
+func loginCustodian(t *testing.T, f *fakeBao, mount string, more ...func(*transit.Settings)) (*transit.Custodian, string, *time.Time) {
 	t.Helper()
 	f.keyType = "ecdsa-p256"
 	f.lease = 100
 	f.valid = map[string]bool{}
+	f.namespaces = map[string][]string{}
 	srv := httptest.NewTLSServer(f)
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
@@ -105,9 +110,13 @@ func loginCustodian(t *testing.T, f *fakeBao, mount string) (*transit.Custodian,
 	require.NoError(t, os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600))
 	idFile := filepath.Join(dir, "identity")
 	require.NoError(t, os.WriteFile(idFile, []byte(identity+"\n"), 0o600))
-	c, err := transit.New(transit.Settings{
+	settings := transit.Settings{
 		Address: srv.URL, CAFile: caFile, IdentityFile: idFile, AuthMount: mount, AuthRole: "garam", Key: "garam",
-	})
+	}
+	for _, m := range more {
+		m(&settings)
+	}
+	c, err := transit.New(settings)
 	require.NoError(t, err)
 	clock := time.Now()
 	require.True(t, transit.SetClock(c, func() time.Time { return clock }))
@@ -136,6 +145,74 @@ func TestLogin_LogsInAtTheMountItIsGiven(t *testing.T) {
 	_, err := c.Create(context.Background())
 	require.NoError(t, err)
 	assert.Len(t, f.logins, 1)
+}
+
+// TestLogin_NamesTheNamespaceInEveryRequest holds that a login, a
+// renewal and a Transit call each carry the namespace, and that none
+// carries the header where the deployment names none.
+func TestLogin_NamesTheNamespaceInEveryRequest(t *testing.T) {
+	for name, want := range map[string][]string{"garam/prod": {"garam/prod"}, "": nil} {
+		t.Run("namespace "+strconv.Quote(name), func(t *testing.T) {
+			f := &fakeBao{}
+			c, _, clock := loginCustodian(t, f, "", func(s *transit.Settings) { s.Namespace = name })
+			_, err := c.Create(context.Background())
+			require.NoError(t, err)
+			*clock = clock.Add(70 * time.Second)
+			_, err = c.Create(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, map[string][]string{
+				"/v1/auth/jwt/login":            want,
+				"/v1/auth/token/renew-self":     want,
+				"/v1/transit/keys/garam/rotate": want,
+			}, f.namespaces)
+		})
+	}
+}
+
+// project writes identity into dir as a kubelet does a projected
+// service account token: a file the group may read, behind a link that
+// a renewal swaps in one rename. It answers the path a container reads.
+func project(t *testing.T, dir, version, identity string) string {
+	t.Helper()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, version), 0o755))
+	file := filepath.Join(dir, version, "token")
+	require.NoError(t, os.WriteFile(file, []byte(identity), 0o600))
+	require.NoError(t, os.Chmod(file, 0o640))
+	require.NoError(t, os.Symlink(version, filepath.Join(dir, "..data_tmp")))
+	require.NoError(t, os.Rename(filepath.Join(dir, "..data_tmp"), filepath.Join(dir, "..data")))
+	path := filepath.Join(dir, "token")
+	if _, err := os.Lstat(path); err != nil {
+		require.NoError(t, os.Symlink(filepath.Join("..data", "token"), path))
+	}
+	return path
+}
+
+// TestLogin_PresentsTheProjectedTokenTheKubeletRenewed holds that the
+// login after a renewed projection reads the new token, and none reads
+// a projection other users could.
+func TestLogin_PresentsTheProjectedTokenTheKubeletRenewed(t *testing.T) {
+	f := &fakeBao{}
+	dir := t.TempDir()
+	path := project(t, dir, "..1", "eyJ.first")
+	c, _, clock := loginCustodian(t, f, "", func(s *transit.Settings) { s.IdentityFile = path })
+	_, err := c.Create(context.Background())
+	require.NoError(t, err)
+
+	project(t, dir, "..2", "eyJ.second")
+	require.NoError(t, os.RemoveAll(filepath.Join(dir, "..1")))
+	f.renewStatus = http.StatusForbidden
+	*clock = clock.Add(200 * time.Second) // past the lease: the token is gone
+	_, err = c.Create(context.Background())
+	require.NoError(t, err)
+	require.Len(t, f.logins, 2)
+	assert.Equal(t, "eyJ.first", f.logins[0]["jwt"])
+	assert.Equal(t, "eyJ.second", f.logins[1]["jwt"])
+
+	require.NoError(t, os.Chmod(filepath.Join(dir, "..2", "token"), 0o644))
+	*clock = clock.Add(200 * time.Second)
+	_, err = c.Create(context.Background())
+	require.Error(t, err)
+	assert.Len(t, f.logins, 2, "an identity others can read is not presented")
 }
 
 func TestLogin_RenewsBeforeTheLeaseLapses(t *testing.T) {
@@ -261,6 +338,7 @@ func TestNew_RefusesTheIdentityFormWhereItCannotWork(t *testing.T) {
 		"no role":                     func(s *transit.Settings) { s.AuthRole = "" },
 		"both files":                  func(s *transit.Settings) { s.TokenFile = tokenFile },
 		"a mount that climbs":         func(s *transit.Settings) { s.AuthMount = "a/../b" },
+		"a namespace that climbs":     func(s *transit.Settings) { s.Namespace = "a/../b" },
 		"neither file":                func(s *transit.Settings) { s.IdentityFile = "" },
 	} {
 		t.Run(name, func(t *testing.T) {

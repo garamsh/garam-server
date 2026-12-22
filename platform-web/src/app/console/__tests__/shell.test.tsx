@@ -329,7 +329,7 @@ describe("the menu", () => {
 
     expect(entries("메뉴")).toEqual([
       "채팅",
-      "수신함",
+      "받은 편지함",
       "Cowork",
       "봇",
       "제품",

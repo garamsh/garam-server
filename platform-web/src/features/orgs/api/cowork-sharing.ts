@@ -31,6 +31,7 @@ const Share = z.object({
   name: z.string(),
   bot: z.boolean(),
   role: Role,
+  pageOnly: z.boolean().optional(),
   by: z.string(),
   at: z.string(),
 });

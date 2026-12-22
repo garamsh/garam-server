@@ -50,12 +50,10 @@ function taken<T>(reply: api.Reply<T>): T {
   throw new CoworkError(reply.message, reply.status);
 }
 
-// A screen's grant reaches the pages under its page too.
-const shareDraft = ({ who, role }: Grant) => ({
-  recipient: who,
-  role,
-  pageOnly: false,
-});
+// How long a page's own access is taken as last read: the screen and
+// the list column ask for the same pages, again with every read of the
+// tree.
+const SHARING_KEPT_MS = 60_000;
 
 /** How often an open page is read again for what others wrote. */
 export const LIVE_MS = 5000;
@@ -124,6 +122,11 @@ export function createCoworkPort(
     return page;
   }
 
+  const shared = new Map<
+    string,
+    { at: number; found: Promise<Schemas["CoworkSharing"]> }
+  >();
+
   const titleOf = (id: string) => pages.get(id)?.title ?? "";
 
   function keep(wire: WirePage, order = 0): Page {
@@ -143,10 +146,29 @@ export function createCoworkPort(
   const keepList = (found: WirePage[]) =>
     inOrder(found).map(([wire, at]) => keep(wire, at));
 
+  // Nothing is kept of a page the person may no longer read.
+  const forget = (id: string) => {
+    bodies.delete(id);
+    pages.delete(id);
+    versions.delete(id);
+    shared.delete(id);
+    given.delete(id);
+  };
+  // What a read answers for a page that is not the person's to read, or
+  // is not there. Any other failure may pass.
+  const gone = (status: number) => status === 403 || status === 404;
+
+  // One page read whole: a body it leaves out is an empty one, and not
+  // one a list left out.
+  const whole = (wire: WirePage) => keep({ ...wire, body: wire.body ?? "" });
+
   const read = (id: string) => {
     const found = api
       .getPage(org, id)
-      .then((reply) => keep(taken(reply)))
+      .then((reply) => {
+        if (!reply.ok && gone(reply.status)) forget(id);
+        return whole(taken(reply));
+      })
       .finally(() => reading.delete(id));
     reading.set(id, found);
     return found;
@@ -179,6 +201,40 @@ export function createCoworkPort(
       read.push(readVersion(v, body, timeZone));
     }
     return read.reverse();
+  }
+
+  function sharingOf(id: string) {
+    const kept = shared.get(id);
+    if (kept && Date.now() - kept.at < SHARING_KEPT_MS) return kept.found;
+    const found = api.getSharing(org, id).then(taken);
+    shared.set(id, { at: Date.now(), found });
+    // A read that failed is asked again.
+    found.catch(() => shared.delete(id));
+    return found;
+  }
+
+  // The screens' grant says nothing of whether it stops at its page, so
+  // what the server holds of that is sent back. Managing reaches the
+  // pages under.
+  async function writeShares(
+    id: string,
+    grants: Grant[],
+    listedOnly?: boolean,
+  ) {
+    const { shares } = taken(await api.getSharing(org, id));
+    const held = new Map(shares.map((s) => [s.recipient, s.pageOnly]));
+    shared.delete(id);
+    taken(
+      await api.setPageShares(org, id, {
+        shares: grants.map(({ who, role }) => ({
+          recipient: who,
+          role,
+          pageOnly: role !== "manage" && (held.get(who) ?? false),
+        })),
+        ...(listedOnly !== undefined && { listedOnly }),
+      }),
+    );
+    shared.delete(id);
   }
 
   const port: WebCoworkPort = {
@@ -279,6 +335,7 @@ export function createCoworkPort(
       keep(taken(await api.restorePage(org, id)));
     },
     async movePage(id, parent, after) {
+      shared.clear();
       keep(
         taken(
           await api.movePage(org, id, {
@@ -289,7 +346,7 @@ export function createCoworkPort(
       );
     },
 
-    openLive(id, onChange) {
+    openLive(id, onChange, onLost) {
       let closed = false;
       let reading = false;
       const timer = setInterval(async () => {
@@ -297,20 +354,26 @@ export function createCoworkPort(
         reading = true;
         const reply = await inTime(api.getPage(org, id)).catch(() => undefined);
         reading = false;
-        // A read that failed is read again at the next turn.
-        if (closed || !reply?.ok) return;
+        if (closed || !reply) return;
+        if (!reply.ok) {
+          // A read that only failed is read again at the next turn.
+          if (!gone(reply.status)) return;
+          close();
+          forget(id);
+          onLost?.(new CoworkError(reply.message, reply.status));
+          return;
+        }
         const wire = reply.value;
         // An answer older than what is held says nothing new.
         if (wire.version < (pages.get(id)?.version ?? 0)) return;
         if (markOf(wire) === given.get(id)) return;
-        onChange(told(keep(wire)));
+        onChange(told(whole(wire)));
       }, LIVE_MS);
-      return {
-        close: () => {
-          closed = true;
-          clearInterval(timer);
-        },
+      const close = () => {
+        closed = true;
+        clearInterval(timer);
       };
+      return { close };
     },
 
     async queryView(id, layout: ViewType, days?: Days) {
@@ -348,27 +411,12 @@ export function createCoworkPort(
       return (await current(id)).access.role;
     },
     async listShares(id) {
-      const { shares } = taken(await api.getSharing(org, id));
+      const { shares } = await sharingOf(id);
       return shares.map((s) => ({ who: s.recipient, role: s.role }));
     },
-    async setShares(id, grants) {
-      taken(
-        await api.setPageShares(org, id, {
-          shares: grants.map(shareDraft),
-        }),
-      );
-    },
-    async sharing(id) {
-      return taken(await api.getSharing(org, id));
-    },
-    async setSharing(id, grants, listedOnly) {
-      taken(
-        await api.setPageShares(org, id, {
-          shares: grants.map(shareDraft),
-          ...(listedOnly !== undefined && { listedOnly }),
-        }),
-      );
-    },
+    setShares: (id, grants) => writeShares(id, grants),
+    sharing: sharingOf,
+    setSharing: writeShares,
     async publish(id, on) {
       taken(await api.publishPage(org, id, on));
     },

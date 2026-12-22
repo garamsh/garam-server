@@ -166,7 +166,7 @@ export function SharedView(props: SharedViewProps) {
           name={wire.name}
           version={wire.version}
           body={wire.body ?? ""}
-          mayEdit={wire.role === "edit"}
+          mayEdit={wire.role === "edit" || wire.role === "manage"}
           merges={wire.kind === "node"}
         />
       </PageHeader>
