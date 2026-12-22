@@ -901,6 +901,43 @@ func TestCoworkUpload_AFileOfTheDatabaseGivesWayToOneOfTheStore(t *testing.T) {
 		"a version from before says nothing of its file")
 }
 
+// TestCoworkUpload_APageWithNoFileTakesOneThroughANewTitle finishes over
+// a file page nothing was put in, whose title changed meanwhile.
+func TestCoworkUpload_APageWithNoFileTakesOneThroughANewTitle(t *testing.T) {
+	ctx := context.Background()
+	w := newUploadWorld(t, "uploadnofile", filesIn(memory.New()))
+	n, err := w.store.CreateNode(ctx, w.org, w.ada, document.NodeDraft{Title: "Empty", Kind: document.NodeFile})
+	require.NoError(t, err)
+	require.Nil(t, n.File)
+	u, err := w.store.StartUpload(ctx, w.org, w.ada, document.UploadDraft{Name: "a.txt", Page: n.ID, Version: n.Version, Size: 1})
+	require.NoError(t, err)
+	require.NoError(t, w.store.PutUploadPart(ctx, w.org, w.ada, u.ID, 0, []byte("a")))
+	title := "Still empty"
+	n, err = w.store.ChangeNode(ctx, w.org, w.ada, n.ID, document.NodeChange{Title: &title, Version: n.Version})
+	require.NoError(t, err)
+	over, err := w.store.FinishUpload(ctx, w.org, w.ada, u.ID)
+	require.NoError(t, err)
+	assert.Equal(t, n.Version+1, over.Version)
+	assert.Equal(t, "a", string(fileBytes(t, w.store, w.org, over.ID)))
+}
+
+// TestCoworkUpload_NothingGoesOverAFileOfTheDatabaseThatMoved refuses an
+// upload over a page whose version moved while the database keeps its
+// file, since no version says which file that was.
+func TestCoworkUpload_NothingGoesOverAFileOfTheDatabaseThatMoved(t *testing.T) {
+	ctx := context.Background()
+	w := newSealedWorld(t, "uploaddbmoved")
+	ada := w.owner.String()
+	u, err := w.store.StartUpload(ctx, w.org, ada, document.UploadDraft{Name: "a.bin", Page: w.file, Version: 1})
+	require.NoError(t, err)
+	title := "Renamed"
+	_, err = w.store.ChangeNode(ctx, w.org, ada, w.file, document.NodeChange{Title: &title, Version: 1})
+	require.NoError(t, err)
+	_, err = w.store.FinishUpload(ctx, w.org, ada, u.ID)
+	assert.ErrorIs(t, err, document.ErrConflict)
+	assert.Equal(t, secret+" bytes", string(fileBytes(t, w.store, w.org, w.file)))
+}
+
 // TestCoworkUpload_SomebodyHasSoManyOpenAtOnce holds the twenty, which
 // another person's are not counted into and a lapsed one is not.
 func TestCoworkUpload_SomebodyHasSoManyOpenAtOnce(t *testing.T) {
@@ -943,12 +980,12 @@ func TestCoworkUpload_APieceThatDoesNotOpenEndsTheAnswer(t *testing.T) {
 	assert.ErrorIs(t, ended, cowork.ErrPieceDamaged)
 }
 
-// TestMigration000193_GoesBackOnlyWhileTheStoreHoldsNothing takes the
+// TestMigration000194_GoesBackOnlyWhileTheStoreHoldsNothing takes the
 // migration back over a file, which it refuses, and without one.
-func TestMigration000193_GoesBackOnlyWhileTheStoreHoldsNothing(t *testing.T) {
+func TestMigration000194_GoesBackOnlyWhileTheStoreHoldsNothing(t *testing.T) {
 	ctx := context.Background()
 	w := newUploadWorld(t, "mig189", filesIn(memory.New()))
-	down, err := os.ReadFile(migrationsDir(t) + "/000193_cowork_uploads.down.sql")
+	down, err := os.ReadFile(migrationsDir(t) + "/000194_cowork_uploads.down.sql")
 	require.NoError(t, err)
 	n := uploadFile(t, w.store, w.org, w.ada, document.UploadDraft{Name: "a.bin"}, []byte("a"))
 	back := func() error {

@@ -1,4 +1,4 @@
--- Takes back 000193, while the store holds nothing: these rows are the
+-- Takes back 000194, while the store holds nothing: these rows are the
 -- only record of what is in it and hold the only keys that open it. A
 -- release from before this runs beside the tables, so going back to one
 -- does not need this. The tables are held from before the count, so that
