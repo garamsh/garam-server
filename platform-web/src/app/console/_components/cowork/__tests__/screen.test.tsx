@@ -245,3 +245,39 @@ describe("a page's properties", () => {
     ]);
   });
 });
+
+describe("an empty page started from a built-in template", () => {
+  it("takes the lines and the table, and Ctrl+Z takes both back", async () => {
+    let kept = page({ id: "p-new", title: "" });
+    await open("p-new", [kept]);
+    const keep = (over: object) => {
+      kept = { ...kept, ...over, version: kept.version + 1 };
+      return HttpResponse.json(kept);
+    };
+    server.use(
+      http.get(`${BASE}/pages/p-new`, () => HttpResponse.json(kept)),
+      http.patch(`${BASE}/pages/p-new`, async ({ request }) => {
+        const { title, body } = (await request.json()) as Partial<typeof kept>;
+        return keep({ ...(title !== undefined && { title }), body });
+      }),
+      http.put(`${BASE}/pages/p-new/sheet`, async ({ request }) => {
+        const { sheet } = (await request.json()) as Pick<typeof kept, "sheet">;
+        return keep({ sheet });
+      }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.w.template.project"] }),
+    );
+    await waitFor(() => expect(tab()).toBeInTheDocument());
+    const goals = () =>
+      screen.queryByText(en["cowork.w.template.project.goals"]);
+    expect(goals()).toBeInTheDocument();
+
+    (document.activeElement as HTMLElement | null)?.blur();
+    await user.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(tab()).toBeNull());
+    expect(goals()).toBeNull();
+  });
+});

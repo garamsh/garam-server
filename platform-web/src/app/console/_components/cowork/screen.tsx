@@ -539,6 +539,19 @@ function Screen({
 
   const template = parentWire?.sheet.template;
 
+  // What a template that gathers the pages inside asks of this one: a
+  // table put first, and what puts the views back.
+  const gather = async () => {
+    await live.saved();
+    let before: WireSheet["views"] = [];
+    const kept = await onSheet(id, (s) => {
+      before = s.views;
+      return withView(s, "table", t("cowork.w.view.table"));
+    });
+    if (!kept) return undefined;
+    return () => void onSheet(id, (s) => ({ ...s, views: before }));
+  };
+
   const body = (blocks: Block[], readOnly: boolean) => {
     if (ownWire.kind === "canvas") {
       const content = ownWire.body ?? opened.body ?? "";
@@ -696,6 +709,10 @@ function Screen({
         actions={{
           go,
           setTitle: live.setTitle,
+          // A canvas and a file take no lines, so no template starts one.
+          ...(ownWire.kind === "page" && {
+            starts: { write: live.write, gather },
+          }),
           // A canvas and a file have no lines: writing any would replace
           // what they hold.
           setBlocks: (blocks) => {
