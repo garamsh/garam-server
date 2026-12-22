@@ -5,7 +5,7 @@
 
 include ../tooling/make/stack.mk
 
-.PHONY: ci install format lint test build stack-up suites e2e
+.PHONY: ci install format lint test build stack-up suites suites-parts e2e
 
 ci: install format lint test build
 
@@ -85,15 +85,28 @@ stack-up:
 
 suites: install e2e
 
+# What CI runs, with the verb of deploy/local that brings up what it
+# needs (tooling/ci/affected.sh).
+suites-parts:
+	@echo 'suites backend-up'
+
 # e2e drives the built app in a real browser against the backend
 # stack-up starts. It builds and serves the app itself, and the
 # console beside it, since a session signed in on one is read on the
 # other (ADR-0131). So it needs GARAM_API_URL — the real api here, not
 # `build`'s placeholder — the URL its seed script writes sessions
 # through, and the browser, which Playwright keeps outside the
-# lockfile.
-e2e:
+# lockfile. With STACK_PREBUILT set it serves both apps from their
+# images and builds neither.
+define e2e-needs
 	@test -n "$(API_HOST_ADDR)" || { echo "e2e: no api published on this host — run make -C site-web stack-up" >&2; exit 1; }
 	@test -n '$(WEB_E2E_DATABASE_URL)' || { echo "e2e: no postgres published on this host — run make -C site-web stack-up" >&2; exit 1; }
 	pnpm exec playwright install chromium
-	GARAM_API_URL=http://$(API_HOST_ADDR) GARAM_E2E_DATABASE_URL='$(WEB_E2E_DATABASE_URL)' pnpm e2e
+endef
+
+E2E_ENV = GARAM_API_URL=http://$(API_HOST_ADDR) GARAM_E2E_DATABASE_URL='$(WEB_E2E_DATABASE_URL)' \
+	$(if $(STACK_PREBUILT),GARAM_E2E_CONSOLE_IMAGE=garam/console:ci GARAM_E2E_SITE_IMAGE=garam/site:ci)
+
+e2e:
+	$(e2e-needs)
+	$(E2E_ENV) pnpm e2e
