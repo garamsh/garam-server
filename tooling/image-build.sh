@@ -18,9 +18,11 @@
 # any other tag, before anything is built. The resulting references
 # are what a person pushes; this script pushes nothing.
 #
-# `--cache gha` reads and writes each image's layers in the GitHub
-# Actions cache, scoped by repository, and loads the result into the
-# image store (#1519).
+# `--cache gha` reads each image's layers from the GitHub Actions cache,
+# scoped by repository, and loads the result into the image store
+# (#1519); `--cache gha-write` writes them there as well. A write takes
+# minutes and reaches no other pull request, so only the run on `dev`
+# makes one (.github/workflows/cache.yml).
 set -eu
 
 workflow=.github/workflows/release.yml
@@ -33,7 +35,7 @@ cache=
 
 usage() {
 	echo "image-build: $1" >&2
-	echo 'usage: tooling/image-build.sh [--names] [--registry <host> [--tag <tag>]] [--cache gha]' >&2
+	echo 'usage: tooling/image-build.sh [--names] [--registry <host> [--tag <tag>]] [--cache gha|gha-write]' >&2
 	exit 2
 }
 
@@ -51,8 +53,10 @@ while [ $# -gt 0 ]; do
 		shift
 		;;
 	--cache)
-		[ $# -gt 1 ] && [ "$2" = gha ] || usage '--cache takes gha, the one cache it can name'
-		cache=$2
+		case ${2:-} in
+		gha | gha-write) cache=$2 ;;
+		*) usage '--cache takes gha or gha-write' ;;
+		esac
 		shift
 		;;
 	*) usage "unknown argument $1" ;;
@@ -223,9 +227,10 @@ while read -r repository context file perrun args; do
 		esac
 	done
 	if [ -n "$cache" ]; then
-		set -- "$@" --load \
-			--cache-from "type=$cache,scope=$repository" \
-			--cache-to "type=$cache,mode=max,scope=$repository"
+		set -- "$@" --load --cache-from "type=gha,scope=$repository"
+	fi
+	if [ "$cache" = gha-write ]; then
+		set -- "$@" --cache-to "type=gha,mode=max,scope=$repository"
 	fi
 	echo "image-build: $image from $file, context $context${args:+, $args}${cache:+, cache $cache scope $repository}"
 	docker build -t "$image" -f "$file" "$@" "$context"
