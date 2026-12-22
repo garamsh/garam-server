@@ -444,13 +444,14 @@ page nothing narrows, and that what a page says is sealed
     was done, and says neither which of them is the assignee nor any
     other status.
   - Giving a task shares its page alone with an assignee who may not
-    write it, and needs `document.manage` for that
-    ([authz.md](./authz.md)). A task under no page is shared with its
+    write it, and needs `document.manage` for that, in a revert and a
+    take-back too ([authz.md](./authz.md)). A task under no page is shared with its
     maker and its assignee alone.
   - The tasks that name a person in all their organizations are one
     list, and their notices another. Both leave out a page they may not
     read, and count without it. No change of a page wakes a bot, which
-    reads its own lists.
+    reads its own lists, and a task is no meeting whatever its `when`
+    holds.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People

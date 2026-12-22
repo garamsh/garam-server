@@ -347,7 +347,8 @@ connector is `garamsh/garam-bot-operator`'s interface
   among them, sends it no message: it reads what is its turn from
   `listBotCoworkTasks` and what mentions it from `listBotCoworkNotices`
   ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)).
-  A meeting mails whom it names when it starts, from `cowork_wakes`
+  A meeting, a page with a time and no assignee, mails whom it names
+  when it starts, from `cowork_wakes`
   swept every 30 seconds. The PC's side is
   [desktop-hub.md](./desktop-hub.md) §Connectors, automations and
   documents.
