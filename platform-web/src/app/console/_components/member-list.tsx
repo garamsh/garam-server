@@ -448,7 +448,9 @@ function columns(
     cell: ({ row: { original: row } }) => (
       <div className="flex flex-col items-start gap-1">
         {row.role && row.roleOptions && row.roleOptions.length > 0 ? (
-          <RoleSelect org={org} row={row} />
+          // The select holds its own value: a role read anew starts it
+          // over.
+          <RoleSelect key={row.role} org={org} row={row} />
         ) : (
           <StatusDot {...row.status} />
         )}
