@@ -197,13 +197,14 @@ func (f *accessFeed) memberChanges() map[string]func(ctx context.Context) error 
 			_, err := orgs.SuspendMember(ctx, f.org, who, "")
 			return err
 		},
-		"deleted":           func(ctx context.Context) error { return userpg.New(f.pool).Delete(ctx, who) },
-		"out of a team":     func(ctx context.Context) error { return orgs.RemoveGroupMember(ctx, team, who) },
-		"into a team":       func(ctx context.Context) error { return orgs.AddGroupMember(ctx, team, who) },
-		"out of a project":  func(ctx context.Context) error { return orgs.RemoveProjectMember(ctx, project, who) },
-		"into a project":    func(ctx context.Context) error { return orgs.AddProjectMember(ctx, project, who) },
-		"the team deleted":  func(ctx context.Context) error { return orgs.DeleteGroup(ctx, team) },
-		"the whole deleted": func(ctx context.Context) error { return orgs.DeleteOrg(ctx, f.org) },
+		"deleted":             func(ctx context.Context) error { return userpg.New(f.pool).Delete(ctx, who) },
+		"out of a team":       func(ctx context.Context) error { return orgs.RemoveGroupMember(ctx, team, who) },
+		"into a team":         func(ctx context.Context) error { return orgs.AddGroupMember(ctx, team, who) },
+		"out of a project":    func(ctx context.Context) error { return orgs.RemoveProjectMember(ctx, project, who) },
+		"into a project":      func(ctx context.Context) error { return orgs.AddProjectMember(ctx, project, who) },
+		"the team deleted":    func(ctx context.Context) error { return orgs.DeleteGroup(ctx, team) },
+		"the project deleted": func(ctx context.Context) error { return orgs.DeleteProject(ctx, project) },
+		"the whole deleted":   func(ctx context.Context) error { return orgs.DeleteOrg(ctx, f.org) },
 	}
 }
 

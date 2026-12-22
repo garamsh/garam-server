@@ -98,7 +98,12 @@ func (s *Store) UpdateProject(ctx context.Context, g grn.GRN, p org.ProjectPatch
 // DeleteProject removes the Project with the given GRN.
 func (s *Store) DeleteProject(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete project", org.ErrProjectNotFound,
-		func(q *db.Queries) (int64, error) { return q.DeleteProject(ctx, g.String()) })
+		func(q *db.Queries) (int64, error) {
+			if err := q.LockProjectPages(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			return q.DeleteProject(ctx, g.String())
+		})
 }
 
 // AddProjectMember adds a member to the Project, or returns
