@@ -82,8 +82,10 @@ others asks the policy service about them.
    - Changing a comment, resolving and reopening ask
      `iam:document.read` beside `iam:document.comment`, before anything
      is written, since the answer holds the comment, which another may
-     have written. Beginning a conversation, replying and deleting
-     answer nothing another said, and do not ask it.
+     have written. Beginning a conversation on some words asks it too,
+     since whether it is refused says whether the page holds them.
+     Beginning one on the page, replying and deleting answer nothing
+     another said, and do not ask it.
 10. **What a comment no longer says is told no longer.** A mention
     taken out of a reply becomes `replied` for who wrote in the
     conversation, and is taken back from anyone else. A deleted comment

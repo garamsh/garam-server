@@ -339,8 +339,9 @@ true of the platform.
   is a permit for its members. A member's role holds `document.read`
   alone. Commenting, changing one's own comment and resolving ask
   `document.comment`, the last two `document.read` as well since they
-  answer the comment, and deleting another's asks `document.manage`; a
-  bot whose comment newly mentions someone also needs `message.send`
+  answer the comment, and so does commenting on some words, since the
+  answer tells whether the page holds them. Deleting another's asks
+  `document.manage`; a bot whose comment newly mentions someone also needs `message.send`
   ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)).
   The role a principal holds on a page does not exceed the role
   given them by the list of the page, or of any page above it, that is

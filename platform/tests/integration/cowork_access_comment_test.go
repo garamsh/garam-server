@@ -120,7 +120,8 @@ func (w *accessWorld) toldBot() int {
 // TestDocumentAccess_ABotCommentsWithinTheScopeOfItsToken holds that a
 // token for document.comment alone comments and is answered nothing
 // another said, on the page and by the bot's share: it does not list,
-// resolve, reopen or change, and what is refused changes nothing.
+// resolve, reopen, change or comment on words, and what is refused
+// changes nothing.
 func TestDocumentAccess_ABotCommentsWithinTheScopeOfItsToken(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("view")
@@ -151,6 +152,7 @@ func TestDocumentAccess_ABotCommentsWithinTheScopeOfItsToken(t *testing.T) {
 			{http.MethodPatch, base + "/" + own.ID, map[string]any{"body": "changed"}, []string{comment}},
 			{http.MethodPatch, base + "/" + adas, map[string]any{"resolved": true}, []string{read}},
 			{http.MethodPost, base, map[string]any{"body": "x"}, []string{read}},
+			{http.MethodPost, base, map[string]any{"body": "x", "place": map[string]any{"quote": "no such words"}}, []string{comment}},
 			{http.MethodDelete, base + "/" + own.ID, nil, []string{read}},
 			{http.MethodDelete, base + "/" + adas, nil, []string{read, comment, manage}},
 			{http.MethodPost, base, map[string]any{"body": "[@Bob](person:" + w.user("bob").String() + ")"}, []string{read, comment}},

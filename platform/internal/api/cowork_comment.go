@@ -259,11 +259,19 @@ func (s *Server) listComments(w http.ResponseWriter, r *http.Request, who commen
 	writeJSON(w, http.StatusOK, commentListToAPI(out))
 }
 
+// comment asks to read too where the comment is on some words: whether
+// the page holds them is told by the answer.
 func (s *Server) comment(w http.ResponseWriter, r *http.Request, who commenter) {
 	var body apigen.CoworkCommentDraft
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
+	}
+	if body.Place != nil {
+		if err := s.mayReadComments(r, who); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	if err := s.counts(r, who); err != nil {
 		writeError(w, err)
