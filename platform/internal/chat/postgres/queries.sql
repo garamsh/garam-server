@@ -221,7 +221,20 @@ WHERE m.id = t.message_id AND t.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING t.id, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at;
+RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at;
+
+-- name: ChatContext :one
+-- The name of the conversation person has with the bot, drawn the first
+-- time it is asked for (ADR-0402), and whether the bot itself answered
+-- a turn of theirs before the one at message_seq.
+INSERT INTO bot_chat_contexts AS c (org_grn, bot_grn, person_grn)
+VALUES (@org_grn, @bot_grn, @person_grn)
+ON CONFLICT (org_grn, bot_grn, person_grn) DO UPDATE SET person_grn = EXCLUDED.person_grn
+RETURNING c.id, EXISTS (
+    SELECT 1 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+    WHERE t.org_grn = c.org_grn AND t.bot_grn = c.bot_grn AND m.sender_grn = c.person_grn
+      AND t.message_seq < @message_seq AND t.reply_id IS NOT NULL AND NOT t.reply_is_notice
+)::boolean AS continued;
 
 -- name: ChatTurnForReply :one
 -- The turn a bot answers, locked for the answer: who the conversation

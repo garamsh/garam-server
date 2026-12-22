@@ -11,6 +11,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const chatContext = `-- name: ChatContext :one
+INSERT INTO bot_chat_contexts AS c (org_grn, bot_grn, person_grn)
+VALUES ($1, $2, $3)
+ON CONFLICT (org_grn, bot_grn, person_grn) DO UPDATE SET person_grn = EXCLUDED.person_grn
+RETURNING c.id, EXISTS (
+    SELECT 1 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+    WHERE t.org_grn = c.org_grn AND t.bot_grn = c.bot_grn AND m.sender_grn = c.person_grn
+      AND t.message_seq < $4 AND t.reply_id IS NOT NULL AND NOT t.reply_is_notice
+)::boolean AS continued
+`
+
+type ChatContextParams struct {
+	OrgGrn     string
+	BotGrn     string
+	PersonGrn  string
+	MessageSeq int64
+}
+
+type ChatContextRow struct {
+	ID        pgtype.UUID
+	Continued bool
+}
+
+// The name of the conversation person has with the bot, drawn the first
+// time it is asked for (ADR-0402), and whether the bot itself answered
+// a turn of theirs before the one at message_seq.
+func (q *Queries) ChatContext(ctx context.Context, arg ChatContextParams) (ChatContextRow, error) {
+	row := q.db.QueryRow(ctx, chatContext,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.PersonGrn,
+		arg.MessageSeq,
+	)
+	var i ChatContextRow
+	err := row.Scan(&i.ID, &i.Continued)
+	return i, err
+}
+
 const chatTurnForReply = `-- name: ChatTurnForReply :one
 SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at
 FROM bot_chat_turns t
@@ -74,7 +112,7 @@ WHERE m.id = t.message_id AND t.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING t.id, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at
+RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at
 `
 
 type ClaimChatTurnParams struct {
@@ -87,6 +125,8 @@ type ClaimChatTurnParams struct {
 
 type ClaimChatTurnRow struct {
 	ID          pgtype.UUID
+	OrgGrn      string
+	MessageSeq  int64
 	Attempts    int32
 	Traceparent pgtype.Text
 	MessageID   pgtype.UUID
@@ -111,6 +151,8 @@ func (q *Queries) ClaimChatTurn(ctx context.Context, arg ClaimChatTurnParams) (C
 	var i ClaimChatTurnRow
 	err := row.Scan(
 		&i.ID,
+		&i.OrgGrn,
+		&i.MessageSeq,
 		&i.Attempts,
 		&i.Traceparent,
 		&i.MessageID,

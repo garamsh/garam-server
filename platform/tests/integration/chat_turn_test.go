@@ -355,3 +355,44 @@ func TestChatTurns_ATurnWhoseSenderCouldNotBeCheckedIsGivenBackWithItsAttempt(t 
 	assert.Equal(t, asked.ID, turn.Message)
 	assert.Equal(t, 1, turn.Attempt, "the failed decision spent no attempt")
 }
+
+func TestChatTurns_APersonAndABotHaveOneNamedConversationThatNoOtherShares(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatcontexts")
+	store := chatpg.New(w.pool)
+	bot := placeClusterBot(t, w, "decl-chatcontexts-one")
+	other := placeClusterBot(t, w, "decl-chatcontexts-two")
+	ada, ben := w.owner.String(), grnOf("user", "chatcontexts-ben").String()
+	cursors := map[string]string{}
+	ask := func(from string, to grn.GRN, answer bool) chat.Turn {
+		t.Helper()
+		_, err := store.Post(ctx, w.org, from, false, chat.Draft{To: to.String(), Body: "for " + ada})
+		require.NoError(t, err)
+		turn, err := chat.PollTurn(ctx, store, to, "key-1", cursors[to.String()], time.Second, 10*time.Millisecond, admitAll)
+		require.NoError(t, err)
+		cursors[to.String()] = turn.Cursor
+		if answer {
+			_, _, err = store.ReplyTurn(ctx, to, turn.ID, "pong")
+			require.NoError(t, err)
+		}
+		return turn
+	}
+
+	unanswered := ask(ada, bot, false)
+	first, second := ask(ada, bot, true), ask(ada, bot, true)
+	bens, elsewhere := ask(ben, bot, true), ask(ada, other, true)
+
+	assert.NotEmpty(t, first.Context)
+	assert.Equal(t, unanswered.Context, first.Context)
+	assert.Equal(t, first.Context, second.Context)
+	assert.False(t, first.Continued, "garam's notice is no answer of the bot's")
+	assert.True(t, second.Continued)
+	assert.NotEqual(t, first.Context, bens.Context, "another person's chat with the bot is another conversation")
+	assert.False(t, bens.Continued)
+	assert.NotEqual(t, first.Context, elsewhere.Context, "and so is theirs with another bot")
+	assert.False(t, elsewhere.Continued)
+
+	_, err := w.pool.Exec(ctx, `DELETE FROM bot_chat_contexts WHERE bot_grn = $1 AND person_grn = $2`, bot.String(), ada)
+	require.NoError(t, err)
+	assert.NotEqual(t, first.Context, ask(ada, bot, true).Context, "a deleted chat's name is not given again")
+}
