@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
+import { CoworkRowActions } from "@/app/console/_components/cowork/row-actions";
 import { ReportShellCowork } from "@/app/console/_components/cowork/report";
 import { Toasts } from "@/app/console/_components/cowork/toasts";
 import { CoworkColumn } from "@/app/console/_components/cowork/tree-column";
@@ -12,9 +13,10 @@ import { coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
+const pushed = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  useRouter: () => ({ refresh: () => {}, push: pushed }),
   usePathname: () => "/console/orgs/acme/cowork",
 }));
 
@@ -123,13 +125,20 @@ describe("a row of the tree", () => {
   });
 });
 
-describe("the column's trash", () => {
-  it("opens the trash", () => {
+describe("the column's tree", () => {
+  it("draws no row for the bots' memory", async () => {
     render(
       <LocaleProvider locale="en">
         <ReportShellCowork
           org="acme"
-          tree={[PLAN]}
+          tree={[
+            PLAN,
+            coworkPage({
+              id: "p-memory",
+              title: ".memory",
+              reserved: "memory",
+            }),
+          ]}
           pins={[]}
           people={[]}
           teams={[]}
@@ -141,7 +150,61 @@ describe("the column's trash", () => {
     );
 
     expect(
-      screen.getByRole("link", { name: en["cowork.w.trash"] }),
-    ).toHaveAttribute("href", "/console/orgs/acme/cowork/trash");
+      await screen.findByRole("treeitem", { name: /Plan/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: /memory/ })).toBeNull();
+  });
+});
+
+describe("the Cowork row", () => {
+  it("opens the trash from its menu", async () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkRowActions />
+      </LocaleProvider>,
+    );
+    const user = userEvent.setup();
+
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.w.rowMore"] }),
+    );
+    await user.click(
+      screen.getByRole("menuitem", { name: en["cowork.w.trash"] }),
+    );
+
+    expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/trash");
+  });
+
+  it("offers no new page to a caller who may not write", () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite={false}
+        />
+        <CoworkRowActions />
+      </LocaleProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: en["cowork.w.rowMore"] }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: en["cowork.w.newPage"] }),
+    ).toBeNull();
   });
 });

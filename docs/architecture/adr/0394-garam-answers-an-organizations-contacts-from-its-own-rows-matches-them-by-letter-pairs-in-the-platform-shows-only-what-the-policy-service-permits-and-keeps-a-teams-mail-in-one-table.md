@@ -502,6 +502,10 @@ foretell an organization's.
   and each bot that would receive, in a page of 100 pieces.
 - The policy service's entities and marks are what they were: a move
   marks nothing.
+- While the servers are being replaced, a server of the release before
+  this one cannot delete a team that has teams beneath it: the schema
+  refuses, and that server does not move them first. This is accepted;
+  it ends when the replacement does.
 - Past 1,000 candidates asked about, an entry the caller may see can be
   missed. It takes a caller who may see almost none of what matches.
 

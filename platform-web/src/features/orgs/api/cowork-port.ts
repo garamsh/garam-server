@@ -344,6 +344,10 @@ export function createCoworkPort(
     },
     async duplicatePage(id, title, blocks) {
       const wire = await current(id);
+      // A copy would hold none of the file's bytes (ADR-0388).
+      if (wire.kind === "file") {
+        throw new Error("a file page is not duplicated");
+      }
       const body =
         wire.kind === "page"
           ? toMarkdown(keepStarts(blocks, titleOf), titleOf)
@@ -359,10 +363,7 @@ export function createCoworkPort(
           ...(body !== undefined && { body }),
         }),
       );
-      if (wire.kind !== "file" || !wire.file) return keep(made);
-      return keep(
-        taken(await writes.copyPageFile(org, id, made.id, made.version)),
-      );
+      return keep(made);
     },
     async trashPage(id) {
       keep(taken(await writes.trashPage(org, id)));

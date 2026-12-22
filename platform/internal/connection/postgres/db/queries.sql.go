@@ -132,8 +132,8 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (G
 
 const getTokenPlacement = `-- name: GetTokenPlacement :one
 SELECT i.org_grn,
-       EXISTS (SELECT 1 FROM bot_declarations d
-               WHERE d.id = $1 AND d.instance_grn = i.grn AND d.kind = 'Bot' AND NOT d.tombstoned) AS placed
+       EXISTS (SELECT 1 FROM placed_bots p
+               WHERE p.id = $1 AND p.instance_grn = i.grn) AS placed
 FROM instances i
 WHERE i.grn = $2
 `
@@ -268,8 +268,8 @@ SELECT a.name, a.bot_grn
 FROM connection_allowed_bots a
 WHERE a.org_grn = $1
   AND (EXISTS (SELECT 1 FROM bots b WHERE b.grn = a.bot_grn AND b.org_grn = a.org_grn)
-       OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
-                  WHERE i.org_grn = a.org_grn AND d.id = grn_id(a.bot_grn) AND d.kind = 'Bot' AND NOT d.tombstoned)
+       OR EXISTS (SELECT 1 FROM placed_bots p
+                  WHERE p.grn = a.bot_grn AND p.id = grn_id(a.bot_grn) AND p.org_grn = a.org_grn)
        OR EXISTS (SELECT 1 FROM registered_bots r
                   WHERE r.grn = a.bot_grn AND r.org_grn = a.org_grn AND r.state = 'active'))
 ORDER BY a.name, a.bot_grn
@@ -416,8 +416,8 @@ func (q *Queries) MarkConnectionReconnectNeeded(ctx context.Context, arg MarkCon
 
 const orgHoldsBot = `-- name: OrgHoldsBot :one
 SELECT (EXISTS (SELECT 1 FROM bots WHERE grn = $1::text AND org_grn = $2::text)
-    OR EXISTS (SELECT 1 FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
-               WHERE i.org_grn = $2::text AND d.id = grn_id($1::text) AND d.kind = 'Bot' AND NOT d.tombstoned)
+    OR EXISTS (SELECT 1 FROM placed_bots p
+               WHERE p.grn = $1::text AND p.id = grn_id($1::text) AND p.org_grn = $2::text)
     OR EXISTS (SELECT 1 FROM registered_bots r
                WHERE r.grn = $1::text AND r.org_grn = $2::text AND r.state = 'active'))::boolean AS held
 `

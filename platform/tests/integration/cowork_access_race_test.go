@@ -170,6 +170,9 @@ func (f *accessFeed) raceMember() {
 	execSQL(f.t, f.pool, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'kim', now(), now()) ON CONFLICT DO NOTHING`, raceOther)
 	execSQL(f.t, f.pool, `INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ($1, $2, 'member', now())
 		ON CONFLICT (org_grn, user_grn) DO UPDATE SET suspended_at = NULL`, outboxOrg, raceOther)
+	// The bot a round before deleted comes back under its identifier,
+	// which no write of garam's gives a second bot.
+	execSQL(f.t, f.pool, `DELETE FROM bot_identifiers i WHERE grn = $1 AND NOT EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = i.grn)`, raceBot)
 	execSQL(f.t, f.pool, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
 		VALUES ($1, $2, $3, 'race', 'active', 'on_this_pc', 'Makes.', 1) ON CONFLICT DO NOTHING`, raceBot, outboxOrg, raceOther)
 	execSQL(f.t, f.pool, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'race', now(), now()) ON CONFLICT DO NOTHING`, raceTeam, outboxOrg)

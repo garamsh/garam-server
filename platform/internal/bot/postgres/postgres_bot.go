@@ -21,7 +21,7 @@ func (s *Store) RecordBotToken(ctx context.Context, g grn.GRN, id, actorHash, ha
 	var expiresAt time.Time
 	err := s.inTx(ctx, g, bot.ErrBotNotPlaced, func(q *db.Queries, _ time.Time) error {
 		if _, err := q.PlacingDeclarationExists(ctx, db.PlacingDeclarationExistsParams{
-			ID: id, InstanceGrn: g.String(), Kind: bot.BotKind,
+			ID: id, InstanceGrn: g.String(),
 		}); err != nil {
 			return pgxerr.Classify(err, "read placing declaration", bot.ErrBotNotPlaced, nil)
 		}

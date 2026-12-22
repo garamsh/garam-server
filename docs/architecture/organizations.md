@@ -48,6 +48,21 @@ of an org, and the groups of the org a member belongs to
 project is listed by its organization alone. Orgs grow by invitation and
 acceptance, not open signup.
 
+**Decided, not built: a member's bot comes in by a seat**
+([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)).
+A seat is the organization's: a name, a job and instructions kept by
+version, an address, teams, a keeper, and one member who is asked, has
+applied, or whose bot fills it. An administrator asks or approves under
+`iam:bot.register`, the member accepts on one PC, and that makes the
+registration below. Changed terms wait for the bot's owner. Removing the
+bot, or its owner's leaving, ends the registration and opens the seat.
+The seat stays in its teams, which gives no right; what the last bot was
+given is listed, and the next has of it what an administrator confirms
+where they ask or approve. Messages and tasks for an empty seat wait at
+it and go to the next bot with the open ones. The organization's chat
+will take no message to a registered bot. Until it is built, what
+follows is how a bot is registered.
+
 **A registered personal bot is a SOUL its owner hands the organization
 by a handshake, and nothing else of it crosses**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
@@ -77,7 +92,15 @@ A bot on a member's PC is listed with a notice
 that the PC's owner and their personal bot can open it. Either side
 ends a registration (`endBotRegistration`): the state becomes `ended`
 and the record and its mail stay. A member mails an active one with
-`sendRegisteredBotMail`; any other state is refused. Nothing wakes a
+`sendRegisteredBotMail`; any other state is refused. A bot of the
+organization mails another by the same route under
+`iam:message.send`, a bot declared on a cluster holds and answers mail
+as a registered one does, and the answer to a bot is mail for it
+([ADR-0388](./adr/0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)):
+`Store.Send` and `Store.Reply`
+(`platform/internal/registration/postgres/postgres.go`) check both
+ends' organization with the function `bot_mail_org`
+(`platform/migrations/000189_bot_mail_between_bots.up.sql`). Nothing wakes a
 registered bot, and the owner cannot read its mailbox from garam.sh:
 the bot reads, takes and answers its mail with a credential of its own
 that the owner collects after acceptance, a later collection rotating it and being written to the trace
@@ -587,6 +610,19 @@ page nothing narrows, and that what a page says is sealed
   ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md),
   `platform/migrations/000188_cowork_comments.up.sql`).
 
+**Decided, not built: a task done by its assignee's own bot**
+([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
+An errand is a row beside the task: the person stays the assignee, and
+their personal bot reads and writes that task and the pages under it
+until the task is finished, given on or taken back. It is asked as the
+person, never past the row, and only while it is `working`. What the
+readers of the task may not all read, it reads by its owner's press
+alone, and nothing is written to readers who may not read what it read.
+Each move and change it makes holds the bot, its owner and the errand.
+Its question is its owner's turn and no move. The lists of every
+organization, `listMyChats` added to them, are read one organization at
+a time and say which could not be read.
+
 ### Presence and work
 
 Members and bots show whether they are online and what each was given
@@ -630,6 +666,16 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 - `iam:presence.read`, `iam:presence.report`, `iam:work.read`,
   `iam:work.give` and `iam:work.update` decide; owners, administrators
   and members hold all five.
+- **Decided, not built: a status is told when it changes and ends by
+  itself**
+  ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
+  What runs a participant holds a lease of 90 seconds: a PC for all its
+  bots in one request, a browser, a cluster bot's process. `working` is
+  added, with the page in hand, which only who may read the page is
+  told. An organization is told what a bot does in its own workspace,
+  and not what it does for its owner. `streamPresence` sends the list
+  once and then the changes. A bot is shown to who may read it, and a
+  personal bot to its owner alone.
 
 ### The Store and orders
 

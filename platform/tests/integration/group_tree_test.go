@@ -272,26 +272,26 @@ func TestGroupTree_TheGroupsNearATeam(t *testing.T) {
 	assert.Equal(t, []string{"eng", "ops"}, refNames(top.Beside))
 }
 
-// TestMigration000190_TeamsStandAtTheTopAndGoBack holds that the teams
+// TestMigration000192_TeamsStandAtTheTopAndGoBack holds that the teams
 // there are stay as they were, both ways.
-func TestMigration000190_TeamsStandAtTheTopAndGoBack(t *testing.T) {
-	databaseURL := isolatedSchema(t, pool(t), "migrate_000190")
+func TestMigration000192_TeamsStandAtTheTopAndGoBack(t *testing.T) {
+	databaseURL := isolatedSchema(t, pool(t), "migrate_000192")
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(188))
+	require.NoError(t, m.Migrate(190))
 	p, err := pgxpool.New(t.Context(), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 	seedOutboxOrg(t, p)
 
-	require.NoError(t, m.Migrate(190))
+	require.NoError(t, m.Migrate(192))
 	g := newGroupTree(t, p)
 	assert.Empty(t, g.path("eng"))
 	require.NoError(t, g.move("eng", "ops"))
-	require.NoError(t, m.Migrate(188))
+	require.NoError(t, m.Migrate(190))
 	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM groups`))
-	require.NoError(t, m.Migrate(190), "and up again")
+	require.NoError(t, m.Migrate(192), "and up again")
 	assert.Empty(t, g.path("eng"))
 }
 
