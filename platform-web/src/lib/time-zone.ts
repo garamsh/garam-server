@@ -1,6 +1,12 @@
 /** The cookie holding the IANA zone this browser reads times in. */
 export const TIME_ZONE_COOKIE = "garam-tz";
 
+/** The zone this browser reads times in, UTC where it names none. */
+export function browserTimeZone(): string {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return isTimeZone(zone) ? zone : DEFAULT_TIME_ZONE;
+}
+
 /** The zone a server page reads times in before the browser said its own. */
 export const DEFAULT_TIME_ZONE = "UTC";
 

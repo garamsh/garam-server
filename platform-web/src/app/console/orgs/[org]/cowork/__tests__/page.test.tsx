@@ -253,15 +253,21 @@ describe("the palette's new kinds", () => {
   });
 });
 
-describe("a to-do's done button", () => {
+/** Opens the page's ⋯ and answers the item called `name`. */
+async function more(name: string) {
+  const menu = await screen.findByRole("button", { name: "More" });
+  fireEvent.keyDown(menu, { key: "Enter" });
+  await screen.findByRole("menuitem", { name: /^Markdown/ });
+  return screen.queryByRole("menuitem", { name: new RegExp(`^${name}`) });
+}
+
+describe("marking a to-do done from its ⋯", () => {
   const todo = (status?: string) =>
     coworkPage({
       id: "p-plan",
       title: "Launch plan",
       properties: status === undefined ? {} : { status },
     });
-  const done = () => screen.queryByRole("button", { name: "Mark done" });
-
   it("writes done over the version read, then goes", async () => {
     const sent: unknown[] = [];
     answer([todo("doing")]);
@@ -273,9 +279,10 @@ describe("a to-do's done button", () => {
     );
     await open("p-plan");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
+    fireEvent.click((await more("Mark done"))!);
 
-    await waitFor(() => expect(done()).toBeNull());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await waitFor(async () => expect(await more("Mark done")).toBeNull());
     expect(sent).toEqual([{ version: 1, properties: { status: "done" } }]);
   });
 
@@ -288,7 +295,7 @@ describe("a to-do's done button", () => {
     await open("p-plan");
 
     await screen.findByRole("textbox", { name: "Title" });
-    expect(done()).toBeNull();
+    expect(await more("Mark done")).toBeNull();
   });
 });
 
@@ -323,8 +330,9 @@ describe("a page on the shared screens", () => {
     await open("p-plan");
 
     expect(await screen.findByText("Ship it on Monday")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Unpin" })).toBeNull();
+    expect(await more("(Pin|Unpin)")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /^Export/ })).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveAttribute(
       "aria-readonly",
       "true",

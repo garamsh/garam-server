@@ -11,6 +11,7 @@ import { useShownView } from "@garam/design/cowork/collection/use-shown-view.ts"
 import { History } from "@garam/design/cowork/history/history.tsx";
 import { useVersions } from "@garam/design/cowork/history/use-versions.ts";
 import { LeaveDialog } from "@garam/design/cowork/page/leave-dialog.tsx";
+import type { MoreItem } from "@garam/design/cowork/page/more.ts";
 import { PageView } from "@garam/design/cowork/page/page-view.tsx";
 import { usePage } from "@garam/design/cowork/page/use-page.ts";
 import { Palette } from "@garam/design/cowork/palette/palette.tsx";
@@ -26,8 +27,7 @@ import type {
 import type { Days } from "@garam/design/cowork/port/port.ts";
 import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
-import { Button } from "@garam/design/ui/button";
-import { Check, Download, Pin, PinOff } from "lucide-react";
+import { Download } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -57,7 +57,7 @@ import { CanvasView } from "./canvas-view";
 import { ClosedPage } from "./closed-page";
 import { useCommentEnv, useGoToComment, useOpenAt } from "./comment-env";
 import { useCoworkEnv, useFormatWords } from "./env";
-import { ExportMenu } from "./export-menu";
+import { ExportDialog } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
 import { useWebTasks } from "../tasks/task-env";
@@ -144,7 +144,7 @@ function KindIcon({ kind }: { kind: WirePage["kind"] }) {
 export function CoworkScreen(props: CoworkScreenProps) {
   const { org, timeZone, tree } = props;
   const user = props.people.find((p) => p.you)?.id ?? "";
-  const port = usePort(user, org, timeZone);
+  const port = usePort(user, org);
   const page = useMemo(
     () => ({
       findPages: async (query: string) => {
@@ -241,6 +241,7 @@ function Screen({
   const [days, setDays] = useState<Days>();
   const [columns, setColumns] = useState<string[]>();
   const [history, setHistory] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [preview, setPreview] = useState<Version | null>(null);
   const [picking, setPicking] = useState<{
     done: (picked: string | { title: string }) => void;
@@ -612,47 +613,47 @@ function Screen({
     ? `/p/${encodeURIComponent(sharing.publication.token)}`
     : undefined;
 
+  const pin = () =>
+    void run(async () => {
+      const data = new FormData();
+      data.set("org", org);
+      data.set("id", id);
+      const done = await (pinned ? unpinCoworkNode : pinCoworkNode)(
+        { status: "idle" },
+        data,
+      );
+      if (done.status === "error" && done.message) notify(done.message);
+    });
+  const { status } = current.values;
+  const more: MoreItem[] = [];
+  // A to-do is a page with a status, until it is done.
+  if (canEdit(role) && !preview && status !== undefined && status !== "done") {
+    more.push({
+      id: "done",
+      label: t("cowork.markDone"),
+      key: "c",
+      run: () => setValue(id, "status", "done"),
+    });
+  }
+  if (mayWrite) {
+    more.push({
+      id: "pin",
+      label: t(pinned ? "cowork.unpin" : "cowork.pin"),
+      key: "p",
+      run: pin,
+    });
+  }
+  if (ownWire.kind === "page") {
+    more.push({
+      id: "export",
+      label: t("cowork.export"),
+      key: "e",
+      run: () => setExporting(true),
+    });
+  }
+
   return (
     <div className="flex min-h-full flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {mayWrite && (
-          <form
-            action={async (data) => {
-              const done = await (pinned ? unpinCoworkNode : pinCoworkNode)(
-                { status: "idle" },
-                data,
-              );
-              if (done.status === "error" && done.message) {
-                notify(done.message);
-              }
-            }}
-          >
-            <input type="hidden" name="org" value={org} />
-            <input type="hidden" name="id" value={id} />
-            <Button type="submit" variant="outline" disabled={!hydrated}>
-              {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-              {t(pinned ? "cowork.unpin" : "cowork.pin")}
-            </Button>
-          </form>
-        )}
-        {/* A to-do is a page with a status, until it is done. */}
-        {canEdit(role) &&
-          !preview &&
-          current.values.status !== undefined &&
-          current.values.status !== "done" && (
-            <Button
-              variant="outline"
-              disabled={!hydrated}
-              onClick={() => setValue(id, "status", "done")}
-            >
-              <Check aria-hidden />
-              {t("cowork.markDone")}
-            </Button>
-          )}
-        {ownWire.kind === "page" && (
-          <ExportMenu href={`${coworkHref(org, id)}/export`} />
-        )}
-      </div>
       {publicLink && hydrated && (
         <CopyField
           label={t("cowork.publish.link")}
@@ -691,6 +692,7 @@ function Screen({
             : []
         }
         titleRef={titleRef}
+        moreExtra={more}
         actions={{
           go,
           setTitle: live.setTitle,
@@ -847,6 +849,11 @@ function Screen({
           </ul>
         </nav>
       )}
+      <ExportDialog
+        href={`${coworkHref(org, id)}/export`}
+        open={exporting}
+        close={() => setExporting(false)}
+      />
       <History
         key={id}
         open={history}
