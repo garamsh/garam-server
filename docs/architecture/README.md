@@ -3135,3 +3135,7 @@ ADRs:
   leave out files under pages and say the server knows drawers;
   permissions are as they were; accepted; supersedes in part ADR-0356
   (decision 4)
+- [0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)
+  — a batch of questions reads and composes an organization's policies
+  once, keeps nothing past the request, and is decided several
+  questions at a time, answered in the order asked; accepted

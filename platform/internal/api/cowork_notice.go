@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"net/http"
+	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -21,6 +22,9 @@ import (
 // is asked about and its page opened, so a list does not go through
 // every one that was never read.
 const maxUnread = 200
+
+// maxNoticeBatch is the most notices one read of eachNotice asks for.
+const maxNoticeBatch = 500
 
 // inboxPerson is who a route on the caller's own Inbox is for.
 func (s *Server) inboxPerson(r *http.Request) (*user.User, error) {
@@ -129,23 +133,42 @@ func (s *Server) noticesAfter(r *http.Request, who *user.User, q document.Notice
 	}
 	list := q
 	list.After, list.Max = after, max
-	var listed []document.Notice
-	err := s.eachNotice(r, list, who, func(ns []document.Notice) bool {
-		listed = append(listed, ns...)
-		return len(listed) < max
-	})
+	q.Unread, q.Max = true, maxUnread
+	batch, err := s.cowork.Notices(r.Context(), list)
 	if err != nil {
 		return nil, 0, err
 	}
-	q.Unread, q.Max = true, maxUnread
 	unreads, err := s.cowork.Notices(r.Context(), q)
 	if err != nil {
 		return nil, 0, err
 	}
-	if unreads, err = s.told(r, who, unreads); err != nil {
+	// The page and the count are largely of the same notices, so who may
+	// read them is asked of both at once.
+	told, err := s.told(r, who, slices.Concat(batch, unreads))
+	if err != nil {
 		return nil, 0, err
 	}
-	return listed[:min(len(listed), max)], len(unreads), nil
+	kept := map[string]bool{}
+	for _, n := range told {
+		kept[n.ID] = true
+	}
+	left := func(n document.Notice) bool { return !kept[n.ID] }
+	more := len(batch) == list.Max
+	if more {
+		last := batch[len(batch)-1]
+		list.After = document.Cursor{At: last.At, ID: last.ID}
+	}
+	listed := slices.DeleteFunc(batch, left)
+	if more && len(listed) < max {
+		err := s.eachNotice(r, list, who, func(ns []document.Notice) bool {
+			listed = append(listed, ns...)
+			return len(listed) < max
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	return listed[:min(len(listed), max)], len(slices.DeleteFunc(unreads, left)), nil
 }
 
 func noticeCursor(n document.Notice) listfilter.Cursor { return listfilter.At(n.At, n.ID) }
@@ -223,7 +246,8 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, siz
 
 // eachNotice reads the notices q asks for, a batch at a time to the
 // end, and hands on those who may read, until more says there are
-// enough.
+// enough. Each batch is twice the one before: each one is another round
+// of asking, and where most are left out there are many to get through.
 func (s *Server) eachNotice(r *http.Request, q document.NoticeQuery, who *user.User, more func([]document.Notice) bool) error {
 	for {
 		batch, err := s.cowork.Notices(r.Context(), q)
@@ -239,6 +263,7 @@ func (s *Server) eachNotice(r *http.Request, q document.NoticeQuery, who *user.U
 		}
 		last := batch[len(batch)-1]
 		q.After = document.Cursor{At: last.At, ID: last.ID}
+		q.Max = max(q.Max, min(2*q.Max, maxNoticeBatch))
 	}
 }
 
