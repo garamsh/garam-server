@@ -7,12 +7,12 @@
 ## Context
 
 ADR-0395 decision 3 had a process that hosts several cluster bots report
-them all in one request. A cluster bot's report is admitted by that bot's
-execution token and credential, at the epoch its assignment is on, in the
-transaction of its own write (ADR-0280). No credential speaks for two
-bots, so one request for several would need either several credentials in
-one request, each admitted apart, or one credential trusted for another
-bot.
+them all in one request. A cluster bot's report is admitted by that
+bot's execution token and credential, at the epoch its assignment is on,
+in the transaction of its own write (ADR-0280). No credential speaks for
+two bots, so one request for several would need either several
+credentials in one request, each admitted apart, or one credential
+trusted for another bot.
 
 ## Decision
 

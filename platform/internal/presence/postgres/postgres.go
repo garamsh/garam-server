@@ -66,9 +66,9 @@ func (s *Store) Report(ctx context.Context, w presence.Word, now time.Time) erro
 }
 
 // Report is Store.Report inside a transaction of the caller's, for a
-// report that is admitted in the transaction of its own write (ADR-0280).
-// A report that says what the runner said under presence.MinGap ago
-// writes nothing.
+// report that is admitted in the transaction of its own write
+// (ADR-0280). A report that says what the runner said under
+// presence.MinGap ago writes nothing.
 func Report(ctx context.Context, tx pgx.Tx, w presence.Word, now time.Time) error {
 	q := db.New(tx)
 	held, err := q.HoldRunner(ctx, db.HoldRunnerParams{Runner: w.Runner, OwnerGrn: w.Owner.String(), Now: stamp(now)})

@@ -59,10 +59,9 @@ WHERE (presence_states.org_grn, presence_states.status, presence_states.page)
       IS DISTINCT FROM (EXCLUDED.org_grn, EXCLUDED.status, EXCLUDED.page)
 RETURNING org_grn;
 
--- name: ListSaid :many
--- Only of a participant the organization still has: a member who left, a
--- bot that was deleted and a bot whose registration ended are not
--- listed, whatever was last said of them.
+-- name: ListSaid :many Only of a participant the organization still
+-- has: a member who left, a bot that was deleted and a bot whose
+-- registration ended are not listed, whatever was last said of them.
 SELECT s.participant_grn, s.status, s.since, s.page, r.heard_at
 FROM presence_states s JOIN presence_runners r ON r.runner = s.runner
 WHERE s.org_grn = @org_grn::text AND (

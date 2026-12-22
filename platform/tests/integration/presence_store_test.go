@@ -89,7 +89,8 @@ func TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema(t *testing.T) {
 	report(presence.BotWord(w.org, botID, doing(presence.Online)), silent)
 	assert.True(t, listed(silent)[bot].Since.Equal(silent))
 
-	// A second session keeps a member online when the first says it is gone.
+	// A second session keeps a member online when the first says it
+	// is gone.
 	report(presence.PersonWord(w.org, w.owner, "one", presence.Offline), silent)
 	report(presence.PersonWord(w.org, w.owner, "three", presence.Online), silent)
 	assert.Equal(t, presence.Online, listed(silent)[ada].Status)

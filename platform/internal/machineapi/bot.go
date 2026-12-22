@@ -74,9 +74,9 @@ func (s *Server) ReportRuntimeState(w http.ResponseWriter, r *http.Request, botG
 }
 
 // ReportBotPresence records that a bot is online, at work, away or
-// offline (ADR-0280, ADR-0395 decision 3). The caller reports for the bot it authenticates as and
-// is refused every other one, under the same execution fence and epoch as
-// ReportRuntimeState.
+// offline (ADR-0280, ADR-0395 decision 3). The caller reports for the
+// bot it authenticates as and is refused every other one, under the
+// same execution fence and epoch as ReportRuntimeState.
 func (s *Server) ReportBotPresence(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) {
 	caller, subject, fence, ok := fencedParties(w, r, botGRN)
 	if !ok {
