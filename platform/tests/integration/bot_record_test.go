@@ -178,6 +178,32 @@ func TestBotRecord_ABotIsOfThePCThatDeclaredIt(t *testing.T) {
 	require.NoError(t, s.DeletePersonal(ctx, ada, plain.GRN, deskPC), "a record that names no PC is anybody's of the owner's")
 }
 
+// TestBotRecord_ADeclarationSetsOrRemovesTheNamePeopleRead holds garam
+// ADR-0401 decision 4: with and without a PC, a declaration keeps the
+// display name it carries and no other.
+func TestBotRecord_ADeclarationSetsOrRemovesTheNamePeopleRead(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := botrecordpg.New(p)
+	ada := createPerson(t, userpg.New(p), "ada")
+	declare := func(d botrecord.Declaration) botrecord.PersonalBot {
+		b, _, err := botrecord.DeclarePersonal(ctx, s, ada, d)
+		require.NoError(t, err)
+		got, err := s.GetPersonal(ctx, b.GRN)
+		require.NoError(t, err)
+		assert.Equal(t, d.DisplayName, b.DisplayName, "answered")
+		assert.Equal(t, d.DisplayName, got.DisplayName, "and kept")
+		return got
+	}
+
+	plain := declare(botrecord.Declaration{Name: "bot-2", DisplayName: "검토 봇"})
+	bound := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "첫 이름"})
+	assert.Equal(t, plain.GRN, bound.GRN, "the record a PC takes")
+	renamed := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "새 이름"})
+	assert.Equal(t, plain.GRN, renamed.GRN, "a rename is the same bot")
+	declare(botrecord.Declaration{Name: "bot-2", PC: deskPC})
+}
+
 // TestBotRecord_ConcurrentDeclarationsOfOnePCAreOneBot holds that a
 // PC's bot is recorded once however many declarations of it come at
 // once, and that two PCs do not both take one record.
