@@ -1220,17 +1220,18 @@ decides where each part is read.
 - **A denial's record names the actor** (§The policy service's record
   in [audit.md](./audit.md)).
 - **Decided, not built: what lets a bot manage other bots**
-  ([ADR-0392](./adr/0392-each-of-a-bots-six-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-read-from-its-own-declaration.md)).
-  Each of a bot's six switches is a permit for that bot alone under the
+  ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
+  Each of a bot's switches is a permit for that bot alone under the
   prefix `manage-`, which the platform writes with no writer and every
   caller is refused, as a page's shares are under `doc-`. The route
   reads the switch's row as well, so off holds before the feed has
-  carried it. `iam:bot.switch`, `iam:bot.give`, `iam:bot.permit` and
-  `iam:bot.delete` join the `Iam` manifest, held by the owner and the
-  administrator; making, changing and naming a bot keep the actions
-  there are. A person sets a switch holding `iam:bot.permit` and the
-  switch's own actions, and a chat with a bot that has one on asks its
-  sender for them.
+  carried it. `iam:bot.switch`, `iam:bot.give`, `iam:bot.permit`,
+  `iam:bot.delete` and `iam:bot.manage-stronger` join the `Iam`
+  manifest, held by the owner and the administrator; making, changing
+  and naming a bot keep the actions there are. A person sets a switch
+  holding `iam:bot.permit` and the switch's own actions, and a chat with
+  a bot that has one on, or a task given to it, asks the person for
+  `iam:bot.permit` and all that its switches' acts ask.
 
 ## A bot on the browser-facing listener
 

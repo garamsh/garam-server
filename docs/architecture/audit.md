@@ -77,11 +77,12 @@ credential events through `listCredentialEvents`
   current, as for the audit records.
 
 - **Decided, not built: a change of a bot is an event**
-  ([ADR-0392](./adr/0392-each-of-a-bots-six-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-read-from-its-own-declaration.md)).
+  ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
   `audit_bot_changes` is written in the change's transaction, for a
   person and a bot alike: who acted, for which owner, on which bot, the
-  act, and the names of the fields or things, never an instruction's
-  text or a value. `listBotChanges` reads it on `iam:audit.read`.
+  act, and the names of the fields or things, never a value. The text a
+  changed instruction replaced is kept apart, for who may change the
+  bot. `listBotChanges` reads it on `iam:audit.read`.
 
 A message a bot posts by its delegated token records the owner it acted
 for beside the sender in the send event (`owner_grn`,

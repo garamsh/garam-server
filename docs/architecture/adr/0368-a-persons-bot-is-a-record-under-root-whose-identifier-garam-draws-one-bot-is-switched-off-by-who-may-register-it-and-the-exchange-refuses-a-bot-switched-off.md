@@ -2,7 +2,7 @@
 
 > Status: accepted; amends ADR-0367 decision 3; decision 3's action for
 > switching a bot off and on amended by
-> [ADR-0392](./0392-each-of-a-bots-six-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-read-from-its-own-declaration.md)
+> [ADR-0392](./0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
 > Date: 2026-12-21
 
 This builds the records

@@ -2999,12 +2999,13 @@ ADRs:
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
   supersedes part of 0188; accepted
-- [0392](./adr/0392-each-of-a-bots-six-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-read-from-its-own-declaration.md)
-  — garam's side of garam ADR-0393: each of a bot's six switches is a
-  row and a permit under the reserved prefix `manage-`; each act is an
+- [0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
+  — garam's side of garam ADR-0393: each of a bot's switches is a row
+  and a permit under the reserved prefix `manage-`; each act is an
   operation of its own that a bot may call, asked of the owner and the
-  bot; what a bot gives and whom it changes is judged from the live
-  declarations under one lock; four actions join `Iam`; every change of
-  a bot is recorded; a chat with a bot that manages asks its sender for
-  the same rights; amends 0368 decision 3 and 0382 decision 2;
-  accepted, not built
+  bot; what a bot gives and whom it changes is judged under one lock
+  every write that gives a bot something takes; five actions join `Iam`;
+  a stop is a word its place applies too; every change of a bot is
+  recorded; a chat with a bot that manages, and a task given to it, ask
+  for the same rights; a deleted bot is kept seven days; amends 0368
+  decision 3 and 0382 decision 2; accepted, not built
