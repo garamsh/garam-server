@@ -1105,18 +1105,19 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	if err := s.admitBot(r.Context(), &caller{org: orgGRN(orgSlug), user: held}); err != nil {
+	c := &caller{org: orgGRN(orgSlug), user: held}
+	if err := s.admitBot(r.Context(), c); err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.GRN.String(), id, document.Run{
+	n, err := s.cowork.RecordRun(r.Context(), c.org, held.GRN.String(), id, document.Run{
 		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
 	})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, &caller{org: orgGRN(orgSlug)}, http.StatusOK, n, false)
+	s.writeLegacy(w, r, c, http.StatusOK, n, false)
 }
 
 // StartCoworkMeeting starts a meeting in a room.

@@ -64,6 +64,15 @@ func TestDocumentAccess_ATaskGivenOpensItsPageAlone(t *testing.T) {
 	status, out = w.assign("ada", under, w.user("bob").String())
 	require.Equal(t, http.StatusBadRequest, status, out)
 	assert.Equal(t, http.StatusNotFound, reads(under), "having the page above alone lists nobody under it")
+
+	// Where everyone reads, only the page given is written.
+	w.defaultRole("view")
+	open := w.page("Open", "page")["id"].(string)
+	low := w.child("Low", open)["id"].(string)
+	status, out = w.assign("ada", open, w.user("bob").String())
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, "edit", w.roleOf("bob", open))
+	assert.Equal(t, "view", w.roleOf("bob", low))
 }
 
 // TestDocumentAccess_WhoMayNotShareAPageGivesItsTaskOnlyToWhoReachesIt

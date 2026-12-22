@@ -709,7 +709,7 @@ func TestCoworkTask_ABotsTokenActsForItselfAlone(t *testing.T) {
 
 // TestCoworkQuestions_AreTextForABotAndAnExportAndNothingForThePublic
 // holds what each reader is given of a question.
-func TestCoworkQuestions_AreTextForABotAndAnExport(t *testing.T) {
+func TestCoworkQuestions_AreTextForABotAndAnExportAndNothingForThePublic(t *testing.T) {
 	f, store, _, token := newBotCoworkFixture(t)
 	made := f.task(t, "POST", "/cowork/tasks", `{"title":"Ship","body":"one",`+strings.Replace(askWhich, "Which?", "Which one?", 1)+`,"assignee":"`+userGRNOf("reader-sub").String()+`"}`, f.member, http.StatusCreated)
 	const line, asked = "one\n\n[](question:q1)\n", "Which one?"
@@ -730,4 +730,15 @@ func TestCoworkQuestions_AreTextForABotAndAnExport(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), asked, format)
 	}
+
+	rec := f.do(t, "GET", "/v1/published/"+made.Page, "", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	public := decodeBody[apigen.CoworkPublishedPage](t, rec).Html
+	assert.Contains(t, public, "one")
+	assert.NotContains(t, public, "question")
+}
+
+// Published answers a page whose link is its ID.
+func (s *botCowork) Published(_ context.Context, link string) (document.PublishedPage, error) {
+	return document.PublishedPage{Name: s.nodes[link].Title, Body: s.nodes[link].Body}, nil
 }
