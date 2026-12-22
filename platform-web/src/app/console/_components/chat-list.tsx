@@ -6,31 +6,36 @@ import { useState, useTransition } from "react";
 import { Button } from "@garam/design/ui/button";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { ChatSections } from "./chat-rows";
+import { ChatPreviewRow, ChatRow, type ReadAt } from "./chat-rows";
 import { moreChats } from "./load-more-chats";
 import type { ShellChat, ShellChats } from "./org-shell";
 
 /**
- * What the sidebar's menu holds under Chat (ADR-0276, mockup 8 OChat): the
- * caller's groups and direct chats with an unread count on each, the
- * latest first, and the one on screen marked. The first page is what the
- * organization's layout read; "More chats" reads the next by its cursor
- * and adds it below. A new read of the layout replaces what was added,
- * since the pages after it are only as old as the first.
+ * The caller's chats, the latest first, with an unread count on each
+ * (ADR-0276): under Chat in the sidebar's menu, the one on screen
+ * marked, and given `preview` as the page's own list, with each chat's
+ * last message. The first page is what the server read; "More chats"
+ * reads the next by its cursor and adds it below. What was added stays
+ * through a new read of the first page, whose rows lead: a chat both
+ * hold is shown once, as the newer read has it.
  */
 export function ChatList({
   org,
   chats,
+  preview,
   onNavigate,
 }: {
   org: string;
   chats: ShellChats | null | undefined;
+  /** Draws the page's list, its times against this. */
+  preview?: ReadAt;
   onNavigate?: () => void;
 }) {
   const t = useTranslator();
   const current = useSearchParams().get("with");
   const [added, setAdded] = useState<{
-    after: ShellChats;
+    org: string;
+    /** Every row on show when the last page was added, and that page's. */
     rows: readonly ShellChat[];
     next: string | null;
   } | null>(null);
@@ -39,13 +44,23 @@ export function ChatList({
 
   if (!chats) {
     return (
-      <p className="px-3 py-2 text-sm text-muted-foreground">
+      <p className="px-2 py-1.5 text-sm text-muted-foreground">
         {t("chat.listUnavailable")}
       </p>
     );
   }
-  const own = added?.after === chats ? added : null;
-  const rows = [...chats.rows, ...(own?.rows ?? [])];
+  const own = added?.org === org ? added : null;
+  // A row that was added is read no more, so opening its chat, which
+  // marks it read, is counted here.
+  if (own?.rows.some((chat) => chat.with === current && chat.unread > 0)) {
+    setAdded({
+      ...own,
+      rows: own.rows.map((chat) =>
+        chat.with === current ? { ...chat, unread: 0 } : chat,
+      ),
+    });
+  }
+  const rows = joined(chats.rows, own?.rows ?? []);
   const next = own ? own.next : chats.next;
 
   const more = () => {
@@ -58,26 +73,40 @@ export function ChatList({
         return;
       }
       setAdded({
-        after: chats,
-        rows: [...(own?.rows ?? []), ...page.rows],
+        org,
+        rows: joined(rows, page.rows),
         next: page.next,
       });
     });
   };
 
   return (
-    <nav aria-label={t("chat.list")} className="flex flex-col gap-4">
-      <ChatSections
-        org={org}
-        rows={rows}
-        currentWith={current}
-        onNavigate={onNavigate}
-      />
+    <nav aria-label={t("chat.list")} className="flex flex-col">
+      <ul className="flex flex-col gap-px">
+        {rows.map((chat) =>
+          preview ? (
+            <ChatPreviewRow
+              key={chat.with}
+              org={org}
+              chat={chat}
+              read={preview}
+            />
+          ) : (
+            <ChatRow
+              key={chat.with}
+              org={org}
+              chat={chat}
+              current={chat.with === current}
+              onNavigate={onNavigate}
+            />
+          ),
+        )}
+      </ul>
       {next && (
         <Button
           type="button"
           variant="ghost"
-          className="justify-start px-3"
+          className="justify-start px-2 text-muted-foreground max-md:h-11"
           disabled={pending}
           onClick={more}
         >
@@ -85,10 +114,19 @@ export function ChatList({
         </Button>
       )}
       {failed && (
-        <p role="alert" className="px-3 text-sm text-muted-foreground">
+        <p role="alert" className="px-2 text-sm text-muted-foreground">
           {t("chat.moreFailed")}
         </p>
       )}
     </nav>
   );
+}
+
+/** The rows of both lists, a chat both hold as the first has it. */
+function joined(
+  first: readonly ShellChat[],
+  after: readonly ShellChat[],
+): ShellChat[] {
+  const held = new Set(first.map((chat) => chat.with));
+  return [...first, ...after.filter((chat) => !held.has(chat.with))];
 }

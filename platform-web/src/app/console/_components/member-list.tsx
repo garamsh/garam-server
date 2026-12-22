@@ -36,7 +36,6 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "./action-dialog";
 import {
-  BotLookAvatar,
   BotProfilePanel,
   PlaceTag,
   useBotProfile,
@@ -393,11 +392,7 @@ function columns(
       ) : (
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex max-w-90 min-w-0 items-center gap-2.5">
-            {row.profile ? (
-              <BotLookAvatar name={row.name} size={28} />
-            ) : (
-              <MemberMark kind={row.kind} name={row.name} />
-            )}
+            <MemberMark kind={row.kind} name={row.name} size={28} />
             {/* An identifier is on its owner's own page; the search still
             matches it. */}
             {row.profile ? (

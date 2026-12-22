@@ -1,48 +1,47 @@
+import { initials } from "@/lib/initials";
 import { cn } from "@garam/design/lib/utils";
+
+import { BotLookAvatar } from "./bot-look-avatar";
 
 /** What a mark stands for; each kind has a shape of its own. */
 export type MarkKind = "person" | "agent" | "team";
 
-// The kind is the shape, never a colour, so the one accent stays the
-// only one (ADR-0113, ADR-0103 principle 2).
-const SHAPE: Record<MarkKind, string> = {
-  person: "rounded-full",
-  agent: "rounded-md",
-  team: "rounded-md border-dashed",
-};
-
-/** Two letters for a name: a word's initials, or an agent's first two. */
-function letters(kind: MarkKind, name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (kind === "agent" || words.length < 2) return name.trim().slice(0, 2);
-  return `${words[0][0]}${words[1][0]}`;
-}
+/** The sizes a mark is drawn at, in pixels. */
+const SIZE = {
+  20: "size-5",
+  22: "size-5.5",
+  24: "size-6",
+  28: "size-7",
+  32: "size-8",
+  36: "size-9",
+  44: "size-11 text-base",
+} as const;
 
 /**
- * A member's mark: its initials in its kind's shape. It is decoration;
- * the kind is always also said in words beside it.
+ * A member's mark: a bot's character, or a person's or a team's initials
+ * in its kind's shape. It is decoration; the name is always beside it.
  */
 export function MemberMark({
   kind,
   name,
-  className,
+  size = 24,
 }: {
   kind: MarkKind;
   name: string;
-  className?: string;
+  size?: keyof typeof SIZE;
 }) {
+  if (kind === "agent") return <BotLookAvatar name={name} size={size} />;
   return (
     <span
       aria-hidden
       data-kind={kind}
       className={cn(
-        "inline-flex size-6 shrink-0 items-center justify-center border bg-muted text-xs font-medium text-muted-foreground",
-        kind === "agent" ? "lowercase" : "uppercase",
-        SHAPE[kind],
-        className,
+        "inline-flex shrink-0 items-center justify-center overflow-hidden border bg-muted text-caption leading-none font-medium whitespace-nowrap text-muted-foreground",
+        kind === "person" ? "rounded-full" : "rounded-md border-dashed",
+        SIZE[size],
       )}
     >
-      {letters(kind, name)}
+      {initials(name)}
     </span>
   );
 }

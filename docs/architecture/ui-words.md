@@ -75,9 +75,9 @@ declared bot's, on its place's page, the Bots list, its profile and its
 own page, is from garam's availability judgement and the place's report
 (`platform-web/src/app/console/orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state.ts`),
 which alone derives "Place offline", "Stopped", "No report yet" and
-"Setup applied" as states. "Setup applied" is a place's report saying it
-applied the setup now declared while nothing says yet whether the bot can
-take a message.
+"Setup applied" as states. "Setup applied" is a place's report saying
+it applied the setup now declared while nothing says yet whether the
+bot can take a message.
 
 A bot's list row and its page's Status card say the same one sentence
 under the state (`botSentence` in `agent-status.ts`), naming the place

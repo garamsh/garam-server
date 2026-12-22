@@ -24,6 +24,8 @@ export type BotDeclaration = {
   auth?: "apiKey" | "subscription";
   model?: string;
   accounts?: string[];
+  /** Whether it may use a paid key, as a model route's is. */
+  paidKeys?: boolean;
 };
 
 type Declaration = components["schemas"]["Declaration"];
@@ -57,6 +59,7 @@ const Edited = z.object({
         auth: z.enum(["apiKey", "subscription"]).optional(),
         model: z.string().optional(),
         accounts: z.array(z.string()).optional(),
+        paidKeys: z.boolean().optional(),
       })
       .optional(),
   }),
@@ -136,4 +139,24 @@ function editable(
   const edited = Edited.safeParse(object);
   if (!edited.success) return null;
   return { installation, instance, generation, ...edited.data.spec.agent };
+}
+
+/**
+ * Whether a bot is declared with no way to a model: it signs in by a key
+ * and may not use a paid one, which is what every model route holds
+ * (garam `bot/operator/internal/workspaceaccess/issuer.go`), so it runs
+ * and never answers. False where that cannot be read.
+ */
+export async function lacksModel(
+  org: string,
+  instanceGrn: string,
+  bot: string,
+): Promise<boolean> {
+  const read = await readDeclarationOn(org, instanceGrn, bot);
+  return (
+    read.status === "ok" &&
+    read.data !== null &&
+    read.data.auth !== "subscription" &&
+    read.data.paidKeys !== true
+  );
 }

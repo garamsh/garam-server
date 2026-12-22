@@ -32,7 +32,13 @@ const PRESENCE_TONE = {
 } as const satisfies Record<PresenceStatus, StatusTone>;
 
 /** A cluster bot's state, with what its cluster said of a setup it refused. */
-export type ClusterBotState = BotState & { clusterMessage: string | null };
+export type ClusterBotState = BotState & {
+  clusterMessage: string | null;
+  /** garam's judgement as it was read. */
+  availability: Awaited<ReturnType<typeof lookupBotAvailability>>;
+  /** Whether the state is something known of the bot, not a read that failed. */
+  told: boolean;
+};
 
 /**
  * What an organization's clusters made of the setups of its cluster
@@ -108,6 +114,11 @@ export async function clusterBotState(
     sentence: state.sentence,
     clusterMessage:
       (setup?.outcome.outcome !== "applied" && setup?.outcome.message) || null,
+    availability,
+    // A refused setup is known whatever became of the judgement's read.
+    told:
+      typeof availability === "object" ||
+      (setup !== null && setup.outcome.outcome !== "applied"),
   };
 }
 

@@ -2765,7 +2765,8 @@ ADRs:
   and the account, the Store and the app's settings at its foot; pages
   are set at a normal density, and Home shows counts and its bots as
   cards; supersedes 0260 in part, amends 0272 and 0354; accepted
-  (garam#3189); what Home shows amended by 0358
+  (garam#3189); what Home shows amended by 0358, and what is unfolded by
+  0384
 - [0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
   — every Cowork node is a page under a parent, any depth; a parent
   defines its children's properties beside seven built-in ones, and a
@@ -2986,3 +2987,10 @@ ADRs:
   with its body; the store says whom a comment tells and nobody asked
   about, and the API asks the policy service and writes again; a bot's
   mention asks `iam:message.send`; builds garam's ADR-0379; accepted
+- [0384](./adr/0384-only-the-menus-current-entry-is-unfolded-and-a-chat-is-a-pane-whose-messages-alone-scroll-with-a-face-on-every-bot-and-the-reason-no-answer-came.md)
+  — only the menu's entry that holds the page is unfolded, and its Chat
+  row starts a chat; a conversation fills the pane with its composer at
+  the foot and its messages alone scrolling, opens on the latest and is
+  read again while on show; a bot is drawn by its face; a message with
+  no answer says why where the server tells, and can be sent again;
+  amends 0276 and 0355; accepted

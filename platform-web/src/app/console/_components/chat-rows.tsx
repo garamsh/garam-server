@@ -1,36 +1,56 @@
 "use client";
 
-import { MemberMark } from "@/components/member-mark";
-import { cn } from "@garam/design/lib/utils";
-import { useTranslator } from "@/lib/messages/locale-context";
+import { MessagesSquare } from "lucide-react";
 
+import { MemberMark } from "@/components/member-mark";
+import { useTimeZone } from "@/hooks/use-time-zone";
+import { clockOf, dayName, dayOf } from "@/lib/chat-time";
+import { cn } from "@garam/design/lib/utils";
+import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+
+import { chatKind } from "./chat-kind";
 import { IntentLink } from "./intent-link";
 import { chatHref } from "./navigation";
 import type { ShellChat } from "./org-shell";
 
-const ROW =
-  "flex min-h-9 items-center py-1 gap-3 rounded-lg px-3 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground";
+/** The face of a chat's other end: a bot's, a person's or a group's. */
+export function ChatMark({
+  grn,
+  name,
+  size,
+}: {
+  grn: string;
+  name: string;
+  size: 22 | 32 | 36 | 44;
+}) {
+  const kind = chatKind(grn);
+  if (kind !== "team")
+    return <MemberMark kind={kind} name={name} size={size} />;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground",
+        { 22: "size-5.5", 32: "size-8", 36: "size-9", 44: "size-11" }[size],
+      )}
+    >
+      <MessagesSquare className="size-1/2" />
+    </span>
+  );
+}
 
-/** One chat as the list column and the dock draw it: its mark, name, the place a bot to start one with runs on, and unread count. */
+/** One chat in the menu: its face, its name and what is unread. */
 export function ChatRow({
   org,
   chat,
   current,
-  preview,
   onNavigate,
-  className,
-  where,
 }: {
   org: string;
   chat: ShellChat;
-  /** The place the bot runs on, drawn after its name as the desktop does. */
-  where?: string;
   /** Whether the chat is the one on screen. */
   current?: boolean;
-  /** Whether to draw the last message under the name. */
-  preview?: boolean;
   onNavigate?: () => void;
-  className?: string;
 }) {
   return (
     <li>
@@ -38,87 +58,101 @@ export function ChatRow({
         href={chatHref(org, chat.with)}
         onClick={onNavigate}
         aria-current={current ? "page" : undefined}
-        className={cn(ROW, className)}
+        className="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground max-md:h-11"
       >
-        {chat.group ? (
-          <span
-            aria-hidden="true"
-            className="w-6 shrink-0 text-center text-lg font-medium text-muted-foreground"
-          >
-            #
-          </span>
-        ) : (
-          <MemberMark kind="person" name={chat.name} />
-        )}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">{chat.name}</span>
-          {preview && chat.last && (
-            <span className="truncate text-xs font-normal text-muted-foreground">
-              {chat.last}
-            </span>
-          )}
-        </span>
-        {where && (
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {where}
-          </span>
-        )}
+        <ChatMark grn={chat.with} name={chat.name} size={22} />
+        <span className="min-w-0 flex-1 truncate">{chat.name}</span>
         <UnreadBadge count={chat.unread} />
       </IntentLink>
     </li>
   );
 }
 
-/** The chats under a Groups and a Direct heading, each heading only where it has any. */
-export function ChatSections({
+/** What a list on the page draws its times against. */
+export type ReadAt = { now: string; timeZone: string };
+
+/**
+ * One chat in the page's own list, which a phone shows in place of the
+ * menu's: its last message under its name and when it was said.
+ */
+export function ChatPreviewRow({
   org,
-  rows,
-  currentWith,
-  preview,
-  onNavigate,
+  chat,
+  read,
 }: {
   org: string;
-  rows: readonly ShellChat[];
-  currentWith?: string | null;
-  /** Whether each row carries its last message. */
-  preview?: boolean;
-  onNavigate?: () => void;
+  chat: ShellChat;
+  read: ReadAt;
 }) {
   const t = useTranslator();
-  const sections = [
-    {
-      key: "groups",
-      label: t("chat.groups"),
-      rows: rows.filter((r) => r.group),
-    },
-    {
-      key: "direct",
-      label: t("chat.direct"),
-      rows: rows.filter((r) => !r.group),
-    },
-  ].filter((section) => section.rows.length > 0);
+  const locale = useLocale();
+  const timeZone = useTimeZone(read.timeZone);
+  const when =
+    chat.at === null
+      ? null
+      : dayOf(chat.at, timeZone) === dayOf(read.now, timeZone)
+        ? clockOf(chat.at, timeZone)
+        : dayName(chat.at, { now: read.now, timeZone, locale, t });
   return (
-    <>
-      {sections.map((section) => (
-        <section key={section.key} className="flex flex-col gap-1">
-          <h2 className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {section.label}
-          </h2>
-          <ul className="flex flex-col gap-1">
-            {section.rows.map((chat) => (
-              <ChatRow
-                key={chat.with}
-                org={org}
-                chat={chat}
-                current={chat.with === currentWith}
-                preview={preview}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
-    </>
+    <li>
+      <IntentLink
+        href={chatHref(org, chat.with)}
+        className="flex h-16 min-w-0 items-center gap-3 px-4 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      >
+        <ChatMark grn={chat.with} name={chat.name} size={44} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate font-semibold">
+              {chat.name}
+            </span>
+            {when && chat.at && (
+              <time
+                dateTime={chat.at}
+                className="shrink-0 text-caption text-muted-foreground"
+              >
+                {when}
+              </time>
+            )}
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+              {chat.last}
+            </span>
+            <UnreadBadge count={chat.unread} />
+          </span>
+        </span>
+      </IntentLink>
+    </li>
+  );
+}
+
+/** A bot a chat can be started with, and the place it runs on. */
+export function CandidateRow({
+  org,
+  grn,
+  name,
+  where,
+}: {
+  org: string;
+  grn: string;
+  name: string;
+  where?: string;
+}) {
+  return (
+    <li>
+      <IntentLink
+        href={chatHref(org, grn)}
+        className="flex h-12 min-w-0 items-center gap-3 rounded-lg px-3 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <ChatMark grn={grn} name={name} size={32} />
+        <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+        {where && (
+          <span className="max-w-1/2 truncate text-xs text-muted-foreground">
+            {where}
+          </span>
+        )}
+      </IntentLink>
+    </li>
   );
 }
 
@@ -127,7 +161,7 @@ export function UnreadBadge({ count }: { count: number }) {
   const t = useTranslator();
   if (count <= 0) return null;
   return (
-    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
+    <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
       <span aria-hidden>{count}</span>
       <span className="sr-only">{t("chat.unread", { count })}</span>
     </span>

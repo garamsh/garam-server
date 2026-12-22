@@ -4,6 +4,7 @@ import { redirectToSignIn } from "@/lib/sign-in-redirect";
 import { listConsoleOrgs } from "./console-orgs";
 import { CoworkKeeper } from "./cowork/ports";
 import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
+import { settle } from "./read-chats";
 import { RefreshBehind } from "./refresh-behind";
 import { TimeZoneSync } from "./time-zone-sync";
 
@@ -13,20 +14,23 @@ import { TimeZoneSync } from "./time-zone-sync";
  * checks that a cookie exists, so an expired or revoked session lands
  * on the login page rather than on an empty console.
  *
- * A read the API never answered degrades the control it fed rather
+ * A read the API failed or never answered degrades the control it fed rather
  * than dropping it, so the account menu stays reachable through an
  * outage. The layout mounts this behind a `<Suspense>` with no
  * boundary, so throwing here takes the whole shell down, and a shell
  * that renders is what leaves the page free to report the outage.
  */
 export async function ConsoleShell() {
-  const [orgs, session] = await Promise.all([listConsoleOrgs(), getSession()]);
-  if (session.status === "signed-out") {
+  const [orgs, session] = await Promise.all([
+    settle(listConsoleOrgs()),
+    settle(getSession()),
+  ]);
+  if (session?.status === "signed-out") {
     await redirectToSignIn();
   }
-  const list = orgs.status === "ok" ? orgs.orgs : null;
+  const list = orgs?.status === "ok" ? orgs.orgs : null;
   const nickname =
-    session.status === "signed-in" ? session.user.nickname : null;
+    session?.status === "signed-in" ? session.user.nickname : null;
   return (
     <>
       <ShellTopBar orgs={list} nickname={nickname} />
@@ -34,7 +38,7 @@ export async function ConsoleShell() {
       <TimeZoneSync />
       <RefreshBehind />
       <CoworkKeeper
-        user={session.status === "signed-in" ? session.user.grn : null}
+        user={session?.status === "signed-in" ? session.user.grn : null}
       />
     </>
   );

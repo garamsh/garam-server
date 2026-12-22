@@ -11,8 +11,6 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.menu": "메뉴",
   "shell.sidebar": "사이드바",
   "shell.search": "검색",
-  "shell.expand": "{name} 펼치기",
-  "shell.collapse": "{name} 접기",
   "shell.switchOrg": "{name}, 조직 바꾸기",
   "shell.settings": "앱 설정",
   "shell.theme": "테마",

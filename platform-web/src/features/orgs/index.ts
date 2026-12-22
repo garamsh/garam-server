@@ -40,6 +40,7 @@ export {
 } from "./api/bot-model-usage";
 export { listModelRoutes, type ModelRoute } from "./api/model-routes";
 export {
+  lacksModel,
   readBotDeclaration,
   readDeclarationOn,
   type BotDeclaration,
@@ -232,6 +233,7 @@ export {
   type CoworkPerson,
   type CoworkTeam,
 } from "./api/cowork";
+export { tasksServed } from "./api/cowork-tasks-reads";
 export {
   getPublishedPage,
   lookupCoworkSharing,

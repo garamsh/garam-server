@@ -108,11 +108,13 @@ export function lookupChatMessages(
   org: string,
   withGrn: string,
   pageToken?: string,
+  signal?: AbortSignal,
 ): Promise<RefusableRead<ChatMessages>> {
   return refusableRead(
     garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/chat/messages?with=${encodeURIComponent(withGrn)}${tokenQuery("&", pageToken)}`,
       ChatMessageListParser,
+      { signal },
     ),
   );
 }
