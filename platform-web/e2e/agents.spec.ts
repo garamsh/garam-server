@@ -56,14 +56,15 @@ test.describe("an agent's name", () => {
       await page.getByRole("button", { name: /^More actions for / }).click();
       await page.getByRole("menuitem", { name: "Rename…" }).click();
     };
+    const panel = page.getByRole("complementary");
     await openRename();
     await name.fill("Watson");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText("Renamed to Watson.");
+    await expect(page.getByText("Renamed to Watson.")).toBeVisible();
 
     await page.reload();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Watson", exact: true }),
+      panel.getByRole("heading", { level: 2, name: "Watson", exact: true }),
     ).toBeVisible();
     await page.goto(`/console/orgs/${signedIn.orgSlug}/agents`);
     // The name opens the bot's profile (garam-server ADR-0365).
@@ -78,10 +79,10 @@ test.describe("an agent's name", () => {
     await openRename();
     await name.fill("");
     await page.getByRole("button", { name: "Save name", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText("Name cleared.");
+    await expect(page.getByText("Name cleared.")).toBeVisible();
     await page.reload();
     await expect(
-      page.getByRole("heading", { level: 1, name: identifier, exact: true }),
+      panel.getByRole("heading", { level: 2, name: identifier, exact: true }),
     ).toBeVisible();
   });
 });
@@ -166,13 +167,13 @@ test.describe("agents accessibility", () => {
     };
   }
 
-  // Each route, with the heading that says it rendered, and each tab a
-  // detail page hides until it is opened: one test reads one of them.
+  // Each route, with the heading that says it rendered, and each part a
+  // profile folds until it is opened: one test reads one of them.
   const routes: {
     name: string;
     href: (area: Awaited<ReturnType<typeof seedArea>>) => string;
     heading: string;
-    tab?: string;
+    fold?: string;
   }[] = [
     {
       name: "the agent list",
@@ -180,19 +181,15 @@ test.describe("agents accessibility", () => {
       heading: "Bots",
     },
     {
-      name: "an agent",
-      href: (a) => `${a.agents}/${a.agent}`,
-      // An agent with no name is titled by its identifier (ADR-0119),
-      // which the seed draws, so the heading matches its shape.
-      heading: "[0-9a-f]{16}",
+      name: "an agent's profile",
+      href: (a) => `${a.agents}?bot=${a.agent}`,
+      heading: "Bots",
     },
     {
-      name: "an agent's Execution tab",
-      href: (a) => `${a.agents}/${a.agent}`,
-      // An agent with no name is titled by its identifier (ADR-0119),
-      // which the seed draws, so the heading matches its shape.
-      heading: "[0-9a-f]{16}",
-      tab: "Execution",
+      name: "an agent's Execution part",
+      href: (a) => `${a.agents}?bot=${a.agent}`,
+      heading: "Bots",
+      fold: "Execution",
     },
     {
       name: "the new agent wizard",
@@ -218,10 +215,12 @@ test.describe("agents accessibility", () => {
           }),
         ).toBeVisible();
         await expectHydrated(page);
-        if (route.tab !== undefined) {
-          const tab = page.getByRole("tab", { name: route.tab, exact: true });
-          await tab.click();
-          await expect(tab).toHaveAttribute("aria-selected", "true");
+        if (route.fold !== undefined) {
+          const fold = page
+            .getByRole("complementary")
+            .locator("details", { hasText: route.fold });
+          await fold.locator("summary").first().click();
+          await expect(fold.first()).toHaveAttribute("open");
         }
         expect(await axeViolations(page)).toEqual([]);
       });

@@ -43,6 +43,11 @@ export {
   suspendOrgMember,
   type SuspendOrgMemberState,
 } from "./api/suspend-org-member";
+export {
+  readBotPanel,
+  type BotPanel,
+  type ReadBotPanelResult,
+} from "./api/read-bot-panel";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
 export { editBot, type EditBotState } from "./api/edit-bot";
 export {

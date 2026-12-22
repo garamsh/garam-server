@@ -109,6 +109,6 @@ export async function editBot(
   } catch (error) {
     return refusal(error);
   }
-  revalidatePath(`/console/orgs/${org}/agents/${bot}`);
+  revalidatePath(`/console/orgs/${org}/agents/${bot}/settings`);
   return { status: "saved" };
 }

@@ -1,13 +1,19 @@
 "use client";
 
-import { MessageSquare, Monitor, Server, X } from "lucide-react";
+import { ArrowLeft, MessageSquare, Monitor, Server, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { BotLookAvatar } from "@/components/bot-look-avatar";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
+import { readBotPanel, type ReadBotPanelResult } from "@/features/orgs/actions";
+import { slugFromGrn } from "@/lib/grn";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
+
+import { BotMenu } from "./bot-panel/bot-menu";
+import { PanelBody } from "./bot-panel/panel-body";
+import { orgHref } from "./navigation";
 
 /**
  * Where a bot runs, as the Bots table and the profile tell it
@@ -17,6 +23,7 @@ export type BotPlace = "pc" | "cluster";
 
 /** What the profile panel shows of one bot, decided on the server. */
 export type BotProfile = {
+  org: string;
   grn: string;
   name: string;
   state: { tone: StatusTone; label: string };
@@ -29,8 +36,8 @@ export type BotProfile = {
   owner: string | null;
   /** Where its chat opens; none on Chat itself, which holds it. */
   chatHref: string | null;
-  /** Its own page, where it has one. */
-  settingsHref: string | null;
+  /** What its cluster said of a setup it refused; null where nothing. */
+  clusterMessage: string | null;
 };
 
 /** Where a bot runs in words: its kind, and the cluster's name. */
@@ -86,6 +93,23 @@ export function BotProfilePanel({
   const t = useTranslator();
   const panel = useRef<HTMLElement>(null);
   const close = useRef(onClose);
+  const slug = slugFromGrn(profile.grn);
+  const [loaded, setLoaded] = useState<ReadBotPanelResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    readBotPanel(profile.org, slug).then(
+      (result) => live && setLoaded(result),
+      () => live && setLoaded({ status: "unreachable" }),
+    );
+    return () => {
+      live = false;
+    };
+    // The name is read again with the rest after a rename, which the
+    // rename dialog starts from.
+  }, [profile.org, slug, profile.name, attempt]);
+  const panelData = loaded?.status === "ok" ? loaded.panel : null;
+  const record = panelData?.record;
   useEffect(() => {
     close.current = onClose;
   });
@@ -112,23 +136,31 @@ export function BotProfilePanel({
     <>
       {/* Where the screen is wide enough the panel stands beside the
           list, which keeps its room; narrower, it covers it. */}
-      <div
-        aria-hidden
-        className="hidden w-80 shrink-0 in-[[data-fill]]:w-90 xl:block"
-      />
+      <div aria-hidden className="hidden w-90 shrink-0 xl:block" />
       <aside
         ref={panel}
         tabIndex={-1}
         aria-label={`${t("botProfile.title")}: ${profile.name}`}
-        className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l bg-background shadow-xl outline-none sm:w-90 xl:shadow-none"
+        className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l bg-background shadow-xl outline-none focus-visible:ring-0 sm:w-90 xl:shadow-none"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between border-b in-[[data-fill]]:h-16 pr-2 pl-5 text-sm font-semibold">
-          {t("botProfile.title")}
+        <div className="flex h-16 shrink-0 items-center gap-2 border-b pr-3 pl-5 text-sm font-semibold max-sm:pl-2">
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="max-sm:size-11"
+            className="size-11 sm:hidden"
+            aria-label={t("botProfile.close")}
+            title={t("botProfile.close")}
+            onClick={onClose}
+          >
+            <ArrowLeft aria-hidden />
+          </Button>
+          <span className="flex-1">{t("botProfile.title")}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="max-sm:hidden"
             aria-label={t("botProfile.close")}
             title={t("botProfile.close")}
             onClick={onClose}
@@ -136,50 +168,76 @@ export function BotProfilePanel({
             <X aria-hidden />
           </Button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="flex flex-col items-center gap-1.5 border-b px-5 pt-5 pb-4 text-center">
-            <BotLookAvatar name={profile.name} size={72} />
-            <h2 className="mt-1 text-lg font-semibold wrap-anywhere">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 max-sm:p-4">
+          <div className="flex flex-col items-center gap-1 pb-4 text-center">
+            <BotLookAvatar name={profile.name} size={88} />
+            <h2 className="mt-2 text-lg font-semibold wrap-anywhere">
               {profile.name}
             </h2>
-            <div className="flex max-w-full flex-wrap items-center justify-center gap-2 text-[13px] text-muted-foreground">
-              <StatusDot {...profile.state} className="text-[13px]" />
-              <PlaceTag place={profile.place} name={profile.placeName} />
+            <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
+              <StatusDot {...profile.state} className="text-xs" />
+              <span className="wrap-anywhere">
+                · {placeText(profile.place, profile.placeName, t)}
+              </span>
             </div>
-            {profile.detail && (
-              <p className="text-sm text-muted-foreground">{profile.detail}</p>
-            )}
-            {(profile.chatHref || profile.settingsHref) && (
-              <div className="mt-2 flex flex-wrap justify-center gap-2">
-                {profile.chatHref && (
-                  <Button asChild size="sm" className="max-sm:h-11">
-                    <Link href={profile.chatHref}>
-                      <MessageSquare aria-hidden />
-                      {t("botProfile.chat")}
-                    </Link>
-                  </Button>
-                )}
-                {profile.settingsHref && (
-                  <Button
-                    asChild
-                    size="sm"
-                    variant="outline"
-                    className="max-sm:h-11"
-                  >
-                    <Link href={profile.settingsHref}>
-                      {t("botProfile.settings")}
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            )}
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              {profile.chatHref && (
+                <Button asChild size="sm" className="max-sm:h-11">
+                  <Link href={profile.chatHref}>
+                    <MessageSquare aria-hidden />
+                    {t("botProfile.chat")}
+                  </Link>
+                </Button>
+              )}
+              <BotMenu
+                org={profile.org}
+                agent={slug}
+                botName={profile.name}
+                settingsHref={
+                  panelData?.settings
+                    ? orgHref(profile.org, `agents/${slug}/settings`)
+                    : null
+                }
+                rename={
+                  record
+                    ? {
+                        name: record.agent.name ?? null,
+                        denied: record.renameDenied
+                          ? t("agentPage.renameDenied")
+                          : null,
+                      }
+                    : null
+                }
+              />
+            </div>
           </div>
-          {profile.owner && (
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 px-5 py-4 text-sm">
-              <dt className="text-muted-foreground">{t("botProfile.owner")}</dt>
-              <dd className="wrap-anywhere">{profile.owner}</dd>
-            </dl>
+          {loaded === null && (
+            <p role="status" className="border-t py-3.5 text-muted-foreground">
+              {t("botProfile.loading")}
+            </p>
           )}
+          {loaded?.status === "unreachable" && (
+            <div className="flex flex-col items-start gap-2 border-t py-3.5 text-sm">
+              <p role="alert">{t("botProfile.unreadProfile")}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="max-sm:h-11"
+                onClick={() => {
+                  setLoaded(null);
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                {t("botProfile.retry")}
+              </Button>
+            </div>
+          )}
+          <PanelBody
+            profile={profile}
+            panel={panelData}
+            runsOn={placeText(profile.place, profile.placeName, t)}
+          />
         </div>
       </aside>
     </>

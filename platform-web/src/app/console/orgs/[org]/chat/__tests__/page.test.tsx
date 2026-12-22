@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import ChatPage from "@/app/console/orgs/[org]/chat/page";
 import { renderServerComponent } from "@/testing/render";
+import { TooltipProvider } from "@garam/design/ui/tooltip";
 import {
   API_URL,
   aliceMembership,
@@ -90,6 +91,7 @@ const render = (
       params: Promise.resolve({ org: "acme" }),
       searchParams: Promise.resolve({ with: withGrn, ...cursors }),
     }),
+    { wrapper: TooltipProvider },
   );
 
 const bot = (grn: string, name: string, state: string) => ({
@@ -512,12 +514,6 @@ describe("the organization's Chat", () => {
     expect(panel).toHaveFocus();
     expect(name).toHaveAttribute("aria-expanded", "true");
     expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
-    expect(
-      within(panel).getByRole("link", { name: "Settings" }),
-    ).toHaveAttribute(
-      "href",
-      `/console/orgs/acme/agents/${CLUSTER_BOT.split("/").at(-1)}?tab=settings`,
-    );
     // The conversation is already open: the panel does not lead to it.
     expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
 
@@ -551,9 +547,9 @@ describe("the organization's Chat", () => {
     const panel = screen.getByRole("complementary", {
       name: "Profile: Helper",
     });
-    expect(within(panel).getByText("Online")).toBeVisible();
+    expect(within(panel).getAllByText("Online").length).toBeGreaterThan(0);
     expect(within(panel).getAllByText("Owner's PC").length).toBeGreaterThan(0);
-    expect(within(panel).getByText("Alice")).toBeVisible();
+    expect(await within(panel).findByText("Alice")).toBeVisible();
     expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
   });
 
@@ -575,7 +571,7 @@ describe("the organization's Chat", () => {
     expect(screen.getByRole("complementary")).toHaveTextContent("Not checked");
   });
 
-  it("opens an operator's bot's profile with its state and a Settings button", async () => {
+  it("opens an operator's bot's profile with its state", async () => {
     const user = userEvent.setup();
     const grn = "grn:acme/iam/bot/1c3d5e7f90a2b4c6";
     answer(
@@ -588,10 +584,9 @@ describe("the organization's Chat", () => {
 
     const panel = screen.getByRole("complementary");
     expect(panel).toHaveTextContent("Setup failed");
-    expect(panel).toHaveTextContent("Nothing runs it now.");
-    expect(
-      within(panel).getByRole("link", { name: "Settings" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/agents/1c3d5e7f90a2b4c6");
+    // The status says it first; the folded reports say it again.
+    const said = await within(panel).findAllByText("Nothing runs it now.");
+    expect(said[0]).toBeVisible();
     expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
   });
 

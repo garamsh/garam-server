@@ -154,6 +154,13 @@ async function expectBound(
   return recorded!;
 }
 
+/** The folded Execution part of the bot's open profile. */
+function executionPart(page: Page) {
+  return page
+    .getByRole("complementary")
+    .locator("summary", { hasText: /^Execution$/ });
+}
+
 test.describe("control service, as contract tests against the agreed Operator wire", () => {
   test("an administrator registers the endpoint and delegates apart from renaming the operator", async ({
     page,
@@ -574,11 +581,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
       signedIn.agentIdentifier,
     );
     await page.getByRole("link", { name: "Open the bot", exact: true }).click();
-    const executionTab = page.getByRole("tab", {
-      name: "Execution",
-      exact: true,
-    });
-    await executionTab.click();
+    await executionPart(page).click();
     await expect(
       page.getByText("Revision 1 (pending)", { exact: true }),
     ).toBeVisible();
@@ -595,7 +598,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
 
     reported = true;
     await page.reload();
-    await executionTab.click();
+    await executionPart(page).click();
     await expect(page.getByText("Revision 1 (pending)")).toBeHidden();
     await expect(
       page.getByText("0123456789abcdef0123456789abcdef", { exact: true }),
@@ -636,7 +639,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     await expect(
       page.getByText("Setup failed", { exact: true }).first(),
     ).toBeVisible();
-    await page.getByRole("tab", { name: "Execution", exact: true }).click();
+    await executionPart(page).click();
     await expect(unavailable).toBeVisible();
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
@@ -665,13 +668,13 @@ test.describe("control service, as contract tests against the agreed Operator wi
 
     // The control: the owner, whom nothing denies, meets no refusal on
     // the same page.
-    const execution = page.getByRole("tab", { name: "Execution", exact: true });
+    const execution = executionPart(page);
     await page.goto(agentPage);
     await expect(
       // A control service's agent created with no name is titled by
       // its identifier (ADR-0119).
       page.getByRole("heading", {
-        level: 1,
+        level: 2,
         name: signedIn.agentIdentifier,
         exact: true,
       }),
@@ -691,7 +694,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     // without the deny, so the page is read again until it is.
     await expect(async () => {
       await page.goto(agentPage);
-      // The refusal is the Execution tab's, which a reload closes.
+      // The refusal is the Execution part's, which a reload folds.
       await execution.click();
       await expect(page.getByText(refused, { exact: true })).toBeVisible({
         timeout: 1_000,
@@ -701,7 +704,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
       // A control service's agent created with no name is titled by
       // its identifier (ADR-0119).
       page.getByRole("heading", {
-        level: 1,
+        level: 2,
         name: signedIn.agentIdentifier,
         exact: true,
       }),
@@ -749,12 +752,12 @@ test.describe("control service, as contract tests against the agreed Operator wi
       // A control service's agent created with no name is titled by
       // its identifier (ADR-0119).
       page.getByRole("heading", {
-        level: 1,
+        level: 2,
         name: signedIn.agentIdentifier,
         exact: true,
       }),
     ).toBeVisible();
-    await page.getByRole("tab", { name: "Execution", exact: true }).click();
+    await executionPart(page).click();
     await expect(page.getByText(failed, { exact: true })).toBeVisible();
 
     // The wizard and the Templates below it each say so.

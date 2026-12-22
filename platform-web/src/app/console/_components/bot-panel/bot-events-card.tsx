@@ -2,8 +2,6 @@ import { Time } from "@/components/time";
 import type { AgentEvent } from "@/features/orgs";
 import type { MessageKey, Translate } from "@/lib/messages";
 
-import { Section } from "../../../../../_components/section";
-
 const WORDS: Record<AgentEvent["kind"], Record<string, MessageKey>> = {
   provisioning: {
     pending: "agentPage.events.provisioning.pending",
@@ -28,7 +26,7 @@ export function eventSentence(event: AgentEvent, t: Translate): string {
 
 /**
  * The bot's recent changes of state, newest first (#2206). `events` is
- * null where the read was refused, which the card says rather than
+ * null where the read was refused, which is said rather than
  * showing an empty list as though nothing had happened.
  */
 export function BotEventsCard({
@@ -38,29 +36,27 @@ export function BotEventsCard({
   events: AgentEvent[] | null;
   t: Translate;
 }) {
+  if (events === null) {
+    return (
+      <p className="text-muted-foreground">{t("agentPage.events.refused")}</p>
+    );
+  }
+  if (events.length === 0) {
+    return (
+      <p className="text-muted-foreground">{t("agentPage.events.none")}</p>
+    );
+  }
   return (
-    <Section
-      region
-      className="rounded-xl border bg-card p-4"
-      title={t("agentPage.events.title")}
-    >
-      {events === null ? (
-        <p className="text-muted-foreground">{t("agentPage.events.refused")}</p>
-      ) : events.length === 0 ? (
-        <p className="text-muted-foreground">{t("agentPage.events.none")}</p>
-      ) : (
-        <ol className="flex flex-col gap-2">
-          {events.map((event) => (
-            <li
-              key={`${event.at}-${event.kind}-${event.state}`}
-              className="flex flex-wrap items-baseline gap-x-3"
-            >
-              <Time value={event.at} className="text-muted-foreground" />
-              <span>{eventSentence(event, t)}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Section>
+    <ol className="flex flex-col gap-2">
+      {events.map((event) => (
+        <li
+          key={`${event.at}-${event.kind}-${event.state}`}
+          className="flex flex-wrap items-baseline gap-x-3"
+        >
+          <Time value={event.at} className="text-muted-foreground" />
+          <span>{eventSentence(event, t)}</span>
+        </li>
+      ))}
+    </ol>
   );
 }

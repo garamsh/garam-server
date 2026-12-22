@@ -122,7 +122,7 @@ test.describe("Home", () => {
 });
 
 test.describe("command palette", () => {
-  test("finds an agent by name and opens its page", async ({
+  test("finds an agent by name and opens its profile", async ({
     page,
     signedIn,
   }) => {
@@ -137,7 +137,7 @@ test.describe("command palette", () => {
       .click();
 
     await expect(page).toHaveURL(
-      `/console/orgs/${signedIn.orgSlug}/agents/${signedIn.agentIdentifier}`,
+      `/console/orgs/${signedIn.orgSlug}/agents?bot=${signedIn.agentIdentifier}`,
     );
   });
 

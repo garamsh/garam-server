@@ -7,7 +7,6 @@ import { formatDuration } from "@/lib/format-time";
 import { withSlot } from "@/lib/messages/slot";
 import type { Agent } from "@/features/orgs";
 import type { Translate } from "@/lib/messages";
-import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
 
 import {
@@ -17,7 +16,7 @@ import {
   reportedSince,
   reportedState,
   type Holder,
-} from "../../../../../_components/agent-status";
+} from "../agent-status";
 
 /** Where the sentence has its time: split there, the element goes between. */
 const TIME_SLOT = "\u0000";
@@ -70,13 +69,7 @@ export function BotStatusCard({
   const since = reportedSince(agent);
   const lasted = formatDuration(since);
   return (
-    <section
-      aria-label={t("agentPage.status.label")}
-      className={cn(
-        "flex flex-col gap-3 rounded-xl border bg-card p-4",
-        failing && "border-destructive/40",
-      )}
-    >
+    <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <StatusDot {...status} />
         <p>{botSentence(state, holder?.name ?? null, t)}</p>
@@ -126,6 +119,6 @@ export function BotStatusCard({
           </dd>
         </dl>
       </details>
-    </section>
+    </div>
   );
 }

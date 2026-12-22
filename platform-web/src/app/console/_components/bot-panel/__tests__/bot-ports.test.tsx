@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BotPorts } from "@/app/console/orgs/[org]/agents/[agent]/_components/bot-ports";
+import { BotPorts } from "@/app/console/_components/bot-panel/bot-ports";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 

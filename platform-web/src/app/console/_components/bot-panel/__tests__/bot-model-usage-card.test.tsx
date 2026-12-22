@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { BotModelUsageCard } from "@/app/console/orgs/[org]/agents/[agent]/_components/bot-model-usage-card";
+import { BotModelUsageCard } from "@/app/console/_components/bot-panel/bot-model-usage-card";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { translator } from "@/lib/messages";
 

@@ -86,7 +86,7 @@ export function BotSettings({
         <div role="alert" className="flex flex-col items-start gap-2">
           <Banner tone="warn" title={t("orgBots.editConflict")} />
           <Button asChild variant="outline">
-            <a href={`/console/orgs/${org}/agents/${bot}?tab=settings`}>
+            <a href={`/console/orgs/${org}/agents/${bot}/settings`}>
               {t("orgBots.editReload")}
             </a>
           </Button>

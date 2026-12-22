@@ -336,13 +336,12 @@ instance, first met here.
   replica holds the bot's record. A port preview is served on its own
   host, with a session of one hour started by a one-time code and
   rechecked against `iam:bot.read` each minute. Both are off unless the
-  relay and SPIFFE settings are set. The Ports tab of an organization
-  bot's page in the console (`/console/orgs/{org}/agents/{agent}`)
+  relay and SPIFFE settings are set. The Ports part of an organization bot's profile in the console
   lists a workspace's open ports, opens and closes one, and opens a
-  preview in a new tab from the one-time address. Its Screen tab
+  preview in a new tab from the one-time address. Its Screen part
   appears where the bot's `display` plugin is applied in a workspace
   and the bot is running: the screen is the plugin's (mvmd ADR 0122),
-  and the tab only draws it, with noVNC over the preview address of
+  and the console only draws it, with noVNC over the preview address of
   the plugin's websockify port 6080 (garamsh/mvmd#1100), so who may
   watch is the preview's own `iam:bot.read`. It opens to watch, and
   Operate lets the keyboard and mouse in. The runtime and the

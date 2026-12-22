@@ -13,7 +13,6 @@ import { BOT_STATUS } from "@garam/design/lib/bot-status";
 import { agentHealth, holderOf } from "../../../../_components/agent-status";
 import type { BotProfile } from "../../../../_components/bot-profile";
 import { clusterBotState } from "../../../../_components/bot-states";
-import { orgHref } from "../../../../_components/navigation";
 
 const PRESENCE = {
   online: "ok",
@@ -70,6 +69,7 @@ export async function openBot(
     const state = await clusterBotState(org, cluster, t);
     return {
       profile: {
+        org,
         grn,
         name,
         state: { tone: state.tone, label: state.label },
@@ -78,7 +78,7 @@ export async function openBot(
         placeName: cluster.instanceName,
         owner: null,
         chatHref: null,
-        settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}?tab=settings`),
+        clusterMessage: state.clusterMessage ?? null,
       },
       answers: state.answers,
       read: state.availability !== "unread",
@@ -99,6 +99,7 @@ export async function openBot(
         : t(`people.presence.${status}`);
     return {
       profile: {
+        org,
         grn,
         name,
         state: { tone: status === null ? "neutral" : PRESENCE[status], label },
@@ -107,7 +108,7 @@ export async function openBot(
         placeName: null,
         owner: owned.owner.name,
         chatHref: null,
-        settingsHref: null,
+        clusterMessage: null,
       },
       answers: status === "online",
       read: presence.status !== "unreachable",
@@ -133,6 +134,7 @@ export async function openBot(
   const health = agentHealth("reported", agent, holder?.name ?? null, t);
   return {
     profile: {
+      org,
       grn,
       name: agentDisplayName({
         identifier: slugFromGrn(grn),
@@ -144,7 +146,7 @@ export async function openBot(
       placeName: holder?.name ?? null,
       owner: null,
       chatHref: null,
-      settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}`),
+      clusterMessage: null,
     },
     answers: ANSWERS.has(health.tone),
     read: operators.status !== "unreachable",

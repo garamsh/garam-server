@@ -191,7 +191,7 @@ export function BotPlugins({
 }
 
 /** A declared plugin as written back: pinned by its digest. */
-function pinned(p: BotPlugin): BotPluginWrite {
+export function pinned(p: BotPlugin): BotPluginWrite {
   return {
     reference: p.ref,
     version: p.version,

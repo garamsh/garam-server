@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { BotMenu } from "@/app/console/orgs/[org]/agents/[agent]/_components/bot-menu";
+import { BotMenu } from "@/app/console/_components/bot-panel/bot-menu";
 import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 import { enter } from "@/testing/enter";
 import { API_URL, reportedAgent } from "@/testing/mocks/handlers";
@@ -21,8 +21,8 @@ async function openRename(user: ReturnType<typeof userEvent.setup>) {
       org="acme"
       agent="1c3d5e7f90a2b4c6"
       botName="Watson"
-      name="Watson"
-      renameDenied={null}
+      settingsHref={null}
+      rename={{ name: "Watson", denied: null }}
     />,
   );
   await user.click(
@@ -63,9 +63,7 @@ describe("renaming a bot", () => {
     refusing = false;
     await user.click(form.getByRole("button", { name: "Save name" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Renamed to Watson.",
-    );
+    expect(await screen.findByText("Renamed to Watson.")).toBeInTheDocument();
     // Accepted, the dialog closes.
     expect(screen.queryByRole("alertdialog")).toBeNull();
     // Both attempts carried the name trimmed, as garam stores it.
@@ -86,9 +84,7 @@ describe("renaming a bot", () => {
     await user.clear(form.getByLabelText("Name"));
     await user.click(form.getByRole("button", { name: "Save name" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Name cleared.",
-    );
+    expect(await screen.findByText("Name cleared.")).toBeInTheDocument();
     expect(posted).toEqual([{ name: null }]);
   });
 });

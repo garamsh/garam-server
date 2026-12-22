@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import AgentPage from "@/app/console/orgs/[org]/agents/[agent]/page";
+import SettingsPage from "@/app/console/orgs/[org]/agents/[agent]/settings/page";
 import { BotSettings } from "@/app/console/orgs/[org]/agents/[agent]/_components/bot-settings";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import type { BotDeclaration, ModelRoute } from "@/features/orgs";
@@ -251,7 +251,7 @@ describe("editing a declared bot's settings", () => {
     );
     expect(form.getByRole("link", { name: "Reload" })).toHaveAttribute(
       "href",
-      `/console/orgs/acme/agents/${BOT}?tab=settings`,
+      `/console/orgs/acme/agents/${BOT}/settings`,
     );
     expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
     expect(sent).toEqual([]);
@@ -273,7 +273,7 @@ describe("editing a declared bot's settings", () => {
   });
 });
 
-describe("the settings tab of a bot's page", () => {
+describe("a bot's settings screen", () => {
   function renderPage() {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
@@ -281,7 +281,7 @@ describe("the settings tab of a bot's page", () => {
       ),
     );
     return renderServerComponent(
-      AgentPage({ params: Promise.resolve({ org: "acme", agent: BOT }) }),
+      SettingsPage({ params: Promise.resolve({ org: "acme", agent: BOT }) }),
       { wrapper: TooltipProvider },
     );
   }
@@ -290,39 +290,25 @@ describe("the settings tab of a bot's page", () => {
     serveDeclaration();
     await renderPage();
 
-    await userEvent
-      .setup()
-      .click(screen.getByRole("tab", { name: "Edit settings" }));
-
     expect(screen.getByRole("radio", { name: /Subscription/ })).toBeChecked();
     expect(document.body.innerHTML).not.toContain("hidden-secret");
   });
 
-  it("is not offered for a declaration of a shape it does not know", async () => {
+  it("offers no form for a declaration of a shape it does not know", async () => {
     serveDeclaration(3, {
       ...object,
       spec: { ...object.spec, agent: { auth: "somethingNewer" } },
     });
-    await renderPage();
-
-    expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("tab", { name: "Edit settings" }),
-    ).not.toBeInTheDocument();
+    await expect(renderPage()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("is not offered where placing the bot is denied", async () => {
+  it("offers no form where placing the bot is denied", async () => {
     serveDeclaration();
     server.use(
       answerPermissionChecks((action) =>
         action === "iam:bot.place" ? "deny" : "allow",
       ),
     );
-    await renderPage();
-
-    expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("tab", { name: "Edit settings" }),
-    ).not.toBeInTheDocument();
+    await expect(renderPage()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });

@@ -2864,7 +2864,8 @@ ADRs:
   "Org cluster", a read that failed is said and a table's selection is
   the rows shown; Enter sends outside a composition; Start and Pause
   wait for the place's pause word (garamsh/garam#3246); the web's side
-  of garam ADR-0365; amends 0116 and 0303; amended by 0369; accepted
+  of garam ADR-0365; amends 0116 and 0303; amended by 0369 and
+  0390; accepted
 - [0367](./adr/0367-the-policy-service-takes-context-actor-before-the-schema-decides-an-organizations-side-by-tenant-isolation-and-records-a-denials-actor.md)
   — the policy service takes `context.actor` out of the context into
   the contract's `actor` before the schema reads it, refuses an actor
@@ -2889,7 +2890,7 @@ ADRs:
   under its name at 390 pixels and the table drops Last report; a
   Chat message is drawn as Markdown; a source that answers 5xx is
   said in the banner and is not fatal; amends 0365 in decisions 2, 4
-  and 5; accepted
+  and 5; amended by 0390; accepted
 - [0370](./adr/0370-a-native-clients-session-is-bound-to-the-key-its-code-redemption-proved-refreshes-only-by-that-key-and-lapses-after-ninety-days-unused.md)
   — a native client's code redemption and each refresh carry a DPoP
   proof with a nonce garam issued; the session keeps the proof's key
@@ -2999,3 +3000,7 @@ ADRs:
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
   supersedes part of 0188; accepted
+- [0390](./adr/0390-the-bots-profile-panel-holds-the-whole-bot-and-a-bot-has-no-page-of-its-own.md)
+  — the profile panel holds a bot's role, memory, plugins, workspace
+  and state with the long parts folded, and the bot page redirects to
+  it; amends 0365 in decisions 2 and 8 and 0369 in decision 2; accepted

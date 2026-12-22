@@ -1,6 +1,7 @@
 "use client";
 
 import { MoreHorizontal } from "lucide-react";
+import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
@@ -13,11 +14,12 @@ import {
 } from "@garam/design/ui/dropdown-menu";
 import { Input } from "@garam/design/ui/input";
 import { renameAgent, type RenameAgentState } from "@/features/orgs/actions";
+import { useCopy } from "@/hooks/use-copy";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { AGENT_NAME_MAX_LENGTH } from "@/lib/agent-name";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { ActionDialog } from "../../../../../_components/action-dialog";
+import { ActionDialog } from "../action-dialog";
 
 /** A menu item that stays, inactive, with its reason (ADR-0113). */
 function Item({
@@ -81,30 +83,36 @@ function NameField({ name }: { name: string | null }) {
 }
 
 /**
- * The bot's actions. Renaming sets the organization's word for it and
- * moves nothing else (ADR-0119). An item the server denies stays with
- * its reason.
+ * The bot's actions beside Chat: its settings screen where there is one,
+ * renaming where garam holds its record, and copying its ID, which the
+ * console shows nowhere else. Renaming sets the organization's word for
+ * it and moves nothing else (ADR-0119). An item the server denies stays
+ * with its reason.
  */
 export function BotMenu({
   org,
   agent,
   botName,
-  name,
-  renameDenied,
+  settingsHref,
+  rename,
 }: {
   org: string;
   agent: string;
   botName: string;
-  /** What the organization calls it; null where it calls it nothing. */
-  name: string | null;
-  renameDenied: string | null;
+  /** The settings screen; null where it holds nothing for this bot. */
+  settingsHref: string | null;
+  /** Present on a bot garam holds a record of. */
+  rename: {
+    /** What the organization calls it; null where it calls it nothing. */
+    name: string | null;
+    denied: string | null;
+  } | null;
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
   const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState<"rename" | null>(null);
-  const toggle = (which: "rename") => (next: boolean) =>
-    setOpen(next ? which : null);
+  const [open, setOpen] = useState(false);
+  const { outcome, copy } = useCopy(agent);
   return (
     <>
       <DropdownMenu modal={false}>
@@ -113,7 +121,8 @@ export function BotMenu({
             ref={trigger}
             type="button"
             variant="outline"
-            size="icon"
+            size="icon-sm"
+            className="max-sm:size-11"
             aria-label={t("agentPage.menu.more", { name: botName })}
             disabled={!hydrated}
           >
@@ -121,32 +130,51 @@ export function BotMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto max-w-xs">
-          <Item reason={renameDenied} onChoose={() => setOpen("rename")}>
-            {t("agentPage.menu.rename")}
-          </Item>
+          {settingsHref && (
+            <DropdownMenuItem asChild>
+              <Link href={settingsHref}>{t("botProfile.settings")}</Link>
+            </DropdownMenuItem>
+          )}
+          {rename && (
+            <Item reason={rename.denied} onChoose={() => setOpen(true)}>
+              {t("agentPage.menu.rename")}
+            </Item>
+          )}
+          <DropdownMenuItem onSelect={() => void copy()}>
+            {t("botProfile.copyId")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ActionDialog<RenameAgentState>
-        open={open === "rename"}
-        onOpenChange={toggle("rename")}
-        returnFocus={trigger}
-        title={t("agentPage.menu.renameTitle", { name: botName })}
-        action={renameAgent}
-        initialState={{ status: "idle" }}
-        fields={{ org, agent }}
-        confirmLabel={t("agentPage.menu.saveName")}
-        pendingLabel={t("agentPage.menu.saving")}
-        done={(state) => state.status === "saved"}
-        outcome={(state) =>
-          state.status !== "saved"
-            ? null
-            : state.name === null
-              ? t("agentPage.menu.cleared")
-              : t("agentPage.menu.renamed", { name: state.name })
-        }
-      >
-        {() => <NameField name={name} />}
-      </ActionDialog>
+      <span role="status" className="sr-only">
+        {outcome === "copied"
+          ? t("botProfile.idCopied")
+          : outcome === "failed"
+            ? t("botProfile.idCopyFailed")
+            : null}
+      </span>
+      {rename && (
+        <ActionDialog<RenameAgentState>
+          open={open}
+          onOpenChange={setOpen}
+          returnFocus={trigger}
+          title={t("agentPage.menu.renameTitle", { name: botName })}
+          action={renameAgent}
+          initialState={{ status: "idle" }}
+          fields={{ org, agent }}
+          confirmLabel={t("agentPage.menu.saveName")}
+          pendingLabel={t("agentPage.menu.saving")}
+          done={(state) => state.status === "saved"}
+          outcome={(state) =>
+            state.status !== "saved"
+              ? null
+              : state.name === null
+                ? t("agentPage.menu.cleared")
+                : t("agentPage.menu.renamed", { name: state.name })
+          }
+        >
+          {() => <NameField name={rename.name} />}
+        </ActionDialog>
+      )}
     </>
   );
 }

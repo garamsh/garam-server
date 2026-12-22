@@ -26,6 +26,11 @@ export type BotDeclaration = {
   accounts?: string[];
   /** Whether it may use a paid key, as a model route's is. */
   paidKeys?: boolean;
+  /** What the bot is for, as its persona says it. */
+  role?: string;
+  /** The workspaces it is given, by name. */
+  workspaces?: string[];
+  createdAt?: string;
 };
 
 type Declaration = components["schemas"]["Declaration"];
@@ -53,6 +58,8 @@ export function declarationPath(
 
 const Edited = z.object({
   spec: z.object({
+    persona: z.object({ role: z.string().optional() }).optional(),
+    workspaces: z.array(z.object({ name: z.string() })).optional(),
     agent: z
       .object({
         harness: z.string().optional(),
@@ -78,12 +85,12 @@ export async function readBotDeclaration(
   if (places.status !== "ok") return null;
   for (const { installation, instance } of places.data) {
     try {
-      const { generation, object } = await garamFetchAuthenticated(
+      const { generation, object, createdAt } = await garamFetchAuthenticated(
         declarationPath(org, installation, instance, bot),
         DeclarationParser,
       );
       if (object.kind !== "Bot") return null;
-      return editable(installation, instance, generation, object);
+      return editable(installation, instance, generation, object, createdAt);
     } catch (error) {
       if (!(error instanceof GaramApiError)) throw error;
       // Declared on another place, or on none.
@@ -111,13 +118,13 @@ export async function readDeclarationOn(
   if (!place) return { status: "ok", data: null };
   const { installation } = place;
   try {
-    const { generation, object } = await garamFetchAuthenticated(
+    const { generation, object, createdAt } = await garamFetchAuthenticated(
       declarationPath(org, installation, instance, bot),
       DeclarationParser,
     );
     const data =
       object.kind === "Bot"
-        ? editable(installation, instance, generation, object)
+        ? editable(installation, instance, generation, object, createdAt)
         : null;
     return { status: "ok", data };
   } catch (error) {
@@ -135,10 +142,20 @@ function editable(
   instance: string,
   generation: number,
   object: Record<string, unknown>,
+  createdAt: string,
 ): BotDeclaration | null {
   const edited = Edited.safeParse(object);
   if (!edited.success) return null;
-  return { installation, instance, generation, ...edited.data.spec.agent };
+  const { agent, persona, workspaces } = edited.data.spec;
+  return {
+    installation,
+    instance,
+    generation,
+    createdAt,
+    ...agent,
+    ...(persona?.role ? { role: persona.role } : {}),
+    ...(workspaces ? { workspaces: workspaces.map((w) => w.name) } : {}),
+  };
 }
 
 /**

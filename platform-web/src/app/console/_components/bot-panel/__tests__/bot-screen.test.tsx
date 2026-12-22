@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { WebSocket as NodeSocket, WebSocketServer } from "ws";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BotScreen } from "@/app/console/orgs/[org]/agents/[agent]/_components/bot-screen";
+import { BotScreen } from "@/app/console/_components/bot-panel/bot-screen";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 

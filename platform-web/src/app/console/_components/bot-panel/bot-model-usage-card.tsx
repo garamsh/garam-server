@@ -3,8 +3,6 @@ import type { BotModelUsageMonth, RefusableRead } from "@/features/orgs";
 import type { Locale } from "@/lib/locale";
 import type { Translate } from "@/lib/messages";
 
-import { Section } from "../../../../../_components/section";
-
 /**
  * An org bot's model usage this month, by model and route, as its
  * cluster's egress gateway reported it (garam#3103), worded as the
@@ -79,13 +77,5 @@ export function BotModelUsageCard({
       </>
     );
   };
-  return (
-    <Section
-      region
-      className="rounded-xl border bg-card p-4"
-      title={t("botModelUsage.title")}
-    >
-      <div className="flex flex-col gap-3">{body()}</div>
-    </Section>
-  );
+  return <div className="flex flex-col gap-3">{body()}</div>;
 }

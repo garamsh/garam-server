@@ -23,11 +23,9 @@ const routes: {
     heading: "Bots",
   },
   {
-    name: "an agent",
-    href: (a) => `${a.agents}/${a.agent}`,
-    // An agent with no name is titled by its identifier (ADR-0119),
-    // which the seed draws, so the heading matches its shape.
-    heading: "[0-9a-f]{16}",
+    name: "an agent's profile",
+    href: (a) => `${a.agents}?bot=${a.agent}`,
+    heading: "Bots",
   },
   {
     name: "the new agent wizard",

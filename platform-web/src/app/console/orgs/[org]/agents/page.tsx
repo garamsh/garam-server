@@ -146,6 +146,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
           ? { key: NOWHERE, label: t("agentPage.list.nowhere") }
           : { key: slugFromGrn(assignee), label: holder.name },
       profile: {
+        org,
         grn: entry.grn,
         name: agentDisplayName(entry),
         state: { tone: health.tone, label: health.label },
@@ -154,7 +155,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
         placeName: holder?.name ?? null,
         owner: null,
         chatHref: mayPost ? chatHref(org, entry.grn) : null,
-        settingsHref: orgHref(org, `agents/${entry.identifier}`),
+        clusterMessage: null,
       },
     };
   });
@@ -261,11 +262,6 @@ async function clusterBotRow(
   reportedSetup: ReturnType<typeof reportedSetups>,
 ): Promise<MemberRow> {
   const state = await clusterBotState(org, bot, t, reportedSetup);
-  // Its page, on the settings tab where the caller has one.
-  const settingsHref = orgHref(
-    org,
-    `agents/${slugFromGrn(bot.grn)}?tab=settings`,
-  );
   return {
     kind: "agent",
     grn: bot.grn,
@@ -274,8 +270,12 @@ async function clusterBotRow(
     href: chatHref(org, bot.grn),
     status: { tone: state.tone, label: state.label },
     runsOn: { key: slugFromGrn(bot.instance), label: bot.instanceName },
-    declaredSettingsHref: settingsHref,
+    declaredSettingsHref: orgHref(
+      org,
+      `agents/${slugFromGrn(bot.grn)}/settings`,
+    ),
     profile: {
+      org,
       grn: bot.grn,
       name: bot.name,
       state: { tone: state.tone, label: state.label },
@@ -284,7 +284,7 @@ async function clusterBotRow(
       placeName: bot.instanceName,
       owner: null,
       chatHref: mayPost ? chatHref(org, bot.grn) : null,
-      settingsHref,
+      clusterMessage: state.clusterMessage ?? null,
     },
   };
 }
@@ -310,6 +310,7 @@ function registeredBotRow(
     status: { tone, label },
     runsOn: { key: "owner-pc", label: t("botProfile.place.pc") },
     profile: {
+      org,
       grn: bot.grn,
       name: bot.name,
       state: { tone, label },
@@ -318,7 +319,7 @@ function registeredBotRow(
       placeName: null,
       owner: bot.owner.name,
       chatHref: mayPost ? chatHref(org, bot.grn) : null,
-      settingsHref: null,
+      clusterMessage: null,
     },
   };
 }

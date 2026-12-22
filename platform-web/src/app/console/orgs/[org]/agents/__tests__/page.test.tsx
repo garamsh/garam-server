@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -183,11 +183,25 @@ describe("agents", () => {
     expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
   });
 
-  it("leads from a declared bot's row menu and profile to its page's settings", async () => {
+  it("leads from a declared bot's row menu and profile to its settings screen", async () => {
     const user = userEvent.setup();
     answerClusterBot("Unknown", "NotReported");
+    server.use(
+      http.get(
+        `${API_URL}/v1/orgs/acme/bots/decl-0123456789abcdef/plugins`,
+        () =>
+          HttpResponse.json({
+            plugins: [],
+            restartRequired: false,
+            pluginsSupported: true,
+          }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/plugins`, () =>
+        HttpResponse.json({ plugins: [] }),
+      ),
+    );
     await renderAgents();
-    const href = "/console/orgs/acme/agents/decl-0123456789abcdef?tab=settings";
+    const href = "/console/orgs/acme/agents/decl-0123456789abcdef/settings";
 
     const row = openerOf("Researcher").closest("tr") as HTMLElement;
     await user.click(
@@ -200,11 +214,19 @@ describe("agents", () => {
     await user.keyboard("{Escape}");
 
     await user.click(openerOf("Researcher"));
-    expect(
-      within(screen.getByRole("complementary")).getByRole("link", {
-        name: "Settings",
+    const panel = screen.getByRole("complementary");
+    await waitFor(() =>
+      expect(within(panel).queryByText("Loading…")).toBeNull(),
+    );
+    await user.click(
+      within(panel).getByRole("button", {
+        name: "More actions for Researcher",
       }),
-    ).toHaveAttribute("href", href);
+    );
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute(
+      "href",
+      href,
+    );
   });
 
   it("says a refused setup on the list and profile, reading each cluster's report once", async () => {
@@ -268,10 +290,13 @@ describe("agents", () => {
     }
     expect(reports).toBe(1);
     await user.click(openerOf("Researcher"));
-    expect(screen.getByRole("complementary")).toHaveTextContent(
-      "Lab cluster could not set up this bot.",
-    );
-    expect(screen.queryByText(/ownership marker/)).toBeNull();
+    expect(
+      await screen.findByText("Lab cluster could not set up this bot."),
+    ).toBeVisible();
+    // The cluster's own words wait folded under the sentence.
+    expect(
+      screen.getByText(/ownership marker/).closest("details"),
+    ).not.toHaveAttribute("open");
   });
 
   it("offers no Settings in the row menu of a bot only reported", async () => {
@@ -374,15 +399,14 @@ describe("agents", () => {
     ).toBeVisible();
   });
 
-  it("opens a registered bot's profile from the address: its owner, no Runs on, no cluster", async () => {
+  it("opens a registered bot's profile from the address: its owner, no cluster", async () => {
     answerRegistered();
     await renderAgents({ bot: "rex" });
 
     const panel = screen.getByRole("complementary", { name: "Profile: Rex" });
-    expect(within(panel).getByText("Ada")).toBeVisible();
+    expect(await within(panel).findByText("Ada")).toBeVisible();
     expect(within(panel).getAllByText("Owner's PC").length).toBeGreaterThan(0);
-    expect(within(panel).queryByText("Runs on")).toBeNull();
-    expect(within(panel).getByText("Offline")).toBeVisible();
+    expect(within(panel).getAllByText("Offline").length).toBeGreaterThan(0);
   });
 
   it("says a registered bot's state is not checked where presence could not be read", async () => {

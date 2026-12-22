@@ -86,7 +86,7 @@ export async function putBotPlugins(
         body: JSON.stringify({ plugins: list.data }),
       },
     );
-    revalidatePath(`/console/orgs/${org}/agents/${bot}`);
+    revalidatePath(`/console/orgs/${org}/agents/${bot}/settings`);
     return { status: "saved", plugins: saved };
   } catch (error) {
     return refusal(error);
@@ -113,6 +113,6 @@ export async function restartBotWorkspaces(
   } catch (error) {
     return refusal(error);
   }
-  revalidatePath(`/console/orgs/${org}/agents/${bot}`);
+  revalidatePath(`/console/orgs/${org}/agents/${bot}/settings`);
   return { status: "asked" };
 }
