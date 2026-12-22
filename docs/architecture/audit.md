@@ -76,6 +76,13 @@ credential events through `listCredentialEvents`
   paged like every list. The policy service decides the action,
   current, as for the audit records.
 
+- **Decided, not built: a change of a bot is an event**
+  ([ADR-0392](./adr/0392-each-of-a-bots-six-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-read-from-its-own-declaration.md)).
+  `audit_bot_changes` is written in the change's transaction, for a
+  person and a bot alike: who acted, for which owner, on which bot, the
+  act, and the names of the fields or things, never an instruction's
+  text or a value. `listBotChanges` reads it on `iam:audit.read`.
+
 A message a bot posts by its delegated token records the owner it acted
 for beside the sender in the send event (`owner_grn`,
 [ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).

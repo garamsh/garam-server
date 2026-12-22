@@ -55,6 +55,19 @@ connector is `garamsh/garam-bot-operator`'s interface
   final. The token and its exchange are
   [machine-identity.md](./machine-identity.md) §A bot's delegated
   token, and the decision [authz.md](./authz.md) §A decision for a bot.
+- **Decided, not built: a bot manages the organization's other bots by
+  six switches**
+  ([ADR-0392](./adr/0392-each-of-a-bots-six-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-read-from-its-own-declaration.md)).
+  A switch is a row of `bot_manage_switches`, off where there is none,
+  and goes with its bot. Making, changing, starting and stopping,
+  giving to and deleting a bot, and setting its switches, are each one
+  operation a person or a bot calls; a bot writes no declaration whole.
+  A bot is refused itself, a bot that holds what it does not, and
+  anything it does not hold, read from the live declarations under one
+  lock on the organization's bot changes. A bot made by a bot is the
+  organization's, copies its maker's place and engine and none of its
+  tools, and keeps `made_by`. Thirty changes an hour count for the
+  first bot of a line. Until it is built no bot changes another.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours, keeps no limit and no plan, and flags no
