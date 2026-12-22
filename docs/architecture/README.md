@@ -2397,6 +2397,7 @@ ADRs:
   drawers three deep, each drawer a schema for what it holds, with a
   trash, the bots' memory, a version per change, scoped search and a
   size limit; extends 0277; accepted (#2881); superseded in part by 0356
+  and 0385
 - [0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)
   — an organization pins Cowork nodes, reads its whole tree at once, and
   the web console draws its Cowork as mockup 14 does: the tree, pins,
@@ -2996,6 +2997,17 @@ ADRs:
   read again while on show; a bot is drawn by its face; a message with
   no answer says why where the server tells, and can be sent again;
   amends 0276 and 0355; accepted
+- [0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
+  — a Cowork file is sealed in pieces of 4 MiB, each bound to its place,
+  under a key of its own that the page's key seals, and kept in an
+  S3-compatible store; without a store no new file is taken; room is
+  reserved when an upload starts, and versions, the trash, unfinished
+  uploads and deleted files count until their objects are gone, seven
+  days after their rows; the console's cookies take `__Host-`; the
+  files in
+  `cowork_files` move one at a time and are read from either place;
+  pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
+  accepted, not built
 - [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
