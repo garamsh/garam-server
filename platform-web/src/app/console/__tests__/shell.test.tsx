@@ -550,13 +550,7 @@ describe("the sidebar under Chat", () => {
       within(list)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual([
-      "Late33 unread",
-      "eng33 unread",
-      "MIMina",
-      "Ops11 unread",
-      "Last",
-    ]);
+    ).toEqual(["Late3 unread", "eng3 unread", "MIMina", "Ops1 unread", "Last"]);
     await userEvent.click(screen.getByRole("button", { name: "More chats" }));
     expect(more.moreChats).toHaveBeenLastCalledWith("acme", "cursor-3");
   });
@@ -681,6 +675,19 @@ describe("the menu's Chat row", () => {
       within(chat).getByText("9 unread"),
       "the whole count, not the page's rows (4)",
     ).toBeInTheDocument();
+  });
+
+  it("shows the unread as a dot, its number said and not drawn", () => {
+    renderMenu(9);
+
+    const menu = screen.getByRole("list", { name: "Menu" });
+    const chat = within(menu).getByRole("link", { name: /^Chat/ });
+    expect(chat.querySelector("[data-unread]")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(within(chat).getByText("9 unread")).toHaveClass("sr-only");
+    expect(within(chat).queryByText("9")).toBeNull();
   });
 
   it("carries no badge where nothing is unread", () => {
