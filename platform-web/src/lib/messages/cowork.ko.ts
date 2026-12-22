@@ -120,13 +120,17 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.comment.notFound": "대화를 찾을 수 없습니다.",
   "cowork.comment.failed.denied": "할 수 있는 권한이 없습니다.",
   "cowork.comment.failed.stale": "댓글이 바뀌었습니다. 다시 읽어 주세요.",
-  "cowork.comment.failed.offline": "연결할 수 없습니다.",
+  "cowork.comment.failed.offline":
+    "응답이 없습니다. 반영됐는지 알 수 없습니다.",
   "cowork.comment.failed.failed": "하지 못했습니다.",
   "cowork.sharedWithMe": "나에게 공유됨",
   "cowork.sharedWithMe.said":
     "다른 사람이 공유한 페이지입니다. 개인 페이지는 주인의 PC가 마지막으로 맞춘 내용을 보여 줍니다.",
   "cowork.sharedWithMe.subject": "공유받은 페이지",
   "cowork.sharedWithMe.none": "아직 공유받은 페이지가 없습니다.",
+  "cowork.shared.moved":
+    "작성하는 동안 페이지가 바뀌었습니다. 쓴 글을 복사하고 다시 열어 주세요.",
+  "cowork.shared.noEdit": "이 페이지를 더는 수정할 수 없습니다.",
   "cowork.shared.fromOrg": "{org}에서",
   "cowork.shared.fromPerson": "{name}에게서",
   "cowork.prop.status": "상태",

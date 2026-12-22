@@ -1,6 +1,8 @@
 import type { ReplyStore } from "@garam/design/cowork/port/port.ts";
 import { forgetUnsent } from "@garam/design/cowork/window/unsent.ts";
 
+import { forgetSends } from "./cowork-sends";
+
 const PREFIX = "garam-cowork-unsent:";
 
 /**
@@ -22,6 +24,7 @@ export const replyStore: ReplyStore = {
 /** Drops all that was not sent, as the person signs out. */
 export function dropUnsent() {
   forgetUnsent();
+  forgetSends();
   const kept = Array.from({ length: localStorage.length }, (_, i) =>
     localStorage.key(i),
   );

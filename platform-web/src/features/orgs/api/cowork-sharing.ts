@@ -151,7 +151,9 @@ async function servesComments(path: string): Promise<boolean> {
   } catch (error) {
     if (error instanceof GaramUnreachableError) return true;
     if (!(error instanceof GaramApiError)) throw error;
-    return error.status >= 500;
+    // An old server has no address for them, and 403 is who may not read
+    // them. Any other refusal is of this read, which the screen says.
+    return error.status !== 404 && error.status !== 403;
   }
 }
 

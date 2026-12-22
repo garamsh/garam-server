@@ -1,15 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { LocalTime } from "@/components/local-time";
 import { getSession } from "@/features/auth";
 import { lookupSharedPage, servesSharedComments } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../_components/api-unreachable";
-import { EditShared } from "../../_components/cowork/edit-shared";
-import { ExportMenu } from "../../_components/cowork/export-menu";
 import { SharedView } from "../../_components/cowork/shared-view";
 import { PageHeader } from "../../_components/page-header";
 
@@ -50,45 +47,17 @@ export default async function SharedPage({ params, searchParams }: Params) {
     servesSharedComments(share),
     getSession(),
   ]);
-  const viewer =
-    session.status === "signed-in"
-      ? { id: session.user.grn, name: session.user.nickname }
-      : { id: "", name: "" };
-  const href = `/console/shared/${encodeURIComponent(page.share)}`;
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title={page.name}
-        description={
-          page.kind === "node"
-            ? t("cowork.shared.fromOrg", { org: page.orgName ?? "" })
-            : t("cowork.shared.fromPerson", {
-                name: page.ownerName || page.owner,
-              })
-        }
-      >
-        <ExportMenu href={`${href}/export`} />
-        {page.role === "edit" && (
-          <EditShared
-            share={page.share}
-            name={page.name}
-            version={page.version}
-            body={page.body ?? ""}
-          />
-        )}
-      </PageHeader>
-      <p className="text-sm text-muted-foreground">
-        {t(`cowork.share.${page.role}`)} ·{" "}
-        {t("cowork.version", { version: page.version })} ·{" "}
-        <LocalTime value={page.changedAt} locale={locale} />
-      </p>
-      <SharedView
-        key={page.share}
-        page={page}
-        viewer={viewer}
-        commentsServed={comments}
-        comment={typeof comment === "string" ? comment : undefined}
-      />
-    </div>
+    <SharedView
+      key={page.share}
+      page={page}
+      viewer={
+        session.status === "signed-in"
+          ? { id: session.user.grn, name: session.user.nickname }
+          : undefined
+      }
+      commentsServed={comments}
+      comment={typeof comment === "string" ? comment : undefined}
+    />
   );
 }

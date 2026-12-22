@@ -16,10 +16,16 @@ import {
   readSharedPage,
 } from "@/features/orgs/actions";
 import type { CoworkSharedPage } from "@/features/orgs";
-import { useTranslator } from "@/lib/messages/locale-context";
+import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
+import { LocalTime } from "@/components/local-time";
+import { useHydrated } from "@/hooks/use-hydrated";
+
+import { PageHeader } from "../page-header";
 import { useCommentEnv, useOpenAt } from "./comment-env";
+import { EditShared } from "./edit-shared";
 import { useCoworkEnv } from "./env";
+import { ExportMenu } from "./export-menu";
 import { coworkHref } from "./links";
 
 /** How often an open shared page is read again. */
@@ -27,8 +33,8 @@ export const SHARED_LIVE_MS = 5000;
 
 export interface SharedViewProps {
   page: CoworkSharedPage;
-  /** Who is signed in. */
-  viewer: { id: string; name: string };
+  /** Who is signed in, absent where the session could not be read. */
+  viewer?: { id: string; name: string };
   /** Whether the server serves conversations (ADR-0379). */
   commentsServed: boolean;
   /** A comment the address names, to open the page at. */
@@ -88,29 +94,35 @@ function useShared(drawn: CoworkSharedPage) {
 }
 
 /**
- * A page shared with the person: its lines as the shared editor draws
- * them, read only, with the shared screens' comments over them.
+ * A page shared with the person, as last read: its head, the editing of
+ * it where they may, and its lines as the shared editor draws them, read
+ * only, with the shared screens' comments over them.
  */
 export function SharedView(props: SharedViewProps) {
   const { viewer, page: drawn } = props;
+  const t = useTranslator();
+  const locale = useLocale();
+  const shared = useShared(drawn);
+  const { wire, latest } = shared;
   const [openAt, openComment] = useOpenAt(props.comment);
-  const role = drawn.role;
   const port = useMemo(
     () => ({
-      ...commentMethods({ share: drawn.share }),
-      roleOn: async (): Promise<Role> => role,
+      ...commentMethods({ share: drawn.share }, viewer?.id),
+      roleOn: async (): Promise<Role> => latest.current.wire.role,
     }),
-    [drawn.share, role],
+    [drawn.share, viewer?.id, latest],
   );
   const open = useCallback(
     (_page: string, comment: string) => openComment(comment),
     [openComment],
   );
   const comments = useCommentEnv(props.commentsServed ? port : undefined, open);
+  // The person and the page's owner: the only readers a recipient is told
+  // of, so the only ones @ offers.
   const people = useMemo(
     () => [
-      { ...viewer, bot: false, you: true, owner: false },
-      ...(drawn.owner === viewer.id
+      ...(viewer ? [{ ...viewer, bot: false, you: true, owner: false }] : []),
+      ...(drawn.owner === viewer?.id
         ? []
         : [
             {
@@ -127,16 +139,45 @@ export function SharedView(props: SharedViewProps) {
   const extra = useMemo(
     () => ({
       comments,
-      signedIn: { person: viewer.id, org: drawn.org ?? "" },
+      mentions: true,
+      // Unsent words are kept under who wrote them, so none without.
+      signedIn: viewer && { person: viewer.id, org: drawn.org ?? "" },
     }),
-    [comments, viewer.id, drawn.org],
+    [comments, viewer, drawn.org],
   );
   const teams = useMemo(() => [], []);
   const env = useCoworkEnv(people, teams, undefined, extra);
+  const href = `/console/shared/${encodeURIComponent(wire.share)}`;
   return (
-    <CoworkProvider env={env}>
-      <SharedLines {...props} openAt={openAt} />
-    </CoworkProvider>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={wire.name}
+        description={
+          wire.kind === "node"
+            ? t("cowork.shared.fromOrg", { org: wire.orgName ?? "" })
+            : t("cowork.shared.fromPerson", {
+                name: wire.ownerName || wire.owner,
+              })
+        }
+      >
+        <ExportMenu href={`${href}/export`} />
+        <EditShared
+          share={wire.share}
+          name={wire.name}
+          version={wire.version}
+          body={wire.body ?? ""}
+          mayEdit={wire.role === "edit"}
+        />
+      </PageHeader>
+      <p className="text-sm text-muted-foreground">
+        {t(`cowork.share.${wire.role}`)} ·{" "}
+        {t("cowork.version", { version: wire.version })} ·{" "}
+        <LocalTime value={wire.changedAt} locale={locale} />
+      </p>
+      <CoworkProvider env={env}>
+        <SharedLines {...shared} openAt={openAt} />
+      </CoworkProvider>
+    </div>
   );
 }
 
@@ -163,6 +204,7 @@ function Bubble({
         aria-pressed={pressed}
         onClick={toggle}
         title={label}
+        className="touch:h-11"
       >
         <MessageCircle aria-hidden className="size-4" />
         <span className="tabular-nums">{open || ""}</span>
@@ -176,12 +218,15 @@ function Bubble({
 const unwritten = () => undefined;
 
 function SharedLines({
-  page: drawn,
+  wire,
+  page,
+  read,
+  latest,
   openAt,
-}: SharedViewProps & { openAt?: { comment: string } }) {
+}: ReturnType<typeof useShared> & { openAt?: { comment: string } }) {
   const t = useTranslator();
   const router = useRouter();
-  const { wire, page, read, latest } = useShared(drawn);
+  const hydrated = useHydrated();
   const pages = useMemo(() => ({ [page.id]: page }), [page]);
   const door = useMemo(
     () => ({
@@ -207,7 +252,13 @@ function SharedLines({
     door,
     go,
   });
-  const lines = wire.body ? (
+  // The editor's lines are drawn in the browser alone: their IDs are made
+  // as the body is read, and would differ from the server's.
+  const lines = !wire.body ? (
+    <p className="text-sm text-muted-foreground">{t("cowork.noBody")}</p>
+  ) : !hydrated ? (
+    <p className="text-sm whitespace-pre-wrap">{wire.body}</p>
+  ) : (
     <Blocks
       page={page}
       readOnly
@@ -227,8 +278,6 @@ function SharedLines({
         taskStart: unwritten,
       }}
     />
-  ) : (
-    <p className="text-sm text-muted-foreground">{t("cowork.noBody")}</p>
   );
   return (
     <section aria-label={t("cowork.body")} className="flex flex-col gap-3">

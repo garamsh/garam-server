@@ -6,9 +6,12 @@ import type {
   CommentPort,
   CoworkPort,
 } from "@garam/design/cowork/port/port.ts";
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+
+import { conversationHref } from "./links";
 
 /**
  * What the shared comment screens ask of the console over a port,
@@ -47,4 +50,23 @@ export function useOpenAt(
   }
   const open = useCallback((comment: string) => setOpenAt({ comment }), []);
   return [openAt, open];
+}
+
+/**
+ * Goes to a conversation from a page: one on the page itself opens here,
+ * another's at its own address.
+ */
+export function useGoToComment(
+  here: { org: string; page: string },
+  open: (comment: string) => void,
+): CommentPort["openComment"] {
+  const router = useRouter();
+  const { org, page } = here;
+  return useCallback(
+    (of: string, comment: string) => {
+      if (of === page) open(comment);
+      else router.push(conversationHref({ org, page: of }, comment));
+    },
+    [org, page, open, router],
+  );
 }

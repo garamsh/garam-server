@@ -116,13 +116,17 @@ export const coworkEn = {
   "cowork.comment.notFound": "The conversation could not be found.",
   "cowork.comment.failed.denied": "You may not do this.",
   "cowork.comment.failed.stale": "The comments changed. Read them again.",
-  "cowork.comment.failed.offline": "It could not be reached.",
+  "cowork.comment.failed.offline":
+    "No answer. It may or may not have been done.",
   "cowork.comment.failed.failed": "It did not work.",
   "cowork.sharedWithMe": "Shared with me",
   "cowork.sharedWithMe.said":
     "Pages people shared with you. A personal page shows what its owner's PC last sent.",
   "cowork.sharedWithMe.subject": "the pages shared with you",
   "cowork.sharedWithMe.none": "Nothing is shared with you yet.",
+  "cowork.shared.moved":
+    "The page changed while you were writing. Copy your words and open this again.",
+  "cowork.shared.noEdit": "You may no longer edit this page.",
   "cowork.shared.fromOrg": "From {org}",
   "cowork.shared.fromPerson": "From {name}",
   "cowork.prop.status": "Status",

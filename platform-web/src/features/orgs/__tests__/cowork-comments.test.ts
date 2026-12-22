@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { commentMethods } from "@/features/orgs/api/cowork-comments";
 import { createCoworkPort, LIVE_MS } from "@/features/orgs/api/cowork-port";
+import { forgetSends } from "@/features/orgs/api/cowork-sends";
 import { CALL_WAIT_MS, inTime } from "@/features/orgs/api/cowork-wait";
 import { coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -26,7 +27,10 @@ const page = (version: number, revision: number) =>
     commentsState: { open: 1, revision },
   });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  forgetSends();
+});
 
 describe("a comment call", () => {
   const first = {
@@ -84,6 +88,55 @@ describe("a comment call", () => {
         },
       ],
     });
+  });
+
+  it("says what became of a comment", async () => {
+    const bob = { id: first.author, name: "Bob", bot: false };
+    server.use(
+      http.get(COMMENTS, () =>
+        HttpResponse.json({
+          comments: [
+            {
+              ...first,
+              editedAt: AT,
+              deleted: true,
+              resolved: { by: bob, at: AT },
+              unreached: ["grn:root/iam/user/eve"],
+            },
+          ],
+          threads: [],
+        }),
+      ),
+    );
+
+    const list = await commentMethods({ org: "acme" }).listComments("p1");
+
+    expect(list.comments[0]).toMatchObject({
+      editedAt: Date.parse(AT),
+      deleted: true,
+      resolved: { by: bob, at: Date.parse(AT) },
+      unreached: ["grn:root/iam/user/eve"],
+    });
+  });
+
+  it("resolves a conversation and deletes a comment", async () => {
+    const asked: unknown[] = [];
+    server.use(
+      http.patch(`${COMMENTS}/c-1`, async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json(first);
+      }),
+      http.delete(`${COMMENTS}/c-1`, () => {
+        asked.push("delete");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const comments = commentMethods({ org: "acme" });
+
+    await comments.resolveThread("p1", "c-1", true);
+    await comments.deleteComment("p1", "c-1");
+
+    expect(asked).toEqual([{ resolved: true }, "delete"]);
   });
 
   it("is refused with the status and garam's name for why", async () => {
@@ -178,5 +231,107 @@ describe("an open page with conversations", () => {
     expect(reads).toBe(2);
     release();
     live.close();
+  });
+});
+
+describe("a comment sent and not answered", () => {
+  const writer = "grn:root/iam/user/ada";
+  const kept = {
+    id: "c-9",
+    author: writer,
+    name: "Ada",
+    bot: false,
+    body: "Yes",
+    at: AT,
+  };
+
+  /** A write that is answered only when the test says, and the list. */
+  function slow(before: object[] = []) {
+    const comments = [...before];
+    const posts = { count: 0 };
+    let answer = () => {};
+    server.use(
+      http.get(COMMENTS, () =>
+        HttpResponse.json({ comments, threads: [], version: 1, revision: 1 }),
+      ),
+      http.post(COMMENTS, async () => {
+        posts.count++;
+        await new Promise<void>((done) => (answer = done));
+        return HttpResponse.json(kept);
+      }),
+    );
+    const port = commentMethods({ org: "acme" }, writer);
+    const send = () => port.addComment("p1", { body: "Yes" });
+    // Sends, and waits out the time a call may take.
+    const unanswered = async () => {
+      const sent = send().catch((error: unknown) => error);
+      await vi.waitFor(() => expect(posts.count).toBeGreaterThan(0));
+      await vi.advanceTimersByTimeAsync(CALL_WAIT_MS);
+      expect(await sent).toMatchObject({ status: 0 });
+    };
+    return {
+      comments,
+      posts,
+      port,
+      send,
+      unanswered,
+      answer: () => answer(),
+    };
+  }
+
+  const clock = () =>
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+  it("is not posted again while it is on its way", async () => {
+    clock();
+    const { posts, unanswered } = slow();
+
+    await unanswered();
+    await unanswered();
+
+    expect(posts.count).toBe(1);
+  });
+
+  it("is taken as sent once the conversation holds it", async () => {
+    clock();
+    const { comments, posts, send, unanswered } = slow();
+    await unanswered();
+    comments.push(kept);
+
+    const again = send();
+    await vi.advanceTimersByTimeAsync(CALL_WAIT_MS);
+
+    await expect(again).resolves.toMatchObject({ id: "c-9" });
+    expect(posts.count).toBe(1);
+  });
+
+  it("is taken as sent where it is there as the time runs out", async () => {
+    clock();
+    const { comments, posts, send } = slow();
+    const sent = send();
+    await vi.waitFor(() => expect(posts.count).toBe(1));
+    comments.push(kept);
+
+    await vi.advanceTimersByTimeAsync(CALL_WAIT_MS);
+
+    await expect(sent).resolves.toMatchObject({ id: "c-9" });
+  });
+
+  it("takes the late answer of the first call", async () => {
+    clock();
+    const { posts, send, unanswered, answer } = slow();
+    await unanswered();
+    answer();
+
+    await expect(send()).resolves.toMatchObject({ id: "c-9" });
+    expect(posts.count).toBe(1);
+  });
+
+  it("is not taken for the same words said before", async () => {
+    clock();
+    const { port, unanswered } = slow([{ ...kept, id: "c-1" }]);
+    await port.listComments("p1");
+
+    await unanswered();
   });
 });

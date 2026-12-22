@@ -188,12 +188,18 @@ an open page again every five seconds. A role on a
 page is the one the server says the reader has there (`access.role`); the
 share list says what was given. A page's comments are the shared
 screens' over `cowork-comments.ts`, on an organization's page and on one
-shared with the person, whose lines the shared editor draws read only;
-`?comment=` opens either at a conversation
+shared with the person, whose lines the shared editor draws read only,
+in the browser alone: the server draws the body's text. The shared
+page's head, its editing and the person's role follow the five-second
+read, and what is being written stays. `@` there offers the person and
+the page's owner. `?comment=` opens either page at a conversation
 (`_components/cowork/links.ts` builds the address). Where the server
-serves no conversations the console shows no comment, and the bubble the
-shared header always draws opens nothing. A reply not yet sent is kept
-in the browser until sign-out. It draws no task of the shared screens:
+refuses the first read with 404 or 403 the console shows no comment, and
+the bubble the shared header always draws opens nothing; any other
+refusal the screens say. A comment sent and not answered is not posted
+again before the conversation is read for it (`cowork-sends.ts`). A
+reply not yet sent is kept in the browser until sign-out, and not where
+the session could not be read. It draws no task of the shared screens:
 it gives them no port for one. The console asks no bot to write: the
 screens' bot actions say to ask in a chat. Beside the screens are the
 web's own pin, export, public link address and backlinks. A schedule's

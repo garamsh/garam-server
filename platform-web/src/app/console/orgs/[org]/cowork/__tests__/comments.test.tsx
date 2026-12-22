@@ -162,7 +162,26 @@ describe("the comments of an organization's page", () => {
   });
 
   it.each([
+    ["cannot be reached", () => HttpResponse.error()],
+    ["fails", () => problem(500, "internal", "no")],
+    ["asks to wait", () => problem(429, "rate_limited", "no")],
+  ])("keeps them where the server %s", async (_, answer) => {
+    answerCowork([plan()]);
+    server.use(http.get(NODE, answer));
+    await open();
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: BUBBLE }));
+    expect(
+      await within(screen.getByRole("dialog", { name: ALL })).findByRole(
+        "alert",
+      ),
+    ).toHaveTextContent(en["cowork.comment.unread"]);
+  });
+
+  it.each([
     ["has no address for them", () => problem(404, "not_found", "no")],
+    ["refuses them", () => problem(403, "permission_denied", "no")],
     [
       "answers the flat list alone",
       () => HttpResponse.json({ comments: [said("c-1", "old")] }),
@@ -193,14 +212,25 @@ const COPY = {
   commentsState: { open: 1, revision: 1 },
 };
 
-async function openShared(comment?: string) {
-  await renderServerComponent(
-    SharedPage({
-      params: Promise.resolve({ share: "s-copy" }),
-      searchParams: Promise.resolve({ comment }),
-    }),
-  );
+const sharedPage = (comment?: string) =>
+  SharedPage({
+    params: Promise.resolve({ share: "s-copy" }),
+    searchParams: Promise.resolve({ comment }),
+  });
+
+const openShared = (comment?: string) =>
+  renderServerComponent(sharedPage(comment));
+
+/** Answers the shared page as it is now, for the poll to find. */
+function sharedNow(over: object = {}) {
+  const now = { ...COPY, ...over };
+  server.use(http.get(SHARE, () => HttpResponse.json(now)));
+  return now;
 }
+
+const poll = () => act(() => vi.advanceTimersByTimeAsync(5000));
+const watchPolls = () =>
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 
 describe("the comments of a page shared with me", () => {
   it("lists them over its lines and sends a comment to the share", async () => {
@@ -267,6 +297,124 @@ describe("the comments of a page shared with me", () => {
     await act(() => vi.advanceTimersByTimeAsync(5000));
 
     await waitFor(() => expect(moved.refreshed).toBe(1));
+  });
+
+  it("opens the conversation of an address that changes", async () => {
+    sharedNow();
+    conversations(`${SHARE}/comments`, "A good day");
+    const view = await openShared();
+    await screen.findByRole("button", { name: BUBBLE });
+    expect(screen.queryByRole("dialog", { name: ALL })).toBeNull();
+
+    view.rerender(await sharedPage("c-1"));
+
+    const thread = await screen.findByRole("dialog", { name: ALL });
+    expect(await within(thread).findByText("A good day")).toBeVisible();
+  });
+
+  it("follows the page's name, version, body and role", async () => {
+    watchPolls();
+    sharedNow({ role: "edit" });
+    conversations(`${SHARE}/comments`);
+    await openShared();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
+
+    sharedNow({ role: "view", version: 2, name: "Log", body: "day two" });
+    await poll();
+
+    await vi.waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Log" })).toBeVisible(),
+    );
+    expect(screen.getByText("day two")).toBeVisible();
+    expect(screen.getByText(/Version 2/)).toHaveTextContent(
+      en["cowork.share.view"],
+    );
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("takes the comment box from one who may no longer comment", async () => {
+    watchPolls();
+    sharedNow();
+    conversations(`${SHARE}/comments`);
+    await openShared();
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole("button", { name: BUBBLE }));
+    const list = within(screen.getByRole("dialog", { name: ALL }));
+    expect(list.getByRole("textbox", { name: WRITE })).toBeVisible();
+
+    sharedNow({ role: "view" });
+    await poll();
+
+    await vi.waitFor(() =>
+      expect(list.queryByRole("textbox", { name: WRITE })).toBeNull(),
+    );
+  });
+
+  it("keeps what is being written as the page moves on", async () => {
+    watchPolls();
+    sharedNow({ role: "edit" });
+    conversations(`${SHARE}/comments`);
+    await openShared();
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = within(screen.getByRole("alertdialog"));
+    const field = dialog.getByRole("textbox", { name: en["cowork.body"] });
+
+    sharedNow({ role: "edit", version: 2, body: "day two" });
+    await poll();
+    // Untouched, the field follows the page.
+    await vi.waitFor(() => expect(field).toHaveValue("day two"));
+    await user.type(field, " and mine");
+    sharedNow({ role: "edit", version: 3, body: "day three" });
+    await poll();
+
+    await vi.waitFor(() =>
+      expect(dialog.getByRole("alert")).toHaveTextContent(
+        en["cowork.shared.moved"],
+      ),
+    );
+    expect(field).toHaveValue("day two and mine");
+    expect(
+      document.querySelector<HTMLInputElement>('input[name="version"]'),
+    ).toHaveValue("2");
+
+    sharedNow({ role: "comment", version: 3, body: "day three" });
+    await poll();
+
+    await vi.waitFor(() =>
+      expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled(),
+    );
+    expect(dialog.getByRole("alert")).toHaveTextContent(
+      en["cowork.shared.noEdit"],
+    );
+    expect(field).toHaveValue("day two and mine");
+  });
+
+  it("offers the page's owner after @", async () => {
+    sharedNow();
+    conversations(`${SHARE}/comments`);
+    await openShared();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: BUBBLE }));
+    const list = within(screen.getByRole("dialog", { name: ALL }));
+
+    await user.type(list.getByRole("textbox", { name: WRITE }), "@Ad");
+
+    expect(await screen.findByRole("option", { name: /Ada/ })).toBeVisible();
+  });
+
+  it("keeps no unsent words where who writes is not known", async () => {
+    server.use(http.get(`${API_URL}/v1/me`, () => HttpResponse.error()));
+    sharedNow();
+    conversations(`${SHARE}/comments`);
+    await openShared();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: BUBBLE }));
+    const list = within(screen.getByRole("dialog", { name: ALL }));
+
+    await user.type(list.getByRole("textbox", { name: WRITE }), "half");
+
+    expect(window.localStorage).toHaveLength(0);
   });
 
   it("draws none where the server has no address for them", async () => {

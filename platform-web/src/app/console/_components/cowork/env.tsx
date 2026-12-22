@@ -24,16 +24,25 @@ export function useCoworkEnv(
   teams: CoworkTeam[],
   page?: Pick<CoworkEnv, "titleOf"> & Pick<CoworkPort, "findPages">,
   // The marks offered over chosen words, and the comments where the
-  // server serves them, with who is signed in.
+  // server serves them, with who is signed in. `mentions` offers the
+  // people after @ where there is no page to offer # from.
   extra?: Pick<CoworkEnv, "marks"> & {
     comments?: CommentEnv;
     signedIn?: SignedIn;
+    mentions?: boolean;
   },
 ): CoworkEnv {
   const translate = useTranslator();
   const lang = useLocale();
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const findPeople = async (query: string) =>
+      people
+        .map(({ id, name }) => ({ id, name: name || id }))
+        .filter((p) =>
+          p.name.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .slice(0, 8);
+    return {
       t: (word: Word, vars?: Record<string, string | number>) =>
         translate(`cowork.w.${word}`, vars),
       lang,
@@ -44,27 +53,19 @@ export function useCoworkEnv(
         bot,
       })),
       teams,
-      ...(page && {
-        titleOf: page.titleOf,
-        find: {
-          findPages: page.findPages,
-          findPeople: async (query: string) =>
-            people
-              .map(({ id, name }) => ({ id, name: name || id }))
-              .filter((p) =>
-                p.name.toLowerCase().includes(query.trim().toLowerCase()),
-              )
-              .slice(0, 8),
-        },
-      }),
+      ...(page
+        ? {
+            titleOf: page.titleOf,
+            find: { findPages: page.findPages, findPeople },
+          }
+        : extra?.mentions && { find: { findPeople } }),
       // A page's body is markdown, which keeps neither.
       omit: ["canvas", "file"],
       ...(extra?.marks && { marks: extra.marks }),
       comments: extra?.comments,
       signedIn: extra?.signedIn,
-    }),
-    [translate, lang, people, teams, page, extra],
-  );
+    };
+  }, [translate, lang, people, teams, page, extra]);
 }
 
 export function useFormatWords() {

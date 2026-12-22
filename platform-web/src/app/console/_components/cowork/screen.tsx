@@ -44,6 +44,7 @@ import {
   type WebCoworkPort,
   type WirePage,
   type WireSheet,
+  commentMethods,
 } from "@/features/orgs/actions";
 import type { CoworkPerson, CoworkSharing, CoworkTeam } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -52,12 +53,12 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { accessOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
-import { useCommentEnv, useOpenAt } from "./comment-env";
+import { useCommentEnv, useGoToComment, useOpenAt } from "./comment-env";
 import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportMenu } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
-import { conversationHref, coworkHref, TYPE_ICON } from "./links";
+import { coworkHref, TYPE_ICON } from "./links";
 import { notify } from "./toasts";
 
 export interface CoworkScreenProps {
@@ -125,7 +126,6 @@ const said = (error: unknown) =>
  */
 export function CoworkScreen(props: CoworkScreenProps) {
   const { org, timeZone, tree } = props;
-  const router = useRouter();
   const port = usePort(org, timeZone);
   const page = useMemo(
     () => ({
@@ -136,13 +136,7 @@ export function CoworkScreen(props: CoworkScreenProps) {
   );
   const id = props.page.id;
   const [openAt, openComment] = useOpenAt(props.comment);
-  const goToComment = useCallback(
-    (of: string, comment: string) => {
-      if (of === id) openComment(comment);
-      else router.push(conversationHref({ org, page: of }, comment));
-    },
-    [org, id, router, openComment],
-  );
+  const goToComment = useGoToComment({ org, page: id }, openComment);
   const formatWords = useFormatWords();
   const marks = useMemo(
     () => ({
@@ -156,11 +150,15 @@ export function CoworkScreen(props: CoworkScreenProps) {
     }),
     [formatWords, tree],
   );
+  const person = props.people.find((p) => p.you)?.id;
+  const commentPort = useMemo(
+    () => ({ ...port, ...commentMethods({ org }, person) }),
+    [port, org, person],
+  );
   const comments = useCommentEnv(
-    props.commentsServed ? port : undefined,
+    props.commentsServed ? commentPort : undefined,
     goToComment,
   );
-  const person = props.people.find((p) => p.you)?.id;
   const extra = useMemo(
     () => ({
       marks,
