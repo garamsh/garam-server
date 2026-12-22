@@ -10,6 +10,7 @@ export const orgMailEn = {
   "orgMail.orgUnread": "{name}'s mail didn't load",
   "orgMail.outsideUnread": "Mail of organizations you left didn't load",
   "orgMail.retryOrg": "Try again: {name}",
+  "orgMail.olderOf": "Show older from {name}",
   "orgMail.retry": "Try again",
   "orgMail.none": "No one has mailed every member yet.",
   "orgMail.unreachable": "The mail could not be read. Try again in a moment.",

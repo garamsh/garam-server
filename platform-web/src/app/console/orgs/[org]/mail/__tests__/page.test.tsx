@@ -104,7 +104,10 @@ describe("the mail an administrator sent to every member", () => {
       http.get(`${API_URL}/v1/me/org-mail`, ({ request }) =>
         HttpResponse.json(
           new URL(request.url).searchParams.has("org")
-            ? { mail: [mail("m2", "globex", "Globex only")] }
+            ? {
+                mail: [mail("m2", "globex", "Globex only")],
+                nextPageToken: "g1",
+              }
             : {
                 mail: [mail("m1", "acme", "Welcome")],
                 orgs: [{ org: "globex", name: "Globex", state: "slow" }],
@@ -128,6 +131,10 @@ describe("the mail an administrator sent to every member", () => {
     );
     expect(screen.getByText("Globex only")).toBeInTheDocument();
     expect(screen.queryByText("Globex's mail didn't load")).toBeNull();
+    const older = screen.getByRole("link", { name: "Show older from Globex" });
+    const next = new URL(older.getAttribute("href") ?? "", "http://x");
+    expect(next.searchParams.get("page")).toBe("g1");
+    expect(next.searchParams.get("only")).toBe("globex");
   });
 
   it("says when no one has mailed every member", async () => {

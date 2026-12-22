@@ -178,6 +178,55 @@ describe("the organization's Chat", () => {
     ).toBeInTheDocument();
   });
 
+  it("does not offer an organization whose chat may not be read", async () => {
+    language.value = "en";
+    answer({ conversations: [], unread: 0 });
+    server.use(
+      http.get(`${API_URL}/v1/me/chats`, () =>
+        HttpResponse.json({
+          conversations: [
+            {
+              org: "acme",
+              orgName: "Acme",
+              with: BOT,
+              group: false,
+              unread: 0,
+              teams: [],
+              moreTeams: 0,
+            },
+          ],
+          unread: 0,
+          orgs: ["acme", "beta", "cobalt"].map((org) => ({
+            org,
+            name: org,
+            state: "read",
+          })),
+        }),
+      ),
+      http.post(
+        `${API_URL}/v1/orgs/:org/permission-checks`,
+        async ({ request, params }) => {
+          const { checks } = (await request.json()) as {
+            checks: { action: string }[];
+          };
+          return HttpResponse.json({
+            results: checks.map((check) => ({
+              ...check,
+              decision: params.org === "beta" ? "deny" : "allow",
+            })),
+          });
+        },
+      ),
+    );
+    await render();
+
+    const filter = screen.getByRole("group", { name: "Organization" });
+    expect(within(filter).queryByRole("button", { name: /beta/ })).toBeNull();
+    expect(
+      within(filter).getByRole("button", { name: /cobalt/ }),
+    ).toBeInTheDocument();
+  });
+
   it("draws the list, not an empty chat, while an organization is unread", async () => {
     language.value = "en";
     answer({ conversations: [], unread: 0 });
