@@ -76,7 +76,7 @@ func (s *Sender) sendDocumentShare(ctx context.Context, a policyfeed.DocumentAcc
 		err = s.writeBody(ctx, orgGRN, sharePolicy(doc, a.Doc, a.Principal, held),
 			"document share "+string(held), &policyv1.PolicyBody{
 				Body: &policyv1.PolicyBody_Permit{Permit: source},
-			}, false)
+			})
 		if err != nil {
 			return err
 		}
@@ -106,7 +106,7 @@ func (s *Sender) sendDocumentRestrict(ctx context.Context, a policyfeed.Document
 			a.Doc, listingOf(doc))
 		err = s.writeBody(ctx, orgGRN, listed, "document listed only", &policyv1.PolicyBody{
 			Body: &policyv1.PolicyBody_Guardrail{Guardrail: source},
-		}, false)
+		})
 	} else {
 		err = s.removePolicy(ctx, orgGRN, listed)
 	}
@@ -117,8 +117,7 @@ func (s *Sender) sendDocumentRestrict(ctx context.Context, a policyfeed.Document
 		return s.removePolicy(ctx, orgGRN, home)
 	}
 	// The home is held by the bot, and by the member who registered it
-	// where one did. The text names both, so it is written again as a
-	// new version where either changed.
+	// where one did. Neither changes for as long as the page is there.
 	except := fmt.Sprintf("principal == Iam::Bot::%q", a.Bot)
 	if a.Owner != "" {
 		except += fmt.Sprintf(" || principal == Iam::User::%q", a.Owner)
@@ -127,7 +126,7 @@ func (s *Sender) sendDocumentRestrict(ctx context.Context, a policyfeed.Document
 		"forbid (principal, action, resource in Iam::Document::%q)\n  unless { %s };", a.Doc, except)
 	return s.writeBody(ctx, orgGRN, home, "document bot home", &policyv1.PolicyBody{
 		Body: &policyv1.PolicyBody_Guardrail{Guardrail: source},
-	}, true)
+	})
 }
 
 // defaultRoles are the roles an organization may give its members.
@@ -147,7 +146,7 @@ func (s *Sender) sendDocumentDefault(ctx context.Context, a policyfeed.DocumentA
 			"permit (principal is Iam::User in Iam::OrgMembers::%q, action in [%s], resource in Iam::Org::%q)\n  unless { resource in Iam::OrgMembers::%q };",
 			a.Org, actionList(held), a.Org, a.Org)
 		err = s.writeBody(ctx, orgGRN, defaultPolicy(orgGRN, held), "document default "+string(held),
-			&policyv1.PolicyBody{Body: &policyv1.PolicyBody_Permit{Permit: source}}, true)
+			&policyv1.PolicyBody{Body: &policyv1.PolicyBody_Permit{Permit: source}})
 		if err != nil {
 			return err
 		}
@@ -243,11 +242,11 @@ func docPolicyID(kind, role string, fields ...string) string {
 }
 
 // writeBody creates the policy and activates it. A policy already
-// created is not a fault, so a write sent again activates what is
-// there; where its text may differ from what is there, replace appends
-// the text as a version first.
+// created is not a fault: each identifier has one text for as long as it
+// is held, as the service takes no new version of a policy with no
+// writer, so a write sent again activates what is there.
 func (s *Sender) writeBody(
-	ctx context.Context, orgGRN grn.GRN, policy, name string, body *policyv1.PolicyBody, replace bool,
+	ctx context.Context, orgGRN grn.GRN, policy, name string, body *policyv1.PolicyBody,
 ) error {
 	err := s.call(ctx, func(ctx context.Context) error {
 		_, err := s.client.CreatePolicy(ctx, &policyv1.CreatePolicyRequest{
@@ -255,19 +254,7 @@ func (s *Sender) writeBody(
 		})
 		return err
 	})
-	switch {
-	case err == nil:
-	case status.Code(err) == codes.AlreadyExists && replace:
-		err = s.call(ctx, func(ctx context.Context) error {
-			_, err := s.client.AppendPolicyVersion(ctx, &policyv1.AppendPolicyVersionRequest{
-				Org: orgGRN.String(), Policy: policy, Body: body,
-			})
-			return err
-		})
-		if err != nil {
-			return wrapCall(err, "AppendPolicyVersion")
-		}
-	case status.Code(err) != codes.AlreadyExists:
+	if err != nil && status.Code(err) != codes.AlreadyExists {
 		return wrapCall(err, "CreatePolicy")
 	}
 	err = s.call(ctx, func(ctx context.Context) error {

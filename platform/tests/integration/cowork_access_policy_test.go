@@ -437,6 +437,42 @@ func TestDocumentAccess_ABotsMemoryIsTheBotsAndItsOwnersAlone(t *testing.T) {
 	assert.False(t, may(w.user("oli")), "nor an owner of the organization")
 }
 
+// TestDocumentAccess_AnAccessSentAgainIsHeldAsItWas holds that an access
+// the policy service already holds is taken when the feed sends it
+// again: a default role set to what it is, a restriction, a bot's home
+// and a share, as the feed marks each when it is started anew. None is
+// set aside, and each still decides.
+func TestDocumentAccess_AnAccessSentAgainIsHeldAsItWas(t *testing.T) {
+	ctx := context.Background()
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	secret := w.page("Secret", "page")
+	id := secret["id"].(string)
+	w.listOnly(id, "bob")
+	_, err := documentpg.New(w.pool, yjsEngine(t)).Remember(ctx, orgRootGRN("acme"), w.bot.GRN,
+		document.NodeDraft{Title: "Lesson", Kind: document.NodePage})
+	require.NoError(t, err)
+	settled := func() {
+		require.Eventually(t, func() bool {
+			return countRows(t, w.pool, `SELECT count(*) FROM policy_outbox WHERE set_aside_at IS NULL`) == 0
+		}, 10*time.Second, 50*time.Millisecond, "the feed is delivered")
+	}
+	settled()
+
+	w.defaultRole("edit")
+	execSQL(t, w.pool, `SELECT policy_outbox_mark('Iam::DocumentAccess', 'restrict ' || cowork_document_grn(org_grn, id)) FROM cowork_nodes`)
+	execSQL(t, w.pool, `SELECT policy_outbox_mark('Iam::DocumentAccess', 'share ' || cowork_document_grn(n.org_grn, n.id) || ' ' || s.recipient_grn)
+		FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id`)
+	settled()
+	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM policy_outbox WHERE set_aside_at IS NOT NULL`), "none is refused")
+
+	status, _ := w.as("bob", http.MethodGet, pages+"/"+id, nil)
+	assert.Equal(t, http.StatusOK, status, "who is listed reads it")
+	status, _ = w.as("cy", http.MethodGet, pages+"/"+id, nil)
+	assert.Equal(t, http.StatusNotFound, status, "who is not does not")
+	assert.Equal(t, http.StatusOK, w.edit("cy", w.page("Open", "page")), "the default role holds elsewhere")
+}
+
 // TestDocumentAccess_TheRoutesOfEveryFamilyAskOnThePage shows a member
 // who holds view alone is refused by each family of page routes that
 // writes or reaches under a page: the page, its values, its sheet, its
