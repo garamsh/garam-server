@@ -119,6 +119,13 @@ func (f *Feed) Listening() pglisten.Channel {
 		Name: LiveChannel,
 		// What is named is read from its table before it is delivered.
 		Aside: true,
+		// A page nobody here follows takes no place in the queue, which
+		// the other channels of the connection would wait behind. One
+		// that does not read is left to Notified to report.
+		Wanted: func(payload string) bool {
+			var a liveAnnouncement
+			return json.Unmarshal([]byte(payload), &a) != nil || f.followed(a.Node)
+		},
 		Notified: func(ctx context.Context, payload string) error {
 			var a liveAnnouncement
 			if err := json.Unmarshal([]byte(payload), &a); err != nil {
@@ -128,9 +135,7 @@ func (f *Feed) Listening() pglisten.Channel {
 			if err != nil {
 				return errorx.Wrap(err, "live feed: node", errorx.KindInternal)
 			}
-			if f.followed(a.Node) {
-				f.tell(ctx, a, pgtype.UUID{Bytes: id, Valid: true})
-			}
+			f.tell(ctx, a, pgtype.UUID{Bytes: id, Valid: true})
 			return nil
 		},
 	}

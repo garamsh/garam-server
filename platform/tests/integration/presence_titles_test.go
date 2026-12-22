@@ -5,6 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam/lib/grn"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -73,4 +77,29 @@ func TestPresenceStore_ALeavingIsAnnounced(t *testing.T) {
 	_, err = w.pool.Exec(ctx, `DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2`, w.org.String(), w.owner.String())
 	require.NoError(t, err)
 	told("a member leaving")
+
+	apps := apppg.New(w.pool)
+	connector, err := apps.GetApp(ctx, grn.New(grn.RootOwner, app.AppType, connectorSlug))
+	require.NoError(t, err)
+	installation, err := app.NewInstallation(w.org, connector, scopedGRN(w.org.Identifier, "user", "ada"), app.Scope{})
+	require.NoError(t, err)
+	installed, err := apps.CreateInstallation(ctx, installation)
+	require.NoError(t, err)
+	instance := instancesOf(t, w.pool, installed, 1)[0].String()
+	declare := func(id string) {
+		t.Helper()
+		_, err := w.pool.Exec(ctx, `INSERT INTO bot_declaration_ids (id) VALUES ($1)`, id)
+		require.NoError(t, err)
+		_, err = w.pool.Exec(ctx, `INSERT INTO bot_declarations (id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at)
+			VALUES ($1, $2, 1, 'Bot', 'team', $1, '{}', 1, false, now(), now())`, id, instance)
+		require.NoError(t, err)
+	}
+	declare("decl-left-tombstoned")
+	declare("decl-left-deleted")
+	_, err = w.pool.Exec(ctx, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = 'decl-left-tombstoned'`)
+	require.NoError(t, err)
+	told("a declaration tombstoned")
+	_, err = w.pool.Exec(ctx, `DELETE FROM bot_declarations WHERE id = 'decl-left-deleted'`)
+	require.NoError(t, err)
+	told("a declaration deleted")
 }

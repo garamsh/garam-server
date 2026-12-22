@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -605,7 +606,7 @@ func TestPresenceStream_OneCallerHoldsAFewStreamsAtMost(t *testing.T) {
 	}
 
 	var first func()
-	for range 16 {
+	for range 8 {
 		status, closed := open(f.member)
 		require.Equal(t, http.StatusOK, status)
 		if first == nil {
@@ -670,6 +671,27 @@ func TestRunner_APCKeepsTheBotsItMayReportAndNamesTheRest(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, f.do(t, "PUT", "/me/runner", refused, f.member).Code, name)
 	}
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PUT", "/me/runner", `{"revision":1}`).Code)
+}
+
+// TestPresenceStream_OneCallerHoldsSoManyOfEveryOrganizationTogether
+// holds the bound over all of a caller's streams, which those of eight
+// organizations reach.
+func TestPresenceStream_OneCallerHoldsSoManyOfEveryOrganizationTogether(t *testing.T) {
+	server := (&api.Server{}).WithPresenceStream(nil, time.Hour, time.Hour)
+	who := userGRNOf("member-sub")
+	var release func()
+	for n := range 8 {
+		for range 8 {
+			held, ok := server.HoldPresenceStream(who, orgGRNOf("org"+strconv.Itoa(n)))
+			require.True(t, ok)
+			release = held
+		}
+	}
+	_, ok := server.HoldPresenceStream(who, orgGRNOf("one-more"))
+	assert.False(t, ok)
+	release()
+	_, ok = server.HoldPresenceStream(who, orgGRNOf("one-more"))
+	assert.True(t, ok, "one given back is one to hold")
 }
 
 // toldChanges is the feed of a test: it marks its one follower when

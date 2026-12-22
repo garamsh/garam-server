@@ -705,9 +705,9 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   30 seconds. What the reader may read is asked again each minute. A
   change is announced by `pg_notify` naming the organization alone, and
   a process follows an organization while a stream of it is open; a
-  member who left and a registration that ended are announced too. A
-  caller holds at most 16 streams of a process, and one whose event is
-  not written within ten seconds is closed. A page's title is read once
+  member who left, a bot that was deleted and a registration that ended
+  are announced too. A caller holds at most 8 streams of a process for
+  one organization and 64 for all, and one whose event is not written within ten seconds is closed. A page's title is read once
   for all who watch and held for 30 seconds, while who may read the page
   is asked of each. A process hears every channel over one database
   connection outside its pool (`platform/internal/pglisten`).

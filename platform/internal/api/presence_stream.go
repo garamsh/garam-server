@@ -23,8 +23,9 @@ import (
 // write: a peer that stops reading would otherwise hold its stream where
 // what it may read is never asked again.
 const (
-	maxPresenceStreams = 16
-	presenceWriteTime  = 10 * time.Second
+	maxPresenceStreams    = 64
+	maxPresenceStreamsOrg = 8
+	presenceWriteTime     = 10 * time.Second
 )
 
 var errTooManyStreams = errorx.New(errorx.KindResourceExhausted, "too many presence streams are open; close one and open it again")
@@ -37,24 +38,36 @@ type presenceStream struct {
 	beat    time.Duration
 	recheck time.Duration
 
-	mu   sync.Mutex
-	open map[grn.GRN]int
+	mu sync.Mutex
+	// open counts the streams of each caller, and in those of each
+	// organization.
+	open  map[grn.GRN]int
+	inOrg map[streamOf]int
 }
 
-// hold takes one of who's streams and answers what gives it back, false
-// where they hold as many as they may.
-func (p *presenceStream) hold(who grn.GRN) (func(), bool) {
+type streamOf struct {
+	who, org grn.GRN
+}
+
+// hold takes one of who's streams of org and answers what gives it back,
+// false where they hold as many as they may, of it or of all.
+func (p *presenceStream) hold(who, org grn.GRN) (func(), bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.open[who] >= maxPresenceStreams {
+	of := streamOf{who: who, org: org}
+	if p.open[who] >= maxPresenceStreams || p.inOrg[of] >= maxPresenceStreamsOrg {
 		return nil, false
 	}
 	p.open[who]++
+	p.inOrg[of]++
 	return func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if p.open[who]--; p.open[who] == 0 {
 			delete(p.open, who)
+		}
+		if p.inOrg[of]--; p.inOrg[of] == 0 {
+			delete(p.inOrg, of)
 		}
 	}, true
 }
@@ -62,7 +75,7 @@ func (p *presenceStream) hold(who grn.GRN) (func(), bool) {
 // WithPresenceStream gives the server what streamPresence follows. A
 // server without it answers that route unavailable.
 func (s *Server) WithPresenceStream(board *presence.Board, beat, recheck time.Duration) *Server {
-	s.presenceStream = &presenceStream{board: board, beat: beat, recheck: recheck, open: map[grn.GRN]int{}}
+	s.presenceStream = &presenceStream{board: board, beat: beat, recheck: recheck, open: map[grn.GRN]int{}, inOrg: map[streamOf]int{}}
 	return s
 }
 
@@ -99,7 +112,7 @@ func (s *Server) StreamPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, errorx.New(errorx.KindInternal, "response cannot stream"))
 		return
 	}
-	release, ok := s.presenceStream.hold(c.user.GRN)
+	release, ok := s.presenceStream.hold(c.user.GRN, c.org)
 	if !ok {
 		writeError(w, errTooManyStreams)
 		return

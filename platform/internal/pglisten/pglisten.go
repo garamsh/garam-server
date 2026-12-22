@@ -29,6 +29,9 @@ type Channel struct {
 	// Notified is called with each payload, in the order announced. An
 	// error reopens the connection, or is only logged where Aside.
 	Notified func(ctx context.Context, payload string) error
+	// Wanted, where set, leaves out the payloads of an Aside channel that
+	// nothing here waits for, before they take a place in its queue.
+	Wanted func(payload string) bool
 	// Aside runs Notified on a goroutine of this channel's own, so that
 	// one that reads the database delays no other channel.
 	Aside bool
@@ -100,6 +103,9 @@ func aside(ctx context.Context, running *sync.WaitGroup, c Channel) func(context
 		}
 	})
 	return func(ctx context.Context, payload string) error {
+		if c.Wanted != nil && !c.Wanted(payload) {
+			return nil
+		}
 		select {
 		case queue <- payload:
 		case <-ctx.Done():
