@@ -3042,6 +3042,10 @@ ADRs:
   mail for it; a cluster's exchange signs `iam:document.comment` too;
   builds garam's 0389; amends 0251 decision 8 and 0382 decision 2;
   accepted
+- [0389](./adr/0389-an-unread-chat-is-a-dot-and-a-new-chat-is-chosen-in-a-dialog.md)
+  — an unread chat is a dot whose count a screen reader hears, and a
+  new chat is chosen in a dialog, its bots searched by name or place;
+  amends 0355; accepted
 - [0391](./adr/0391-a-final-release-is-the-last-candidates-images-under-a-second-tag.md)
   — a final release at its newest candidate's commit copies the
   candidate's image digests to its own tag and builds nothing, the
