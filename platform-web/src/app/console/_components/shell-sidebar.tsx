@@ -259,7 +259,7 @@ function useSublist(entry: ShellEntry, shown: readonly ShellItem[]) {
   return shown.length > 1 ? shown : null;
 }
 
-/** The section an entry's own row opens: the first one the caller sees. */
+/** The section an entry's row opens: the first the caller sees. */
 function homeOf(entry: ShellEntry, shown: readonly ShellItem[]) {
   return (shown[0] ?? entry.items[0])?.segment ?? "";
 }

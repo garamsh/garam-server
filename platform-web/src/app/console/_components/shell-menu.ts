@@ -37,7 +37,7 @@ export type ShellEntry = {
   id: "chat" | "inbox" | "bots" | "documents" | "teams" | "cowork" | "admin";
   label: MessageKey;
   icon: LucideIcon;
-  /** The page the entry opens where it lists no section of an organization. */
+  /** The page of an entry that lists no organization's section. */
   href?: string;
   /** What its list column holds once it is opened. */
   items: readonly ShellItem[];
@@ -152,8 +152,8 @@ export const ORG_MENU: readonly ShellEntry[] = [
 export const SHELL_MENU: readonly ShellEntry[] = [...MY_MENU, ...ORG_MENU];
 
 /**
- * The sections of an entry the caller sees: not those the server denies,
- * and an administrator's to administrators alone. A role that was not
+ * The sections of an entry the caller sees: not those the server
+ * denies, and an administrator's to administrators alone. A role that was not
  * read, or not yet, is not an administrator's.
  */
 export function shownItems(

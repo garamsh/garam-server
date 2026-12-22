@@ -73,8 +73,8 @@ test.describe("Home", () => {
       menu.getByRole("link", { name: "Admin", exact: true }),
     ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/products`);
 
-    // A member has one section of Admin, so the page of another draws no
-    // list of them.
+    // A member has one section of Admin, so the page of another draws
+    // no list of them.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/connectors`);
     await expect(
       page.getByRole("list", { name: "Admin", exact: true }),

@@ -240,8 +240,8 @@ const UPPER_SECTIONS: Record<string, string> = {
 };
 
 /**
- * The URL of a section inside an organization; "" is Home. A segment may
- * carry a query, which goes along.
+ * The URL of a section inside an organization; "" is Home. A segment
+ * may carry a query, which goes along.
  */
 export function orgHref(org: string, segment: string): string {
   const [path, query] = segment.split("?");
@@ -273,8 +273,8 @@ export function parseConsolePath(
   search?: { get: (name: string) => string | null } | null,
 ): ConsoleLocation {
   const segments = pathname.split("/").filter(Boolean);
-  // The server draws an upper group's address as the page it is rewritten
-  // to, and the browser as the address itself; both read the same.
+  // The server draws an upper group's address as the page it is
+  // rewritten to, and the browser as the address itself; both read the same.
   if (segments[0] === "console") {
     const [, first, ...below] = segments;
     if (first === "chat" || first === "inbox") {
