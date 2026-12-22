@@ -169,6 +169,7 @@ sql:
     queries:
       - internal/document/postgres/queries.sql
       - internal/document/postgres/queries_comment.sql
+      - internal/document/postgres/queries_errand.sql
       - internal/document/postgres/queries_notice.sql
       - internal/document/postgres/queries_task.sql
       - internal/document/postgres/queries_upload.sql

@@ -49,25 +49,38 @@ func TestIsPersonal_IsABotUnderRootAlone(t *testing.T) {
 type declaring struct {
 	botrecord.Store
 	owner, bot grn.GRN
-	name       string
+	said       botrecord.Declaration
 }
 
-func (d *declaring) DeclarePersonal(_ context.Context, owner, bot grn.GRN, name string) (botrecord.PersonalBot, error) {
-	d.owner, d.bot, d.name = owner, bot, name
-	return botrecord.PersonalBot{GRN: bot, Owner: owner, Name: name}, nil
+func (d *declaring) DeclarePersonal(
+	_ context.Context, owner, bot grn.GRN, said botrecord.Declaration,
+) (botrecord.PersonalBot, bool, error) {
+	d.owner, d.bot, d.said = owner, bot, said
+	return botrecord.PersonalBot{GRN: bot, Owner: owner, Name: said.Name}, true, nil
 }
 
-func TestDeclarePersonal_DrawsTheGRNAndRefusesABadName(t *testing.T) {
+func TestDeclarePersonal_DrawsTheGRNAndRefusesABadNameOrPC(t *testing.T) {
 	owner := grn.New(grn.RootOwner, "user", "ada")
 	store := &declaring{}
-	b, err := botrecord.DeclarePersonal(context.Background(), store, owner, "Reviewer")
+	b, declared, err := botrecord.DeclarePersonal(context.Background(), store, owner,
+		botrecord.Declaration{Name: "Reviewer", PCName: "Desk"})
 	require.NoError(t, err)
+	assert.True(t, declared)
 	assert.True(t, botrecord.IsPersonal(store.bot), "garam draws the GRN, not the caller")
 	assert.Equal(t, owner, store.owner)
 	assert.Equal(t, store.bot, b.GRN)
+	assert.Equal(t, botrecord.Declaration{Name: "Reviewer"}, store.said, "a PC's name goes with its ID alone")
 
-	store = &declaring{}
-	_, err = botrecord.DeclarePersonal(context.Background(), store, owner, "")
-	assert.ErrorIs(t, err, botrecord.ErrNameInvalid)
-	assert.Equal(t, grn.GRN{}, store.bot, "a refused name reaches no store")
+	for _, refused := range []struct {
+		said botrecord.Declaration
+		want error
+	}{
+		{botrecord.Declaration{}, botrecord.ErrNameInvalid},
+		{botrecord.Declaration{Name: "Reviewer", PC: "desk"}, botrecord.ErrPCInvalid},
+	} {
+		store = &declaring{}
+		_, _, err = botrecord.DeclarePersonal(context.Background(), store, owner, refused.said)
+		assert.ErrorIs(t, err, refused.want)
+		assert.Equal(t, grn.GRN{}, store.bot, "a refused declaration reaches no store")
+	}
 }

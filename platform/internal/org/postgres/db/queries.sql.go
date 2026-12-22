@@ -453,7 +453,7 @@ func (q *Queries) GetInvitation(ctx context.Context, token string) (Invitation, 
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role FROM orgs WHERE grn = $1
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands FROM orgs WHERE grn = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
@@ -468,6 +468,7 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 		&i.OrdersPerPersonDay,
 		&i.BotHoursPerMonth,
 		&i.CoworkDefaultRole,
+		&i.Errands,
 	)
 	return i, err
 }
@@ -698,7 +699,7 @@ func (q *Queries) LiftGroupsBeneath(ctx context.Context, arg LiftGroupsBeneathPa
 }
 
 const listActiveOrgsByMember = `-- name: ListActiveOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND m.suspended_at IS NULL
 ORDER BY o.grn
@@ -722,6 +723,7 @@ func (q *Queries) ListActiveOrgsByMember(ctx context.Context, userGrn string) ([
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
 			&i.CoworkDefaultRole,
+			&i.Errands,
 		); err != nil {
 			return nil, err
 		}
@@ -1071,7 +1073,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 }
 
 const listOrgs = `-- name: ListOrgs :many
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role FROM orgs
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands FROM orgs
 WHERE grn > $1
 ORDER BY grn
 LIMIT $2
@@ -1100,6 +1102,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
 			&i.CoworkDefaultRole,
+			&i.Errands,
 		); err != nil {
 			return nil, err
 		}
@@ -1112,7 +1115,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND o.grn > $2
 ORDER BY o.grn
@@ -1143,6 +1146,7 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
 			&i.CoworkDefaultRole,
+			&i.Errands,
 		); err != nil {
 			return nil, err
 		}
@@ -1760,14 +1764,16 @@ const updateOrg = `-- name: UpdateOrg :one
 UPDATE orgs SET
     name       = coalesce($1, name),
     cowork_default_role = coalesce($2, cowork_default_role),
-    updated_at = $3
-WHERE grn = $4
-RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role
+    errands    = coalesce($3, errands),
+    updated_at = $4
+WHERE grn = $5
+RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands
 `
 
 type UpdateOrgParams struct {
 	Name              pgtype.Text
 	CoworkDefaultRole pgtype.Text
+	Errands           pgtype.Bool
 	UpdatedAt         pgtype.Timestamptz
 	Grn               string
 }
@@ -1776,6 +1782,7 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 	row := q.db.QueryRow(ctx, updateOrg,
 		arg.Name,
 		arg.CoworkDefaultRole,
+		arg.Errands,
 		arg.UpdatedAt,
 		arg.Grn,
 	)
@@ -1789,6 +1796,7 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.OrdersPerPersonDay,
 		&i.BotHoursPerMonth,
 		&i.CoworkDefaultRole,
+		&i.Errands,
 	)
 	return i, err
 }

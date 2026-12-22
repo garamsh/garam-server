@@ -15,6 +15,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -50,7 +51,16 @@ var (
 	// ErrNameInvalid refuses a name that is empty, over MaxName or not
 	// UTF-8.
 	ErrNameInvalid = errorx.New(errorx.KindInvalidArgument, "a bot's name is 1 to 128 characters")
+	// ErrPCInvalid refuses a PC's ID that is not of the form a PC draws.
+	ErrPCInvalid = errorx.New(errorx.KindInvalidArgument, "a PC's ID is 16 to 64 letters, digits, - or _")
+	// ErrOtherPC refuses to delete a record that names a PC without
+	// naming that PC, and to declare a bot with no PC beside one of its
+	// name that names one (ADR-0395 decision 18).
+	ErrOtherPC = errorx.NewWithCode(errorx.KindFailedPrecondition, "bot.other_pc", "the bot is of another PC", nil)
 )
+
+// pcID is the form of the ID a PC draws for itself.
+var pcID = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 // PersonalBot is a bot a person owns outside any organization. Every
 // field is persisted and the type holds no invariant over them, so it
@@ -62,6 +72,21 @@ type PersonalBot struct {
 	CreatedAt time.Time
 	// SwitchedOffAt is when the bot was switched off, nil while on.
 	SwitchedOffAt *time.Time
+	// PC is the ID of the PC the bot is of, empty where its record
+	// names none.
+	PC string
+	// PCName is what that PC signed in as when it last declared the
+	// bot, empty where it said nothing. It is shown to the owner, and
+	// nothing is decided by it.
+	PCName string
+}
+
+// Declaration is what a declaration of a personal bot says. PC and
+// PCName are empty where the declaration names no PC.
+type Declaration struct {
+	Name   string
+	PC     string
+	PCName string
 }
 
 // Switch is an organization's bot's switch: when it was switched off,
@@ -73,17 +98,22 @@ type Switch struct {
 
 // Store keeps personal bots and every bot's switch.
 type Store interface {
-	// DeclarePersonal records bot, owned by owner and called name. Past
-	// MaxPersonalBots of owner's it is ErrTooManyBots; an owner who is
-	// no person garam holds is ErrBotNotFound.
-	DeclarePersonal(ctx context.Context, owner, bot grn.GRN, name string) (PersonalBot, error)
+	// DeclarePersonal records what d says as bot, owned by owner, and
+	// reports that it did. With a PC, owner's bot of that name and PC
+	// is answered instead, or else the oldest of that name that names
+	// no PC takes this one; either keeps d.PCName. With no PC, a bot of
+	// that name that names one is ErrOtherPC. Past MaxPersonalBots of
+	// owner's a new one is ErrTooManyBots; an owner who is no person
+	// garam holds is ErrBotNotFound.
+	DeclarePersonal(ctx context.Context, owner, bot grn.GRN, d Declaration) (PersonalBot, bool, error)
 	// ListPersonal answers owner's personal bots, oldest first.
 	ListPersonal(ctx context.Context, owner grn.GRN) ([]PersonalBot, error)
 	// GetPersonal answers the personal bot, or ErrBotNotFound.
 	GetPersonal(ctx context.Context, bot grn.GRN) (PersonalBot, error)
 	// DeletePersonal deletes owner's bot, or answers ErrBotNotFound
-	// where owner holds none of that GRN.
-	DeletePersonal(ctx context.Context, owner, bot grn.GRN) error
+	// where owner holds none of that GRN, and ErrOtherPC where its
+	// record names a PC that is not pc.
+	DeletePersonal(ctx context.Context, owner, bot grn.GRN, pc string) error
 	// SwitchPersonal switches owner's bot off, or on where off is
 	// false, and answers it; one owner does not hold is ErrBotNotFound.
 	// Switching it to the state it is in changes nothing.
@@ -130,15 +160,31 @@ func CheckName(name string) error {
 	return nil
 }
 
-// DeclarePersonal records a personal bot of owner called name, under a
-// GRN garam draws (ADR-0362 decision 1).
-func DeclarePersonal(ctx context.Context, store Store, owner grn.GRN, name string) (PersonalBot, error) {
-	if err := CheckName(name); err != nil {
-		return PersonalBot{}, err
+// CheckPC refuses a PC's ID that is not of the form a PC draws. Empty
+// names no PC and passes.
+func CheckPC(pc string) error {
+	if pc != "" && !pcID.MatchString(pc) {
+		return ErrPCInvalid
+	}
+	return nil
+}
+
+// DeclarePersonal declares a personal bot of owner, a new one under a
+// GRN garam draws (ADR-0362 decision 1), and reports whether it is new.
+// A name of the PC is kept only beside its ID.
+func DeclarePersonal(ctx context.Context, store Store, owner grn.GRN, d Declaration) (PersonalBot, bool, error) {
+	if err := CheckName(d.Name); err != nil {
+		return PersonalBot{}, false, err
+	}
+	if err := CheckPC(d.PC); err != nil {
+		return PersonalBot{}, false, err
+	}
+	if d.PC == "" {
+		d.PCName = ""
 	}
 	bot, err := NewPersonalBotGRN()
 	if err != nil {
-		return PersonalBot{}, err
+		return PersonalBot{}, false, err
 	}
-	return store.DeclarePersonal(ctx, owner, bot, name)
+	return store.DeclarePersonal(ctx, owner, bot, d)
 }
