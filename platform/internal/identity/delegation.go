@@ -105,7 +105,8 @@ var errNoBotOwners = errorx.New(errorx.KindFailedPrecondition,
 // app's deployment as often as for one of [Audiences], and which
 // deployments a bot may hold a token for is its declaration's, which
 // the issuer does not read: the exchange checks the audience against
-// the registered deployments its declaration names before it asks.
+// the registered deployments its declaration names, or garam's own
+// (ADR-0382), before it asks.
 func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, error) {
 	if !isGRNOf(d.Bot, "bot") {
 		return Exchanged{}, ErrNotDelegable

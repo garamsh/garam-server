@@ -41,4 +41,12 @@ export const orgBotsEn = {
     "Give the bot a name and a role, and names of lowercase letters, digits and hyphens.",
   "orgBots.declared": "{name} is created.",
   "orgBots.see": "See it on its cluster",
+  "orgBots.editTitle": "Edit settings",
+  "orgBots.editSave": "Save",
+  "orgBots.editSaving": "Saving…",
+  "orgBots.editSaved": "Saved.",
+  "orgBots.editInvalid": "Check the model and the model route.",
+  "orgBots.editConflict":
+    "Someone else changed this bot. Nothing was saved. Reload and try again.",
+  "orgBots.editReload": "Reload",
 } as const;

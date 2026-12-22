@@ -39,4 +39,12 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
     "봇의 이름과 역할을 넣고, 이름은 영어 소문자, 숫자, 하이픈으로 쓰세요.",
   "orgBots.declared": "{name}을(를) 만들었습니다.",
   "orgBots.see": "클러스터에서 보기",
+  "orgBots.editTitle": "설정 고치기",
+  "orgBots.editSave": "저장",
+  "orgBots.editSaving": "저장 중…",
+  "orgBots.editSaved": "저장했습니다.",
+  "orgBots.editInvalid": "모델과 모델 경로를 확인하세요.",
+  "orgBots.editConflict":
+    "다른 사람이 이 봇을 고쳤습니다. 저장하지 않았습니다. 다시 읽고 고치세요.",
+  "orgBots.editReload": "다시 읽기",
 };

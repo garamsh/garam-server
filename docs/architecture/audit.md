@@ -148,6 +148,13 @@ decides it. The platform's database holds none of it, and
   record's own columns; the policies and the next page's token are in
   `-o json`.
 
+## A person's own account
+
+A password change is a row of `audit_account_events`, written by the
+statement that makes the change: the account and what changed, never a
+password or a verifier. It names no organization and no route reads it
+yet ([ADR-0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)).
+
 ## Rationale
 
 [ADR-0106](./adr/0106-every-message-send-is-recorded-as-an-audit-event-in-the-transaction-of-its-outcome-and-garam-stays-the-only-route.md)

@@ -511,7 +511,12 @@ decides the target and garam ADR-0367 the client's side.
   service token go.
 - **Six checks before a token is signed**: the subject token and its
   owner's standing, the device, the bot switched on and of that owner
-  at that device, the audience, each scope, and a key to bind. Each
+  at that device, the audience, each scope, and a key to bind. At a
+  cluster's exchange the audience is a deployment the bot's
+  declaration names a service of, or garam's own, the issuer's
+  identifier, which needs neither and whose one scope is
+  `iam:message.send`
+  ([ADR-0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)). Each
   answer is a credential event (§Credential events), which records no
   exchange today.
 - **The key is held outside the workspace.** The bot's egress gateway

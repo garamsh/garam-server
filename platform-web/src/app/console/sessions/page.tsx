@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 
-import { listMySessions } from "@/features/auth";
+import { getSession, listMySessions } from "@/features/auth";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../_components/api-unreachable";
+import { Section } from "../_components/section";
 import { ListPage } from "../_components/templates/list-page";
+import { ChangePasswordForm } from "./_components/change-password-form";
 import { SessionTable } from "./_components/session-table";
 
 /**
@@ -22,11 +24,14 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * The signed-in person's sessions, browser and CLI (ADR-0120), newest
  * first, the one this page was opened on marked. Each is revoked from
- * its row; revoking this one signs this browser out.
+ * its row; revoking this one signs this browser out. An account that
+ * has a password changes it here too (ADR-0378).
  */
 export default async function SessionsPage() {
   const t = translator(await readLocale());
-  const read = await listMySessions();
+  const [read, session] = await Promise.all([listMySessions(), getSession()]);
+  const hasPassword =
+    session.status === "signed-in" && session.user.hasPassword === true;
   if (read.status === "unreachable") {
     return (
       <ListPage title={t("nav.sessions")}>
@@ -37,6 +42,11 @@ export default async function SessionsPage() {
   return (
     <ListPage title={t("nav.sessions")} count={read.data.length}>
       <SessionTable sessions={read.data} />
+      {hasPassword && (
+        <Section title={t("console.password.title")} region>
+          <ChangePasswordForm />
+        </Section>
+      )}
     </ListPage>
   );
 }
