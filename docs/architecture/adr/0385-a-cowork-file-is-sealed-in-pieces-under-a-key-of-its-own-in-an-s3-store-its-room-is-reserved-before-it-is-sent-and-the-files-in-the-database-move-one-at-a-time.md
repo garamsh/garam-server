@@ -144,7 +144,8 @@ counted, deleted and moved out of the database.
      read beside them, which would undo it, so everyone signs in once
      more. A deployment without TLS keeps the names without the prefix,
      since a browser refuses it there. The language and time zone
-     cookies stay as they are: they decide words and hours alone. The view host is not set before this is served.
+     cookies stay as they are: they decide words and hours alone.
+     The view host is not set before this is served.
 8. **The files in the database move once a store is set.**
    - The upgrade reads both places and changes nothing. The operator
      sets the store after every `serve api` process is of that release,
