@@ -68,6 +68,8 @@ var (
 	// ErrMailboxFull refuses mail to a bot that holds as much as it
 	// may before it takes some.
 	ErrMailboxFull = errorx.New(errorx.KindResourceExhausted, "the bot holds as much mail as it may before it takes some")
+	// ErrOwnMail refuses mail of a bot to itself.
+	ErrOwnMail = errorx.NewWithCode(errorx.KindInvalidArgument, "message.self", "a message goes to someone else", nil)
 	// ErrAnswered refuses a second reply to one piece of mail.
 	ErrAnswered = errorx.New(errorx.KindAlreadyExists, "the mail is answered already")
 )
@@ -137,16 +139,21 @@ type Offer struct {
 type Direction string
 
 const (
-	// DirectionIn is mail a member sent a registered bot.
+	// DirectionIn is mail a member or another bot sent the bot.
 	DirectionIn Direction = "in"
-	// DirectionOut is a reply a registered bot sent back to a member.
+	// DirectionOut is a reply the bot sent back to a member. A reply to
+	// a bot is mail for that bot, in DirectionIn.
 	DirectionOut Direction = "out"
 )
 
-// Mail is one message between a member and a registered bot.
+// Mail is one message a bot holds or a reply it wrote. The bot is
+// registered with an organization or declared on one of its clusters
+// (ADR-0388).
 type Mail struct {
-	ID        string
-	Bot       grn.GRN
+	ID  string
+	Bot grn.GRN
+	// Person is the member who wrote it, or whom it answers; for mail
+	// another bot wrote, that bot.
 	Person    grn.GRN
 	Direction Direction
 	Body      string
@@ -179,16 +186,22 @@ type Store interface {
 	// newest first.
 	ListAll(ctx context.Context, org grn.GRN) ([]Bot, error)
 	Get(ctx context.Context, bot grn.GRN) (*Bot, error)
-	// Send stores mail from person to an active bot, or refuses it with
-	// ErrNotActive or ErrMailboxFull.
-	Send(ctx context.Context, bot, person grn.GRN, body string) (Mail, error)
+	// Send stores mail from writer, a member or another bot of the
+	// organization, to an active or declared bot, or refuses it with
+	// ErrBotNotFound, ErrNotActive or ErrMailboxFull. It wakes nobody.
+	// A bot's send is recorded in the transaction that stores it, for
+	// the owner audit.OnBehalfOf marked ctx with (ADR-0106).
+	Send(ctx context.Context, bot, writer grn.GRN, body string) (Mail, error)
 	// Waiting answers the mail the bot has not taken, oldest first.
 	Waiting(ctx context.Context, bot grn.GRN, max int) ([]Mail, error)
 	// Take marks the bot's mail taken, once; taking it again changes
 	// nothing.
 	Take(ctx context.Context, bot grn.GRN, id string) error
+	// Held answers one piece of mail the bot holds, taken or not, or
+	// ErrMailNotFound.
+	Held(ctx context.Context, bot grn.GRN, id string) (Mail, error)
 	// Reply stores the bot's answer to mail it holds, once: a second is
-	// ErrAnswered.
+	// ErrAnswered. An answer to a bot is stored as Send stores mail.
 	Reply(ctx context.Context, bot grn.GRN, id, body string) (Mail, error)
 	// Replies answers the replies sent to person, newest first, after
 	// the one f names.
@@ -222,6 +235,10 @@ type OrgAccess struct {
 	Access
 	BotName string
 }
+
+// IdentifierPrefix begins the identifier of every bot garam registers,
+// and of no other bot.
+const IdentifierPrefix = "reg-"
 
 // NewBotGRN is the GRN garam gives a bot it registers in org.
 func NewBotGRN(org grn.GRN, identifier string) grn.GRN {

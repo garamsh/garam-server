@@ -513,3 +513,11 @@ foretell an organization's.
 - Mail stays with a holder for days, which would ask for a lease.
 - Organizations write forbids on `iam:bot.read` for bots alone, which
   would say that the directory needs an action of its own.
+
+## Errata
+
+- 2026-12-23 — §What was measured gives 89% in both columns for a name
+  with two neighbouring letters swapped. It is 88% by the order
+  §Decision states, which looks at the names of entries that fit
+  equally before their ids; 89% was measured with such entries told
+  apart by id alone. `lib/contacts/found_test.go` of garam asserts 88.

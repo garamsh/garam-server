@@ -73,7 +73,8 @@ type botOwners struct {
 
 // WithBotOwners has the issuer read a bot's owner from registrations,
 // members and records, and its switch from records (ADR-0362 decisions
-// 1 and 9). An issuer given none refuses every bot.
+// 1 and 9). An issuer given none refuses every bot. A declared bot is
+// read through [WithPlacedBots].
 func WithBotOwners(registrations Registrations, members Members, records BotRecords) Option {
 	return func(i *Issuer) {
 		i.botOwners = &botOwners{registrations: registrations, members: members, records: records}
@@ -95,6 +96,10 @@ var ErrNotDelegable = errorx.New(errorx.KindInvalidArgument,
 var errNoBotOwners = errorx.New(errorx.KindFailedPrecondition,
 	"identity: the issuer reads no bot owners")
 
+// errNoPlacedBots is an issuer built without [WithPlacedBots] asked for
+// a declared bot.
+var errNoPlacedBots = errorx.New(errorx.KindUnavailable, "identity: no declaration of a bot is read here")
+
 // IssueDelegation answers a bot's token (ADR-0362 decision 2): `sub`
 // the owner, `act` the bot, bound to the key d names, and `org` the
 // organization the bot is under, none for a bot under the root owner.
@@ -111,7 +116,7 @@ func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, 
 	if !isGRNOf(d.Bot, "bot") {
 		return Exchanged{}, ErrNotDelegable
 	}
-	if err := i.checkOwner(ctx, d.Owner, d.Bot); err != nil {
+	if err := i.checkOwner(ctx, d); err != nil {
 		return Exchanged{}, err
 	}
 	jti, err := newJTI()
@@ -139,53 +144,117 @@ func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, 
 	return Exchanged{Token: token, ExpiresIn: int(d.Lifetime / time.Second)}, nil
 }
 
-// checkOwner answers [ErrNotDelegable] unless owner owns bot (ADR-0362
-// decision 1), as [Issuer.OwnerOf] reads it, and [ErrBotSwitchedOff]
-// where the bot is switched off.
-func (i *Issuer) checkOwner(ctx context.Context, owner, bot grn.GRN) error {
-	owns, err := i.OwnerOf(ctx, bot)
+// checkOwner answers [ErrNotDelegable] unless d's owner owns its bot
+// (ADR-0362 decision 1), as the path the token is asked by reads it:
+// a cluster's by [Issuer.DeclaredOwner] and a session's by
+// [Issuer.RegisteredOwner].
+func (i *Issuer) checkOwner(ctx context.Context, d Delegation) error {
+	owns, err := i.ownerBy(ctx, d.Bot, d.ClientID, d.SessionID)
 	if err != nil {
 		return err
 	}
-	return refuseUnless(owns == owner)
+	return refuseUnless(owns == d.Owner)
 }
 
-// OwnerOf answers the owner of a bot (ADR-0362 decision 1) that is
-// switched on (decision 9):
-//   - a bot under the root owner is the person its record names;
-//   - a bot under an organization is the member who registered it
+// ownerBy answers bot's owner as the device clientID with the session
+// sessionID, empty for a cluster's, may act for it. One identifier
+// names one bot, and the two paths never read each other's records: a
+// cluster's token is never a person's, and a session's never an
+// organization's.
+func (i *Issuer) ownerBy(ctx context.Context, bot grn.GRN, clientID, sessionID string) (grn.GRN, error) {
+	if sessionID != "" {
+		return i.RegisteredOwner(ctx, bot)
+	}
+	device, err := grn.Parse(clientID)
+	if err != nil {
+		return grn.GRN{}, ErrNotDelegable
+	}
+	return i.DeclaredOwner(ctx, device, bot)
+}
+
+// RegisteredOwner answers the person who owns a bot (ADR-0362 decision
+// 1) that is switched on (decision 9):
+//   - a bot under the root owner is the person's its record names;
+//   - a bot under an organization is the member's who registered it
 //     there, while the registration is active and they are still a
-//     member, or else, for a bot no member registered, the
-//     organization itself, whose declared bot it is.
+//     member.
 //
-// A personal bot with no record, a registered bot that is not active,
-// is the record of another organization or whose registrant left or is
-// suspended, and
-// a GRN that is no bot's are [ErrNotDelegable]. A bot switched off is
-// [ErrBotSwitchedOff].
-func (i *Issuer) OwnerOf(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
+// A bot no person holds, a registered bot that is not active, is the
+// record of another organization or whose registrant left or is
+// suspended, and a GRN that is no bot's are [ErrNotDelegable]. A bot
+// switched off is [ErrBotSwitchedOff].
+func (i *Issuer) RegisteredOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	if !isGRNOf(bot, "bot") {
 		return grn.GRN{}, ErrNotDelegable
 	}
 	if i.botOwners == nil {
 		return grn.GRN{}, errNoBotOwners
 	}
-	owner, err := i.ownerOf(ctx, bot)
+	owner, err := i.registeredOwner(ctx, bot)
 	if err != nil {
 		return grn.GRN{}, err
 	}
-	off, err := i.botOwners.records.SwitchedOff(ctx, grn.Org(bot.Organization), bot)
-	if err != nil {
+	if err := i.refuseSwitchedOff(ctx, bot); err != nil {
 		return grn.GRN{}, err
-	}
-	if off {
-		return grn.GRN{}, ErrBotSwitchedOff
 	}
 	return owner, nil
 }
 
-// ownerOf reads bot's owner from its record, as [Issuer.OwnerOf] says.
-func (i *Issuer) ownerOf(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
+// DeclaredOwner answers the organization a declared bot is of (ADR-0362
+// decision 1), where the bot is switched on (decision 9) and its live
+// declaration is placed on device. Any other bot is [ErrNotDelegable],
+// and one switched off is [ErrBotSwitchedOff].
+func (i *Issuer) DeclaredOwner(ctx context.Context, device, bot grn.GRN) (grn.GRN, error) {
+	owner, place, err := i.declared(ctx, bot)
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	if place != device {
+		return grn.GRN{}, ErrNotDelegable
+	}
+	return owner, nil
+}
+
+// declared answers the organization of a declared bot switched on, and
+// the instance it is placed on.
+func (i *Issuer) declared(ctx context.Context, bot grn.GRN) (owner, place grn.GRN, err error) {
+	if !isGRNOf(bot, "bot") || bot.Organization == grn.RootOwner {
+		return grn.GRN{}, grn.GRN{}, ErrNotDelegable
+	}
+	if i.botOwners == nil {
+		return grn.GRN{}, grn.GRN{}, errNoBotOwners
+	}
+	if i.placed == nil {
+		return grn.GRN{}, grn.GRN{}, errNoPlacedBots
+	}
+	place, err = i.placed.BotPlace(ctx, bot)
+	if errorx.IsKind(err, errorx.KindNotFound) {
+		return grn.GRN{}, grn.GRN{}, ErrNotDelegable
+	}
+	if err != nil {
+		return grn.GRN{}, grn.GRN{}, err
+	}
+	if err := i.refuseSwitchedOff(ctx, bot); err != nil {
+		return grn.GRN{}, grn.GRN{}, err
+	}
+	return grn.Org(bot.Organization), place, nil
+}
+
+// refuseSwitchedOff answers [ErrBotSwitchedOff] for a bot switched off.
+func (i *Issuer) refuseSwitchedOff(ctx context.Context, bot grn.GRN) error {
+	off, err := i.botOwners.records.SwitchedOff(ctx, grn.Org(bot.Organization), bot)
+	if err != nil {
+		return err
+	}
+	if off {
+		return ErrBotSwitchedOff
+	}
+	return nil
+}
+
+// registeredOwner reads bot's owner from its record, as
+// [Issuer.RegisteredOwner] says.
+func (i *Issuer) registeredOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	if bot.Organization == grn.RootOwner {
 		personal, err := i.botOwners.records.GetPersonal(ctx, bot)
 		switch {
@@ -200,7 +269,7 @@ func (i *Issuer) ownerOf(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	registered, err := i.botOwners.registrations.Get(ctx, bot)
 	switch {
 	case errors.Is(err, registration.ErrBotNotFound):
-		return organization, nil
+		return grn.GRN{}, ErrNotDelegable
 	case err != nil:
 		return grn.GRN{}, err
 	case registered.State != registration.StateActive || registered.Organization != organization ||

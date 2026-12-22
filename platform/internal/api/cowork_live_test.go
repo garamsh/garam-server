@@ -239,7 +239,9 @@ func TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff(t *testing.T)
 			require.NoError(t, err)
 			token := d.issue(t)
 			if name == clusterKeyWithdrawn {
-				token = d.issueCluster(t)
+				d.declared.live = true
+				d.f.allowed[permission{orgGRNOf(d.f.slug), org.ActionDocumentRead}] = true
+				token = d.issueDeclared(t)
 			}
 			req.Header.Set("Authorization", dpop.TokenType+" "+token)
 			claims := dpoptest.Claims(http.MethodGet, "https://garam.test/api"+path, time.Now())

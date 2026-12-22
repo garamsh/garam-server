@@ -48,6 +48,21 @@ of an org, and the groups of the org a member belongs to
 project is listed by its organization alone. Orgs grow by invitation and
 acceptance, not open signup.
 
+**Decided, not built: a member's bot comes in by a seat**
+([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)).
+A seat is the organization's: a name, a job and instructions kept by
+version, an address, teams, a keeper, and one member who is asked, has
+applied, or whose bot fills it. An administrator asks or approves under
+`iam:bot.register`, the member accepts on one PC, and that makes the
+registration below. Changed terms wait for the bot's owner. Removing the
+bot, or its owner's leaving, ends the registration and opens the seat.
+The seat stays in its teams, which gives no right; what the last bot was
+given is listed, and the next has of it what an administrator confirms
+where they ask or approve. Messages and tasks for an empty seat wait at
+it and go to the next bot with the open ones. The organization's chat
+will take no message to a registered bot. Until it is built, what
+follows is how a bot is registered.
+
 **A registered personal bot is a SOUL its owner hands the organization
 by a handshake, and nothing else of it crosses**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
@@ -77,7 +92,15 @@ A bot on a member's PC is listed with a notice
 that the PC's owner and their personal bot can open it. Either side
 ends a registration (`endBotRegistration`): the state becomes `ended`
 and the record and its mail stay. A member mails an active one with
-`sendRegisteredBotMail`; any other state is refused. Nothing wakes a
+`sendRegisteredBotMail`; any other state is refused. A bot of the
+organization mails another by the same route under
+`iam:message.send`, a bot declared on a cluster holds and answers mail
+as a registered one does, and the answer to a bot is mail for it
+([ADR-0388](./adr/0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)):
+`Store.Send` and `Store.Reply`
+(`platform/internal/registration/postgres/postgres.go`) check both
+ends' organization with the function `bot_mail_org`
+(`platform/migrations/000189_bot_mail_between_bots.up.sql`). Nothing wakes a
 registered bot, and the owner cannot read its mailbox from garam.sh:
 the bot reads, takes and answers its mail with a credential of its own
 that the owner collects after acceptance, a later collection rotating it and being written to the trace

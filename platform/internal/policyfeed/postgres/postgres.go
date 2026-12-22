@@ -45,9 +45,11 @@ const lockSources = `LOCK TABLE bots, group_members, groups, operators,
 // grant marks itself (ADR-0363). Each page marks itself, each listed page
 // its listing and its restriction, each bot's home its restriction, each
 // share its permit, and each organization its default role (ADR-0373).
+// DISTINCT, since two rows of one identifier (bot_identifier_conflicts)
+// name one entity, which ON CONFLICT takes once.
 const backfill = `
 INSERT INTO policy_outbox (entity_type, entity_id)
-SELECT t, id FROM (
+SELECT DISTINCT t, id FROM (
 	SELECT 'Iam::Org' AS t, grn AS id FROM orgs
 	UNION ALL SELECT 'Iam::OrgMembers', grn FROM orgs
 	UNION ALL SELECT 'Iam::Team', grn FROM groups
@@ -57,17 +59,13 @@ SELECT t, id FROM (
 	UNION ALL SELECT 'Iam::Operator', grn FROM operators
 	UNION ALL SELECT 'Iam::Installation', grn FROM installations
 	UNION ALL SELECT 'Iam::Instance', grn FROM instances
-	UNION ALL SELECT 'Iam::Bot', 'grn:' || split_part(split_part(instance_grn, '/', 1), ':', 2) || '/iam/bot/' || id
-		FROM bot_declarations
-		WHERE kind = 'Bot' AND NOT tombstoned
+	UNION ALL SELECT 'Iam::Bot', grn FROM placed_bots
 	UNION ALL SELECT 'Iam::Bot', grn FROM registered_bots
 	UNION ALL SELECT 'Iam::RoleLink', org_grn || ' ' || user_grn FROM org_members
 	UNION ALL SELECT 'Iam::ScopedRoleLink', grn FROM groups
 	UNION ALL SELECT 'Iam::ScopedRoleLink', grn FROM projects
 	UNION ALL SELECT 'Iam::BotLink', grn FROM bots
-	UNION ALL SELECT 'Iam::BotLink', 'grn:' || split_part(split_part(instance_grn, '/', 1), ':', 2) || '/iam/bot/' || id
-		FROM bot_declarations
-		WHERE kind = 'Bot' AND NOT tombstoned
+	UNION ALL SELECT 'Iam::BotLink', grn FROM placed_bots
 	UNION ALL SELECT 'Iam::BotLink', grn FROM registered_bots
 	UNION ALL SELECT 'Iam::TeamLink', group_grn || ' ' || resource_grn FROM group_grants
 	UNION ALL SELECT 'Iam::Document', cowork_document_grn(org_grn, id) FROM cowork_nodes

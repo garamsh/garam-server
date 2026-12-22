@@ -439,22 +439,29 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	})
 	_, _, err = botpg.New(unmarked).Declare(ctx, device, "decl-acme-unheard", object(t, "unheard"))
 	require.NoError(t, err)
+	execSQL(t, w.pool, `INSERT INTO bot_identifiers (grn, kind) VALUES ('grn:acme/iam/bot/decl-acme-unheard', 'declared')`)
 	status, raw = w.asDelegated(identity.Delegation{
 		Owner: grn.Org("acme"), Bot: grn.New("acme", "bot", "decl-acme-unheard"), Scope: []string{read}, ClientID: device.String(),
 	}, http.MethodGet, path, nil)
 	assert.Equal(t, http.StatusServiceUnavailable, status, raw)
 
-	// The bot of a declaration that was deleted is nobody's to the
-	// policy service, which is a refusal and not a service unreached.
+	// A token of a declaration that was deleted since is accepted no
+	// more, and none is issued.
+	token := func() identity.Delegation {
+		return identity.Delegation{Owner: grn.Org("acme"), Bot: placed, Scope: []string{read}, ClientID: device.String()}
+	}
+	before, err := w.issue(token())
+	require.NoError(t, err)
+	status, raw = w.asHolding(before, http.MethodGet, path, nil)
+	require.Equal(t, http.StatusOK, status, raw)
 	_, err = botpg.New(w.pool).Tombstone(ctx, device, id)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond)
-	status, raw = ask(http.MethodGet, path, nil, read)
-	assert.Equal(t, http.StatusForbidden, status, raw)
+	status, raw = w.asHolding(before, http.MethodGet, path, nil)
+	assert.Equal(t, http.StatusUnauthorized, status, raw)
+	_, err = w.issue(token())
+	assert.ErrorIs(t, err, identity.ErrNotDelegable)
 
 	_, err = w.pool.Exec(ctx, `DELETE FROM instances WHERE grn = $1`, device.String())
 	require.NoError(t, err)
 	require.ErrorIs(t, held(time.Now().Add(time.Minute)), identity.ErrDelegationRefused, "the device is gone")
-	status, _ = ask(http.MethodGet, pages, nil, read)
-	assert.Equal(t, http.StatusUnauthorized, status, "the device is cut")
 }

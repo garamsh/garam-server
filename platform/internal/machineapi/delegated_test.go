@@ -127,7 +127,8 @@ func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...
 	// The token is issued while everything stands and read after the
 	// switches were set.
 	signedBy, err := identity.NewIssuer(garamIdentifier, signing, deskSessions{}, nil,
-		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}))
+		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}),
+		identity.WithPlacedBots(&placedBot{live: true}))
 	require.NoError(t, err)
 	issued, err := signedBy.IssueDelegation(context.Background(), identity.Delegation{
 		Owner: deskOwner, Bot: deskBot, Audience: garamIdentifier, Scope: scope,
@@ -295,9 +296,9 @@ func TestBotMailbox_ABotsTokenIsRefusedOnAnotherBotsMailbox(t *testing.T) {
 }
 
 // TestPostMessage_ABotThePolicyServiceRefusesIsReadInGaramsRecords
-// holds the same at a message's send: 403 where the declaration of the
-// refused bot was deleted, and 503 where it is live or the service was
-// not reached.
+// holds the same at a message's send: 401 where the bot's declaration
+// was deleted, and 503 where it is live and the service refuses it or
+// was not reached.
 func TestPostMessage_ABotThePolicyServiceRefusesIsReadInGaramsRecords(t *testing.T) {
 	d := serveDelegated(t, deskSessions{}, false)
 	d.token = d.clusterToken
@@ -305,13 +306,13 @@ func TestPostMessage_ABotThePolicyServiceRefusesIsReadInGaramsRecords(t *testing
 
 	d.policy.err = policydecision.ErrActorNotSubjects
 	status, answer, _ := d.do(t, http.MethodPost, "/messages", body, d.key)
-	assert.Equal(t, http.StatusForbidden, status, "deleted: "+answer)
+	assert.Equal(t, http.StatusUnauthorized, status, "deleted: "+answer)
 
 	d.declared.live = true
 	status, answer, _ = d.do(t, http.MethodPost, "/messages", body, d.key)
 	assert.Equal(t, http.StatusServiceUnavailable, status, "not heard of: "+answer)
 
-	d.declared.live, d.policy.err = false, errors.New("policy service unreachable")
+	d.policy.err = errors.New("policy service unreachable")
 	status, answer, _ = d.do(t, http.MethodPost, "/messages", body, d.key)
 	assert.Equal(t, http.StatusServiceUnavailable, status, "not reached: "+answer)
 	assert.Empty(t, d.messages.calls)

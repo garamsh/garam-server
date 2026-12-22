@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
@@ -45,7 +45,9 @@ const create = refuseUnsent(createInstance, "shared.unsentInstance");
  * instance something else, as Places calls a connector's instance a
  * cluster; `nameOnly` asks its name alone and leaves the kind and the
  * description unset (ADR-0354). `lead` says at the top of the dialog
- * what is being registered, where the name alone does not.
+ * what is being registered, where the name alone does not. `openedBy`
+ * is the query parameter of the address that opens the dialog on
+ * arrival; it is then taken out of the address, so a reload does not.
  */
 export function CreateInstanceDialog({
   org,
@@ -53,18 +55,24 @@ export function CreateInstanceDialog({
   label = "apps.create.trigger",
   lead,
   nameOnly = false,
-  defaultOpen = false,
+  openedBy,
 }: {
   org: string;
   installation: string;
   label?: MessageKey;
   lead?: MessageKey;
   nameOnly?: boolean;
-  defaultOpen?: boolean;
+  openedBy?: string;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(openedBy !== undefined);
   const hydrated = useHydrated();
   const t = useTranslator();
+  useEffect(() => {
+    if (openedBy === undefined) return;
+    const address = new URL(window.location.href);
+    address.searchParams.delete(openedBy);
+    window.history.replaceState(null, "", address);
+  }, [openedBy]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

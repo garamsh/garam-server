@@ -16,8 +16,8 @@ type PlacedBots interface {
 	BotPlace(ctx context.Context, bot grn.GRN) (grn.GRN, error)
 }
 
-// WithPlacedBots has the issuer read a declared bot's declaration where
-// the policy service refuses the bot ([Issuer.Undecided]).
+// WithPlacedBots has the issuer read declared bots from placed. An
+// issuer given none answers every declared bot unavailable.
 func WithPlacedBots(placed PlacedBots) Option {
 	return func(i *Issuer) { i.placed = placed }
 }
@@ -44,25 +44,18 @@ func (i *Issuer) Undecided(ctx context.Context, q policydecision.Question, err e
 }
 
 // actsFor reports whether garam's records say bot acts for owner now:
-// what [Issuer.OwnerOf] reads, and for an organization's declared bot,
-// which has no record there, that its declaration is live.
+// for an organization that it is its declared bot, and for a person
+// what [Issuer.RegisteredOwner] reads.
 func (i *Issuer) actsFor(ctx context.Context, bot, owner grn.GRN) (bool, error) {
-	current, err := i.OwnerOf(ctx, bot)
-	switch {
-	case errors.Is(err, ErrNotDelegable), errors.Is(err, ErrBotSwitchedOff):
-		return false, nil
-	case err != nil:
-		return false, err
-	case current != owner:
-		return false, nil
-	case owner.ServiceType != grn.ServiceTypeOrg:
-		return true, nil
-	case i.placed == nil:
-		return false, errorx.New(errorx.KindUnavailable, "identity: no declaration of a bot is read here")
+	var current grn.GRN
+	var err error
+	if owner.ServiceType == grn.ServiceTypeOrg {
+		current, _, err = i.declared(ctx, bot)
+	} else {
+		current, err = i.RegisteredOwner(ctx, bot)
 	}
-	_, err = i.placed.BotPlace(ctx, bot)
-	if errorx.IsKind(err, errorx.KindNotFound) {
+	if errors.Is(err, ErrNotDelegable) || errors.Is(err, ErrBotSwitchedOff) {
 		return false, nil
 	}
-	return err == nil, err
+	return err == nil && current == owner, err
 }

@@ -6,7 +6,10 @@
 > and only an active one holds the worker link); amended in part by
 > [ADR-0363](./0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md)
 > (decision 6: a team reaches a registered bot only while its owner
-> is in the same team)
+> is in the same team);
+> a member's leaving ends their registrations rather than taking them,
+> by
+> [ADR-0393](./0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
 > Date: 2026-12-14
 
 Drafted for #2769, under #2460 and #2481. It completes decision 2 of

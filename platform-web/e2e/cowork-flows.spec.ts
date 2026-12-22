@@ -130,11 +130,10 @@ test("one given a page alone is told why it cannot be moved", async ({
   await page.goto(`/console/orgs/${signedIn.orgSlug}/cowork/${made[0]!.id}`);
   await expectHydrated(page);
   // Either may stand first, and only that one can go down.
-  await page
-    .getByRole("treeitem", { name: /First|Second/ })
-    .first()
-    .getByRole("button", { name: "Page menu" })
-    .click();
+  const row = page.getByRole("treeitem", { name: /First|Second/ }).first();
+  // A row's controls take no width until it is pointed at.
+  await row.hover();
+  await row.getByRole("button", { name: "Page menu" }).click();
   await page.getByRole("menuitem", { name: /Move down/ }).click();
   await expect(
     page.getByText(/Only this page is shared with you/),

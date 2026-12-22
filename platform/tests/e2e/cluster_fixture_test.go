@@ -213,7 +213,7 @@ func TestClusterFixture_DrivesTheBuiltServersThroughTheSuitesActions(t *testing.
 // GARAM_INSTANCE_REGISTRATION_LIMIT raised, as the suite's run will
 // raise it, and both ask the stack's policy service, since the bot
 // token exchange asks it whether the actor's installation hosts bots.
-func startFixtureStack(t *testing.T) (string, []string, *connector, string, string) {
+func startFixtureStack(t *testing.T, extra ...string) (string, []string, *connector, string, string) {
 	t.Helper()
 	garam, bin := buildGaram(t), buildClusterFixture(t)
 	p := prepareDatabase(t, buildPrincipalFixture(t))
@@ -222,7 +222,7 @@ func startFixtureStack(t *testing.T) (string, []string, *connector, string, stri
 	tokenURL := "https://" + machineAddr + "/oauth/token"
 	serve(t, garam, "api", append([]string{
 		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + apiAddr, "GARAM_MACHINE_TOKEN_URL=" + tokenURL,
-	}, apiPolicyEnv(t)...), "http://"+apiAddr+readyPath)
+	}, append(apiPolicyEnv(t), extra...)...), "http://"+apiAddr+readyPath)
 	certFile, keyFile, kekFile, rootFile := machineKeyMaterialFiles(t)
 	serve(t, garam, "machine", append([]string{
 		"GARAM_DATABASE_URL=" + p.DatabaseURL,
@@ -231,7 +231,7 @@ func startFixtureStack(t *testing.T) (string, []string, *connector, string, stri
 		"GARAM_CA_KEY_FILE=" + kekFile, "GARAM_MACHINE_SERVER_ROOT_FILE=" + rootFile,
 		"GARAM_MACHINE_ISSUER=https://" + machineAddr, "GARAM_MACHINE_TOKEN_URL=" + tokenURL,
 		"GARAM_INSTANCE_REGISTRATION_LIMIT=1000",
-	}, apiPolicyEnv(t)...), "http://"+machineHealthAddr+readyPath)
+	}, append(apiPolicyEnv(t), extra...)...), "http://"+machineHealthAddr+readyPath)
 
 	slug := consumerClient{t: t, base: "http://" + apiAddr}.createOrg(p.Session.Token, "connected")
 	awaitDelivery(t, p.DatabaseURL)

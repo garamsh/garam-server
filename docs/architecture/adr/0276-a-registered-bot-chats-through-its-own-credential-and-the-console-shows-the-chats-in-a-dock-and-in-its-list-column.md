@@ -2,7 +2,9 @@
 
 > Status: accepted; superseded in part by
 > [ADR-0354](./0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)
-> (the dock; the chats in the list column stand)
+> (the dock; the chats in the list column stand);
+> the bot's chat routes superseded by
+> [ADR-0393](./0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
 > Date: 2026-12-13
 
 Drafted for #2846 and #2847, under #2809 and the owner's mockup 8

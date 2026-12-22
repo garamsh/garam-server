@@ -47,7 +47,11 @@ var (
 	ErrDeclaredObjectInvalid = errorx.New(errorx.KindInvalidArgument, "the object is not one the connector admits")
 	// ErrDeclarationTaken answers an identifier already placed on
 	// another record, which it names for good.
-	ErrDeclarationTaken = errorx.New(errorx.KindAlreadyExists, "the identifier names a declaration placed on another record")
+	ErrDeclarationTaken = errorx.New(errorx.KindAlreadyExists, "the identifier is taken")
+	// ErrDeclarationIDReserved answers a new declaration whose
+	// identifier begins as one garam draws for a registered bot does,
+	// whether or not such a bot is there.
+	ErrDeclarationIDReserved = errorx.New(errorx.KindInvalidArgument, "an identifier that begins with reg- is garam's to draw")
 	// ErrDeclarationTombstoned answers an identifier whose declaration
 	// was tombstoned: it is never placed again.
 	ErrDeclarationTombstoned = errorx.New(errorx.KindAlreadyExists, "the identifier names a tombstoned declaration")

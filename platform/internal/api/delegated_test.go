@@ -132,12 +132,12 @@ type delegatedRead struct {
 	events *recordedCredentials
 	asked  *[]policydecision.Question
 	issue  func(t *testing.T) string
-	// issueCluster is issue for a token no session stands behind.
-	issueCluster func(t *testing.T) string
 	// issueDeclared is issue for the bot the organization declares, for
 	// the organization, and declared whether its declaration is live.
 	issueDeclared func(t *testing.T) string
 	declared      *placedBot
+	// issueDeclaredFor is issueDeclared for another scope.
+	issueDeclaredFor func(t *testing.T, scope ...string) string
 	// issueFor is issue for another bot and scope.
 	issueFor func(t *testing.T, bot grn.GRN, scope ...string) string
 	proving  *dpoptest.Key
@@ -200,13 +200,19 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		t.Helper()
 		return issueBehind(t, owner, "sid-desk", bot, scope...)
 	}
+	issueDeclaredFor := func(t *testing.T, scope ...string) string {
+		t.Helper()
+		// The token is issued while the declaration is live.
+		now := declared.live
+		declared.live = true
+		defer func() { declared.live = now }()
+		return issueBehind(t, orgGRNOf(f.slug), "", grn.New(f.slug, "bot", "decl-1"), scope...)
+	}
 	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, bot: botGRN, slug: slug, registered: active,
 		path: f.path("/cowork/nodes/" + planID + "/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
-		issue:        func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
-		issueCluster: func(t *testing.T) string { return issueBehind(t, owner, "", botGRN, "iam:document.read") },
-		declared:     declared, issueDeclared: func(t *testing.T) string {
-			return issueBehind(t, orgGRNOf(f.slug), "", grn.New(f.slug, "bot", "decl-1"), "iam:document.read")
-		}}
+		issue:    func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
+		declared: declared, issueDeclaredFor: issueDeclaredFor,
+		issueDeclared: func(t *testing.T) string { return issueDeclaredFor(t, "iam:document.read") }}
 }
 
 func (d delegatedRead) post(t *testing.T, token string, proving *dpoptest.Key) *httptest.ResponseRecorder {
@@ -430,10 +436,10 @@ func TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndCom
 
 // TestDelegatedToken_ABotThePolicyServiceRefusesIsReadInGaramsRecords
 // holds the answer to a page asked for by a bot the policy service does
-// not hold as its owner's: refused 403 where its declaration was
-// deleted, and 503, to ask again, where garam still holds the bot and
-// the service has not heard of it. A service that failed stays 503
-// whatever status it failed with.
+// not hold as its owner's: 503, to ask again, where garam still holds
+// the bot and the service has not heard of it, and 401 where its
+// declaration was deleted, whose token is not accepted at all. A
+// service that failed stays 503 whatever status it failed with.
 func TestDelegatedToken_ABotThePolicyServiceRefusesIsReadInGaramsRecords(t *testing.T) {
 	d := newDelegatedRead(t, deskSession{})
 	path := d.f.path("/cowork/nodes/" + planID + "/live/stream")
@@ -443,11 +449,11 @@ func TestDelegatedToken_ABotThePolicyServiceRefusesIsReadInGaramsRecords(t *test
 		fault error
 		want  int
 	}{
-		"a declaration that was deleted":          {d.issueDeclared, false, policydecision.ErrActorNotSubjects, http.StatusForbidden},
+		"a declaration that was deleted":          {d.issueDeclared, false, policydecision.ErrActorNotSubjects, http.StatusUnauthorized},
 		"a declaration the service has not heard": {d.issueDeclared, true, policydecision.ErrActorNotSubjects, http.StatusServiceUnavailable},
 		"a registered bot it has not heard of":    {d.issue, false, policydecision.ErrActorNotSubjects, http.StatusServiceUnavailable},
-		"a service not reached":                   {d.issueDeclared, false, errorx.New(errorx.KindUnavailable, "down"), http.StatusServiceUnavailable},
-		"a service that refused garam":            {d.issueDeclared, false, errorx.New(errorx.KindPermissionDenied, "not a caller"), http.StatusServiceUnavailable},
+		"a service not reached":                   {d.issueDeclared, true, errorx.New(errorx.KindUnavailable, "down"), http.StatusServiceUnavailable},
+		"a service that refused garam":            {d.issueDeclared, true, errorx.New(errorx.KindPermissionDenied, "not a caller"), http.StatusServiceUnavailable},
 	} {
 		d.declared.live, d.f.fault = tc.live, tc.fault
 		rec := d.send(t, http.MethodGet, path, "", tc.issue(t), d.proving)
