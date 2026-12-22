@@ -888,7 +888,8 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
 		VALUES ($1, $2, 'Written before', 'as it was', 'page', $3, $3, 0, 'a')`, old, acme.String(), ada)
 	execSQL(t, p, `INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, 'text/plain', 'kept')`, old)
-	require.NoError(t, m.Migrate(186))
+	// The store keeps the tasks of 000187 beside what it seals.
+	require.NoError(t, m.Migrate(187))
 
 	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	page, err := store.Node(ctx, acme, old)
@@ -897,12 +898,14 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	require.NoError(t, store.Seal(ctx))
 	require.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE title <> '' OR body <> ''`), "it is sealed")
 
+	require.NoError(t, m.Migrate(186))
 	err = m.Steps(-1)
 	require.Error(t, err, "the way back stops while a row is sealed")
 	assert.Contains(t, err.Error(), "garam cowork unseal")
 	require.NoError(t, m.Force(186))
+	require.NoError(t, m.Migrate(187))
 	require.NoError(t, store.Unseal(ctx))
-	require.NoError(t, m.Steps(-1))
+	require.NoError(t, m.Migrate(185))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes n JOIN cowork_files f ON f.node_id = n.id
 		WHERE n.title = 'Written before' AND n.body = 'as it was' AND f.media_type = 'text/plain' AND f.data = 'kept'`),
 		"the release before reads the page as it was")
