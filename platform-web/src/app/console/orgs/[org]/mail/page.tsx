@@ -9,6 +9,7 @@ import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
 
 import { ListPage } from "../../../_components/templates/list-page";
+import { MailHeader } from "./_components/mail-header";
 
 /** Head metadata for the mail route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -67,15 +68,10 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
           {mail.map((one) => (
             <li key={one.id}>
               <article className="flex flex-col gap-2 rounded-xl border p-4">
-                <header className="flex flex-col gap-1">
-                  <h2 className="text-lg font-semibold break-words">
-                    {one.subject}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    {t("orgMail.from", { sender: one.senderName })} ·{" "}
-                    <LocalTime value={one.sentAt} locale={locale} />
-                  </p>
-                </header>
+                <MailHeader
+                  mail={one}
+                  time={<LocalTime value={one.sentAt} locale={locale} />}
+                />
                 <p className="whitespace-pre-wrap break-words">{one.body}</p>
               </article>
             </li>

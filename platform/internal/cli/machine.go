@@ -441,7 +441,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
 		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity),
-		TrustPolicies: botStore})
+		GaramAudience: issuerID, TrustPolicies: botStore})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
 	// with its own error body (ADR-0186).
