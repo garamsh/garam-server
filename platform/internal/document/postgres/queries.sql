@@ -167,8 +167,8 @@ FROM cowork_nodes n WHERE n.id = @node_id;
 
 -- name: OpenVersion :one
 -- The automatic version of a page later changes are still taken into,
--- where version is one: when it opened, its kind, and what the page said
--- in the version before it.
+-- where version is one: when it opened, its kind, and what the page
+-- said in the version before it.
 SELECT v.kind, v.opened_at::timestamptz AS opened_at, coalesce(p.body, '')::text AS body_before
 FROM cowork_node_versions v
 LEFT JOIN LATERAL (SELECT b.body FROM cowork_node_versions b WHERE b.node_id = v.node_id AND b.version < v.version
@@ -865,7 +865,8 @@ ON CONFLICT (node_id, block) DO UPDATE SET bot_grn = EXCLUDED.bot_grn, until = E
 DELETE FROM cowork_block_marks WHERE node_id = @node_id AND until <= clock_timestamp();
 
 -- name: AdmitBotWrite :execrows
--- Counts a write of a bot, unless it wrote max times in the last minute.
+-- Counts a write of a bot, unless it wrote max times in the last
+-- minute.
 INSERT INTO cowork_bot_writes AS w (org_grn, bot_grn, at) VALUES (@org_grn, @bot_grn, ARRAY[clock_timestamp()])
 ON CONFLICT (org_grn, bot_grn) DO UPDATE
 SET at = array_append(ARRAY(SELECT t FROM unnest(w.at) t WHERE t > clock_timestamp() - interval '1 minute'), clock_timestamp())

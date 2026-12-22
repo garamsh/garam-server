@@ -35,9 +35,9 @@ const (
 
 // liveAnnouncement is what a notification carries: which node something
 // happened to, and either the revision it kept an update at, the bot
-// that marked its blocks, or the page whose fields or place changed. The
-// update and the marks are read from their tables, since a notification
-// takes under 8000 bytes and either may be larger.
+// that marked its blocks, or the page whose fields or place changed.
+// The update and the marks are read from their tables, since a
+// notification takes under 8000 bytes and either may be larger.
 type liveAnnouncement struct {
 	Node     string `json:"node"`
 	Revision int64  `json:"revision,omitempty"`

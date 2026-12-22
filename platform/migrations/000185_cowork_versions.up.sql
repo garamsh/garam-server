@@ -1,11 +1,11 @@
--- Edits, versions and take-backs of a Cowork page (ADR-0356 decision 13,
--- ADR-0380).
+-- Edits, versions and take-backs of a Cowork page (ADR-0356 decision
+-- 13, ADR-0380).
 --
 -- What this adds: cowork_node_versions.name and opened_at; one row in
--- cowork_changes for every change to a page, naming who made it and what
--- for; the Yjs states folded over, in cowork_live_checkpoints, beside the
--- updates, which a fold no longer deletes; the blocks a bot is writing;
--- when each bot wrote; and what a change tells a person.
+-- cowork_changes for every change to a page, naming who made it and
+-- what for; the Yjs states folded over, in cowork_live_checkpoints,
+-- beside the updates, which a fold no longer deletes; the blocks a bot
+-- is writing; when each bot wrote; and what a change tells a person.
 --
 -- What this does to stored rows: no value is changed or dropped. Every
 -- page gets one row in cowork_changes for the version it stands at, so
@@ -13,8 +13,8 @@
 
 LOCK TABLE cowork_nodes, cowork_node_versions, cowork_live_states, cowork_live_updates IN SHARE ROW EXCLUSIVE MODE;
 
--- opened_at is set on a version later changes may still be taken into: an
--- automatic one nobody has named.
+-- opened_at is set on a version later changes may still be taken into:
+-- an automatic one nobody has named.
 ALTER TABLE cowork_node_versions
     ADD COLUMN name      bytea,
     ADD COLUMN opened_at timestamptz,
@@ -24,11 +24,11 @@ ALTER TABLE cowork_node_versions
                         'revert', 'takeBack'));
 
 -- One change to a page: a Yjs update or a field write. version is the
--- number the page took with it, revision the live revision its update was
--- kept at. was is what the title, the values and the sheet it changed
--- held before it. No fold and no automatic version joins or deletes
--- these rows: a status's changes are read one by one. A marker stands for every change made before this
--- table was.
+-- number the page took with it, revision the live revision its update
+-- was kept at. was is what the title, the values and the sheet it
+-- changed held before it. No fold and no automatic version joins or
+-- deletes these rows: a status's changes are read one by one. A marker
+-- stands for every change made before this table was.
 CREATE TABLE cowork_changes (
     id              uuid PRIMARY KEY,
     node_id         uuid NOT NULL REFERENCES cowork_nodes (id) ON DELETE CASCADE,
@@ -57,8 +57,8 @@ SELECT gen_random_uuid(), n.id, n.version,
        n.editor_grn, true, n.changed_at
 FROM cowork_nodes n;
 
--- A state a fold went on from: with the updates after it, the page as it
--- was at any revision since.
+-- A state a fold went on from: with the updates after it, the page as
+-- it was at any revision since.
 CREATE TABLE cowork_live_checkpoints (
     node_id     uuid NOT NULL REFERENCES cowork_live_states (node_id) ON DELETE CASCADE,
     revision    bigint NOT NULL CHECK (revision >= 0),
@@ -87,8 +87,8 @@ CREATE TABLE cowork_bot_writes (
 );
 
 -- What a change to a page tells a person who did not make it: one for
--- each page and person, the latest. It holds no title and no text; those
--- are opened when it is read.
+-- each page and person, the latest. It holds no title and no text;
+-- those are opened when it is read.
 CREATE TABLE cowork_notices (
     id       uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     node_id  uuid NOT NULL REFERENCES cowork_nodes (id) ON DELETE CASCADE,

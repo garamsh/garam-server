@@ -106,8 +106,8 @@ type LiveStore interface {
 }
 
 // LiveEvent is one thing that happened to a node: an update kept at
-// Revision, or, where one of them is set, the blocks a bot is writing or
-// a page whose fields or place changed, the node itself or a child.
+// Revision, or, where one of them is set, the blocks a bot is writing
+// or a page whose fields or place changed, the node itself or a child.
 type LiveEvent struct {
 	Update   []byte
 	Revision int64

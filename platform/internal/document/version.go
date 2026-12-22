@@ -17,9 +17,9 @@ import (
 
 // Every change to a page lands at once, and its versions take a mistake
 // back (ADR-0356 decision 13, ADR-0380). A change records who made it,
-// what for and what the fields it changed held before, so a page is read
-// as it was at any version, and one principal's changes are taken back
-// from among the others'.
+// what for and what the fields it changed held before, so a page is
+// read as it was at any version, and one principal's changes are taken
+// back from among the others'.
 
 // The bounds of an automatic version, and of what is named and taken
 // back.
@@ -157,7 +157,8 @@ type Fields struct {
 // FieldsOf are the fields of n.
 func FieldsOf(n Node) Fields { return Fields{Title: n.Title, Properties: n.Properties, Sheet: n.Sheet} }
 
-// Before answers the fields as they were before the change that keeps w.
+// Before answers the fields as they were before the change that keeps
+// w.
 func (f Fields) Before(w Was) (Fields, error) {
 	if w.Title != nil {
 		f.Title = *w.Title
@@ -391,8 +392,9 @@ func (f Fields) putSheet(fields []field, back map[field]held) (Fields, error) {
 	return f, nil
 }
 
-// putEntry replaces the entry is finds by the one h holds, puts it where
-// it stood where there is none, and takes it out where h holds nothing.
+// putEntry replaces the entry is finds by the one h holds, puts it
+// where it stood where there is none, and takes it out where h holds
+// nothing.
 func putEntry[T any](entries []T, h held, is func(T) bool) ([]T, error) {
 	i := slices.IndexFunc(entries, is)
 	if string(h.raw) == string(null) {
@@ -413,10 +415,10 @@ func putEntry[T any](entries []T, h held, is func(T) bool) ([]T, error) {
 }
 
 // TakeBackBody answers the update that undoes, in the page whose state
-// is now, the updates of changes principal made, and the body it leaves.
-// since is the state the changes were made after, updates theirs in
-// order, and mine which of them are principal's. The update is nil where
-// it changes nothing.
+// is now, the updates of changes principal made, and the body it
+// leaves. since is the state the changes were made after, updates
+// theirs in order, and mine which of them are principal's. The update
+// is nil where it changes nothing.
 func TakeBackBody(e Engine, kind NodeKind, since []byte, updates [][]byte, mine []bool, now LiveState) ([]byte, string, error) {
 	undo, err := e.TakeBack(since, updates, mine)
 	if err != nil {
@@ -551,8 +553,8 @@ const (
 	NoticeDone NoticeKind = "done"
 )
 
-// Notice is what someone else's change to a page tells a person, one for
-// each page and person: the latest.
+// Notice is what someone else's change to a page tells a person, one
+// for each page and person: the latest.
 type Notice struct {
 	ID, Page, Title string
 	Org             grn.GRN
@@ -571,11 +573,11 @@ type Telling struct {
 }
 
 // Tells answers whom the change from before to after tells what, before
-// being nil for a new page: whom it newly mentions and names, and, where
-// it puts an item in review, whoever answers for the item, its assignee
-// where nobody else does, and the owner of the bot that put it there.
-// The editor is never told. Of two things told to one person the later
-// stands.
+// being nil for a new page: whom it newly mentions and names, and,
+// where it puts an item in review, whoever answers for the item, its
+// assignee where nobody else does, and the owner of the bot that put it
+// there. The editor is never told. Of two things told to one person the
+// later stands.
 func Tells(before *Node, after Node) []Telling {
 	mentioned, assigned := Telling{Kind: NoticeMentioned}, Telling{Kind: NoticeAssigned}
 	for _, w := range Wakes(before, after) {

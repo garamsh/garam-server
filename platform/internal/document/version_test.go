@@ -19,8 +19,8 @@ const (
 	pBob = "grn:garam:iam::user/bob"
 )
 
-// history changes a page's fields one change at a time and keeps each as
-// the store does, newest first.
+// history changes a page's fields one change at a time and keeps each
+// as the store does, newest first.
 type history struct {
 	t       *testing.T
 	now     document.Fields

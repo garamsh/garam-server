@@ -148,8 +148,8 @@ func (s *Server) wakeEdited(r *http.Request, c *caller, before document.Node, ed
 	s.wakeCowork(r.Context(), c, after, document.Wakes(&before, after))
 }
 
-// RevertCoworkPage takes a page, or it and the pages under it, back to a
-// version or a moment.
+// RevertCoworkPage takes a page, or it and the pages under it, back to
+// a version or a moment.
 func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
 	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
@@ -193,8 +193,8 @@ func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 	writeJSON(w, http.StatusOK, out)
 }
 
-// TakeBackCoworkPageChanges takes back one person's or one bot's changes
-// to a page since a version.
+// TakeBackCoworkPageChanges takes back one person's or one bot's
+// changes to a page since a version.
 func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
 	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {

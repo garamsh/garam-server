@@ -20,8 +20,8 @@ import (
 
 const editBody = `{"version":1,"note":"tidy","blocks":[{"block":"1:2","was":"two","text":"TWO"}]}`
 
-// readsAllBut answers the questions nobody acts on as the policy service
-// does for a caller who may read every page but the one named.
+// readsAllBut answers the questions nobody acts on as the policy
+// service does for a caller who may read every page but the one named.
 func readsAllBut(f *registrationFixture, page string) func(policydecision.Question) bool {
 	return func(q policydecision.Question) bool {
 		return q.Resource.Identifier != page && f.allowed[permission{q.Subject, q.Action}]

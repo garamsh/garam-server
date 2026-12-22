@@ -35,8 +35,8 @@ func (l liveWorld) exec(t *testing.T, sql string, args ...any) {
 	require.NoError(t, err)
 }
 
-// age makes what was written to the page look older: its open version by
-// d, and its updates so that a bot may write again.
+// age makes what was written to the page look older: its open version
+// by d, and its updates so that a bot may write again.
 func (l liveWorld) age(t *testing.T, id string, d time.Duration) {
 	t.Helper()
 	l.exec(t, `UPDATE cowork_node_versions SET opened_at = opened_at - $2::interval WHERE node_id = $1::uuid`, id, d.String())
@@ -137,9 +137,9 @@ func nextUpdate(t *testing.T, events <-chan document.LiveEvent) document.LiveEve
 
 // TestCoworkVersions_ABotsEditARevertAndATakeBackReachAnOpenEditorWhoseUnsentTextStands
 // holds ADR-0356 decision 13 for whoever has the page open: what a bot
-// edits, a revert and a take-back each arrive as an update on the stream
-// of another process, and what the person typed meanwhile and had not
-// sent is still there, on both sides, once it is.
+// edits, a revert and a take-back each arrive as an update on the
+// stream of another process, and what the person typed meanwhile and
+// had not sent is still there, on both sides, once it is.
 func TestCoworkVersions_ABotsEditARevertAndATakeBackReachAnOpenEditorWhoseUnsentTextStands(t *testing.T) {
 	ctx := context.Background()
 	l := newLiveWorld(t, "openeditor")
@@ -279,8 +279,8 @@ func TestCoworkVersions_AnAutomaticVersionClosesAfterFiveMinutesOrFiftyBlocks(t 
 }
 
 // TestCoworkVersions_EveryChangeOfAStatusIsKeptOnItsOwn holds that who
-// changed a status, when, why and from what stay one row for each change,
-// whatever automatic versions and folds do to the rest.
+// changed a status, when, why and from what stay one row for each
+// change, whatever automatic versions and folds do to the rest.
 func TestCoworkVersions_EveryChangeOfAStatusIsKeptOnItsOwn(t *testing.T) {
 	ctx := context.Background()
 	l := newLiveWorld(t, "statuslog")
@@ -559,9 +559,10 @@ func TestCoworkVersions_WhatABotSendsTogetherIsOneWrite(t *testing.T) {
 	}
 }
 
-// TestCoworkVersions_AChangeTellsThePeopleItCallsOnOncePerPage holds the
-// notices: one for a page and person, the latest, from a bot or from
-// another person, never from oneself, and none of a page in the trash.
+// TestCoworkVersions_AChangeTellsThePeopleItCallsOnOncePerPage holds
+// the notices: one for a page and person, the latest, from a bot or
+// from another person, never from oneself, and none of a page in the
+// trash.
 func TestCoworkVersions_AChangeTellsThePeopleItCallsOnOncePerPage(t *testing.T) {
 	ctx := context.Background()
 	l := newLiveWorld(t, "notices")

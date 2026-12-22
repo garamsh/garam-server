@@ -79,8 +79,9 @@ func TestDocumentAccess_ARevertOverARestrictedPageIsRefusedWithoutItsTitle(t *te
 	refused(t, status, "a restricted page in the trash")
 }
 
-// TestDocumentAccess_AnInboxItemGoesWithThePagesRead holds that a page's
-// title reaches the inbox only while its reader may read the page.
+// TestDocumentAccess_AnInboxItemGoesWithThePagesRead holds that a
+// page's title reaches the inbox only while its reader may read the
+// page.
 func TestDocumentAccess_AnInboxItemGoesWithThePagesRead(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("view")

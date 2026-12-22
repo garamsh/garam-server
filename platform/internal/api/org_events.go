@@ -98,7 +98,8 @@ func (s *Server) SendOrgMail(w http.ResponseWriter, r *http.Request, orgSlug api
 }
 
 // ListMyOrgMail answers the mail sent to every member that reached the
-// caller, and what others' changes to Cowork pages tell them (ADR-0380).
+// caller, and what others' changes to Cowork pages tell them
+// (ADR-0380).
 func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params apigen.ListMyOrgMailParams) {
 	if s.orgEvents == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "organization events are not configured"))

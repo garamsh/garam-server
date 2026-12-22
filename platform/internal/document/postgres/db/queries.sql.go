@@ -38,7 +38,8 @@ type AdmitBotWriteParams struct {
 	Max    int32
 }
 
-// Counts a write of a bot, unless it wrote max times in the last minute.
+// Counts a write of a bot, unless it wrote max times in the last
+// minute.
 func (q *Queries) AdmitBotWrite(ctx context.Context, arg AdmitBotWriteParams) (int64, error) {
 	result, err := q.db.Exec(ctx, admitBotWrite, arg.OrgGrn, arg.BotGrn, arg.Max)
 	if err != nil {
@@ -2907,8 +2908,8 @@ type OpenVersionRow struct {
 }
 
 // The automatic version of a page later changes are still taken into,
-// where version is one: when it opened, its kind, and what the page said
-// in the version before it.
+// where version is one: when it opened, its kind, and what the page
+// said in the version before it.
 func (q *Queries) OpenVersion(ctx context.Context, arg OpenVersionParams) (OpenVersionRow, error) {
 	row := q.db.QueryRow(ctx, openVersion, arg.NodeID, arg.Version, arg.LastsSeconds)
 	var i OpenVersionRow

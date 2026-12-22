@@ -376,7 +376,9 @@ page nothing narrows. What it decides:
   An organization sets the role its members hold by default.
 - Every edit lands at once. Versions record who changed what and why,
   and a page or a subtree goes back to a version, or one principal's
-  changes since it are taken back, as new changes.
+  changes since it are taken back, as new changes. This is built
+  ([ADR-0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)),
+  and the list below has it.
 - Rows written before it start at key version 0; a release seals them
   and reports what is left, and a later migration refuses version 0.
 
@@ -391,15 +393,36 @@ page nothing narrows. What it decides:
   the memory, but for a holder of `iam:bot.watch` on a bot, its owner
   through the bot-owner role, reading its drawer
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
-- Every change is a version, merged over the version it was written on.
+- Every change is merged over the version it was written on, and is a
+  row of its own in `cowork_changes`: who, when, the item, revert or
+  take-back it was for, a note, and what stood before
+  ([ADR-0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md),
+  `platform/migrations/000185_cowork_versions.up.sql`).
+  - Body, property and sheet changes gather in one automatic version
+    for five minutes or 50 changed blocks; a version can be named, and
+    a name closes it. Any other change is a version of its own.
+  - A page, or a page and those under it, goes back to a version or a
+    moment, refused whole where one page is refused. One principal's
+    changes since a version are taken back, leaving what others changed
+    after. Both are new changes.
+  - A block is a line of the body, named by the Yjs item ID of the line
+    break that opens it, `first` for the first line. A bot edits by
+    block; another bot's edit of the block within three minutes is told
+    when to retry, and a person's is never refused. A bot writes at
+    most 60 times a minute in an organization.
+  - Someone else's change that newly mentions or assigns a person, or
+    sets an item they answer for to `review`, is one item for each page
+    in their Inbox (`listMyOrgMail`). It keeps no title; the title is
+    opened for a person who may still read the page.
 - A page's and a canvas's content is also Yjs state, kept beside the
-  node and folded after 200 updates; the body stays its text. People
+  node and folded after 500 updates or ten minutes without one, the
+  updates kept; the body stays its text. People
   editing on screen exchange Yjs updates, so two changing one paragraph
   both keep their work, and an editor that comes back is sent what it
   missed by its state vector. A whole text written over a version, as a
   bot, the CLI or an import writes, is merged as before and made one
-  update. An editor's pushes make one version a minute, and a write over
-  a version they took over is refused as a conflict. The platform runs
+  update, and one over a version an editor's pushes took over is merged
+  too. The platform runs
   the Yjs reference in goja, from the bundle `platform/yjs` builds
   ([ADR-0338](./adr/0338-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md),
   `platform/migrations/000151_cowork_live.up.sql`).
@@ -407,14 +430,15 @@ page nothing narrows. What it decides:
   each needing `iam:document.write`: join answers the whole state and
   its revision, push merges one update, catch-up answers what a state
   vector lacks, and a server-sent stream carries every later update with
-  its revision. Each update is announced over Postgres LISTEN/NOTIFY from
-  the transaction that kept it, naming only the node and the revision, so
-  a stream in any process reads the update from the table and a bot's
-  whole-text write reaches it as one update. The stream replays nothing
-  and drops for a reader that falls behind; the editor reads the
-  revisions and catches up. Only a page or a canvas is edited live
-  (`cowork.not_live`), and an update that does not apply is refused
-  (`cowork.live_update`).
+  its revision, the blocks a bot is writing and the pages that changed,
+  neither with any text. Each update is announced over Postgres
+  LISTEN/NOTIFY from the transaction that kept it, naming only the node
+  and the revision, so a stream in any process reads the update from the
+  table and a bot's whole-text write reaches it as one update. The
+  stream replays nothing and drops for a reader that falls behind; the
+  editor reads the revisions and catches up. Only a page or a canvas is
+  edited live (`cowork.not_live`), and an update that does not apply is
+  refused (`cowork.live_update`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
 - A file node keeps one file of up to 8 MiB, and the Cowork holds at most
@@ -514,7 +538,8 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   platform with one delivery for each member and no outbound email. A
   member who joins later does not read it, one who leaves keeps what they
   were sent, and a member reads their own mail from every organization
-  without a permission, in the desktop Inbox and in the console's Mail screen
+  without a permission, beside what Cowork pages tell them, in the
+  desktop Inbox and in the console's Mail screen
 ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the
   organization is one read under `iam:bot.register`, newest first with a
   limit of 100 at most

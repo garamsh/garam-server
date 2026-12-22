@@ -36,9 +36,9 @@ func NewBatcher(store EditStore) *Batcher {
 	return &Batcher{store: store, waiting: map[batchKey][]*pendingEdit{}}
 }
 
-// Edit writes a bot's edit of a page, with those it sends meanwhile, and
-// answers what became of it. An edit whose caller leaves before it is
-// taken is not written.
+// Edit writes a bot's edit of a page, with those it sends meanwhile,
+// and answers what became of it. An edit whose caller leaves before it
+// is taken is not written.
 func (b *Batcher) Edit(ctx context.Context, org grn.GRN, bot, page string, edit PageEdit) (EditAnswer, error) {
 	key := batchKey{org: org.String(), bot: bot, page: page}
 	p := &pendingEdit{edit: edit, done: make(chan EditAnswer, 1)}

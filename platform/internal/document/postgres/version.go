@@ -127,8 +127,9 @@ func (s *Store) recordHeld(ctx context.Context, q *db.Queries, org grn.GRN, cur 
 }
 
 // record keeps the page's row as it now stands, next, as its current
-// version, with the change that made it from before, nil for a new page.
-// Every write goes through it, so none is missing from the history.
+// version, with the change that made it from before, nil for a new
+// page. Every write goes through it, so none is missing from the
+// history.
 func (s *Store) record(ctx context.Context, q *db.Queries, org grn.GRN, before *document.Node, next document.Node, w write, rev int64) error {
 	pid := mustID(next.ID)
 	if err := keepVersion(ctx, q, pid, before, next, w.kind); err != nil {
@@ -330,8 +331,8 @@ func (s *Store) Notices(ctx context.Context, user grn.GRN, after document.Cursor
 	return out, nil
 }
 
-// versionFromRow reads a version off a row of the version queries, which
-// share one shape.
+// versionFromRow reads a version off a row of the version queries,
+// which share one shape.
 func versionFromRow(r db.GetNodeVersionRow) (document.NodeVersion, error) {
 	props, err := decodeProperties(r.Properties)
 	if err != nil {
@@ -369,8 +370,8 @@ func (s *Store) Versions(ctx context.Context, org grn.GRN, id string) ([]documen
 	return out, s.creditVersions(ctx, pid, out)
 }
 
-// creditVersions fills in whose changes each version holds and what they
-// were for. versions are all of the page's, newest first.
+// creditVersions fills in whose changes each version holds and what
+// they were for. versions are all of the page's, newest first.
 func (s *Store) creditVersions(ctx context.Context, pid pgtype.UUID, versions []document.NodeVersion) error {
 	authors, err := s.q.VersionAuthors(ctx, pid)
 	if err != nil {

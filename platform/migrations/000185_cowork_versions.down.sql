@@ -1,7 +1,8 @@
 -- Takes back 000185. The names, causes and notes of versions, the
 -- changes, the writing marks and the notices go; no page and no version
 -- does. A version of a kind the older release does not know becomes an
--- edit, and the updates a fold took in go, as that release deletes them.
+-- edit, and the updates a fold took in go, as that release deletes
+-- them.
 
 LOCK TABLE cowork_nodes, cowork_node_versions, cowork_live_states, cowork_live_updates IN SHARE ROW EXCLUSIVE MODE;
 

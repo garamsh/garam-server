@@ -46,9 +46,9 @@ func TestBlocks_AreTheSameOnEveryReadAndAfterAFold(t *testing.T) {
 }
 
 // TestBlocks_AWholeBodyKeepsTheIDsOfTheLinesItKeeps holds the rules the
-// web and the desktop editor's rereadMarkdown keeps: a line unchanged or
-// changed where it stood is the same block, one put in is new, the new
-// half of a split is new, and a join ends the second.
+// web and the desktop editor's rereadMarkdown keeps: a line unchanged
+// or changed where it stood is the same block, one put in is new, the
+// new half of a split is new, and a join ends the second.
 func TestBlocks_AWholeBodyKeepsTheIDsOfTheLinesItKeeps(t *testing.T) {
 	for name, c := range map[string]struct {
 		from, to string

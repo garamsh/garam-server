@@ -14,8 +14,8 @@ import (
 )
 
 // A bot changes a page with one operation, by the IDs of its blocks,
-// beside whatever people are writing: the answer is that it was applied,
-// or that it is to be sent again (ADR-0356 decision 13).
+// beside whatever people are writing: the answer is that it was
+// applied, or that it is to be sent again (ADR-0356 decision 13).
 
 // The bounds of an edit and of a bot's writing.
 const (
@@ -47,8 +47,8 @@ var (
 )
 
 // BlockEdit changes one block: with Block, Was and Text it is replaced,
-// with Block and Was removed, and with Text alone a new one is put after
-// After, first where that is empty.
+// with Block and Was removed, and with Text alone a new one is put
+// after After, first where that is empty.
 type BlockEdit struct {
 	Block, After string
 	Was, Text    *string
@@ -144,8 +144,8 @@ func (p PageEdit) touches() []string {
 }
 
 // plan answers the steps the edit makes over blocks, whose lines are
-// lines, and the body they leave, or the blocks that no longer hold what
-// it read.
+// lines, and the body they leave, or the blocks that no longer hold
+// what it read.
 func (p PageEdit) plan(blocks []Block, lines []string) (steps []Op, body string, changed []string) {
 	at := make(map[string]int, len(blocks))
 	plan := make([]linePlan, len(blocks))

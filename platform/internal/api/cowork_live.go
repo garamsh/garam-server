@@ -109,9 +109,9 @@ func (s *Server) CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, orgSl
 
 // StreamCoworkLive streams what happens to a node, for as long as the
 // caller holds the response open: the updates kept to it, the blocks
-// bots are writing, and the changes of its fields and of the pages under
-// it. It replays nothing: an editor
-// that was away reads what it missed through the catch-up.
+// bots are writing, and the changes of its fields and of the pages
+// under it. It replays nothing: an editor that was away reads what it
+// missed through the catch-up.
 func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
 	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentRead)
 	if err == nil && !s.stillCalls(r, c) {
@@ -233,8 +233,8 @@ type livePage struct {
 }
 
 // writeLiveEvent frames what happened as a server-sent event. An
-// update's id is its revision; the others have none, since a reader that
-// missed one reads the page again.
+// update's id is its revision; the others have none, since a reader
+// that missed one reads the page again.
 func writeLiveEvent(w io.Writer, e document.LiveEvent) error {
 	name, id := "update", fmt.Sprintf("id: %d\n", e.Revision)
 	var what any = apigen.CoworkLiveEvent{Update: e.Update, Revision: e.Revision}
