@@ -123,6 +123,44 @@ describe("the name a task stands under", () => {
     ).toBeInTheDocument();
     expect(pane).not.toHaveTextContent("Alice");
   });
+
+  it.each(["answer", "change"] as const)(
+    "is the assignee's in review where the latest move is their %s",
+    async (move) => {
+      answerTasks([
+        coworkTask({
+          page: "p-1",
+          title: "Pick a day",
+          status: "review",
+          requestedBy: me,
+          assignee: scout,
+          questions: 1,
+          last: { ...asks, move: move as "change", by: me, status: "review" },
+        }),
+      ]);
+      inbox();
+      const found = await row("Pick a day");
+      expect(found).toHaveTextContent("Scout");
+      expect(found).not.toHaveTextContent("Alice");
+    },
+  );
+
+  it("is the assignee's in review, whoever asked for the task", async () => {
+    answerTasks([
+      coworkTask({
+        page: "p-1",
+        title: "Pick a day",
+        status: "review",
+        requestedBy: bob,
+        assignee: scout,
+        last: { ...asks, move: "change", by: me, status: "review" },
+      }),
+    ]);
+    inbox();
+    const found = await row("Pick a day");
+    expect(found).toHaveTextContent("Scout");
+    expect(found).not.toHaveTextContent("Bob");
+  });
 });
 
 describe("why a row asks for a look", () => {
