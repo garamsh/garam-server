@@ -1,6 +1,8 @@
 # ADR 0382: A cluster's bot is signed a token for garam's own routes by the issuer's identifier and a listed action, with no deployment or declared service
 
-> Status: accepted; amends ADR-0362 decision 4
+> Status: accepted; amends ADR-0362 decision 4; amended by
+> [ADR-0388](./0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)
+> (decision 2: the list holds `iam:document.comment` too)
 > Date: 2026-12-22
 
 Append-only: once merged, the body below is not rewritten. A fact later

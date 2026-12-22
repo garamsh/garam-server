@@ -3,7 +3,9 @@
 > Status: accepted; superseded in part by
 > [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 > (decisions 4 and 5: the owner reaches the registration and the SOUL
-> through the bot-owner role on the bot)
+> through the bot-owner role on the bot); amended by
+> [ADR-0388](./0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)
+> (decision 8: bots mail bots, and a declared bot holds mail)
 > Date: 2026-12-13
 
 Drafted for #2501, part 1 of 3 (the platform model and routes), and

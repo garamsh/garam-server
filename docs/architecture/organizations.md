@@ -73,7 +73,15 @@ or the organization's `iam:bot.register` reaches. A bot on a member's PC is list
 that the PC's owner and their personal bot can open it. Either side
 ends a registration (`endBotRegistration`): the state becomes `ended`
 and the record and its mail stay. A member mails an active one with
-`sendRegisteredBotMail`; any other state is refused. Nothing wakes a
+`sendRegisteredBotMail`; any other state is refused. A bot of the
+organization mails another by the same route under
+`iam:message.send`, a bot declared on a cluster holds and answers mail
+as a registered one does, and the answer to a bot is mail for it
+([ADR-0388](./adr/0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)):
+`Store.Send` and `Store.Reply`
+(`platform/internal/registration/postgres/postgres.go`) check both
+ends' organization with the function `bot_mail_org`
+(`platform/migrations/000189_bot_mail_between_bots.up.sql`). Nothing wakes a
 registered bot, and the owner cannot read its mailbox from garam.sh:
 the bot reads, takes and answers its mail with a credential of its own
 that the owner collects after acceptance, a later collection rotating it and being written to the trace

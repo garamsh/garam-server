@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -305,22 +306,31 @@ func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug
 	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
 }
 
-// SendRegisteredBotMail stores mail from a member for an active
-// registered bot of the organization. It wakes nothing, and only the
-// bot reads it, with its own credential (ADR-0255).
+// SendRegisteredBotMail stores mail for a bot of the organization,
+// registered with it or declared on one of its clusters, from a member
+// who may read the bot or from another of its bots that may message it
+// (ADR-0388). It wakes nothing, and only the bot reads it (ADR-0255).
 func (s *Server) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	if s.registrations == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "registered bots are not configured"))
 		return
 	}
-	u, err := s.currentUser(r)
+	u, err := s.delegatedOrSession(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	target := registration.NewBotGRN(orgGRN(orgSlug), bot)
-	if err := s.authorizeOn(r, orgGRN(orgSlug), target, u, org.ActionBotRead); err != nil {
+	action := org.ActionBotRead
+	if isRegisteredBot(u) {
+		action = message.ActionSend
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), target, u, action); err != nil {
 		writeError(w, err)
+		return
+	}
+	if u.GRN == target {
+		writeError(w, registration.ErrOwnMail)
 		return
 	}
 	var req apigen.BotMailBody
@@ -332,16 +342,7 @@ func (s *Server) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	held, err := s.registrations.Get(r.Context(), target)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if held.Organization != orgGRN(orgSlug) {
-		writeError(w, registration.ErrBotNotFound)
-		return
-	}
-	m, err := s.registrations.Send(r.Context(), target, u.GRN, req.Body)
+	m, err := s.registrations.Send(audit.OnBehalfOf(r.Context(), u.OnBehalfOf), target, u.GRN, req.Body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -415,8 +416,8 @@ func registeredBotsToAPI(bots []registration.Bot) apigen.RegisteredBotList {
 	return out
 }
 
-// mailToAPI renders a registered bot's mail. Its writer is a member of
-// the organization the bot is registered with, or the bot, each
+// mailToAPI renders a bot's mail. Its writer is a member or a bot of the
+// organization the bot is of, or the bot itself, each
 // authorized as such when it was written (ADR-0255), so it stands in
 // that organization (ADR-0321).
 func mailToAPI(m registration.Mail) apigen.BotMail {

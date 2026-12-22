@@ -200,7 +200,7 @@ const (
 	// alone: the rest come to a member from the organization's default
 	// role and from the shares of a page (ADR-0373).
 	ActionDocumentRead    = document.ActionRead
-	ActionDocumentComment = "iam:document.comment"
+	ActionDocumentComment = document.ActionComment
 	ActionDocumentWrite   = document.ActionWrite
 	ActionDocumentManage  = "iam:document.manage"
 

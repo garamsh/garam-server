@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
@@ -35,6 +36,10 @@ type memoryRegistrations struct {
 	credentials map[string]grn.GRN
 	accesses    []registration.Access
 	taken       map[string]bool
+	// declared are the bots a cluster of the organization runs, and
+	// owners whom each send was marked as made for.
+	declared map[grn.GRN]bool
+	owners   []grn.GRN
 }
 
 func (m *memoryRegistrations) find(g grn.GRN) *registration.Bot {
@@ -172,14 +177,13 @@ func (m *memoryRegistrations) Get(_ context.Context, g grn.GRN) (*registration.B
 	return nil, registration.ErrBotNotFound
 }
 
-func (m *memoryRegistrations) Send(_ context.Context, g, person grn.GRN, body string) (registration.Mail, error) {
-	b := m.find(g)
-	if b == nil {
+func (m *memoryRegistrations) Send(ctx context.Context, g, person grn.GRN, body string) (registration.Mail, error) {
+	if b := m.find(g); b == nil && !m.declared[g] {
 		return registration.Mail{}, registration.ErrBotNotFound
-	}
-	if b.State != registration.StateActive {
+	} else if b != nil && b.State != registration.StateActive {
 		return registration.Mail{}, registration.ErrNotActive
 	}
+	m.owners = append(m.owners, audit.OwnerFrom(ctx))
 	mail := registration.Mail{
 		ID: "m" + strconv.Itoa(len(m.mail)+1), Bot: g, Person: person, Direction: registration.DirectionIn,
 		Body: body, CreatedAt: time.Unix(0, 0).UTC(),
@@ -211,6 +215,15 @@ func (m *memoryRegistrations) Take(_ context.Context, g grn.GRN, id string) erro
 	return registration.ErrMailNotFound
 }
 
+func (m *memoryRegistrations) Held(_ context.Context, g grn.GRN, id string) (registration.Mail, error) {
+	for _, x := range m.mail {
+		if x.ID == id && x.Bot == g && x.Direction == registration.DirectionIn {
+			return x, nil
+		}
+	}
+	return registration.Mail{}, registration.ErrMailNotFound
+}
+
 func (m *memoryRegistrations) Reply(_ context.Context, g grn.GRN, id, body string) (registration.Mail, error) {
 	for _, x := range m.mail {
 		if x.ID == id && x.Bot == g && x.Direction == registration.DirectionIn {
@@ -222,6 +235,9 @@ func (m *memoryRegistrations) Reply(_ context.Context, g grn.GRN, id, body strin
 			reply := registration.Mail{
 				ID: "m" + strconv.Itoa(len(m.mail)+1), Bot: g, Person: x.Person, Direction: registration.DirectionOut,
 				Body: body, InReplyTo: id, CreatedAt: time.Unix(0, 0).UTC(),
+			}
+			if x.Person.ServiceType == registration.ServiceType {
+				reply.Bot, reply.Person, reply.Direction = x.Person, g, registration.DirectionIn
 			}
 			m.mail = append(m.mail, reply)
 			return reply, nil
