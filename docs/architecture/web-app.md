@@ -224,8 +224,8 @@ comment on a personal page's copy. A task's window in a chat and the
 task beside the Inbox list have a reply box, whose comment is about the
 task's page as a whole (`_components/tasks/task-comments.ts`); there is
 none where the server serves no conversations on that page or the person
-may not comment. The console asks no bot to write: the screens' bot
-actions take the person to Chat and say to ask there. What a person may
+may not comment. The console asks no bot to write, and its screens offer
+none to ask. What a person may
 do to a page, the console takes from that page's role alone; the
 organization's `iam:document.write` decides only who is offered a new
 page at the top and the pin. One port for each person and organization

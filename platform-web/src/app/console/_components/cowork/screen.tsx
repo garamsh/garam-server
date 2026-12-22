@@ -374,12 +374,6 @@ function Screen({
   const titleOf = (of: string) => pages[of]?.title || t("cowork.w.untitled");
   const go = (to: string) =>
     void live.leave(() => router.push(coworkHref(org, to)));
-  // A bot is asked in a chat: the console writes no bot line.
-  const askInChat = () =>
-    void live.leave(() => {
-      notify(t("cowork.askInChat"));
-      router.push(`/console/orgs/${org}/chat`);
-    });
   const childrenOfPage = (of: string | null) =>
     Object.values(pages)
       .filter((p) => p.parent === of && !p.trashed)
@@ -589,9 +583,10 @@ function Screen({
           pickPage: (done) => setPicking({ done }),
           focusTitle: () => titleRef.current?.focus(),
         }}
+        // With no bot to ask, the / menu offers none.
         botActions={{
           bots: [],
-          ask: askInChat,
+          ask: () => {},
           takeBack: (who, since) => void versions.actions.takeBack(who, since),
           taskStart: () => undefined,
         }}

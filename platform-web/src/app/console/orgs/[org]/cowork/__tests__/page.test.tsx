@@ -331,19 +331,6 @@ describe("a page on the shared screens", () => {
     );
   });
 
-  it("takes the person to Chat to ask a bot", async () => {
-    answer([coworkPage({ id: "p-plan", title: "Launch plan" })]);
-    await open("p-plan");
-
-    await userEvent
-      .setup()
-      .click(await screen.findByRole("button", { name: "Ask a bot" }));
-
-    await waitFor(() =>
-      expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/chat"),
-    );
-  });
-
   it("marks a backlink with the kind of the page that links", async () => {
     answer([PLAN]);
     server.use(
