@@ -2,7 +2,7 @@
 
 > Status: accepted; superseded in part by
 > [ADR-0398](./0398-an-operators-identifier-is-used-once.md)
-> (registering a deleted cluster manager's identifier again)
+> (an operator's identifier is used once)
 > Date: 2026-10-20
 
 Drafted for #1636, for which the Garam PM reserved this number. The

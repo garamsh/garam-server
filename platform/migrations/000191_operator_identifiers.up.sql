@@ -7,8 +7,8 @@
 -- (ADR-0398).
 --
 -- What this does to stored rows: operator_identifiers is filled from the
--- operators there are and from the operator GRNs other rows still name.
--- An identifier no row names cannot be found and is not taken. No row
+-- operators there are and from the operator GRNs the database holds. An
+-- identifier it holds nowhere cannot be found and is not taken. No row
 -- makes this fail.
 --
 -- operators takes no write until this commits. A lock that is not had
@@ -45,6 +45,8 @@ DECLARE
 BEGIN
     FOREACH v_source SLICE 1 IN ARRAY ARRAY[
         ['operators', 'manager_grn'],
+        ['operator_assertions', 'operator_grn'],
+        ['policy_outbox', 'entity_id'],
         ['messages', 'recipient_grn'],
         ['messages', 'sender_grn'],
         ['bot_assignments', 'assignee_grn'],

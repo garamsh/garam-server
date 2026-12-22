@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -68,4 +69,39 @@ func TestOperatorIdentifier_OutlivesItsOrganization(t *testing.T) {
 	require.NoError(t, err)
 	_, err = store.Register(ctx, o)
 	assert.ErrorIs(t, err, operator.ErrOperatorAlreadyRegistered)
+}
+
+// TestOperatorIdentifier_GoesToOneOfThoseAskingAtOnce holds that of
+// registrations of one identifier made together one succeeds and each
+// other is refused as for a taken one.
+func TestOperatorIdentifier_GoesToOneOfThoseAskingAtOnce(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
+	store := operatorpg.New(p)
+
+	for round := range 10 {
+		o, err := operator.New(orgRootGRN("acme"), fmt.Sprintf("together-%d", round), scopedGRN("acme", "user", "ada"), operator.DetailsPatch{})
+		require.NoError(t, err)
+		start := make(chan struct{})
+		answers := make(chan error, 8)
+		for range cap(answers) {
+			go func() {
+				<-start
+				record := *o
+				_, err := store.Register(ctx, &record)
+				answers <- err
+			}()
+		}
+		close(start)
+		registered := 0
+		for range cap(answers) {
+			if err := <-answers; err == nil {
+				registered++
+			} else {
+				assert.ErrorIs(t, err, operator.ErrOperatorAlreadyRegistered)
+			}
+		}
+		assert.Equal(t, 1, registered)
+	}
 }

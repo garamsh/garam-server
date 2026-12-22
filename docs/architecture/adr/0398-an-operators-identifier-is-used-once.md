@@ -1,16 +1,15 @@
 # ADR 0398: An operator's identifier is used once
 
-> Status: accepted; supersedes in part ADR-0124 (that registering a
-> deleted cluster manager's identifier again rejoins the pair)
+> Status: accepted; supersedes in part ADR-0124 (an operator's
+> identifier is used once)
 > Date: 2026-12-23
 
 ## Context
 
 An operator's identifier is the organization's to choose and is half of
 its GRN (ADR-0045), and garam names an operator by that GRN wherever it
-keeps something about one. Deleting the record freed the identifier for
-a later registration. A bot's identifier is already used once
-(migration 000190), so two kinds of principal followed two rules.
+keeps something about one. A bot's identifier is used once (migration
+000190).
 
 ## Decision
 
@@ -23,8 +22,8 @@ a later registration. A bot's identifier is already used once
    back (migration 000191).
 3. **One answer.** A registration under a taken identifier is 409 with
    the same text whether or not an operator stands under it.
-4. **What the upgrade takes.** The GRNs of the operators there are, and
-   every operator GRN another row names. An identifier no row names
+4. **What the upgrade takes.** The GRNs of the operators there are and
+   every operator GRN the database holds. An identifier it holds nowhere
    cannot be found and is not taken.
 
 ## Alternatives rejected
@@ -39,8 +38,6 @@ a later registration. A bot's identifier is already used once
 
 - An operator deleted and set up again takes a new identifier, and its
   configuration names the new one.
-- A control service whose cluster manager was deleted stays without
-  one. A pair is registered again under new identifiers.
 - The table grows by one row for each operator ever registered.
 - Migration 000191 waits for writes to `operators` and fails without a
   change where it does not get the lock.
