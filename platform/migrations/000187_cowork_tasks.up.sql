@@ -167,8 +167,8 @@ CREATE INDEX cowork_notices_copy_idx ON cowork_notices (copy_id) WHERE copy_id I
 -- registered one with the member who registered it. A bot the
 -- organization runs itself, a record of its own or declared on one of
 -- its clusters, has no owner but the organization.
-CREATE VIEW cowork_parties (org_grn, grn, name, bot, owner_grn, active) AS
-    SELECT m.org_grn, u.grn, u.nickname, false, NULL::text, m.suspended_at IS NULL
+CREATE VIEW cowork_parties AS
+    SELECT m.org_grn, u.grn, u.nickname AS name, false AS bot, NULL::text AS owner_grn, m.suspended_at IS NULL AS active
     FROM org_members m JOIN users u ON u.grn = m.user_grn
     UNION ALL
     SELECT b.org_grn, b.grn, b.name, true, b.owner_grn, b.state = 'active' FROM registered_bots b

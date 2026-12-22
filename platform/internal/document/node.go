@@ -259,6 +259,7 @@ type NodeStore interface {
 	RoomStore
 	ShareStore
 	VersionStore
+	TaskStore
 	// Children answers a page of the children of the page parent, '' for
 	// the top, outside the trash, by position, after the cursor.
 	// withoutTasks leaves out each task, and everything under one.
@@ -439,6 +440,12 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 		return NodeDraft{}, err
 	}
 	d.Title = title
+	if err := CheckNamed(d.Properties); err != nil {
+		return NodeDraft{}, err
+	}
+	if err := checkDeclared(d.Sheet); err != nil {
+		return NodeDraft{}, err
+	}
 	if d.Kind == "" {
 		d.Kind = NodePage
 	}
@@ -538,6 +545,9 @@ func ApplyProperties(cur Node, in *Node, editor string, version int, patch map[s
 	if err := CheckVersion(cur, version); err != nil {
 		return Node{}, err
 	}
+	if err := CheckNamed(patch); err != nil {
+		return Node{}, err
+	}
 	props, err := checkValues(Defined(in), cur.Properties, patch)
 	if err != nil {
 		return Node{}, err
@@ -560,6 +570,9 @@ func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node,
 	}
 	if version != cur.Version {
 		return Node{}, ErrConflict
+	}
+	if err := checkDeclared(&sheet); err != nil {
+		return Node{}, err
 	}
 	if err := sheet.Check(cur.Sheet); err != nil {
 		return Node{}, err

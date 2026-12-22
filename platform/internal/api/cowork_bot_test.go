@@ -242,7 +242,7 @@ func newBotCoworkFixture(t *testing.T) (*registrationFixture, *botCowork, apigen
 	return f, store, bot, token
 }
 
-// TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn holds
+// TestCoworkBot_ABotWritesNodesAsItselfAndNoPageChangeWakesABot holds
 // that a registered bot makes and changes nodes with its own
 // credential, recorded as itself, and that a node which newly mentions
 // or assigns a registered bot mails that bot, and nobody else.
@@ -256,24 +256,14 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	page := decodeBody[apigen.CoworkPage](t, rec)
 	assert.Equal(t, bot.Grn, store.nodes[page.Id].Author, "the bot writes as itself")
 
-	require.Len(t, f.store.mail, 1, "the mentioned bot is woken, the writer not")
-	assert.Equal(t, other.Grn, f.store.mail[0].Bot.String())
-	assert.Equal(t, bot.Grn, f.store.mail[0].Person.String(), "the mail is from the writer")
-	assert.NotContains(t, f.store.mail[0].Body, "Plan", "a mail is kept in plaintext, so it names no title")
-	assert.Contains(t, f.store.mail[0].Body, "You are mentioned in Cowork page")
+	assert.Empty(t, f.store.mail, "a mention wakes no bot (garam ADR-0377)")
 
 	todo := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Ship"}`, f.member)
 	require.Equal(t, http.StatusCreated, todo.Code, todo.Body.String())
 	id := decodeBody[apigen.CoworkPage](t, todo).Id
 	rec = f.do(t, "PATCH", f.path("/cowork/pages/"+id+"/properties"), `{"version":1,"properties":{"assignee":"`+bot.Grn+`"}}`, f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	require.Len(t, f.store.mail, 2)
-	assert.Equal(t, bot.Grn, f.store.mail[1].Bot.String(), "the assigned bot is woken")
-	assert.Equal(t, "The page, Cowork page "+id+", names you.", f.store.mail[1].Body)
-
-	rec = f.do(t, "PATCH", f.path("/cowork/pages/"+id), `{"body":"still yours","version":2}`, f.member)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Len(t, f.store.mail, 2, "a bot already named is not woken again")
+	assert.Empty(t, f.store.mail, "nor does an assignment")
 
 	link := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Notes","kind":"page","body":"see [Plan](node:`+page.Id+`)"}`, f.member)
 	require.Equal(t, http.StatusCreated, link.Code, link.Body.String())

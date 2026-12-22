@@ -193,7 +193,7 @@ func (s *Store) Remember(ctx context.Context, org, bot grn.GRN, d document.NodeD
 		if d.Parent == "" {
 			d.Parent = reach
 		}
-		made, err = s.create(ctx, q, org, bot.String(), d, reach)
+		made, err = s.create(ctx, q, org, bot.String(), d, reach, nil)
 		return err
 	})
 	return made, err

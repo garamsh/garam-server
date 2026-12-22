@@ -48,6 +48,7 @@ const secret = "zqsecretqz"
 var sealedTables = []string{
 	"cowork_nodes", "cowork_node_versions", "cowork_files", "cowork_live_states", "cowork_live_updates",
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
+	"cowork_task_moves", "cowork_questions", "cowork_answers",
 }
 
 // sealedWorld is an organization holding a row in every sealed table.
@@ -56,6 +57,7 @@ type sealedWorld struct {
 	t           *testing.T
 	store       *documentpg.Store
 	page, child string
+	task        string
 	file, room  string
 	keeper      grn.GRN
 }
@@ -127,6 +129,20 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 		Parent: page.ID, Title: secret + " told", Properties: document.Properties{"assignee": value(t, cowork.Person(bob))},
 	})
 	require.NoError(t, err)
+
+	task, err := w.store.MakeTask(ctx, w.org, ada, document.TaskDraft{
+		Page: document.NodeDraft{Title: secret + " task"}, Assignee: bob, RequestedBy: ada, Origin: "chat:" + secret,
+		Ask: &cowork.Question{Text: secret + " question", Buttons: []cowork.Button{{Label: secret + " label", Kind: cowork.ButtonPrimary, Note: secret + " line"}}},
+	})
+	require.NoError(t, err)
+	w.task = task.ID
+	asked, err := w.store.Questions(ctx, w.org, task.ID)
+	require.NoError(t, err)
+	_, err = w.store.AnswerQuestion(ctx, w.org, bob, task.ID, asked[0].ID, nil, secret+" words")
+	require.NoError(t, err)
+	last, err := w.store.Moves(ctx, w.org, task.ID, "", 1)
+	require.NoError(t, err)
+	require.NoError(t, w.store.MoveTask(ctx, w.org, bob, task.ID, document.TaskStep{Move: cowork.MoveTake, Over: last[0].ID, Note: secret + " move"}))
 
 	file, err := w.store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: secret + ".txt", Kind: document.NodeFile})
 	require.NoError(t, err)
@@ -201,6 +217,13 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	keep("messages", messages, err)
 	room, err := store.Room(ctx, w.org, w.room)
 	keep("room", room, err)
+	tasks, err := store.Tasks(ctx, w.org, w.sender.String(), []string{w.task})
+	for i := range tasks {
+		tasks[i].Node.Size = 0
+	}
+	keep("tasks", tasks, err)
+	moves, err := store.Moves(ctx, w.org, w.task, "", 10)
+	keep("moves", moves, err)
 	memory, err := plain(store.Memory(ctx, w.org, w.keeper, ""))
 	keep("memory", memory, err)
 	mine, err := store.Copy(ctx, w.owner.String(), "n-1")
@@ -259,7 +282,7 @@ func TestCoworkSealing_NoTableHoldsWhatAPageSays(t *testing.T) {
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_nodes WHERE links <> '{}'`), "a link names a page in plaintext")
 
 	before := w.everything(w.store)
-	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told"} {
+	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move"} {
 		assert.Contains(t, before, secret+said, "the store opens what it sealed")
 	}
 	require.NoError(t, w.store.Unseal(context.Background()))

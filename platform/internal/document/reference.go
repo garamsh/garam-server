@@ -65,54 +65,12 @@ var linkText = strings.NewReplacer("[", "", "]", "", "\n", " ", "\r", "")
 // LinkTo is the markdown that links the node id named name.
 func LinkTo(name, id string) string { return "[" + linkText.Replace(name) + "]" + LinkTarget(id) }
 
-// WakeReason is why a change to a page calls on someone.
-type WakeReason string
-
-// The reasons a page wakes a bot.
-const (
-	// WakeMentioned is a body that mentions them where it did not.
-	WakeMentioned WakeReason = "mentioned"
-	// WakeAssigned is a page whose built-in values name them where
-	// they did not.
-	WakeAssigned WakeReason = "assigned"
-	// WakeStarts is a meeting whose time came.
-	WakeStarts WakeReason = "starts"
-)
-
-// Wake is one who a page calls on, and why. Who is whatever the page
-// names; the caller wakes those of them that are bots.
-type Wake struct {
-	Who    string
-	Reason WakeReason
-}
-
-// Wakes answers who a page written as after calls on that it did not
-// as before, nil for a new page: whom its body newly mentions and whom
-// its built-in values newly name. Nobody is called on twice, and the
-// editor never.
-func Wakes(before *Node, after Node) []Wake {
-	var was Node
-	if before != nil {
-		was = *before
-	}
-	out := []Wake{}
-	seen := map[string]bool{after.Editor: true}
-	add := func(who string, why WakeReason) {
-		if !seen[who] {
-			seen[who] = true
-			out = append(out, Wake{Who: who, Reason: why})
-		}
-	}
-	had := Mentions(was.Body)
-	for _, who := range Mentions(after.Body) {
-		if !slices.Contains(had, who) {
-			add(who, WakeMentioned)
-		}
-	}
-	hadCalled := CalledOn(was)
-	for _, who := range CalledOn(after) {
-		if !slices.Contains(hadCalled, who) {
-			add(who, WakeAssigned)
+// newly answers those of now that are not in was, without editor.
+func newly(was, now []string, editor string) []string {
+	var out []string
+	for _, who := range now {
+		if who != "" && who != editor && !slices.Contains(was, who) && !slices.Contains(out, who) {
+			out = append(out, who)
 		}
 	}
 	return out

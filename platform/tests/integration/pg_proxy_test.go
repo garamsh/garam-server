@@ -126,7 +126,7 @@ func requireListenerSessions(t *testing.T, p *pgxpool.Pool, appName, channel str
 	require.Eventually(t, func() bool {
 		var sessions int
 		err := p.QueryRow(context.Background(),
-			`SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND query = $2`,
+			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND application_name = $1 AND query = $2`,
 			appName, "LISTEN "+channel).Scan(&sessions)
 		return err == nil && sessions == want
 	}, 10*time.Second, 20*time.Millisecond, "postgres should report %d session(s) listening on %s", want, channel)

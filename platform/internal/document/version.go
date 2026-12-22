@@ -578,11 +578,10 @@ const (
 	NoticeReplied NoticeKind = "replied"
 	// NoticeAssigned is a page whose values newly name them.
 	NoticeAssigned NoticeKind = "assigned"
-	// NoticeReview is an item put in review that they answer for, or
-	// that their bot put there.
+	// NoticeReview is an item in review that waits on them, that they
+	// answer for, or that their bot put there.
 	NoticeReview NoticeKind = "review"
-	// NoticeDone is an item done that they asked for. No change tells it
-	// yet: a page does not say who asked.
+	// NoticeDone is an item done that they asked for or answer for.
 	NoticeDone NoticeKind = "done"
 )
 
@@ -613,37 +612,32 @@ type Telling struct {
 }
 
 // Tells answers whom the change from before to after tells what, before
-// being nil for a new page: whom it newly mentions and names, and,
-// where it puts an item in review, whoever answers for the item, its
-// assignee where nobody else does, and the owner of the bot that put it
-// there. The editor is never told. Of two things told to one person the
-// later stands.
+// being nil for a new page: whom it newly mentions and names, and, where
+// the page is a task (garam ADR-0377), whoever a review newly waits on
+// and whoever asked for one that is done, each beside whoever answers
+// for it. An item put in review also tells the owner of the bot that put
+// it there. The editor is never told, and of two things told to one
+// person the later stands.
 func Tells(before *Node, after Node) []Telling {
-	mentioned, assigned := Telling{Kind: NoticeMentioned}, Telling{Kind: NoticeAssigned}
-	for _, w := range Wakes(before, after) {
-		if w.Reason == WakeMentioned {
-			mentioned.Whom = append(mentioned.Whom, w.Who)
-		} else {
-			assigned.Whom = append(assigned.Whom, w.Who)
-		}
+	var was Node
+	if before != nil {
+		was = *before
 	}
+	from, to := TaskOf(was), TaskOf(after)
+	entered := func(s cowork.Status) bool { return StatusOf(to) == s && (before == nil || StatusOf(from) != s) }
 	out := []Telling{}
-	for _, t := range []Telling{mentioned, assigned} {
-		if len(t.Whom) > 0 {
-			out = append(out, t)
+	tell := func(kind NoticeKind, owner bool, whom ...string) {
+		if whom = newly(nil, whom, after.Editor); owner || len(whom) > 0 {
+			out = append(out, Telling{Kind: kind, Whom: append([]string{}, whom...), Owner: owner})
 		}
 	}
-	inReview := func(n Node) bool { return n.Status() == string(cowork.StatusReview) }
-	if !inReview(after) || (before != nil && inReview(*before)) {
-		return out
+	tell(NoticeMentioned, false, newly(Mentions(was.Body), Mentions(after.Body), after.Editor)...)
+	tell(NoticeAssigned, false, newly(CalledOn(was), CalledOn(after), after.Editor)...)
+	switch review := entered(cowork.StatusReview); {
+	case review || StatusOf(to) == cowork.StatusReview && from.Next != to.Next:
+		tell(NoticeReview, review, to.Next, to.Accountable)
+	case entered(cowork.StatusDone):
+		tell(NoticeDone, false, to.RequestedBy, to.Accountable)
 	}
-	review := Telling{Kind: NoticeReview, Whom: []string{}, Owner: true}
-	answers := after.Built()[cowork.PropertyAccountable].String()
-	if answers == "" {
-		answers = after.Assignee()
-	}
-	if answers != "" && answers != after.Editor {
-		review.Whom = append(review.Whom, answers)
-	}
-	return append(out, review)
+	return out
 }

@@ -1,10 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -198,12 +198,21 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkPageEdit
+	// An edit writes blocks alone, and one that names a value a task's
+	// moves write is refused as any other write of it is.
+	var body struct {
+		apigen.CoworkPageEdit
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	edit, err := s.pageEdit(r, c, body)
+	if err := document.CheckNamed(body.Properties); err != nil {
+		writeError(w, err)
+		return
+	}
+	edit, err := s.pageEdit(r, c, body.CoworkPageEdit)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -245,24 +254,7 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	if in.home == "" {
-		s.wakeEdited(r, c, before, edit)
-	}
 	writeJSON(w, http.StatusOK, apigen.CoworkPageEditAnswer{Outcome: apigen.CoworkPageEditApplied, Version: &answer.Version})
-}
-
-// wakeEdited wakes the bots an edit newly mentions: those its own texts
-// name and the page did not, whatever was written beside it.
-func (s *Server) wakeEdited(r *http.Request, c *caller, before document.Node, edit document.PageEdit) {
-	var texts []string
-	for _, b := range edit.Blocks {
-		if b.Text != nil {
-			texts = append(texts, *b.Text)
-		}
-	}
-	after := before
-	after.Body, after.Editor = strings.Join(texts, "\n"), c.user.GRN.String()
-	s.wakeCowork(r.Context(), c, after, document.Wakes(&before, after))
 }
 
 // RevertCoworkPage takes a page, or it and the pages under it, back to

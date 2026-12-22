@@ -649,7 +649,6 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	s.wakeCowork(r.Context(), c, n, document.Wakes(nil, n))
 	s.writeLegacy(w, r, c, http.StatusCreated, n, true)
 }
 
@@ -729,7 +728,6 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	s.wakeCowork(ctx, c, n, document.Wakes(&before, n))
 	s.writeLegacy(w, r, c, http.StatusOK, n, true)
 }
 

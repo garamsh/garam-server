@@ -380,7 +380,6 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	s.wakeCowork(r.Context(), c, n, document.Wakes(nil, n))
 	s.writePage(w, r, c, http.StatusCreated, n)
 }
 
@@ -425,17 +424,10 @@ func (s *Server) ChangeCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, document.ErrVersion)
 		return
 	}
-	// What the page said before is read to wake only whom the change
-	// newly calls on; one that cannot be read leaves the change to
-	// answer for itself.
-	before, beforeErr := s.cowork.Node(r.Context(), c.org, id)
 	n, err := s.cowork.ChangeNode(r.Context(), c.org, c.user.GRN.String(), id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)
 		return
-	}
-	if beforeErr == nil {
-		s.wakeCowork(r.Context(), c, n, document.Wakes(&before, n))
 	}
 	s.writePage(w, r, c, http.StatusOK, n)
 }
@@ -465,14 +457,10 @@ func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request,
 		}
 		patch[id] = raw
 	}
-	before, beforeErr := s.cowork.Node(r.Context(), c.org, id)
 	n, err := s.cowork.SetProperties(r.Context(), c.org, c.user.GRN.String(), id, body.Version, patch)
 	if err != nil {
 		writeError(w, err)
 		return
-	}
-	if beforeErr == nil {
-		s.wakeCowork(r.Context(), c, n, document.Wakes(&before, n))
 	}
 	s.writePage(w, r, c, http.StatusOK, n)
 }

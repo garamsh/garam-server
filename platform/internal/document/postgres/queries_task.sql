@@ -1,0 +1,134 @@
+-- Tasks: what happened to each, what was asked with it, whom each names
+-- and who put it off (garam ADR-0377, ADR-0381). What a move, a question
+-- and an answer say is sealed in their column said.
+
+-- name: InsertTaskMove :exec
+INSERT INTO cowork_task_moves (id, node_id, by_grn, said, key_version)
+VALUES (@id, @node_id, @by_grn, @said, @key_version);
+
+-- name: LastTaskMoves :many
+-- The latest move of each of the pages ids.
+SELECT DISTINCT ON (m.node_id) m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version
+FROM cowork_task_moves m WHERE m.node_id = ANY(@ids::uuid[])
+ORDER BY m.node_id, m.seq DESC;
+
+-- name: ListTaskMoves :many
+-- What happened to the task of a page, the latest first, after the move
+-- named, all of it for the zero UUID.
+SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version
+FROM cowork_task_moves m
+WHERE m.node_id = @node_id
+  AND (@after_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
+       OR m.seq < (SELECT a.seq FROM cowork_task_moves a WHERE a.id = @after_id AND a.node_id = @node_id))
+ORDER BY m.seq DESC
+LIMIT @max;
+
+-- name: InsertQuestion :exec
+INSERT INTO cowork_questions (id, node_id, by_grn, said, key_version)
+VALUES (@id, @node_id, @by_grn, @said, @key_version);
+
+-- name: ListQuestions :many
+-- Every question asked on the pages ids, the first of each first, with
+-- its answer where it has one.
+SELECT q.id, q.node_id, q.by_grn, q.at, q.withdrawn_at, q.said, q.key_version,
+       a.by_grn AS answer_by, a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM cowork_questions q LEFT JOIN cowork_answers a ON a.node_id = q.node_id AND a.question_id = q.id
+WHERE q.node_id = ANY(@ids::uuid[])
+ORDER BY q.node_id, q.seq;
+
+-- name: WithdrawQuestions :exec
+UPDATE cowork_questions SET withdrawn_at = now()
+WHERE node_id = @node_id AND id = ANY(@ids::uuid[]) AND withdrawn_at IS NULL;
+
+-- name: InsertAnswer :exec
+INSERT INTO cowork_answers (node_id, question_id, by_grn, said, key_version)
+VALUES (@node_id, @question_id, @by_grn, @said, @key_version);
+
+-- name: PutTask :exec
+-- Keeps a page in the index of tasks. It moved now where it is new to it
+-- or moved is set, and was done when it first was since it last was not.
+INSERT INTO cowork_tasks AS t (node_id, moved_at, done_at)
+VALUES (@node_id, now(), CASE WHEN @done::boolean THEN now() END)
+ON CONFLICT (node_id) DO UPDATE
+SET moved_at = CASE WHEN @moved::boolean THEN now() ELSE t.moved_at END,
+    done_at = CASE WHEN @done::boolean THEN coalesce(t.done_at, now()) END;
+
+-- name: DropTaskPeople :exec
+DELETE FROM cowork_task_people WHERE node_id = @node_id AND NOT (who_grn = ANY(@who::text[]));
+
+-- name: PutTaskPeople :exec
+INSERT INTO cowork_task_people (node_id, who_grn, moved_at)
+SELECT t.node_id, w.who, t.moved_at FROM cowork_tasks t, unnest(@who::text[]) AS w(who) WHERE t.node_id = @node_id
+ON CONFLICT (node_id, who_grn) DO UPDATE SET moved_at = EXCLUDED.moved_at;
+
+-- name: DeleteTask :exec
+DELETE FROM cowork_tasks WHERE node_id = @node_id;
+
+-- name: EndTaskLaters :exec
+-- A move brings the task back to everyone who put it off but whoever
+-- made it.
+DELETE FROM cowork_task_laters WHERE node_id = @node_id AND user_grn <> @by_grn;
+
+-- name: PutTaskLater :exec
+INSERT INTO cowork_task_laters (node_id, user_grn, until) VALUES (@node_id, @user_grn, @until)
+ON CONFLICT (node_id, user_grn) DO UPDATE SET until = EXCLUDED.until;
+
+-- name: DeleteTaskLater :exec
+DELETE FROM cowork_task_laters WHERE node_id = @node_id AND user_grn = @user_grn;
+
+-- name: TaskPages :many
+-- The pages ids of the organization outside the trash.
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL;
+
+-- name: TaskIndex :many
+-- What the index keeps of the pages ids, and until when who put each
+-- off, while that is to come.
+SELECT t.node_id, t.moved_at, t.done_at, l.until
+FROM cowork_tasks t LEFT JOIN cowork_task_laters l ON l.node_id = t.node_id AND l.user_grn = @who AND l.until > now()
+WHERE t.node_id = ANY(@ids::uuid[]);
+
+-- name: OpenTasksNaming :many
+-- The tasks not done that name who, in every organization they are
+-- active in or in one, the latest move first.
+SELECT p.node_id, n.org_grn FROM cowork_task_people p
+JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
+JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL
+WHERE p.who_grn = @who AND (@org_grn::text = '' OR n.org_grn = @org_grn)
+  AND EXISTS (SELECT 1 FROM cowork_parties a WHERE a.org_grn = n.org_grn AND a.grn = p.who_grn AND a.active)
+ORDER BY p.moved_at DESC, p.node_id
+LIMIT @max;
+
+-- name: DoneTasksNaming :many
+-- The done ones, the latest done first, after a time and page.
+SELECT p.node_id, n.org_grn, t.done_at FROM cowork_task_people p
+JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NOT NULL
+JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL
+WHERE p.who_grn = @who AND (@org_grn::text = '' OR n.org_grn = @org_grn)
+  AND EXISTS (SELECT 1 FROM cowork_parties a WHERE a.org_grn = n.org_grn AND a.grn = p.who_grn AND a.active)
+  AND (sqlc.narg('from_at')::timestamptz IS NULL OR t.done_at >= sqlc.narg('from_at'))
+  AND (sqlc.narg('to_at')::timestamptz IS NULL OR t.done_at < sqlc.narg('to_at'))
+  AND (sqlc.narg('before')::timestamptz IS NULL OR (t.done_at, p.node_id) < (sqlc.narg('before'), @before_id::uuid))
+ORDER BY t.done_at DESC, p.node_id DESC
+LIMIT @max;
+
+-- name: CoworkNames :many
+SELECT w.id::text AS id, cowork_name(w.id)::text AS name FROM unnest(@ids::text[]) AS w(id);
+
+-- name: CoworkParty :one
+-- Who the principal is in the organization, active alone.
+SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.grn = @who AND p.active
+LIMIT 1;
+
+-- name: PutPageOnlyShare :exec
+-- Shares the page alone, for the task on it. The role held before stands
+-- where it lets them do as much.
+INSERT INTO cowork_shares AS s (node_id, recipient_grn, role, shared_by, page_only) VALUES (@node_id, @recipient_grn, @role, @shared_by, true)
+ON CONFLICT (node_id, recipient_grn, page_only)
+DO UPDATE SET role = CASE WHEN s.role = 'edit' OR EXCLUDED.role = 'view' THEN s.role ELSE EXCLUDED.role END;

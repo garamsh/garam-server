@@ -28,22 +28,6 @@ func TestReferences_ReadNodeLinksAndMentionsFromMarkdownOnce(t *testing.T) {
 	assert.Equal(t, "(node:n-1)", document.LinkTarget("n-1"))
 }
 
-func TestWakes_CallOnWhomAChangeNewlyMentionsOrAssignsAndNeverTheEditor(t *testing.T) {
-	bot, other, editor := "grn:acme/iam/bot/b1", "grn:acme/iam/bot/b2", "grn:acme/iam/user/ada"
-	before := page("n", map[string]any{"assignee": editor})
-	before.Body = "for [@B1](person:" + bot + ")"
-	before.Editor = editor
-	after := before
-	after.Body = before.Body + " and [@me](person:" + editor + ")"
-	after.Properties = page("n", map[string]any{"assignee": editor, "attendees": []string{bot, other}}).Properties
-
-	assert.Equal(t, []document.Wake{
-		{Who: bot, Reason: document.WakeAssigned}, {Who: other, Reason: document.WakeAssigned},
-	}, document.Wakes(&before, after), "a mention kept wakes nobody again; the editor is never woken")
-	assert.Equal(t, []document.Wake{{Who: bot, Reason: document.WakeMentioned}, {Who: other, Reason: document.WakeAssigned}},
-		document.Wakes(nil, after), "a new page calls on whom it mentions and names")
-}
-
 func TestStarts_IsAMeetingsStartWhereItHoldsATime(t *testing.T) {
 	meeting := page("m", map[string]any{"when": map[string]any{"start": "2026-12-14T10:00:00+09:00", "end": "2026-12-14T11:00:00+09:00"}})
 	at, ok := document.Starts(meeting)

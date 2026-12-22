@@ -28,7 +28,7 @@ func readsAllBut(f *registrationFixture, page string) func(policydecision.Questi
 	}
 }
 
-func TestEditCoworkPage_AnswersAppliedOrRetryAndWakesWhomItNewlyMentions(t *testing.T) {
+func TestEditCoworkPage_AnswersAppliedOrRetryAndWakesNoBot(t *testing.T) {
 	f, store, _, token := newBotCoworkFixture(t)
 	other, _ := f.activeBot(t)
 	store.nodes[liveID] = document.Node{ID: liveID, Title: "Plan", Kind: document.NodePage, Version: 1}
@@ -41,8 +41,7 @@ func TestEditCoworkPage_AnswersAppliedOrRetryAndWakesWhomItNewlyMentions(t *test
 	assert.JSONEq(t, `{"outcome":"applied","version":2}`, rec.Body.String())
 	require.Len(t, store.edited, 1)
 	assert.Equal(t, document.Cause{Kind: document.CauseItem, Page: liveID}, store.edited[0].Why)
-	require.Len(t, f.store.mail, 1)
-	assert.Equal(t, other.Grn, f.store.mail[0].Bot.String())
+	assert.Empty(t, f.store.mail, "a mention wakes no bot (garam ADR-0377)")
 	assert.Zero(t, store.writes, "the store counts a bot's edits as it writes them")
 
 	until := time.Date(2026, 12, 22, 1, 2, 3, 0, time.UTC)
@@ -50,7 +49,6 @@ func TestEditCoworkPage_AnswersAppliedOrRetryAndWakesWhomItNewlyMentions(t *test
 	rec = f.bearerDo(t, "POST", path, body, token)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"outcome":"retry","reason":"writing","retryAt":"2026-12-22T01:02:03Z","blocks":["1:2"]}`, rec.Body.String())
-	assert.Len(t, f.store.mail, 1, "an edit that was not applied wakes nobody")
 
 	store.answer = document.EditAnswer{Reason: document.RetryFull, RetryAt: until}
 	rec = f.bearerDo(t, "POST", path, body, token)

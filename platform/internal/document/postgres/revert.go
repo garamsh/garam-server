@@ -241,6 +241,11 @@ func (r *revert) content(ctx context.Context, cur document.Node, was document.No
 	} else if err != nil {
 		return 0, err
 	}
+	held, err := keepAssignable(ctx, r.q, r.org, cur, next.Properties)
+	if err != nil {
+		return 0, err
+	}
+	next.Properties = document.KeepServer(cur.Properties, held)
 	same, err := sameContent(cur, next)
 	if err != nil || same {
 		return 0, err

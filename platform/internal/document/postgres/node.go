@@ -484,15 +484,16 @@ func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d do
 	var made document.Node
 	err := s.tx(ctx, org, "create page", func(q *queries) error {
 		var err error
-		made, err = s.create(ctx, q, org, author, d, "")
+		made, err = s.create(ctx, q, org, author, d, "", nil)
 		return err
 	})
 	return made, err
 }
 
 // create makes a page in the transaction of q, in the bots' memory
-// only under the home page reach.
-func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author string, d document.NodeDraft, reach string) (document.Node, error) {
+// only under the home page reach. start makes it a task by a move, nil
+// where that follows from its values.
+func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author string, d document.NodeDraft, reach string, start func(document.Node) (document.Node, *document.TaskWrite, error)) (document.Node, error) {
 	in, err := above(ctx, q, org, d.Parent, reach)
 	if err != nil {
 		return document.Node{}, err
@@ -520,6 +521,15 @@ func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author stri
 		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body,
 		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
 	}
+	var task *document.TaskWrite
+	if start != nil {
+		made, task, err = start(made)
+	} else {
+		task, err = written(ctx, q, org, parent, nil, &made)
+	}
+	if err != nil {
+		return document.Node{}, err
+	}
 	bytes, err := weight(made)
 	if err != nil {
 		return document.Node{}, err
@@ -536,6 +546,9 @@ func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author stri
 		return document.Node{}, err
 	}
 	if err := s.record(ctx, q, org, nil, made, write{kind: kindCreate}, unrevised); err != nil {
+		return document.Node{}, err
+	}
+	if err := recordTask(ctx, q, org, made, task); err != nil {
 		return document.Node{}, err
 	}
 	memory, err := underMemory(ctx, q, org, row.ID)

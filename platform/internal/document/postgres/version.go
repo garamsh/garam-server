@@ -51,6 +51,9 @@ type write struct {
 	// the update is made from the two texts.
 	live   *document.LiveState
 	update []byte
+	// task is what the write does to the page's task where it is a move,
+	// and nil where that follows from the values (document.Written).
+	task *document.TaskWrite
 	// quiet tells nobody of the change.
 	quiet bool
 	// loses is which pages under the page a new sheet may take a value
@@ -65,6 +68,11 @@ func (s *Store) keep(ctx context.Context, q *queries, org grn.GRN, cur document.
 	pid, err := nodeID(cur.ID)
 	if err != nil {
 		return err
+	}
+	if w.task == nil {
+		if w.task, err = written(ctx, q, org, pid, &cur, next); err != nil {
+			return err
+		}
 	}
 	rev := unrevised
 	if document.Live(cur.Kind) && next.Body != cur.Body {
@@ -106,7 +114,10 @@ func (s *Store) keep(ctx context.Context, q *queries, org grn.GRN, cur document.
 	if next.Size, err = refreshSize(ctx, q, pid); err != nil {
 		return err
 	}
-	return s.record(ctx, q, org, &cur, *next, w, rev)
+	if err := s.record(ctx, q, org, &cur, *next, w, rev); err != nil {
+		return err
+	}
+	return recordTask(ctx, q, org, *next, w.task)
 }
 
 // recordHeld records a change of kind the transaction already made to
@@ -706,6 +717,11 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		} else if err != nil {
 			return err
 		}
+		held, err := keepAssignable(ctx, q, org, cur, next.Properties)
+		if err != nil {
+			return err
+		}
+		next.Properties = document.KeepServer(cur.Properties, held)
 		w := write{kind: kindTakeBack, why: document.Cause{
 			Kind: document.CauseTakeBack, Version: of.Since, Principal: of.Principal, Note: of.Note,
 		}}

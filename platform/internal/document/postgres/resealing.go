@@ -162,6 +162,9 @@ var sealedTables = []table{
 	onNode("cowork_room_messages", "room_id", "t.id", "0", "t.id::text", column{"body", colMessage, asText}),
 	onNode("cowork_runs", "node_id", "t.id", "0", "t.id::text", column{"note", colRunNote, asText}),
 	onNode("cowork_wakes", "node_id", "t.id", "0", "t.id::text", column{"who", colWakeWho, asText}),
+	onNode("cowork_task_moves", "node_id", "t.id", "0", "t.id::text", column{"said", colMoveSaid, asGiven}),
+	onNode("cowork_questions", "node_id", "t.id", "0", "t.id::text", column{"said", colQuestionSaid, asGiven}),
+	onNode("cowork_answers", "node_id", "t.question_id", "0", "t.question_id::text", column{"said", colAnswerSaid, asGiven}),
 	{
 		name: "cowork_copies", from: "cowork_copies t", lock: "t",
 		owner: "t.owner_grn", person: true, page: "t.id", key: "t.id", sub: "0", row: "''", counted: 2,

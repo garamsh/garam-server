@@ -157,44 +157,22 @@ func (s *Server) ForgetCoworkMemory(w http.ResponseWriter, r *http.Request, orgS
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// wakeText is what the mail that wakes a bot says. It names the page by
-// its ID alone: a mail is kept in plaintext in the message queue, where
-// a title is not to stand (ADR-0379), and the bot's tools read the page
-// where it may.
-func wakeText(n document.Node, why document.WakeReason) string {
-	switch why {
-	case document.WakeMentioned:
-		return fmt.Sprintf("You are mentioned in Cowork page %s.", n.ID)
-	case document.WakeStarts:
-		return fmt.Sprintf("The meeting, Cowork page %s, starts now.", n.ID)
-	}
-	return fmt.Sprintf("The %s, Cowork page %s, names you.", n.Kind, n.ID)
-}
-
-// wakeCowork mails each registered bot of the organization a written
-// node calls on, other than the one that wrote it, why, from whoever
-// wrote it: the bot's tools read the node with its credential, so the
-// mail only wakes it, as an item's move does (ADR-0275). The write
-// stands whether the mail is sent or not.
-func (s *Server) wakeCowork(ctx context.Context, c *caller, n document.Node, wakes []document.Wake) {
-	for _, wake := range wakes {
-		s.wakeBot(ctx, c.org, c.user.GRN, n, wake)
-	}
-}
-
-// wakeBot mails the bot wake names, where it is a registered bot of org
-// other than from.
-func (s *Server) wakeBot(ctx context.Context, orgGRN, from grn.GRN, n document.Node, wake document.Wake) {
+// wakeForMeeting mails the bot who that a meeting, the page n, starts,
+// where who is a registered bot of org: nothing else in Cowork wakes a
+// bot (garam ADR-0377 decision 14). The mail names the page by its ID
+// alone, since it is kept in plaintext in the message queue, where a
+// title is not to stand (ADR-0379).
+func (s *Server) wakeForMeeting(ctx context.Context, orgGRN, from grn.GRN, n document.Node, who string) {
 	if s.registrations == nil {
 		return
 	}
-	bot, err := grn.Parse(wake.Who)
+	bot, err := grn.Parse(who)
 	if err != nil || bot.ServiceType != registration.ServiceType || bot.Organization != orgGRN.Identifier ||
 		bot.String() == from.String() {
 		return
 	}
-	if _, err := s.registrations.Send(ctx, bot, from, wakeText(n, wake.Reason)); err != nil {
-		slog.WarnContext(ctx, "a bot a Cowork node calls on was not woken",
+	if _, err := s.registrations.Send(ctx, bot, from, fmt.Sprintf("The meeting, Cowork page %s, starts now.", n.ID)); err != nil {
+		slog.WarnContext(ctx, "a bot a meeting calls on was not woken",
 			slog.String("node", n.ID), slog.String("bot", bot.String()), slog.String("error", err.Error()))
 	}
 }
@@ -238,6 +216,6 @@ func (s *Server) wakeMeetings(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		s.wakeBot(ctx, w.Org, from, n, document.Wake{Who: w.Who, Reason: document.WakeStarts})
+		s.wakeForMeeting(ctx, w.Org, from, n, w.Who)
 	}
 }
