@@ -876,9 +876,8 @@ hold operations of a change that has not landed.
 change that builds one takes it off. An operation on the list has no
 route. A part of a request to an operation garam does serve, that garam
 does not build, is refused with 501 where passing over it would do
-something else than was asked: a share of one page alone, a comment in a
-conversation or on some words, and the revision a copy is deleted over.
-`withoutTasks` leaves nothing out, since garam keeps no tasks.
+something else than was asked: a comment in a conversation or on some
+words, and the revision a copy is deleted over.
 
 **Nor does it cover the two specifications against each other.**
 `BotProvisioningState` and `ProvisioningState` describe one stored

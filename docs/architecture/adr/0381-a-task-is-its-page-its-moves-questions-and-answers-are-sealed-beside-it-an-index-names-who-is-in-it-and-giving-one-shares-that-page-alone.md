@@ -88,7 +88,9 @@ learns, and how the page of a task is shared.
      share and never widens it.
 6. **A task under no page is listed only.** Its maker manages it, a
    bot's owner in the place of a bot. The bot, the assignee and an
-   assigned bot's owner edit it.
+   assigned bot's owner edit it. A bot an organization runs has no person
+   to manage one, so its task under no page is refused with
+   `cowork.no_manager`.
 7. **A bot an organization runs can be given a task and shared a page.**
    It is a bot declared on a cluster or a record of the organization,
    and has no owner but the organization, so the page is shared with the
