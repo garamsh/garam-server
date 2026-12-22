@@ -216,6 +216,32 @@ export {
 // The shared Cowork screens' port is a client module over the page
 // actions, so it is reached from here as they are (ADR-0370).
 export {
+  answered,
+  createTaskPort,
+  TASK_CHANGED,
+  TaskError,
+  telling,
+} from "./api/cowork-tasks";
+export {
+  listMyDoneTasks,
+  listMyNotices,
+  listMyTasks,
+  markNoticesRead,
+  tasksServed,
+  type NoticeList,
+  type TaskList,
+} from "./api/cowork-tasks-reads";
+export { deferTask, resumeTask } from "./api/cowork-tasks-writes";
+export { taskModel, type WireTask } from "./api/cowork-task-model";
+export {
+  dropDraft,
+  forgetKept,
+  keepCard,
+  keepDraft,
+  readCards,
+  readDrafts,
+} from "./api/task-storage";
+export {
   createCoworkPort,
   CoworkError,
   type WebCoworkPort,

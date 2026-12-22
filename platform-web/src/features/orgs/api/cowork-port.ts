@@ -12,6 +12,7 @@ import type {
   CoworkPort,
   Days,
   Named,
+  TaskPort,
 } from "@garam/design/cowork/port/port.ts";
 import type { components } from "@garam/platform-sdk-ts/api";
 
@@ -26,6 +27,7 @@ import {
   writeValue,
 } from "./cowork-model";
 import * as api from "./cowork-pages";
+import { createTaskPort } from "./cowork-tasks";
 
 type Schemas = components["schemas"];
 
@@ -60,7 +62,11 @@ export const LIVE_MS = 5000;
  * the sheet, the narrowing of access, the public link, and the lines a
  * bot's edit names.
  */
-export interface WebCoworkPort extends CoworkPort {
+export interface WebCoworkPort
+  extends
+    Omit<CoworkPort, keyof TaskPort>,
+    // Going to a task's page is the screen's to do.
+    Omit<TaskPort, "openTask"> {
   /** Changes what a page says of its children, over its version. */
   changeSheet: (
     id: string,
@@ -162,6 +168,7 @@ export function createCoworkPort(
   }
 
   const port: WebCoworkPort = {
+    ...createTaskPort(org),
     wire: (id) => pages.get(id),
 
     async listPages(parent, options) {

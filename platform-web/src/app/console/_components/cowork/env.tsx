@@ -19,6 +19,8 @@ export function useCoworkEnv(
   people: readonly CoworkPerson[],
   teams: CoworkTeam[],
   page?: Pick<CoworkEnv, "titleOf"> & Pick<CoworkPort, "findPages">,
+  /** Where the server holds tasks, what the screens do them through. */
+  tasks?: Pick<CoworkEnv, "signedIn" | "tasks">,
 ): CoworkEnv {
   const translate = useTranslator();
   const lang = useLocale();
@@ -49,8 +51,10 @@ export function useCoworkEnv(
       }),
       // A page's body is markdown, which keeps neither.
       omit: ["canvas", "file"],
+      signedIn: tasks?.signedIn,
+      tasks: tasks?.tasks,
     }),
-    [translate, lang, people, teams, page],
+    [translate, lang, people, teams, page, tasks],
   );
 }
 

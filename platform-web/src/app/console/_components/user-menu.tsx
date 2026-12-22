@@ -30,6 +30,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@garam/design/ui/tooltip";
+import { forgetUnsent } from "@garam/design/cowork/window/unsent.ts";
 import {
   logOut,
   readNotifications,
@@ -37,6 +38,7 @@ import {
   type NotificationKind,
   type NotificationsState,
 } from "@/features/auth/actions";
+import { forgetKept } from "@/features/orgs/actions";
 import { useTheme } from "@/hooks/use-theme";
 import { LOCALES, LOCALE_SYSTEM, isLocale } from "@/lib/locale";
 import { readLocaleChoice } from "@/lib/locale-client";
@@ -57,6 +59,16 @@ const NOTIFICATIONS = [
   { kind: "handOffs", label: "shell.notifications.handOffs" },
   { kind: "faults", label: "shell.notifications.faults" },
 ] as const satisfies readonly { kind: NotificationKind; label: string }[];
+
+// What was written of a task and not sent leaves with the person.
+function forgetUnsentOfTasks() {
+  forgetUnsent();
+  try {
+    forgetKept();
+  } catch {
+    // A browser that keeps nothing for this site has nothing to drop.
+  }
+}
 
 /**
  * The member's notification choices, read from the platform each
@@ -264,7 +276,7 @@ export function UserMenu({
             {t("shell.sessions")}
           </IntentLink>
         </DropdownMenuItem>
-        <form action={logOut}>
+        <form action={logOut} onSubmit={forgetUnsentOfTasks}>
           <DropdownMenuItem asChild>
             <button type="submit" className="w-full">
               <LogOut />
