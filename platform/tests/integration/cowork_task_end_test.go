@@ -453,7 +453,7 @@ func TestCoworkTasks_ASuspendedMembersInboxIsShutAndTheirTasksStay(t *testing.T)
 }
 
 // TestCoworkTasks_WritesBesideWhoeverLeavesMeetNoDeadlock gives, moves
-// and reverts tasks while members leave, bots end and at last the
+// and reverts tasks and comments on them while members leave, bots end and at last the
 // organization goes, and finds no deadlock and nothing shared with
 // anybody gone.
 func TestCoworkTasks_WritesBesideWhoeverLeavesMeetNoDeadlock(t *testing.T) {
@@ -505,6 +505,22 @@ func TestCoworkTasks_WritesBesideWhoeverLeavesMeetNoDeadlock(t *testing.T) {
 			status := []string{`"doing"`, `"review"`, `"done"`, `"planned"`}[rand.IntN(4)]
 			_, err := w.store.SetProperties(ctx, w.w.org, w.ada, one(), 0, map[string]json.RawMessage{"status": json.RawMessage(status)})
 			return err
+		},
+		"comment": func() error {
+			on, who := onPage(w.w.org, one()), to()
+			reads := document.CommentTelling{Readers: map[string]bool{w.ada: true, w.bob: true, who: true}}
+			first, err := w.store.Comment(ctx, on, w.ada, document.CommentDraft{Body: "see [@Who](person:" + who + ")"}, reads)
+			if err != nil {
+				return err
+			}
+			reply, err := w.store.Comment(ctx, on, w.bob, document.CommentDraft{Thread: first.ID, Body: "seen"}, reads)
+			if err != nil {
+				return err
+			}
+			if err := w.store.DeleteComment(ctx, on, w.bob, reply.ID, false); err != nil {
+				return err
+			}
+			return w.store.DeleteComment(ctx, on, w.ada, first.ID, true)
 		},
 		"a member leaves": func() error {
 			if err := w.w.orgs.AddMember(ctx, org.NewMembership(w.w.org, eve, org.RoleMember)); err != nil {
@@ -571,7 +587,7 @@ func TestCoworkTasks_WritesBesideWhoeverLeavesMeetNoDeadlock(t *testing.T) {
 		}
 	}
 
-	writes := started(func() error { run([]string{"give", "make", "set"}, time.Now().Add(time.Second)); return nil })
+	writes := started(func() error { run([]string{"give", "make", "set", "comment"}, time.Now().Add(time.Second)); return nil })
 	time.Sleep(200 * time.Millisecond)
 	require.NoError(t, w.w.orgs.DeleteOrg(ctx, w.w.org))
 	require.NoError(t, <-writes)
