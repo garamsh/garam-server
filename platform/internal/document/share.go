@@ -78,6 +78,14 @@ var (
 	// manage (ADR-0373 decision 6).
 	ErrNoManager = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.no_manager",
 		"a page shared only to those listed keeps a person who can manage it: list one with manage on it and on the pages above it", nil)
+	// ErrPageOnly is an act on a page and what is under it by someone who
+	// has the page alone.
+	ErrPageOnly = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.page_only",
+		"only this page is shared with you: you may change what it says, and not move it, delete it or put a page under it", nil)
+	// ErrMoveGains is a move that would give whoever makes it more on the
+	// page than they hold (ADR-0373).
+	ErrMoveGains = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.move_gains",
+		"moving this page there would let you manage it: ask someone who manages it to move it", nil)
 	ErrComment = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.comment",
 		fmt.Sprintf("a comment is 1 byte to %d KiB of text", MaxCommentBytes>>10), map[string]string{"kib": strconv.Itoa(MaxCommentBytes >> 10)})
 	// ErrUnknownShare is a share that does not exist or is not the
@@ -369,11 +377,17 @@ func PageShareDrafts(in []ShareDraft, held []Share) ([]ShareDraft, error) {
 		if err != nil {
 			return nil, ErrRecipient
 		}
-		role, err := d.Role.ValidOnPage(g.ServiceType == "bot" || d.PageOnly)
+		role, err := d.Role.ValidOnPage(g.ServiceType == "bot")
 		if err != nil {
 			return nil, err
 		}
-		d = ShareDraft{Recipient: d.Recipient, Role: role, PageOnly: d.PageOnly || d.Unsaid && heldAlone(d.Recipient, role, held, seen[place{d.Recipient, false}])}
+		alone := d.PageOnly || d.Unsaid && heldAlone(d.Recipient, role, held, seen[place{d.Recipient, false}])
+		if alone && role == RoleManage {
+			// A page alone is managed by nobody, and one that is to be
+			// shared with what is under it says so.
+			return nil, ErrRole
+		}
+		d = ShareDraft{Recipient: d.Recipient, Role: role, PageOnly: alone}
 		if seen[place{d.Recipient, d.PageOnly}] {
 			return nil, ErrRecipient
 		}
@@ -402,7 +416,7 @@ func heldAlone(recipient string, role ShareRole, held []Share, whole bool) bool 
 			all = s.Role
 		}
 	}
-	if alone == "" || role == RoleManage {
+	if alone == "" {
 		return false
 	}
 	return all == "" || whole || role == alone && role != all
