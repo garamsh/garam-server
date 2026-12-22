@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -253,6 +259,10 @@ describe("an empty page started from a built-in template", () => {
     let kept = page({ id, title: "" });
     await open(id, [kept]);
     const stale = vi.fn();
+    const read = vi.fn();
+    const written = vi.fn();
+    // Another writer adds a view as the next title or body is kept.
+    let theirs = false;
     let release = () => {};
     const held = new Promise<void>((done) => (release = done));
     const sheetAsked = vi.fn();
@@ -265,15 +275,30 @@ describe("an empty page started from a built-in template", () => {
       return HttpResponse.json(kept);
     };
     server.use(
-      http.get(`${BASE}/pages/${id}`, () => HttpResponse.json(kept)),
+      http.get(`${BASE}/pages/${id}`, () => {
+        read();
+        return HttpResponse.json(kept);
+      }),
       http.patch(`${BASE}/pages/${id}`, async ({ request }) => {
         const { version, title, body } = (await request.json()) as Partial<
           typeof kept
         > & { version: number };
-        return keep(version, {
+        const answer = keep(version, {
           ...(title !== undefined && title !== null && { title }),
           ...(body !== undefined && body !== null && { body }),
         });
+        if (!theirs) return answer;
+        theirs = false;
+        const [first] = kept.sheet.views;
+        kept = {
+          ...kept,
+          sheet: {
+            ...kept.sheet,
+            views: [...kept.sheet.views, { ...first!, id: "theirs" }],
+          },
+          version: kept.version + 1,
+        };
+        return HttpResponse.json(kept);
       }),
       http.put(`${BASE}/pages/${id}/sheet`, async ({ request }) => {
         const { version, sheet } = (await request.json()) as {
@@ -281,6 +306,7 @@ describe("an empty page started from a built-in template", () => {
           sheet: (typeof kept)["sheet"];
         };
         sheetAsked();
+        written();
         await held;
         return keep(version, { sheet });
       }),
@@ -290,7 +316,15 @@ describe("an empty page started from a built-in template", () => {
       screen.getByRole("button", { name: en["cowork.w.template.project"] }),
     );
     await waitFor(() => expect(sheetAsked).toHaveBeenCalled());
-    return { user, release: () => release(), stale, kept: () => kept };
+    return {
+      user,
+      release: () => release(),
+      stale,
+      read,
+      written,
+      addTheirs: () => (theirs = true),
+      kept: () => kept,
+    };
   }
   const goals = () => screen.queryByText(en["cowork.w.template.project.goals"]);
 
@@ -315,6 +349,34 @@ describe("an empty page started from a built-in template", () => {
 
     await waitFor(() => expect(at.kept().body).toContain("## Goals"));
     expect(at.kept().title).toBe("Mine");
+    expect(at.stale).not.toHaveBeenCalled();
+  });
+
+  it("leaves a view another wrote as Ctrl+Z was taking the table back", async () => {
+    const at = await empty("p-theirs");
+    at.release();
+    await waitFor(() => expect(goals()).toBeInTheDocument());
+    await waitFor(() => expect(tab()).toBeInTheDocument());
+
+    at.addTheirs();
+    at.read.mockClear();
+    at.written.mockClear();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await at.user.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(at.read).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(at.written).not.toHaveBeenCalled();
+    expect(at.kept().sheet.views.map((v) => v.id)).toContain("theirs");
+  });
+
+  it("writes the lines after the table on a page left meanwhile", async () => {
+    const at = await empty("p-left");
+    cleanup();
+    at.release();
+
+    await waitFor(() => expect(at.kept().body).toContain("## Goals"));
+    expect(at.kept().title).toBe(en["cowork.w.template.project"]);
     expect(at.stale).not.toHaveBeenCalled();
   });
 });
