@@ -884,6 +884,11 @@ that would assert one:
   pressure (read 2026-08-25; this repository pins no Kubernetes
   version).
 - **A resource floor.** No minimum below which a process fails is known.
+- **Whether a final release's images are its candidate's.** Today they
+  are not: `release.yml` builds each tag's images, so `X.Y.Z` and
+  `X.Y.Z-rc.N` differ in digest at one commit.
+  [ADR-0391](./adr/0391-a-final-release-is-the-last-candidates-images-under-a-second-tag.md)
+  proposes promoting the candidate's digests and is not decided.
 
 ## Decisions this rests on
 

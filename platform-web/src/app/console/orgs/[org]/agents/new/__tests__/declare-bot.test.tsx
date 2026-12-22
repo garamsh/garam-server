@@ -54,9 +54,21 @@ const field: BotPlace = {
   name: "Field bot",
 };
 
+const REPORT = DECLARATIONS.replace(/declarations$/, "report");
+
+/** Answers the instance's report as a connector of `connector` sent it. */
+function reportConnector(connector: { hub?: boolean }) {
+  server.use(
+    http.get(REPORT, () =>
+      HttpResponse.json({ lastContactAt: null, report: { connector } }),
+    ),
+  );
+}
+
 /** Records each declaration posted, answering it as stored. */
 function recordDeclarations(): unknown[] {
   const sent: unknown[] = [];
+  reportConnector({});
   server.use(
     http.post(DECLARATIONS, async ({ request }) => {
       const body = (await request.json()) as { object: unknown };
@@ -78,6 +90,26 @@ function recordDeclarations(): unknown[] {
 }
 
 describe("declaring an organization's bot", () => {
+  it("declares no task tools where the connector gives every bot them", async () => {
+    const sent = recordDeclarations();
+    reportConnector({ hub: true });
+    const user = userEvent.setup();
+    const { container } = render(
+      <DeclareBotForm org="acme" places={[home]} routes={[claude]} />,
+    );
+    const form = within(container);
+
+    await enter(user, form.getByLabelText("Namespace"), "org-acme");
+    await enter(user, form.getByLabelText("Name"), "helper");
+    await enter(user, form.getByLabelText("Role"), "Answers questions");
+    await user.click(form.getByRole("button", { name: "Create bot" }));
+
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(
+      (sent[0] as { object: { spec: object } }).object.spec,
+    ).not.toHaveProperty("permissions");
+  });
+
   it("says to register a model route first and does not submit where the cluster has none", async () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();

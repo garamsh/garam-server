@@ -2,8 +2,9 @@ import { z } from "zod";
 
 /**
  * The tool a Bot declares in `spec.permissions.tools` to be given the
- * task tools (garam ADR-0383 decision 2). Every bot takes tasks, so the
- * forms declare it and offer no choice.
+ * task tools (garam ADR-0383 decision 2). A cluster's connector that
+ * serves them to every bot says so in its report (garam ADR-0386);
+ * for an earlier one the forms declare it, since every bot takes tasks.
  */
 export const TASK_TOOL = "hub";
 

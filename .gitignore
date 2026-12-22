@@ -30,7 +30,8 @@ Thumbs.db
 /platform/mutation.json
 
 # What `make -C platform integration-<k>of<n>` writes: the tests it ran
-/platform/.integration-ran/
+/platform/.shards-ran/
+/platform-web/.shards-ran/
 
 # Playwright MCP scratch output
 .playwright-mcp/

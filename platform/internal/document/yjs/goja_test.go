@@ -96,11 +96,14 @@ func TestEngine_ACharacterIsFoundByItsIDWhereverItWent(t *testing.T) {
 	assert.Equal(t, []int{6, 6}, at(d), "both were deleted, where they stood")
 }
 
-// TestEngine_ManyPlacesAreFoundInOneWalk holds that the places of a page
-// with as many conversations as it holds, after many edits, are found in
-// a fraction of a second.
+// TestEngine_ManyPlacesAreFoundInOneWalk holds that a page's places are
+// found together: as many conversations as a page holds, after many
+// edits, take about what a hundredth of them spread over the same text
+// takes. Finding each by a walk of its own takes a hundred times that.
+// The two are timed one after the other in the same process, so a busy
+// machine slows both.
 func TestEngine_ManyPlacesAreFoundInOneWalk(t *testing.T) {
-	const places, edits = 500, 2000
+	const places, few, edits = 500, 5, 2000
 	e, err := yjs.New()
 	require.NoError(t, err)
 	d, err := e.Open(nil)
@@ -115,19 +118,31 @@ func TestEngine_ManyPlacesAreFoundInOneWalk(t *testing.T) {
 	}
 	_, err = d.Edit(split)
 	require.NoError(t, err)
-	at := make([]int, 0, 2*places)
-	for i := range places {
-		at = append(at, i*60, i*60+9)
+	// find times n places over the whole text, the fastest of three.
+	find := func(n int) time.Duration {
+		step := places / n * 60
+		at := make([]int, 0, 2*n)
+		for i := range n {
+			at = append(at, i*step, i*step+9)
+		}
+		var fastest time.Duration
+		for range 3 {
+			start := time.Now()
+			ids, err := d.IDs(at)
+			require.NoError(t, err)
+			found, err := d.Offsets(ids)
+			require.NoError(t, err)
+			took := time.Since(start)
+			for i := range n {
+				assert.Equal(t, []int{i * step, i*step + 10}, found[2*i:2*i+2])
+			}
+			if fastest == 0 || took < fastest {
+				fastest = took
+			}
+		}
+		return fastest
 	}
-	start := time.Now()
-	ids, err := d.IDs(at)
-	require.NoError(t, err)
-	found, err := d.Offsets(ids)
-	require.NoError(t, err)
-	took := time.Since(start)
-	for i := range places {
-		assert.Equal(t, []int{i * 60, i*60 + 10}, found[2*i:2*i+2])
-	}
-	t.Logf("%d places after %d edits: %v", places, edits, took)
-	assert.Less(t, took, 2*time.Second)
+	one, all := find(few), find(places)
+	t.Logf("%d places: %v, %d places: %v, after %d edits", few, one, places, all, edits)
+	assert.Less(t, all, 20*one)
 }

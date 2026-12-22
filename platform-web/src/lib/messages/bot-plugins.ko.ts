@@ -5,7 +5,8 @@ import type { botPluginsEn } from "./bot-plugins.en";
 export const botPluginsKo: Record<keyof typeof botPluginsEn, string> = {
   "botPlugins.title": "플러그인",
   "botPlugins.description":
-    "봇의 작업 공간이 이미지 위에 더하는 도구입니다. 고른 버전으로 고정됩니다.",
+    "작업 공간에 더 설치하는 프로그램입니다(예: Python, Go). 고른 버전으로 고정됩니다.",
+  "botPlugins.garamTools": "garam 도구: 모든 봇에 늘 켜져 있습니다.",
   "botPlugins.none": "설치한 플러그인이 없습니다.",
   "botPlugins.install": "플러그인 설치",
   "botPlugins.unsupported":
