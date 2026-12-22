@@ -150,6 +150,12 @@ func TestBotRecord_ABotIsOfThePCThatDeclaredIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got.PC, "the other record is left as it is")
 
+	_, err = p.Exec(ctx, "UPDATE personal_bots SET created_at = created_at - interval '1 day' WHERE grn = $1", second.GRN.String())
+	require.NoError(t, err)
+	again, declared = declare(ada, botrecord.Declaration{Name: "Reviewer", PC: deskPC})
+	assert.False(t, declared)
+	assert.Equal(t, first.GRN, again.GRN, "nor is an older one that names no PC answered before its own")
+
 	lap, declared := declare(ada, botrecord.Declaration{Name: "Reviewer", PC: lapPC})
 	assert.False(t, declared)
 	assert.Equal(t, second.GRN, lap.GRN)
