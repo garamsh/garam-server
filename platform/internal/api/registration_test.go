@@ -339,6 +339,9 @@ type registrationFixture struct {
 	// grants, when set, allows a question beyond allowed and the owner
 	// role: a fixture built on this one grants through it.
 	grants func(policydecision.Question) bool
+	// fault, when set, is what the service answers in place of a
+	// decision.
+	fault error
 }
 
 func newRegistrationFixture(t *testing.T) *registrationFixture {
@@ -362,6 +365,9 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 		nobody: f.sessionCookieFor(t, "nobody-sub", "Nobody"),
 	}
 	f.answers(func(q policydecision.Question) (bool, error) {
+		if r.fault != nil {
+			return false, r.fault
+		}
 		if q.Probe && r.probe != nil {
 			return r.probe(q), nil
 		}

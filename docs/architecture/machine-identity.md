@@ -531,6 +531,10 @@ decides the target and garam ADR-0367 the client's side.
   take the token under `DPoP` beside a proof of its key and read the
   owner's standing, the device and the bot's switch each time
   ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
+  A live stream reads them again at each keep-alive, with the key the
+  device asked by: it closes where the desktop's session holds none, or
+  a key of the cluster's instance was withdrawn since the token was
+  issued. The token's expiry alone closes no stream.
 - **An organization's bot is issued a token only for an audience that
   sends the actor**, which an app's record says ([apps.md](./apps.md)).
 - **A cluster's instance proves itself by a workload identity**, one
