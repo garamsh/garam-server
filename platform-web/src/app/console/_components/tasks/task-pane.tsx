@@ -29,6 +29,7 @@ import {
   answered,
   createCoworkPort,
   deferTask,
+  holdsUnsent,
   resumeTask,
   TASK_CHANGED,
   telling,
@@ -37,7 +38,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { useCoworkEnv } from "../cowork/env";
 import { coworkHref } from "../cowork/links";
-import { otherOf, partyOf } from "./party";
+import { partyOf } from "./party";
 import { useTaskComments } from "./task-comments";
 import { useWebTasks } from "./task-env";
 import { usePolled } from "./use-polled";
@@ -73,8 +74,14 @@ export async function readTask(
 }
 
 // The questions of a task to show: the open ones, or else the one that
-// was answered last. What was read stays where a read fails.
-function useQuestions(read: () => Promise<Question[]>, task: Task | undefined) {
+// was answered last, and every one that ended with words written for it
+// and not sent. What was read stays where a read fails.
+function useQuestions(
+  read: () => Promise<Question[]>,
+  task: Task | undefined,
+  /** Whether words not sent are held for the question. */
+  written: (question: string) => boolean,
+) {
   const [kept, setKept] = useState<Question[]>([]);
   const [failed, setFailed] = useState<Refusal>();
   const [answeredOnce, setAnsweredOnce] = useState(false);
@@ -115,7 +122,12 @@ function useQuestions(read: () => Promise<Question[]>, task: Task | undefined) {
   const open = kept.filter((q) => !q.answer && q.withdrawnAt === undefined);
   const last = kept.find((q) => q.id === task?.answered?.id);
   return {
-    shown: open.length > 0 ? open : last ? [last] : [],
+    shown: kept.filter(
+      (q) =>
+        open.includes(q) ||
+        (open.length === 0 && q === last) ||
+        ((q.answer || q.withdrawnAt !== undefined) && written(q.id)),
+    ),
     failed,
     read: answeredOnce,
   };
@@ -178,19 +190,24 @@ export function TaskPane({
     if (takeFocus) title.current?.focus();
   }, [takeFocus]);
   const questions = useCallback(() => port.listQuestions(page), [port, page]);
-  const { shown, failed, read: asked } = useQuestions(questions, task);
+  // As the screens name what a person writes in an organization.
+  const writer = `${person} ${org}`;
+  const written = (id: string) => holdsUnsent(`${writer} answer/${id}`);
+  const { shown, failed, read: asked } = useQuestions(questions, task, written);
   // The open questions that wait for this person.
   const waiting = shown.filter(
     (q) => q.yours && !q.answer && q.withdrawnAt === undefined,
   );
   const mine = waiting[0];
   // Whose box stands at the foot: the question that waited as the task
-  // was first read, and the comment box once that one is gone or where
-  // none did. A box never moves from under its writer, so a question
-  // that comes later takes its answer under its own buttons.
+  // was first read, and the comment box once that one is gone, where
+  // none did or where a comment was left half written. A box never
+  // moves from under its writer, so a question that comes later takes
+  // its answer under its own buttons.
   const [foot, setFoot] = useState<string>();
   if (asked && foot !== "comment" && !waiting.some((q) => q.id === foot)) {
-    setFoot(foot === undefined && mine ? mine.id : "comment");
+    const commenting = holdsUnsent(`${writer} page/${page}`);
+    setFoot(foot === undefined && mine && !commenting ? mine.id : "comment");
   }
 
   const [moving, setMoving] = useState(false);
@@ -232,7 +249,6 @@ export function TaskPane({
       : party.name || t("tasks.unknownSender");
   const who = mine?.by ?? partyOf(task, person);
   const name = nameOf(who);
-  const other = otherOf(task, person);
   const replyTo = (party: Party) =>
     t("cowork.task.task.replyTo", { name: nameOf(party) });
 
@@ -349,7 +365,7 @@ export function TaskPane({
             <TaskReply
               page={task.page}
               label={
-                other.id === person ? t("cowork.comment.reply") : replyTo(other)
+                who.id === person ? t("cowork.comment.reply") : replyTo(who)
               }
               tall
             />

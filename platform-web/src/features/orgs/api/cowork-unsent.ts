@@ -24,6 +24,15 @@ export const replyStore: ReplyStore = {
   },
 };
 
+/** Whether words not sent are kept under the screens' key. */
+export function holdsUnsent(key: string): boolean {
+  try {
+    return !!localStorage.getItem(PREFIX + key);
+  } catch {
+    return false;
+  }
+}
+
 /** Drops all that was not sent, as the person signs out. */
 export function dropUnsent() {
   forgetUnsent();

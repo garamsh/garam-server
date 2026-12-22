@@ -5,7 +5,7 @@ import type { Party, Task } from "@garam/design/cowork/port/model.ts";
  * and whoever gave what they got. It is the person only for a task
  * they gave themselves.
  */
-export const otherOf = (task: Task, person: string): Party =>
+const otherOf = (task: Task, person: string): Party =>
   task.requestedBy.id === person ? task.assignee : task.requestedBy;
 
 /**

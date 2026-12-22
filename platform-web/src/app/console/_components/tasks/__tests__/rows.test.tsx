@@ -161,6 +161,25 @@ describe("the name a task stands under", () => {
     expect(found).toHaveTextContent("Scout");
     expect(found).not.toHaveTextContent("Bob");
   });
+
+  it.each(["ask", "return"] as const)(
+    "is the one's who made the move where that was to %s",
+    async (move) => {
+      answerTasks([
+        coworkTask({
+          page: "p-1",
+          title: "Pick a day",
+          requestedBy: bob,
+          assignee: me,
+          last: { ...asks, move },
+        }),
+      ]);
+      inbox();
+      const found = await row("Pick a day");
+      expect(found).toHaveTextContent("Scout");
+      expect(found).not.toHaveTextContent("Bob");
+    },
+  );
 });
 
 describe("why a row asks for a look", () => {
