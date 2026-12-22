@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -6,13 +6,18 @@ import { describe, expect, it, vi } from "vitest";
 import CoworkTrash from "@/app/console/orgs/[org]/cowork/trash/page";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { answerCowork as answer, coworkPage } from "@/testing/mocks/cowork";
-import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
+import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
+import { Toasts } from "@/app/console/_components/cowork/toasts";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const pushed = vi.hoisted(() => [] as string[]);
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: (url: string) => pushed.push(url) }),
+}));
 
 const BASE = `${API_URL}/v1/orgs/acme/cowork`;
 const PLAN = coworkPage({ id: "p-plan", title: "Plan" });
@@ -62,7 +67,12 @@ async function render() {
     params: Promise.resolve({ org: "acme" }),
   });
   await renderServerComponent(
-    Promise.resolve(<LocaleProvider locale="en">{page}</LocaleProvider>),
+    Promise.resolve(
+      <LocaleProvider locale="en">
+        {page}
+        <Toasts />
+      </LocaleProvider>,
+    ),
   );
 }
 
@@ -87,7 +97,7 @@ describe("the Cowork trash", () => {
     expect(row("Learned")).toHaveTextContent(".memory");
   });
 
-  it("restores a page once confirmed", async () => {
+  it("restores at once and says the way to the page", async () => {
     const sent: string[] = [];
     await open();
     server.use(
@@ -96,11 +106,35 @@ describe("the Cowork trash", () => {
         return HttpResponse.json(PLAN);
       }),
     );
+    const user = userEvent.setup();
 
-    await act("Notes", "Restore");
+    await user.click(
+      within(row("Notes")).getByRole("button", { name: "Restore" }),
+    );
 
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await screen.findByText("Restored “Notes”")).toBeInTheDocument();
     expect(sent).toEqual(["p-notes"]);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(pushed).toEqual(["/console/orgs/acme/cowork/p-notes"]);
+  });
+
+  it("says a restore the platform refuses", async () => {
+    await open();
+    server.use(
+      http.post(`${BASE}/pages/:id/restore`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+
+    await userEvent
+      .setup()
+      .click(within(row("Board")).getByRole("button", { name: "Restore" }));
+
+    expect(
+      await screen.findByText(/do not have permission|permission/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Restored “Board”")).toBeNull();
   });
 
   it("deletes a page for good only once confirmed", async () => {
@@ -143,16 +177,91 @@ describe("the Cowork trash", () => {
     expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
   });
 
-  it("offers no act to a caller who may not write", async () => {
-    answer([PLAN]);
+  it("offers each page the acts its role and author allow", async () => {
+    await open([
+      coworkPage({
+        id: "p-view",
+        title: "Seen",
+        access: { role: "view", own: false },
+        author: "grn:root/iam/user/alice",
+      }),
+      coworkPage({
+        id: "p-comment",
+        title: "Noted",
+        access: { role: "comment", own: false },
+        author: "grn:root/iam/user/alice",
+      }),
+      coworkPage({
+        id: "p-edit",
+        title: "Edited",
+        access: { role: "edit", own: false },
+        author: "grn:root/iam/user/bob",
+      }),
+      coworkPage({
+        id: "p-mine",
+        title: "Mine",
+        access: { role: "edit", own: false },
+        author: "grn:root/iam/user/alice",
+      }),
+      coworkPage({
+        id: "p-managed",
+        title: "Managed",
+        access: { role: "manage", own: false },
+        author: "grn:root/iam/user/bob",
+      }),
+    ]);
+    const acts = (name: string) =>
+      within(row(name))
+        .queryAllByRole("button")
+        .map((button) => button.textContent);
+
+    expect(acts("Seen")).toEqual([]);
+    expect(acts("Noted")).toEqual([]);
+    expect(acts("Edited")).toEqual(["Restore"]);
+    expect(acts("Mine")).toEqual(["Restore", "Delete for good"]);
+    expect(acts("Managed")).toEqual(["Restore", "Delete for good"]);
+  });
+
+  it("leaves a place it cannot read blank, unlike an untitled one", async () => {
+    const blank = coworkPage({ id: "p-blank", title: "" });
+    answer([blank]);
+    const trashed = [
+      coworkPage({ id: "p-a", title: "Hidden", parent: "p-secret" }),
+      coworkPage({ id: "p-b", title: "Loose", parent: "p-blank" }),
+    ];
     server.use(
-      http.get(`${BASE}/pages`, () => HttpResponse.json({ pages: [BOARD] })),
-      answerPermissionChecks(() => "deny"),
+      http.get(`${BASE}/pages`, () => HttpResponse.json({ pages: trashed })),
+      http.get(`${BASE}/pages/p-secret`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
     );
     await render();
 
-    expect(row("Board")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
+    const from = (name: string) =>
+      within(row(name)).getAllByRole("cell")[2].textContent;
+    expect(from("Hidden")).toBe("");
+    expect(from("Loose")).toBe("Untitled");
+  });
+
+  it("reads no parent one by one where the tree was not read", async () => {
+    const read: string[] = [];
+    await open();
+    server.use(
+      http.get(`${BASE}/page-tree`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+      http.get(`${BASE}/pages/:id`, ({ params }) => {
+        read.push(String(params.id));
+        return HttpResponse.json(PLAN);
+      }),
+    );
+    cleanup();
+    await render();
+
+    expect(within(row("Notes")).getAllByRole("cell")[2]).toHaveTextContent(
+      /^$/,
+    );
+    expect(read).toEqual([]);
   });
 
   it("says an empty trash is empty", async () => {
