@@ -359,7 +359,7 @@ func TestDocumentAccess_PurgingAsksManageOnWhatIsRestrictedUnderThePage(t *testi
 	status, out = w.as("bob", http.MethodPost, nodes+"/"+topID+"/purge", nil)
 	assert.Equal(t, http.StatusForbidden, status, "but does not purge what they do not manage: %v", out)
 	status, out = w.as("ada", http.MethodPost, nodes+"/"+topID+"/purge", nil)
-	assert.Equal(t, http.StatusOK, status, "a manager does: %v", out)
+	assert.Equal(t, http.StatusNoContent, status, "a manager does: %v", out)
 }
 
 // TestDocumentAccess_AMeetingIsFoundByItsIDWhateverItsAge holds that an

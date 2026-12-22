@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,6 +53,8 @@ func TestPartiesOf_ABotActingByItsDelegatedTokenIsAskedWithItsOwner(t *testing.T
 type deskSession struct {
 	owner grn.GRN
 	gone  bool
+	// cut, where set, says whether the session was cut since.
+	cut *atomic.Bool
 }
 
 func (deskSession) Get(context.Context, string) (*authn.Session, error) {
@@ -59,7 +62,7 @@ func (deskSession) Get(context.Context, string) (*authn.Session, error) {
 }
 
 func (s deskSession) GetByID(_ context.Context, id string) (*authn.Session, error) {
-	if s.gone || id != "sid-desk" {
+	if s.gone || (s.cut != nil && s.cut.Load()) || id != "sid-desk" {
 		return nil, authn.ErrSessionNotFound
 	}
 	return &authn.Session{User: s.owner, ID: id, Kind: authn.SessionCLI, ExpiresAt: time.Now().Add(time.Hour)}, nil

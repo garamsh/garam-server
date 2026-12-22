@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,7 +18,11 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -179,4 +184,114 @@ func TestCoworkLive_AStreamIsClosedWhenTheReaderLosesThePage(t *testing.T) {
 	_, err = io.Copy(io.Discard, res.Body)
 	assert.NoError(t, err, "the server ends the stream; the reader did not give up")
 	assert.NoError(t, ctx.Err(), "and it did so before the test's own deadline")
+}
+
+// switchedBots is noPersonalBots where off switches every bot off.
+type switchedBots struct {
+	noPersonalBots
+	off *atomic.Bool
+}
+
+func (b switchedBots) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) {
+	return b.off.Load(), nil
+}
+
+// TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff holds
+// that a stream a bot opened with its delegated token, still allowed by
+// the policy, ends at the next keep-alive once the bot is switched off,
+// its owner suspended or the session of its device cut, and goes on
+// while none is.
+func TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff(t *testing.T) {
+	prev := api.SetLiveKeepAlive(20 * time.Millisecond)
+	t.Cleanup(func() { api.SetLiveKeepAlive(prev) })
+	for name, turn := range map[string]func(t *testing.T, d delegatedRead, off, cut *atomic.Bool){
+		"the bot is switched off":     func(_ *testing.T, _ delegatedRead, off, _ *atomic.Bool) { off.Store(true) },
+		"the device's session is cut": func(_ *testing.T, _ delegatedRead, _, cut *atomic.Bool) { cut.Store(true) },
+		"the owner is suspended": func(t *testing.T, d delegatedRead, _, _ *atomic.Bool) {
+			_, err := d.f.orgs.SuspendMember(testCtx(t), orgGRNOf(d.f.slug), userGRNOf("member-sub"), "")
+			require.NoError(t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			off, cut := &atomic.Bool{}, &atomic.Bool{}
+			d := newDelegatedReadHolding(t, deskSession{cut: cut}, switchedBots{off: off})
+			feed := feedStub{events: make(chan document.LiveEvent, 4)}
+			d.f.server.WithLive(&liveStub{}, feed)
+			srv := httptest.NewServer(d.f.handler)
+			defer srv.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			path := versioned(d.f.path("/cowork/nodes/" + planID + "/live/stream"))
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
+			require.NoError(t, err)
+			token := d.issue(t)
+			req.Header.Set("Authorization", dpop.TokenType+" "+token)
+			claims := dpoptest.Claims(http.MethodGet, "https://garam.test/api"+path, time.Now())
+			claims["ath"] = dpop.TokenHash(token)
+			req.Header.Set(dpop.Header, d.proving.Sign(t, d.proving.Header(t), claims))
+			res, err := http.DefaultClient.Do(req)
+			require.NoError(t, err)
+			defer res.Body.Close()
+			require.Equal(t, http.StatusOK, res.StatusCode)
+
+			lines := bufio.NewScanner(res.Body)
+			for range 3 {
+				require.True(t, lines.Scan(), "control: the stream is kept alive while every switch is on")
+			}
+			turn(t, d, off, cut)
+			for lines.Scan() {
+			}
+			assert.NoError(t, lines.Err(), "the server ends the stream; the bot did not give up")
+			assert.NoError(t, ctx.Err(), "and it did so before the test's own deadline")
+		})
+	}
+}
+
+// TestCoworkPage_AnUnreadablePageAndNoPageCostTheSameQuestions holds
+// that a write refused on a page the caller may not read, and on an ID
+// that names none, ask the policy service as often and answer the same,
+// so neither the answer nor its latency tells that the page exists.
+func TestCoworkPage_AnUnreadablePageAndNoPageCostTheSameQuestions(t *testing.T) {
+	f, _, _ := newLiveFixture(t)
+	const noPage = "0e5f6a10-0000-4000-8000-0000000000ff"
+	var asked int
+	f.grants = func(policydecision.Question) bool { asked++; return false }
+	f.probe = func(policydecision.Question) bool { asked++; return false }
+	count := func(method, id string) (int, int, string) {
+		asked = 0
+		rec := f.do(t, method, f.path("/cowork/pages/"+id), `{"version":1,"title":"Taken"}`, f.reader)
+		return asked, rec.Code, rec.Body.String()
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPatch, http.MethodDelete} {
+		held, heldCode, heldBody := count(method, liveID)
+		none, noneCode, noneBody := count(method, noPage)
+		assert.Equal(t, http.StatusNotFound, heldCode, method)
+		assert.Equal(t, noneCode, heldCode, method)
+		assert.Equal(t, noneBody, heldBody, method)
+		assert.NotZero(t, held, method)
+		assert.Equal(t, none, held, "%s asks the policy service as often", method)
+	}
+}
+
+// TestCoworkPage_AViewWithoutAFilterOrASortAnswersEmptyLists holds the
+// spec's two required lists of a view: a view that has neither answers
+// each empty and never null.
+func TestCoworkPage_AViewWithoutAFilterOrASortAnswersEmptyLists(t *testing.T) {
+	f := newRegistrationFixture(t)
+	store := newBotCowork()
+	store.nodes[liveID] = document.Node{ID: liveID, Title: "Plan", Kind: document.NodePage,
+		Sheet: &cowork.Sheet{Views: []cowork.View{{ID: "table", Name: "Table"}}}}
+	f.server.WithCowork(store)
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentRead}] = true
+	rec := f.do(t, http.MethodGet, f.path("/cowork/pages/"+liveID), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var page struct {
+		Sheet struct{ Views []map[string]json.RawMessage }
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.NotEmpty(t, page.Sheet.Views)
+	for _, v := range page.Sheet.Views {
+		assert.Equal(t, "[]", string(v["filter"]))
+		assert.Equal(t, "[]", string(v["sort"]))
+	}
 }
