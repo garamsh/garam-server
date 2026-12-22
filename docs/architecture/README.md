@@ -1711,12 +1711,13 @@ ADRs:
   action to its list; decision 1 superseded by 0192's `iam:bot.place`
 - [0188](./adr/0188-garam-keeps-a-connected-clusters-latest-report-as-untrusted-display-data-and-its-last-contact-from-its-token.md)
   — a connected cluster's latest report is kept, one per record,
-  replaced only by one observed later, with what names a declaration
+  the one accepted last since 0386, with what names a declaration
   not placed on the record dropped and every spec, status and message
   kept as display data; `lastContactAt` is written as the cluster's
   token resolves, at most once a second; a report is bounded at 4 MiB
   and 120 a minute; a declaration of a name the report shows
-  cluster-owned is refused 409; accepted, built (#2050)
+  cluster-owned is refused 409; accepted, built (#2050); superseded in
+  part by 0386
 - [0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
   — a bot garam declares is `grn:<org>/iam/bot/<declaration id>`,
   sharing that identifier space with the bot records ADR-0179
@@ -2994,3 +2995,7 @@ ADRs:
   read again while on show; a bot is drawn by its face; a message with
   no answer says why where the server tells, and can be sent again;
   amends 0276 and 0355; accepted
+- [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
+  — the report kept of a connected cluster is the one accepted last,
+  whatever its `observedAt`, so one sent again renews its arrival;
+  supersedes part of 0188; accepted

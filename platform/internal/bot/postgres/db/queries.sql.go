@@ -518,12 +518,11 @@ func (q *Queries) KeepModelUsage(ctx context.Context, arg KeepModelUsageParams) 
 	return result.RowsAffected(), nil
 }
 
-const keepReport = `-- name: KeepReport :execrows
+const keepReport = `-- name: KeepReport :exec
 INSERT INTO bot_reports (instance_grn, observed_at, received_at, report)
 VALUES ($1, $2, now(), $3)
 ON CONFLICT (instance_grn) DO UPDATE
 SET observed_at = EXCLUDED.observed_at, received_at = EXCLUDED.received_at, report = EXCLUDED.report
-WHERE bot_reports.observed_at < EXCLUDED.observed_at
 `
 
 type KeepReportParams struct {
@@ -532,14 +531,12 @@ type KeepReportParams struct {
 	Report      []byte
 }
 
-// A report replaces the kept one only where it was observed later
-// (REP-5); none answers zero rows.
-func (q *Queries) KeepReport(ctx context.Context, arg KeepReportParams) (int64, error) {
-	result, err := q.db.Exec(ctx, keepReport, arg.InstanceGrn, arg.ObservedAt, arg.Report)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// The report accepted last is the one kept, whatever its observedAt
+// (REP-5): a connector sends an unchanged observation again, and each
+// arrival renews received_at.
+func (q *Queries) KeepReport(ctx context.Context, arg KeepReportParams) error {
+	_, err := q.db.Exec(ctx, keepReport, arg.InstanceGrn, arg.ObservedAt, arg.Report)
+	return err
 }
 
 const listDeclarationChangesAfter = `-- name: ListDeclarationChangesAfter :many

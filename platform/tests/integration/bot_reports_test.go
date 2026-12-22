@@ -41,10 +41,10 @@ func objectNames(t *testing.T, s *botpg.Store, g grn.GRN) []string {
 	return out
 }
 
-// TestBotReports_TheReportObservedLatestIsKept holds REP-5 at the
-// store: a report replaces the kept one only where it was observed
-// later, and a record with none reads as none.
-func TestBotReports_TheReportObservedLatestIsKept(t *testing.T) {
+// TestBotReports_TheReportAcceptedLastIsKept holds REP-5 at the store:
+// a report replaces the kept one whatever its observedAt, and a record
+// with none reads as none.
+func TestBotReports_TheReportAcceptedLastIsKept(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := botpg.New(p)
@@ -55,11 +55,11 @@ func TestBotReports_TheReportObservedLatestIsKept(t *testing.T) {
 
 	at := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	require.NoError(t, s.KeepReport(ctx, g, clusterReport(at, "Bot", "first")))
-	require.NoError(t, s.KeepReport(ctx, g, clusterReport(at.Add(-time.Second), "Bot", "older")))
 	require.NoError(t, s.KeepReport(ctx, g, clusterReport(at, "Bot", "same-instant")))
-	assert.Equal(t, []string{"first"}, objectNames(t, s, g), "an older report, and one of the same instant, are ignored")
-	require.NoError(t, s.KeepReport(ctx, g, clusterReport(at.Add(time.Second), "Bot", "newer")))
-	assert.Equal(t, []string{"newer"}, objectNames(t, s, g), "the control: a later report replaces it")
+	assert.Equal(t, []string{"same-instant"}, objectNames(t, s, g), "one of the same instant replaces it")
+	require.NoError(t, s.KeepReport(ctx, g, clusterReport(at.Add(-time.Second), "Bot", "older")))
+	assert.Equal(t, []string{"older"}, objectNames(t, s, g),
+		"one observed earlier replaces it: the client's clock orders nothing")
 	kept, err = s.LatestReport(ctx, g)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"persona":{"role":"Lead"}}`, string(kept.Report.Objects[0].Spec), "spec is kept as sent")

@@ -187,7 +187,8 @@ export function availabilityState(
       reason === "ReportStale"
         ? t("apps.declared.stale", { place })
         : t("apps.declared.unreadable", { place }),
-    answers: false,
+    // A stale report says nothing of why the bot would not answer.
+    answers: reason === "ReportStale",
   };
 }
 
