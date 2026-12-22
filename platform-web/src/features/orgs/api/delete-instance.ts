@@ -55,7 +55,7 @@ export async function deleteInstance(
   // listed; another connector's instance leaves its own page.
   redirect(
     installation === CONNECTOR
-      ? `/console/orgs/${org}/connectors`
+      ? `/console/orgs/${org}/connectors#bot-clusters`
       : `/console/orgs/${org}/connectors/services/${encodeURIComponent(installation)}`,
   );
 }

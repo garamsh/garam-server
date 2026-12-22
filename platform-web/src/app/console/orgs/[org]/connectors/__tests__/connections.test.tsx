@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { Connections } from "@/app/console/orgs/[org]/connectors/_components/connections";
+import { ConnectionDetails } from "@/app/console/orgs/[org]/connectors/_components/connections";
 import { startConnection } from "@/features/orgs/actions";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -63,11 +63,11 @@ describe("app connections", () => {
     );
     const user = userEvent.setup();
     const { container } = render(
-      <Connections
+      <ConnectionDetails
         org="acme"
         locale="en"
-        connections={[connection]}
-        providers={[tracker]}
+        connection={connection}
+        provider={tracker}
         bots={bots}
         canWrite={true}
       />,
@@ -92,11 +92,11 @@ describe("app connections", () => {
 
   it("leaves the bots unoffered where garam did not answer them", () => {
     const { container } = render(
-      <Connections
+      <ConnectionDetails
         org="acme"
         locale="en"
-        connections={[connection]}
-        providers={[tracker]}
+        connection={connection}
+        provider={tracker}
         bots={undefined}
         canWrite={true}
       />,

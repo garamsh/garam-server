@@ -26,12 +26,10 @@ export const placesEn = {
   "places.state.notChecked": "Not checked",
   "places.state.notRead": "its last contact was not read",
   "places.state.notConnected": "Not connected",
-  "places.state.noControl": "its control service has not connected yet",
+  "places.state.noControl": "Its control service has not connected yet.",
   "places.state.noManager": "its cluster manager is not registered",
   "places.state.notShown": "you are not shown its last contact",
   "places.state.noReport": "No report yet",
-  "places.state.noContact": "no contact is recorded",
-  "places.state.appNoContact": "it has not made contact",
   "places.connect.trigger": "Connect a cluster",
   "places.connect.step1":
     "Step 1 of 4: register its two identities, the cluster manager and the control service. Each gets its own key in the next step.",

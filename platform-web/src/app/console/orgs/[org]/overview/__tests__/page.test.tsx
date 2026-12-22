@@ -141,7 +141,10 @@ describe("Admin's overview", () => {
       "Register a bot cluster",
       "Make a bot",
     ]);
-    expect(links[1]).toHaveAttribute("href", "/console/orgs/acme/connectors");
+    expect(links[1]).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/connectors#bot-clusters",
+    );
     // One member: there is no one to mail, so the button is not there.
     expect(screen.queryByRole("button", { name: "Mail everyone" })).toBeNull();
   });

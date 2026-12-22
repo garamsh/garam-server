@@ -103,7 +103,7 @@ describe("new agent page", () => {
     ).toHaveAttribute("href", expect.stringMatching(/\/download$/));
     expect(
       screen.getByRole("link", { name: "Register a bot cluster" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/connectors");
+    ).toHaveAttribute("href", "/console/orgs/acme/connectors#bot-clusters");
     expect(screen.queryByRole("list", { name: "New bot steps" })).toBeNull();
   });
 
@@ -116,7 +116,7 @@ describe("new agent page", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open clusters" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/connectors/clusters",
+      "/console/orgs/acme/connectors#bot-clusters",
     );
   });
 

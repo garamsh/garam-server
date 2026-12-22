@@ -143,7 +143,10 @@ function PlaceCell({
   }
 }
 
-/** One state per row: dot, word, and one short sentence. */
+/**
+ * One state per row: dot and word, and a short sentence where it says
+ * more than the word does.
+ */
 function State({
   tone,
   word,
@@ -151,12 +154,14 @@ function State({
 }: {
   tone: StatusTone;
   word: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-1.5">
       <StatusDot tone={tone} label={word} />
-      <span className="text-xs text-muted-foreground">· {children}</span>
+      {children !== undefined && (
+        <span className="text-xs text-muted-foreground">· {children}</span>
+      )}
     </div>
   );
 }
@@ -213,11 +218,7 @@ function ClusterState({
     );
   }
   if (!operator.controlService) {
-    return (
-      <State tone="neutral" word={t("places.state.notConnected")}>
-        {t("places.state.noControl")}
-      </State>
-    );
+    return <State tone="neutral" word={t("places.state.notConnected")} />;
   }
   if (!operator.manager) {
     return (
@@ -240,11 +241,7 @@ function ClusterState({
       </State>
     );
   }
-  return (
-    <State tone="neutral" word={t("places.state.noReport")}>
-      {t("places.state.noContact")}
-    </State>
-  );
+  return <State tone="neutral" word={t("places.state.noReport")} />;
 }
 
 function StatusCell({
@@ -267,11 +264,7 @@ function StatusCell({
         );
       }
       if (place.lastContact === null) {
-        return (
-          <State tone="neutral" word={t("places.state.noReport")}>
-            {t("places.state.appNoContact")}
-          </State>
-        );
+        return <State tone="neutral" word={t("places.state.noReport")} />;
       }
       return (
         <State tone="ok" word={t("places.state.connected")}>

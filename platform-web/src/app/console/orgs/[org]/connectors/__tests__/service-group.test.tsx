@@ -30,27 +30,30 @@ function renderPage() {
   );
 }
 
-/** The table row that names an app. */
+/** The list row that names a service. */
 function rowOf(name: string) {
-  return screen.getByRole("row", { name: new RegExp(name) });
+  const row = screen
+    .getAllByRole("listitem")
+    .find((item) => item.textContent?.includes(name));
+  if (!row) throw new Error(`no row names ${name}`);
+  return row;
 }
 
 describe("the services group's connectors", () => {
-  it("lists each connector by name with its slug where the name does not say it, and prints no GRN", async () => {
+  it("lists each connector by name and one line, with no GRN", async () => {
     const { container } = await renderPage();
 
-    // "Deploy helper" already reads as deploy-helper.
+    expect(rowOf("Deploy helper")).toHaveTextContent(deployHelper.description);
     expect(rowOf("Deploy helper")).not.toHaveTextContent("deploy-helper");
     expect(container.textContent).not.toContain("grn:");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   // Its instances are the clusters of the other group.
   it("leaves the connector program out, whose instances are bot clusters", async () => {
     await renderPage();
 
-    expect(
-      screen.queryByRole("row", { name: /Bot connector/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Bot connector")).not.toBeInTheDocument();
   });
 
   it("offers installing what is not installed", async () => {
@@ -79,9 +82,8 @@ describe("the services group's connectors", () => {
     await renderPage();
 
     const row = within(rowOf("Deploy helper"));
-    expect(
-      row.getByRole("link", { name: "Open Deploy helper" }),
-    ).toHaveAttribute(
+    expect(row.getByText("Installed")).toBeInTheDocument();
+    expect(row.getByRole("link", { name: "Deploy helper" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/connectors/services/deploy-helper",
     );
@@ -90,10 +92,29 @@ describe("the services group's connectors", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("says how many clusters each connector runs", async () => {
+  it("says nothing is empty beside a service it lists", async () => {
     await renderPage();
 
-    expect(rowOf("Deploy helper")).toHaveTextContent("One");
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("says in one line that there is no service, where there is none", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/apps`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/connections`, () =>
+        HttpResponse.json({ connections: [] }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
+        HttpResponse.json({ providers: [] }),
+      ),
+    );
+
+    await renderPage();
+
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "There is no service to connect or install yet.",
+    );
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 
   it("leaves installing out for a caller the server denies it", async () => {
@@ -134,7 +155,7 @@ describe("the services group's connectors", () => {
 
     await renderPage();
 
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText("Deploy helper")).not.toBeInTheDocument();
     expect(
       screen.getByText(/this organization's connectors/),
     ).toBeInTheDocument();
@@ -147,7 +168,7 @@ describe("the services group's connectors", () => {
 
     await renderPage();
 
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText("Deploy helper")).not.toBeInTheDocument();
     expect(
       screen.getByText(/this organization's connectors/),
     ).toBeInTheDocument();

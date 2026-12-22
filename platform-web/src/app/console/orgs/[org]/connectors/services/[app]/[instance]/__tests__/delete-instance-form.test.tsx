@@ -73,7 +73,9 @@ describe("delete cluster form", () => {
     await user.click(confirm);
 
     expect(
-      await screen.findByText("NEXT_REDIRECT:/console/orgs/acme/connectors"),
+      await screen.findByText(
+        "NEXT_REDIRECT:/console/orgs/acme/connectors#bot-clusters",
+      ),
     ).toBeInTheDocument();
     expect(deleted).toEqual([
       "/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c",

@@ -4,8 +4,15 @@ import { Check } from "lucide-react";
 import { useActionState, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
-import { Badge } from "@garam/design/ui/badge";
 import { Button } from "@garam/design/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@garam/design/ui/dialog";
 import { Input } from "@garam/design/ui/input";
 import { LocalTime } from "@/components/local-time";
 import {
@@ -25,79 +32,27 @@ const idleStart: StartConnectionState = { status: "idle" };
 const idleWrite: ConnectionWriteState = { status: "idle" };
 
 /**
- * The organization's app connections and, for whoever may change them,
- * the controls that do: connect an app, connect one again, choose the
- * bots it serves and disconnect it (ADR-0342). A connection's tokens
- * never reach the console; what it shows is what garam keeps beside
- * them.
+ * What a connection's row unfolds: what garam keeps beside its tokens,
+ * which never reach the console, and, for whoever may change it, the
+ * controls that do: connect it again, connect another account of the
+ * same service, disconnect it and choose the bots it serves (ADR-0342).
  *
  * `bots` is absent where garam did not answer them; the choice of bots
  * is then left as it is rather than offered from a partial list.
  */
-export function Connections({
-  org,
-  locale,
-  connections,
-  providers,
-  bots,
-  canWrite,
-}: {
-  org: string;
-  locale: Locale;
-  connections: Connection[];
-  providers: ConnectionProvider[];
-  bots: Bot[] | undefined;
-  canWrite: boolean;
-}) {
-  const t = useTranslator();
-  const displayName = (id: string) =>
-    providers.find((provider) => provider.id === id)?.displayName ?? id;
-  return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      {connections.length === 0 ? (
-        <p role="note" className="text-muted-foreground">
-          {t("connections.none")}
-        </p>
-      ) : (
-        <ul aria-label={t("connections.list")} className="flex flex-col gap-4">
-          {connections.map((connection) => (
-            <li key={connection.name}>
-              <ConnectionCard
-                org={org}
-                locale={locale}
-                connection={connection}
-                providerName={displayName(connection.provider)}
-                bots={bots}
-                canWrite={canWrite}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {canWrite &&
-        (providers.length === 0 ? (
-          <p className="text-muted-foreground">
-            {t("connections.noProviders")}
-          </p>
-        ) : (
-          <ConnectForm org={org} providers={providers} />
-        ))}
-    </div>
-  );
-}
-
-function ConnectionCard({
+export function ConnectionDetails({
   org,
   locale,
   connection,
-  providerName,
+  provider,
   bots,
   canWrite,
 }: {
   org: string;
   locale: Locale;
   connection: Connection;
-  providerName: string;
+  /** Undefined where garam no longer offers the connection's service. */
+  provider: ConnectionProvider | undefined;
   bots: Bot[] | undefined;
   canWrite: boolean;
 }) {
@@ -105,28 +60,21 @@ function ConnectionCard({
   const lapsed = connection.status === "reconnect_needed";
   const { allBots, bots: chosen } = connection.allowList;
   return (
-    <article className="flex flex-col gap-3 rounded-xl border p-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex max-w-3xl flex-col gap-3">
+      {canWrite && (
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold">{connection.name}</h2>
-          <Badge variant={lapsed ? "destructive" : "default"}>
-            {lapsed
-              ? t("connections.reconnectNeeded")
-              : t("connections.connected")}
-          </Badge>
-        </div>
-        {canWrite && (
-          <div className="flex flex-wrap items-center gap-2">
+          {/* A lapsed one is connected again from its row. */}
+          {!lapsed && (
             <Reconnect
               org={org}
               name={connection.name}
               provider={connection.provider}
-              primary={lapsed}
             />
-            <Disconnect org={org} name={connection.name} />
-          </div>
-        )}
-      </header>
+          )}
+          {provider && <ConnectDialog org={org} provider={provider} another />}
+          <Disconnect org={org} name={connection.name} />
+        </div>
+      )}
       {lapsed && (
         <p className="text-muted-foreground">
           {t("connections.reconnectNeededHint")}
@@ -134,7 +82,7 @@ function ConnectionCard({
       )}
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
         <dt className="text-muted-foreground">{t("connections.provider")}</dt>
-        <dd>{providerName}</dd>
+        <dd>{provider?.displayName ?? connection.provider}</dd>
         <dt className="text-muted-foreground">{t("connections.scopes")}</dt>
         <dd className="break-words">
           {connection.scopes.length > 0
@@ -172,7 +120,7 @@ function ConnectionCard({
             bots={bots}
           />
         ))}
-    </article>
+    </div>
   );
 }
 
@@ -287,16 +235,16 @@ function AllowListForm({
 }
 
 /** Connects the app again under the name it has, through its consent. */
-function Reconnect({
+export function Reconnect({
   org,
   name,
   provider,
-  primary,
+  primary = false,
 }: {
   org: string;
   name: string;
   provider: string;
-  primary: boolean;
+  primary?: boolean;
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
@@ -316,6 +264,7 @@ function Reconnect({
       )}
       <Button
         type="submit"
+        size="sm"
         variant={primary ? "default" : "outline"}
         disabled={!hydrated || pending}
         aria-label={t("connections.reconnectLabel", { name })}
@@ -354,13 +303,61 @@ function Disconnect({ org, name }: { org: string; name: string }) {
   );
 }
 
-/** Starts connecting an app under a name, through the app's consent. */
-function ConnectForm({
+/**
+ * Connects a service under a name, through the service's consent. The
+ * name offered is the service's own, save for another account of one
+ * already connected.
+ */
+export function ConnectDialog({
   org,
-  providers,
+  provider,
+  another = false,
 }: {
   org: string;
-  providers: ConnectionProvider[];
+  provider: ConnectionProvider;
+  another?: boolean;
+}) {
+  const t = useTranslator();
+  const hydrated = useHydrated();
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!hydrated}
+          aria-label={
+            another
+              ? undefined
+              : t("connections.connectNamed", { name: provider.displayName })
+          }
+        >
+          {another ? t("connections.another") : t("connections.connect")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined}>
+        <ConnectForm
+          org={org}
+          provider={provider}
+          defaultName={another ? "" : provider.id}
+          onCancel={() => setOpen(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ConnectForm({
+  org,
+  provider,
+  defaultName,
+  onCancel,
+}: {
+  org: string;
+  provider: ConnectionProvider;
+  defaultName: string;
+  onCancel: () => void;
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
@@ -375,24 +372,14 @@ function ConnectForm({
         ? state.message
         : undefined;
   return (
-    <form action={formAction} className="flex flex-col gap-3">
-      <h2 className="font-medium">{t("connections.formTitle")}</h2>
+    <form action={formAction} className="flex flex-col gap-4">
+      <DialogHeader>
+        <DialogTitle>
+          {t("connections.connectNamed", { name: provider.displayName })}
+        </DialogTitle>
+      </DialogHeader>
       <input type="hidden" name="org" value={org} />
-      <label className="flex flex-col gap-1">
-        <span>{t("connections.chooseProvider")}</span>
-        <select
-          name="provider"
-          defaultValue={providers[0]?.id}
-          disabled={!hydrated}
-          className="h-8 rounded-md border bg-background px-2"
-        >
-          {providers.map((provider) => (
-            <option key={provider.id} value={provider.id}>
-              {provider.displayName}
-            </option>
-          ))}
-        </select>
-      </label>
+      <input type="hidden" name="provider" value={provider.id} />
       <FormField
         label={t("connections.name")}
         hint={t("connections.nameHint")}
@@ -402,17 +389,21 @@ function ConnectForm({
           <Input
             {...control}
             name="name"
+            defaultValue={defaultName}
             autoComplete="off"
             required
             disabled={!hydrated}
           />
         )}
       </FormField>
-      <div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          {t("shared.cancel")}
+        </Button>
         <Button type="submit" disabled={!hydrated || pending}>
           {pending ? t("connections.connecting") : t("connections.connect")}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

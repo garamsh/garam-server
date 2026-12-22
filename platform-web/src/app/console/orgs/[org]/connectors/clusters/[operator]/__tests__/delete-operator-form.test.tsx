@@ -96,7 +96,9 @@ describe("delete operator form", () => {
     await user.click(confirm);
 
     expect(
-      await screen.findByText("NEXT_REDIRECT:/console/orgs/acme/connectors"),
+      await screen.findByText(
+        "NEXT_REDIRECT:/console/orgs/acme/connectors#bot-clusters",
+      ),
     ).toBeInTheDocument();
     expect(deleted).toEqual(["/v1/orgs/acme/operators/field-one"]);
   });

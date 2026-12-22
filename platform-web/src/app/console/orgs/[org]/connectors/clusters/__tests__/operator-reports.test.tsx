@@ -480,9 +480,7 @@ describe("the clusters list: each cluster's last contact", () => {
     await renderList();
 
     await vi.waitFor(() =>
-      expect(status("Field cluster one")).toHaveTextContent(
-        "No report yet· no contact is recorded",
-      ),
+      expect(status("Field cluster one")).toHaveTextContent("No report yet"),
     );
   });
 
@@ -515,9 +513,7 @@ describe("the clusters list: each cluster's last contact", () => {
 
     await renderList();
 
-    expect(status("Field cluster one")).toHaveTextContent(
-      "Not connected· its control service has not connected yet",
-    );
+    expect(status("Field cluster one")).toHaveTextContent("Not connected");
     expect(
       screen.queryByText("The control service can't be used here"),
     ).not.toBeInTheDocument();

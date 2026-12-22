@@ -17,8 +17,7 @@ import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { Section } from "../../../../_components/section";
-import { AppTable } from "../services/_components/app-table";
-import { Connections } from "./connections";
+import { ServiceList } from "./service-list";
 
 // What garam's callback says of a connect it finished (ADR-0342).
 const RESULTS = ["connected", "denied", "failed"] as const;
@@ -30,12 +29,11 @@ function resultOf(value: string | undefined): Result | undefined {
 
 /**
  * The services group: the outside services the organization's bots use.
- * It holds the accounts it connected (ADR-0342), each with whether its
- * grant still renews and which bots may be given its access token, and
- * the connectors it may install (ADR-0192), save the connector program,
- * whose instances are the clusters of the other group. Each of the two
- * is read for itself, so a refused or unanswered one is said and the
- * other is still shown.
+ * One list holds the accounts it connected (ADR-0342), the services it
+ * may connect and the connectors it may install (ADR-0192), save the
+ * connector program, whose instances are the clusters of the other
+ * group. Accounts and connectors are each read for themselves, so a
+ * refused or unanswered read is said and the rest is still shown.
  *
  * An administrator connects, reconnects and disconnects here and
  * chooses the bots; the group asks once whether the caller may
@@ -88,63 +86,71 @@ export async function ServiceGroup({
       : [],
   );
   const services =
-    apps.status === "ok"
+    apps.status === "ok" && installations.status !== "unreachable"
       ? apps.data.filter((app) => app.slug !== CONNECTOR)
       : [];
+  // The accounts and what offers one are one subject to the reader, said
+  // as the accounts' own read answered before what offers one.
+  const accounts =
+    connections.status === "ok" ? providers.status : connections.status;
+  const appReads = [apps.status, installations.status];
+  const offered = providers.status === "ok" ? providers.data : [];
+  const connected = connections.status === "ok" ? connections.data : undefined;
+  const rows =
+    services.length +
+    (connected?.length ?? 0) +
+    (connected ? offered.length : 0);
+  // Only a whole read says there is nothing.
+  const complete = accounts === "ok" && apps.status === "ok";
 
   return (
     <Section region title={t("connections.group")}>
-      {connections.status === "unreachable" ? (
+      {accounts === "unreachable" ? (
         <ApiUnreachable subject={t("connections.subject")} />
-      ) : connections.status === "forbidden" ? (
+      ) : accounts === "forbidden" ? (
         <RefusedRead subject={t("connections.subject")} />
-      ) : (
-        <>
-          {ended && connection && (
-            <Banner
-              tone={
-                ended === "connected"
-                  ? "ok"
-                  : ended === "denied"
-                    ? "info"
-                    : "warn"
-              }
-              title={t(`connections.result.${ended}`, { name: connection })}
-            >
-              {t(`connections.result.${ended}Hint`)}
-            </Banner>
-          )}
-          <Connections
-            org={org}
-            locale={locale}
-            connections={connections.data}
-            providers={providers.status === "ok" ? providers.data : []}
-            bots={bots.status === "ok" ? bots.data : undefined}
-            canWrite={permissions.get("write") !== "denied"}
-          />
-        </>
-      )}
-      {apps.status === "unreachable" ||
-      installations.status === "unreachable" ? (
+      ) : null}
+      {appReads.includes("unreachable") ? (
         <ApiUnreachable subject={t("apps.subject")} />
       ) : apps.status === "forbidden" ? (
         <RefusedRead subject={t("apps.subject")} />
+      ) : null}
+      {connected && ended && connection && (
+        <Banner
+          tone={
+            ended === "connected" ? "ok" : ended === "denied" ? "info" : "warn"
+          }
+          title={t(`connections.result.${ended}`, { name: connection })}
+        >
+          {t(`connections.result.${ended}Hint`)}
+        </Banner>
+      )}
+      {rows > 0 ? (
+        <ServiceList
+          org={org}
+          locale={locale}
+          connections={connected}
+          providers={offered}
+          bots={bots.status === "ok" ? bots.data : undefined}
+          apps={services.map((app) => ({
+            ...app,
+            installed: installed.has(app.slug),
+          }))}
+          appsHref={orgHref(org, "connectors/services")}
+          projects={
+            projects.status === "ok"
+              ? projects.data.map(({ grn, name }) => ({ grn, name }))
+              : []
+          }
+          canWrite={permissions.get("write") !== "denied"}
+          canInstall={permissions.get("install") !== "denied"}
+          unfolded={ended === "connected" ? connection : undefined}
+        />
       ) : (
-        services.length > 0 && (
-          <AppTable
-            org={org}
-            appsHref={orgHref(org, "connectors/services")}
-            canInstall={permissions.get("install") !== "denied"}
-            projects={
-              projects.status === "ok"
-                ? projects.data.map(({ grn, name }) => ({ grn, name }))
-                : []
-            }
-            apps={services.map((app) => ({
-              ...app,
-              installed: installed.has(app.slug),
-            }))}
-          />
+        complete && (
+          <p role="note" className="text-muted-foreground">
+            {t("connections.empty")}
+          </p>
         )
       )}
     </Section>

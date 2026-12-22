@@ -94,7 +94,22 @@ describe("the connectors screen", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(services()).getByText("No service is connected yet."),
+      within(services()).getByRole("list", { name: "Services" }),
     ).toBeInTheDocument();
+  });
+  // The caller who may not read operators, garam's own refusal of the
+  // one read, still has every service.
+  it("shows the services to a caller who cannot read the clusters", async () => {
+    server.use(refuse("operators"));
+
+    await renderPage();
+
+    expect(within(services()).getByText("Deploy helper")).toBeInTheDocument();
+    expect(
+      within(services()).getByRole("button", {
+        name: "Install Deploy helper",
+      }),
+    ).toBeInTheDocument();
+    expect(within(services()).queryByText(/You can't view/)).toBeNull();
   });
 });

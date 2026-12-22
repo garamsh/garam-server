@@ -1,4 +1,5 @@
 import { match } from "next/dist/compiled/path-to-regexp";
+import { unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
 
 import nextConfig from "../../next.config";
@@ -76,6 +77,20 @@ describe("old console addresses", () => {
     ).toBeNull();
     expect(await redirectOf("/console/orgs/acme/settings")).toBeNull();
     expect(await redirectOf("/console/orgs/acme/teams")).toBeNull();
+  });
+
+  // Asked of Next's own matcher, which is what carries a query over. Its
+  // testing helper writes a query after a destination's fragment, unlike
+  // the server, so `?connect` is asked of the real server end to end.
+  it("keep the query the consent callback comes back with", async () => {
+    const response = await unstable_getResponseFromNextConfig({
+      url: "http://console.test/console/orgs/acme/connections?connection=tracker&result=connected",
+      nextConfig,
+    });
+
+    expect(response.headers.get("location")).toBe(
+      "http://console.test/console/orgs/acme/connectors?connection=tracker&result=connected",
+    );
   });
 
   it("are not permanent, so a later address is not remembered for good", async () => {

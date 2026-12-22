@@ -228,6 +228,21 @@ export default async function OperatorPage({ params, searchParams }: Params) {
               </span>
             ),
           },
+          // Why the list says a cluster is not connected.
+          ...(operators.status === "ok" &&
+          o.manager === undefined &&
+          control === undefined
+            ? [
+                {
+                  term: t("places.op.controlService"),
+                  description: (
+                    <span className="text-muted-foreground">
+                      {t("places.state.noControl")}
+                    </span>
+                  ),
+                },
+              ]
+            : []),
           ...(allowed("readReports")
             ? [
                 {

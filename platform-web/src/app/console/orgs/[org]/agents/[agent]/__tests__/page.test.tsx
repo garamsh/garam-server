@@ -268,7 +268,7 @@ describe("agent page", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open clusters" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/connectors/clusters",
+      "/console/orgs/acme/connectors#bot-clusters",
     );
   });
 

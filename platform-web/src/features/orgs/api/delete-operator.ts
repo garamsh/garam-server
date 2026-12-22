@@ -55,5 +55,5 @@ export async function deleteOperator(
 
   revalidatePath(`/console/orgs/${org}/connectors`, "layout");
   revalidatePath(`/console/orgs/${org}/agents`);
-  redirect(`/console/orgs/${org}/connectors`);
+  redirect(`/console/orgs/${org}/connectors#bot-clusters`);
 }

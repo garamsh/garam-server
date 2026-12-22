@@ -1,4 +1,5 @@
 import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -67,22 +68,47 @@ describe("the services group's connections", () => {
 
     await renderServerComponent(page());
 
-    const list = screen.getByRole("list", { name: "Connected services" });
-    const [eng, ops] = within(list).getAllByRole("article");
+    const list = screen.getByRole("list", { name: "Services" });
+    const [eng, ops] = within(list).getAllByRole("listitem");
     expect(within(eng).getByText("Connected")).toBeInTheDocument();
-    expect(within(eng).getByText("Issue tracker")).toBeInTheDocument();
-    expect(within(eng).getByText("sam")).toBeInTheDocument();
-    expect(
-      within(eng).getByText("Every bot of the organization", {
-        selector: "dd",
-      }),
-    ).toBeInTheDocument();
-    expect(within(ops).getByText("Reconnect needed")).toBeInTheDocument();
-    expect(within(ops).getByText("No bot yet")).toBeInTheDocument();
+    expect(eng).toHaveTextContent(
+      "Issue tracker · Every bot of the organization",
+    );
+    expect(within(ops).queryByText("Connected")).toBeNull();
     expect(
       within(ops).getByRole("button", { name: "Connect ops-tracker again" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    // A service already connected is not offered a second row.
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("note")).toBeNull();
+
+    await userEvent.click(
+      within(eng).getByRole("button", { name: "eng-tracker" }),
+    );
+    expect(within(eng).getByText("sam")).toBeInTheDocument();
+    expect(
+      within(eng).getByRole("button", { name: "Disconnect eng-tracker" }),
+    ).toBeInTheDocument();
+    expect(
+      within(eng).getByRole("button", { name: "Connect another account" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers connecting a service not yet connected, under its own name", async () => {
+    language.value = "en";
+    answer([]);
+
+    await renderServerComponent(page());
+    await userEvent.click(
+      screen.getByRole("button", { name: "Connect Issue tracker" }),
+    );
+
+    const dialog = screen.getByRole("dialog", {
+      name: "Connect Issue tracker",
+    });
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue(
+      "tracker",
+    );
   });
 
   it("says how a connect ended when garam sends the browser back", async () => {
@@ -95,6 +121,11 @@ describe("the services group's connections", () => {
       page({ connection: "eng-tracker", result: "connected" }),
     );
     expect(screen.getByText("eng-tracker is connected.")).toBeInTheDocument();
+    // Its row opens on the choice of bots the banner asks for.
+    expect(screen.getByRole("button", { name: "eng-tracker" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     cleanup();
 
     await renderServerComponent(
@@ -121,8 +152,8 @@ describe("the services group's connections", () => {
 
     await renderServerComponent(page());
 
-    expect(screen.getByText("eng-tracker")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "eng-tracker" }));
+    expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
@@ -160,9 +191,11 @@ describe("the services group's connections", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "서비스" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "서비스" })).toHaveTextContent(
+      "Issue tracker",
+    );
     expect(
-      screen.getByText("연결한 서비스가 아직 없습니다."),
+      screen.getByRole("button", { name: "Issue tracker 연결" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "연결" })).toBeInTheDocument();
   });
 });

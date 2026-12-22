@@ -84,6 +84,14 @@ describe("operator page", () => {
     expect(fact("Registered")).toHaveTextContent("by Alice");
   });
 
+  it("says why the list reads it as not connected", async () => {
+    await renderOperator();
+
+    expect(fact("Control service")).toHaveTextContent(
+      "Its control service has not connected yet.",
+    );
+  });
+
   it("lists its keys with their state and last sign-in, and offers rotating and revoking", async () => {
     await renderOperator("keys");
 

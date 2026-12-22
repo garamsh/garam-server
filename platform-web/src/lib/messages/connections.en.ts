@@ -5,9 +5,13 @@ export const connectionsEn = {
   "connections.title": "Connectors",
   "connections.description": "The services bots use and where bots run.",
   "connections.group": "Services",
-  "connections.list": "Connected services",
+  "connections.list": "Services",
   "connections.subject": "this organization's connected services",
-  "connections.none": "No service is connected yet.",
+  "connections.empty": "There is no service to connect or install yet.",
+  "connections.offered": "Connect an account for bots to use.",
+  "connections.notConnected": "Not connected",
+  "connections.connectNamed": "Connect {name}",
+  "connections.another": "Connect another account",
   "connections.connected": "Connected",
   "connections.reconnectNeeded": "Reconnect needed",
   "connections.reconnectNeededHint":
@@ -35,17 +39,13 @@ export const connectionsEn = {
   "connections.disconnecting": "Disconnecting…",
   "connections.disconnectLabel": "Disconnect {name}",
   "connections.reconnectLabel": "Connect {name} again",
-  "connections.formTitle": "Connect a service",
   "connections.name": "Name",
   "connections.nameHint":
     "How bots and this page name the connection: lowercase letters, digits and hyphens. A connection of the same service under this name is connected again.",
-  "connections.chooseProvider": "Service",
   "connections.connect": "Connect",
   "connections.connecting": "Opening the service…",
   "connections.invalid":
     "Give a name of lowercase letters, digits and hyphens, and choose a service.",
-  "connections.noProviders":
-    "This deployment lets no service be connected. Its operator lists the services garam may connect.",
   "connections.result.connected": "{name} is connected.",
   "connections.result.connectedHint":
     "No bot is given its token until you choose which may use it.",

@@ -85,6 +85,25 @@ async function keepSecret(page: Page, title: string): Promise<string> {
 }
 
 test.describe("operators", () => {
+  test("redirects an old list address with its query, ahead of the group's fragment", async ({
+    page,
+    signedIn,
+  }) => {
+    const org = `/console/orgs/${signedIn.orgSlug}`;
+    for (const [from, to] of [
+      ["clusters?connect=field-one", "?connect=field-one#bot-clusters"],
+      [
+        "connections?connection=tracker&result=connected",
+        "?connection=tracker&result=connected",
+      ],
+    ]) {
+      const response = await page.request.get(`${org}/${from}`, {
+        maxRedirects: 0,
+      });
+      expect(response.headers().location).toBe(`${org}/connectors${to}`);
+    }
+  });
+
   test("keeps Connect a cluster open when its request is answered 503, then registers on the retry (#1631)", async ({
     page,
     signedIn,
@@ -421,7 +440,7 @@ test.describe("operators", () => {
     await dialog
       .getByRole("button", { name: "Delete operator", exact: true })
       .click();
-    await expect(page).toHaveURL(operators);
+    await expect(page).toHaveURL(`${operators}#bot-clusters`);
     await expect(
       page.getByRole("link", { name: "new", exact: true }),
     ).toBeHidden();

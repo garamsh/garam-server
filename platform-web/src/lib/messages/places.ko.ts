@@ -32,8 +32,6 @@ export const placesKo: Record<keyof typeof placesEn, string> = {
   "places.state.noManager": "클러스터 매니저가 등록되지 않았습니다",
   "places.state.notShown": "마지막 연락을 볼 수 있는 권한이 없습니다",
   "places.state.noReport": "아직 보고 없음",
-  "places.state.noContact": "기록된 연락이 없습니다",
-  "places.state.appNoContact": "아직 연락한 적이 없습니다",
   "places.connect.trigger": "클러스터 연결",
   "places.connect.step1":
     "4단계 중 1단계: 두 신원, 곧 클러스터 매니저와 제어 서비스를 등록합니다. 다음 단계에서 각각 자기 키를 받습니다.",
