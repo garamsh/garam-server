@@ -41,6 +41,10 @@ func TestPartiesOf_ABotActingByItsDelegatedTokenIsAskedWithItsOwner(t *testing.T
 
 	assert.Equal(t, policydecision.Question{Subject: owner, Actor: bot},
 		api.PartiesOf(&user.User{GRN: bot, OnBehalfOf: owner}))
+	declared := grn.New("acme", "bot", "decl-a")
+	assert.Equal(t, policydecision.Question{Subject: grn.Org("acme"), Actor: declared},
+		api.PartiesOf(&user.User{GRN: declared, OnBehalfOf: grn.Org("acme")}),
+		"an organization as owner is asked about beside its bot")
 	assert.Equal(t, policydecision.Question{Subject: owner},
 		api.PartiesOf(&user.User{GRN: owner}), "a person is no actor")
 	assert.Equal(t, policydecision.Question{Subject: bot},
