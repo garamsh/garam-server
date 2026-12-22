@@ -1479,7 +1479,7 @@ ADRs:
   so `tooling/image-build.sh` refuses them for a development build;
   from `v0.1.0` the form is `vX.Y.Z` again; accepted, built in
   `release.yml`; supersedes in part 0039's `vX.Y.Z`, 0071's bare
-  `X.Y.Z` and 0134's §Decision 3
+  `X.Y.Z` and 0134's §Decision 3; superseded in part by 0397
 - [0158](./adr/0158-garam-carries-no-gaon-operator-and-a-release-publishes-six-images.md)
   — garam carries no gaon operator and publishes none: a release
   publishes six images, all or none, and `ci.yml` builds the six;
@@ -3100,3 +3100,8 @@ ADRs:
   readers may read all that was read; one switch turns errands off; adds
   to 0368, 0374 and 0381; supersedes 0278 and 0280 in part and 0354's
   menu; accepted, not built
+- [0397](./adr/0397-after-launch-a-release-is-v0-1-n-and-only-the-highest-is-latest.md)
+  — a release is `v0.1.N`, before it `v0.1.N-dev.M` or `v0.1.N-rc.M`,
+  and every other tag is refused; only the highest `v0.1.N` is latest;
+  no development build takes a `0.1.N-dev.*` or `-rc.*` tag;
+  supersedes 0157 in part; accepted
