@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -292,12 +293,23 @@ func TestDocumentAccess_ATeamIsNotDeletedWhileItIsTheOnlyManagerOfAListedPage(t 
 	})
 	require.Equal(t, http.StatusOK, status, out)
 	execSQL(t, w.pool, `DELETE FROM cowork_shares WHERE node_id = $1 AND recipient_grn <> $2`, id, w.eng.String())
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
+		"the service holds the list without ada")
 
 	status, out = w.as("ada", http.MethodDelete, "/v1/orgs/acme/groups/eng", nil)
 	assert.Equal(t, http.StatusBadRequest, status, "the only manager is not deleted: %v", out)
 	assert.Contains(t, out["detail"], "manage", "the refusal says why")
 
-	w.shareWith2(id, map[string]string{"ada": "manage"})
+	// ada is off the list by now, so dee, who manages it through the team,
+	// lists them again.
+	status, out = w.as("dee", http.MethodPut, nodes+"/"+id+"/sharing", map[string]any{
+		"shares": []map[string]any{
+			{"recipient": w.eng.String(), "role": "manage"},
+			{"recipient": w.user("ada").String(), "role": "manage"},
+		},
+		"listedOnly": true,
+	})
+	require.Equal(t, http.StatusOK, status, out)
 	status, out = w.as("ada", http.MethodDelete, "/v1/orgs/acme/groups/eng", nil)
 	assert.Equal(t, http.StatusNoContent, status, "with another manager it is: %v", out)
 	var left int
