@@ -315,13 +315,11 @@ func TestCoworkUpload_OfTwoForTheLastRoomOneIsTaken(t *testing.T) {
 // the prefix of its store, its organization and who sends.
 const uploadChild = "GARAM_TEST_UPLOAD_CHILD"
 
-// TestCoworkUploadChild sends one part of an upload over and over, and
-// says on its output when a send begins and when the store has it.
-func TestCoworkUploadChild(t *testing.T) {
-	said := strings.Split(os.Getenv(uploadChild), " ")
-	if len(said) != 3 {
-		t.Skip("it runs as the process another test kills")
-	}
+// sendUntilKilled sends one part of an upload over and over, and says
+// on its output when a send begins and when the store has it.
+func sendUntilKilled(t *testing.T, told string) {
+	said := strings.Split(told, " ")
+	require.Len(t, said, 3)
 	ctx := context.Background()
 	p, err := pgxpool.New(ctx, os.Getenv("GARAM_TEST_DATABASE_URL"))
 	require.NoError(t, err)
@@ -348,13 +346,19 @@ func TestCoworkUploadChild(t *testing.T) {
 // it, right after, and at any moment. Every object is named by a row,
 // and the clearing leaves none.
 func TestCoworkUpload_AKilledProcessLeavesNoUnknownObject(t *testing.T) {
+	// The process killed is this test, told so: a test of its own would
+	// be one the shards report as never run.
+	if told := os.Getenv(uploadChild); told != "" {
+		sendUntilKilled(t, told)
+		return
+	}
 	prefix := "upload/" + rand.Text() + "/"
 	held, err := fileStoreAt(prefix)
 	require.NoError(t, err)
 	w := newUploadWorld(t, "uploadkill", filesIn(held))
 	stored := 0
 	for round := range 12 {
-		child := exec.Command(os.Args[0], "-test.run=^TestCoworkUploadChild$", "-test.v")
+		child := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
 		child.Env = append(os.Environ(), uploadChild+"="+strings.Join([]string{prefix, w.org.String(), w.ada}, " "))
 		out, err := child.StdoutPipe()
 		require.NoError(t, err)
