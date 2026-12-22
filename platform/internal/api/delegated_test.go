@@ -21,6 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
@@ -97,6 +98,16 @@ func (c clusterDevice) ListKeys(context.Context, grn.GRN) ([]app.Key, error) {
 	return []app.Key{{State: app.KeyStateRevoked, RevokedAt: &now}}, nil
 }
 
+// placedBot is the declaration of the organization's one bot.
+type placedBot struct{ live bool }
+
+func (d *placedBot) BotPlace(context.Context, grn.GRN) (grn.GRN, error) {
+	if !d.live {
+		return grn.GRN{}, bot.ErrBotNotFound
+	}
+	return grn.New("acme", "instance", "one"), nil
+}
+
 // noPersonalBots holds no bot the owner has registered outside an
 // organization.
 type noPersonalBots struct{}
@@ -123,6 +134,10 @@ type delegatedRead struct {
 	issue  func(t *testing.T) string
 	// issueCluster is issue for a token no session stands behind.
 	issueCluster func(t *testing.T) string
+	// issueDeclared is issue for the bot the organization declares, for
+	// the organization, and declared whether its declaration is live.
+	issueDeclared func(t *testing.T) string
+	declared      *placedBot
 	// issueFor is issue for another bot and scope.
 	issueFor func(t *testing.T, bot grn.GRN, scope ...string) string
 	proving  *dpoptest.Key
@@ -153,9 +168,11 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
 	const identifier = "https://garam.test/api"
+	declared := &placedBot{}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	issuer, err := identity.NewIssuer(identifier, key, sessions, nil, identity.WithDPoP(proofs),
-		identity.WithBotOwners(f.store, f.orgs, personal), identity.WithDevices(clusterDevice{withdrawn: sessions.unkeyed}))
+		identity.WithBotOwners(f.store, f.orgs, personal), identity.WithDevices(clusterDevice{withdrawn: sessions.unkeyed}),
+		identity.WithPlacedBots(declared))
 	require.NoError(t, err)
 	events := &recordedCredentials{}
 	f.server.WithIdentity(issuer).WithCredentialRecorder(events)
@@ -169,7 +186,7 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 	proving := dpoptest.NewKey(t)
 	botGRN, err := grn.Parse(active.Grn)
 	require.NoError(t, err)
-	issueBehind := func(t *testing.T, session string, bot grn.GRN, scope ...string) string {
+	issueBehind := func(t *testing.T, owner grn.GRN, session string, bot grn.GRN, scope ...string) string {
 		t.Helper()
 		issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
 			Owner: owner, Bot: bot, Audience: identifier, Scope: scope,
@@ -181,12 +198,15 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 	}
 	issueFor := func(t *testing.T, bot grn.GRN, scope ...string) string {
 		t.Helper()
-		return issueBehind(t, "sid-desk", bot, scope...)
+		return issueBehind(t, owner, "sid-desk", bot, scope...)
 	}
 	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, bot: botGRN, slug: slug, registered: active,
 		path: f.path("/cowork/nodes/" + planID + "/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
 		issue:        func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
-		issueCluster: func(t *testing.T) string { return issueBehind(t, "", botGRN, "iam:document.read") }}
+		issueCluster: func(t *testing.T) string { return issueBehind(t, owner, "", botGRN, "iam:document.read") },
+		declared:     declared, issueDeclared: func(t *testing.T) string {
+			return issueBehind(t, orgGRNOf(f.slug), "", grn.New(f.slug, "bot", "decl-1"), "iam:document.read")
+		}}
 }
 
 func (d delegatedRead) post(t *testing.T, token string, proving *dpoptest.Key) *httptest.ResponseRecorder {
@@ -408,24 +428,29 @@ func TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndCom
 	assert.Equal(t, "garam-bot="+d.bot.String(), own.UserAgentComment, "the bot's own credential names no owner")
 }
 
-// TestDelegatedToken_ABotThatIsNotTheOwnersIsRefusedAndNotUnavailable
-// holds that a page asked for by a bot the policy service does not hold
-// as its owner's, as a cluster's whose declaration was deleted, is
-// refused 403, and that a service that failed stays 503 whatever status
-// it failed with.
-func TestDelegatedToken_ABotThatIsNotTheOwnersIsRefusedAndNotUnavailable(t *testing.T) {
+// TestDelegatedToken_ABotThePolicyServiceRefusesIsReadInGaramsRecords
+// holds the answer to a page asked for by a bot the policy service does
+// not hold as its owner's: refused 403 where its declaration was
+// deleted, and 503, to ask again, where garam still holds the bot and
+// the service has not heard of it. A service that failed stays 503
+// whatever status it failed with.
+func TestDelegatedToken_ABotThePolicyServiceRefusesIsReadInGaramsRecords(t *testing.T) {
 	d := newDelegatedRead(t, deskSession{})
 	path := d.f.path("/cowork/nodes/" + planID + "/live/stream")
 	for name, tc := range map[string]struct {
+		issue func(*testing.T) string
+		live  bool
 		fault error
 		want  int
 	}{
-		"a bot that is not the owner's": {policydecision.ErrActorNotSubjects, http.StatusForbidden},
-		"a service not reached":         {errorx.New(errorx.KindUnavailable, "down"), http.StatusServiceUnavailable},
-		"a service that refused garam":  {errorx.New(errorx.KindPermissionDenied, "not a caller"), http.StatusServiceUnavailable},
+		"a declaration that was deleted":          {d.issueDeclared, false, policydecision.ErrActorNotSubjects, http.StatusForbidden},
+		"a declaration the service has not heard": {d.issueDeclared, true, policydecision.ErrActorNotSubjects, http.StatusServiceUnavailable},
+		"a registered bot it has not heard of":    {d.issue, false, policydecision.ErrActorNotSubjects, http.StatusServiceUnavailable},
+		"a service not reached":                   {d.issueDeclared, false, errorx.New(errorx.KindUnavailable, "down"), http.StatusServiceUnavailable},
+		"a service that refused garam":            {d.issueDeclared, false, errorx.New(errorx.KindPermissionDenied, "not a caller"), http.StatusServiceUnavailable},
 	} {
-		d.f.fault = tc.fault
-		rec := d.send(t, http.MethodGet, path, "", d.issue(t), d.proving)
+		d.declared.live, d.f.fault = tc.live, tc.fault
+		rec := d.send(t, http.MethodGet, path, "", tc.issue(t), d.proving)
 		assert.Equal(t, tc.want, rec.Code, name+": "+rec.Body.String())
 	}
 }

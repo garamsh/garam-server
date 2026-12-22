@@ -186,3 +186,7 @@ is recorded, and what the policy service is asked.
   reads that key beside the three switches at each keep-alive
   ([ADR-0373](./0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md) decision 9). The decision stands for every other
   request.
+  A token issued within five seconds after the withdrawal is refused a
+  stream too, 401 at its opening, so its caller asks for a new one once
+  they are past. A key whose rotation's rollover ended counts as
+  withdrawn.

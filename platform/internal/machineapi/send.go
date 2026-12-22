@@ -161,7 +161,7 @@ func (s *Server) allows(ctx context.Context, parties policydecision.Question, ac
 	parties.Action, parties.Resource = action, resource
 	d, err := s.decisions.Evaluate(ctx, parties)
 	if err != nil {
-		return false, policydecision.Undecided(err)
+		return false, s.issuer.Undecided(ctx, parties, err)
 	}
 	return d.Allowed, nil
 }

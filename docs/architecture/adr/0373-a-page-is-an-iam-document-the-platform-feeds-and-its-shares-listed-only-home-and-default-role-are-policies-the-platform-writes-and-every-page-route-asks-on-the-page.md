@@ -376,3 +376,7 @@ say.
   closes there too, where the desktop's session holds no key or a key of
   the cluster's instance was withdrawn since the token was issued. The
   decision stands, and the token's expiry alone closes no stream.
+  A token issued before such a withdrawal, or within five seconds after
+  it, opens no stream either: the opening is answered 401, and the
+  caller asks for a new token once they are past. The end of a
+  rotation's rollover counts as a withdrawal of the key it retired.

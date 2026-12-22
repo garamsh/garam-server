@@ -566,11 +566,11 @@ func (s *Server) decides(r *http.Request, q policydecision.Question) (bool, erro
 
 // evaluate asks the policy service one question. An error of the
 // service is unavailable, never a decision, but for its refusal of a
-// bot that is not the one's it acts for.
+// bot that garam does not hold as the one's it acts for either.
 func (s *Server) evaluate(r *http.Request, q policydecision.Question) (policydecision.Decision, error) {
 	d, err := s.decisions.Evaluate(r.Context(), q)
 	if err != nil {
-		return policydecision.Decision{}, policydecision.Undecided(err)
+		return policydecision.Decision{}, s.issuer.Undecided(r.Context(), q, err)
 	}
 	return d, nil
 }

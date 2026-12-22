@@ -73,8 +73,9 @@ type Decision struct {
 // ErrActorNotSubjects is the service's refusal of a question whose
 // Actor is not a bot of its Subject: one that belongs to another, or
 // one the service holds no more, as a cluster's bot whose declaration
-// was deleted. The service was reached and refused, so a caller answers
-// a refusal and not that the service is unavailable.
+// was deleted. One the
+// service has not heard of yet is refused the same, which
+// identity.Issuer.Undecided tells apart by garam's own records.
 var ErrActorNotSubjects = errorx.New(errorx.KindPermissionDenied,
 	"the bot does not act for the one its token names")
 

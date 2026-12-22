@@ -12,10 +12,12 @@ import (
 	"encoding/pem"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -403,6 +405,18 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	require.ErrorIs(t, held(time.Now()), identity.ErrDelegationRefused, "the key that asked was withdrawn")
 	require.NoError(t, apps.BindKey(ctx, device, keys[1], nil))
 	require.NoError(t, held(time.Now().Add(time.Minute)), "a token asked for with the key it holds now")
+
+	// A bot declared where no trigger marks it for the feed is one the
+	// policy service has not heard of, which is asked again.
+	unmarked := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
+		cfg.ConnConfig.RuntimeParams["session_replication_role"] = "replica"
+	})
+	_, _, err = botpg.New(unmarked).Declare(ctx, device, "decl-acme-unheard", object(t, "unheard"))
+	require.NoError(t, err)
+	status, raw = w.asDelegated(identity.Delegation{
+		Owner: grn.Org("acme"), Bot: grn.New("acme", "bot", "decl-acme-unheard"), Scope: []string{read}, ClientID: device.String(),
+	}, http.MethodGet, path, nil)
+	assert.Equal(t, http.StatusServiceUnavailable, status, raw)
 
 	// The bot of a declaration that was deleted is nobody's to the
 	// policy service, which is a refusal and not a service unreached.

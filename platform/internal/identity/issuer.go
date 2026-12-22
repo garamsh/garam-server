@@ -135,6 +135,9 @@ type Issuer struct {
 	// instances reads a cluster's device where a token it asked for is
 	// accepted, nil where the issuer is given none (ADR-0374).
 	instances Instances
+	// placed reads whether an organization's declared bot is still
+	// declared, nil where the issuer is given none.
+	placed PlacedBots
 }
 
 // Option is a setting of [NewIssuer] beyond what every issuer has.

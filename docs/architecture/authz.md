@@ -59,13 +59,14 @@ the service refuses as `INVALID_ARGUMENT` with the reason
 `PRINCIPAL_NOT_APPLICABLE` in a `google.rpc.ErrorInfo` detail, so a
 hosted operator asked an `iam` action it holds no route to is denied.
 A question whose bot is not its subject's, which the service refuses
-with the reason `ACTOR_NOT_SUBJECTS`, is a refusal of its own: a
-cluster's bot whose declaration was deleted is answered 403, where a
-service that could not be reached stays 503. In a batch it denies its
-entry alone. Every other refusal, an unknown action, a resource of the
-wrong kind and a context the schema does not name among them, stays an
-error. It
-decides what both listeners ask it: `serve machine` every message send
+with the reason `ACTOR_NOT_SUBJECTS`, is a refusal of its own, which the
+platform reads against its own records: a cluster's bot whose
+declaration was deleted is answered 403, and one garam still holds, of
+which the service has not heard yet, 503, as a service that could not be
+reached is. In a batch it denies its entry alone. Every other refusal,
+an unknown action, a resource of the wrong kind and a context the schema
+does not name among them, stays an error. It decides what both listeners
+ask it: `serve machine` every message send
 ([ADR-0168](./adr/0168-the-machine-listeners-send-is-the-policy-services-decision-consent-included.md)),
 and each listener a user's delegated operation authority and a hosted
 operator's controller proof, read current. `serve api` does not start
