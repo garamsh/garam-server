@@ -153,7 +153,8 @@ export const SHELL_MENU: readonly ShellEntry[] = [...MY_MENU, ...ORG_MENU];
 
 /**
  * The sections of an entry the caller sees: not those the server
- * denies, and an administrator's to administrators alone. A role that was not
+ * denies, and an administrator's to administrators alone. A role that
+ * was not
  * read, or not yet, is not an administrator's.
  */
 export function shownItems(

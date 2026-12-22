@@ -274,7 +274,8 @@ export function parseConsolePath(
 ): ConsoleLocation {
   const segments = pathname.split("/").filter(Boolean);
   // The server draws an upper group's address as the page it is
-  // rewritten to, and the browser as the address itself; both read the same.
+  // rewritten to, and the browser as the address itself; both read the
+  // same.
   if (segments[0] === "console") {
     const [, first, ...below] = segments;
     if (first === "chat" || first === "inbox") {
