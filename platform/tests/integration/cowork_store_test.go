@@ -201,11 +201,11 @@ func TestCoworkStore_SheetsPropertiesAndRunsHoldAgainstTheSchema(t *testing.T) {
 	sheet.Properties = []cowork.Definition{{ID: "area", Name: "Area", Kind: cowork.KindSelect, Options: []cowork.Option{
 		{ID: "ops", Name: "Ops", Color: cowork.ColorGreen}, {ID: "dev", Name: "Dev", Color: cowork.ColorGray},
 	}}}
-	withSheet, err := store.ChangeSheet(ctx, w.org, ada, work.ID, sheet, work.Version)
+	withSheet, err := store.ChangeSheet(ctx, w.org, ada, work.ID, sheet, work.Version, nil)
 	require.NoError(t, err)
 	require.NotNil(t, withSheet.Sheet)
 	assert.Equal(t, "Area", withSheet.Sheet.Properties[0].Name)
-	_, err = store.ChangeSheet(ctx, w.org, ada, work.ID, sheet, work.Version)
+	_, err = store.ChangeSheet(ctx, w.org, ada, work.ID, sheet, work.Version, nil)
 	assert.Error(t, err, "a sheet changes over the latest version")
 
 	due := value(t, cowork.DateValue(cowork.Date{Start: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC), Day: true}))
@@ -288,7 +288,7 @@ func TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage(t *test
 	require.NoError(t, err)
 	sheet := cowork.NewSheet()
 	sheet.Properties = []cowork.Definition{{ID: "points", Name: "Points", Kind: cowork.KindNumber}}
-	board, err = store.ChangeSheet(ctx, w.org, ada, board.ID, sheet, board.Version)
+	board, err = store.ChangeSheet(ctx, w.org, ada, board.ID, sheet, board.Version, nil)
 	require.NoError(t, err)
 	card, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{
 		Parent: board.ID, Title: "Card", Properties: document.Properties{"points": json.RawMessage(`3`)},
@@ -297,11 +297,20 @@ func TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage(t *test
 	assert.JSONEq(t, `3`, string(card.Properties["points"]))
 
 	sheet.Properties = []cowork.Definition{}
-	_, err = store.ChangeSheet(ctx, w.org, ada, board.ID, sheet, board.Version)
+	unfitted, err := store.Unfitted(ctx, w.org, board.ID, func(*cowork.Sheet) cowork.Sheet { return sheet })
+	require.NoError(t, err)
+	assert.Equal(t, []string{card.ID}, unfitted, "the card holds what the sheet would no longer read")
+	before := card.Version
+	_, err = store.ChangeSheet(ctx, w.org, ada, board.ID, sheet, board.Version, unfitted)
 	require.NoError(t, err)
 	card, err = store.Node(ctx, w.org, card.ID)
 	require.NoError(t, err)
 	assert.NotContains(t, card.Properties, "points", "a value of a property the sheet no longer has is dropped")
+	assert.Equal(t, before+1, card.Version)
+	versions, err := store.Versions(ctx, w.org, card.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, versions)
+	assert.Equal(t, card.Version, versions[0].Version, "and the page has a version of it")
 
 	for i := range 5 {
 		_, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: board.ID, Title: "Page " + string(rune('A'+i))})

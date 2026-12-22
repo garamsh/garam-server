@@ -162,7 +162,17 @@ RETURNING changed_at;
 SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id FOR UPDATE;
 
 -- name: SetNodeProperties :exec
-UPDATE cowork_nodes SET properties = @properties WHERE org_grn = @org_grn AND id = @id;
+-- The values a change to the page above takes from a page, as a new
+-- version of it.
+UPDATE cowork_nodes
+SET properties = @properties, editor_grn = @editor_grn, version = version + 1, changed_at = now()
+WHERE org_grn = @org_grn AND id = @id;
+
+-- name: ReadChildProperties :many
+SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id;
+
+-- name: NodeSheets :many
+SELECT id, sheet FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
 
 -- name: LockMoves :exec
 -- Serializes what changes where an organization's pages are and who the

@@ -29,12 +29,21 @@ var documentActions = map[cowork.Action]string{
 	cowork.ActionWrite: org.ActionDocumentWrite, cowork.ActionManage: org.ActionDocumentManage,
 }
 
+// pageFacts is what a page is shown with beside itself: what the caller
+// may do with it and the sheet of the page above it, nil for none.
+type pageFacts struct {
+	access apigen.CoworkPageAccess
+	parent *cowork.Sheet
+}
+
 // accessOf is what the caller may do with each page: the policy
 // service's answer to the document actions on the page, as the role
 // the strongest of them makes, and whether the page holds shares of
-// its own (ADR-0363 decision 9). The answers are asked in batches.
-func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (map[string]apigen.CoworkPageAccess, error) {
-	out := make(map[string]apigen.CoworkPageAccess, len(nodes))
+// its own (ADR-0363 decision 9), with the sheet of the page above it,
+// which says what of its values it is shown with. The answers are asked
+// in batches.
+func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (map[string]pageFacts, error) {
+	out := make(map[string]pageFacts, len(nodes))
 	if len(nodes) == 0 {
 		return out, nil
 	}
@@ -60,20 +69,29 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 			role, _ := cowork.RoleFrom(func(a cowork.Action) bool {
 				return allowed[slices.Index(actions, a)].Allowed
 			})
-			out[n.ID] = apigen.CoworkPageAccess{Role: apigen.CoworkShareRole(role)}
+			out[n.ID] = pageFacts{access: apigen.CoworkPageAccess{Role: apigen.CoworkShareRole(role)}}
 		}
 	}
 	ids := make([]string, len(nodes))
+	var parents []string
 	for i, n := range nodes {
 		ids[i] = n.ID
+		if n.Parent != "" && !slices.Contains(parents, n.Parent) {
+			parents = append(parents, n.Parent)
+		}
+	}
+	sheets, err := s.cowork.ParentSheets(r.Context(), c.org, parents)
+	if err != nil {
+		return nil, err
 	}
 	own, err := s.cowork.Own(r.Context(), c.org, ids)
 	if err != nil {
 		return nil, err
 	}
-	for id, a := range out {
-		a.Own = own[id]
-		out[id] = a
+	for _, n := range nodes {
+		a := out[n.ID]
+		a.access.Own, a.parent = own[n.ID], sheets[n.Parent]
+		out[n.ID] = a
 	}
 	return out, nil
 }
@@ -157,10 +175,10 @@ func propertiesFromAPI(p *apigen.CoworkPropertyValues) (document.Properties, err
 }
 
 // pageToAPI shows a page; withBody leaves the body out, as a list does.
-func pageToAPI(n document.Node, a apigen.CoworkPageAccess, withBody bool) apigen.CoworkPage {
+func pageToAPI(n document.Node, a pageFacts, withBody bool) apigen.CoworkPage {
 	out := apigen.CoworkPage{
 		Id: n.ID, Parent: optional(n.Parent), Position: n.Position, Title: n.Title, Kind: apigen.CoworkPageKind(n.Kind),
-		Properties: propertyValues(n.Properties), Sheet: sheetToAPI(n.SheetOf()), Access: a, TrashedAt: n.TrashedAt,
+		Properties: propertyValues(document.Shown(a.parent, n.Properties)), Sheet: sheetToAPI(n.SheetOf()), Access: a.access, TrashedAt: n.TrashedAt,
 		Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size, CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt,
 	}
 	if n.Reserved != "" {
@@ -184,7 +202,7 @@ func pageToAPI(n document.Node, a apigen.CoworkPageAccess, withBody bool) apigen
 	return out
 }
 
-func pagesToAPI(nodes []document.Node, access map[string]apigen.CoworkPageAccess) []apigen.CoworkPage {
+func pagesToAPI(nodes []document.Node, access map[string]pageFacts) []apigen.CoworkPage {
 	out := make([]apigen.CoworkPage, 0, len(nodes))
 	for _, n := range nodes {
 		out = append(out, pageToAPI(n, access[n.ID], false))
@@ -411,6 +429,17 @@ func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request,
 	s.writePage(w, r, c, http.StatusOK, n)
 }
 
+// writableUnder is the pages under the page id that a change to its sheet
+// would take a value from and the caller may write: the others keep the
+// value, and nothing in the answer says there is one (ADR-0373).
+func (s *Server) writableUnder(r *http.Request, c *caller, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) ([]string, error) {
+	ids, err := s.cowork.Unfitted(r.Context(), c.org, id, sheet)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	return visible(s, r, c, org.ActionDocumentWrite, ids, func(id string) grn.GRN { return docOf(c.org, id) })
+}
+
 // ChangeCoworkPageSheet replaces what a page says of its children.
 func (s *Server) ChangeCoworkPageSheet(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
 	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentWrite, id)
@@ -428,7 +457,12 @@ func (s *Server) ChangeCoworkPageSheet(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.ChangeSheet(r.Context(), c.org, c.user.GRN.String(), id, sheet, body.Version)
+	writable, err := s.writableUnder(r, c, id, func(*cowork.Sheet) cowork.Sheet { return sheet })
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.ChangeSheet(r.Context(), c.org, c.user.GRN.String(), id, sheet, body.Version, writable)
 	if err != nil {
 		writeError(w, err)
 		return

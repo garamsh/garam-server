@@ -692,8 +692,6 @@ func mustID(id string) pgtype.UUID {
 	return pid
 }
 
-// ChangeSheet implements document.NodeStore. The values the children
-// hold that the new properties no longer read are dropped from them.
 // ChangeLegacy applies a deprecated node change's body, values and
 // sheet in one transaction, so a refused part leaves none of it. A
 // client's version guards the values and the sheet, which are replaced
@@ -750,7 +748,7 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 				if err := rewrite(ctx, q, org, next, &set, "edit"); err != nil {
 					return err
 				}
-				if err := refit(ctx, q, org, set); err != nil {
+				if err := refit(ctx, q, org, editor, set, c.Writable); err != nil {
 					return err
 				}
 				next = set
@@ -770,7 +768,10 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 	return next, err
 }
 
-func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int) (document.Node, error) {
+// ChangeSheet implements document.NodeStore. The values the children
+// hold that the new properties no longer read are dropped from those
+// the editor may write.
+func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int, writable []string) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "change sheet", func(q *db.Queries) error {
 		cur, err := lock(ctx, q, org, id, "")
@@ -783,14 +784,17 @@ func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string,
 		if err := rewrite(ctx, q, org, cur, &next, "edit"); err != nil {
 			return err
 		}
-		return refit(ctx, q, org, next)
+		return refit(ctx, q, org, editor, next, writable)
 	})
 	return next, err
 }
 
-// refit keeps, in each child of the page in, the values the properties
-// of its sheet hold.
-func refit(ctx context.Context, q *db.Queries, org grn.GRN, in document.Node) error {
+// refit keeps, in each child of the page in that is among writable, the
+// values the properties of its sheet hold, and leaves a version by
+// editor of each one it takes a value from. Any other child keeps what
+// it has: it is shown none of it while no property defines it
+// (document.Shown), and has it again where one does.
+func refit(ctx context.Context, q *db.Queries, org grn.GRN, editor string, in document.Node, writable []string) error {
 	pid, _ := nodeID(in.ID)
 	rows, err := q.ChildProperties(ctx, db.ChildPropertiesParams{OrgGrn: org.String(), Parent: pid})
 	if err != nil {
@@ -802,21 +806,73 @@ func refit(ctx context.Context, q *db.Queries, org grn.GRN, in document.Node) er
 			return err
 		}
 		kept := document.Fit(&in, props)
-		if len(kept) == len(props) {
+		if len(kept) == len(props) || !slices.Contains(writable, uuidString(r.ID)) {
 			continue
 		}
 		b, err := encode(kept)
 		if err != nil {
 			return err
 		}
-		if err := q.SetNodeProperties(ctx, db.SetNodePropertiesParams{OrgGrn: org.String(), ID: r.ID, Properties: b}); err != nil {
+		if err := q.SetNodeProperties(ctx, db.SetNodePropertiesParams{OrgGrn: org.String(), ID: r.ID, Properties: b, EditorGrn: editor}); err != nil {
 			return pgxerr.Classify(err, "change child properties", nil, nil)
 		}
 		if _, err := refreshSize(ctx, q, r.ID); err != nil {
 			return err
 		}
+		if err := version(ctx, q, r.ID, "edit", editor); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// Unfitted implements document.NodeStore.
+func (s *Store) Unfitted(ctx context.Context, org grn.GRN, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) ([]string, error) {
+	in, err := s.Node(ctx, org, id)
+	if err != nil {
+		return nil, err
+	}
+	next := sheet(in.Sheet)
+	in.Sheet = &next
+	rows, err := s.q.ReadChildProperties(ctx, db.ReadChildPropertiesParams{OrgGrn: org.String(), Parent: mustID(in.ID)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read children", nil, nil)
+	}
+	var out []string
+	for _, r := range rows {
+		props, err := decodeProperties(r.Properties)
+		if err != nil {
+			return nil, err
+		}
+		if len(document.Fit(&in, props)) != len(props) {
+			out = append(out, uuidString(r.ID))
+		}
+	}
+	return out, nil
+}
+
+// ParentSheets implements document.NodeStore.
+func (s *Store) ParentSheets(ctx context.Context, org grn.GRN, ids []string) (map[string]*cowork.Sheet, error) {
+	out := map[string]*cowork.Sheet{}
+	uuids := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		if pid, err := nodeID(id); err == nil {
+			uuids = append(uuids, pid)
+		}
+	}
+	if len(uuids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.NodeSheets(ctx, db.NodeSheetsParams{OrgGrn: org.String(), Ids: uuids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the sheets above the pages", nil, nil)
+	}
+	for _, r := range rows {
+		if out[uuidString(r.ID)], err = decodeSheet(r.Sheet); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // keepsManagers runs change and refuses it with ErrNoManager where it

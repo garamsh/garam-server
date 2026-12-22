@@ -261,7 +261,15 @@ type NodeStore interface {
 	// body, values and sheet, as one transaction.
 	ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c LegacyChange) (Node, error)
 	// ChangeSheet replaces a page's sheet over a version.
-	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int) (Node, error)
+	// writable is as LegacyChange's.
+	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int, writable []string) (Node, error)
+	// Unfitted answers the pages under the page id that hold a value the
+	// sheet would no longer define: the ones a change to it would take
+	// values from, so the caller asks which of them the editor may write.
+	Unfitted(ctx context.Context, org grn.GRN, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) ([]string, error)
+	// ParentSheets answers the sheet of each of the pages ids, by its ID,
+	// nil for one with none.
+	ParentSheets(ctx context.Context, org grn.GRN, ids []string) (map[string]*cowork.Sheet, error)
 	MoveNode(ctx context.Context, org grn.GRN, editor, id string, m NodeMove) (Node, error)
 	// TrashNode marks a page and everything under it trashed. checked
 	// is the pages shared only to those listed under it that the caller
@@ -443,10 +451,14 @@ func checkValues(defs cowork.Defined, cur Properties, patch map[string]json.RawM
 		return nil, err
 	}
 	out := PropertiesOf(next)
-	// A value the page keeps that its definitions no longer read stays
-	// as it was: only a move or a sheet change drops it.
+	// A value the page keeps that its definitions no longer read, the
+	// property gone or of another kind, stays as it was unless the patch
+	// names it: only a move or a sheet change drops it.
 	for id, raw := range cur {
-		if _, known := defs[cowork.PropertyID(id)]; !known {
+		if _, read := out[id]; read {
+			continue
+		}
+		if _, patched := patch[id]; !patched {
 			out[id] = raw
 		}
 	}
@@ -462,6 +474,11 @@ type LegacyChange struct {
 	Version int
 	Patch   map[string]json.RawMessage
 	Sheet   func(cur *cowork.Sheet) cowork.Sheet
+	// Writable is the children the editor may write. A value the sheet
+	// stops defining is erased, as a version, in those alone: any other
+	// child keeps it, out of sight, since the editor cannot see that it is
+	// there and was asked nothing about it.
+	Writable []string
 }
 
 // CheckVersion refuses a write over version where cur has moved on:
@@ -531,6 +548,13 @@ func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node,
 func Fit(in *Node, v Properties) Properties {
 	defs := Defined(in)
 	return PropertiesOf(defs.Fit(v.Values(defs)))
+}
+
+// Shown are the values of v that a reader of the page is shown: the ones
+// the sheet of the page above it defines. A value kept for a page whose
+// column an editor who may not write it took away is not among them.
+func Shown(parent *cowork.Sheet, v Properties) Properties {
+	return Fit(&Node{Sheet: parent}, v)
 }
 
 // ApplyNode answers cur with c applied by editor, and whether anything

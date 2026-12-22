@@ -218,8 +218,8 @@ func (s *Server) legacyNode(r *http.Request, c *caller, n document.Node, parent 
 	if parent != nil {
 		defs := document.Defined(parent)
 		for id, raw := range n.Properties {
-			def := defs[cowork.PropertyID(id)]
-			if slices.Contains(builtinIDs, cowork.PropertyID(id)) {
+			def, defined := defs[cowork.PropertyID(id)]
+			if !defined || slices.Contains(builtinIDs, cowork.PropertyID(id)) {
 				continue
 			}
 			if v, ok := legacyValue(def, raw); ok {
@@ -718,6 +718,10 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 	if body.Drawer != nil {
 		drawer := body.Drawer
 		change.Sheet = func(cur *cowork.Sheet) cowork.Sheet { return legacySheet(drawer, cur) }
+		if change.Writable, err = s.writableUnder(r, c, id, change.Sheet); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	n, err := s.cowork.ChangeLegacy(ctx, c.org, editor, id, change)
 	if err != nil {

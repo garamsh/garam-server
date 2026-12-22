@@ -13,6 +13,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -31,6 +32,10 @@ func newBotCowork() *botCowork {
 
 func (s *botCowork) Own(context.Context, grn.GRN, []string) (map[string]bool, error) {
 	return map[string]bool{}, nil
+}
+
+func (s *botCowork) ParentSheets(context.Context, grn.GRN, []string) (map[string]*cowork.Sheet, error) {
+	return map[string]*cowork.Sheet{}, nil
 }
 
 func (s *botCowork) Node(_ context.Context, _ grn.GRN, id string) (document.Node, error) {

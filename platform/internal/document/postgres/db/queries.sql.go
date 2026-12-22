@@ -2458,6 +2458,40 @@ func (q *Queries) NodeListedOnly(ctx context.Context, arg NodeListedOnlyParams) 
 	return listed_only, err
 }
 
+const nodeSheets = `-- name: NodeSheets :many
+SELECT id, sheet FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type NodeSheetsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type NodeSheetsRow struct {
+	ID    pgtype.UUID
+	Sheet []byte
+}
+
+func (q *Queries) NodeSheets(ctx context.Context, arg NodeSheetsParams) ([]NodeSheetsRow, error) {
+	rows, err := q.db.Query(ctx, nodeSheets, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeSheetsRow
+	for rows.Next() {
+		var i NodeSheetsRow
+		if err := rows.Scan(&i.ID, &i.Sheet); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nodeVersionBody = `-- name: NodeVersionBody :one
 SELECT body FROM cowork_node_versions WHERE node_id = $1 AND version = $2
 `
@@ -2680,6 +2714,40 @@ func (q *Queries) PutNodeShare(ctx context.Context, arg PutNodeShareParams) erro
 		arg.SharedBy,
 	)
 	return err
+}
+
+const readChildProperties = `-- name: ReadChildProperties :many
+SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id
+`
+
+type ReadChildPropertiesParams struct {
+	OrgGrn string
+	Parent pgtype.UUID
+}
+
+type ReadChildPropertiesRow struct {
+	ID         pgtype.UUID
+	Properties []byte
+}
+
+func (q *Queries) ReadChildProperties(ctx context.Context, arg ReadChildPropertiesParams) ([]ReadChildPropertiesRow, error) {
+	rows, err := q.db.Query(ctx, readChildProperties, arg.OrgGrn, arg.Parent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadChildPropertiesRow
+	for rows.Next() {
+		var i ReadChildPropertiesRow
+		if err := rows.Scan(&i.ID, &i.Properties); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const refreshCopySize = `-- name: RefreshCopySize :one
@@ -2937,17 +3005,27 @@ func (q *Queries) SetNodeListedOnly(ctx context.Context, arg SetNodeListedOnlyPa
 }
 
 const setNodeProperties = `-- name: SetNodeProperties :exec
-UPDATE cowork_nodes SET properties = $1 WHERE org_grn = $2 AND id = $3
+UPDATE cowork_nodes
+SET properties = $1, editor_grn = $2, version = version + 1, changed_at = now()
+WHERE org_grn = $3 AND id = $4
 `
 
 type SetNodePropertiesParams struct {
 	Properties []byte
+	EditorGrn  string
 	OrgGrn     string
 	ID         pgtype.UUID
 }
 
+// The values a change to the page above takes from a page, as a new
+// version of it.
 func (q *Queries) SetNodeProperties(ctx context.Context, arg SetNodePropertiesParams) error {
-	_, err := q.db.Exec(ctx, setNodeProperties, arg.Properties, arg.OrgGrn, arg.ID)
+	_, err := q.db.Exec(ctx, setNodeProperties,
+		arg.Properties,
+		arg.EditorGrn,
+		arg.OrgGrn,
+		arg.ID,
+	)
 	return err
 }
 

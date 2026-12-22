@@ -78,7 +78,7 @@ func QueryView(parent Node, id string, children []Node, r ViewRead) (ViewAnswer,
 	rows := make([]cowork.Row, 0, len(children))
 	for _, c := range children {
 		byID[c.ID] = c
-		rows = append(rows, cowork.Row{ID: c.ID, Title: c.Title, Position: c.Position, Values: c.Properties.Values(defs)})
+		rows = append(rows, cowork.Row{ID: c.ID, Title: c.Title, Position: c.Position, Values: defs.Fit(c.Properties.Values(defs))})
 	}
 	rows = compiled.Apply(rows)
 	out := ViewAnswer{Layout: view.Layout}
