@@ -170,8 +170,10 @@ function ShareFields({
                   )
                 }
               >
+                <option value="view">{t("cowork.share.view")}</option>
                 <option value="comment">{t("cowork.share.comment")}</option>
                 <option value="edit">{t("cowork.share.edit")}</option>
+                <option value="manage">{t("cowork.share.manage")}</option>
               </select>
               <Button
                 type="button"

@@ -59,7 +59,7 @@ const ShareList = z
   .array(
     z.object({
       recipient: z.string().min(1).max(512),
-      role: z.enum(["comment", "edit"]),
+      role: z.enum(["view", "comment", "edit", "manage"]),
     }),
   )
   .max(50);
@@ -82,7 +82,7 @@ export async function setCoworkShares(
   }
   const { org, id } = parsed.data;
   return send(`${nodePath(org, id)}/sharing`, "PUT", coworkPage(org), {
-    shares,
+    shares: shares.map((share) => ({ ...share, pageOnly: false })),
   } satisfies Schemas["CoworkShareList"]);
 }
 

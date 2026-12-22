@@ -137,7 +137,7 @@ const denied = () => problem(403, "permission_denied", "no");
 function answer(
   children: Record<string, JsonBodyType | "denied">,
   nodes: Record<string, JsonBodyType> = {},
-  sharing: JsonBodyType = { shares: [], recipients: [] },
+  sharing: JsonBodyType = { shares: [], recipients: [], listedOnly: false },
   comments: JsonBodyType[] = [],
   backlinks: Record<string, JsonBodyType[]> = {},
 ) {
@@ -973,6 +973,7 @@ describe("a page's Share, Publish and Export (screen 09)", () => {
       {},
       { "n-sync": { ...SYNC, body: "## Steps" } },
       {
+        listedOnly: false,
         shares: [
           {
             id: "s-1",
@@ -1051,7 +1052,11 @@ describe("a page's Share, Publish and Export (screen 09)", () => {
         `${API_URL}/v1/orgs/acme/cowork/nodes/n-sync/sharing`,
         async ({ request }) => {
           sent.push({ method: "share", body: await request.json() });
-          return HttpResponse.json({ shares: [], recipients: [] });
+          return HttpResponse.json({
+            shares: [],
+            recipients: [],
+            listedOnly: false,
+          });
         },
       ),
       http.put(
@@ -1087,7 +1092,10 @@ describe("a page's Share, Publish and Export (screen 09)", () => {
       status: "done",
     });
     expect(sent).toEqual([
-      { method: "share", body: { shares: [{ recipient: LOA, role: "edit" }] } },
+      {
+        method: "share",
+        body: { shares: [{ recipient: LOA, role: "edit", pageOnly: false }] },
+      },
       { method: "publish", body: null },
     ]);
   });

@@ -344,18 +344,18 @@ func TestDocumentAccess_OnARestrictedPageTheListIsTheMostAPersonHolds(t *testing
 // ADR-0373 and ADR-0382 together: the token a cluster's bot is signed
 // speaks for the organization and stands behind no session, and what it
 // reaches is the bot's alone. The organization's own reach opens no page
-// the bot is not on the list of, no scope is passed over, and the token
-// is refused once its device is cut.
+// shared only to those listed, no scope is passed over, and the token is
+// refused once its device is cut.
 func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing.T) {
 	w := newAccessWorld(t)
 	ctx := context.Background()
-	w.defaultRole("edit")
 	device := instancesOf(t, w.pool, connectorIn(t, w.pool, "acme"), 1)[0]
 	const id = "decl-acme-reviewer"
 	_, _, err := botpg.New(w.pool).Declare(ctx, device, id, object(t, "reviewer"))
 	require.NoError(t, err)
 	placed := grn.New("acme", "bot", id)
-	w.rp.deliver(t)
+	// The world's own loop delivers the bot to the policy service.
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond)
 
 	ask := func(method, path string, body any, scope ...string) (int, string) {
 		return w.asDelegated(identity.Delegation{
@@ -370,7 +370,8 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 		return map[string]any{"version": versionOf(now), "title": "By the bot " + time.Now().String()}
 	}
 
-	w.list(page["id"].(string), false, given{placed, "edit"})
+	// Its worker role gives it every page of the organization that is not
+	// shut (ADR-0373 decision 2), and no share names it.
 	status, raw := ask(http.MethodGet, path, nil, read)
 	require.Equal(t, http.StatusOK, status, raw)
 	assert.Contains(t, raw, `"role":"view"`, "a token that only reads is answered no more")
@@ -379,19 +380,15 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	status, _ = ask(http.MethodPatch, path, change(), read)
 	assert.Equal(t, http.StatusForbidden, status, "the scope is the token's own")
 
-	w.list(page["id"].(string), true, given{placed, "view"})
-	status, raw = ask(http.MethodGet, path, nil, read, write)
-	require.Equal(t, http.StatusOK, status, raw)
-	assert.Contains(t, raw, `"role":"view"`, "the list is the most it holds")
-	status, _ = ask(http.MethodPatch, path, change(), write)
-	assert.Equal(t, http.StatusForbidden, status)
-
 	w.list(page["id"].(string), true)
 	status, raw = ask(http.MethodGet, path, nil, read)
 	assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, status, raw)
 	status, raw = ask(http.MethodGet, pages, nil, read)
 	require.Equal(t, http.StatusOK, status, raw)
 	assert.NotContains(t, raw, page["id"].(string), "nor is it in a list")
+	w.list(page["id"].(string), false)
+	status, raw = ask(http.MethodGet, path, nil, read)
+	require.Equal(t, http.StatusOK, status, "opened again: "+raw)
 
 	// A stream it holds open asks this again at each keep-alive.
 	require.NoError(t, w.issuer.StillAccepted(ctx, grn.Org("acme"), placed, device.String(), ""))
