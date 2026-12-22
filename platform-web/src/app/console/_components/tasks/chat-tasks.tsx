@@ -4,6 +4,8 @@ import { CoworkProvider, useEnv } from "@garam/design/cowork/env/env.tsx";
 import type { Task, TaskDraft } from "@garam/design/cowork/port/model.ts";
 import { refusalOf } from "@garam/design/cowork/port/port.ts";
 import { cut, MAX_TITLE, taskOf } from "@garam/design/cowork/task/draft.ts";
+import { usePartyName } from "@garam/design/cowork/task/party.tsx";
+import { TaskChatCard } from "@garam/design/cowork/task/task-frame.tsx";
 import { DraftWindow } from "@garam/design/cowork/task/draft-window.tsx";
 import { TaskWindow } from "@garam/design/cowork/task/task-window.tsx";
 import { useDrafts } from "@garam/design/cowork/task/use-drafts.ts";
@@ -19,7 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
-import { EllipsisIcon, SquareCheckIcon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -309,37 +311,38 @@ function TaskCard({ page }: { page: string }) {
   // The window reads the task again whenever this changes identity.
   const { refresh } = found;
   const changed = useCallback(() => refresh(), [refresh]);
+  const task = typeof seen === "object" ? seen : undefined;
+  const called = usePartyName();
+  const assignee = task && called(task.assignee);
   return (
     <>
-      <Button
+      <TaskChatCard
         ref={setButton}
-        variant="outline"
-        className="h-auto max-w-full justify-start gap-2 py-2"
         onClick={(event) => {
           if (seen === "plain") port?.openTask(page);
           else setOpen(event.currentTarget);
         }}
-      >
-        <SquareCheckIcon aria-hidden />
-        {typeof seen === "object" ? (
-          <>
-            <span className="min-w-0 truncate">
-              {seen.title || t("tasks.untitled")}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {t(`cowork.task.stage.${seen.stage}`)}
-            </span>
-          </>
-        ) : (
-          <span className="truncate">
-            {seen
+        stage={task?.stage}
+        title={
+          task
+            ? task.title || t("tasks.untitled")
+            : seen
               ? t(seen === "plain" ? "tasks.notTask" : "cowork.task.task.shut")
               : found.failure
                 ? t("cowork.task.task.unread")
-                : "…"}
-          </span>
-        )}
-      </Button>
+                : "…"
+        }
+        state={task && t(`cowork.task.stage.${task.stage}`)}
+        who={
+          task && assignee
+            ? {
+                id: task.assignee.id,
+                called: assignee,
+                line: t("cowork.task.task.assignedTo", { name: assignee }),
+              }
+            : undefined
+        }
+      />
       {/* Its window closes as the page stops being a task. */}
       {open && seen !== "plain" && (
         <TaskWindow

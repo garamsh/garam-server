@@ -47,22 +47,20 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const inbox = served && session.status === "signed-in";
   const framed = (body: React.ReactNode, count?: number) =>
     inbox ? (
-      <ListPage title={t("tasks.title")}>
-        <Inbox
-          person={session.user.grn}
-          initialTab={older || tab === "notices" ? "notices" : "tasks"}
+      <Inbox
+        person={session.user.grn}
+        initialTab={older || tab === "notices" ? "notices" : "tasks"}
+      >
+        <section
+          aria-label={t("orgMail.title")}
+          className="flex flex-col gap-4"
         >
-          <section
-            aria-label={t("orgMail.title")}
-            className="flex flex-col gap-4"
-          >
-            <h2 className="text-sm font-semibold text-muted-foreground">
-              {t("orgMail.title")}
-            </h2>
-            {body}
-          </section>
-        </Inbox>
-      </ListPage>
+          <h2 className="text-sm font-semibold text-muted-foreground">
+            {t("orgMail.title")}
+          </h2>
+          {body}
+        </section>
+      </Inbox>
     ) : (
       <ListPage title={t("orgMail.title")} count={count}>
         {body}
