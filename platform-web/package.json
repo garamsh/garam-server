@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
-    "@garam/design": "github:garamsh/garam#a5e6fbe730e4b8a9f700868894bdc99158009ca1&path:/lib/design",
+    "@garam/design": "github:garamsh/garam#964b4ab94485c728c21620eb1b41a2735376674d&path:/lib/design",
     "@garam/platform-sdk-ts": "github:garamsh/garam#07248f8b7c12f941afa89f10f5812cb2bc800811&path:/lib/platform-sdk-ts",
     "@novnc/novnc": "1.7.0",
     "@tanstack/react-table": "8.21.3",

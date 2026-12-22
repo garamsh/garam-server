@@ -150,6 +150,7 @@ describe("the bot clusters group's instances", () => {
   });
 
   it("opens registering when the address asks for it, as after the install", async () => {
+    window.history.replaceState(null, "", "/connectors?register#bot-clusters");
     await renderServerComponent(
       ClusterGroup({ org: "acme", connect: undefined, register: "" }),
       { wrapper: TooltipProvider },
@@ -158,5 +159,8 @@ describe("the bot clusters group's instances", () => {
     expect(
       screen.getByRole("dialog", { name: "Register a bot cluster" }),
     ).toBeInTheDocument();
+    // A reload would open it again.
+    expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("#bot-clusters");
   });
 });

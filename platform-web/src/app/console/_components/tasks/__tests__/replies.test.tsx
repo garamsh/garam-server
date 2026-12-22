@@ -25,6 +25,8 @@ vi.mock("next/navigation", () => ({
 
 const REPLY = en["cowork.comment.reply"];
 const SEND = en["cowork.comment.send"];
+// Beside the list the box says whom it answers, the task's requester.
+const REPLY_TO = en["cowork.task.task.replyTo"].replace("{name}", "Bob");
 const PAGE = `${API_URL}/v1/orgs/acme/cowork/pages/p-plan`;
 const COMMENTS = `${API_URL}/v1/orgs/acme/cowork/nodes/p-plan/comments`;
 const task = coworkTask({ page: "p-plan", title: "Plan" });
@@ -153,18 +155,18 @@ async function openInChat(person = ME) {
   return { drawn, window };
 }
 
-const boxIn = (element: HTMLElement) =>
-  within(element).findByRole("textbox", { name: REPLY });
+const boxIn = (element: HTMLElement, name: string = REPLY) =>
+  within(element).findByRole("textbox", { name });
 
 describe.each([
-  ["beside the Inbox list", openInInbox],
-  ["in a chat's task window", async () => (await openInChat()).window],
-])("the reply box %s", (_, open) => {
+  ["beside the Inbox list", openInInbox, REPLY_TO],
+  ["in a chat's task window", async () => (await openInChat()).window, REPLY],
+])("the reply box %s", (_, open, label) => {
   it("sends a comment about the task's page as a whole", async () => {
     const { sent, tasks } = answer();
     const at = await open();
 
-    await userEvent.type(await boxIn(at), "Looks right");
+    await userEvent.type(await boxIn(at, label), "Looks right");
     await userEvent.click(within(at).getByRole("button", { name: SEND }));
 
     await waitFor(() => expect(sent).toEqual([{ body: "Looks right" }]));
@@ -181,7 +183,7 @@ describe.each([
     await within(at).findAllByText(/Plan/);
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(within(at).queryByRole("textbox", { name: REPLY })).toBeNull();
+    expect(within(at).queryByRole("textbox", { name: label })).toBeNull();
   });
 
   it("is not there where the server serves no conversations", async () => {
@@ -190,7 +192,7 @@ describe.each([
     const at = await open();
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(within(at).queryByRole("textbox", { name: REPLY })).toBeNull();
+    expect(within(at).queryByRole("textbox", { name: label })).toBeNull();
   });
 
   it("gives way to the answer the task asks the person for", async () => {
@@ -199,7 +201,11 @@ describe.each([
     expect(await within(at).findByText("Ship it?")).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(within(at).queryByRole("textbox", { name: REPLY })).toBeNull();
+    // Beside the list the question's answer box bears the same words, so
+    // there is that one and no second.
+    expect(within(at).queryAllByRole("textbox", { name: label })).toHaveLength(
+      label === REPLY ? 0 : 1,
+    );
   });
 });
 
