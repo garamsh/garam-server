@@ -196,7 +196,7 @@ func (t table) batch() int {
 
 // selection reads a batch of owner's rows under one version, past a
 // cursor.
-func (t table) selection(version int32, wait bool) string {
+func (t table) selection(version int32) string {
 	values := make([]string, len(t.columns))
 	for i, c := range t.columns {
 		values[i] = "t." + c.sealed()
@@ -204,21 +204,17 @@ func (t table) selection(version int32, wait bool) string {
 			values[i] = fmt.Sprintf(c.form.read, "t."+c.name)
 		}
 	}
-	skip := " SKIP LOCKED"
-	if wait {
-		skip = ""
-	}
 	shared := ""
 	if t.shared != "" {
-		shared = " FOR KEY SHARE OF " + t.shared + skip
+		shared = " FOR KEY SHARE OF " + t.shared + " SKIP LOCKED"
 	}
 	// The version is written out: the index over the rows at 0 serves
 	// a statement that names it.
 	return fmt.Sprintf(`SELECT %s, (%s)::bigint, %s, %s, %s FROM %s
 WHERE %s = $1 AND t.key_version = %d AND (%s, (%s)::bigint) > ($2::uuid, $3::bigint)
-ORDER BY 1, 2 LIMIT $4 FOR NO KEY UPDATE OF %s%s%s`,
+ORDER BY 1, 2 LIMIT $4 FOR NO KEY UPDATE OF %s SKIP LOCKED%s`,
 		t.key, t.sub, t.page, t.row, strings.Join(values, ", "), t.from,
-		t.owner, version, t.key, t.sub, t.lock, skip, shared)
+		t.owner, version, t.key, t.sub, t.lock, shared)
 }
 
 // change writes a row's values, sealed or plain at version 0, with the
@@ -251,8 +247,8 @@ func (t table) change(version int32) string {
 	return fmt.Sprintf("UPDATE %s t SET %s WHERE %s = $1 AND (%s)::bigint = $2", t.name, strings.Join(set, ", "), t.key, t.sub)
 }
 
-func (t table) read(ctx context.Context, tx pgx.Tx, owner seal.Owner, version int32, after cursor, wait bool) ([]sealedRow, error) {
-	rows, err := tx.Query(ctx, t.selection(version, wait), owner.GRN, after.key, after.sub, t.batch())
+func (t table) read(ctx context.Context, tx pgx.Tx, owner seal.Owner, version int32, after cursor) ([]sealedRow, error) {
+	rows, err := tx.Query(ctx, t.selection(version), owner.GRN, after.key, after.sub, t.batch())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read rows to seal", nil, nil)
 	}
@@ -339,7 +335,7 @@ func (s *Store) rewrite(ctx context.Context, t table, owner seal.Owner, version 
 					return err
 				}
 			}
-			rows, err := t.read(ctx, tx, owner, version, after, plain)
+			rows, err := t.read(ctx, tx, owner, version, after)
 			if err != nil {
 				return err
 			}
@@ -661,9 +657,12 @@ func (s *Store) Rewrap(ctx context.Context, k SpaceKey) error {
 	return pgxerr.Classify(err, "rewrap a space key", nil, nil)
 }
 
-// unsealPasses is how often Unseal goes over the tables for rows a
-// server wrote sealed meanwhile.
-const unsealPasses = 3
+// unsealPasses is how often Unseal goes over the tables, unsealPause
+// apart, for rows a transaction that was ending held or wrote sealed.
+const (
+	unsealPasses = 5
+	unsealPause  = time.Second
+)
 
 // Unseal writes every sealed row back in plaintext, so that the server
 // before the sealing can read them (ADR-0356 decision 11), and answers
@@ -686,7 +685,7 @@ func (s *Store) Unseal(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for range unsealPasses {
+	for pass := 1; ; pass++ {
 		for _, k := range keys {
 			for _, t := range sealedTables {
 				if t.person != k.owner.Person {
@@ -711,6 +710,14 @@ func (s *Store) Unseal(ctx context.Context) error {
 		}
 		if total == 0 {
 			return nil
+		}
+		if pass == unsealPasses {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return pgxerr.Classify(ctx.Err(), "unseal", nil, nil)
+		case <-time.After(unsealPause):
 		}
 	}
 	return errorx.New(errorx.KindFailedPrecondition,

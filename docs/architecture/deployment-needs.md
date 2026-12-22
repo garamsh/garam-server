@@ -818,7 +818,8 @@ plaintext. In this order:
    --replicas=0`, with whatever would scale it back paused), and wait
    until no api pod is left. One that runs seals what it writes.
 2. Run `garam cowork unseal` to its end. It ends with an error while a
-   row is left sealed, and then the next steps wait.
+   row is left sealed, one another transaction held for its whole run
+   among them; run it again then, and do not go on before it succeeds.
 3. Take the schema back to the last migration the older release ships.
    `garam migrate` only goes up, so an operator runs golang-migrate's
    own tool: `migrate -path platform/migrations -database <url> goto

@@ -100,7 +100,12 @@ operator does by hand.
      key itself cannot be used, which a call to wrap tells, the pass
      stops and the next one begins again.
    - A batch takes every row it will need when it begins and none that
-     another session holds, so it never waits with rows in hand.
+     another session holds, so it never waits with rows in hand. It
+     therefore needs neither the organization's lock nor the order,
+     from the top down, in which everything that locks several pages
+     takes them (ADR-0373, ADR-0380), and cannot be part of a deadlock
+     with one. The unsealing takes rows the same way, and goes over them
+     again for the ones it passed.
    - An older version is not looked for while it only waits to be
      deleted, nor for ten minutes after a look that could move none of
      its rows: finding them reads whole tables.
