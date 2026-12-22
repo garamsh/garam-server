@@ -49,7 +49,9 @@ type pageFacts struct {
 // read is taken as given, the page being in the answer. Who may write is
 // answered edit, whether they may comment or not, so the role never says
 // less than a change of the page would be let do. The answers are asked in
-// batches.
+// batches. A page the caller may no longer read has no role to answer and
+// is not in the map: its access may be withdrawn between the question
+// that listed it and this one.
 func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (map[string]pageFacts, error) {
 	out := make(map[string]pageFacts, len(nodes))
 	if len(nodes) == 0 {
@@ -79,9 +81,12 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 					identity.RequireScope(c.user.Scope, documentActions[a]) == nil
 				return inScope && allowed[slices.Index(actions, a)].Allowed
 			}
-			role, _ := cowork.RoleFrom(func(a cowork.Action) bool {
+			role, reads := cowork.RoleFrom(func(a cowork.Action) bool {
 				return may(a) || a == cowork.ActionComment && may(cowork.ActionWrite)
 			})
+			if !reads {
+				continue
+			}
 			out[n.ID] = pageFacts{access: apigen.CoworkPageAccess{Role: apigen.CoworkShareRole(role)}}
 		}
 	}
@@ -106,11 +111,28 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 		return nil, err
 	}
 	for _, n := range nodes {
-		a := out[n.ID]
+		a, reads := out[n.ID]
+		if !reads {
+			continue
+		}
 		a.access.Own, a.parent, a.said = own[n.ID], sheets[n.Parent], said[n.ID]
 		out[n.ID] = a
 	}
 	return out, nil
+}
+
+// accessOn is accessOf of one page, refused as no such page where the
+// caller may no longer read it.
+func (s *Server) accessOn(r *http.Request, c *caller, n document.Node) (pageFacts, error) {
+	a, err := s.accessOf(r, c, []document.Node{n})
+	if err != nil {
+		return pageFacts{}, err
+	}
+	facts, reads := a[n.ID]
+	if !reads {
+		return pageFacts{}, document.ErrUnknownNode
+	}
+	return facts, nil
 }
 
 // visible is the pages the caller may read: the policy service's
@@ -220,10 +242,13 @@ func pageToAPI(n document.Node, a pageFacts, withBody bool) apigen.CoworkPage {
 	return out
 }
 
+// pagesToAPI shows the pages access holds; see accessOf for the others.
 func pagesToAPI(nodes []document.Node, access map[string]pageFacts) []apigen.CoworkPage {
 	out := make([]apigen.CoworkPage, 0, len(nodes))
 	for _, n := range nodes {
-		out = append(out, pageToAPI(n, access[n.ID], false))
+		if a, reads := access[n.ID]; reads {
+			out = append(out, pageToAPI(n, a, false))
+		}
 	}
 	return out
 }
@@ -408,7 +433,7 @@ func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, st
 		writeJSON(w, status, x.page(n))
 		return
 	}
-	a, err := s.accessOf(r, c, []document.Node{n})
+	a, err := s.accessOn(r, c, n)
 	if err == nil {
 		n.Body, err = s.asRead(r.Context(), c.user, c.org, n.ID, n.Body)
 	}
@@ -416,7 +441,7 @@ func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, st
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, status, pageToAPI(n, a[n.ID], true))
+	writeJSON(w, status, pageToAPI(n, a, true))
 }
 
 // GetCoworkPage reads a page.
@@ -761,12 +786,12 @@ func (s *Server) PutCoworkPageFile(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	a, err := s.accessOf(r, c, []document.Node{n})
+	a, err := s.accessOn(r, c, n)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, pageToAPI(n, a[n.ID], false))
+	writeJSON(w, http.StatusOK, pageToAPI(n, a, false))
 }
 
 // SearchCoworkPages searches the pages in memory, a title by the start
@@ -911,11 +936,15 @@ func (s *Server) writeAgenda(w http.ResponseWriter, r *http.Request, c *caller, 
 	}
 	out := apigen.CoworkAgenda{Entries: make([]apigen.CoworkAgendaEntry, 0, len(page)), NextPageToken: optional(next)}
 	for _, e := range page {
+		facts, reads := a[e.Node.ID]
+		if !reads {
+			continue
+		}
 		roles := make([]apigen.CoworkAgendaRole, 0, len(e.Roles))
 		for _, role := range e.Roles {
 			roles = append(roles, apigen.CoworkAgendaRole(role))
 		}
-		out.Entries = append(out.Entries, apigen.CoworkAgendaEntry{Page: pageToAPI(e.Node, a[e.Node.ID], false), Roles: roles})
+		out.Entries = append(out.Entries, apigen.CoworkAgendaEntry{Page: pageToAPI(e.Node, facts, false), Roles: roles})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -999,12 +1028,12 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 		writeJSON(w, http.StatusOK, said{}.page(n))
 		return
 	}
-	a, err := s.accessOf(r, botCaller, []document.Node{n})
+	a, err := s.accessOn(r, botCaller, n)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, pageToAPI(n, a[n.ID], false))
+	writeJSON(w, http.StatusOK, pageToAPI(n, a, false))
 }
 
 // agendaNodes are the pages of an agenda's entries.

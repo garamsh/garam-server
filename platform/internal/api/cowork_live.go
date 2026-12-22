@@ -83,12 +83,12 @@ func (s *Server) PushCoworkPageLive(w http.ResponseWriter, r *http.Request, orgS
 		writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: said{}.page(pushed.Node), Revision: pushed.Revision})
 		return
 	}
-	a, err := s.accessOf(r, c, []document.Node{pushed.Node})
+	a, err := s.accessOn(r, c, pushed.Node)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: pageToAPI(pushed.Node, a[pushed.Node.ID], true), Revision: pushed.Revision})
+	writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: pageToAPI(pushed.Node, a, true), Revision: pushed.Revision})
 }
 
 // CatchUpCoworkLive answers what a node holds that an editor's state
