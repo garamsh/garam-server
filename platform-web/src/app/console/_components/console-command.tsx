@@ -1,3 +1,4 @@
+import { chooseOrg } from "./chosen-org";
 import { CommandPalette } from "./command-palette";
 import { listConsoleOrgs } from "./console-orgs";
 import { settle } from "./read-chats";
@@ -8,5 +9,8 @@ import { settle } from "./read-chats";
  */
 export async function ConsoleCommand() {
   const orgs = await settle(listConsoleOrgs());
-  return <CommandPalette orgs={orgs?.status === "ok" ? orgs.orgs : null} />;
+  const list = orgs?.status === "ok" ? orgs.orgs : null;
+  return (
+    <CommandPalette orgs={list} chosen={list && (await chooseOrg(list))} />
+  );
 }

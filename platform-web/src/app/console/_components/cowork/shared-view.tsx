@@ -147,7 +147,7 @@ export function SharedView(props: SharedViewProps) {
   );
   const teams = useMemo(() => [], []);
   const env = useCoworkEnv(people, teams, undefined, extra);
-  const href = `/console/shared/${encodeURIComponent(wire.share)}`;
+  const href = `/console/documents/${encodeURIComponent(wire.share)}`;
   return (
     <div className="flex flex-col gap-6">
       <PageHeader

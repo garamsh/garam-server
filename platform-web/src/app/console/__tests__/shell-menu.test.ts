@@ -2,32 +2,43 @@ import { describe, expect, it } from "vitest";
 
 import { CONSOLE_SECTIONS } from "@/app/console/_components/navigation";
 import {
+  MY_MENU,
+  ORG_MENU,
   SHELL_MENU,
   entryOf,
   flatItems,
   mayAdminister,
+  shownItems,
 } from "@/app/console/_components/shell-menu";
 
 describe("the organization's menu", () => {
-  it("lists the desktop's four first, then Products, People and Admin", () => {
-    expect(SHELL_MENU.map((entry) => entry.id)).toEqual([
+  it("lists the person's own entries above the organization's", () => {
+    expect(MY_MENU.map((entry) => entry.id)).toEqual([
       "chat",
       "inbox",
-      "cowork",
       "bots",
-      "products",
-      "people",
+      "documents",
+    ]);
+    expect(ORG_MENU.map((entry) => entry.id)).toEqual([
+      "teams",
+      "cowork",
       "admin",
     ]);
-    expect(
-      SHELL_MENU.filter((entry) => entry.apart).map((entry) => entry.id),
-    ).toEqual(["products"]);
   });
 
-  it("opens Inbox on the mail, leaves Home to no entry, and lists Chat but no Documents", () => {
-    expect(SHELL_MENU.find((entry) => entry.id === "inbox")?.home).toBe("mail");
+  it("opens My bots and My documents on pages of no organization", () => {
+    expect(MY_MENU.map((entry) => entry.href)).toEqual([
+      undefined,
+      undefined,
+      "/console/bots",
+      "/console/documents",
+    ]);
+  });
+
+  it("leaves Home to no entry", () => {
     expect(entryOf("")).toBeUndefined();
     expect(entryOf("chat")?.id).toBe("chat");
+    expect(entryOf("mail")?.id).toBe("inbox");
     expect(entryOf("documents")).toBeUndefined();
   });
 
@@ -44,12 +55,15 @@ describe("the organization's menu", () => {
     );
   });
 
-  it("opens each entry on a section it lists", () => {
-    for (const entry of SHELL_MENU) {
-      expect(flatItems(entry.items).map((item) => item.segment)).toContain(
-        entry.home,
-      );
-    }
+  it("shows a member Products alone of Admin, and an owner all of it", () => {
+    const admin = ORG_MENU.find((entry) => entry.id === "admin")!;
+    expect(
+      shownItems(admin, "member", new Set()).map((item) => item.segment),
+    ).toEqual(["products"]);
+    expect(shownItems(admin, "owner", new Set())).toHaveLength(
+      admin.items.length,
+    );
+    expect(shownItems(admin, "member", new Set(["products"]))).toEqual([]);
   });
 
   it("places a section under its entry and the landing page under none", () => {
@@ -57,7 +71,8 @@ describe("the organization's menu", () => {
     expect(entryOf("audit")?.id).toBe("admin");
     expect(entryOf("overview")?.id).toBe("admin");
     expect(entryOf("members")?.id).toBe("admin");
-    expect(entryOf("people")?.id).toBe("people");
+    expect(entryOf("people")?.id).toBe("teams");
+    expect(entryOf("products")?.id).toBe("admin");
     expect(entryOf("")).toBeUndefined();
     expect(entryOf("operators")).toBeUndefined();
   });

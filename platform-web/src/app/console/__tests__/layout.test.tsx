@@ -31,6 +31,7 @@ vi.mock("@/app/console/_components/console-command", () => ({
 // The palette's fallback is the client component itself, which reads
 // the router.
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/console/orgs",
   useRouter: () => ({ push: () => {} }),
 }));

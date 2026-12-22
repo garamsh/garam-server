@@ -45,11 +45,7 @@ test.describe("teams", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
     await page
-      .getByRole("list", { name: "Menu" })
-      .getByRole("link", { name: "Admin", exact: true })
-      .click();
-    await page
-      .getByRole("list", { name: "Admin", exact: true })
+      .getByRole("list", { name: "Organization" })
       .getByRole("link", { name: "Teams", exact: true })
       .click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
@@ -77,10 +73,10 @@ test.describe("teams", () => {
     ).toBeVisible();
 
     await page
-      .getByRole("list", { name: "Menu" })
+      .getByRole("list", { name: "My space" })
       .getByRole("link", { name: "Inbox", exact: true })
       .click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/mail`);
+    await expect(page).toHaveURL(`/console/inbox?org=${signedIn.orgSlug}`);
   });
 
   test("holds a person and an agent, and removing one touches nothing else", async ({

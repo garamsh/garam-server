@@ -178,7 +178,7 @@ describe("agents", () => {
     expect(panel).toHaveFocus();
     expect(within(panel).getByRole("link", { name: "Chat" })).toHaveAttribute(
       "href",
-      `/console/orgs/acme/chat?with=${encodeURIComponent(CLUSTER_BOT)}`,
+      `/console/chat?org=acme&with=${encodeURIComponent(CLUSTER_BOT)}`,
     );
     expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
   });

@@ -253,6 +253,7 @@ export {
   type CoworkSharing,
   type PublishedRead,
 } from "./api/cowork-sharing";
+export { lookupPersonalBots, type PersonalBot } from "./api/personal-bots";
 export {
   lookupProductBoard,
   lookupProductOrder,

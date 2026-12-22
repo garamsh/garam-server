@@ -62,7 +62,7 @@ export default async function OrgsPage() {
             <li key={org.slug}>
               <Link href={`/console/orgs/${org.slug}`} className="block">
                 <Card className="flex-row items-center gap-3 p-4 transition-colors hover:border-ring">
-                  <OrgTile name={org.name} size="lg" />
+                  <OrgTile name={org.name} org={org.slug} size="lg" />
                   <CardTitle className="min-w-0 truncate">{org.name}</CardTitle>
                 </Card>
               </Link>

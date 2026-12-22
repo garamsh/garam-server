@@ -3114,3 +3114,8 @@ ADRs:
   `operator_identifiers` takes it as the record is written, neither the
   operator's nor the organization's deletion gives it back, and a taken
   one is one 409; supersedes in part 0124
+- [0399](./adr/0399-the-consoles-menu-is-two-groups-the-persons-own-addresses-name-the-organization-in-their-query-and-the-proxy-draws-them-with-the-organizations-pages.md)
+  — the console's menu is My space and Organization; the person's own
+  addresses name the organization in `?org=` and the proxy draws them
+  with the organization's pages; the last opened organization is a
+  cookie read against the caller's list; amends 0355; accepted

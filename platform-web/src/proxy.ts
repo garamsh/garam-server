@@ -20,6 +20,56 @@ function apiRewrite(pathname: string, search: string) {
   return NextResponse.rewrite(new URL(`${env.GARAM_API_URL}/${path}${search}`));
 }
 
+/** An organization's or a share's identifier as one path segment. */
+const SEGMENT = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * Where an address the console had before the menu's upper group lost
+ * the organization in its path leads now (ADR-0399), with its query, or
+ * null for any other. An old address's organization stays in `?org=`,
+ * so it wins over the one last opened.
+ */
+function movedTo(url: URL): URL | null {
+  const [, area, first, second, third, ...more] = url.pathname.split("/");
+  if (area !== "console" || more.length > 0) return null;
+  const next = new URL(url);
+  if (first === "orgs" && second && SEGMENT.test(second)) {
+    if (third !== "chat" && third !== "mail") return null;
+    next.pathname = third === "chat" ? "/console/chat" : "/console/inbox";
+    next.searchParams.set("org", second);
+    return next;
+  }
+  if (first === "shared" && !third) {
+    next.pathname = second
+      ? `/console/documents/${second}`
+      : "/console/documents";
+    return next;
+  }
+  return null;
+}
+
+/**
+ * The page file that draws one of the upper group's addresses, or null
+ * where the address is its own page. `/console/chat` with no
+ * organization is its own: it chooses one and comes back with it.
+ */
+function drawnBy(url: URL): URL | null {
+  const [, area, first, second, ...more] = url.pathname.split("/");
+  if (area !== "console" || more.length > 0) return null;
+  const next = new URL(url);
+  if ((first === "chat" || first === "inbox") && !second) {
+    const org = url.searchParams.get("org");
+    if (!org || !SEGMENT.test(org)) return null;
+    next.pathname = `/console/orgs/${org}/${first === "chat" ? "chat" : "mail"}`;
+    return next;
+  }
+  if (first === "documents") {
+    next.pathname = second ? `/console/shared/${second}` : "/console/shared";
+    return next;
+  }
+  return null;
+}
+
 /**
  * Sends visitors without a session cookie to sign in before the console
  * shell renders. The session cookie is host-only (ADR-0131), so the
@@ -50,12 +100,17 @@ export function proxy(request: NextRequest) {
       new URL(pathname + search, env.GARAM_SITE_URL),
     );
   }
+  const moved = movedTo(request.nextUrl);
+  if (moved) return NextResponse.redirect(moved);
   if (request.cookies.has(SESSION_COOKIE)) {
     // A cookie the backend no longer honours is found out further in,
     // where the URL is not at hand; the path travels with the request.
     const headers = new Headers(request.headers);
     headers.set(RETURN_PATH_HEADER, pathname + search);
-    return NextResponse.next({ request: { headers } });
+    const page = drawnBy(request.nextUrl);
+    return page
+      ? NextResponse.rewrite(page, { request: { headers } })
+      : NextResponse.next({ request: { headers } });
   }
   return NextResponse.redirect(
     new URL(withReturnPath(SIGN_IN_PATH, pathname + search), request.url),

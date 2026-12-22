@@ -57,7 +57,7 @@ export function noticeHref({ org, page, share, comment }: Notice) {
   if (share) {
     return comment
       ? conversationHref({ share }, comment)
-      : `/console/shared/${encodeURIComponent(share)}`;
+      : `/console/documents/${encodeURIComponent(share)}`;
   }
   if (!org || !page) return undefined;
   return comment

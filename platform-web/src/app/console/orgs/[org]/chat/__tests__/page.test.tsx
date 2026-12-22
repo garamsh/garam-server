@@ -224,7 +224,7 @@ describe("the organization's Chat", () => {
     );
     await userEvent.click(start);
     expect(replace).toHaveBeenCalledWith(
-      `/console/orgs/acme/chat?with=${encodeURIComponent("grn:acme/iam/registered-bot/fresh")}`,
+      `/console/chat?org=acme&with=${encodeURIComponent("grn:acme/iam/registered-bot/fresh")}`,
     );
   });
 
@@ -252,7 +252,7 @@ describe("the organization's Chat", () => {
     await render(undefined, { new: "1" });
 
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(replace).toHaveBeenCalledWith("/console/orgs/acme/chat");
+    expect(replace).toHaveBeenCalledWith("/console/chat?org=acme");
   });
 
   it("lists the bots in the pane, over no dialog, where there is no chat yet", async () => {
@@ -275,7 +275,7 @@ describe("the organization's Chat", () => {
       within(dialog).getByRole("button", { name: "Close" }),
     );
     expect(replace).toHaveBeenCalledWith(
-      `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}`,
+      `/console/chat?org=acme&with=${encodeURIComponent(BOT)}`,
     );
   });
 
@@ -285,7 +285,7 @@ describe("the organization's Chat", () => {
     window.addEventListener(OPEN_PALETTE, opened);
     await render();
 
-    await userEvent.click(screen.getByRole("button", { name: /Search/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Find/ }));
     expect(opened).toHaveBeenCalled();
     window.removeEventListener(OPEN_PALETTE, opened);
   });
@@ -453,13 +453,13 @@ describe("the organization's Chat", () => {
       screen.getByRole("link", { name: "Show earlier messages" }),
     ).toHaveAttribute(
       "href",
-      `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}&page=41`,
+      `/console/chat?org=acme&with=${encodeURIComponent(BOT)}&page=41`,
     );
     expect(
       screen.getByRole("link", { name: "Back to the latest" }),
     ).toHaveAttribute(
       "href",
-      `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}`,
+      `/console/chat?org=acme&with=${encodeURIComponent(BOT)}`,
     );
   });
 
@@ -549,7 +549,7 @@ describe("the organization's Chat", () => {
     expect(link).toHaveTextContent("Lab cluster");
     expect(link).toHaveAttribute(
       "href",
-      `/console/orgs/acme/chat?with=${encodeURIComponent(CLUSTER_BOT)}`,
+      `/console/chat?org=acme&with=${encodeURIComponent(CLUSTER_BOT)}`,
     );
   });
 

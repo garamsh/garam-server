@@ -129,7 +129,7 @@ describe("Home", () => {
     expect(links[2]).toHaveTextContent("10 minutes ago");
     expect(links[2]).toHaveAttribute(
       "href",
-      `/console/orgs/acme/chat?with=${encodeURIComponent(reportedAgent.grn)}`,
+      `/console/chat?org=acme&with=${encodeURIComponent(reportedAgent.grn)}`,
     );
   });
 
@@ -206,7 +206,7 @@ describe("Home", () => {
 
     await expect(
       renderServerComponent(HomePage(params("acme"))),
-    ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/chat");
+    ).rejects.toThrow("NEXT_REDIRECT:/console/chat?org=acme");
   });
 
   it("takes a refused read for nothing of the caller's", async () => {
@@ -219,7 +219,7 @@ describe("Home", () => {
 
     await expect(
       renderServerComponent(HomePage(params("acme"))),
-    ).rejects.toThrow("NEXT_REDIRECT:/console/orgs/acme/chat");
+    ).rejects.toThrow("NEXT_REDIRECT:/console/chat?org=acme");
   });
 
   it("says a read garam never answered rather than opening on Chat", async () => {

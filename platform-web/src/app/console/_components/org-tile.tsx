@@ -1,5 +1,6 @@
 import { Building2 } from "lucide-react";
 
+import { orgColor } from "@garam/design/lib/org-color";
 import { cn } from "@garam/design/lib/utils";
 
 /**
@@ -25,13 +26,13 @@ function initial(name: string): string {
 /** An organization's tile: its initial, or a building for none. */
 export function OrgTile({
   name,
+  org,
   size,
-  current = true,
 }: {
   name?: string;
+  /** The organization's identifier, which its tint is picked from. */
+  org?: string;
   size: "lg" | "md" | "sm";
-  /** Whether it is the organization on screen, the one tile in colour. */
-  current?: boolean;
 }) {
   return (
     <span
@@ -43,9 +44,7 @@ export function OrgTile({
           : size === "md"
             ? "size-6"
             : "size-5",
-        name && current
-          ? "bg-sidebar-primary text-sidebar-primary-foreground"
-          : "bg-sidebar-accent text-sidebar-foreground",
+        org ? orgColor(org) : "bg-sidebar-accent text-sidebar-foreground",
       )}
     >
       {name ? initial(name) : <Building2 className="size-4" />}

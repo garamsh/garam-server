@@ -54,32 +54,29 @@ test.describe("signed in", () => {
 
     // Home holds the caller's today; with none, the organization opens
     // on Chat (ADR-0358).
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/chat`);
+    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
   });
 
   test("moves between the organization's sections from the sidebar's menu", async ({
     page,
     signedIn,
   }) => {
-    const menu = page.getByRole("list", { name: "Menu" });
+    const menu = page.getByRole("list", { name: "Organization" });
+    const teams = page.getByRole("list", { name: "Teams", exact: true });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    await menu.getByRole("link", { name: "Bots", exact: true }).click();
+    await menu.getByRole("link", { name: "Teams", exact: true }).click();
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
+    await expect(
+      page.getByText(signedIn.groupName, { exact: true }),
+    ).toBeVisible();
+    await teams.getByRole("link", { name: "Bots", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/agents`);
 
     // The menu stays: Admin unfolds in place rather than replacing it.
     await menu.getByRole("link", { name: "Admin", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/overview`);
     const admin = page.getByRole("list", { name: "Admin", exact: true });
-    await admin.getByRole("link", { name: "Teams", exact: true }).click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
-    await expect(
-      admin.getByRole("link", { name: "Teams", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
-    await expect(
-      page.getByText(signedIn.groupName, { exact: true }),
-    ).toBeVisible();
-
     // Projects has no row of its own: its page marks Permissions.
     await admin.getByRole("link", { name: "Permissions", exact: true }).click();
     await expect(page).toHaveURL(
@@ -93,7 +90,8 @@ test.describe("signed in", () => {
       page.getByText(signedIn.projectName, { exact: true }),
     ).toBeVisible();
 
-    await menu.getByRole("link", { name: "People", exact: true }).click();
+    await menu.getByRole("link", { name: "Teams", exact: true }).click();
+    await teams.getByRole("link", { name: "People", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/people`);
     await expect(
       page.getByRole("link", { name: signedIn.nickname, exact: true }),
@@ -107,7 +105,7 @@ test.describe("signed in", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
     await expectHydrated(page);
 
-    await page.getByRole("button", { name: /^Search/ }).click();
+    await page.getByRole("button", { name: /^Find/ }).click();
     // The palette loads on first open, so keys typed before its field is
     // on screen would go to the page and be lost.
     const palette = page.getByRole("dialog", { name: "Search or jump to" });

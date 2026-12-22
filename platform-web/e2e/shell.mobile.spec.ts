@@ -26,16 +26,16 @@ test.describe("console shell on a phone", () => {
     signedIn,
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-    const nav = page.getByRole("list", { name: "Menu" });
+    const nav = page.getByRole("list", { name: "My space" });
     await expect(nav).toBeHidden();
 
     // A tap before React has hydrated the shell would be lost.
     await expectHydrated(page);
     await page.getByRole("button", { name: "Sidebar", exact: true }).tap();
     await expect(nav).toBeVisible();
-    await nav.getByRole("link", { name: "Bots" }).tap();
+    await nav.getByRole("link", { name: "My bots" }).tap();
 
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/agents`);
+    await expect(page).toHaveURL("/console/bots");
   });
 
   test("scrolls no wider than the screen", async ({ page, signedIn }) => {

@@ -13,7 +13,7 @@ import { PageHeader } from "../_components/page-header";
 
 /** Head metadata for the shared pages route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: translator(await readLocale())("cowork.sharedWithMe") };
+  return { title: translator(await readLocale())("shell.menu.documents") };
 }
 
 /**
@@ -27,7 +27,7 @@ export default async function SharedWithMePage() {
   const read = await lookupSharedWithMe();
   const header = (
     <PageHeader
-      title={t("cowork.sharedWithMe")}
+      title={t("shell.menu.documents")}
       description={t("cowork.sharedWithMe.said")}
     />
   );
@@ -50,7 +50,7 @@ export default async function SharedWithMePage() {
           {pages.map((page) => (
             <li key={page.share} className="flex flex-col gap-1 p-4">
               <Link
-                href={`/console/shared/${encodeURIComponent(page.share)}`}
+                href={`/console/documents/${encodeURIComponent(page.share)}`}
                 className="font-medium underline-offset-4 hover:underline"
               >
                 {page.name}

@@ -1,11 +1,12 @@
 import { act, render, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OrgShellRead } from "@/app/console/_components/org-shell-read";
 import {
   useOrgShell,
   type ShellChats,
+  forgetOrgShells,
 } from "@/app/console/_components/org-shell";
 import { useOrgRole } from "@/app/console/_components/org-role";
 import {
@@ -22,7 +23,11 @@ const route = vi.hoisted(() => ({ pathname: "/console/orgs/acme" }));
 
 // Thrown in the shape Next.js gives each, digest included, which is
 // what tells a redirect apart from a not-found.
+// Each test reads the shell of the same organization anew.
+afterEach(forgetOrgShells);
+
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   usePathname: () => route.pathname,
   notFound: () => {
     throw Object.assign(new Error("NEXT_HTTP_ERROR_FALLBACK;404"), {
@@ -48,7 +53,7 @@ function chatsText(chats: ShellChats | null | undefined): string {
 }
 
 function ShellProbe() {
-  const shell = useOrgShell();
+  const shell = useOrgShell("acme");
   return (
     <>
       <p>Name: {shell?.name ?? "none"}</p>

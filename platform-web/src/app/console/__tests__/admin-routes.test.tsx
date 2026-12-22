@@ -123,7 +123,10 @@ describe("the routes Admin holds, opened by a member", () => {
 
     expect([...listed].sort()).toEqual(
       [
-        ...ROUTES.map(([segment]) => segment),
+        // Teams is listed under the menu's Teams, and Products is every
+        // member's.
+        ...ROUTES.map(([segment]) => segment).filter((s) => s !== "teams"),
+        "products",
         "registered-bots",
         "settings",
       ].sort(),

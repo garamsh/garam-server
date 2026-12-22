@@ -186,7 +186,7 @@ export function CommandPaletteDialog({
   const router = useRouter();
   const t = useTranslator();
   const { setTheme } = useTheme();
-  const shell = useOrgShell();
+  const shell = useOrgShell(org);
   const actions = usePageActions();
   const [search, setSearch] = useState("");
   // A page action opens its own dialog once this one has closed, so

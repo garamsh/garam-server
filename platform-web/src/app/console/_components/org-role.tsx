@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrgRole } from "./role-label";
-import { useOrgShell } from "./org-shell";
+import { useConsoleLocation, useOrgShell } from "./org-shell";
 
 export type { OrgRole } from "./role-label";
 
@@ -10,5 +10,9 @@ export type { OrgRole } from "./role-label";
  * that organization's layout has reported it.
  */
 export function useOrgRole(): OrgRole | undefined {
-  return useOrgShell()?.role ?? undefined;
+  const location = useConsoleLocation();
+  return (
+    useOrgShell(location.kind === "org" ? location.org : null)?.role ??
+    undefined
+  );
 }

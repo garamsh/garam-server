@@ -1,9 +1,9 @@
 import {
   Bot,
+  FileText,
   Inbox,
   LayoutGrid,
-  MessagesSquare,
-  Package,
+  MessageCircle,
   Settings,
   Users,
   type LucideIcon,
@@ -11,7 +11,7 @@ import {
 
 import type { MessageKey } from "@/lib/messages";
 
-import { orgHref } from "./navigation";
+import { MY_BOTS, MY_DOCUMENTS, orgHref } from "./navigation";
 import type { OrgRole } from "./org-role";
 
 /** One list of a menu entry: where it leads and what it is called. */
@@ -28,39 +28,33 @@ export type ShellItem = {
    * and its parent's row is marked while it is on screen.
    */
   under?: string;
+  /** Shown to administrators only. */
+  adminOnly?: boolean;
 };
 
-/** One entry of an organization's menu (mockup 8, decision 3). */
+/** An entry of the menu (ADR-0399). */
 export type ShellEntry = {
-  id: "chat" | "inbox" | "cowork" | "bots" | "people" | "products" | "admin";
+  id: "chat" | "inbox" | "bots" | "documents" | "teams" | "cowork" | "admin";
   label: MessageKey;
   icon: LucideIcon;
-  /** The page the entry opens. */
-  home: string;
+  /** The page the entry opens where it lists no section of an organization. */
+  href?: string;
   /** What its list column holds once it is opened. */
   items: readonly ShellItem[];
   /** The action at the end of the list column's top row. */
   action?: { label: MessageKey; segment: string };
-  /** Shown to administrators only (decision 3). */
-  adminOnly?: boolean;
-  /** Opens the second group, set a little apart from the first. */
-  apart?: boolean;
 };
 
 /**
- * The organization's menu (ADR-0354): the desktop app's four first,
- * Chat, Inbox, Cowork and Bots, then Products and People apart below
- * them, and Admin at the bottom, each with its icon from mockup 14's
- * Lucide board. The web's Inbox is the mail the organization sent its
- * members (ADR-0358); the organization's first page, its today, belongs
- * to no entry.
+ * The person's own, the same whichever organization is chosen
+ * (ADR-0399): the upper group. Chat and Inbox still show one
+ * organization's, the one named in their address.
  */
-export const SHELL_MENU: readonly ShellEntry[] = [
+export const MY_MENU: readonly ShellEntry[] = [
   {
     id: "chat",
     label: "shell.menu.chat",
-    icon: MessagesSquare,
-    home: "chat",
+    icon: MessageCircle,
     items: [{ label: "shell.chat.chat", segment: "chat" }],
     action: { label: "chat.new", segment: "chat?new=1" },
   },
@@ -68,82 +62,110 @@ export const SHELL_MENU: readonly ShellEntry[] = [
     id: "inbox",
     label: "shell.menu.inbox",
     icon: Inbox,
-    home: "mail",
     items: [{ label: "shell.menu.inbox", segment: "mail" }],
+  },
+  {
+    id: "bots",
+    label: "shell.menu.mybots",
+    icon: Bot,
+    href: MY_BOTS,
+    items: [],
+  },
+  {
+    id: "documents",
+    label: "shell.menu.documents",
+    icon: FileText,
+    href: MY_DOCUMENTS,
+    items: [],
+  },
+];
+
+/** The chosen organization's: the lower group. */
+export const ORG_MENU: readonly ShellEntry[] = [
+  {
+    id: "teams",
+    label: "shell.menu.teams",
+    icon: Users,
+    items: [
+      // The server refuses a member this page, so a member's row opens
+      // the organization's bots.
+      { label: "shell.menu.teams", segment: "teams", adminOnly: true },
+      { label: "shell.bots.bots", segment: "agents" },
+      { label: "shell.menu.people", segment: "people" },
+    ],
   },
   {
     id: "cowork",
     label: "shell.menu.cowork",
     icon: LayoutGrid,
-    home: "cowork",
     items: [{ label: "shell.cowork.cowork", segment: "cowork" }],
-  },
-  {
-    id: "bots",
-    label: "shell.menu.bots",
-    icon: Bot,
-    home: "agents",
-    items: [{ label: "shell.bots.bots", segment: "agents" }],
-    action: { label: "shell.bots.new", segment: "agents/new" },
-  },
-  {
-    id: "products",
-    label: "shell.menu.products",
-    icon: Package,
-    home: "products",
-    items: [{ label: "shell.products.products", segment: "products" }],
-    apart: true,
-  },
-  {
-    id: "people",
-    label: "shell.menu.people",
-    icon: Users,
-    home: "people",
-    items: [{ label: "shell.menu.people", segment: "people" }],
   },
   {
     id: "admin",
     label: "shell.menu.admin",
     icon: Settings,
-    home: "overview",
-    adminOnly: true,
     items: [
-      { label: "shell.admin.overview", segment: "overview" },
+      { label: "shell.admin.overview", segment: "overview", adminOnly: true },
+      { label: "shell.products.products", segment: "products" },
       {
         label: "shell.admin.members",
         segment: "members",
         group: "shell.admin.groupPeople",
+        adminOnly: true,
       },
       {
         label: "shell.admin.registeredBots",
         segment: "registered-bots",
         under: "members",
+        adminOnly: true,
       },
-      { label: "shell.admin.teams", segment: "teams" },
       {
         label: "shell.admin.permissions",
         segment: "permissions",
         group: "shell.admin.groupAccess",
+        adminOnly: true,
       },
       {
         label: "shell.admin.projects",
         segment: "projects",
         under: "permissions",
+        adminOnly: true,
       },
-      { label: "shell.admin.audit", segment: "audit" },
+      { label: "shell.admin.audit", segment: "audit", adminOnly: true },
       {
         label: "shell.admin.connectors",
         segment: "connectors",
         group: "shell.admin.groupRunning",
+        adminOnly: true,
       },
       {
         label: "shell.admin.settings",
         segment: "settings",
         group: "shell.admin.groupOrganization",
+        adminOnly: true,
       },
     ],
   },
 ];
+
+/** Every entry, the upper group first. */
+export const SHELL_MENU: readonly ShellEntry[] = [...MY_MENU, ...ORG_MENU];
+
+/**
+ * The sections of an entry the caller sees: not those the server denies,
+ * and an administrator's to administrators alone. A role that was not
+ * read, or not yet, is not an administrator's.
+ */
+export function shownItems(
+  entry: ShellEntry,
+  role: OrgRole | null,
+  hidden: ReadonlySet<string>,
+): readonly ShellItem[] {
+  return flatItems(entry.items).filter(
+    (item) =>
+      !hidden.has(item.segment) && (!item.adminOnly || mayAdminister(role)),
+  );
+}
 
 /**
  * The roles that may open Admin. A role that was not read opens

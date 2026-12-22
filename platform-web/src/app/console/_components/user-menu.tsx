@@ -7,7 +7,6 @@ import {
   Monitor,
   Moon,
   Settings,
-  Share2,
   Sun,
   UserRound,
 } from "lucide-react";
@@ -251,12 +250,6 @@ export function UserMenu({
         side={withName ? "top" : "right"}
         sideOffset={8}
       >
-        <DropdownMenuItem asChild>
-          <IntentLink href="/console/shared">
-            <Share2 />
-            {t("cowork.sharedWithMe")}
-          </IntentLink>
-        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <IntentLink href="/console/sessions">
             <KeyRound />
