@@ -71,8 +71,11 @@ describe("the services group's connections", () => {
     const list = screen.getByRole("list", { name: "Services" });
     const [eng, ops] = within(list).getAllByRole("listitem");
     expect(within(eng).getByText("Connected")).toBeInTheDocument();
-    expect(eng).toHaveTextContent(
-      "Issue tracker · Every bot of the organization",
+    // The service is the row's title and the account's name is under it.
+    expect(
+      within(eng).getByRole("button", { name: "Issue tracker" }),
+    ).toHaveAccessibleDescription(
+      "eng-tracker · Every bot of the organization",
     );
     expect(within(ops).queryByText("Connected")).toBeNull();
     expect(
@@ -83,7 +86,7 @@ describe("the services group's connections", () => {
     expect(screen.queryByRole("note")).toBeNull();
 
     await userEvent.click(
-      within(eng).getByRole("button", { name: "eng-tracker" }),
+      within(eng).getByRole("button", { name: "Issue tracker" }),
     );
     expect(within(eng).getByText("sam")).toBeInTheDocument();
     expect(
@@ -111,6 +114,24 @@ describe("the services group's connections", () => {
     );
   });
 
+  it("leaves a name that only repeats the service's out of the line", async () => {
+    language.value = "en";
+    answer([connection("tracker", "connected", { allBots: true, bots: [] })]);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
+        HttpResponse.json({
+          providers: [{ ...tracker, displayName: "Tracker" }],
+        }),
+      ),
+    );
+
+    await renderServerComponent(page());
+
+    expect(
+      screen.getByRole("button", { name: "Tracker" }),
+    ).toHaveAccessibleDescription("Every bot of the organization");
+  });
+
   it("says how a connect ended when garam sends the browser back", async () => {
     language.value = "en";
     answer([
@@ -122,10 +143,9 @@ describe("the services group's connections", () => {
     );
     expect(screen.getByText("eng-tracker is connected.")).toBeInTheDocument();
     // Its row opens on the choice of bots the banner asks for.
-    expect(screen.getByRole("button", { name: "eng-tracker" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "Issue tracker" }),
+    ).toHaveAttribute("aria-expanded", "true");
     cleanup();
 
     await renderServerComponent(
@@ -152,7 +172,9 @@ describe("the services group's connections", () => {
 
     await renderServerComponent(page());
 
-    await userEvent.click(screen.getByRole("button", { name: "eng-tracker" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Issue tracker" }),
+    );
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByRole("radio")).toBeNull();
   });

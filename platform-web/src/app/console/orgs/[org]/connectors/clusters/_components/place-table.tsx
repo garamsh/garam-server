@@ -88,7 +88,7 @@ function Named({
   bots?: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 py-1.5">
+    <div className="flex min-w-0 flex-col gap-1">
       <span className="font-medium wrap-anywhere">{name}</span>
       {of !== undefined && <Sub>{of}</Sub>}
       {bots !== undefined && <Sub>{bots}</Sub>}
@@ -145,7 +145,8 @@ function PlaceCell({
 
 /**
  * One state per row: dot and word, and a short sentence where it says
- * more than the word does.
+ * more than the word does. The middle dot before the sentence hangs to
+ * its left and is clipped where the sentence starts a line of its own.
  */
 function State({
   tone,
@@ -157,11 +158,17 @@ function State({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5">
-      <StatusDot tone={tone} label={word} />
-      {children !== undefined && (
-        <span className="text-xs text-muted-foreground">· {children}</span>
-      )}
+    <div className="overflow-x-clip">
+      <div className="-ml-3.5 flex flex-wrap items-center">
+        <span className="pl-3.5">
+          <StatusDot tone={tone} label={word} />
+        </span>
+        {children !== undefined && (
+          <span className="flex text-xs text-muted-foreground before:w-3.5 before:shrink-0 before:text-center before:content-['·']">
+            <span>{children}</span>
+          </span>
+        )}
+      </div>
     </div>
   );
 }

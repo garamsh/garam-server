@@ -2,7 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { StatusDot } from "@/components/status-dot";
 import type { Bot, Connection, ConnectionProvider } from "@/features/orgs";
@@ -168,6 +168,13 @@ function ConnectionRow({
 }) {
   const t = useTranslator();
   const [open, setOpen] = useState(unfolded);
+  const lineId = useId();
+  const service = provider?.displayName ?? connection.provider;
+  // A name that only repeats the service's says nothing under it.
+  const account =
+    connection.name.toLowerCase() === service.toLowerCase()
+      ? []
+      : [connection.name];
   const lapsed = connection.status === "reconnect_needed";
   const { allBots, bots: chosen } = connection.allowList;
   const allowed = allBots
@@ -181,10 +188,12 @@ function ConnectionRow({
         <button
           type="button"
           aria-expanded={open}
+          // Two accounts of one service share its name.
+          aria-describedby={lineId}
           onClick={() => setOpen(!open)}
           className="flex cursor-pointer items-center gap-1 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          {connection.name}
+          {service}
           <ChevronRight
             aria-hidden
             className={
@@ -195,9 +204,14 @@ function ConnectionRow({
           />
         </button>
       }
-      line={`${provider?.displayName ?? connection.provider} · ${
-        lapsed ? t("connections.reconnectNeededHint") : allowed
-      }`}
+      line={
+        <span id={lineId}>
+          {[
+            ...account,
+            lapsed ? t("connections.reconnectNeededHint") : allowed,
+          ].join(" · ")}
+        </span>
+      }
       end={
         !lapsed ? (
           <StatusDot tone="ok" label={t("connections.connected")} />
