@@ -392,6 +392,18 @@ func (s *fakeOrgStore) ListOrgsByMember(_ context.Context, userGRN grn.GRN, _ li
 	return out, nil
 }
 
+func (s *fakeOrgStore) ListActiveOrgsByMember(_ context.Context, userGRN grn.GRN) ([]*org.Organization, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []*org.Organization{}
+	for _, m := range s.members {
+		if m.User == userGRN && m.SuspendedAt == nil {
+			out = append(out, s.orgs[m.Organization.String()])
+		}
+	}
+	return out, nil
+}
+
 func (s *fakeOrgStore) CreateGroup(_ context.Context, g *org.Group) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

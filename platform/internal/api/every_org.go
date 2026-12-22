@@ -67,23 +67,13 @@ func (s *Server) listOf(r *http.Request, who grn.GRN, only *string) (*http.Reque
 // ownOrgs answers the organizations who is an active member of, by
 // name, or the one only names. Any other is not there.
 func (s *Server) ownOrgs(ctx context.Context, who grn.GRN, only *string) ([]ownOrg, error) {
-	held, err := s.orgs.ListOrgsByMember(ctx, who, listfilter.Filter{})
+	held, err := s.orgs.ListActiveOrgsByMember(ctx, who)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ownOrg, 0, len(held))
 	for _, o := range held {
-		if only != nil && o.GRN.Identifier != *only {
-			continue
-		}
-		m, err := s.orgs.GetMember(ctx, o.GRN, who)
-		if errorx.IsKind(err, errorx.KindNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if m.SuspendedAt == nil {
+		if only == nil || o.GRN.Identifier == *only {
 			out = append(out, ownOrg{grn: o.GRN, name: o.Name})
 		}
 	}

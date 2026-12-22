@@ -109,6 +109,23 @@ func (s *Store) ListOrgsByMember(ctx context.Context, userGRN grn.GRN, f listfil
 	return orgs, nil
 }
 
+// ListActiveOrgsByMember implements org.Store.
+func (s *Store) ListActiveOrgsByMember(ctx context.Context, userGRN grn.GRN) ([]*org.Organization, error) {
+	rows, err := s.q.ListActiveOrgsByMember(ctx, userGRN.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list active orgs by member", nil, nil)
+	}
+	orgs := make([]*org.Organization, 0, len(rows))
+	for _, row := range rows {
+		o, err := rowToOrg(row)
+		if err != nil {
+			return nil, err
+		}
+		orgs = append(orgs, o)
+	}
+	return orgs, nil
+}
+
 func rowToMembership(row db.OrgMember) (*org.Membership, error) {
 	role, err := org.ParseRole(row.Role)
 	if err != nil {

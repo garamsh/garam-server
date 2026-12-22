@@ -697,6 +697,42 @@ func (q *Queries) LiftGroupsBeneath(ctx context.Context, arg LiftGroupsBeneathPa
 	return err
 }
 
+const listActiveOrgsByMember = `-- name: ListActiveOrgsByMember :many
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role FROM orgs o
+JOIN org_members m ON m.org_grn = o.grn
+WHERE m.user_grn = $1 AND m.suspended_at IS NULL
+ORDER BY o.grn
+`
+
+func (q *Queries) ListActiveOrgsByMember(ctx context.Context, userGrn string) ([]Org, error) {
+	rows, err := q.db.Query(ctx, listActiveOrgsByMember, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Org
+	for rows.Next() {
+		var i Org
+		if err := rows.Scan(
+			&i.Grn,
+			&i.Name,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OrdersPerMonth,
+			&i.OrdersPerPersonDay,
+			&i.BotHoursPerMonth,
+			&i.CoworkDefaultRole,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGroupGrants = `-- name: ListGroupGrants :many
 SELECT gg.group_grn, gg.resource_grn, gg.role, gg.granted_by, gg.granted_at,
        coalesce(p.name, o.name)::text AS resource_name
