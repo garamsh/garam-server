@@ -901,7 +901,7 @@ describe("the organization's Chat", () => {
       answer(none, {
         messages: [
           message("1", ALICE, CLUSTER_BOT, "are you there"),
-          message("2", CLUSTER_BOT, ALICE, "yes"),
+          { ...message("2", CLUSTER_BOT, ALICE, "yes"), repliedTo: "1" },
         ],
         canPost: true,
       });
