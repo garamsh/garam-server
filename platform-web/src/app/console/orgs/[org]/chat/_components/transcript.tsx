@@ -41,7 +41,7 @@ export function Transcript({
   const locale = useLocale();
   const timeZone = useTimeZone(read.timeZone);
   return (
-    <ol className="flex flex-col gap-5">
+    <ol className="flex flex-col gap-4.5">
       {messages.map((message, index) => {
         const before = messages[index - 1];
         const opensDay =

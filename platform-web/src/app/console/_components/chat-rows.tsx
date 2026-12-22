@@ -5,6 +5,7 @@ import { MessagesSquare } from "lucide-react";
 import { MemberMark } from "@/components/member-mark";
 import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
+import { UnreadDot } from "@garam/design/components/unread-dot";
 import { cn } from "@garam/design/lib/utils";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
@@ -52,6 +53,7 @@ export function ChatRow({
   current?: boolean;
   onNavigate?: () => void;
 }) {
+  const t = useTranslator();
   return (
     <li>
       <IntentLink
@@ -62,7 +64,9 @@ export function ChatRow({
       >
         <ChatMark grn={chat.with} name={chat.name} size={22} />
         <span className="min-w-0 flex-1 truncate">{chat.name}</span>
-        {!current && <UnreadDot count={chat.unread} />}
+        {!current && chat.unread > 0 && (
+          <UnreadDot label={t("chat.unread", { count: chat.unread })} />
+        )}
       </IntentLink>
     </li>
   );
@@ -118,7 +122,12 @@ export function ChatPreviewRow({
             <span className="min-w-0 flex-1 truncate text-muted-foreground">
               {chat.last}
             </span>
-            <UnreadDot count={chat.unread} large />
+            {chat.unread > 0 && (
+              <UnreadDot
+                label={t("chat.unread", { count: chat.unread })}
+                className="size-2"
+              />
+            )}
           </span>
         </span>
       </IntentLink>
@@ -153,30 +162,5 @@ export function CandidateRow({
         )}
       </IntentLink>
     </li>
-  );
-}
-
-/**
- * That messages wait unread, as a dot; the number is said, not shown.
- * Nothing at zero. `large` is the page's own list, a finger's read.
- */
-export function UnreadDot({
-  count,
-  large = false,
-}: {
-  count: number;
-  large?: boolean;
-}) {
-  const t = useTranslator();
-  if (count <= 0) return null;
-  return (
-    <span className="inline-flex shrink-0">
-      <span
-        aria-hidden
-        data-unread
-        className={cn("rounded-full bg-brand", large ? "size-2" : "size-1.75")}
-      />
-      <span className="sr-only">{t("chat.unread", { count })}</span>
-    </span>
   );
 }

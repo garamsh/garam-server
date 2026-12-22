@@ -54,17 +54,18 @@ export function Composer({
           {state.message}
         </p>
       )}
-      <div className="flex items-end gap-2 rounded-xl border bg-card p-2 focus-within:border-ring">
+      <div className="flex flex-col rounded-composer border bg-card py-2.5 pr-2.5 pl-3.5 shadow-xs focus-within:border-ring">
         <Textarea
           name="body"
           required
           maxLength={32768}
           rows={1}
+          variant="bare"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           aria-label={placeholder}
           placeholder={placeholder}
-          className="max-h-50 min-h-14 resize-none border-0 bg-transparent px-2 py-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="max-h-40 min-h-10"
           onKeyDown={(event) => {
             if (
               event.key === "Enter" &&
@@ -85,7 +86,7 @@ export function Composer({
           disabled={!sendable}
           aria-label={pending ? t("chat.sending") : t("chat.send")}
           title={t("chat.send")}
-          className="max-md:size-11"
+          className="self-end max-md:size-11"
         >
           <ArrowUp aria-hidden />
         </Button>

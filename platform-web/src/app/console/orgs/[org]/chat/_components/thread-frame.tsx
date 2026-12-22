@@ -62,7 +62,7 @@ export function ThreadFrame({
           </Button>
           <ChatMark grn={grn} name={name} size={36} />
           <div className="relative flex min-w-0 flex-col rounded-md px-2 py-0.5 has-[button:hover]:bg-accent max-md:min-h-11 max-md:justify-center">
-            <h1 className="flex min-w-0 text-base leading-snug font-semibold">
+            <h1 className="flex min-w-0 text-name font-semibold">
               {profile ? (
                 <button
                   type="button"
@@ -79,7 +79,7 @@ export function ThreadFrame({
                   <span className="truncate">{name}</span>
                   <ChevronRight
                     aria-hidden
-                    className="size-4 shrink-0 text-muted-foreground"
+                    className="size-3.75 shrink-0 text-muted-foreground"
                   />
                 </button>
               ) : (

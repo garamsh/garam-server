@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
+import { OPEN_PALETTE } from "@/app/console/_components/command-palette";
 import ChatPage from "@/app/console/orgs/[org]/chat/page";
 import { renderServerComponent } from "@/testing/render";
 import {
@@ -16,6 +17,7 @@ import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 import { answerTasks } from "@/testing/mocks/cowork-tasks";
 
+const push = vi.hoisted(() => vi.fn());
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
@@ -29,7 +31,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  useRouter: () => ({ refresh: () => {} }),
+  useRouter: () => ({ push, refresh: () => {} }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -180,7 +182,7 @@ describe("the organization's Chat", () => {
     expect(within(row).getByText("2 unread")).toBeInTheDocument();
   });
 
-  it("offers a new chat only with who the caller has not talked to", async () => {
+  const withOne = () =>
     answer(
       {
         conversations: [
@@ -198,18 +200,64 @@ describe("the organization's Chat", () => {
       [
         bot("grn:acme/iam/registered-bot/live", "Live bot", "active"),
         bot("grn:acme/iam/registered-bot/fresh", "Fresh bot", "active"),
+        bot("grn:acme/iam/registered-bot/other", "Other bot", "active"),
       ],
     );
+
+  it("offers a new chat only with who the caller has not talked to", async () => {
+    withOne();
+    push.mockClear();
     await render(undefined, { new: "1" });
 
-    const people = screen.getByRole("list", { name: "Chat with" });
-    expect(
-      within(people).getByRole("link", { name: /Fresh bot/ }),
-    ).toHaveAttribute(
-      "href",
+    const dialog = screen.getByRole("dialog", { name: "New chat" });
+    expect(within(dialog).queryByText("Live bot")).toBeNull();
+    const start = within(dialog).getByRole("button", { name: "Start chat" });
+    expect(start).toBeDisabled();
+    await userEvent.click(
+      within(dialog).getByRole("radio", { name: /Fresh bot/ }),
+    );
+    await userEvent.click(start);
+    expect(push).toHaveBeenCalledWith(
       `/console/orgs/acme/chat?with=${encodeURIComponent("grn:acme/iam/registered-bot/fresh")}`,
     );
-    expect(within(people).queryByText("Live bot")).toBeNull();
+  });
+
+  it("finds a bot by its name, and starts nothing the search hides", async () => {
+    withOne();
+    await render(undefined, { new: "1" });
+
+    const dialog = screen.getByRole("dialog", { name: "New chat" });
+    await userEvent.click(
+      within(dialog).getByRole("radio", { name: /Fresh bot/ }),
+    );
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: "To" }),
+      "other",
+    );
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(1);
+    expect(
+      within(dialog).getByRole("button", { name: "Start chat" }),
+    ).toBeDisabled();
+  });
+
+  it("goes back to the chat as the new one is given up", async () => {
+    withOne();
+    push.mockClear();
+    await render(undefined, { new: "1" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(push).toHaveBeenCalledWith("/console/orgs/acme/chat");
+  });
+
+  it("opens the palette from the phone's search field", async () => {
+    withOne();
+    const opened = vi.fn();
+    window.addEventListener(OPEN_PALETTE, opened);
+    await render();
+
+    await userEvent.click(screen.getByRole("button", { name: /Search/ }));
+    expect(opened).toHaveBeenCalled();
+    window.removeEventListener(OPEN_PALETTE, opened);
   });
 
   it("offers no new chat beside a conversation that is open", async () => {

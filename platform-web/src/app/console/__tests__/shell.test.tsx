@@ -683,7 +683,7 @@ describe("the menu's Chat row", () => {
 
     const menu = screen.getByRole("list", { name: "Menu" });
     const chat = within(menu).getByRole("link", { name: /^Chat/ });
-    expect(chat.querySelector("[data-unread]")).toHaveAttribute(
+    expect(chat.querySelector('[data-slot="unread-dot"]')).toHaveAttribute(
       "aria-hidden",
       "true",
     );
