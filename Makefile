@@ -150,6 +150,22 @@ image-check:
 	@test -n '$(IMAGE_CHECK_$(IMAGE))' || { echo "image-check: IMAGE is '$(IMAGE)', which no IMAGE_CHECK_<image> names" >&2; exit 1; }
 	@$(MAKE) --no-print-directory $(IMAGE_CHECK_$(IMAGE))
 
+# `image-check` for each of IMAGES, going on past one that fails and
+# naming those that failed, so one job's images answer apart.
+images-check:
+	@test -n '$(IMAGES)' || { echo 'images-check: IMAGES names no image' >&2; exit 1; }
+	@failed=''; for image in $(IMAGES); do \
+		echo "images-check: $$image"; \
+		$(MAKE) --no-print-directory image-check IMAGE="$$image" || failed="$$failed $$image"; \
+	done; \
+	test -z "$$failed" || { echo "images-check: failed:$$failed" >&2; exit 1; }; \
+	echo 'images-check: passed: $(IMAGES)'
+
+# `image-save` for each of IMAGES a stack runs: no suite runs the test
+# image.
+images-save:
+	@set -e; for image in $(filter-out test,$(IMAGES)); do $(MAKE) --no-print-directory image-save IMAGE="$$image"; done
+
 image-save:
 	@mkdir -p '$(IMAGE_DIR)'
 	docker save 'garam/$(IMAGE):ci' -o '$(IMAGE_DIR)/$(IMAGE).tar'

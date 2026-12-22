@@ -23,7 +23,8 @@
 #                 and the verbs of deploy/local that bring up its stack
 #   stack-suites  those of them whose stack runs this repository's
 #                 images, which `backend-up` starts
-#   images        the images to build: every one the root Makefile's
+#   images        the jobs that build the images, each the images of one
+#                 job apart by a space: every image the root Makefile's
 #                 `image-check` takes, unless docs/ alone changed, which
 #                 no image is built from (.dockerignore and the two
 #                 beside the Dockerfiles)
@@ -31,7 +32,10 @@
 
 # A module AFFECTED_OWN_JOB names has a job of its own for its gate, and
 # the others share one: setting a runner up takes about as long as one
-# of their gates, and each job waits for a runner of its own.
+# of their gates, and each job waits for a runner of its own. The images
+# AFFECTED_IMAGE_GROUP names are built in one job and the others in a
+# second, for the same reason: one job for all of them takes about seven
+# minutes, and every suite on a stack waits for it.
 
 set -eu
 
@@ -45,6 +49,7 @@ table=tooling/ci/modules
 test -f "$table" || { echo "affected: $table not found — run from the repository root" >&2; exit 2; }
 
 own_job=${AFFECTED_OWN_JOB:-platform policy platform-web}
+image_group=${AFFECTED_IMAGE_GROUP:-console site}
 scratch_output=$(mktemp)
 trap 'rm -f "$scratch_output"' EXIT INT TERM
 
@@ -58,6 +63,11 @@ rows="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$table" | grep -v '^$' || true)
 test -n "$rows" || fail "$table lists no module"
 modules="$(printf '%s\n' "$rows" | awk '{print $1}')"
 count="$(printf '%s\n' "$modules" | wc -l | tr -d ' ')"
+
+for i in $image_group; do
+	printf '%s\n' "$all_images" | grep -qxF "$i" \
+		|| fail "AFFECTED_IMAGE_GROUP names $i, and the root Makefile has no IMAGE_CHECK_$i"
+done
 
 listed() { printf '%s\n' "$modules" | grep -qxF "$1"; }
 
@@ -227,7 +237,15 @@ test -z "$shared" || ci="$ci,\"${shared# }\""
 
 images=''
 if test -n "${AFFECTED_EVERY:-}$built"; then
-	for image in $all_images; do images="$images,\"$image\""; done
+	grouped='' rest=''
+	for image in $all_images; do
+		case " $image_group " in
+		*" $image "*) grouped="$grouped $image" ;;
+		*) rest="$rest $image" ;;
+		esac
+	done
+	test -z "$rest" || images="$images,\"${rest# }\""
+	test -z "$grouped" || images="$images,\"${grouped# }\""
 fi
 echo "affected: images [${images#,}]"
 
