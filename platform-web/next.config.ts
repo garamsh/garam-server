@@ -39,6 +39,43 @@ const nextConfig: NextConfig = {
       "./node_modules/@excalidraw/excalidraw/dist/prod/fonts/**/*",
     ],
   },
+  // The pages that draw the addresses of the menu's upper group
+  // (ADR-0399). They are rewritten here and not in `proxy.ts`: a
+  // proxy's rewrite is an absolute URL on the server's own host name,
+  // which differs from the public one, so the server takes it for
+  // another host, asks itself over HTTP and is redirected back.
+  // `/console/chat` with no organization is its own page.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        ...[
+          ["/console/chat", "chat"],
+          ["/console/inbox", "mail"],
+        ].map(([source, page]) => ({
+          source,
+          has: [
+            {
+              type: "query" as const,
+              key: "org",
+              value: "(?<org>[A-Za-z0-9_-]+)",
+            },
+          ],
+          destination: `/console/orgs/:org/${page}`,
+        })),
+        { source: "/console/documents", destination: "/console/shared" },
+        {
+          source: "/console/documents/:share",
+          destination: "/console/shared/:share",
+        },
+        {
+          source: "/console/documents/:share/export",
+          destination: "/console/shared/:share/export",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   // Old URLs a bookmark, a mail or a notice may hold. People and Agents
   // were one Members list until ADR-0116, and Operators and Hosts one
   // Places list from ADR-0204, then Places became Clusters, and

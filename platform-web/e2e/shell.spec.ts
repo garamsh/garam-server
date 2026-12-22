@@ -19,21 +19,23 @@ test.describe("console shell", () => {
         name: `${signedIn.orgName}, switch organization`,
       }),
     ).toBeVisible();
-    await expect(page.getByRole("list", { name: "Admin" })).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Teams", exact: true }),
+    ).toBeVisible();
   });
 
   test("unfolds Admin inside Admin alone, and holds the composer's pane to the window", async ({
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
     await expect(page.getByRole("list", { name: "Admin" })).toBeVisible();
 
     await page
-      .getByRole("list", { name: "Menu" })
+      .getByRole("list", { name: "My space" })
       .getByRole("link", { name: /^Chat/ })
       .click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/chat`);
+    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
     await expect(page.getByRole("list", { name: "Admin" })).toHaveCount(0);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollHeight - window.innerHeight,
@@ -50,7 +52,9 @@ test.describe("console shell", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
-    await expect(page.getByRole("list", { name: "Menu" })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Organization" })).toHaveCount(
+      0,
+    );
   });
 
   test("draws one focus ring on a link in a page's content", async ({

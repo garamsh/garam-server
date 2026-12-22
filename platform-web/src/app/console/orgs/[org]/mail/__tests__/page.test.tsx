@@ -77,7 +77,8 @@ describe("the mail an administrator sent to every member", () => {
     await renderServerComponent(OrgMailPage(params));
     const older = screen.getByRole("link", { name: "Show older" });
     const href = new URL(older.getAttribute("href") ?? "", "http://x");
-    expect(href.pathname).toBe("/console/orgs/acme/mail");
+    expect(href.pathname).toBe("/console/inbox");
+    expect(href.searchParams.get("org")).toBe("acme");
     expect(href.searchParams.get("page")).toBe("t1");
     expect(
       screen.queryByRole("link", { name: "Back to the newest" }),
@@ -95,7 +96,7 @@ describe("the mail an administrator sent to every member", () => {
     expect(screen.queryByRole("link", { name: "Show older" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "Back to the newest" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/mail");
+    ).toHaveAttribute("href", "/console/inbox?org=acme");
   });
 
   it("says when no one has mailed every member", async () => {

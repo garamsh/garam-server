@@ -1,9 +1,11 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useSyncExternalStore } from "react";
 
-import { parseConsolePath } from "./navigation";
+import { CHOSEN_ORG_COOKIE } from "@/lib/chosen-org";
+
+import { parseConsolePath, type ConsoleLocation } from "./navigation";
 import type { OrgRole } from "./org-role";
 
 /** One chat of the caller as the list column and the dock draw it (ADR-0276). */
@@ -56,14 +58,12 @@ export type OrgShell = {
 // rather than a context carries them up: a context provider above the
 // page re-renders on the report, and a page boundary still streaming
 // in then switches to client rendering and leaves the streamed copy in
-// the document.
-let reported: OrgShell | null = null;
+// the document. It keeps each organization's last report and which was
+// last on this tab's screen, so a screen of no organization still shows
+// the menu of the one the tab was in.
+let reports: ReadonlyMap<string, OrgShell> = new Map();
+let onTab: string | null = null;
 const listeners = new Set<() => void>();
-
-function report(next: OrgShell | null) {
-  reported = next;
-  for (const listener of listeners) listener();
-}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -72,38 +72,55 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** The year the last opened organization is remembered for. */
+const CHOSEN_SECONDS = 365 * 24 * 60 * 60;
+
+/** Remembers the organization as the one last opened (ADR-0399). */
+export function rememberChosen(org: string) {
+  document.cookie = `${CHOSEN_ORG_COOKIE}=${org}; Path=/console; Max-Age=${CHOSEN_SECONDS}; SameSite=Lax`;
+}
+
 /**
  * Reports what the shell needs from `org` while mounted; renders
  * nothing. It writes from an effect, so the store is only ever written
  * in a browser and no request on the server sees another's answers.
  * Where a read was `missed`, a part that came back empty stays as it was
- * last reported, so an outage does not empty the menu.
+ * last reported, so an outage does not empty the menu. A report of the
+ * cookie's choice (`chosen`) names the tab's organization only while the
+ * tab has none, so another tab's choice does not move this one.
  */
 export function ReportOrgShell({
   missed = false,
+  chosen = false,
   ...shell
-}: OrgShell & { missed?: boolean }) {
-  const kept = useRef<OrgShell | null>(null);
+}: OrgShell & { missed?: boolean; chosen?: boolean }) {
   useEffect(() => {
-    const last = kept.current;
-    const next =
-      missed && last?.org === shell.org
-        ? {
-            org: shell.org,
-            name: shell.name ?? last.name,
-            user: shell.user ?? last.user,
-            role: shell.role ?? last.role,
-            hidden: shell.hidden.length > 0 ? shell.hidden : last.hidden,
-            chats: shell.chats ?? last.chats,
-          }
-        : shell;
-    kept.current = next;
-    report(next);
-    return () => report(null);
+    const last = missed ? reports.get(shell.org) : undefined;
+    const next = last
+      ? {
+          org: shell.org,
+          name: shell.name ?? last.name,
+          user: shell.user ?? last.user,
+          role: shell.role ?? last.role,
+          hidden: shell.hidden.length > 0 ? shell.hidden : last.hidden,
+          chats: shell.chats ?? last.chats,
+        }
+      : shell;
+    reports = new Map(reports).set(next.org, next);
+    // A name is read from the caller's own list: no name, no claim that
+    // the organization is theirs.
+    if (next.name !== null && (!chosen || onTab === null)) {
+      // Written as the tab arrives at it, not on each read of the page,
+      // which a tab left open does by itself.
+      if (!chosen && onTab !== next.org) rememberChosen(next.org);
+      onTab = next.org;
+    }
+    for (const listener of listeners) listener();
     // The props arrive as one serialized object per render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     missed,
+    chosen,
     shell.org,
     shell.name,
     shell.user?.grn,
@@ -115,20 +132,43 @@ export function ReportOrgShell({
   return null;
 }
 
+/** Forgets every report, between one test and the next. */
+export function forgetOrgShells() {
+  reports = new Map();
+  onTab = null;
+}
+
 /**
- * What the organization the pathname is inside reported, once its
- * layout has. A report for another organization is not this one's, so
- * it is ignored.
+ * Where the pathname and its query are, read in the browser and on the
+ * server alike.
  */
-export function useOrgShell(): OrgShell | undefined {
-  const location = parseConsolePath(usePathname());
-  const current = useSyncExternalStore(
+export function useConsoleLocation(): ConsoleLocation {
+  return parseConsolePath(usePathname(), useSearchParams());
+}
+
+/**
+ * The organization whose menu is shown: the one in the address, else
+ * the one this tab last showed, else the one chosen when the console
+ * was opened. Null where the caller belongs to none.
+ */
+export function useMenuOrg(chosen: string | null): string | null {
+  const location = useConsoleLocation();
+  const tab = useSyncExternalStore(
     subscribe,
-    () => reported,
+    () => onTab,
     () => null,
   );
-  if (location.kind !== "org" || current?.org !== location.org) {
-    return undefined;
-  }
-  return current;
+  return location.kind === "org" ? location.org : (tab ?? chosen);
+}
+
+/**
+ * What `org` last reported, once its layout has. A report for another
+ * organization is not this one's.
+ */
+export function useOrgShell(org: string | null): OrgShell | undefined {
+  return useSyncExternalStore(
+    subscribe,
+    () => (org === null ? undefined : reports.get(org)),
+    () => undefined,
+  );
 }

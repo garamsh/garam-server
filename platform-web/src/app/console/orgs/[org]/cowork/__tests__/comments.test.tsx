@@ -111,7 +111,7 @@ afterEach(() => vi.useRealTimers());
 describe("the address of a conversation", () => {
   it.each([
     [{ org: "acme", page: "p1" }, "/console/orgs/acme/cowork/p1?comment=c%201"],
-    [{ share: "s 1" }, "/console/shared/s%201?comment=c%201"],
+    [{ share: "s 1" }, "/console/documents/s%201?comment=c%201"],
   ])("is the page's with the comment named: %o", (of, href) => {
     expect(conversationHref(of, "c 1")).toBe(href);
   });

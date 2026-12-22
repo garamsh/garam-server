@@ -21,7 +21,7 @@ test.describe("organization mutations", () => {
     // The backend assigns the org slug, so only the shape is asserted.
     // A new organization holds nothing for today, so it opens on Chat
     // (ADR-0358).
-    await expect(page).toHaveURL(/\/console\/orgs\/[0-9a-f]+\/chat$/);
+    await expect(page).toHaveURL(/\/console\/chat\?org=[0-9a-f]+$/);
     await expect(
       page.getByRole("button", { name: `${name}, switch organization` }),
     ).toBeVisible();
@@ -64,7 +64,7 @@ test.describe("organization mutations", () => {
 
     // Nothing is the new member's today yet, so they land on Chat.
     await expect(inviteePage).toHaveURL(
-      `/console/orgs/${signedIn.orgSlug}/chat`,
+      `/console/chat?org=${signedIn.orgSlug}`,
     );
 
     // The link works once: opened again, it says so and offers nothing
@@ -137,7 +137,7 @@ test.describe("organization mutations", () => {
 
     // Nothing is the new member's today yet, so they land on Chat, and
     // the sidebar names the organization they joined.
-    await expect(visitor).toHaveURL(`/console/orgs/${signedIn.orgSlug}/chat`);
+    await expect(visitor).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
     await expect(
       visitor.getByRole("button", {
         name: `${signedIn.orgName}, switch organization`,
@@ -176,7 +176,7 @@ test.describe("organization mutations", () => {
     await registerPage.getByLabel("Password", { exact: true }).fill(password);
     await registerPage.getByRole("button", { name: "Create account" }).click();
     await expect(registerPage).toHaveURL(
-      `/console/orgs/${signedIn.orgSlug}/chat`,
+      `/console/chat?org=${signedIn.orgSlug}`,
     );
     await registering.close();
 
@@ -208,7 +208,7 @@ test.describe("organization mutations", () => {
     await visitor
       .getByRole("button", { name: `Join ${other.orgName}`, exact: true })
       .click();
-    await expect(visitor).toHaveURL(`/console/orgs/${other.orgSlug}/chat`);
+    await expect(visitor).toHaveURL(`/console/chat?org=${other.orgSlug}`);
 
     await context.close();
   });
@@ -240,7 +240,7 @@ test.describe("organization mutations", () => {
     await registerPage.getByLabel("Password", { exact: true }).fill(password);
     await registerPage.getByRole("button", { name: "Create account" }).click();
     await expect(registerPage).toHaveURL(
-      `/console/orgs/${signedIn.orgSlug}/chat`,
+      `/console/chat?org=${signedIn.orgSlug}`,
     );
     await registering.close();
 
@@ -279,7 +279,7 @@ test.describe("organization mutations", () => {
     await visitor
       .getByRole("button", { name: `Join ${other.orgName}`, exact: true })
       .click();
-    await expect(visitor).toHaveURL(`/console/orgs/${other.orgSlug}/chat`);
+    await expect(visitor).toHaveURL(`/console/chat?org=${other.orgSlug}`);
 
     await context.close();
   });

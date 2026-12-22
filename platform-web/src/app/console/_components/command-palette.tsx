@@ -1,10 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { isUnknownOrg, parseConsolePath, type ConsoleOrg } from "./navigation";
+import { isUnknownOrg, type ConsoleOrg } from "./navigation";
+import { useConsoleLocation, useMenuOrg } from "./org-shell";
 
 const loadDialog = () =>
   import("./command-palette-dialog").then(
@@ -47,13 +47,17 @@ function typing(target: EventTarget | null): boolean {
  */
 export function CommandPalette({
   orgs,
+  chosen = null,
 }: {
   orgs: readonly ConsoleOrg[] | null;
+  /** The organization a screen of none offers. */
+  chosen?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [requested, setRequested] = useState(false);
   const [actionsOnly, setActionsOnly] = useState(false);
-  const location = parseConsolePath(usePathname());
+  const location = useConsoleLocation();
+  const menuOrg = useMenuOrg(chosen);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -86,10 +90,7 @@ export function CommandPalette({
     };
   }, []);
 
-  const org =
-    location.kind === "org" && !isUnknownOrg(location, orgs)
-      ? location.org
-      : null;
+  const org = isUnknownOrg(location, orgs) ? null : menuOrg;
 
   return (
     <>

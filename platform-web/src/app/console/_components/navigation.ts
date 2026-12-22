@@ -218,11 +218,40 @@ export type ConsoleLocation =
   | { kind: "invitation" }
   | { kind: "device" }
   | { kind: "sessions" }
+  | { kind: "bots" }
+  | { kind: "documents" }
   | { kind: "store"; page: "browse" | "product" | "orders" | "order" }
   | { kind: "unknown" };
 
-/** The URL of a section inside an organization; "" is Home. */
+/**
+ * The addresses of the menu's upper group (ADR-0399), which name no
+ * organization in their path: the organization whose screen they show
+ * goes in `?org=`.
+ */
+export const MY_CHAT = "/console/chat";
+export const MY_INBOX = "/console/inbox";
+export const MY_BOTS = "/console/bots";
+export const MY_DOCUMENTS = "/console/documents";
+
+/** The sections whose address is one of the upper group's. */
+const UPPER_SECTIONS: Record<string, string> = {
+  chat: MY_CHAT,
+  mail: MY_INBOX,
+};
+
+/**
+ * The URL of a section inside an organization; "" is Home. A segment
+ * may carry a query, which goes along.
+ */
 export function orgHref(org: string, segment: string): string {
+  const [path, query] = segment.split("?");
+  const upper = UPPER_SECTIONS[path];
+  if (upper) {
+    const params = new URLSearchParams(query);
+    params.delete("org");
+    const rest = params.toString();
+    return `${upper}?org=${encodeURIComponent(org)}${rest && `&${rest}`}`;
+  }
   return segment ? `/console/orgs/${org}/${segment}` : `/console/orgs/${org}`;
 }
 
@@ -231,7 +260,7 @@ export function orgHref(org: string, segment: string): string {
  * not beside the client row that draws it, so a server page can call it.
  */
 export function chatHref(org: string, withGrn: string): string {
-  return `${orgHref(org, "chat")}?with=${encodeURIComponent(withGrn)}`;
+  return `${orgHref(org, "chat")}&with=${encodeURIComponent(withGrn)}`;
 }
 
 /**
@@ -239,8 +268,29 @@ export function chatHref(org: string, withGrn: string): string {
  * a layout, which does not re-render on navigation, so every part that
  * marks the current route derives it from the live pathname instead.
  */
-export function parseConsolePath(pathname: string): ConsoleLocation {
+export function parseConsolePath(
+  pathname: string,
+  search?: { get: (name: string) => string | null } | null,
+): ConsoleLocation {
   const segments = pathname.split("/").filter(Boolean);
+  // The server draws an upper group's address as the page it is
+  // rewritten to, and the browser as the address itself; both read the
+  // same.
+  if (segments[0] === "console") {
+    const [, first, ...below] = segments;
+    if (first === "chat" || first === "inbox") {
+      const org = search?.get("org");
+      const segment = first === "chat" ? "chat" : "mail";
+      const section = CONSOLE_SECTIONS.find((item) => item.segment === segment);
+      return org && section && below.length === 0
+        ? { kind: "org", org, section }
+        : { kind: "unknown" };
+    }
+    if (first === "bots" && below.length === 0) return { kind: "bots" };
+    if ((first === "documents" || first === "shared") && below.length <= 1) {
+      return { kind: "documents" };
+    }
+  }
   if (segments[0] === "console" && segments[1] === "store") {
     return storeLocation(segments.slice(2));
   }

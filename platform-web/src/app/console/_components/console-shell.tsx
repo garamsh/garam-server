@@ -1,6 +1,7 @@
 import { getSession } from "@/features/auth";
 import { redirectToSignIn } from "@/lib/sign-in-redirect";
 
+import { chooseOrg } from "./chosen-org";
 import { listConsoleOrgs } from "./console-orgs";
 import { CoworkKeeper } from "./cowork/ports";
 import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
@@ -31,10 +32,11 @@ export async function ConsoleShell() {
   const list = orgs?.status === "ok" ? orgs.orgs : null;
   const nickname =
     session?.status === "signed-in" ? session.user.nickname : null;
+  const chosen = list && (await chooseOrg(list));
   return (
     <>
-      <ShellTopBar orgs={list} nickname={nickname} />
-      <ShellSidebar orgs={list} nickname={nickname} />
+      <ShellTopBar orgs={list} nickname={nickname} chosen={chosen} />
+      <ShellSidebar orgs={list} nickname={nickname} chosen={chosen} />
       <TimeZoneSync />
       <RefreshBehind />
       <CoworkKeeper

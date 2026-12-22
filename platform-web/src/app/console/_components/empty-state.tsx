@@ -23,7 +23,7 @@ export function EmptyState({
   description,
   action,
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   title: string;
   /** One short line on what lands here; left out where none helps. */
   description?: string;
@@ -32,9 +32,11 @@ export function EmptyState({
   return (
     <Empty className="min-h-[50vh] gap-3 py-12">
       <EmptyHeader className="gap-1">
-        <EmptyMedia className="mb-3 size-16 rounded-2xl bg-muted text-muted-foreground [&_svg]:size-7 [&_svg]:stroke-[1.5]">
-          <Icon aria-hidden />
-        </EmptyMedia>
+        {Icon && (
+          <EmptyMedia className="mb-3 size-16 rounded-2xl bg-muted text-muted-foreground [&_svg]:size-7 [&_svg]:stroke-[1.5]">
+            <Icon aria-hidden />
+          </EmptyMedia>
+        )}
         <EmptyTitle className="text-base font-semibold">{title}</EmptyTitle>
         {description && (
           <EmptyDescription className="text-[0.84375rem]">

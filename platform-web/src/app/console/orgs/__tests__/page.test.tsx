@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import OrgsPage from "@/app/console/orgs/page";
+import OrgsPage from "@/app/console/orgs/(list)/page";
 import { renderServerComponent } from "@/testing/render";
 import { API_URL, signedOut } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";

@@ -31,7 +31,7 @@ test.describe("Home", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/chat`);
+    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
   });
 
   test("leads from the caller's to-do to the to-do", async ({
@@ -63,14 +63,18 @@ test.describe("Home", () => {
     await signInAs(context, baseURL, member.sessionToken);
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
-    const menu = page.getByRole("list", { name: "Menu" });
-    // What the member role reads is listed; Admin is not, for a member.
-    await expect(menu.getByRole("link", { name: "Bots" })).toBeVisible();
-    await expect(menu.getByRole("link", { name: "People" })).toBeVisible();
-    await expect(menu.getByRole("link", { name: "Admin" })).toHaveCount(0);
+    const menu = page.getByRole("list", { name: "Organization" });
+    // What the member role reads is listed: Teams opens the bots, and
+    // Admin the products alone.
+    await expect(
+      menu.getByRole("link", { name: "Teams", exact: true }),
+    ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/agents`);
+    await expect(
+      menu.getByRole("link", { name: "Admin", exact: true }),
+    ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/products`);
 
-    // Admin is not offered to a member at all, so the page of one of its
-    // sections does not draw its list either.
+    // A member has one section of Admin, so the page of another draws
+    // no list of them.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/connectors`);
     await expect(
       page.getByRole("list", { name: "Admin", exact: true }),
@@ -110,8 +114,8 @@ test.describe("Home", () => {
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}`);
       await expect(
-        page.getByRole("list", { name: "Menu" }).getByRole("link", {
-          name: "People",
+        page.getByRole("list", { name: "Organization" }).getByRole("link", {
+          name: "Teams",
         }),
       ).toBeVisible();
 

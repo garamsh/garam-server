@@ -10,6 +10,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
 
+import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
 import { ListPage } from "../../../_components/templates/list-page";
 import { MailHeader } from "./_components/mail-header";
@@ -82,9 +83,11 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
 
   const mail = read.data.mail.filter((one) => slugFromGrn(one.org) === org);
   // A page may have more behind it, in this organization or another.
-  const base = `/console/orgs/${encodeURIComponent(org)}/mail`;
   const olderHref = read.data.nextPageToken
-    ? `${base}?${new URLSearchParams({ page: read.data.nextPageToken })}`
+    ? orgHref(
+        org,
+        `mail?${new URLSearchParams({ page: read.data.nextPageToken })}`,
+      )
     : undefined;
   return framed(
     <>
@@ -112,7 +115,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
           {older && (
             <Link
               className="underline"
-              href={inbox ? `${base}?tab=notices` : base}
+              href={orgHref(org, inbox ? "mail?tab=notices" : "mail")}
             >
               {t("orgMail.newest")}
             </Link>

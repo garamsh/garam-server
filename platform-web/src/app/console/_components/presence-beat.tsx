@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { reportPresence } from "@/features/orgs/actions";
-import { useTranslator } from "@/lib/messages/locale-context";
-import { cn } from "@garam/design/lib/utils";
 
 /** How often the caller's status is reported: half of what a report holds. */
 const BEAT_MS = 45_000;
@@ -52,14 +50,11 @@ function markVisible(tab: string, visible: boolean) {
  * itself.
  */
 export function PresenceBeat({ org }: { org: string }) {
-  const t = useTranslator();
-  const [status, setStatus] = useState<"online" | "away">("online");
   useEffect(() => {
     const tab = Math.random().toString(36).slice(2);
     const beat = () => {
       const hidden = document.visibilityState === "hidden";
       const now = hidden ? "away" : "online";
-      setStatus(now);
       markVisible(tab, !hidden);
       if (hidden && visibleElsewhere(tab)) return;
       void reportPresence(org, now);
@@ -73,16 +68,5 @@ export function PresenceBeat({ org }: { org: string }) {
       markVisible(tab, false);
     };
   }, [org]);
-  return (
-    <span
-      role="img"
-      aria-label={t(`people.presence.${status}`)}
-      title={t(`people.presence.${status}`)}
-      data-presence={status}
-      className={cn(
-        "pointer-events-none absolute bottom-1 left-5 size-3 rounded-full border-2 border-sidebar",
-        status === "online" ? "bg-ok" : "bg-warn",
-      )}
-    />
-  );
+  return null;
 }

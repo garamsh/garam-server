@@ -52,7 +52,7 @@ describe("the pages shared with me", () => {
     await renderServerComponent(SharedWithMePage());
     expect(screen.getByRole("link", { name: "Diary" })).toHaveAttribute(
       "href",
-      "/console/shared/s-copy",
+      "/console/documents/s-copy",
     );
     expect(screen.getByText(/From Ada/)).toBeVisible();
     expect(screen.getByText(/From Acme/)).toBeVisible();

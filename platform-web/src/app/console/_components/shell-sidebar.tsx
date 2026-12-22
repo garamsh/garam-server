@@ -11,8 +11,8 @@ import {
   Store,
   UserRound,
 } from "lucide-react";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@garam/design/lib/utils";
 import { UnreadDot } from "@garam/design/components/unread-dot";
@@ -32,6 +32,7 @@ import {
 } from "@garam/design/ui/dropdown-menu";
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetTitle,
@@ -48,23 +49,30 @@ import { CoworkColumn } from "./cowork/tree-column";
 import { useShellCowork } from "./cowork/report";
 import { IntentLink } from "./intent-link";
 import {
+  MY_CHAT,
+  MY_DOCUMENTS,
+  MY_INBOX,
   chatHref,
   isUnknownOrg,
   orgHref,
-  parseConsolePath,
   type ConsoleOrg,
 } from "./navigation";
 import type { OrgRole } from "./org-role";
-import { useOrgShell } from "./org-shell";
+import {
+  rememberChosen,
+  useConsoleLocation,
+  useMenuOrg,
+  useOrgShell,
+} from "./org-shell";
 import { OrgTile } from "./org-tile";
 import { SearchButton } from "./search-button";
 import { PresenceBeat } from "./presence-beat";
 import {
-  SHELL_MENU,
+  MY_MENU,
+  ORG_MENU,
   entryOf,
-  flatItems,
   itemHref,
-  mayAdminister,
+  shownItems,
   type ShellEntry,
   type ShellItem,
 } from "./shell-menu";
@@ -73,6 +81,8 @@ import { AppSettingsMenu, UserMenu } from "./user-menu";
 type Props = {
   orgs: readonly ConsoleOrg[] | null;
   nickname: string | null;
+  /** The organization a screen of none shows the menu of. */
+  chosen?: string | null;
 };
 
 /** Called when a link of the sidebar is followed, to close its sheet. */
@@ -83,103 +93,117 @@ type Navigate = { onNavigate?: () => void };
  * that leads to it (`aria-current`), in the accent colour.
  */
 const ROW =
-  "flex h-8 max-md:h-11 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent active:bg-sidebar-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground has-data-[pending=true]:bg-sidebar-accent has-data-[pending=true]:font-medium has-data-[pending=true]:text-sidebar-accent-foreground";
+  "flex h-8.5 max-md:h-11 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent active:bg-sidebar-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground has-data-[pending=true]:bg-sidebar-accent has-data-[pending=true]:font-medium has-data-[pending=true]:text-sidebar-accent-foreground";
 
 const ICON = "size-4 shrink-0 text-muted-foreground";
 
 /**
- * Whether the caller sees an entry: Admin to administrators alone, and
- * any entry unless the server denies every list it holds. A role that
- * was not read, or not yet, is not an administrator's.
+ * The organization the menu's lower group belongs to (ADR-0399): its
+ * tile and name open its first page, the chevrons the list of the
+ * caller's organizations, and `+` joins or creates one.
  */
-function visible(
-  entry: ShellEntry,
-  role: OrgRole | null,
-  hidden: ReadonlySet<string>,
-): boolean {
-  if (entry.adminOnly && !mayAdminister(role)) return false;
-  return flatItems(entry.items).some((item) => !hidden.has(item.segment));
-}
-
-/**
- * The organization on screen and the way to another (ADR-0355): its
- * tile and name open the list of the caller's organizations, and `+`
- * joins or creates one.
- */
-function OrgSwitcher({ orgs, onNavigate }: Props & Navigate) {
+function OrgSwitcher({ orgs, chosen = null, onNavigate }: Props & Navigate) {
   const t = useTranslator();
-  const location = parseConsolePath(usePathname());
-  const active = location.kind === "org" ? location.org : null;
+  const location = useConsoleLocation();
+  const active = useMenuOrg(chosen);
   const current = orgs?.find((org) => org.slug === active);
-  const name =
-    location.kind === "store"
-      ? t("store.title")
-      : (current?.name ?? active ?? t("shell.spaces"));
+  const name = current?.name ?? active;
 
   return (
-    <div className="flex items-center gap-1 px-2 pt-3 pb-2">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t("shell.switchOrg", { name })}
-            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left max-md:h-11 outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
-          >
-            {location.kind === "store" ? (
-              <span className="flex size-6 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-                <Store aria-hidden className="size-3.5" />
-              </span>
-            ) : (
-              <OrgTile name={current?.name ?? active ?? undefined} size="md" />
-            )}
-            <span className="min-w-0 flex-1 truncate font-semibold">
-              {name}
-            </span>
-            <ChevronsUpDown
-              aria-hidden
-              className="size-4 text-muted-foreground"
-            />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-60">
-          {orgs?.map((org) => (
-            <DropdownMenuItem key={org.slug} asChild>
-              <IntentLink
-                href={`/console/orgs/${org.slug}`}
-                onClick={onNavigate}
-                // The organization, not the page: the menu's row marks
-                // the page, and only it.
-                aria-current={org.slug === active ? "true" : undefined}
-              >
-                <OrgTile
-                  name={org.name}
-                  size="sm"
-                  current={org.slug === active}
-                />
-                <span className="flex-1 truncate">{org.name}</span>
-                {org.slug === active && <Check aria-hidden />}
-              </IntentLink>
-            </DropdownMenuItem>
-          ))}
-          {orgs && orgs.length > 0 && <DropdownMenuSeparator />}
-          <DropdownMenuItem asChild>
-            <IntentLink href="/console/orgs" onClick={onNavigate}>
-              <Plus />
-              {t("shell.addOrg")}
-            </IntentLink>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button asChild variant="ghost" size="icon-sm" className="max-md:size-11">
+    <div className="flex items-center px-2 pt-2.5 pb-2">
+      {name === null ? (
         <IntentLink
           href="/console/orgs"
           onClick={onNavigate}
-          aria-label={t("shell.addOrg")}
-          title={t("shell.addOrg")}
+          className={cn(ROW, "h-9 flex-1 text-muted-foreground")}
         >
-          <Plus />
+          <Plus aria-hidden className="size-4 shrink-0" />
+          <span className="truncate">{t("shell.addOrg")}</span>
         </IntentLink>
-      </Button>
+      ) : (
+        <>
+          <IntentLink
+            href={orgHref(active!, "")}
+            onClick={onNavigate}
+            aria-label={t("shell.orgHome", { name })}
+            aria-current={
+              location.kind === "org" && location.section.segment === ""
+                ? "page"
+                : undefined
+            }
+            className={cn(
+              ROW,
+              "h-9 flex-1 gap-2 aria-[current=page]:bg-transparent",
+            )}
+          >
+            <OrgTile name={name} org={active!} size="md" />
+            <span className="min-w-0 flex-1 truncate font-semibold">
+              {name}
+            </span>
+          </IntentLink>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="max-md:h-11 max-md:w-8"
+                aria-label={t("shell.switchOrg", { name })}
+                title={t("shell.switchOrg", { name })}
+              >
+                <ChevronsUpDown aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            {/* Over the row, from the window's left edge. */}
+            <DropdownMenuContent
+              align="end"
+              collisionPadding={8}
+              className="w-75"
+            >
+              {orgs?.map((org) => (
+                <DropdownMenuItem key={org.slug} asChild className="h-9">
+                  <IntentLink
+                    href={`/console/orgs/${org.slug}`}
+                    onClick={() => {
+                      rememberChosen(org.slug);
+                      onNavigate?.();
+                    }}
+                    // The organization, not the page: the menu's row
+                    // marks the page, and only it.
+                    aria-current={org.slug === active ? "true" : undefined}
+                  >
+                    <OrgTile name={org.name} org={org.slug} size="sm" />
+                    <span className="flex-1 truncate">{org.name}</span>
+                    {org.slug === active && <Check aria-hidden />}
+                  </IntentLink>
+                </DropdownMenuItem>
+              ))}
+              {orgs && orgs.length > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem asChild>
+                <IntentLink href="/console/orgs" onClick={onNavigate}>
+                  <Plus />
+                  {t("shell.addOrg")}
+                </IntentLink>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            asChild
+            variant="ghost"
+            size="icon-sm"
+            className="max-md:h-11 max-md:w-8"
+          >
+            <IntentLink
+              href="/console/orgs"
+              onClick={onNavigate}
+              aria-label={t("shell.addOrg")}
+              title={t("shell.addOrg")}
+            >
+              <Plus />
+            </IntentLink>
+          </Button>
+        </>
+      )}
     </div>
   );
 }
@@ -242,46 +266,69 @@ function ItemRow({
 }
 
 /** What an entry holds one level down, or null for a single page. */
-function useSublist(entry: ShellEntry, hidden: ReadonlySet<string>) {
+function useSublist(entry: ShellEntry, shown: readonly ShellItem[]) {
   const cowork = useShellCowork();
   if (entry.id === "chat") return "chat" as const;
   // Cowork's tree is the Cowork route's to read; elsewhere Cowork is
   // one page.
   if (entry.id === "cowork") return cowork ? ("cowork" as const) : null;
-  const rest = entry.items.filter(
-    (item) => item.segment !== entry.home && !hidden.has(item.segment),
-  );
-  const own = entry.items.find((item) => item.segment === entry.home);
   // An entry whose one list is its own page holds nothing further.
-  if (rest.length === 0 && !own?.children?.length) return null;
-  return entry.items;
+  return shown.length > 1 ? shown : null;
+}
+
+/** The section an entry's row opens: the first the caller sees. */
+function homeOf(entry: ShellEntry, shown: readonly ShellItem[]) {
+  return (shown[0] ?? entry.items[0])?.segment ?? "";
+}
+
+/** Where an entry's row leads; `org` is null for a caller in none. */
+function entryHref(
+  entry: ShellEntry,
+  org: string | null,
+  shown: readonly ShellItem[],
+): string {
+  if (entry.href) return entry.href;
+  if (org !== null) return orgHref(org, homeOf(entry, shown));
+  // In no organization there are only the person's own rows, whose
+  // pages say so.
+  if (entry.id === "chat") return MY_CHAT;
+  if (entry.id === "inbox") return MY_INBOX;
+  return MY_DOCUMENTS;
 }
 
 function EntryNode({
   entry,
   org,
-  segment,
+  role,
   hidden,
   onNavigate,
 }: {
   entry: ShellEntry;
-  org: string;
-  segment: string;
+  org: string | null;
+  role: OrgRole | null;
   hidden: ReadonlySet<string>;
   onNavigate?: () => void;
 }) {
   const t = useTranslator();
-  const shell = useOrgShell();
+  const location = useConsoleLocation();
+  const shell = useOrgShell(org);
   const openChat = useSearchParams().get("with");
   const inChat = openChat !== null;
-  const sublist = useSublist(entry, hidden);
+  const shown = shownItems(entry, role, hidden);
+  const sublist = useSublist(entry, shown);
+  const segment = location.kind === "org" ? location.section.segment : null;
   // The entry that holds the page on screen is the one unfolded.
-  const open = entryOf(segment)?.id === entry.id;
-  const unfolded = open && sublist !== null;
+  const open =
+    segment === null
+      ? location.kind === entry.id
+      : entryOf(segment)?.id === entry.id;
+  const unfolded = open && sublist !== null && org !== null;
   // A chat on screen is marked on its own row under Chat.
   const current =
     open &&
-    (sublist === null || segment === entry.home) &&
+    (sublist === null ||
+      segment === null ||
+      segment === homeOf(entry, shown)) &&
     !(sublist === "chat" && inChat);
   const label = t(entry.label);
   const action =
@@ -297,14 +344,14 @@ function EntryNode({
     <li>
       <div className="relative">
         <IntentLink
-          href={orgHref(org, entry.home)}
+          href={entryHref(entry, org, shown)}
           onClick={onNavigate}
           aria-current={current ? "page" : undefined}
           className={cn(
             ROW,
             open && "font-medium text-sidebar-accent-foreground",
-            unfolded && "pr-8",
-            action && "pr-15 max-md:pr-20",
+            unfolded && sublist !== "chat" && "pr-8",
+            action && "pr-8 max-md:pr-13",
             unfolded && sublist === "cowork" && "pr-22 max-md:pr-32",
           )}
         >
@@ -319,19 +366,19 @@ function EntryNode({
           )}
           {entry.id === "inbox" && <YoursBadge />}
         </IntentLink>
-        {action && (
+        {action && org !== null && (
           <IntentLink
             // Over the chat that is open, where leaving the dialog
             // goes back to it.
             href={
-              sublist === "chat" && openChat !== null
+              openChat !== null
                 ? `${chatHref(org, openChat)}&new=1`
                 : orgHref(org, action.segment)
             }
             onClick={onNavigate}
             aria-label={t(action.label)}
             title={t(action.label)}
-            className="absolute top-1 right-8 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:top-0 max-md:size-11"
+            className="absolute top-1.25 right-2 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:top-0 max-md:size-11"
           >
             <Plus aria-hidden className="size-4" />
           </IntentLink>
@@ -339,10 +386,10 @@ function EntryNode({
         {unfolded && sublist === "cowork" && (
           <CoworkRowActions onNavigate={onNavigate} />
         )}
-        {unfolded && (
+        {unfolded && sublist !== "chat" && (
           <ChevronDown
             aria-hidden
-            className="pointer-events-none absolute top-2 right-2 size-4 text-muted-foreground max-md:top-3.5"
+            className="pointer-events-none absolute top-2.25 right-2 size-4 text-muted-foreground max-md:top-3.5"
           />
         )}
       </div>
@@ -355,12 +402,12 @@ function EntryNode({
           ) : (
             <ul aria-label={label} className="flex flex-col gap-px">
               {sublist
-                .flatMap((item) =>
-                  // The entry's own row leads to its first page; what
-                  // that page holds is listed under it.
-                  item.segment === entry.home ? (item.children ?? []) : [item],
+                // The entry's own row leads to its first page.
+                .filter(
+                  (item) =>
+                    item.segment !== homeOf(entry, shown) &&
+                    item.under === undefined,
                 )
-                .filter((item) => item.under === undefined)
                 .map((item) => (
                   <ItemRow
                     key={item.segment}
@@ -368,7 +415,9 @@ function EntryNode({
                     org={org}
                     current={
                       entry.items.find((own) => own.segment === segment)
-                        ?.under ?? segment
+                        ?.under ??
+                      segment ??
+                      ""
                     }
                     hidden={hidden}
                     depth={0}
@@ -384,42 +433,67 @@ function EntryNode({
 }
 
 /**
- * An organization's menu as one tree (ADR-0355): each entry opens its
- * page, and the one the page on screen is inside is unfolded in place,
- * and no other.
+ * The menu as one tree (ADR-0355, ADR-0399): the person's own entries
+ * above the chosen organization's, each opening its page, and the one
+ * the page on screen is inside unfolded in place, and no other. A
+ * caller in no organization has the upper group alone.
  */
-function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
+function MenuTree({ orgs, chosen = null, onNavigate }: Props & Navigate) {
   const t = useTranslator();
-  const location = parseConsolePath(usePathname());
-  const shell = useOrgShell();
-  if (location.kind !== "org" || isUnknownOrg(location, orgs)) return null;
-
+  const location = useConsoleLocation();
+  const menuOrg = useMenuOrg(chosen);
+  const org = isUnknownOrg(location, orgs) ? null : menuOrg;
+  const shell = useOrgShell(org);
   const hidden = new Set(shell?.hidden);
   const role = shell?.role ?? null;
-  const entries = SHELL_MENU.filter((entry) => visible(entry, role, hidden));
+
+  const group = (label: string, entries: readonly ShellEntry[]) => (
+    <>
+      <p
+        aria-hidden
+        className="px-2 pb-1 text-caption text-muted-foreground select-none"
+      >
+        {label}
+      </p>
+      <ul aria-label={label} className="flex flex-col gap-0.5">
+        {entries
+          // Kept where the server denies no list it holds.
+          .filter(
+            (entry) =>
+              entry.items.length === 0 ||
+              shownItems(entry, role, hidden).length > 0,
+          )
+          .map((entry) => (
+            <EntryNode
+              key={entry.id}
+              entry={entry}
+              org={org}
+              role={role}
+              hidden={hidden}
+              onNavigate={onNavigate}
+            />
+          ))}
+      </ul>
+    </>
+  );
 
   return (
-    <ul aria-label={t("shell.menu")} className="flex flex-col gap-px">
-      {entries.map((entry) => (
-        <Fragment key={entry.id}>
-          {entry.apart && <li aria-hidden className="mx-2 my-2 border-t" />}
-          <EntryNode
-            entry={entry}
-            org={location.org}
-            segment={location.section.segment}
-            hidden={hidden}
-            onNavigate={onNavigate}
-          />
-        </Fragment>
-      ))}
-    </ul>
+    <>
+      {group(t("shell.group.mine"), MY_MENU)}
+      {org !== null && (
+        <>
+          <div aria-hidden className="mx-2 my-2.5 border-t" />
+          {group(t("shell.group.org"), ORG_MENU)}
+        </>
+      )}
+    </>
   );
 }
 
 /** The store's two lists, where the store is on screen. */
 function StoreMenu({ onNavigate }: Navigate) {
   const t = useTranslator();
-  const location = parseConsolePath(usePathname());
+  const location = useConsoleLocation();
   if (location.kind !== "store") return null;
   const browsing = location.page === "browse" || location.page === "product";
   return (
@@ -453,10 +527,10 @@ function StoreMenu({ onNavigate }: Navigate) {
 /** The account, the store and the app's settings, at the sidebar's foot. */
 function Foot({ nickname, onNavigate }: Props & Navigate) {
   const t = useTranslator();
-  const location = parseConsolePath(usePathname());
+  const location = useConsoleLocation();
   return (
     <div className="flex items-center gap-1 border-t px-2 py-2">
-      <div className="relative min-w-0 flex-1">
+      <div className="min-w-0 flex-1">
         <UserMenu nickname={nickname} withName />
         {location.kind === "org" && <PresenceBeat org={location.org} />}
       </div>
@@ -496,7 +570,7 @@ function SidebarContent(props: Props & Navigate) {
         aria-label={t("shell.main")}
         className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-4"
       >
-        <OrgMenu {...props} />
+        <MenuTree {...props} />
         <StoreMenu onNavigate={props.onNavigate} />
       </nav>
       <Foot {...props} />
@@ -505,8 +579,12 @@ function SidebarContent(props: Props & Navigate) {
 }
 
 /** What the shell read, each part as it was last where a redraw missed it. */
-function useKept({ orgs, nickname }: Props): Props {
-  return { orgs: useLast(orgs), nickname: useLast(nickname) };
+function useKept({ orgs, nickname, chosen }: Props): Props {
+  return {
+    orgs: useLast(orgs),
+    nickname: useLast(nickname),
+    chosen: useLast(chosen),
+  };
 }
 
 /**
@@ -522,7 +600,7 @@ export function ShellSidebar(read: Props) {
   return (
     <aside
       aria-label={t("shell.sidebar")}
-      className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex"
+      className="sticky top-0 hidden h-svh w-65 shrink-0 flex-col border-r bg-sidebar md:flex"
     >
       <SidebarContent {...props} />
     </aside>
@@ -537,7 +615,7 @@ export function ShellTopBar(read: Props) {
   // Closed for the palette: focus goes to the palette, not back to the
   // sheet's button.
   const toPalette = useRef(false);
-  const location = parseConsolePath(usePathname());
+  const location = useConsoleLocation();
   // The palette is a dialog of its own; the sheet gives way to it
   // rather than stay open under it.
   useEffect(() => {
@@ -548,20 +626,31 @@ export function ShellTopBar(read: Props) {
     window.addEventListener(OPEN_PALETTE, onOpen);
     return () => window.removeEventListener(OPEN_PALETTE, onOpen);
   }, []);
+  const menuOrg = useMenuOrg(props.chosen ?? null);
   // On Chat the page is the list of chats, so the bar titles it.
-  const shell = useOrgShell();
+  const shell = useOrgShell(menuOrg);
   const chatOf =
     location.kind === "org" && location.section.segment === "chat"
       ? location.org
       : null;
+  const own =
+    location.kind === "bots"
+      ? t("shell.menu.mybots")
+      : location.kind === "documents"
+        ? t("shell.menu.documents")
+        : location.kind === "org" && location.section.segment === "mail"
+          ? t("shell.menu.inbox")
+          : null;
   const name = chatOf
     ? t("chat.title")
-    : location.kind === "org"
-      ? (props.orgs?.find((org) => org.slug === location.org)?.name ??
-        location.org)
-      : location.kind === "store"
-        ? t("store.title")
-        : "garam";
+    : own
+      ? own
+      : location.kind === "org"
+        ? (props.orgs?.find((org) => org.slug === location.org)?.name ??
+          location.org)
+        : location.kind === "store"
+          ? t("store.title")
+          : "garam";
   return (
     <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur group-has-[[data-thread]]/console:hidden md:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
@@ -587,13 +676,18 @@ export function ShellTopBar(read: Props) {
             toPalette.current = false;
             event.preventDefault();
           }}
-          className="w-72 gap-0 bg-sidebar p-0"
+          className="gap-0 bg-sidebar p-0 data-[side=left]:w-75"
         >
           <SheetTitle className="sr-only">{t("shell.sidebar")}</SheetTitle>
           <SheetDescription className="sr-only">
             {t("shell.sidebar")}
           </SheetDescription>
           <SidebarContent {...props} onNavigate={() => setOpen(false)} />
+          {/* Out of sight, where a screen reader and a keyboard reach
+              it; on screen only while it has the focus. */}
+          <SheetClose className="sr-only rounded-md bg-background px-3 py-2 text-sm focus-visible:not-sr-only focus-visible:absolute focus-visible:right-2 focus-visible:bottom-16 focus-visible:ring-3 focus-visible:ring-ring/50">
+            {t("shell.closeSidebar")}
+          </SheetClose>
         </SheetContent>
       </Sheet>
       <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
@@ -625,7 +719,7 @@ export function ShellSidebarFallback() {
       />
       <div
         aria-hidden
-        className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex"
+        className="sticky top-0 hidden h-svh w-65 shrink-0 flex-col border-r bg-sidebar md:flex"
       >
         <div className="flex items-center gap-2 px-4 pt-4 pb-3">
           <span className="size-6 animate-pulse rounded-md bg-sidebar-accent" />

@@ -166,25 +166,29 @@ carried by one 240 pixel sidebar over every `/console/*` route
 ([ADR-0011](./adr/0011-console-shell.md), its rail and list column of
 [ADR-0260](./adr/0260-the-console-shell-is-a-rail-of-organizations-and-a-list-column-that-drills-from-the-organizations-menu.md)
 replaced by [ADR-0355](./adr/0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md); `shell-sidebar.tsx`).
-Its top names the organization the page is in, and opens a menu of the
-caller's organizations with the current one checked and the way to join
-or create another, which a + beside it also leads to. Under it a search
+Its top is the chosen organization: its tile and name open its first
+page, the control beside them the caller's organizations with the
+current one checked, and a + joins or creates one. Under it a search
 field opens the command palette, its shortcut shown. Its foot holds the
 account by name (Sessions, Sign out), the Store and the app's settings
-(theme, language) (`user-menu.tsx`). Between them the organization's
-menu is a tree, the desktop's
-four first, Chat, Inbox, Cowork and Bots, then Products and People set
-apart below them and, for an owner or admin, Admin at the bottom
-([ADR-0354](./adr/0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)), each with its icon from mockup 14's Lucide board
-([ADR-0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md)).
+(theme, language) (`user-menu.tsx`). Between them the menu is a tree in
+two groups
+([ADR-0399](./adr/0399-the-consoles-menu-is-two-groups-the-persons-own-addresses-name-the-organization-in-their-query-and-are-drawn-by-the-organizations-pages.md),
+the web's part of garam ADR-0398): My space, with Chat, Inbox, My bots
+and My documents, and Organization, with Teams, Cowork and Admin, which
+a caller in no organization does not have. Teams holds Bots and People;
+Admin lists Products to a member and every section to an owner or admin.
+The person's own pages are `/console/chat`, `/console/inbox`,
+`/console/bots` and `/console/documents`, the first two naming their
+organization in `?org=`; `proxy.ts` redirects the addresses of before to
+them, and `next.config.ts` rewrites them to the page files. On a page of no organization
+the menu's lower group is the one this tab was last in, else the one a
+cookie says was last opened, else the caller's first.
 
-**Not built:** the menu in two groups, the desktop's (garam ADR-0398,
+**Not built:** Chat and Inbox of every organization in one list, team
+screens in the place of Bots and People, and "Assign to my bot" (garam
+ADR-0398,
 [ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
-Chat, Inbox, My bots and My documents are the person's own, at addresses
-that name no organization, and show every organization's in one list.
-Teams, Cowork and Manage are the chosen organization's, and Teams takes
-the place of Bots and People. Every address of before leads on. A task
-the person is the assignee of has "Assign to my bot".
 
 The web's Inbox is under `…/mail`: the person's tasks and notices of
 every organization, with the mail the organization sent every member

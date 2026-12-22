@@ -1,0 +1,33 @@
+import { z } from "zod";
+
+import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
+import type { components } from "@garam/platform-sdk-ts/api";
+
+import { refusableRead, type RefusableRead } from "./orgs";
+
+type Schemas = components["schemas"];
+
+/** A bot that is the signed-in person's own, of no organization. */
+export type PersonalBot = Schemas["PersonalBot"];
+
+const PersonalBotListParser = parserFor<Schemas["PersonalBotList"]>()(
+  z.object({
+    bots: z.array(
+      z.object({
+        grn: z.string(),
+        name: z.string(),
+        createdAt: z.string(),
+        switchedOffAt: z.string().optional(),
+      }),
+    ),
+  }),
+);
+
+/** The person's personal bots, oldest first. */
+export function lookupPersonalBots(): Promise<
+  RefusableRead<Schemas["PersonalBotList"]>
+> {
+  return refusableRead(
+    garamFetchAuthenticated("/me/bots", PersonalBotListParser),
+  );
+}

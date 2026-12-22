@@ -36,7 +36,7 @@ export function conversationHref(
 ): string {
   const base =
     "share" in of
-      ? `/console/shared/${encodeURIComponent(of.share)}`
+      ? `/console/documents/${encodeURIComponent(of.share)}`
       : coworkHref(of.org, of.page);
   return `${base}?comment=${encodeURIComponent(comment)}`;
 }

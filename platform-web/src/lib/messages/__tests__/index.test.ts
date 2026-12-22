@@ -49,7 +49,7 @@ describe("the message catalogue", () => {
   // What bots connect through is a connector (ADR-0387); "app" names
   // the desktop program alone.
   it("calls nothing an app but the desktop program", () => {
-    const desktop = new Set(["agentPage.new.download"]);
+    const desktop = new Set(["agentPage.new.download", "shell.mybots.howto"]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)
         .filter(([key, text]) => !desktop.has(key) && word.test(text))

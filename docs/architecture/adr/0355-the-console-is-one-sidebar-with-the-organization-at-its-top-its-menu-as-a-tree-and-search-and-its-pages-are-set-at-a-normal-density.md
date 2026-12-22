@@ -1,8 +1,9 @@
 # ADR 0355: The console is one sidebar with the organization at its top, its menu as a tree and search, and its pages are set at a normal density
 
 > Status: accepted; amended by
-> [ADR-0384](./0384-only-the-menus-current-entry-is-unfolded-and-a-chat-is-a-pane-whose-messages-alone-scroll-with-a-face-on-every-bot-and-the-reason-no-answer-came.md) (what is unfolded) and
-> [ADR-0389](./0389-an-unread-chat-is-a-dot-and-a-new-chat-is-chosen-in-a-dialog.md) (the Chat row's unread mark)
+> [ADR-0384](./0384-only-the-menus-current-entry-is-unfolded-and-a-chat-is-a-pane-whose-messages-alone-scroll-with-a-face-on-every-bot-and-the-reason-no-answer-came.md) (what is unfolded),
+> [ADR-0389](./0389-an-unread-chat-is-a-dot-and-a-new-chat-is-chosen-in-a-dialog.md) (the Chat row's unread mark) and
+> [ADR-0399](./0399-the-consoles-menu-is-two-groups-the-persons-own-addresses-name-the-organization-in-their-query-and-are-drawn-by-the-organizations-pages.md) (the menu's entries and its top)
 > Date: 2026-12-21
 
 Drafted for garam#3189, the UI and UX review of the console, after

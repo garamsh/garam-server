@@ -431,10 +431,13 @@ function Thread({
 }) {
   const { org, grn, name } = frame;
   const thread = (token?: string) =>
-    `${orgHref(org, "chat")}?${new URLSearchParams({
-      with: grn,
-      ...(token ? { page: token } : {}),
-    })}`;
+    orgHref(
+      org,
+      `chat?${new URLSearchParams({
+        with: grn,
+        ...(token ? { page: token } : {}),
+      })}`,
+    );
   const composer = (
     <Composer
       key={grn}
