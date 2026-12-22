@@ -51,11 +51,11 @@
 # 0dddeeb8cce75425f9ca0cdffd6a1cbd94926c07 and dependabot/dependabot-core
 # at commit 98786d7814bb4f7199ca3cdb08350b6180b82983.
 #
-# An entry that reaches several pins groups its updates into one pull request a week, as the
-# requirements of one go.mod edit adjacent lines and conflict anyway,
-# and each pull request costs a full run on runners two repositories
-# share. A bump that fails holds its group back until it is ignored or
-# fixed there.
+# An entry that reaches several pins groups its updates into one pull
+# request a week, as the requirements of one go.mod edit adjacent lines
+# and conflict anyway, and each pull request costs a full run on runners
+# two repositories share. A bump that fails holds its group back until
+# it is ignored or fixed there.
 version: 2
 updates:
   # deploy/local/Dockerfile, Dockerfile.policy and

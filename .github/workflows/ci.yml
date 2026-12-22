@@ -264,8 +264,12 @@ jobs:
   # `changes` selected something for it; a job is skipped rightly only
   # when its list is empty. alls-green reads every job's result from
   # `needs`.
+  #
+  # A cancelled run ends it as cancelled, which is not a pass. always()
+  # would have it wait for a runner first, and the run that replaces
+  # this one waits for that.
   ci-ok:
-    if: always() && github.event.action != 'closed'
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     needs: [changes, ci, image, suites, stack-suites, shards-check]
     runs-on: ubuntu-24.04
     steps:
