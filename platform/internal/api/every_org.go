@@ -48,14 +48,14 @@ type ownOrg struct {
 
 // listOf answers r held to the time a whole list has, and the
 // organizations it is read from. The caller cancels.
-func (s *Server) listOf(r *http.Request, who grn.GRN, only *string) (*http.Request, context.CancelFunc, []ownOrg, error) {
+func (s *Server) listOf(r *http.Request, who grn.GRN, only *string, at places) (*http.Request, context.CancelFunc, []ownOrg, error) {
 	within := listTime
 	if only != nil {
 		within = aloneReadTime
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), within)
 	r = r.WithContext(ctx)
-	orgs, err := s.ownOrgs(ctx, who, only)
+	orgs, err := s.ownOrgs(ctx, who, only, at)
 	if err != nil {
 		cancel()
 		return nil, nil, nil, err
@@ -65,17 +65,22 @@ func (s *Server) listOf(r *http.Request, who grn.GRN, only *string) (*http.Reque
 
 // ownOrgs answers the organizations who is an active member of, by
 // name, or the one only names. Any other is not there.
-func (s *Server) ownOrgs(ctx context.Context, who grn.GRN, only *string) ([]ownOrg, error) {
+func (s *Server) ownOrgs(ctx context.Context, who grn.GRN, only *string, at places) ([]ownOrg, error) {
 	held, err := s.orgs.ListActiveOrgsByMember(ctx, who)
 	if err != nil {
 		return nil, err
 	}
+	// The places are kept apart over every organization, so that reading
+	// one of them alone finds the place a page of all of them wrote.
+	parts := []string{noOrg}
 	out := make([]ownOrg, 0, len(held))
 	for _, o := range held {
+		parts = append(parts, o.GRN.String())
 		if only == nil || o.GRN.Identifier == *only {
 			out = append(out, ownOrg{grn: o.GRN, name: o.Name})
 		}
 	}
+	at.apart(ctx, parts)
 	if only != nil && len(out) == 0 {
 		return nil, org.ErrOrgNotFound
 	}

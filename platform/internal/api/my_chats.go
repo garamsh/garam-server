@@ -62,12 +62,12 @@ func (s *Server) myChats(r *http.Request, u *user.User, only *string, size int, 
 	if err != nil {
 		return out, err
 	}
-	for _, c := range at {
+	for _, c := range at.held {
 		if _, err := strconv.ParseInt(c.Key, 10, 64); err != nil {
 			return out, listfilter.ErrToken
 		}
 	}
-	r, cancel, orgs, err := s.listOf(r, u.GRN, only)
+	r, cancel, orgs, err := s.listOf(r, u.GRN, only, at)
 	if err != nil {
 		return out, err
 	}

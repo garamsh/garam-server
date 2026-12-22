@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
+	"maps"
+	"slices"
 	"testing"
-
-	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
@@ -43,19 +45,22 @@ func (s *Server) SetOrgReadsAtOnce(n int) { s.orgReads = make(chan struct{}, n) 
 // PlacesToken is the next-page token of a list of every organization
 // whose parts ended at in.
 func PlacesToken(in map[string]listfilter.Cursor) string {
-	out := places{}
+	out := newPlaces()
+	out.apart(context.Background(), slices.Sorted(maps.Keys(in)))
 	for part, c := range in {
 		out.set(part, c)
 	}
 	return out.token()
 }
 
-// PlaceIn answers where part ended in token.
-func PlaceIn(t testing.TB, token, part string) listfilter.Cursor {
+// PlaceIn answers where part ended in token, for a reader whose parts
+// are among.
+func PlaceIn(t testing.TB, token, part string, among ...string) listfilter.Cursor {
 	t.Helper()
 	at, err := placesOf(&token)
 	if err != nil {
 		t.Fatal(err)
 	}
+	at.apart(context.Background(), among)
 	return at.after(part)
 }

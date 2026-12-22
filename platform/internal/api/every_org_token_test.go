@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/base64"
 	"fmt"
+	"hash/fnv"
 	"net/http"
 	"testing"
 	"time"
@@ -47,6 +48,44 @@ func TestEveryOrgToken_WritesBackExactlyWhatItRead(t *testing.T) {
 	}
 }
 
+// sharingParts are two organizations with the same short hash, found
+// rather than written down so they stay so.
+func sharingParts(t *testing.T) (string, string) {
+	t.Helper()
+	seen := map[uint32]string{}
+	for i := range 1 << 22 {
+		part := fmt.Sprintf("grn:root/iam/org/organization-%d", i)
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(part))
+		if other, ok := seen[h.Sum32()]; ok {
+			return other, part
+		}
+		seen[h.Sum32()] = part
+	}
+	t.Fatal("no two parts share a short hash")
+	return "", ""
+}
+
+// TestEveryOrgToken_TwoPartsOfOneShortHashKeepTheirPlaces holds that an
+// organization whose identifier hashes as another's does not take its
+// place.
+func TestEveryOrgToken_TwoPartsOfOneShortHashKeepTheirPlaces(t *testing.T) {
+	a, b := sharingParts(t)
+	in := map[string]listfilter.Cursor{a: {Key: "1"}, b: {Key: "2"}}
+
+	token := api.PlacesToken(in)
+	for part, c := range in {
+		assert.Equal(t, c, api.PlaceIn(t, token, part, a, b))
+	}
+
+	// A place written while a was the only one of its hash is no one's
+	// once they meet: both are read from the start.
+	before := api.PlacesToken(map[string]listfilter.Cursor{a: {Key: "1"}})
+	for part := range in {
+		assert.Zero(t, api.PlaceIn(t, before, part, a, b))
+	}
+}
+
 // TestListMyChats_RefusesATokenItDidNotWrite holds that a token that
 // reads as none of its own is the caller's mistake and no
 // organization's failure.
@@ -59,8 +98,8 @@ func TestListMyChats_RefusesATokenItDidNotWrite(t *testing.T) {
 		"a list's of one":       listfilter.Cursor{Key: "1", ID: "x"}.Token(),
 		"another version":       raw(2, 0),
 		"cut short":             raw(1, 0, 0, 0),
-		"a length past its end": raw(1, 0, 0, 0, 1, 0, 0xff, 0xff, 0x03),
-		"an unknown key form":   raw(1, 0, 0, 0, 1, 0x7f, 0),
+		"a length past its end": raw(1, 0, 0, 0, 0, 1, 0xff, 0xff, 0x03),
+		"an unknown key form":   raw(1, 0x3f, 0, 0, 0, 1, 0),
 		"no count in its place": api.PlacesToken(map[string]listfilter.Cursor{"of": {Key: "many", ID: "x"}}),
 	} {
 		t.Run(name, func(t *testing.T) {

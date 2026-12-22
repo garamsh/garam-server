@@ -130,12 +130,12 @@ func (s *Server) everyMail(r *http.Request, who grn.GRN, only *string, size int,
 	if err != nil {
 		return out, err
 	}
-	for _, c := range at {
+	for _, c := range at.held {
 		if _, err := c.Time(); err != nil {
 			return out, err
 		}
 	}
-	r, cancel, orgs, err := s.listOf(r, who, only)
+	r, cancel, orgs, err := s.listOf(r, who, only, at)
 	if err != nil {
 		return out, err
 	}

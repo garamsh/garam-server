@@ -179,12 +179,12 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, siz
 	if err != nil {
 		return out, err
 	}
-	for _, c := range at {
+	for _, c := range at.held {
 		if _, err := c.Time(); err != nil {
 			return out, err
 		}
 	}
-	r, cancel, orgs, err := s.listOf(r, who.GRN, only)
+	r, cancel, orgs, err := s.listOf(r, who.GRN, only, at)
 	if err != nil {
 		return out, err
 	}

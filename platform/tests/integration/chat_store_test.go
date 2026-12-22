@@ -331,6 +331,50 @@ func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
 	assert.ErrorIs(t, err, listfilter.ErrToken)
 }
 
+// TestChatStore_APlaceWithoutWhomItIsWithFollowsTheSameOrder holds the
+// place a list of every organization sends, which leaves out whom a
+// conversation that was written in is with and keeps it for one that was
+// not: those share a place, and one of them may be the last of a page.
+func TestChatStore_APlaceWithoutWhomItIsWithFollowsTheSameOrder(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatplace")
+	store := chatpg.New(w.pool)
+	ada := w.owner.String()
+	for _, name := range []string{"quiet-a", "quiet-b"} {
+		group := grnOf("group", name).String()
+		_, err := w.pool.Exec(ctx, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, $3, now(), now())`, group, w.org.String(), name)
+		require.NoError(t, err)
+		_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn, joined_at) VALUES ($1, $2, now())`, group, ada)
+		require.NoError(t, err)
+	}
+	for i := range 3 {
+		_, err := store.Post(ctx, w.org, grnOf("bot", fmt.Sprintf("peer%d", i)).String(), false, chat.Draft{To: ada, Body: "hi"})
+		require.NoError(t, err)
+	}
+
+	// A page of each size ends at each of the five in turn.
+	for size := 1; size <= 5; size++ {
+		var seen []string
+		at := listfilter.Page{Size: size}
+		for {
+			page, err := store.Conversations(ctx, w.org, ada, at)
+			require.NoError(t, err)
+			for _, c := range page.Conversations {
+				require.NotContains(t, seen, c.With, "size %d", size)
+				seen = append(seen, c.With)
+			}
+			if page.Next == nil {
+				break
+			}
+			at.After = page.Conversations[len(page.Conversations)-1].Place
+			if at.After.Key != "0" {
+				at.After.ID = ""
+			}
+		}
+		assert.Len(t, seen, 5, "size %d", size)
+	}
+}
+
 // firstChatPage is the first page of either chat list at its bound.
 var firstChatPage = listfilter.Page{Size: chat.PageSize}
 

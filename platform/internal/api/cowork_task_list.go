@@ -259,12 +259,12 @@ func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, size 
 	}
 	// A place that does not read is the token's fault and no
 	// organization's.
-	for _, c := range at {
+	for _, c := range at.held {
 		if err := check(c); err != nil {
 			return out, err
 		}
 	}
-	r, cancel, orgs, err := s.listOf(r, who.GRN, only)
+	r, cancel, orgs, err := s.listOf(r, who.GRN, only, at)
 	if err != nil {
 		return out, err
 	}
