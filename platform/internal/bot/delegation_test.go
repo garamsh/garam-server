@@ -41,6 +41,9 @@ const (
 	workloadKeyID    = "sa-key"
 	delegationBotID  = "decl-a"
 	delegationAssert = "bot-assertion-jti"
+	// garamAudience is the issuer's own identifier, the audience of a
+	// token for garam's own routes.
+	garamAudience = "https://garam.test/api"
 )
 
 // deviceToken is self's live access token.
@@ -182,9 +185,19 @@ func newClusterFixtureAt(t *testing.T, level int) *clusterFixture {
 	f.svc = bot.NewService(f.store, f.store, nil, nil, bot.Config{
 		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
 		Deployments: deployments, Installations: f.store, Delegations: f.issuer,
-		Now: func() time.Time { return now },
+		GaramAudience: garamAudience,
+		Now:           func() time.Time { return now },
 	})
 	return f
+}
+
+// garamExchange is exchange for garam's own routes, as a cluster's
+// connector asks for its bots.
+func (f *clusterFixture) garamExchange(t *testing.T) bot.DelegationExchange {
+	t.Helper()
+	ex := f.exchange(t)
+	ex.Audience, ex.Scope = garamAudience, "iam:message.send"
+	return ex
 }
 
 // jwks is key's public half as a set under kid.
@@ -502,6 +515,153 @@ func TestMintDelegation_Refuses(t *testing.T) {
 			assert.Equal(t, tc.bot, !got.Bot.IsZero(), "the bot is answered once read: %v", got.Bot)
 		})
 	}
+}
+
+// TestMintDelegation_SignsATokenForGaramsOwnRoutes holds ADR-0382
+// decision 1: garam's own audience is no deployment and no service a
+// declaration names, and the bot of a live declaration that names no
+// service at all is signed a token for it.
+func TestMintDelegation_SignsATokenForGaramsOwnRoutes(t *testing.T) {
+	f := newClusterFixture(t)
+	f.store.manifest = `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+		"metadata":{"namespace":"team-a","name":"reviewer"},
+		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`
+	got, err := f.svc.MintDelegation(context.Background(), f.garamExchange(t))
+	require.NoError(t, err)
+
+	placed := bot.BotGRN(self.Organization, delegationBotID)
+	assert.Equal(t, []identity.Delegation{{
+		Owner: grn.Org(self.Organization), Bot: placed, Audience: garamAudience,
+		Scope: []string{"iam:message.send"}, ClientID: self.String(),
+		KeyThumbprint: thumbprintOf(t, f.proofKey), Lifetime: signer.MaxDelegationLifetime,
+	}}, f.issuer.issued)
+	assert.Equal(t, garamAudience, got.Audience)
+	assert.True(t, f.store.spent[self.String()+" "+delegationAssert], "the assertion's jti is spent")
+
+	_, err = f.svc.MintDelegation(context.Background(), f.garamExchange(t))
+	assert.ErrorIs(t, err, bot.ErrBotAssertionRefused, "a replayed assertion")
+	assert.Len(t, f.issuer.issued, 1)
+}
+
+// TestMintDelegation_RefusesForGaramsOwnRoutes holds each refusal to
+// garamExchange as its control: every check but the deployment's binds
+// garam's own audience, and only the listed action is a scope of it.
+func TestMintDelegation_RefusesForGaramsOwnRoutes(t *testing.T) {
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	scoped := func(scope string) func(*testing.T, *clusterFixture, *bot.DelegationExchange) {
+		return func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) { e.Scope = scope }
+	}
+	named := func(audience string) func(*testing.T, *clusterFixture, *bot.DelegationExchange) {
+		return func(_ *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			// Named by the declaration too, so the audience alone refuses.
+			f.store.manifest = naming(audience)
+			e.Audience = audience
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*testing.T, *clusterFixture, *bot.DelegationExchange)
+		want   error
+	}{
+		{"no scope", scoped(" "), bot.ErrScopeRefused},
+		{"another iam action", scoped("iam:bot.chat"), bot.ErrScopeRefused},
+		{"another iam action beside the listed one", scoped("iam:message.send iam:bot.chat"), bot.ErrScopeRefused},
+		{"another service's action beside the listed one", scoped("iam:message.send codehub:repo.read"), bot.ErrScopeRefused},
+		{"a longer name", scoped("iam:message.send.all"), bot.ErrScopeRefused},
+		{"every iam action", scoped("iam:*"), bot.ErrScopeRefused},
+		{"garam's audience with a slash", named(garamAudience + "/"), bot.ErrServiceAudienceRefused},
+		{"garam's audience in another case", named("https://GARAM.test/api"), bot.ErrServiceAudienceRefused},
+		{"garam's origin", named("https://garam.test"), bot.ErrServiceAudienceRefused},
+		{"a path under garam's audience", named(garamAudience + "/oauth/token"), bot.ErrServiceAudienceRefused},
+		{"a declaration withdrawn", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.store.tombstone = true
+		}, bot.ErrBotNotPlaced},
+		{"a bot never declared", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.Subject = bot.BotGRN(self.Organization, "decl-b").String()
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotNotPlaced},
+		{"a bot of another organization", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			claims.Subject = bot.BotGRN("globex", delegationBotID).String()
+			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
+		}, bot.ErrBotNotPlaced},
+		{"a declaration of no Bot", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.store.manifest = `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass",
+				"metadata":{"namespace":"team-a","name":"small"},
+				"spec":{"provider":"sandbox","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`
+		}, bot.ErrBotNotPlaced},
+		{"a subject token not live", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.SubjectToken = app.TokenPrefix + strings.Repeat("00", 32)
+		}, bot.ErrSubjectTokenRefused},
+		{"an unproved workload", func(t *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.WorkloadProof = sign(t, other, workloadKeyID, serviceAccountClaims())
+		}, bot.ErrWorkloadUnproved},
+		{"an installation not hosting bots", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.hosts.hosts = map[grn.GRN]bool{}
+		}, bot.ErrNotHosting},
+		{"an assertion by a key not the device's", func(t *testing.T, f *clusterFixture, e *bot.DelegationExchange) {
+			claims, cnf := f.assertionClaims(t)
+			e.BotAssertion = sign(t, other, deviceKID, claims, cnf)
+		}, bot.ErrBotAssertionRefused},
+		{"a bot switched off", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.issuer.ownerErr = identity.ErrBotSwitchedOff
+		}, identity.ErrBotSwitchedOff},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			control := newClusterFixture(t)
+			_, err := control.svc.MintDelegation(context.Background(), control.garamExchange(t))
+			require.NoError(t, err, "the control")
+
+			f := newClusterFixture(t)
+			ex := f.garamExchange(t)
+			tc.change(t, f, &ex)
+			_, err = f.svc.MintDelegation(context.Background(), ex)
+			assert.ErrorIs(t, err, tc.want)
+			assert.Empty(t, f.issuer.issued, "nothing refused is signed")
+			assert.Empty(t, f.store.spent, "nothing refused is spent")
+		})
+	}
+}
+
+// TestMintDelegation_ADeploymentUnderGaramsAudienceIsNotAsked holds that
+// a deployment configured under garam's own audience, which a bot's
+// declaration names, does not open its actions there.
+func TestMintDelegation_ADeploymentUnderGaramsAudienceIsNotAsked(t *testing.T) {
+	f := newClusterFixture(t)
+	f.store.manifest = naming(garamAudience)
+	deployments, err := app.ParseDeployments([]byte(
+		`{"codehub":{"server":"https://codehub.example","audience":"` + garamAudience + `","level":2}}`))
+	require.NoError(t, err)
+	svc := bot.NewService(f.store, f.store, nil, nil, bot.Config{
+		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
+		Deployments: deployments, Installations: f.store, Delegations: f.issuer,
+		GaramAudience: garamAudience, Now: func() time.Time { return now },
+	})
+	ex := f.garamExchange(t)
+	ex.Scope = delegationScope
+	_, err = svc.MintDelegation(context.Background(), ex)
+	require.ErrorIs(t, err, bot.ErrScopeRefused)
+	assert.Empty(t, f.issuer.issued)
+	_, err = svc.MintDelegation(context.Background(), f.garamExchange(t))
+	assert.NoError(t, err, "the control")
+}
+
+// TestMintDelegation_AProcessWithoutGaramsAudienceMatchesNone holds
+// that an unset audience of garam's is not matched by an exchange that
+// names none.
+func TestMintDelegation_AProcessWithoutGaramsAudienceMatchesNone(t *testing.T) {
+	f := newClusterFixture(t)
+	svc := bot.NewService(f.store, f.store, nil, nil, bot.Config{
+		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
+		Installations: f.store, Delegations: f.issuer, Now: func() time.Time { return now },
+	})
+	ex := f.garamExchange(t)
+	ex.Audience = ""
+	_, err := svc.MintDelegation(context.Background(), ex)
+	assert.ErrorIs(t, err, bot.ErrServiceAudienceRefused)
+	assert.Empty(t, f.issuer.issued)
 }
 
 // TestMintDelegation_SpendsTheAssertionOnlyOnceEveryCheckPassed holds

@@ -2,6 +2,8 @@
 
 > Status: accepted; amended by
 > [ADR-0367](./0367-the-policy-service-takes-context-actor-before-the-schema-decides-an-organizations-side-by-tenant-isolation-and-records-a-denials-actor.md)
+> and, in decision 4,
+> [ADR-0382](./0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)
 > Date: 2026-12-21
 
 Decision (sauce, 2026-12-21, cupa summary). A bot's authority is

@@ -2826,7 +2826,8 @@ ADRs:
   unused; three switches; supersedes 0209 and, in part, 0120, 0189,
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
   ADR-0367; where the policy service reads the actor and an
-  organization's side amended by 0367; accepted
+  organization's side amended by 0367, checks 4 and 5 at garam's own
+  audience by 0382; accepted
 - [0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md)
   — a team is given `admin` or `member` on its organization or a
   project from its own Access tab, written by the platform as a link
@@ -2923,3 +2924,9 @@ ADRs:
   owners and administrators as `repo.release` is; no action contains
   it; accepted, built in the policy service and the platform's role
   table; supersedes nothing
+- [0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)
+  — a cluster's bot asks a token for garam's own routes by the issuer's
+  identifier, compared whole, with no app's deployment and no service
+  in its declaration; its scope is a list that holds
+  `iam:message.send` alone, and every other check of the exchange
+  stands; amends 0362 decision 4; accepted
