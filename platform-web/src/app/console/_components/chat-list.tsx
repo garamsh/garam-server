@@ -189,7 +189,7 @@ export function ChatList({
           className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground"
         >
           <TriangleAlert aria-hidden className="size-4 shrink-0 text-warn" />
-          <span className="min-w-0 flex-1 truncate">
+          <span className="min-w-0 flex-1 break-keep wrap-anywhere">
             {t("chat.orgUnread", { name: one.name })}
           </span>
           <Button
