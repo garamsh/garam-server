@@ -8,9 +8,20 @@ import {
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
+import { KindActions } from "../../../_components/cowork/kind-actions";
 import { ReportShellCowork } from "../../../_components/cowork/report";
 import { CoworkPorts } from "../../../_components/cowork/ports";
 import { Toasts } from "../../../_components/cowork/toasts";
+
+/** The page a new one at the top goes after. */
+function lastOf(
+  roots: readonly { id: string; position: string; reserved?: "memory" }[],
+) {
+  return roots
+    .filter((page) => !page.reserved)
+    .sort((a, b) => (a.position < b.position ? -1 : 1))
+    .at(-1)?.id;
+}
 
 /**
  * Reports the organization's Cowork tree and pins to the list column,
@@ -54,7 +65,16 @@ export default async function CoworkLayout({
           mayWrite={permissions.get("write") !== "denied"}
         />
       )}
-      <CoworkPorts>{children}</CoworkPorts>
+      <CoworkPorts>
+        {children}
+        {roots.status === "ok" && permissions.get("write") !== "denied" && (
+          <KindActions
+            org={org}
+            after={lastOf(roots.data.pages)}
+            timeZone={timeZone}
+          />
+        )}
+      </CoworkPorts>
       <Toasts />
     </>
   );

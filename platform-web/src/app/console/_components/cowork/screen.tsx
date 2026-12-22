@@ -28,7 +28,7 @@ import type { Days } from "@garam/design/cowork/port/port.ts";
 import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
-import { Download, Pin, PinOff } from "lucide-react";
+import { Check, Download, Pin, PinOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -553,6 +553,20 @@ function Screen({
             </Button>
           </form>
         )}
+        {/* A to-do is a page with a status, until it is done. */}
+        {canEdit(role) &&
+          !preview &&
+          current.values.status !== undefined &&
+          current.values.status !== "done" && (
+            <Button
+              variant="outline"
+              disabled={!hydrated}
+              onClick={() => setValue(id, "status", "done")}
+            >
+              <Check aria-hidden />
+              {t("cowork.markDone")}
+            </Button>
+          )}
         {ownWire.kind === "page" && (
           <ExportMenu href={`${coworkHref(org, id)}/export`} />
         )}

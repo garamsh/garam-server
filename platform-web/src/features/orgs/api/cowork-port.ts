@@ -83,6 +83,8 @@ export interface WebCoworkPort extends CoworkPort {
    * file.
    */
   duplicatePage: (id: string, title: string, blocks: Block[]) => Promise<Page>;
+  /** An empty page of a kind the screens' "new page" does not make. */
+  createOfKind: (kind: "canvas" | "chat_room", after?: string) => Promise<Page>;
   /** The page as the server has it, kind and file included. */
   wire: (id: string) => WirePage | undefined;
 }
@@ -173,6 +175,16 @@ export function createCoworkPort(
         taken(
           await api.createPage(org, {
             ...(parent !== null && { parent }),
+            ...(after !== undefined && { after }),
+          }),
+        ),
+      );
+    },
+    async createOfKind(kind, after) {
+      return keep(
+        taken(
+          await api.createPage(org, {
+            kind,
             ...(after !== undefined && { after }),
           }),
         ),

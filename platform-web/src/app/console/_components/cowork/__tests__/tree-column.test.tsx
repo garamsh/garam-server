@@ -84,3 +84,26 @@ describe("moving a page in the tree", () => {
     expect(moves[1]).not.toHaveProperty("parent");
   });
 });
+
+describe("the column's trash", () => {
+  it("opens the trash", () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+      </LocaleProvider>,
+    );
+
+    expect(
+      screen.getByRole("link", { name: en["cowork.w.trash"] }),
+    ).toHaveAttribute("href", "/console/orgs/acme/cowork/trash");
+  });
+});
