@@ -17,6 +17,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -111,6 +112,8 @@ type Bot struct {
 	// InstanceName what the organization calls it.
 	Instance     string
 	InstanceName string
+	// Declared is the object its declaration holds.
+	Declared json.RawMessage
 }
 
 // Store keeps the organizations' chats. Every read and write is of one

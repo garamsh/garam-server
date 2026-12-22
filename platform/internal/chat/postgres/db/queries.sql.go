@@ -432,10 +432,11 @@ func (q *Queries) IsClusterBot(ctx context.Context, arg IsClusterBotParams) (boo
 }
 
 const listClusterBots = `-- name: ListClusterBots :many
-SELECT id, namespace, name, instance_grn, instance_name
-FROM placed_bots
-WHERE org_grn = $1::text
-ORDER BY instance_name, namespace, name, id
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object
+FROM placed_bots p
+JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+WHERE p.org_grn = $1::text
+ORDER BY p.instance_name, p.namespace, p.name, p.id
 `
 
 type ListClusterBotsRow struct {
@@ -444,10 +445,11 @@ type ListClusterBotsRow struct {
 	Name         string
 	InstanceGrn  string
 	InstanceName string
+	Object       []byte
 }
 
 // The bots placed on the organization's instances, with where each
-// runs.
+// runs and what its declaration holds.
 func (q *Queries) ListClusterBots(ctx context.Context, orgGrn string) ([]ListClusterBotsRow, error) {
 	rows, err := q.db.Query(ctx, listClusterBots, orgGrn)
 	if err != nil {
@@ -463,6 +465,7 @@ func (q *Queries) ListClusterBots(ctx context.Context, orgGrn string) ([]ListClu
 			&i.Name,
 			&i.InstanceGrn,
 			&i.InstanceName,
+			&i.Object,
 		); err != nil {
 			return nil, err
 		}

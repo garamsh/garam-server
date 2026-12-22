@@ -115,6 +115,18 @@ func (m *memoryRegistrations) SetIsolation(_ context.Context, g grn.GRN, i regis
 	return *b, nil
 }
 
+func (m *memoryRegistrations) SetAI(_ context.Context, g grn.GRN, a registration.AI) (registration.Bot, error) {
+	b, err := m.held(g)
+	if err != nil {
+		return registration.Bot{}, err
+	}
+	if b.State != registration.StateRequested && b.State != registration.StateActive {
+		return registration.Bot{}, registration.ErrWrongState
+	}
+	b.AI = &registration.ToldAI{AI: a, At: time.Unix(2, 0).UTC()}
+	return *b, nil
+}
+
 // placed does what the store does for a change of place: an active
 // bot's change is stamped, a requested one raises the version read.
 func (m *memoryRegistrations) placed(b *registration.Bot, changed bool) {
@@ -639,6 +651,46 @@ func TestRegistration_IsolationIsShownAndNeverRefuses(t *testing.T) {
 		"a change of place after the administrator read is not accepted unread")
 	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(bot, "/approval"), `{"soulVersion":3}`, f.admin).Code,
 		"a bot on this PC as read is accepted")
+}
+
+// TestRegistration_AIIsShownAsThePCsWord holds that the owner's PC
+// tells which AI runs a bot, that it is shown with when garam was
+// told, and that what the PC leaves out stays unknown.
+func TestRegistration_AIIsShownAsThePCsWord(t *testing.T) {
+	f := newRegistrationFixture(t)
+	bot := f.request(t, offerBody)
+	got := decodeBody[apigen.RegisteredBot](t, f.do(t, "GET", f.botPath(bot, ""), "", f.admin))
+	assert.Nil(t, got.Ai, "nothing was told yet")
+
+	rec := f.do(t, "PUT", f.botPath(bot, "/ai"), `{"engine":"claude-code","company":"Anthropic","model":"claude-opus-5-5"}`, f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got = decodeBody[apigen.RegisteredBot](t, f.do(t, "GET", f.botPath(bot, ""), "", f.admin))
+	require.NotNil(t, got.Ai)
+	require.NotNil(t, got.Ai.ReportedAt)
+	assert.Equal(t, apigen.BotAIReportedByPC, got.Ai.ReportedBy)
+	assert.Equal(t, "claude-code", got.Ai.Engine)
+	assert.Equal(t, "claude-opus-5-5", *got.Ai.Model)
+
+	rec = f.do(t, "PUT", f.botPath(bot, "/ai"), `{"engine":"codex"}`, f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got = decodeBody[apigen.RegisteredBot](t, rec)
+	assert.Nil(t, got.Ai.Company, "what the body omits is not known")
+	assert.Nil(t, got.Ai.Model)
+
+	for name, body := range map[string]string{
+		"no engine":       `{}`,
+		"a long engine":   `{"engine":"` + strings.Repeat("e", 65) + `"}`,
+		"a long model":    `{"engine":"codex","model":"` + strings.Repeat("m", 129) + `"}`,
+		"an empty model":  `{"engine":"codex","model":""}`,
+		"a NUL character": `{"engine":"codex","company":"a\u0000b"}`,
+	} {
+		assert.Equal(t, http.StatusBadRequest, f.do(t, "PUT", f.botPath(bot, "/ai"), body, f.member).Code, name)
+	}
+	assert.Equal(t, http.StatusNotFound, f.do(t, "PUT", f.botPath(bot, "/ai"), `{"engine":"codex"}`, f.reader).Code)
+
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.botPath(bot, ""), "", f.member).Code)
+	assert.Equal(t, http.StatusConflict, f.do(t, "PUT", f.botPath(bot, "/ai"), `{"engine":"codex"}`, f.member).Code,
+		"an ended registration takes no change")
 }
 
 // TestRegistration_ChangeOfPlaceAfterActivationIsShownNotAsked holds

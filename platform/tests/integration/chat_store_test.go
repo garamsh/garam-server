@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -424,7 +425,7 @@ func TestChatStore_ClusterBotsAreTheLiveBotsOfTheOrganizationsInstances(t *testi
 	require.NoError(t, err)
 	assert.Equal(t, []chat.Bot{{
 		GRN: helper, Name: "decl-chatbots-helper", Namespace: "org-" + slug,
-		Instance: instance, InstanceName: name,
+		Instance: instance, InstanceName: name, Declared: json.RawMessage(`{}`),
 	}}, bots)
 
 	for who, want := range map[string]bool{

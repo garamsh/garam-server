@@ -357,6 +357,49 @@ func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug
 	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
 }
 
+// SetBotAI records which AI the owner's desktop says runs the bot,
+// for a holder of iam:bot.pc-host on the bot.
+func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
+	c, err := s.registrationCall(r, orgSlug)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var req apigen.BotAIBody
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	// A member sent empty is refused as the interface's minimum length
+	// asks; one omitted is not known.
+	if (req.Company != nil && *req.Company == "") || (req.Model != nil && *req.Model == "") {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "a company or a model sent holds at least one character"))
+		return
+	}
+	ai := registration.AI{Engine: req.Engine}
+	if req.Company != nil {
+		ai.Company = *req.Company
+	}
+	if req.Model != nil {
+		ai.Model = *req.Model
+	}
+	if err := registration.ValidateAI(ai); err != nil {
+		writeError(w, err)
+		return
+	}
+	b, err := s.registrationOn(r, c, bot, org.ActionBotPcHost)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	updated, err := s.registrations.SetAI(r.Context(), b.GRN, ai)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
+}
+
 // SendRegisteredBotMail stores mail for a bot of the organization,
 // registered with it or declared on one of its clusters, from a member
 // who may read the bot or from another of its bots that may message it
@@ -452,6 +495,10 @@ func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot 
 	}
 	if !b.EndedAt.IsZero() {
 		out.EndedAt = &b.EndedAt
+	}
+	if told := b.AI; told != nil {
+		out.Ai = aiToAPI(told.Engine, told.Company, told.Model, apigen.BotAIReportedByPC)
+		out.Ai.ReportedAt = &told.At
 	}
 	if withSoul && b.SoulVersion > 0 {
 		out.Soul, out.SoulVersion = &b.Soul, &b.SoulVersion
