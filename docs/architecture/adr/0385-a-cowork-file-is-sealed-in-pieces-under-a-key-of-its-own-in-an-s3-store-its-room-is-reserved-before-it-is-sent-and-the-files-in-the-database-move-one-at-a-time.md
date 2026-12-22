@@ -89,8 +89,17 @@ counted, deleted and moved out of the database.
    - **A range opens the pieces it touches** and sends each after it
      opened. A piece that does not open ends the answer short of its
      length, and is logged by ID.
-   - A process holds a bounded number of pieces at once and answers 503
-     with `Retry-After` past it, so uploads cannot exhaust its memory.
+   - A process takes 16 parts or files at once that are being sent to
+     it, and 16 more that it is sending, so neither way can exhaust its
+     memory or hold up the other. One person or bot has 4 of one way,
+     and one organization half of them; past a share the answer is 429
+     `cowork.pieces_held`, and past the 16 it is 503, both with
+     `Retry-After`. A piece has one minute to cross the network, and the
+     next is read once it has left, so a slow reader holds its place and
+     no more.
+   - A process keeps the last 16 pieces it opened for a range, 64 MiB,
+     for a minute: a PDF is read many times over in the same pieces.
+     Who may read is still decided on every request.
 4. **Room is reserved when an upload starts.**
    - A file is at most 500 MiB, and an organization's files 10 GiB. Both
      are settings. What pages say keeps its own 1 GiB, which protects
@@ -98,6 +107,14 @@ counted, deleted and moved out of the database.
    - The reservation is the upload's own row, written with the exact
      size while the organization's row is held, so two uploads never
      take the same room.
+   - **One person or bot does not reserve the organization's room.**
+     Their unfinished uploads reserve at most a quarter of the files'
+     limit, past which the answer is 429 `cowork.uploads_room`; one
+     file larger than that is allowed alone. Whoever started an upload
+     can cancel it with its page closed to them or gone, and so can an
+     owner or an admin of the organization. A whole file sent in one
+     request, which holds no room past the request, counts against
+     neither this nor the limit of uploads open at once.
    - **Whatever the store may still hold is counted**, once: the files
      of pages, of versions and of the trash, uploads not finished at
      their whole size, and every object waiting to be deleted, until the
