@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -30,35 +31,73 @@ var _ botrecord.Store = (*Store)(nil)
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
 // DeclarePersonal holds the owner's row first, so two declarations of
-// one person are counted one after the other.
-func (s *Store) DeclarePersonal(ctx context.Context, owner, bot grn.GRN, name string) (botrecord.PersonalBot, error) {
+// one person are made one after the other: they are counted so, and the
+// second of one bot finds the first.
+func (s *Store) DeclarePersonal(
+	ctx context.Context, owner, bot grn.GRN, d botrecord.Declaration,
+) (botrecord.PersonalBot, bool, error) {
+	fail := func(err error) (botrecord.PersonalBot, bool, error) { return botrecord.PersonalBot{}, false, err }
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return botrecord.PersonalBot{}, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return fail(errorx.Wrap(err, "begin", errorx.KindUnavailable))
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
 	if _, err := q.HoldUser(ctx, owner.String()); err != nil {
-		return botrecord.PersonalBot{}, pgxerr.Classify(err, "hold user", botrecord.ErrBotNotFound, nil)
+		return fail(pgxerr.Classify(err, "hold user", botrecord.ErrBotNotFound, nil))
+	}
+	row, declared, err := declareHeld(ctx, q, owner, bot, d)
+	if err != nil {
+		return fail(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fail(errorx.Wrap(err, "commit", errorx.KindUnavailable))
+	}
+	b, err := personalBot(row)
+	return b, declared, err
+}
+
+// declareHeld is DeclarePersonal under the lock on the owner's row.
+func declareHeld(
+	ctx context.Context, q *db.Queries, owner, bot grn.GRN, d botrecord.Declaration,
+) (db.PersonalBot, bool, error) {
+	if d.PC == "" {
+		named, err := q.PersonalBotNamesPC(ctx, db.PersonalBotNamesPCParams{OwnerGrn: owner.String(), Name: d.Name})
+		if err != nil {
+			return db.PersonalBot{}, false, pgxerr.Classify(err, "read a bot's pc", nil, nil)
+		}
+		if named {
+			return db.PersonalBot{}, false, botrecord.ErrOtherPC
+		}
+	} else {
+		row, err := q.BindPersonalBot(ctx, db.BindPersonalBotParams{
+			Pc: d.PC, PcName: text(d.PCName), OwnerGrn: owner.String(), Name: d.Name,
+		})
+		if err == nil {
+			return row, false, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return db.PersonalBot{}, false, pgxerr.Classify(err, "bind personal bot", nil, nil)
+		}
 	}
 	held, err := q.CountPersonalBots(ctx, owner.String())
 	if err != nil {
-		return botrecord.PersonalBot{}, pgxerr.Classify(err, "count personal bots", nil, nil)
+		return db.PersonalBot{}, false, pgxerr.Classify(err, "count personal bots", nil, nil)
 	}
 	if held >= botrecord.MaxPersonalBots {
-		return botrecord.PersonalBot{}, botrecord.ErrTooManyBots
+		return db.PersonalBot{}, false, botrecord.ErrTooManyBots
 	}
 	row, err := q.InsertPersonalBot(ctx, db.InsertPersonalBotParams{
-		Grn: bot.String(), OwnerGrn: owner.String(), Name: name,
+		Grn: bot.String(), OwnerGrn: owner.String(), Name: d.Name, Pc: text(d.PC), PcName: text(d.PCName),
 	})
 	if err != nil {
-		return botrecord.PersonalBot{}, pgxerr.Classify(err, "insert personal bot", nil, nil)
+		return db.PersonalBot{}, false, pgxerr.Classify(err, "insert personal bot", nil, nil)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return botrecord.PersonalBot{}, errorx.Wrap(err, "commit", errorx.KindUnavailable)
-	}
-	return personalBot(row)
+	return row, true, nil
 }
+
+// text is a column's value, null where v is empty.
+func text(v string) pgtype.Text { return pgtype.Text{String: v, Valid: v != ""} }
 
 func (s *Store) ListPersonal(ctx context.Context, owner grn.GRN) ([]botrecord.PersonalBot, error) {
 	rows, err := s.q.ListPersonalBots(ctx, db.ListPersonalBotsParams{
@@ -86,15 +125,26 @@ func (s *Store) GetPersonal(ctx context.Context, bot grn.GRN) (botrecord.Persona
 	return personalBot(row)
 }
 
-func (s *Store) DeletePersonal(ctx context.Context, owner, bot grn.GRN) error {
-	n, err := s.q.DeletePersonalBot(ctx, db.DeletePersonalBotParams{Grn: bot.String(), OwnerGrn: owner.String()})
+// DeletePersonal checks the PC in the statement that deletes, so no
+// record is deleted that was bound to another PC meanwhile.
+func (s *Store) DeletePersonal(ctx context.Context, owner, bot grn.GRN, pc string) error {
+	n, err := s.q.DeletePersonalBot(ctx, db.DeletePersonalBotParams{
+		Grn: bot.String(), OwnerGrn: owner.String(), Pc: text(pc),
+	})
 	if err != nil {
 		return pgxerr.Classify(err, "delete personal bot", nil, nil)
 	}
-	if n == 0 {
+	if n > 0 {
+		return nil
+	}
+	held, err := s.GetPersonal(ctx, bot)
+	if err != nil {
+		return err
+	}
+	if held.Owner != owner {
 		return botrecord.ErrBotNotFound
 	}
-	return nil
+	return botrecord.ErrOtherPC
 }
 
 func (s *Store) SwitchPersonal(ctx context.Context, owner, bot grn.GRN, off bool) (botrecord.PersonalBot, error) {
@@ -175,5 +225,5 @@ func personalBot(row db.PersonalBot) (botrecord.PersonalBot, error) {
 		return botrecord.PersonalBot{}, errorx.Wrap(err, "stored personal bot owner", errorx.KindInternal)
 	}
 	return botrecord.PersonalBot{GRN: g, Owner: owner, Name: row.Name, CreatedAt: row.CreatedAt.Time,
-		SwitchedOffAt: pgxtype.Time(row.SwitchedOffAt)}, nil
+		SwitchedOffAt: pgxtype.Time(row.SwitchedOffAt), PC: row.Pc.String, PCName: row.PcName.String}, nil
 }

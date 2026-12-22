@@ -36,7 +36,7 @@ func createPerson(t *testing.T, s *userpg.Store, subject string) grn.GRN {
 
 func declarePersonal(t *testing.T, s botrecord.Store, owner grn.GRN, name string) botrecord.PersonalBot {
 	t.Helper()
-	b, err := botrecord.DeclarePersonal(context.Background(), s, owner, name)
+	b, _, err := botrecord.DeclarePersonal(context.Background(), s, owner, botrecord.Declaration{Name: name})
 	require.NoError(t, err)
 	return b
 }
@@ -66,7 +66,7 @@ func TestBotRecord_APersonsBotsAreTheirsAlone(t *testing.T) {
 	assert.Empty(t, listed, "another person lists none of it")
 	_, err = s.SwitchPersonal(ctx, ben, b.GRN, true)
 	assert.ErrorIs(t, err, botrecord.ErrBotNotFound, "another person switches none of it")
-	assert.ErrorIs(t, s.DeletePersonal(ctx, ben, b.GRN), botrecord.ErrBotNotFound, "nor deletes it")
+	assert.ErrorIs(t, s.DeletePersonal(ctx, ben, b.GRN, ""), botrecord.ErrBotNotFound, "nor deletes it")
 
 	off, err := s.SwitchPersonal(ctx, ada, b.GRN, true)
 	require.NoError(t, err)
@@ -87,11 +87,11 @@ func TestBotRecord_APersonsBotsAreTheirsAlone(t *testing.T) {
 	for i := 1; i < botrecord.MaxPersonalBots; i++ {
 		declarePersonal(t, s, ada, "bot "+strconv.Itoa(i))
 	}
-	_, err = botrecord.DeclarePersonal(ctx, s, ada, "one more")
+	_, _, err = botrecord.DeclarePersonal(ctx, s, ada, botrecord.Declaration{Name: "one more"})
 	assert.ErrorIs(t, err, botrecord.ErrTooManyBots)
 	declarePersonal(t, s, ben, "Ben's")
 
-	require.NoError(t, s.DeletePersonal(ctx, ada, b.GRN))
+	require.NoError(t, s.DeletePersonal(ctx, ada, b.GRN, ""))
 	_, err = s.GetPersonal(ctx, b.GRN)
 	assert.ErrorIs(t, err, botrecord.ErrBotNotFound)
 
@@ -99,8 +99,122 @@ func TestBotRecord_APersonsBotsAreTheirsAlone(t *testing.T) {
 	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM personal_bots WHERE owner_grn = $1", ada.String()),
 		"a deleted person's bots go with them")
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM personal_bots WHERE owner_grn = $1", ben.String()))
-	_, err = botrecord.DeclarePersonal(ctx, s, ada, "after")
+	_, _, err = botrecord.DeclarePersonal(ctx, s, ada, botrecord.Declaration{Name: "after"})
 	assert.ErrorIs(t, err, botrecord.ErrBotNotFound, "a deleted person declares none")
+}
+
+// Two PCs of one person, as each drew its ID.
+const (
+	deskPC = "desk-0123456789abcdef"
+	lapPC  = "lap-0123456789abcdef"
+)
+
+// TestBotRecord_ABotIsOfThePCThatDeclaredIt holds ADR-0395 decision 18
+// at the store: a record that names no PC is taken by the first that
+// declares its name, keeping its GRN and its switch, a PC holds one bot
+// of a name, and a record of a PC is replaced and deleted by that PC
+// alone.
+func TestBotRecord_ABotIsOfThePCThatDeclaredIt(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	users := userpg.New(p)
+	s := botrecordpg.New(p)
+	ada, ben := createPerson(t, users, "ada"), createPerson(t, users, "ben")
+	declare := func(owner grn.GRN, d botrecord.Declaration) (botrecord.PersonalBot, bool) {
+		b, declared, err := botrecord.DeclarePersonal(ctx, s, owner, d)
+		require.NoError(t, err)
+		return b, declared
+	}
+
+	first, second := declarePersonal(t, s, ada, "Reviewer"), declarePersonal(t, s, ada, "Reviewer")
+	_, err := s.SwitchPersonal(ctx, ada, first.GRN, true)
+	require.NoError(t, err)
+
+	bens, declared := declare(ben, botrecord.Declaration{Name: "Reviewer", PC: deskPC, PCName: "Ben's"})
+	assert.True(t, declared, "another person's record is not taken")
+	assert.Equal(t, ben, bens.Owner)
+
+	taken, declared := declare(ada, botrecord.Declaration{Name: "Reviewer", PC: deskPC, PCName: "Desk"})
+	assert.False(t, declared)
+	assert.Equal(t, first.GRN, taken.GRN, "the oldest that names no PC is taken")
+	assert.NotNil(t, taken.SwitchedOffAt, "a bot that was off stays off")
+	assert.Equal(t, [2]string{deskPC, "Desk"}, [2]string{taken.PC, taken.PCName})
+
+	again, declared := declare(ada, botrecord.Declaration{Name: "Reviewer", PC: deskPC})
+	assert.False(t, declared)
+	assert.Equal(t, first.GRN, again.GRN, "its own is answered before one that names no PC")
+	got, err := s.GetPersonal(ctx, first.GRN)
+	require.NoError(t, err)
+	assert.Equal(t, [2]string{deskPC, ""}, [2]string{got.PC, got.PCName}, "the name is the last declaration's")
+	got, err = s.GetPersonal(ctx, second.GRN)
+	require.NoError(t, err)
+	assert.Empty(t, got.PC, "the other record is left as it is")
+
+	lap, declared := declare(ada, botrecord.Declaration{Name: "Reviewer", PC: lapPC})
+	assert.False(t, declared)
+	assert.Equal(t, second.GRN, lap.GRN)
+	third, declared := declare(ada, botrecord.Declaration{Name: "Reviewer", PC: "tab-0123456789abcdef"})
+	assert.True(t, declared, "with none left to take, a new one is recorded")
+	assert.NotContains(t, []grn.GRN{first.GRN, second.GRN}, third.GRN)
+
+	_, _, err = botrecord.DeclarePersonal(ctx, s, ada, botrecord.Declaration{Name: "Reviewer"})
+	assert.ErrorIs(t, err, botrecord.ErrOtherPC)
+	plain, declared := declare(ada, botrecord.Declaration{Name: "Writer", PCName: "Desk"})
+	assert.True(t, declared, "a name no PC holds is declared with no PC")
+	assert.Empty(t, plain.PCName, "a name is kept beside a PC alone")
+
+	assert.ErrorIs(t, s.DeletePersonal(ctx, ada, first.GRN, ""), botrecord.ErrOtherPC)
+	assert.ErrorIs(t, s.DeletePersonal(ctx, ada, first.GRN, lapPC), botrecord.ErrOtherPC)
+	assert.ErrorIs(t, s.DeletePersonal(ctx, ben, first.GRN, deskPC), botrecord.ErrBotNotFound)
+	_, err = s.GetPersonal(ctx, first.GRN)
+	require.NoError(t, err, "a refused deletion deletes nothing")
+	require.NoError(t, s.DeletePersonal(ctx, ada, first.GRN, deskPC))
+	require.NoError(t, s.DeletePersonal(ctx, ada, plain.GRN, deskPC), "a record that names no PC is anybody's of the owner's")
+}
+
+// TestBotRecord_ConcurrentDeclarationsOfOnePCAreOneBot holds that a
+// PC's bot is recorded once however many declarations of it come at
+// once, and that two PCs do not both take one record.
+func TestBotRecord_ConcurrentDeclarationsOfOnePCAreOneBot(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := botrecordpg.New(p)
+	ada := createPerson(t, userpg.New(p), "ada")
+	declarePersonal(t, s, ada, "bot")
+
+	type answer struct {
+		pc   string
+		bot  grn.GRN
+		made bool
+		err  error
+	}
+	const each = 12
+	answers := make(chan answer, 2*each)
+	var wg sync.WaitGroup
+	for i := range 2 * each {
+		pc := []string{deskPC, lapPC}[i%2]
+		wg.Go(func() {
+			b, made, err := botrecord.DeclarePersonal(ctx, s, ada, botrecord.Declaration{Name: "bot", PC: pc})
+			answers <- answer{pc, b.GRN, made, err}
+		})
+	}
+	wg.Wait()
+	close(answers)
+
+	bots, made := map[string]grn.GRN{}, 0
+	for a := range answers {
+		require.NoError(t, a.err)
+		if a.made {
+			made++
+		}
+		if held, ok := bots[a.pc]; ok {
+			assert.Equal(t, held, a.bot, "one PC is answered one bot")
+		}
+		bots[a.pc] = a.bot
+	}
+	assert.NotEqual(t, bots[deskPC], bots[lapPC])
+	assert.Equal(t, 1, made, "one took the record there was, and one new record was made")
+	assert.Equal(t, 2, countRows(t, p, "SELECT count(*) FROM personal_bots WHERE owner_grn = $1", ada.String()))
 }
 
 // TestBotRecord_AnOrganizationsBotSwitchIsKeptUntilUndone holds the
@@ -257,7 +371,7 @@ func TestBotRecord_ConcurrentDeclarationsStopAtTheCap(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := botrecord.DeclarePersonal(ctx, s, ada, "bot")
+			_, _, err := botrecord.DeclarePersonal(ctx, s, ada, botrecord.Declaration{Name: "bot"})
 			errs <- err
 		}()
 	}
