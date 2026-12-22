@@ -147,6 +147,11 @@ type Recipient struct {
 type ShareDraft struct {
 	Recipient string
 	Role      ShareRole
+	// PageOnly shares the page and nothing under it, which giving a task
+	// does (garam ADR-0377). Unsaid is a draft that does not say which: a
+	// client from before there were two sends a list back so.
+	PageOnly bool
+	Unsaid   bool
 }
 
 // Share is a page shared with one recipient.
@@ -158,8 +163,10 @@ type Share struct {
 	Name string
 	Bot  bool
 	Role ShareRole
-	By   string
-	At   time.Time
+	// PageOnly is a share of the page and nothing under it.
+	PageOnly bool
+	By       string
+	At       time.Time
 }
 
 // Publication is an organization's page made public: whoever holds
@@ -351,26 +358,58 @@ func ShareDrafts(sharer string, in []ShareDraft) ([]ShareDraft, error) {
 // PageShareDrafts checks who an organization's page is to be shared
 // with: each once, at most MaxShares, the sharer allowed among them,
 // a role of a page's four and a bot never manage. A recipient is a
-// person, a bot or a team, told by its GRN.
-func PageShareDrafts(in []ShareDraft) ([]ShareDraft, error) {
+// person, a bot or a team, told by its GRN, who may hold one share of the
+// page with what is under it beside one of it alone, which is never
+// manage. held is who it is shared with now.
+func PageShareDrafts(in []ShareDraft, held []Share) ([]ShareDraft, error) {
 	out := make([]ShareDraft, 0, len(in))
-	seen := map[string]bool{}
+	type place struct {
+		recipient string
+		pageOnly  bool
+	}
+	seen := map[place]bool{}
 	for _, d := range in {
 		g, err := grn.Parse(d.Recipient)
-		if err != nil || seen[d.Recipient] {
+		if err != nil {
 			return nil, ErrRecipient
 		}
-		role, err := d.Role.ValidOnPage(g.ServiceType == "bot")
+		role, err := d.Role.ValidOnPage(g.ServiceType == "bot" || d.PageOnly)
 		if err != nil {
 			return nil, err
 		}
-		seen[d.Recipient] = true
-		out = append(out, ShareDraft{Recipient: d.Recipient, Role: role})
+		d = ShareDraft{Recipient: d.Recipient, Role: role, PageOnly: d.PageOnly || d.Unsaid && heldAlone(d.Recipient, role, held, seen[place{d.Recipient, false}])}
+		if seen[place{d.Recipient, d.PageOnly}] {
+			return nil, ErrRecipient
+		}
+		seen[place{d.Recipient, d.PageOnly}] = true
+		out = append(out, d)
 	}
 	if len(out) > MaxShares {
 		return nil, ErrShares
 	}
 	return out, nil
+}
+
+// heldAlone says whether a draft that does not say how far it reaches is
+// for the share the recipient holds of the page alone, so a client that
+// knows of no such share does not widen one by sending it back. Of two
+// held it is the one of its role, or the one that is left where whole,
+// their other share, is in the list already.
+func heldAlone(recipient string, role ShareRole, held []Share, whole bool) bool {
+	var alone, all ShareRole
+	for _, s := range held {
+		switch {
+		case s.Recipient != recipient:
+		case s.PageOnly:
+			alone = s.Role
+		default:
+			all = s.Role
+		}
+	}
+	if alone == "" || role == RoleManage {
+		return false
+	}
+	return all == "" || whole || role == alone && role != all
 }
 
 // Managed says whether a page shared only to those listed has someone

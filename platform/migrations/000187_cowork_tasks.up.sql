@@ -173,12 +173,51 @@ CREATE VIEW cowork_parties AS
     UNION ALL
     SELECT b.org_grn, b.grn, b.name, true, b.owner_grn, b.state = 'active' FROM registered_bots b
     UNION ALL
-    SELECT b.org_grn, b.grn, b.name, true, NULL, true FROM bots b
+    SELECT b.org_grn, b.grn, coalesce(b.name, ''), true, NULL, true FROM bots b
     UNION ALL
     SELECT i.org_grn, 'grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id, d.name, true, NULL, true
     FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
     WHERE i.org_grn IS NOT NULL AND d.kind = 'Bot' AND NOT d.tombstoned
       AND NOT EXISTS (SELECT 1 FROM bots b WHERE b.grn = 'grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id);
+
+-- What is shared with a bot is with that bot: once it is deleted or its
+-- registration ends nothing is, and one declared again under its name
+-- starts with nothing. The lock is the one a list is changed under, so
+-- none is left behind by a share made meanwhile.
+CREATE FUNCTION cowork_shares_end_with_bot() RETURNS trigger
+LANGUAGE plpgsql VOLATILE AS $$
+DECLARE
+    v_bot text;
+    v_org text;
+BEGIN
+    IF TG_TABLE_NAME = 'bot_declarations' THEN
+        SELECT i.org_grn, 'grn:' || grn_id(i.org_grn) || '/iam/bot/' || OLD.id INTO v_org, v_bot
+        FROM instances i WHERE i.grn = OLD.instance_grn AND i.org_grn IS NOT NULL;
+    ELSE
+        v_org := OLD.org_grn;
+        v_bot := OLD.grn;
+    END IF;
+    IF v_bot IS NULL OR NOT EXISTS (SELECT 1 FROM cowork_shares s WHERE s.recipient_grn = v_bot) THEN
+        RETURN NULL;
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(v_org, 0));
+    DELETE FROM cowork_shares s
+    WHERE s.recipient_grn = v_bot
+      AND NOT EXISTS (SELECT 1 FROM cowork_parties a WHERE a.org_grn = v_org AND a.grn = v_bot AND a.active);
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER cowork_shares_end_with_declaration AFTER UPDATE OF tombstoned ON bot_declarations
+    FOR EACH ROW WHEN (NEW.kind = 'Bot' AND NEW.tombstoned AND NOT OLD.tombstoned) EXECUTE FUNCTION cowork_shares_end_with_bot();
+CREATE TRIGGER cowork_shares_end_with_deleted_declaration AFTER DELETE ON bot_declarations
+    FOR EACH ROW WHEN (OLD.kind = 'Bot') EXECUTE FUNCTION cowork_shares_end_with_bot();
+CREATE TRIGGER cowork_shares_end_with_bot AFTER DELETE ON bots
+    FOR EACH ROW EXECUTE FUNCTION cowork_shares_end_with_bot();
+CREATE TRIGGER cowork_shares_end_with_registration AFTER UPDATE OF state ON registered_bots
+    FOR EACH ROW WHEN (NEW.state = 'ended' AND OLD.state <> 'ended') EXECUTE FUNCTION cowork_shares_end_with_bot();
+CREATE TRIGGER cowork_shares_end_with_deleted_registration AFTER DELETE ON registered_bots
+    FOR EACH ROW EXECUTE FUNCTION cowork_shares_end_with_bot();
 
 -- The nickname or the name of whoever a page or a change to one names,
 -- and '' where it is no longer kept.

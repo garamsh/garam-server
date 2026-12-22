@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -371,4 +372,107 @@ func TestCoworkTasks_AShareIsMadeOnlyForWhoWasAskedAbout(t *testing.T) {
 	listed, err := w.store.ListedAbove(ctx, w.w.org, made.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{made.ID}, listed, "one made at the top is shared only to those listed")
+}
+
+// TestCoworkShares_OneOfThePageAloneStaysApart holds garam ADR-0377's
+// share of a page alone in the list of a page: beside one of what is
+// under it, never manage, no part of who manages a restricted page or of
+// the list what is under it is held to, and not widened by a client that
+// does not know of it.
+func TestCoworkShares_OneOfThePageAloneStaysApart(t *testing.T) {
+	ctx := context.Background()
+	w := newTaskWorld(t, "sharealone")
+	id := w.make(t, "Secret", "", "x\n").ID
+	share := func(on string, listed *bool, drafts ...document.ShareDraft) ([]string, error) {
+		t.Helper()
+		out, err := w.store.SetShares(ctx, w.w.org, w.ada, on, drafts, listed)
+		names := map[string]string{w.ada: "ada", w.bob: "bob"}
+		held := []string{}
+		for _, s := range out.Shares {
+			line := names[s.Recipient] + " " + string(s.Role)
+			if s.PageOnly {
+				line += " alone"
+			}
+			held = append(held, line)
+		}
+		return held, err
+	}
+	bob := func(role document.ShareRole, alone, unsaid bool) document.ShareDraft {
+		return document.ShareDraft{Recipient: w.bob, Role: role, PageOnly: alone, Unsaid: unsaid}
+	}
+	_, err := share(id, nil, bob(document.RoleManage, true, false))
+	require.ErrorIs(t, err, document.ErrRole)
+	held, err := share(id, nil, bob(document.RoleEdit, true, false))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bob edit alone"}, held)
+	for _, role := range []document.ShareRole{document.RoleEdit, document.RoleView} {
+		held, err = share(id, nil, bob(role, false, true))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"bob " + string(role) + " alone"}, held, "a client that does not say leaves it so")
+	}
+	held, err = share(id, nil, bob(document.RoleView, false, false), bob(document.RoleEdit, true, false))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"bob view", "bob edit alone"}, held)
+	held, err = share(id, nil, bob(document.RoleView, false, true), bob(document.RoleEdit, false, true))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"bob view", "bob edit alone"}, held, "nor widens one of two it sends back")
+	held, err = share(id, nil, bob(document.RoleEdit, false, false))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bob edit"}, held, "one that says so does")
+	_, err = share(id, nil, bob(document.RoleEdit, false, false), bob(document.RoleView, false, false))
+	require.ErrorIs(t, err, document.ErrRecipient)
+
+	listed := true
+	child := w.make(t, "Under", id, "x\n").ID
+	held, err = share(id, &listed, bob(document.RoleEdit, true, false))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"ada manage", "bob edit alone"}, held)
+	_, err = share(child, nil, bob(document.RoleView, false, false))
+	code, _, _ := errorx.CodeOf(err)
+	assert.Equal(t, "cowork.outside_list", code, "the list above does not hold who has that page alone")
+	page, err := w.store.SharedWith(ctx, w.bob)
+	require.NoError(t, err)
+	require.Len(t, page, 1)
+	assert.Equal(t, "Secret", page[0].Name)
+}
+
+// TestCoworkShares_ABotTheOrganizationRunsIsListedAndGoesWithItsShares
+// holds that a bot declared on a cluster is shared a page as any bot is,
+// never to manage it, and that once it is gone nothing is shared with it,
+// nor with the next bot of its name.
+func TestCoworkShares_ABotTheOrganizationRunsIsListedAndGoesWithItsShares(t *testing.T) {
+	ctx := context.Background()
+	w := newTaskWorld(t, "sharedeclared")
+	bot := placeClusterBot(t, w.w, "decl-sharedeclared").String()
+	id, listed := w.make(t, "Secret", "", "x\n").ID, true
+	share := func(role document.ShareRole) (document.Sharing, error) {
+		return w.store.SetShares(ctx, w.w.org, w.ada, id, []document.ShareDraft{
+			{Recipient: w.ada, Role: document.RoleManage}, {Recipient: bot, Role: role}}, &listed)
+	}
+	_, err := share(document.RoleManage)
+	require.ErrorIs(t, err, document.ErrRole)
+	out, err := share(document.RoleEdit)
+	require.NoError(t, err)
+	require.Len(t, out.Shares, 2)
+	assert.True(t, out.Shares[0].Bot || out.Shares[1].Bot)
+	assert.Contains(t, out.Recipients, document.Recipient{ID: bot, Name: "decl-sharedeclared", Bot: true, Org: w.w.org.Identifier})
+	shared := func() int {
+		pages, err := w.store.SharedWith(ctx, bot)
+		require.NoError(t, err)
+		return len(pages)
+	}
+	assert.Equal(t, 1, shared())
+
+	execSQL(t, w.w.pool, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = 'decl-sharedeclared'`)
+	assert.Zero(t, countRows(t, w.w.pool, `SELECT count(*) FROM cowork_shares WHERE recipient_grn = '`+bot+`'`))
+	_, err = share(document.RoleEdit)
+	require.ErrorIs(t, err, document.ErrRecipient)
+	execSQL(t, w.w.pool, `UPDATE bot_declarations SET tombstoned = false, object = '{}'::jsonb WHERE id = 'decl-sharedeclared'`)
+	assert.Zero(t, shared(), "one declared again starts with nothing")
+
+	registered := w.bot(t).String()
+	_, err = w.store.SetShares(ctx, w.w.org, w.ada, id, []document.ShareDraft{{Recipient: registered, Role: document.RoleView}}, new(bool))
+	require.NoError(t, err)
+	execSQL(t, w.w.pool, `UPDATE registered_bots SET state = 'ended', ended_at = now() WHERE grn = $1`, registered)
+	assert.Zero(t, countRows(t, w.w.pool, `SELECT count(*) FROM cowork_shares WHERE recipient_grn = '`+registered+`'`))
 }

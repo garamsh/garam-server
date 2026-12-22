@@ -313,6 +313,12 @@ ALTER TABLE cowork_shares
     DROP COLUMN page_only,
     ADD CONSTRAINT cowork_shares_node_id_recipient_grn_key UNIQUE (node_id, recipient_grn);
 
+DROP TRIGGER cowork_shares_end_with_declaration ON bot_declarations;
+DROP TRIGGER cowork_shares_end_with_deleted_declaration ON bot_declarations;
+DROP TRIGGER cowork_shares_end_with_bot ON bots;
+DROP TRIGGER cowork_shares_end_with_registration ON registered_bots;
+DROP TRIGGER cowork_shares_end_with_deleted_registration ON registered_bots;
+DROP FUNCTION cowork_shares_end_with_bot();
 DROP FUNCTION cowork_name(text);
 DROP VIEW cowork_parties;
 

@@ -23,9 +23,13 @@ import (
 func sharesToAPI(in []document.Share) []apigen.CoworkShare {
 	out := make([]apigen.CoworkShare, 0, len(in))
 	for _, s := range in {
-		out = append(out, apigen.CoworkShare{
+		share := apigen.CoworkShare{
 			Id: s.ID, Recipient: s.Recipient, Name: s.Name, Bot: s.Bot, Role: apigen.CoworkShareRole(s.Role), By: s.By, At: s.At,
-		})
+		}
+		if s.PageOnly {
+			share.PageOnly = &s.PageOnly
+		}
+		out = append(out, share)
 	}
 	return out
 }
@@ -97,7 +101,10 @@ func sharedPageToAPI(p document.SharedPage, role document.ShareRole, withBody bo
 func shareDraftsFromAPI(in []apigen.CoworkShareDraft) []document.ShareDraft {
 	out := make([]document.ShareDraft, 0, len(in))
 	for _, d := range in {
-		draft := document.ShareDraft{Recipient: d.Recipient}
+		draft := document.ShareDraft{Recipient: d.Recipient, Unsaid: d.PageOnly == nil}
+		if d.PageOnly != nil {
+			draft.PageOnly = *d.PageOnly
+		}
 		if d.Role != nil {
 			draft.Role = document.ShareRole(*d.Role)
 		}

@@ -152,13 +152,17 @@ const ListingType = "Iam::Listing"
 
 // DocumentAccessType is the mark kind of a page's access (ADR-0373).
 // Its id is a kind word and the GRNs it names, each after a space:
-// `share <page> <principal>`, `restrict <page>` and `default <org>`.
+// `share <page> <principal>`, `page <page> <principal>`,
+// `restrict <page>` and `default <org>`.
 const DocumentAccessType = "Iam::DocumentAccess"
 
 // The kinds of a DocumentAccess, the first word of its mark's id.
 const (
 	// DocumentShare is the role a principal holds on a page by a share.
 	DocumentShare = "share"
+	// DocumentPage is the role a principal holds on a page by a share of
+	// it alone, which reaches nothing under it (garam ADR-0377).
+	DocumentPage = "page"
 	// DocumentRestrict is what narrows a page: its listing, and a bot's
 	// home.
 	DocumentRestrict = "restrict"
@@ -173,7 +177,8 @@ const (
 // say, so one written again is found again and one removed again is
 // already gone.
 type DocumentAccess struct {
-	// Kind is DocumentShare, DocumentRestrict or DocumentDefault.
+	// Kind is DocumentShare, DocumentPage, DocumentRestrict or
+	// DocumentDefault.
 	Kind string
 	// Org is the GRN of the organization the policies are written in.
 	Org string

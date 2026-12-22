@@ -20,7 +20,8 @@ import (
 
 // SendDocumentAccess writes the permits and forbids each access names
 // and removes the ones it does not (ADR-0373). Every policy is named by
-// what it is for, a share by its page, principal and role, a page's
+// what it is for, a share by its page, principal and role, one of the
+// page alone apart from it, a page's
 // listing and a bot's home by the page, and an organization's default
 // by the organization and role, so one removed is found by its name and
 // needs no record of what was written before, and one written or
@@ -32,7 +33,7 @@ func (s *Sender) SendDocumentAccess(ctx context.Context, access []policyfeed.Doc
 	for _, a := range access {
 		var err error
 		switch a.Kind {
-		case policyfeed.DocumentShare:
+		case policyfeed.DocumentShare, policyfeed.DocumentPage:
 			err = s.sendDocumentShare(ctx, a)
 		case policyfeed.DocumentRestrict:
 			err = s.sendDocumentRestrict(ctx, a)
@@ -69,12 +70,12 @@ func (s *Sender) sendDocumentShare(ctx context.Context, a policyfeed.DocumentAcc
 		return err
 	}
 	if held != "" {
-		source, err := sharePermit(a.Principal, a.Doc, held)
+		source, err := sharePermit(a.Kind, a.Principal, a.Doc, held)
 		if err != nil {
 			return err
 		}
-		err = s.writeBody(ctx, orgGRN, sharePolicy(doc, a.Doc, a.Principal, held),
-			"document share "+string(held), &policyv1.PolicyBody{
+		err = s.writeBody(ctx, orgGRN, sharePolicy(a.Kind, doc, a.Doc, a.Principal, held),
+			"document "+a.Kind+" "+string(held), &policyv1.PolicyBody{
 				Body: &policyv1.PolicyBody_Permit{Permit: source},
 			})
 		if err != nil {
@@ -85,7 +86,7 @@ func (s *Sender) sendDocumentShare(ctx context.Context, a policyfeed.DocumentAcc
 		if role == held {
 			continue
 		}
-		if err := s.removePolicy(ctx, orgGRN, sharePolicy(doc, a.Doc, a.Principal, role)); err != nil {
+		if err := s.removePolicy(ctx, orgGRN, sharePolicy(a.Kind, doc, a.Doc, a.Principal, role)); err != nil {
 			return err
 		}
 	}
@@ -176,8 +177,8 @@ func heldRole(role string, allowed []cowork.Role) (cowork.Role, error) {
 
 // sharePermit is the permit of a share: the principal, one user or bot
 // or the members of one team, may take the role's actions on the page
-// and the pages below it.
-func sharePermit(principal, doc string, role cowork.Role) (string, error) {
+// and the pages below it, or, for a share of the page alone, on it.
+func sharePermit(kind, principal, doc string, role cowork.Role) (string, error) {
 	g, err := grn.Parse(principal)
 	if err != nil {
 		return "", errorx.Wrap(err, "document share principal", errorx.KindInternal)
@@ -193,8 +194,12 @@ func sharePermit(principal, doc string, role cowork.Role) (string, error) {
 	default:
 		return "", errorx.New(errorx.KindInternal, "document share principal is no user, bot or team")
 	}
-	return fmt.Sprintf("permit (%s, action in [%s], resource in Iam::Document::%q);",
-		who, actionList(role), doc), nil
+	reach := "in"
+	if kind == policyfeed.DocumentPage {
+		reach = "=="
+	}
+	return fmt.Sprintf("permit (%s, action in [%s], resource %s Iam::Document::%q);",
+		who, actionList(role), reach, doc), nil
 }
 
 // actionList is the actions a role carries, as the Cedar list a permit
@@ -219,30 +224,38 @@ func actionNames(actions []cowork.Action) string {
 // page: a share of a page above or under it, the default role, a role on
 // the organization, or a permit the organization wrote (ADR-0373
 // decision 2). Where restricted pages nest, the forbid of each holds, so
-// the lowest of the lists is the most there is. The role is told by the
+// the lowest of the lists is the most there is. Whom the page alone is
+// shared with is in listings of their own, which pass on the page itself
+// and on nothing under it (garam ADR-0377). The role is told by the
 // listing and not by the policy, so its text never changes.
 func listedForbid(doc grn.GRN, docGRN string) string {
 	all := cowork.RoleManage.Actions()
-	passes := make([]string, 0, len(cowork.Roles))
-	for _, role := range cowork.Roles {
-		pass := fmt.Sprintf("principal in Iam::Listing::%q", listingOf(doc, role))
+	var passes []string
+	pass := func(role cowork.Role, in string) {
+		held := fmt.Sprintf("principal in Iam::Listing::%q", grn.New(doc.Organization, "listing", in).String())
 		if beyond := actionNames(all[len(role.Actions()):]); beyond != "" {
-			pass = fmt.Sprintf("(%s && !(action in [%s]))", pass, beyond)
+			held = fmt.Sprintf("(%s && !(action in [%s]))", held, beyond)
 		}
-		passes = append(passes, pass)
+		passes = append(passes, held)
 	}
+	for _, role := range cowork.Roles {
+		pass(role, doc.Identifier+"-"+string(role))
+	}
+	whole := passes
+	passes = nil
+	for _, role := range pageRoles {
+		pass(role, doc.Identifier+"-page-"+string(role))
+	}
+	passes = append(whole, fmt.Sprintf("(resource == Iam::Document::%q && (%s))", docGRN, strings.Join(passes, " || ")))
 	return fmt.Sprintf("forbid (principal, action, resource in Iam::Document::%q)\n  unless { %s };",
 		docGRN, strings.Join(passes, "\n    || "))
 }
 
-// listingOf is the entity ID of the listing of the principals a page's
-// list gives role.
-func listingOf(doc grn.GRN, role cowork.Role) string {
-	return grn.New(doc.Organization, "listing", doc.Identifier+"-"+string(role)).String()
-}
+// pageRoles are the roles a share of a page alone holds.
+var pageRoles = []cowork.Role{cowork.RoleView, cowork.RoleComment, cowork.RoleEdit}
 
-func sharePolicy(doc grn.GRN, docGRN, principal string, role cowork.Role) string {
-	return grn.New(doc.Organization, "policy", docPolicyID("share", string(role), docGRN, principal)).String()
+func sharePolicy(kind string, doc grn.GRN, docGRN, principal string, role cowork.Role) string {
+	return grn.New(doc.Organization, "policy", docPolicyID(kind, string(role), docGRN, principal)).String()
 }
 
 func defaultPolicy(orgGRN grn.GRN, role cowork.Role) string {
