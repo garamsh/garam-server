@@ -25,3 +25,17 @@ type CoworkBlob struct {
 	Name        []byte
 	MediaType   []byte
 }
+
+type CoworkErrand struct {
+	OwnerGrn string
+	ID       pgtype.UUID
+	OrgGrn   string
+	NodeID   pgtype.UUID
+	BotGrn   string
+	BotName  string
+	State    string
+	Since    pgtype.Timestamptz
+	Runs     int32
+	MadeAt   pgtype.Timestamptz
+	OverWhy  pgtype.Text
+}
