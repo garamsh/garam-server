@@ -12,6 +12,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -80,6 +81,28 @@ func TestListMyCoworkNotices_AnswersOnlyThePagesStillReadAndCountsThem(t *testin
 	store.notices = nil
 	rec = f.do(t, "GET", "/me/cowork/notices", "", f.member)
 	assert.JSONEq(t, `{"notices":[],"unread":0,"outsideOrgs":"read","orgs":[{"org":"`+f.slug+`","name":"acme","state":"read"}]}`, rec.Body.String())
+}
+
+// TestListMyCoworkNotices_AsksAboutEachPageOnce holds what a read of
+// the notices costs: the page listed and the unread count are of the same
+// notices, and who may read their pages is asked once for both.
+func TestListMyCoworkNotices_AsksAboutEachPageOnce(t *testing.T) {
+	f, store, bot, _ := newBotCoworkFixture(t)
+	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
+	tellAll(f, store, bot.Grn)
+	reads := readsAllBut(f, noticeSecret)
+	asked := map[string]int{}
+	f.probe = func(q policydecision.Question) bool {
+		if q.Action == org.ActionDocumentRead {
+			asked[q.Resource.Identifier]++
+		}
+		return reads(q)
+	}
+
+	rec := f.do(t, "GET", "/me/cowork/notices", "", f.member)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, map[string]int{noticeSecret: 1, noticeOpen: 1}, asked)
 }
 
 // TestListMyCoworkNotices_CopiesThatFailLeaveTheOrganizationsNotices
