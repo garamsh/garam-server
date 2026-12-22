@@ -50,12 +50,13 @@ func TestDocumentAccess_AFileIsDownloadedByWhoeverMayReadItsPageNow(t *testing.T
 	w.listOnly(top)
 
 	ada, cy := w.user("ada"), w.user("cy")
-	alone := func(page string) {
+	// A file's page is not shared itself, so cy is given the one above.
+	withCy := func(pageOnly bool) {
 		t.Helper()
-		status, out := w.share(page, map[string]any{"shares": []map[string]any{
+		status, out := w.share(top, map[string]any{"shares": []map[string]any{
 			{"recipient": ada.String(), "role": "manage"},
-			{"recipient": cy.String(), "role": "view", "pageOnly": true},
-		}, "listedOnly": page == top})
+			{"recipient": cy.String(), "role": "view", "pageOnly": pageOnly},
+		}, "listedOnly": true})
 		require.Equal(t, http.StatusOK, status, out)
 	}
 	takes := func(who, why string) {
@@ -72,17 +73,21 @@ func TestDocumentAccess_AFileIsDownloadedByWhoeverMayReadItsPageNow(t *testing.T
 	}
 
 	refused("cy", "not listed")
-	alone(top)
+	withCy(true)
 	refused("cy", "the page above alone is shared, not the file under it")
-	alone(file)
-	takes("cy", "the file's page alone is shared")
+	withCy(false)
+	takes("cy", "the page and what is under it is shared")
 	w.listOnly(top)
-	status, out = w.share(file, map[string]any{"shares": []map[string]any{{"recipient": ada.String(), "role": "manage"}}})
-	require.Equal(t, http.StatusOK, status, out)
 	refused("cy", "taken away, at the next request")
+	withCy(false)
 
 	status, out = w.as("ada", http.MethodDelete, nodes+"/"+file, nil)
 	require.Less(t, status, http.StatusMultipleChoices, out)
-	takes("ada", "from the trash, as the page is read there")
-	refused("cy", "nor from the trash")
+	// The trash is read by whoever reads the page, its file with it.
+	status, out = w.as("cy", http.MethodGet, "/v1/orgs/acme/cowork/pages/"+file, nil)
+	require.Equal(t, http.StatusOK, status, out)
+	takes("cy", "from the trash, as the page is read there")
+	w.listOnly(top)
+	refused("cy", "nor from the trash once taken away")
+	takes("ada", "who still reads it")
 }
