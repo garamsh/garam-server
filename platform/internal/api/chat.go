@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -293,10 +294,12 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		if !allowed {
 			continue
 		}
+		// The AI is shown and decides nothing, so one bot's report that
+		// does not read costs that bot its AI and no more.
 		ai, err := s.declaredAI(r.Context(), b, reports)
 		if err != nil {
-			writeError(w, err)
-			return
+			slog.WarnContext(r.Context(), "a chat bot is listed without its AI",
+				slog.String("bot", b.GRN), slog.String("error", err.Error()))
 		}
 		out.Bots = append(out.Bots, apigen.ChatBot{
 			Grn: b.GRN, Name: b.Name, Namespace: b.Namespace,

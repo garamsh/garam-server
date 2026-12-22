@@ -771,6 +771,20 @@ func TestChat_AClusterBotSaysTheAIItsDeclarationReadsAs(t *testing.T) {
 	}, got[0].Ai, "a declaration carries no time of being told")
 }
 
+func TestChat_AClusterBotWhoseReportIsNotReadIsListedWithNoAI(t *testing.T) {
+	f := newChatFixture(t)
+	allowed, forbidden := f.clusterBots(t)
+	allowed.Declared = json.RawMessage(`{"spec":{"agent":{"harness":"claude-code"}}}`)
+	allowed.Instance = "not-a-grn"
+	f.store.bots[orgGRNOf(f.slug)] = []chat.Bot{allowed, forbidden}
+
+	rec := f.do(t, "GET", f.path("/chat/bots"), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.ChatBotList](t, rec).Bots
+	require.Len(t, got, 1)
+	assert.Nil(t, got[0].Ai)
+}
+
 func TestChat_AMemberWritesToAClusterBotOnlyWhereTheyMayChatWithIt(t *testing.T) {
 	f := newChatFixture(t)
 	allowed, forbidden := f.clusterBots(t)
