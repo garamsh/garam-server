@@ -53,28 +53,33 @@ func workItemToAPI(i presence.Item) apigen.WorkItem {
 }
 
 // ListPresence lists who of the organization is online.
-func (s *Server) ListPresence(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+func (s *Server) ListPresence(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListPresenceParams) {
 	c, err := s.presenceCall(r, orgSlug, org.ActionPresenceRead)
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	working := false
+	if params.States != nil {
+		for _, state := range *params.States {
+			if state != apigen.PresenceStateWorking {
+				writeError(w, errorx.New(errorx.KindInvalidArgument, "states names working alone"))
+				return
+			}
+			working = true
+		}
 	}
 	entries, err := s.presences.Entries(r.Context(), c.org, time.Now().UTC())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := apigen.PresenceList{Entries: make([]apigen.PresenceEntry, 0, len(entries))}
-	for _, e := range entries {
-		status := e.Status
-		if status == presence.AtWork {
-			// A client of before refuses a word it does not know
-			// (ADR-0395 decision 4).
-			status = presence.Online
-		}
-		out.Entries = append(out.Entries, apigen.PresenceEntry{Who: e.Who, Status: apigen.PresenceStatus(status), SeenAt: e.SeenAt})
+	shown, err := s.sightOf(c).view(r, entries, working)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, apigen.PresenceList{Entries: shown})
 }
 
 // ReportPresence keeps the caller's status, or that of a registered bot

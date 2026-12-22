@@ -87,7 +87,7 @@ func (s *Server) ReportBotPresence(w http.ResponseWriter, r *http.Request, botGR
 		writeError(w, errorx.Wrap(err, "presence report", errorx.KindInvalidArgument))
 		return
 	}
-	doing, err := presence.ParseDoing(string(report.Status), nil)
+	doing, err := presence.ParseDoing(string(report.Status), report.Page)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -1,11 +1,16 @@
 package api_test
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/presence"
@@ -28,6 +34,9 @@ type memoryPresence struct {
 	activeBots   map[grn.GRN]map[string]bool
 	said         map[grn.GRN]map[string]presence.Said // by runner and participant
 	items        map[grn.GRN][]presence.Item
+	revisions    map[string]int64 // by runner
+	// mu guards said, which a stream's board reads while a test writes.
+	mu sync.Mutex
 }
 
 func (m *memoryPresence) Participant(_ context.Context, o grn.GRN, who string) (bool, error) {
@@ -39,6 +48,8 @@ func (m *memoryPresence) ActiveBot(_ context.Context, o grn.GRN, who string) (bo
 }
 
 func (m *memoryPresence) Report(_ context.Context, w presence.Word, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.said[w.Org] == nil {
 		m.said[w.Org] = map[string]presence.Said{}
 	}
@@ -46,7 +57,50 @@ func (m *memoryPresence) Report(_ context.Context, w presence.Word, now time.Tim
 	return nil
 }
 
+func (m *memoryPresence) ReportPC(_ context.Context, p presence.PCReport, now time.Time) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	runner := p.Runner()
+	if !p.Keeps(m.revisions[runner]) {
+		return m.revisions[runner], nil
+	}
+	for _, b := range p.Bots {
+		if m.said[b.Org] == nil {
+			m.said[b.Org] = map[string]presence.Said{}
+		}
+		m.said[b.Org][runner+" "+b.Bot.String()] = presence.Said{Who: b.Bot.String(), Since: now, Heard: now, Doing: b.Doing}
+	}
+	m.revisions[runner] = p.Revision
+	return p.Revision, nil
+}
+
+func (m *memoryPresence) OwnBots(_ context.Context, bots []grn.GRN, now time.Time) (map[grn.GRN]presence.Status, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[grn.GRN]presence.Status{}
+	for _, s := range m.said[grn.GRN{}] {
+		for _, e := range presence.Holding([]presence.Said{s}, now) {
+			if g, err := grn.Parse(e.Who); err == nil && slices.Contains(bots, g) {
+				out[g] = e.Status
+			}
+		}
+	}
+	return out, nil
+}
+
+func (m *memoryPresence) ActiveBots(_ context.Context, o grn.GRN, bots []grn.GRN) ([]grn.GRN, error) {
+	var out []grn.GRN
+	for _, b := range bots {
+		if m.activeBots[o][b.String()] {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
+
 func (m *memoryPresence) Entries(_ context.Context, o grn.GRN, now time.Time) ([]presence.Entry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var said []presence.Said
 	for _, s := range m.said[o] {
 		if m.participants[o][s.Who] {
@@ -118,10 +172,12 @@ func newPresenceFixture(t *testing.T) *presenceFixture {
 		activeBots: map[grn.GRN]map[string]bool{o: {bot: true}},
 		said:       map[grn.GRN]map[string]presence.Said{},
 		items:      map[grn.GRN][]presence.Item{},
+		revisions:  map[string]int64{},
 	}
 	f.server.WithPresence(store)
 	for _, sub := range []string{"admin-sub", "member-sub", "reader-sub"} {
-		for _, a := range []string{org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate} {
+		for _, a := range []string{org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate,
+			org.ActionOrgMemberList, org.ActionBotRead} {
 			f.allowed[permission{userGRNOf(sub), a}] = true
 		}
 	}
@@ -135,11 +191,11 @@ func newPresenceFixture(t *testing.T) *presenceFixture {
 	return p
 }
 
-func (f *presenceFixture) statuses(t *testing.T, who *http.Cookie, path string) map[string]apigen.PresenceStatus {
+func (f *presenceFixture) statuses(t *testing.T, who *http.Cookie, path string) map[string]apigen.PresenceState {
 	t.Helper()
 	rec := f.do(t, "GET", path, "", who)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	out := map[string]apigen.PresenceStatus{}
+	out := map[string]apigen.PresenceState{}
 	for _, e := range decodeBody[apigen.PresenceList](t, rec).Entries {
 		out[e.Who] = e.Status
 	}
@@ -154,8 +210,8 @@ func TestPresence_AMemberReportsTheirOwnStatusAndEveryoneReadsIt(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"away"}`, f.admin).Code)
 
 	got := f.statuses(t, f.reader, f.path("/presence"))
-	assert.Equal(t, apigen.Online, got[member])
-	assert.Equal(t, apigen.Away, got[admin])
+	assert.Equal(t, apigen.PresenceOnline, got[member])
+	assert.Equal(t, apigen.PresenceAway, got[admin])
 	assert.NotContains(t, got, userGRNOf("reader-sub").String(), "one who never reported is not listed")
 
 	assert.Equal(t, http.StatusBadRequest, f.do(t, "PUT", f.path("/presence"), `{"status":"busy"}`, f.member).Code)
@@ -168,10 +224,10 @@ func TestPresence_AReportHoldsOnlyWhileItIsFresh(t *testing.T) {
 	f.store.said[orgGRNOf(f.slug)] = map[string]presence.Said{
 		"gone": {Who: member, Since: long, Heard: long, Doing: presence.Doing{Status: presence.Online}},
 	}
-	assert.Equal(t, apigen.Offline, f.statuses(t, f.admin, f.path("/presence"))[member], "an old report is offline")
+	assert.Equal(t, apigen.PresenceOffline, f.statuses(t, f.admin, f.path("/presence"))[member], "an old report is offline")
 
 	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"offline"}`, f.member).Code)
-	assert.Equal(t, apigen.Offline, f.statuses(t, f.admin, f.path("/presence"))[member], "and so is one who said so")
+	assert.Equal(t, apigen.PresenceOffline, f.statuses(t, f.admin, f.path("/presence"))[member], "and so is one who said so")
 }
 
 // A client of before refuses a word it does not know, so a bot at work
@@ -180,7 +236,7 @@ func TestPresence_ABotAtWorkIsListedOnline(t *testing.T) {
 	f := newPresenceFixture(t)
 	o := orgGRNOf(f.slug)
 	require.NoError(t, f.store.Report(context.Background(), presence.BotWord(o, mustGRN(t, f.bot), presence.Doing{Status: presence.AtWork}), time.Now()))
-	assert.Equal(t, apigen.Online, f.statuses(t, f.reader, f.path("/presence"))[f.bot])
+	assert.Equal(t, apigen.PresenceOnline, f.statuses(t, f.reader, f.path("/presence"))[f.bot])
 }
 
 // Each session is a runner of its own, so one that says it is gone
@@ -190,14 +246,14 @@ func TestPresence_AnotherSessionKeepsAMemberOnline(t *testing.T) {
 	o, member := orgGRNOf(f.slug), userGRNOf("member-sub")
 	require.NoError(t, f.store.Report(context.Background(), presence.PersonWord(o, member, "another", presence.Online), time.Now()))
 	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"offline"}`, f.member).Code)
-	assert.Equal(t, apigen.Online, f.statuses(t, f.reader, f.path("/presence"))[member.String()])
+	assert.Equal(t, apigen.PresenceOnline, f.statuses(t, f.reader, f.path("/presence"))[member.String()])
 }
 
 func TestPresence_AMemberReportsForTheirOwnBotAndNoOneElses(t *testing.T) {
 	f := newPresenceFixture(t)
 	body := `{"status":"online","who":"` + f.bot + `"}`
 	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), body, f.member).Code, "the bot's owner reports for it")
-	assert.Equal(t, apigen.Online, f.statuses(t, f.reader, f.path("/presence"))[f.bot])
+	assert.Equal(t, apigen.PresenceOnline, f.statuses(t, f.reader, f.path("/presence"))[f.bot])
 
 	assert.Equal(t, http.StatusNotFound, f.do(t, "PUT", f.path("/presence"), body, f.admin).Code, "an administrator does not report for another's bot")
 	other := `{"status":"online","who":"` + userGRNOf("admin-sub").String() + `"}`
@@ -344,7 +400,8 @@ func TestPresenceAndWork_AnotherOrganizationReadsAndWritesNothingOfThisOne(t *te
 
 	other := f.sessionCookieFor(t, "other-sub", "Other")
 	theirs := createOrg(t, f.fixture, other, "globex")
-	for _, a := range []string{org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate} {
+	for _, a := range []string{org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate,
+		org.ActionOrgMemberList, org.ActionBotRead} {
 		f.allowed[permission{userGRNOf("other-sub"), a}] = true
 	}
 	f.store.participants[orgGRNOf(theirs)] = map[string]bool{userGRNOf("other-sub").String(): true}
@@ -374,7 +431,7 @@ func TestPresence_ARegisteredBotReportsForItselfWithItsOwnCredential(t *testing.
 	path := f.botPath(bot, "/presence")
 
 	assert.Equal(t, http.StatusNoContent, f.bearerDo(t, "PUT", path, `{"status":"online"}`, token).Code)
-	assert.Equal(t, apigen.Online, f.statuses(t, f.admin, f.path("/presence"))[bot.Grn])
+	assert.Equal(t, apigen.PresenceOnline, f.statuses(t, f.admin, f.path("/presence"))[bot.Grn])
 
 	assert.Equal(t, http.StatusBadRequest, f.bearerDo(t, "PUT", path, `{"status":"busy"}`, token).Code)
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PUT", path, `{"status":"away"}`, f.member).Code,
@@ -431,4 +488,174 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 		assert.Equal(t, http.StatusUnauthorized, rec.Code, name)
 	}
 	assert.NotContains(t, f.statuses(t, f.admin, f.path("/presence")), bot.Grn)
+}
+
+// onePage is the Cowork store of one page, the only method a status
+// reads of it.
+type onePage struct {
+	document.NodeStore
+	node document.Node
+}
+
+func (p onePage) Node(_ context.Context, _ grn.GRN, id string) (document.Node, error) {
+	if id != p.node.ID {
+		return document.Node{}, document.ErrUnknownNode
+	}
+	return p.node, nil
+}
+
+const pageInHand = "0199c1a0-0000-7000-8000-000000000001"
+
+func TestPresence_WhoAsksForWorkingIsToldThePageTheyMayRead(t *testing.T) {
+	f := newPresenceFixture(t)
+	o := orgGRNOf(f.slug)
+	f.server.WithCowork(onePage{node: document.Node{ID: pageInHand, Title: strings.Repeat("t", 101)}})
+	require.NoError(t, f.store.Report(context.Background(),
+		presence.BotWord(o, mustGRN(t, f.bot), presence.Doing{Status: presence.AtWork, Page: pageInHand}), time.Now()))
+	entry := func(who *http.Cookie) apigen.PresenceEntry {
+		rec := f.do(t, "GET", f.path("/presence?states=working"), "", who)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		entries := decodeBody[apigen.PresenceList](t, rec).Entries
+		require.Len(t, entries, 1)
+		return entries[0]
+	}
+	page := grn.New(o.Identifier, "document", pageInHand)
+	f.grants = func(q policydecision.Question) bool {
+		return q.Action == org.ActionDocumentRead && q.Resource == page && q.Subject == userGRNOf("member-sub")
+	}
+
+	got := entry(f.member)
+	assert.Equal(t, apigen.PresenceWorking, got.Status)
+	assert.NotNil(t, got.Since)
+	require.NotNil(t, got.Work)
+	assert.Equal(t, strings.Repeat("t", 100), got.Work.Title)
+
+	got = entry(f.reader)
+	assert.Equal(t, apigen.PresenceWorking, got.Status)
+	assert.Nil(t, got.Work, "one who may not read the page is told of none")
+
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/presence?states=busy"), "", f.member).Code)
+}
+
+func TestPresence_WhomTheCallerMayNotReadIsLeftOut(t *testing.T) {
+	f := newPresenceFixture(t)
+	admin := userGRNOf("admin-sub").String()
+	require.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"online"}`, f.admin).Code)
+	require.Equal(t, http.StatusNoContent,
+		f.do(t, "PUT", f.path("/presence"), `{"status":"online","who":"`+f.bot+`"}`, f.member).Code)
+
+	delete(f.allowed, permission{userGRNOf("reader-sub"), org.ActionOrgMemberList})
+	got := f.statuses(t, f.reader, f.path("/presence"))
+	assert.Contains(t, got, f.bot)
+	assert.NotContains(t, got, admin)
+
+	delete(f.allowed, permission{userGRNOf("reader-sub"), org.ActionBotRead})
+	assert.Empty(t, f.statuses(t, f.reader, f.path("/presence")))
+}
+
+func TestRunner_APCKeepsTheBotsItMayReportAndNamesTheRest(t *testing.T) {
+	f := newPresenceFixture(t)
+	f.server.WithBotRecords(&memoryBotRecords{}, nil)
+	stranger := "grn:" + f.slug + "/iam/bot/other"
+	body := `{"revision":1,"changes":[{"bot":"` + f.bot + `","status":"working"},` +
+		`{"bot":"` + stranger + `","status":"online"}]}`
+
+	rec := f.do(t, "PUT", "/me/runner", body, f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.RunnerState](t, rec)
+	assert.Equal(t, int64(1), got.Revision)
+	assert.Equal(t, []string{stranger}, got.Refused)
+	assert.False(t, got.Errands)
+	states := f.statuses(t, f.reader, f.path("/presence?states=working"))
+	assert.Equal(t, apigen.PresenceWorking, states[f.bot])
+	assert.NotContains(t, states, stranger)
+
+	rec = f.do(t, "PUT", "/me/runner", `{"revision":7,"changes":[{"bot":"`+f.bot+`","status":"online"}]}`, f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, int64(1), decodeBody[apigen.RunnerState](t, rec).Revision, "a gap is not kept")
+
+	for name, refused := range map[string]string{
+		"no revision":          `{"changes":[]}`,
+		"a page of a bot idle": `{"revision":2,"changes":[{"bot":"` + f.bot + `","status":"online","page":"` + pageInHand + `"}]}`,
+		"no GRN":               `{"revision":2,"changes":[{"bot":"ops","status":"online"}]}`,
+	} {
+		assert.Equal(t, http.StatusBadRequest, f.do(t, "PUT", "/me/runner", refused, f.member).Code, name)
+	}
+	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PUT", "/me/runner", `{"revision":1}`).Code)
+}
+
+// toldChanges is the feed of a test: it marks its one follower when told.
+type toldChanges chan struct{}
+
+func (c toldChanges) Follow(grn.GRN) (<-chan struct{}, func()) { return c, func() {} }
+
+func TestPresenceStream_ListsThenTellsWhatChangesAndWhatMayNoLongerBeRead(t *testing.T) {
+	f := newPresenceFixture(t)
+	changes := toldChanges(make(chan struct{}, 1))
+	f.server.WithPresenceStream(presence.NewBoard(f.store, changes, time.Millisecond), time.Hour, 20*time.Millisecond)
+	member, reader := userGRNOf("member-sub").String(), userGRNOf("reader-sub")
+	require.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"online"}`, f.member).Code)
+	// What the reader may read is taken away while the stream is open.
+	var noBots, noPresence atomic.Bool
+	delete(f.allowed, permission{reader, org.ActionBotRead})
+	delete(f.allowed, permission{reader, org.ActionPresenceRead})
+	f.grants = func(q policydecision.Question) bool {
+		return q.Subject == reader && (q.Action == org.ActionBotRead && !noBots.Load() ||
+			q.Action == org.ActionPresenceRead && !noPresence.Load())
+	}
+
+	server := httptest.NewServer(f.handler)
+	t.Cleanup(server.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	req, err := http.NewRequestWithContext(ctx, "GET", server.URL+versioned(f.path("/presence/stream")), nil)
+	require.NoError(t, err)
+	req.AddCookie(f.reader)
+	res, err := server.Client().Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	lines := bufio.NewScanner(res.Body)
+	next := func(event string, into any) {
+		for lines.Scan() {
+			if lines.Text() != "event: "+event {
+				continue
+			}
+			require.True(t, lines.Scan())
+			require.NoError(t, json.Unmarshal([]byte(strings.TrimPrefix(lines.Text(), "data: ")), into))
+			return
+		}
+		require.FailNow(t, "the stream ended before "+event, "%v", lines.Err())
+	}
+
+	var list apigen.PresenceList
+	next("list", &list)
+	require.Len(t, list.Entries, 1)
+	assert.Equal(t, member, list.Entries[0].Who)
+
+	require.NoError(t, f.store.Report(ctx,
+		presence.BotWord(orgGRNOf(f.slug), mustGRN(t, f.bot), presence.Doing{Status: presence.AtWork}), time.Now()))
+	changes <- struct{}{}
+	var change apigen.PresenceChange
+	next("change", &change)
+	require.Len(t, change.Entries, 1, "only what changed")
+	assert.Equal(t, f.bot, change.Entries[0].Who)
+	assert.Equal(t, apigen.PresenceWorking, change.Entries[0].Status)
+
+	noBots.Store(true)
+	next("change", &change)
+	assert.Equal(t, []string{f.bot}, change.Gone)
+
+	noPresence.Store(true)
+	for lines.Scan() {
+	}
+	require.NoError(t, ctx.Err(), "the stream ends where reading presence is refused")
+}
+
+func TestPresenceStream_AnOrganizationTheCallerIsNotInIsNotFound(t *testing.T) {
+	f := newPresenceFixture(t)
+	f.server.WithPresenceStream(presence.NewBoard(f.store, toldChanges(nil), time.Millisecond), time.Hour, time.Hour)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", f.path("/presence/stream"), "", f.nobody).Code)
+	delete(f.allowed, permission{userGRNOf("reader-sub"), org.ActionPresenceRead})
+	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", f.path("/presence/stream"), "", f.reader).Code)
 }

@@ -116,15 +116,18 @@ func (e BotEnrollmentBindingPlacement) Valid() bool {
 
 // Defines values for BotPresenceReportStatus.
 const (
-	Away    BotPresenceReportStatus = "away"
-	Offline BotPresenceReportStatus = "offline"
-	Online  BotPresenceReportStatus = "online"
+	Away               BotPresenceReportStatus = "away"
+	BotPresenceWorking BotPresenceReportStatus = "working"
+	Offline            BotPresenceReportStatus = "offline"
+	Online             BotPresenceReportStatus = "online"
 )
 
 // Valid indicates whether the value is a known member of the BotPresenceReportStatus enum.
 func (e BotPresenceReportStatus) Valid() bool {
 	switch e {
 	case Away:
+		return true
+	case BotPresenceWorking:
 		return true
 	case Offline:
 		return true
@@ -796,11 +799,16 @@ type BotEnrollmentReplacement struct {
 // BotPresenceReport One bot's account of whether it is here, at the epoch its assignment is on.
 type BotPresenceReport struct {
 	// Epoch The epoch the reporter believes the assignment is on, as in `RuntimeStateReport`.
-	Epoch  int                     `json:"epoch"`
+	Epoch int `json:"epoch"`
+
+	// Page The ID of the Cowork page it is working on, with `working` alone. It is kept only where it is a page of the bot's organization, and told only to who may read it.
+	Page *string `json:"page,omitempty"`
+
+	// Status `working` is a bot that has a turn or a run in hand and waits for no person; one that waits is `online`.
 	Status BotPresenceReportStatus `json:"status"`
 }
 
-// BotPresenceReportStatus defines model for BotPresenceReport.Status.
+// BotPresenceReportStatus `working` is a bot that has a turn or a run in hand and waits for no person; one that waits is `online`.
 type BotPresenceReportStatus string
 
 // BoundAssignment Where the bot ran when an operation on it was authorized. Present for `iam:bot.configure`, `iam:bot.recover`, `iam:bot.execution-read` and `iam:bot.replace` only.
@@ -1518,7 +1526,7 @@ type ServerInterface interface {
 	// AckBotMailbox Acknowledge a bot's message without claiming the next.
 	// (POST /bots/{bot}/mailbox/ack)
 	AckBotMailbox(w http.ResponseWriter, r *http.Request, botGrn BotGrn, params AckBotMailboxParams)
-	// ReportBotPresence Report whether a bot is online, away or offline.
+	// ReportBotPresence Report whether a bot is online, at work, away or offline.
 	// (PUT /bots/{bot}/presence)
 	ReportBotPresence(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
 	// ReportProvisioningState Report what the operator sees of a bot's pod.

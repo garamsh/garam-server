@@ -59,6 +59,38 @@ func BotWord(org, bot grn.GRN, d Doing) Word {
 	return Word{Runner: "bot/" + bot.String(), Owner: bot, Org: org, Who: bot.String(), Doing: d}
 }
 
+// PCReport is what a PC says of its bots in one request (ADR-0395
+// decision 2). Revision counts the PC's changes. Where Changed, it is the
+// count they make it, and Bots, those of them the PC may report for, are
+// kept where garam holds the one before it. With All they are every bot of the PC and always kept, and a bot
+// garam had of it that is not among them is offline. With neither the PC
+// says that it is still there.
+type PCReport struct {
+	Session  string
+	Owner    grn.GRN
+	Revision int64
+	Changed  bool
+	Bots     []PCBot
+	All      bool
+}
+
+// PCBot is one bot of a PC. Org is zero for a person's own bot.
+type PCBot struct {
+	Bot grn.GRN
+	Org grn.GRN
+	Doing
+}
+
+// Runner is what the PC's session is kept under. It is apart from the
+// person's own word, which a PC that quits does not end.
+func (p PCReport) Runner() string { return "pc/" + p.Session }
+
+// Keeps reports whether p's bots are kept where garam holds the
+// revision held.
+func (p PCReport) Keeps(held int64) bool {
+	return p.All || p.Changed && held == p.Revision-1
+}
+
 // Said is what one runner last said of a participant and when it was
 // last heard.
 type Said struct {
@@ -77,6 +109,12 @@ type Entry struct {
 	// first end of a word that counts. It is zero for one offline.
 	Until time.Time
 	Doing
+}
+
+// Same reports whether e and o tell the same of the same participant,
+// however lately either was heard.
+func (e Entry) Same(o Entry) bool {
+	return e.Who == o.Who && e.Doing == o.Doing && e.Since.Equal(o.Since)
 }
 
 // strength orders the statuses: where several runners say one of a

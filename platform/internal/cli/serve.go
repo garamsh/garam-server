@@ -42,6 +42,7 @@ import (
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
@@ -232,6 +233,16 @@ func serveAPI(cmd *cobra.Command) error {
 			obs.logger.Error("live feed stopped", slog.String("error", err.Error()))
 		}
 	}()
+	presences := presencepg.New(pool)
+	// A change of presence kept by any process reaches the streams open
+	// here over the feed's one connection (ADR-0395 decision 4).
+	presenceFeed := presencepg.NewFeed(pool)
+	go func() {
+		if err := presenceFeed.Receive(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			obs.logger.Error("presence feed stopped", slog.String("error", err.Error()))
+		}
+	}()
+	presenceBoard := presence.NewBoard(presences, presenceFeed, presence.Gather)
 	plugins, err := pluginService(pool)
 	if err != nil {
 		return err
@@ -279,7 +290,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
 		WithOrgEvents(orgeventpg.New(pool)).
-		WithPresence(presencepg.New(pool)).
+		WithPresence(presences).
+		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).
