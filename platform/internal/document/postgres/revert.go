@@ -124,7 +124,7 @@ func (s *Store) Revert(ctx context.Context, org grn.GRN, editor, id, reach strin
 		return nil, err
 	}
 	err = s.tx(ctx, org, "revert page", func(q *db.Queries) error {
-		r.q, r.moment = q, to.At
+		r.q, r.moment, r.out = q, to.At, nil
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
@@ -256,6 +256,9 @@ func (r *revert) content(ctx context.Context, cur document.Node, was document.No
 // back where they stand. One moved in since is left as it is, with what
 // was made under it, and so is one that was in the trash then.
 func (r *revert) below(ctx context.Context) error {
+	if err := lockSubtree(ctx, r.q, r.org, mustID(r.root)); err != nil {
+		return err
+	}
 	rows, err := subtree(ctx, r.q, r.org, mustID(r.root))
 	if err != nil {
 		return err

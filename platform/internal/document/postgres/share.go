@@ -20,8 +20,13 @@ var _ document.ShareStore = (*Store)(nil)
 // recipientsMax is the most people and bots a share offers to add.
 const recipientsMax = 500
 
-// plain runs fn in one transaction that names no organization.
+// plain runs fn in one transaction that names no organization, and may
+// run it more than once: see again.
 func (s *Store) plain(ctx context.Context, what string, fn func(q *db.Queries) error) error {
+	return again(func() error { return s.plainOnce(ctx, what, fn) })
+}
+
+func (s *Store) plainOnce(ctx context.Context, what string, fn func(q *db.Queries) error) error {
 	t, err := s.pool.Begin(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, "begin "+what, nil, nil)

@@ -1,6 +1,8 @@
 package postgres
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -135,8 +138,34 @@ func encodeColumns(props document.Properties, sheet *cowork.Sheet) (columns, err
 // size is the bytes the columns keep.
 func (c columns) size() int { return len(c.props) + len(c.sheet) }
 
+// txTries is how often a transaction that lost its locks is run.
+const txTries = 5
+
+// errMoved is a page moved to another between the reading of where it
+// is and its lock.
+var errMoved = errorx.New(errorx.KindAborted, "the page was moved meanwhile")
+
+// again runs one transaction, and once more from its start each time
+// postgres ended it for a deadlock or a page moved under it, txTries
+// times at most. What run sets, a later run sets again.
+func again(run func() error) error {
+	for range txTries - 1 {
+		if err := run(); !pgxerr.IsDeadlock(err) && !errors.Is(err, errMoved) {
+			return err
+		}
+	}
+	return run()
+}
+
 // tx runs fn in one transaction, with the bots' memory page made first.
+// fn may be run more than once: see again. Pages are locked by how deep
+// they are and then by ID, and what locks more than a page and the one
+// it is under takes LockMoves before any (ADR-0380).
 func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *db.Queries) error) error {
+	return again(func() error { return s.once(ctx, org, what, fn) })
+}
+
+func (s *Store) once(ctx context.Context, org grn.GRN, what string, fn func(q *db.Queries) error) error {
 	t, err := s.pool.Begin(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, "begin "+what, nil, nil)
@@ -217,6 +246,65 @@ func lock(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string) (do
 		return document.Node{}, err
 	}
 	return n, hidden(ctx, q, org, n, reach)
+}
+
+// lockUnder locks the page a page is under and then the page, and
+// answers both, the upper nil at the top. errMoved is a page that moved
+// while the upper one was locked.
+func lockUnder(ctx context.Context, q *db.Queries, org grn.GRN, id string) (cur document.Node, in *document.Node, err error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return document.Node{}, nil, err
+	}
+	seen, err := readHeld(ctx, q, org, pid)
+	if err != nil {
+		return document.Node{}, nil, err
+	}
+	if seen.Parent != "" {
+		p, err := lock(ctx, q, org, seen.Parent, "")
+		if err != nil {
+			return document.Node{}, nil, err
+		}
+		in = &p
+	}
+	if cur, err = lock(ctx, q, org, id, ""); err != nil {
+		return document.Node{}, nil, err
+	}
+	if cur.Parent != seen.Parent {
+		return document.Node{}, nil, errMoved
+	}
+	return cur, in, nil
+}
+
+// lockInOrder locks the pages of ids that there are, the less deep
+// first and then by ID, as every transaction does. The caller holds
+// LockMoves and reads and refuses the pages after.
+func lockInOrder(ctx context.Context, q *db.Queries, org grn.GRN, ids ...string) error {
+	type page struct {
+		id    pgtype.UUID
+		depth int
+	}
+	var pages []page
+	for _, id := range ids {
+		pid, err := nodeID(id)
+		if err != nil {
+			continue
+		}
+		up, err := ancestors(ctx, q, org, pid)
+		if err != nil {
+			return err
+		}
+		pages = append(pages, page{id: pid, depth: len(up)})
+	}
+	slices.SortFunc(pages, func(a, b page) int {
+		return cmp.Or(cmp.Compare(a.depth, b.depth), bytes.Compare(a.id.Bytes[:], b.id.Bytes[:]))
+	})
+	for _, p := range pages {
+		if _, err := q.LockNode(ctx, db.LockNodeParams{OrgGrn: org.String(), ID: p.id}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return pgxerr.Classify(err, "lock page", nil, nil)
+		}
+	}
+	return nil
 }
 
 // above locks and reads the page a page goes under, nil for the top: a
@@ -613,17 +701,9 @@ func planWakes(ctx context.Context, q *db.Queries, n document.Node, inMemory boo
 func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "set properties", func(q *db.Queries) error {
-		cur, err := lock(ctx, q, org, id, "")
+		cur, in, err := lockUnder(ctx, q, org, id)
 		if err != nil {
 			return err
-		}
-		var in *document.Node
-		if cur.Parent != "" {
-			p, err := lock(ctx, q, org, cur.Parent, "")
-			if err != nil {
-				return err
-			}
-			in = &p
 		}
 		if next, err = document.ApplyProperties(cur, in, editor, over, patch); err != nil {
 			return err
@@ -660,7 +740,7 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 				return pgxerr.Classify(err, "lock moves", nil, nil)
 			}
 		}
-		cur, err := lock(ctx, q, org, id, "")
+		cur, in, err := lockUnder(ctx, q, org, id)
 		if err != nil {
 			return err
 		}
@@ -680,14 +760,6 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			}
 		}
 		if len(c.Patch) > 0 {
-			var in *document.Node
-			if next.Parent != "" {
-				p, err := lock(ctx, q, org, next.Parent, "")
-				if err != nil {
-					return err
-				}
-				in = &p
-			}
 			set, err := document.ApplyProperties(next, in, editor, 0, c.Patch)
 			switch {
 			case err == nil:
@@ -964,6 +1036,9 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
+		if err := lockInOrder(ctx, q, org, id, m.Parent); err != nil {
+			return err
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
@@ -1093,6 +1168,9 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 			return document.ErrNotTrashed
 		}
 		pid, _ := nodeID(cur.ID)
+		if err := lockSubtree(ctx, q, org, pid); err != nil {
+			return err
+		}
 		// A page that went to the trash before its links were taken back
 		// with it loses them on the way out.
 		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
@@ -1187,6 +1265,9 @@ func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, p
 		pid, _ := nodeID(cur.ID)
 		if err := sameListed(ctx, q, org, pid, checked); err != nil {
 			return err
+		}
+		if _, err := q.LockNodeToDelete(ctx, db.LockNodeToDeleteParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "lock page", document.ErrUnknownNode, nil)
 		}
 		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
 		return pgxerr.Classify(err, "purge page", nil, nil)

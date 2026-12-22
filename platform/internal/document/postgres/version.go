@@ -709,8 +709,10 @@ func (s *Store) undo(ctx context.Context, q *db.Queries, pid pgtype.UUID, of doc
 	if err != nil {
 		return nil, err
 	}
-	out.update, err = s.engine.TakeBack(state, updates, mine)
-	return out, err
+	if out.update, err = s.engine.TakeBack(state, updates, mine); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // errWritten is a page written while what it takes was made outside its
@@ -733,8 +735,12 @@ func (s *Store) TakeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		return 0, nil, err
 	}
 	for range takeBackTries {
-		// What fails here fails, and is answered, under the lock.
-		made, _ := s.undo(ctx, s.q, mustID(cur.ID), of)
+		made, err := s.undo(ctx, s.q, mustID(cur.ID), of)
+		if err != nil {
+			// It is made, and what fails answered, under the lock, after
+			// the refusals that come first.
+			made = nil
+		}
 		if version, kept, err = s.takeBack(ctx, org, editor, id, reach, of, made); !errors.Is(err, errWritten) {
 			return version, kept, err
 		}
@@ -746,6 +752,7 @@ func (s *Store) TakeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 // the page's text, and is made there where it is nil.
 func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach string, of document.TakeBack, made *undone) (version int, kept []string, err error) {
 	err = s.tx(ctx, org, "take changes back", func(q *db.Queries) error {
+		version, kept = 0, nil
 		// Before the page: a change of what decides who may write the
 		// pages under it waits for this one.
 		if err := q.LockMoves(ctx, org.String()); err != nil {

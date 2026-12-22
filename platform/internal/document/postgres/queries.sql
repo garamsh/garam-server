@@ -44,13 +44,20 @@ FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = @org_grn AND n.id = @id;
 
 -- name: LockNode :one
+-- A page locked to be changed. The lock lets a write of another page
+-- that names this one go on, which FOR UPDATE does not: a page's rows
+-- name the page above it.
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet, n.links, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce((SELECT f.media_type FROM cowork_files f WHERE f.node_id = n.id), '')::text AS media_type,
        coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
 FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = @id
-FOR UPDATE OF n;
+FOR NO KEY UPDATE OF n;
+
+-- name: LockNodeToDelete :one
+-- A page locked to be deleted, against the writes that name it too.
+SELECT id FROM cowork_nodes WHERE org_grn = @org_grn AND id = @id FOR UPDATE;
 
 -- name: PageAncestors :many
 -- The pages above a page, the nearest first.
@@ -307,7 +314,7 @@ WHERE org_grn = @org_grn AND id = @id
 RETURNING changed_at;
 
 -- name: ChildProperties :many
-SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id FOR UPDATE;
+SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id FOR NO KEY UPDATE;
 
 -- name: ReadChildProperties :many
 SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id;
@@ -322,12 +329,12 @@ SELECT id, sheet FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::u
 -- name: LockMoves :exec
 -- Serializes what changes where an organization's pages are and who the
 -- lists on them reach, until the end of the transaction: a move, a
--- restriction, a list, a public link, the trash, and a member or a team
--- that goes, which takes the same lock (cowork_keep_a_manager,
+-- restriction, a list, a public link, the trash, a delete, and a member
+-- or a team that goes, which takes the same lock (cowork_keep_a_manager,
 -- LockGroupPages). Each then reads what it was asked about as it stands.
--- Two moves each lock the page they move and then the page
--- they move it under, in opposite orders, and a cycle of the two is a
--- deadlock when they meet, so they are taken one at a time.
+-- Whatever locks more pages than one and the page it is under holds it
+-- too, so where the pages are stands while it locks them, from the top
+-- down.
 SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
 
 -- name: MovePage :exec
@@ -337,18 +344,17 @@ SET parent_id = sqlc.narg('parent'), position = @position, properties = @propert
 WHERE org_grn = @org_grn AND id = @id;
 
 -- name: LockSubtree :many
--- Locks a page and every page under it, in one order: a page locked is
--- neither restricted, moved nor given a page under it until the caller's
--- transaction ends.
+-- Locks a page and every page under it to be changed, each after the
+-- page above it: a page locked is neither restricted, moved nor given a
+-- page under it until the caller's transaction ends.
 WITH RECURSIVE sub AS (
-    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
+    SELECT r.id, 0 AS depth FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
     UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+    SELECT c.id, sub.depth + 1 FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
 )
-SELECT n.id FROM cowork_nodes n
-WHERE n.org_grn = @org_grn AND n.id IN (SELECT sub.id FROM sub)
-ORDER BY n.id
-FOR UPDATE OF n;
+SELECT n.id FROM sub JOIN cowork_nodes n ON n.id = sub.id
+ORDER BY sub.depth, n.id
+FOR NO KEY UPDATE OF n;
 
 -- name: SetSubtreeTrashed :execrows
 -- A page and everything under it into the trash, or out of it where
@@ -870,7 +876,7 @@ ORDER BY u.node_id LIMIT @max;
 
 -- name: LockPageForHistory :one
 -- A page locked to forget its past, no row where a write holds it.
-SELECT id FROM cowork_nodes WHERE id = @id FOR UPDATE SKIP LOCKED;
+SELECT id FROM cowork_nodes WHERE id = @id FOR NO KEY UPDATE SKIP LOCKED;
 
 -- name: HistoryCut :one
 -- The last revision older than history lasts with none after it that

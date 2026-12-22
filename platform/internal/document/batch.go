@@ -21,6 +21,15 @@ const (
 	MaxBatchBytes = 1 << 20
 )
 
+// A large edit that found no room by its bytes has the next turn: until
+// turnLasts after it is to be sent again, smaller ones of the same bot
+// for the page find no room. Without it a bot that keeps sending small
+// ones keeps the large one out for good.
+const (
+	largeEdit = MaxBatchBytes / 2
+	turnLasts = BotWriteEvery
+)
+
 // Batcher makes what a bot sends a page within BotWriteEvery one write
 // (ADR-0356 decision 13). The first is written at once and what comes
 // while it may not write again waits, and is written together. Each
@@ -30,6 +39,14 @@ type Batcher struct {
 
 	mu      sync.Mutex
 	waiting map[batchKey]*batch
+	turns   map[batchKey]*turn
+}
+
+// turn is the next place in a batch, kept for a large edit of so many
+// bytes until it is taken or given up.
+type turn struct {
+	bytes int
+	up    *time.Timer
 }
 
 // batchKey names what is batched. reach follows from the page.
@@ -67,7 +84,7 @@ func (p PageEdit) size() int {
 
 // NewBatcher constructs a Batcher writing to store.
 func NewBatcher(store EditStore) *Batcher {
-	return &Batcher{store: store, waiting: map[batchKey]*batch{}}
+	return &Batcher{store: store, waiting: map[batchKey]*batch{}, turns: map[batchKey]*turn{}}
 }
 
 // Edit writes a bot's edit of a page, with those it sends meanwhile,
@@ -78,13 +95,13 @@ func (b *Batcher) Edit(ctx context.Context, org grn.GRN, bot, page, reach string
 	p := &pendingEdit{edit: edit, bytes: edit.size(), done: make(chan EditAnswer, 1)}
 	b.mu.Lock()
 	held, running := b.waiting[key]
+	if !b.admit(key, held, p.bytes) {
+		b.mu.Unlock()
+		return EditAnswer{Reason: RetryFull, RetryAt: time.Now().Add(BotWriteEvery)}, nil
+	}
 	if !running {
 		held = &batch{}
 		b.waiting[key] = held
-	}
-	if held.count > 0 && (held.count == MaxBatchEdits || held.bytes+p.bytes > MaxBatchBytes) {
-		b.mu.Unlock()
-		return EditAnswer{Reason: RetryFull, RetryAt: time.Now().Add(BotWriteEvery)}, nil
 	}
 	held.edits = append(held.edits, p)
 	held.count, held.bytes = held.count+1, held.bytes+p.bytes
@@ -101,6 +118,49 @@ func (b *Batcher) Edit(ctx context.Context, org grn.GRN, bot, page, reach string
 		b.leave(key, p)
 		return EditAnswer{}, errorx.Wrap(ctx.Err(), "edit page", errorx.KindUnavailable)
 	}
+}
+
+// admit reports whether an edit of so many bytes has room beside held,
+// nil where nothing waits, and keeps the next turn for a large one that
+// has not. The caller holds b.mu.
+func (b *Batcher) admit(key batchKey, held *batch, bytes int) bool {
+	next := b.turns[key]
+	if next != nil && bytes < next.bytes {
+		return false
+	}
+	if held != nil && held.count > 0 {
+		if held.bytes+bytes > MaxBatchBytes {
+			if bytes > largeEdit {
+				b.keepTurn(key, bytes)
+			}
+			return false
+		}
+		if held.count == MaxBatchEdits {
+			return false
+		}
+	}
+	if next != nil {
+		next.up.Stop()
+		delete(b.turns, key)
+	}
+	return true
+}
+
+// keepTurn keeps the next turn under key for an edit of so many bytes,
+// in place of the one kept. The caller holds b.mu.
+func (b *Batcher) keepTurn(key batchKey, bytes int) {
+	if was := b.turns[key]; was != nil {
+		was.up.Stop()
+	}
+	kept := &turn{bytes: bytes}
+	kept.up = time.AfterFunc(BotWriteEvery+turnLasts, func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.turns[key] == kept {
+			delete(b.turns, key)
+		}
+	})
+	b.turns[key] = kept
 }
 
 // take answers the edits that wait under held, which are in hand from

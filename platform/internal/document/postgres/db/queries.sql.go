@@ -184,7 +184,7 @@ func (q *Queries) ChangesOfVersion(ctx context.Context, arg ChangesOfVersionPara
 }
 
 const childProperties = `-- name: ChildProperties :many
-SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id FOR UPDATE
+SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id FOR NO KEY UPDATE
 `
 
 type ChildPropertiesParams struct {
@@ -2801,12 +2801,12 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 
 // Serializes what changes where an organization's pages are and who the
 // lists on them reach, until the end of the transaction: a move, a
-// restriction, a list, a public link, the trash, and a member or a team
-// that goes, which takes the same lock (cowork_keep_a_manager,
+// restriction, a list, a public link, the trash, a delete, and a member
+// or a team that goes, which takes the same lock (cowork_keep_a_manager,
 // LockGroupPages). Each then reads what it was asked about as it stands.
-// Two moves each lock the page they move and then the page
-// they move it under, in opposite orders, and a cycle of the two is a
-// deadlock when they meet, so they are taken one at a time.
+// Whatever locks more pages than one and the page it is under holds it
+// too, so where the pages are stands while it locks them, from the top
+// down.
 func (q *Queries) LockMoves(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockMoves, orgGrn)
 	return err
@@ -2819,7 +2819,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.id = $2
-FOR UPDATE OF n
+FOR NO KEY UPDATE OF n
 `
 
 type LockNodeParams struct {
@@ -2849,6 +2849,9 @@ type LockNodeRow struct {
 	FileBytes  int32
 }
 
+// A page locked to be changed. The lock lets a write of another page
+// that names this one go on, which FOR UPDATE does not: a page's rows
+// name the page above it.
 func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow, error) {
 	row := q.db.QueryRow(ctx, lockNode, arg.OrgGrn, arg.ID)
 	var i LockNodeRow
@@ -2876,8 +2879,25 @@ func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow
 	return i, err
 }
 
+const lockNodeToDelete = `-- name: LockNodeToDelete :one
+SELECT id FROM cowork_nodes WHERE org_grn = $1 AND id = $2 FOR UPDATE
+`
+
+type LockNodeToDeleteParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// A page locked to be deleted, against the writes that name it too.
+func (q *Queries) LockNodeToDelete(ctx context.Context, arg LockNodeToDeleteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockNodeToDelete, arg.OrgGrn, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockPageForHistory = `-- name: LockPageForHistory :one
-SELECT id FROM cowork_nodes WHERE id = $1 FOR UPDATE SKIP LOCKED
+SELECT id FROM cowork_nodes WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED
 `
 
 // A page locked to forget its past, no row where a write holds it.
@@ -2890,14 +2910,13 @@ func (q *Queries) LockPageForHistory(ctx context.Context, id pgtype.UUID) (pgtyp
 
 const lockSubtree = `-- name: LockSubtree :many
 WITH RECURSIVE sub AS (
-    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
+    SELECT r.id, 0 AS depth FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
     UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
+    SELECT c.id, sub.depth + 1 FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
 )
-SELECT n.id FROM cowork_nodes n
-WHERE n.org_grn = $1 AND n.id IN (SELECT sub.id FROM sub)
-ORDER BY n.id
-FOR UPDATE OF n
+SELECT n.id FROM sub JOIN cowork_nodes n ON n.id = sub.id
+ORDER BY sub.depth, n.id
+FOR NO KEY UPDATE OF n
 `
 
 type LockSubtreeParams struct {
@@ -2905,9 +2924,9 @@ type LockSubtreeParams struct {
 	ID     pgtype.UUID
 }
 
-// Locks a page and every page under it, in one order: a page locked is
-// neither restricted, moved nor given a page under it until the caller's
-// transaction ends.
+// Locks a page and every page under it to be changed, each after the
+// page above it: a page locked is neither restricted, moved nor given a
+// page under it until the caller's transaction ends.
 func (q *Queries) LockSubtree(ctx context.Context, arg LockSubtreeParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, lockSubtree, arg.OrgGrn, arg.ID)
 	if err != nil {

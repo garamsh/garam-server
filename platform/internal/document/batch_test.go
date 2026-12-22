@@ -150,3 +150,50 @@ func TestBatcher_WhatWaitsIsBounded(t *testing.T) {
 		})
 	}
 }
+
+// TestBatcher_ALargeEditIsNotKeptOutBySmallOnes holds that a large edit
+// that found no room is written on its next try however many small ones
+// the bot keeps sending, and that one that never comes back keeps the
+// small ones out for a moment alone.
+func TestBatcher_ALargeEditIsNotKeptOutBySmallOnes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := document.NewBatcher(&slowStore{})
+		org := grn.Org("acme")
+		large := strings.Repeat("x", document.MaxBatchBytes+1)
+		ctx, stop := context.WithCancel(t.Context())
+		var wg sync.WaitGroup
+		defer wg.Wait()
+		defer stop()
+		small := func(ctx context.Context) document.EditAnswer {
+			a, err := b.Edit(ctx, org, "b", "p", "", edits(put("", "x")))
+			if ctx.Err() == nil {
+				assert.NoError(t, err)
+			}
+			return a
+		}
+		wg.Go(func() {
+			for ctx.Err() == nil {
+				wg.Go(func() { small(ctx) })
+				time.Sleep(100 * time.Millisecond)
+			}
+		})
+		time.Sleep(5*time.Second + 50*time.Millisecond)
+
+		a, err := b.Edit(ctx, org, "b", "p", "", edits(put("", large)))
+		require.NoError(t, err)
+		require.Equal(t, document.RetryFull, a.Reason)
+		assert.Equal(t, document.RetryFull, small(ctx).Reason, "the next turn is the large one's")
+		time.Sleep(time.Until(a.RetryAt))
+		a, err = b.Edit(ctx, org, "b", "p", "", edits(put("", large)))
+		require.NoError(t, err)
+		assert.True(t, a.Applied(), "the large one is written")
+		assert.True(t, small(ctx).Applied(), "and small ones after it")
+
+		time.Sleep(time.Second)
+		a, err = b.Edit(ctx, org, "b", "p", "", edits(put("", large)))
+		require.NoError(t, err)
+		require.Equal(t, document.RetryFull, a.Reason)
+		time.Sleep(2*document.BotWriteEvery + time.Millisecond)
+		assert.True(t, small(ctx).Applied(), "a turn nobody takes is given up")
+	})
+}

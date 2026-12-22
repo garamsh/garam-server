@@ -73,12 +73,18 @@ IDs, and what a notice stores.
    - A moment past the 30 days of decision 3 goes to the last version
      kept at or before it.
    - Values are fitted to the properties the parent defines now, and a
-     link to a room that is gone is dropped.
+     link to a room that is gone is dropped. A value the page holds
+     that no property defines stays, out of sight (ADR-0373).
    - `document.write` is asked on every page it may change, the pages
      under it included. If it would change one that was refused,
      nothing is changed and the answer names no page. A child that
-     would lose a value with the sheet counts as changed. Decision 5
-     asks the same. It takes at most 2000 pages.
+     would lose a value with the sheet alone and may not be written
+     keeps it, out of sight, as with any change of a sheet (ADR-0373
+     decision 10), and the answer says nothing of it. Decision 5 asks
+     the same. It takes at most 2000 pages.
+   - No restriction and no share is reverted. A page it puts in the
+     trash or takes out of it goes off its public link, as in any trip
+     to the trash.
    - The policy service is asked before the transaction. Inside it,
      under the lock that moves and sharing take, the restrictions,
      shares and places of those pages and of the ones above are
@@ -93,7 +99,8 @@ IDs, and what a notice stores.
    version is older than the 30 days of decision 3, or was never kept by
    itself, it is refused with `cowork.history` rather than done in part.
    The replay runs before the page is locked and again if the page was
-   written meanwhile; after three times it runs under the lock.
+   written meanwhile; after three times it runs under the lock. A
+   replay that fails fails the take-back, and nothing is changed.
 6. **A block is a line, named by the Yjs item ID of the line break that
    opens it.** The first line is always `first`. A whole-text write
    moves no line break of a line it keeps. Which line is which is
@@ -113,8 +120,10 @@ IDs, and what a notice stores.
    otherwise it is applied and marks its blocks for three minutes. One
    bot's edits of a page are written together, at most every two
    seconds. At most 100 edits, or 1 MiB of them, wait for a page: one
-   past that answers `retry` with a time and no reason. A person's edit
-   is never refused for a mark.
+   past that answers `retry` with a time and no reason. One of more than
+   512 KiB that found no room by its bytes has the next turn: until two
+   seconds past that time, smaller ones of that bot for that page answer
+   the same. A person's edit is never refused for a mark.
 8. **A bot writes 60 times a minute in an organization.** The count is
    kept in `cowork_bot_writes`, so it holds across processes. A batch
    of block edits counts once, and any other write counts per request.
@@ -152,6 +161,18 @@ IDs, and what a notice stores.
     changed.
 13. **A version names a cause's page only to who may read that page.**
     The rest of the cause is shown.
+14. **Pages are locked from the top down.** A write locks a page `FOR NO
+    KEY UPDATE`, which lets the rows that name the page be written. Only
+    a delete locks it `FOR UPDATE`.
+    - Pages are locked by how deep they are and then by ID. What locks
+      more than a page and the one it is under takes the
+      organization's lock of decision 4 before any row, the lock
+      ADR-0373 has every change of a list take: a revert, a take-back, a
+      move, a change of a sheet, the trash, a restore and a delete.
+    - A transaction that postgres ends for a deadlock runs again from
+      its start, five times at most. Starting a meeting and adding an
+      action item lock a room before the page above it and rely on
+      that.
 
 ## Rejected alternatives
 
@@ -198,6 +219,11 @@ IDs, and what a notice stores.
   deploy a replica of the release before still deletes updates at a
   fold and records no change, so a take-back over those minutes is
   refused too.
+- For a moment after a page's sharing changes, the policy service can
+  answer from before it. A revert asked for in that moment can change a
+  child that was just restricted.
+- A change of a sheet, the trash, a restore and a delete wait for a
+  revert or a take-back in hand in the organization.
 - An editor line with hard line breaks in it is one block in the editor
   and several on the platform. An Enter pressed at the start of a line
   leaves the line's ID on the empty line above.
