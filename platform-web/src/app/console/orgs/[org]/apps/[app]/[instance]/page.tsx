@@ -216,6 +216,7 @@ export default async function InstancePage({ params, searchParams }: Params) {
     installation.data.botHosting ||
     (bots.status === "ok" && bots.data.length > 0);
   const outcomes = report.status === "ok" ? report.data.outcomes : [];
+  const running = report.status === "ok" ? report.data.running : [];
   const botsTab = !showsBots ? null : bots.status === "ok" ? (
     <DeclaredBots
       bots={await Promise.all(
@@ -228,6 +229,7 @@ export default async function InstancePage({ params, searchParams }: Params) {
             await lookupBotAvailability(org, bot.id),
             r.name,
             t,
+            running,
           ),
         })),
       )}

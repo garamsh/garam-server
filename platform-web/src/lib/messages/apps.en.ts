@@ -181,6 +181,7 @@ export const appsEn = {
   "apps.declared.unread": "Its state could not be read.",
   "apps.declared.applied": "Setup applied",
   "apps.declared.appliedOn": "{place} applied this bot's setup.",
+  "apps.declared.runningOn": "Running on {place}.",
   "apps.declared.setupFailed": "{place} could not set up this bot.",
   "apps.declared.reporting": "Reporting normally.",
   "apps.declared.stopped": "Stopped on {place}.",

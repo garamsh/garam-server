@@ -243,6 +243,20 @@ export type DeclarationOutcome = Pick<
 export type InstanceReport = {
   lastContactAt: string | null;
   outcomes: DeclarationOutcome[];
+  running: RunningCondition[];
+};
+
+/**
+ * The `Running` condition of a garam-owned Bot as its cluster reported
+ * it (garam-bot runtime.md §The status contract), of the object's
+ * generation the report carries. Display data (REP-9).
+ */
+export type RunningCondition = {
+  /** The declaration's identifier. */
+  id: string;
+  status: "True" | "False";
+  reason: string;
+  message?: string;
 };
 
 const DeclarationOutcomeParser = parserFor<DeclarationOutcome>()(
@@ -260,6 +274,47 @@ const DeclarationOutcomeParser = parserFor<DeclarationOutcome>()(
   }),
 );
 
+const ReportedBot = z.object({
+  kind: z.literal("Bot"),
+  owner: z.literal("garam"),
+  declarationId: z.string(),
+  generation: z.number(),
+  status: z.object({
+    conditions: z.array(z.record(z.string(), z.unknown())),
+  }),
+});
+
+const Running = z.object({
+  type: z.literal("Running"),
+  status: z.enum(["True", "False"]),
+  reason: z.string(),
+  message: z.string().optional(),
+  observedGeneration: z.number(),
+});
+
+/**
+ * Each Bot's `Running` condition where it is of the object as reported.
+ * A status is kept as its cluster wrote it, so one of another shape says
+ * nothing rather than fail the read.
+ */
+function runningConditions(objects: unknown[]): RunningCondition[] {
+  return objects.flatMap((object) => {
+    const bot = ReportedBot.safeParse(object);
+    if (!bot.success) return [];
+    const { declarationId, generation, status } = bot.data;
+    return status.conditions.flatMap((condition) => {
+      const running = Running.safeParse(condition);
+      if (!running.success || running.data.observedGeneration !== generation) {
+        return [];
+      }
+      const { reason, message } = running.data;
+      return [
+        { id: declarationId, status: running.data.status, reason, message },
+      ];
+    });
+  });
+}
+
 /** An instance's last contact and what its latest report made of each declaration. */
 export function lookupInstanceReport(
   org: string,
@@ -272,12 +327,16 @@ export function lookupInstanceReport(
       z.object({
         lastContactAt: z.string().nullable(),
         report: z
-          .object({ declarations: z.array(DeclarationOutcomeParser) })
+          .object({
+            declarations: z.array(DeclarationOutcomeParser),
+            objects: z.array(z.unknown()).optional(),
+          })
           .nullable(),
       }),
     ).then(({ lastContactAt, report }) => ({
       lastContactAt,
       outcomes: report?.declarations ?? [],
+      running: runningConditions(report?.objects ?? []),
     })),
   );
 }

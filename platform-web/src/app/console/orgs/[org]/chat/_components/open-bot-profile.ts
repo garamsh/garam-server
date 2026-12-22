@@ -31,7 +31,10 @@ type Reads = {
 /** The bot a chat is open with. */
 export type OpenBot = {
   profile: BotProfile;
-  /** Whether it is working, or on its way to: it is waited for. */
+  /**
+   * Whether it is waited for: it is working, on its way to, or, on a
+   * cluster, nothing says why it would not answer.
+   */
   answers: boolean;
   /** Whether what its state is told from was answered. */
   read: boolean;
@@ -77,7 +80,7 @@ export async function openBot(
         chatHref: null,
         settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}?tab=settings`),
       },
-      answers: ANSWERS.has(state.tone),
+      answers: state.answers,
       read: state.availability !== "unread",
       trouble: state.told && state.tone !== "ok" ? state.sentence : null,
     };

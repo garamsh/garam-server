@@ -34,6 +34,8 @@ const PRESENCE_TONE = {
 /** A cluster bot's state, with what its cluster said of a setup it refused. */
 export type ClusterBotState = BotState & {
   clusterMessage: string | null;
+  /** Whether a message to it is waited for. */
+  answers: boolean;
   /** garam's judgement as it was read. */
   availability: Awaited<ReturnType<typeof lookupBotAvailability>>;
   /** Whether the state is something known of the bot, not a read that failed. */
@@ -79,7 +81,9 @@ export function reportedSetups(org: string) {
     const outcome = outcomes.find(
       (o) => o.generation === declaration?.generation,
     );
-    return declaration && outcome ? { declaration, outcome } : null;
+    return declaration && outcome
+      ? { declaration, outcome, running: reported.data.running }
+      : null;
   };
 }
 
@@ -106,6 +110,7 @@ export async function clusterBotState(
         availability,
         bot.instanceName,
         t,
+        setup.running,
       )
     : availabilityState(availability, bot.instanceName, t);
   return {
@@ -113,7 +118,10 @@ export async function clusterBotState(
     label: state.label,
     sentence: state.sentence,
     clusterMessage:
-      (setup?.outcome.outcome !== "applied" && setup?.outcome.message) || null,
+      (setup?.outcome.outcome !== "applied" && setup?.outcome.message) ||
+      state.detail ||
+      null,
+    answers: state.answers,
     availability,
     // A refused setup is known whatever became of the judgement's read.
     told:

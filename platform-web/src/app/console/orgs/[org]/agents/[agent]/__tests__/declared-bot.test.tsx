@@ -219,6 +219,92 @@ describe("the page of a declared bot no report names", () => {
     },
   );
 
+  // The Bot object a connector reports (cluster-connection REP-2), its
+  // `Running` condition as the operator writes it.
+  function serveRunning(
+    status: string,
+    reason: string,
+    message: string,
+    observedGeneration = 3,
+  ) {
+    serveDeclared();
+    serveOutcome("applied");
+    server.use(
+      http.get(`${PLACE}/report`, () =>
+        HttpResponse.json({
+          lastContactAt: "2026-12-17T00:00:00Z",
+          report: {
+            declarations: [{ id: BOT, generation: 1, outcome: "applied" }],
+            objects: [
+              {
+                apiVersion: "bot.garam.sh/v1alpha1",
+                kind: "Bot",
+                namespace: "org-acme",
+                name: "g10-bot",
+                uid: "u1",
+                owner: "garam",
+                generation: 3,
+                cluster: "grn:acme/iam/instance/i-1a2b3c",
+                declarationId: BOT,
+                orphaned: false,
+                status: {
+                  observedGeneration,
+                  conditions: [
+                    {
+                      type: "Running",
+                      status,
+                      reason,
+                      message,
+                      observedGeneration,
+                      lastTransitionTime: "2026-12-17T00:00:00Z",
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+      ),
+    );
+  }
+
+  it("says a bot is working where its cluster reports it running", async () => {
+    serveRunning("True", "Running", "The runtime reports the bot running.");
+    await renderAgent();
+
+    const card = screen.getByRole("region", { name: "Status" });
+    expect(card).toHaveTextContent("Working");
+    expect(card).toHaveTextContent("Running on Lab cluster.");
+    expect(card).not.toHaveTextContent("Setup applied");
+  });
+
+  it.each([
+    ["Starting", "The runtime has not reported ready yet.", "Starting"],
+    ["WaitingForControllerTrust", "No trust bundle yet.", "Starting"],
+    ["BotInvalid", "The persona names no role.", "Setup failed"],
+    ["Failed", "The runtime exited Error.", "Not responding"],
+  ])(
+    "reads a Running of False for %s, its words folded away",
+    async (reason, message, label) => {
+      serveRunning("False", reason, message);
+      await renderAgent();
+
+      const card = screen.getByRole("region", { name: "Status" });
+      expect(card).toHaveTextContent(label);
+      const said = within(card).getByText(`${reason}: ${message}`);
+      expect(said.closest("details")).not.toHaveAttribute("open");
+    },
+  );
+
+  it("says only that the setup was applied where Running is of an earlier generation", async () => {
+    serveRunning("True", "Running", "The runtime reports the bot running.", 2);
+    await renderAgent();
+
+    const card = screen.getByRole("region", { name: "Status" });
+    expect(card).toHaveTextContent("Setup applied");
+    expect(card).not.toHaveTextContent("Working");
+  });
+
   it("ignores a refusal of an earlier generation", async () => {
     serveDeclared();
     serveOutcome("conflict", 0);

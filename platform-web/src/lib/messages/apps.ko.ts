@@ -179,6 +179,7 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.declared.unread": "상태를 읽지 못했습니다.",
   "apps.declared.applied": "설정 적용됨",
   "apps.declared.appliedOn": "{place}에 설정이 적용됐습니다.",
+  "apps.declared.runningOn": "{place}에서 실행 중입니다.",
   "apps.declared.setupFailed": "{place}에서 이 봇을 설정하지 못했습니다.",
   "apps.declared.reporting": "정상적으로 보고하고 있습니다.",
   "apps.declared.stopped": "{place}에서 멈췄습니다.",

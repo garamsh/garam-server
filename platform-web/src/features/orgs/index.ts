@@ -32,6 +32,7 @@ export {
   type Installation,
   type Instance,
   type InstanceKey,
+  type RunningCondition,
 } from "./api/apps";
 export {
   readBotModelUsage,
