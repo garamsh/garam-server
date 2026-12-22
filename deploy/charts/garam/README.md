@@ -94,7 +94,9 @@ decides:
   for the length of the rollout, which is the version-skew rule of
   ADR-0178 §Version skew during a rollout; the console's and the site's
   skew is unmeasured, and `Recreate` for the console is that ADR's
-  fallback.
+  fallback. `api.recreate: true` renders `Recreate` for the api, for the
+  one upgrade whose two releases must not run together (§The Cowork root
+  key in OpenBao Transit).
 - **A headless policy Service**, `clusterIP: None` under the same name,
   so DNS answers with every ready policy pod and a caller can balance
   over them. `spec.clusterIP` is immutable, so `helm upgrade` from a
@@ -791,10 +793,14 @@ empties `api.transit.identityFile` and sets `api.transit.tokenFile`.
 Give each workload its own role: the api's needs the Cowork key alone,
 and the machine listener's never needs it.
 
-`api.coworkSealing` is whether the rows written before the sealing are
-sealed. Set it to false for the first release over an api from before
-the sealing, which cannot read a sealed row, and back to true once no
-such pod is left.
+An api from before the sealing must not run beside one that seals: it
+loses wakes and miscounts pages. The upgrade from it sets
+`api.recreate: true`, which stops every old api pod before a new one
+starts, and is a short outage. `api.coworkSealing` is whether the rows
+written before the sealing are sealed. It is false until a deployment
+sets it, as the last step once no such pod is left, and until then those
+rows stay in plaintext, which `garam_cowork_unsealed_rows` and
+`garam cowork status` count.
 
 What the operator creates in OpenBao, the policy text and the auth role
 among them, and how the root key is rotated and the pages unsealed, are
@@ -1100,7 +1106,8 @@ covered and fails when a count is zero:
   1`, a spread of `maxSkew: 1` over `kubernetes.io/hostname` with
   `DoNotSchedule` selecting the workload's own pods, a `RollingUpdate`
   of `maxUnavailable: 0` and `maxSurge: 1` and no `Recreate`, and a
-  policy Service with `clusterIP: None`.
+  policy Service with `clusterIP: None`; and a render with
+  `api.recreate`, for `Recreate` on the api and on nothing else.
 - `chart-owner-files` — the render of `ci/full-values.yaml`, which
   names the signing key's Secret for api and machine alike, Sign in
   with Apple's key and the plugin registry credential key for api, and

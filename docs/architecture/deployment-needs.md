@@ -158,7 +158,7 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_TRANSIT_COWORK_KEY`, `GARAM_TRANSIT_CA_FILE` | with the address | refused at start; the first is the Transit key's name, `cowork-root` |
 | `GARAM_TRANSIT_IDENTITY_FILE` or `GARAM_TRANSIT_TOKEN_FILE`; `GARAM_TRANSIT_AUTH_ROLE`, `GARAM_TRANSIT_AUTH_MOUNT`, `GARAM_TRANSIT_NAMESPACE`, `GARAM_TRANSIT_MOUNT` | as for `serve machine` | as for `serve machine`; the chart renders the identity file, a token of the pod's service account, unless told otherwise |
 | `GARAM_COWORK_DEV_KEY_FILE` | no | for development and tests alone, in the place of Transit: an owner-only hex key file (ADR-0379) |
-| `GARAM_COWORK_SEALING` | no | `true`; `false` leaves the rows written before the sealing as they are, while a server from before it still runs (§Cowork root key) |
+| `GARAM_COWORK_SEALING` | no | `true`; `false`, which the chart renders unless told, leaves the rows written before the sealing as they are (§Cowork root key) |
 | `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
 | `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
 | `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up is counted against, so behind the site every sign-up shares one address's bound; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353) |
@@ -725,6 +725,7 @@ export BAO_NAMESPACE=garam
      serviceAccount:
        name: garam-api
        create: true
+     recreate: true
      coworkSealing: false
      transit:
        address: https://openbao-active.openbao.svc.cluster.local:8200
@@ -737,17 +738,38 @@ export BAO_NAMESPACE=garam
    ```
 
    `caSecretName` is a Secret with OpenBao's CA under `ca.crt`, and the
-   certificate names the address's host. `coworkSealing` is for the
-   next step.
-6. **The sealing, once every older api pod is gone.** A server from
-   before this release cannot read a sealed row: it shows an empty page
-   or an error. Its writes over one are refused by the database and
-   answer an error. With `api.coworkSealing: false` the new pods seal
-   what they write and leave every other row as it is. After the rollout
-   has ended and no older pod is left, set `api.coworkSealing: true`,
-   the default, and deploy again. Keep the rollout short: what a new pod
-   writes is sealed from its first minute, and an older pod shows that
-   empty too.
+   certificate names the address's host. **`recreate: true` is what
+   makes this deploy safe**: every api pod of the older release stops
+   before the first new one starts, so the api is away for a short
+   while. The migration runs before that, over the older pods, and
+   changes nothing they read. A deployment that does not use the value
+   scales the api to 0, waits until no api pod is left, and only then
+   deploys. What an older pod does beside a new one is below.
+6. **The sealing, last.** Once no api pod of the older release is left
+   and the new ones are ready, set `api.coworkSealing: true`, take
+   `api.recreate` out, and deploy again; that deploy rolls. Until then
+   the rows written before this release stay in plaintext, as
+   `garam_cowork_unsealed_rows` and `garam cowork status` show: the
+   value is false unless set, so a deployment that forgets it loses
+   nothing and is not finished.
+
+**An older api pod beside a new one** does harm the database does not
+stop, which is why the two never run together. What a new pod writes is
+sealed from its first minute, and over a sealed row an older pod:
+
+- has a change to a title, a body, values, a sheet, a file or a shared
+  copy, and the folding of a page's edits, refused by the database, and
+  answers an error. PostgreSQL logs the refused row, and with it the
+  beginning of the title in plaintext;
+- is **not** stopped from moving, trashing or restoring a page. Each
+  adds an empty version in plaintext to the page's history and makes the
+  page's counted bytes wrong;
+- is **not** stopped from taking a meeting's due wake, which it deletes
+  without waking anyone;
+- shows the page empty, or answers an error.
+
+A row an older pod adds, a page, a comment or an edit, is in plaintext
+until step 6.
 
 A deployment with its own way to write a token sets
 `api.transit.identityFile: ""` and `api.transit.tokenFile` instead. That
@@ -775,7 +797,9 @@ deletes the old keys, and `garam cowork status` shows how far it is.
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past
 an owner` with the GRN. That owner's pages answer an error and its rows
-stay as they are; every other owner's go on. `rewrap` leaves the key as
+stay as they are; every other owner's go on. A meeting's due wake under
+it stays too, tried again every 30 seconds, with `the meetings' wakes go
+past an owner` in the log. `rewrap` leaves the key as
 it was, names it, and ends with an error. The row's `wrapped` is put
 back from a database backup, or the root key's version it names from a
 snapshot.
@@ -787,11 +811,14 @@ in PostgreSQL's dead tuples until `VACUUM FULL` or a repack of the
 `cowork_` tables, and in the write-ahead log and the backups until those
 expire.
 
-**Going back a release.** In this order:
+**Going back a release.** No older pod starts before the last row is in
+plaintext. In this order:
 
-1. Scale `serve api` to 0. One that runs seals the rows again.
-2. Run `garam cowork unseal`. It ends with an error while a row is left
-   sealed.
+1. Scale `serve api` to 0 (`kubectl -n garam scale deploy garam-api
+   --replicas=0`, with whatever would scale it back paused), and wait
+   until no api pod is left. One that runs seals what it writes.
+2. Run `garam cowork unseal` to its end. It ends with an error while a
+   row is left sealed, and then the next steps wait.
 3. Take the schema back to the last migration the older release ships.
    `garam migrate` only goes up, so an operator runs golang-migrate's
    own tool: `migrate -path platform/migrations -database <url> goto

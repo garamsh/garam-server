@@ -88,9 +88,9 @@ func TestCoworkSealing_AServerFromBeforeItWritesNothingOverASealedRow(t *testing
 	}
 }
 
-// TestCoworkSealing_APassNotTurnedOnOnlyCounts holds what a rolling
-// release from before the sealing rests on: rows in plaintext stay so
-// and are reported while the sealing is off, and a write is sealed.
+// TestCoworkSealing_APassNotTurnedOnOnlyCounts holds what a deployment
+// that has not turned the sealing on meets: rows in plaintext stay so
+// and are reported, and a write is sealed.
 func TestCoworkSealing_APassNotTurnedOnOnlyCounts(t *testing.T) {
 	ctx := context.Background()
 	w := newSealedWorld(t, "sealoff")

@@ -651,7 +651,8 @@ func TestCoworkSealing_WithoutItsRootKeyNothingIsWrittenInPlaintext(t *testing.T
 }
 
 // TestCoworkSealing_AWakeWaitsForItsKeyAndABrokenOneIsDropped holds
-// that a meeting's wake is not lost while the root key is out of reach.
+// that a meeting's wake is not lost while the root key is out of reach,
+// and that one damaged under a key that opens is let go.
 func TestCoworkSealing_AWakeWaitsForItsKeyAndABrokenOneIsDropped(t *testing.T) {
 	ctx := context.Background()
 	w := newSealedWorld(t, "sealwake")
@@ -678,6 +679,61 @@ func TestCoworkSealing_AWakeWaitsForItsKeyAndABrokenOneIsDropped(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, due)
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`), "one that never opens holds back no other")
+}
+
+// TestCoworkSealing_AWakeWhoseKeyDoesNotOpenStaysAndHoldsBackNoOther
+// names the wrong root key, as a deployment's settings may, for an
+// organization with more due wakes than one call takes. None is lost,
+// another organization's are taken past them, the log names the owner
+// and the kind of error, and the right key brings them back.
+func TestCoworkSealing_AWakeWhoseKeyDoesNotOpenStaysAndHoldsBackNoOther(t *testing.T) {
+	ctx := context.Background()
+	w := newSealedWorld(t, "sealwakekey")
+	other := grnOf("org", "sealwakeother")
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(other, "sealwakeother")))
+	wrong, err := ca.NewAESGCMSealer(bytes.Repeat([]byte{8}, ca.KeySize))
+	require.NoError(t, err)
+	store := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(seal.NewFileRoot(wrong)))
+	page, err := store.CreateNode(ctx, other, w.owner.String(), document.NodeDraft{
+		Title: "Standup", Properties: document.Properties{
+			"when":      whenOf(t, time.Now().Add(time.Hour).UTC().Truncate(time.Second)),
+			"attendees": attendeesOf(t, grnOf("bot", "one").String(), grnOf("bot", "two").String(), grnOf("bot", "three").String()),
+		},
+	})
+	require.NoError(t, err)
+	execSQL(t, w.pool, `UPDATE cowork_wakes SET at = now() - CASE WHEN node_id = $1 THEN interval '1 second' ELSE interval '1 hour' END`, page.ID)
+	held := func() int {
+		return countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes WHERE node_id = $1`, w.child)
+	}
+	require.Equal(t, 2, held(), "due before the others")
+
+	var log lockedBuffer
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(was) })
+	for range 3 {
+		due, err := store.TakeWakes(ctx, 1)
+		require.NoError(t, err)
+		require.Len(t, due, 1, "the ones whose key opens come through")
+		assert.Equal(t, page.ID, due[0].Node)
+		require.Equal(t, 2, held(), "and those whose key does not stay")
+	}
+	due, err := store.TakeWakes(ctx, 1)
+	require.NoError(t, err)
+	assert.Empty(t, due)
+	require.Equal(t, 2, held())
+	lines := strings.Split(strings.TrimSpace(log.String()), "\n")
+	require.Len(t, lines, 4, "one line a call, not one a wake: %s", log.String())
+	for _, line := range lines {
+		assert.Contains(t, line, `"owner":"`+w.org.String()+`"`)
+		assert.Contains(t, line, `"kind":"data_loss"`)
+		assert.NotContains(t, line, secret)
+	}
+
+	due, err = w.store.TakeWakes(ctx, 10)
+	require.NoError(t, err)
+	assert.Len(t, due, 2, "the right root key opens them")
+	assert.Zero(t, held())
 }
 
 // TestCoworkSealing_NoLogOrErrorNamesTextOrAKey breaks rows and the
@@ -886,6 +942,26 @@ func TestCoworkSealing_TheRealTransitWrapsTheSpaceKeysUnderItsPolicyAlone(t *tes
 	read, err := store().Node(ctx, w.org, page.ID)
 	require.NoError(t, err, "the root's first version is not needed any more")
 	assert.Equal(t, secret, read.Title)
+
+	misnamed, err := transit.NewRoot(transit.Settings{
+		Address: key.bao.addr, CAFile: key.bao.caFile, TokenFile: key.tokenFile, Mount: key.mount, Key: "cowork-rot",
+	})
+	require.NoError(t, err)
+	_, err = documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(misnamed)).CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{
+		Title: secret, Properties: document.Properties{"when": whenOf(t, time.Now().Add(time.Hour)), "attendees": attendeesOf(t, grnOf("bot", "one").String())},
+	})
+	require.Error(t, err, "a misnamed root key seals nothing")
+	_, err = store().CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{
+		Title: secret, Properties: document.Properties{"when": whenOf(t, time.Now().Add(time.Hour)), "attendees": attendeesOf(t, grnOf("bot", "one").String())},
+	})
+	require.NoError(t, err)
+	execSQL(t, w.pool, `UPDATE cowork_wakes SET at = now() - interval '1 second'`)
+	due, err := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(misnamed)).TakeWakes(ctx, 10)
+	require.NoError(t, err)
+	assert.Empty(t, due)
+	due, err = store().TakeWakes(ctx, 10)
+	require.NoError(t, err)
+	assert.Len(t, due, 1, "nor does it lose a wake")
 
 	open, closed := store(), store()
 	_, err = open.Node(ctx, w.org, page.ID)

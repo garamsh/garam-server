@@ -2,7 +2,10 @@
 
 > Status: accepted; builds ADR-0356 decisions 7 and 11; supersedes
 > [ADR-0152](./0152-garam-may-log-in-to-openbao-with-a-workload-identity-file-beside-the-token-file.md)
-> in part (decision 11 below)
+> in part (decision 11 below), and
+> [ADR-0178](./0178-every-workload-runs-two-replicas-spread-across-nodes-and-the-database-stays-the-coordinator.md)
+> in part (its item 5 and version-skew rule, for one upgrade; decision
+> 12 below)
 > Date: 2026-12-22
 
 Drafted by the worker building S4 of the Cowork pages plan. ADR-0356
@@ -78,7 +81,10 @@ operator does by hand.
      key not opened yet is rolled back, the key is fetched, and it runs
      again. A hanging OpenBao so holds no database connection and no
      row.
-   - A due wake waits for its key.
+   - A due wake waits for its key, and is not deleted while the key does
+     not open, whatever the reason: settings that name the wrong root key
+     are put right, and a deleted wake is not. Its owner's wakes are gone
+     past, and hold back no other's.
    - `serve api` starts without reaching the root key, and does not
      start where none is named.
 6. **Every `serve api` process seals, once a minute.** A pass makes the
@@ -139,19 +145,29 @@ operator does by hand.
     This supersedes ADR-0152 where it holds the identity file to the
     owner-only rule and where it has the chart render the token file
     alone.
-12. **The database refuses what a server from before the sealing writes
-    over a sealed row.** Such a server names no key version, so its
-    plaintext would stand beside the sealed value, unread and uncounted.
+12. **A server from before the sealing never runs beside one that
+    seals.** The upgrade to this release stops every older api pod before
+    it starts a new one, a short outage: `api.recreate` in the chart. So
+    does going back, with the unsealing in between. ADR-0178 has every
+    Deployment roll and each release readable by the one before it; this
+    one upgrade is outside both.
+    - Rolling it was considered, with the database refusing what the
+      older server writes. That holds back plaintext and not the rest:
+      its moves, trashings and restores add empty versions and miscount
+      the page, it deletes sealed wakes without waking anyone, and
+      PostgreSQL logs the beginning of a refused title. Triggers for
+      each of those would outlive their one use.
     - Each sealed table has a check: past key version 0 the plaintext
       columns are empty and the sealed ones are not, and 000185's
       columns begin as a sealed value of that version does. A trigger
       refuses a live state whose revision moves without its sealed
-      state. That server's write ends in an error.
-    - Its reads cannot be refused: a sealed row reads as an empty page
-      there, or ends in an error. `GARAM_COWORK_SEALING`,
-      `api.coworkSealing` in the chart, turns the pass off for the first
-      release over older servers, and is turned on once they are gone
-      ([deployment-needs.md](../deployment-needs.md) §Cowork root key).
+      state. These stay for a server started by mistake.
+    - `GARAM_COWORK_SEALING`, `api.coworkSealing` in the chart, turns
+      the pass on. The chart leaves it off until a deployment sets it, as
+      the last step, once no older server is left
+      ([deployment-needs.md](../deployment-needs.md) §Cowork root key): a
+      deployment that forgets the line keeps its old rows readable by
+      the release before, and the gauge says it is not finished.
 
 ## Rejected alternatives
 
@@ -169,6 +185,8 @@ operator does by hand.
   The copy is not renewed, so a login after its first hour fails.
 - **An agent beside the pod to write a token file.** It is a second
   process to run and to renew, for a login garam already has.
+- **Rolling the upgrade, with a trigger for each write of the older
+  server.** See decision 12.
 - **Forgetting opened keys after a time.** It narrows what a memory
   dump holds little, since a space in use is opened again at once, and
   turns each OpenBao restart into an outage of the Cowork.

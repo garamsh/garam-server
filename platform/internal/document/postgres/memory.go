@@ -247,43 +247,73 @@ func (s *Store) Forget(ctx context.Context, org, bot grn.GRN, id string) error {
 }
 
 // TakeWakes implements document.NodeStore. A wake is deleted once it is
-// opened: one whose key cannot be reached now stays for a later call,
-// and one that will never open is dropped, so that it does not hold
-// back the ones behind it.
+// opened. One whose space key does not open, for whatever reason,
+// stays for the next call, and this one goes past every wake under that
+// key: the settings may name the wrong root key, and the wakes are good
+// once they are right. One whose key opens and that does not itself
+// will never open, and is dropped.
 func (s *Store) TakeWakes(ctx context.Context, max int) ([]document.PlannedWake, error) {
 	var out []document.PlannedWake
+	// The keys that do not open are kept across the runs of the
+	// transaction, so each run goes on from the last.
+	var orgs []string
+	var versions []int32
+	past := map[keyNeed]bool{}
 	err := s.plain(ctx, "take due wakes", func(q *queries) error {
 		out = nil
-		rows, err := q.LockDueWakes(ctx, int32(max))
-		if err != nil {
-			return pgxerr.Classify(err, "take due wakes", nil, nil)
-		}
-		taken := make([]pgtype.UUID, 0, len(rows))
-		for _, r := range rows {
-			org, err := grn.Parse(r.OrgGrn)
+		for len(out) < max {
+			rows, err := q.LockDueWakes(ctx, db.LockDueWakesParams{PastOrgs: orgs, PastVersions: versions, Max: int32(max - len(out))})
 			if err != nil {
+				return pgxerr.Classify(err, "take due wakes", nil, nil)
+			}
+			met := len(past)
+			taken := make([]pgtype.UUID, 0, len(rows))
+			for _, r := range rows {
+				org, err := grn.Parse(r.OrgGrn)
+				if err != nil {
+					taken = append(taken, r.ID)
+					continue
+				}
+				under := keyNeed{owner: ofOrg(org), version: r.KeyVersion}
+				if past[under] {
+					continue
+				}
+				if r.KeyVersion != 0 {
+					_, err := q.spaceKey(ctx, under.owner, r.KeyVersion)
+					if errors.Is(err, errNotFetched) {
+						continue
+					}
+					if err != nil {
+						slog.ErrorContext(ctx, "the meetings' wakes go past an owner", slog.String("owner", r.OrgGrn),
+							slog.String("kind", errorx.KindOf(err).String()), slog.String("error", err.Error()))
+						past[under] = true
+						orgs, versions = append(orgs, r.OrgGrn), append(versions, r.KeyVersion)
+						continue
+					}
+				}
+				who, err := q.wakeWho(ctx, org, r)
+				if err != nil && !errorx.IsKind(err, errorx.KindDataLoss) {
+					return err
+				}
 				taken = append(taken, r.ID)
-				continue
+				if err != nil {
+					slog.ErrorContext(ctx, "a meeting's wake does not open and is dropped",
+						slog.String("node", uuidString(r.NodeID)), slog.String("error", err.Error()))
+					continue
+				}
+				out = append(out, document.PlannedWake{Org: org, Node: uuidString(r.NodeID), Who: who, At: r.At.Time})
 			}
-			who, err := q.wakeWho(ctx, org, r)
-			if errorx.IsKind(err, errorx.KindDataLoss) {
-				slog.ErrorContext(ctx, "a meeting's wake does not open and is dropped",
-					slog.String("node", uuidString(r.NodeID)), slog.String("error", err.Error()))
-				taken = append(taken, r.ID)
-				continue
+			if len(q.missing) > 0 {
+				return errNotFetched
 			}
-			if errors.Is(err, errNotFetched) {
-				continue
+			if err := q.DeleteWakes(ctx, taken); err != nil {
+				return pgxerr.Classify(err, "take due wakes", nil, nil)
 			}
-			if err != nil {
-				slog.WarnContext(ctx, "a meeting's wake waits for its key",
-					slog.String("node", uuidString(r.NodeID)), slog.String("error", err.Error()))
-				continue
+			if len(past) == met {
+				return nil
 			}
-			taken = append(taken, r.ID)
-			out = append(out, document.PlannedWake{Org: org, Node: uuidString(r.NodeID), Who: who, At: r.At.Time})
 		}
-		return pgxerr.Classify(q.DeleteWakes(ctx, taken), "take due wakes", nil, nil)
+		return nil
 	})
 	if err != nil {
 		return nil, err

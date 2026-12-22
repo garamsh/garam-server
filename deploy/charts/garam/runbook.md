@@ -90,6 +90,10 @@ Between two releases, `v0.1.0-dev.N` to `v0.1.0-dev.M`:
    both Jobs are `pre-upgrade` hooks, so the new images do not start
    until each has completed. `kubectl -n garam get job` shows both at
    `1/1`.
+   An upgrade from a release from before the Cowork's sealing, chart
+   0.35.0, sets `api.recreate: true` and follows
+   `docs/architecture/deployment-needs.md` §Cowork root key: the api is
+   away between its last old pod and its first new one.
 5. **Check the result.** `helm -n garam status garam` prints
    `STATUS: deployed`, and `kubectl -n garam get deploy` shows every
    Deployment `READY` equal to `UP-TO-DATE`. Each Deployment is

@@ -87,6 +87,12 @@ api:
   # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
   # deployment with one schedulable Node sets one; zero is refused.
   replicas: 2
+  # Whether an upgrade stops every api pod before it starts a new one,
+  # a short outage, in place of rolling. True for the one upgrade from
+  # an api from before the Cowork's sealing, which must not run beside
+  # this one (ADR-0379), and false after it:
+  # docs/architecture/deployment-needs.md §Cowork root key.
+  recreate: false
   serviceAccount:
     name: ""
     create: false
@@ -208,10 +214,12 @@ api:
       key: signing.pem
     signingKeyFile: ""
   # Whether the Cowork rows written before the sealing are sealed
-  # (ADR-0379). False for the first release over an api from before it,
-  # which cannot read a sealed row, and true once no such pod is left:
-  # docs/architecture/deployment-needs.md §Cowork root key.
-  coworkSealing: true
+  # (ADR-0379). False leaves them in plaintext, counted by
+  # `garam_cowork_unsealed_rows`; what is written is sealed either way.
+  # A deployment sets it to true as the last step of
+  # docs/architecture/deployment-needs.md §Cowork root key, once no api
+  # from before the sealing is left, and keeps it so.
+  coworkSealing: false
   # The OpenBao or Vault Transit key every Cowork space key is wrapped
   # under (ADR-0379). Required: what a page says is always sealed, and
   # garam does not start without a root key. None of these carries a

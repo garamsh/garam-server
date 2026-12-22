@@ -16,13 +16,13 @@
 -- sealed yet, so no count changes here. 000185's other columns, and the
 -- sizes the pages and versions keep themselves, count it already.
 --
--- A server from before the sealing goes on writing plaintext during a
--- rolling release or after one is taken back. It names no key version,
--- so on a sealed row its write would be kept beside the sealed values,
--- read by nobody and counted by nobody. Each table therefore refuses a
--- row past key version 0 that holds plaintext or lacks a sealed value,
--- and 000185's columns one whose value does not begin with the format
--- and the key version of a sealed one.
+-- A server from before the sealing must not run beside one that seals
+-- (ADR-0379 decision 12). One that does writes plaintext and names no
+-- key version, so on a sealed row its write would be kept beside the
+-- sealed values, read by nobody and counted by nobody. Each table
+-- therefore refuses a row past key version 0 that holds plaintext or
+-- lacks a sealed value, and 000185's columns one whose value does not
+-- begin with the format and the key version of a sealed one.
 --
 -- Each partial index holds the rows still in plaintext, which the
 -- sealing takes and counts, and is empty once they are sealed.

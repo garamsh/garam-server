@@ -596,10 +596,14 @@ INSERT INTO cowork_wakes (id, node_id, who, at, key_version, who_sealed) VALUES 
 
 -- name: LockDueWakes :many
 -- The wakes whose time came, held so that two processes never take one
--- (ADR-0295); one is deleted once it is opened.
+-- (ADR-0295); one is deleted once it is opened. Those under a space key
+-- named beside its organization do not count, so that a key that does
+-- not open holds back no other's.
 SELECT w.id, n.org_grn, w.node_id, w.who, w.who_sealed, w.key_version, w.at
 FROM cowork_wakes w JOIN cowork_nodes n ON n.id = w.node_id
-WHERE w.at <= now() ORDER BY w.at LIMIT @max FOR UPDATE OF w SKIP LOCKED;
+WHERE w.at <= now()
+    AND (n.org_grn, w.key_version) NOT IN (SELECT unnest(@past_orgs::text[]), unnest(@past_versions::integer[]))
+ORDER BY w.at LIMIT @max FOR UPDATE OF w SKIP LOCKED;
 
 -- name: DeleteWakes :exec
 DELETE FROM cowork_wakes WHERE id = ANY(@ids::uuid[]);

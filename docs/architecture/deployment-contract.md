@@ -824,7 +824,10 @@ every connection of `openPool`.
 - **Two replicas per workload, spread across Nodes**, each behind a
   PodDisruptionBudget of `maxUnavailable: 1`, rolling with
   `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1`. The values
-  belong to the chart.
+  belong to the chart. The one upgrade of the api that begins the
+  Cowork's sealing recreates instead, by `api.recreate`: the release
+  before it must not run beside it
+  ([deployment-needs.md](./deployment-needs.md) §Cowork root key).
 - **Version skew.** Two releases run together during a rollout, so
   what replicas share (outbox mark kinds, claim SQL, lock keys,
   signing rows, the policy protobuf) must stay readable by the

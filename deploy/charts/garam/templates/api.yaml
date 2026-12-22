@@ -7,7 +7,7 @@ metadata:
   labels:
     {{- include "garam.labels" (dict "root" $ "component" "api") | nindent 4 }}
 spec:
-{{- include "garam.replicasAndRollout" (dict "root" $ "workload" "api") }}
+{{- include "garam.replicasAndRollout" (dict "root" $ "workload" "api" "recreate" .Values.api.recreate) }}
   selector:
     matchLabels:
       {{- include "garam.selectorLabels" (dict "root" $ "component" "api") | nindent 6 }}

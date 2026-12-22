@@ -3192,8 +3192,16 @@ func (q *Queries) LockCopyByID(ctx context.Context, id pgtype.UUID) (LockCopyByI
 const lockDueWakes = `-- name: LockDueWakes :many
 SELECT w.id, n.org_grn, w.node_id, w.who, w.who_sealed, w.key_version, w.at
 FROM cowork_wakes w JOIN cowork_nodes n ON n.id = w.node_id
-WHERE w.at <= now() ORDER BY w.at LIMIT $1 FOR UPDATE OF w SKIP LOCKED
+WHERE w.at <= now()
+    AND (n.org_grn, w.key_version) NOT IN (SELECT unnest($1::text[]), unnest($2::integer[]))
+ORDER BY w.at LIMIT $3 FOR UPDATE OF w SKIP LOCKED
 `
+
+type LockDueWakesParams struct {
+	PastOrgs     []string
+	PastVersions []int32
+	Max          int32
+}
 
 type LockDueWakesRow struct {
 	ID         pgtype.UUID
@@ -3206,9 +3214,11 @@ type LockDueWakesRow struct {
 }
 
 // The wakes whose time came, held so that two processes never take one
-// (ADR-0295); one is deleted once it is opened.
-func (q *Queries) LockDueWakes(ctx context.Context, max int32) ([]LockDueWakesRow, error) {
-	rows, err := q.db.Query(ctx, lockDueWakes, max)
+// (ADR-0295); one is deleted once it is opened. Those under a space key
+// named beside its organization do not count, so that a key that does
+// not open holds back no other's.
+func (q *Queries) LockDueWakes(ctx context.Context, arg LockDueWakesParams) ([]LockDueWakesRow, error) {
+	rows, err := q.db.Query(ctx, lockDueWakes, arg.PastOrgs, arg.PastVersions, arg.Max)
 	if err != nil {
 		return nil, err
 	}

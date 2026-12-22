@@ -76,10 +76,9 @@
 //	                       GARAM_TRANSIT_ADDR is required (ADR-0379)
 //	GARAM_COWORK_SEALING   whether serve api seals the rows written
 //	                       before the sealing, or under an older space
-//	                       key (default true). False while a release
-//	                       from before the sealing still runs, which
-//	                       cannot read a sealed row; what is written is
-//	                       sealed either way (ADR-0379)
+//	                       key (default true). False until no release
+//	                       from before the sealing is left; what is
+//	                       written is sealed either way (ADR-0379)
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone

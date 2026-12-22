@@ -492,7 +492,10 @@ schedulable Node sets one; zero is refused, since a Deployment that runs
 no pod is not one this chart describes. `RollingUpdate` with
 `maxUnavailable: 0` and `maxSurge: 1` brings a new pod up before an old
 one goes, so an upgrade is a handover and not a gap, at the price of the
-version-skew rule the ADR states. Indented for a Deployment spec.
+version-skew rule the ADR states. `recreate`, which the api alone
+passes, stops every old pod before a new one starts, for a release whose
+pods cannot run beside the ones before it (ADR-0379). Indented for a
+Deployment spec.
 */}}
 {{- define "garam.replicasAndRollout" -}}
 {{- $n := int (index .root.Values .workload).replicas -}}
@@ -501,10 +504,14 @@ version-skew rule the ADR states. Indented for a Deployment spec.
 {{- end }}
   replicas: {{ $n }}
   strategy:
+{{- if .recreate }}
+    type: Recreate
+{{- else }}
     type: RollingUpdate
     rollingUpdate:
       maxUnavailable: 0
       maxSurge: 1
+{{- end }}
 {{- end -}}
 
 {{/*
