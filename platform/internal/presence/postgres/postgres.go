@@ -21,13 +21,14 @@ import (
 
 // Store keeps the presence and work of the organizations.
 type Store struct {
-	q *db.Queries
+	pool *pgxpool.Pool
+	q    *db.Queries
 }
 
 var _ presence.Store = (*Store)(nil)
 
 // New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{q: db.New(pool)} }
+func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
 // Participant implements presence.Store.
 func (s *Store) Participant(ctx context.Context, org grn.GRN, who string) (bool, error) {
@@ -45,32 +46,6 @@ func (s *Store) ActiveBot(ctx context.Context, org grn.GRN, who string) (bool, e
 		return false, pgxerr.Classify(err, "resolve registered bot", nil, nil)
 	}
 	return found, nil
-}
-
-// Report implements presence.Store.
-func (s *Store) Report(ctx context.Context, org grn.GRN, who string, st presence.Status, now time.Time) error {
-	err := s.q.ReportPresence(ctx, db.ReportPresenceParams{
-		OrgGrn: org.String(), Who: who, Status: string(st), SeenAt: pgtype.Timestamptz{Time: now, Valid: true},
-		SameBefore:    pgtype.Timestamptz{Time: now.Add(-presence.MinGap), Valid: true},
-		ChangedBefore: pgtype.Timestamptz{Time: now.Add(-presence.MinChangeGap), Valid: true},
-	})
-	if err != nil {
-		return pgxerr.Classify(err, "report presence", nil, nil)
-	}
-	return nil
-}
-
-// Entries implements presence.Store.
-func (s *Store) Entries(ctx context.Context, org grn.GRN) ([]presence.Entry, error) {
-	rows, err := s.q.ListPresence(ctx, org.String())
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list presence", nil, nil)
-	}
-	out := make([]presence.Entry, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, presence.Entry{Who: r.ParticipantGrn, Status: presence.Status(r.Status), SeenAt: r.SeenAt.Time})
-	}
-	return out, nil
 }
 
 // Give implements presence.Store.
