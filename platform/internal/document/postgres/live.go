@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,14 +19,14 @@ import (
 
 var _ document.LiveStore = (*Store)(nil)
 
-// lockLive locks a page or a canvas the organization's members reach
-// and that is neither reserved nor in the trash, and reads it.
-func lockLive(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.Node, error) {
-	n, err := lock(ctx, q, org, id, "")
+// lockLive locks a page or a canvas the call reaches and that is
+// neither reserved, a bot's home page nor in the trash, and reads it.
+func lockLive(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string) (document.Node, error) {
+	n, err := lock(ctx, q, org, id, reach)
 	if err != nil {
 		return document.Node{}, err
 	}
-	if n.Reserved != "" || n.TrashedAt != nil {
+	if n.Reserved != "" || n.ID == reach || n.TrashedAt != nil {
 		return document.Node{}, document.ErrReserved
 	}
 	if !document.Live(n.Kind) {
@@ -52,7 +53,7 @@ func (s *Store) live(ctx context.Context, q *db.Queries, n document.Node) (docum
 	if err != nil {
 		return document.LiveState{}, pgxerr.Classify(err, "read the live state", nil, nil)
 	}
-	ups, err := q.LiveUpdates(ctx, db.LiveUpdatesParams{NodeID: pid, After: row.Revision})
+	ups, err := q.LiveUpdates(ctx, db.LiveUpdatesParams{NodeID: pid, After: row.Revision, Through: math.MaxInt64})
 	if err != nil {
 		return document.LiveState{}, pgxerr.Classify(err, "read the live updates", nil, nil)
 	}
@@ -119,7 +120,7 @@ func announce(ctx context.Context, q *db.Queries, a liveAnnouncement) error {
 func (s *Store) JoinLive(ctx context.Context, org grn.GRN, id string) (document.LiveSync, error) {
 	var out document.LiveSync
 	err := s.tx(ctx, org, "join live", func(q *db.Queries) error {
-		n, err := lockLive(ctx, q, org, id)
+		n, err := lockLive(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
@@ -141,7 +142,7 @@ func (s *Store) JoinLive(ctx context.Context, org grn.GRN, id string) (document.
 func (s *Store) LiveSince(ctx context.Context, org grn.GRN, id string, vector []byte) (document.LiveSync, error) {
 	var out document.LiveSync
 	err := s.tx(ctx, org, "read live", func(q *db.Queries) error {
-		n, err := lockLive(ctx, q, org, id)
+		n, err := lockLive(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
@@ -166,7 +167,7 @@ func (s *Store) LiveSince(ctx context.Context, org grn.GRN, id string, vector []
 func (s *Store) PushLive(ctx context.Context, org grn.GRN, editor, id string, update []byte) (document.LivePush, error) {
 	var out document.LivePush
 	err := s.tx(ctx, org, "push live", func(q *db.Queries) error {
-		cur, err := lockLive(ctx, q, org, id)
+		cur, err := lockLive(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
@@ -209,7 +210,7 @@ func (s *Store) Writing(ctx context.Context, org grn.GRN, id string) ([]document
 // CheckLive implements document.LiveStore.
 func (s *Store) CheckLive(ctx context.Context, org grn.GRN, id string) error {
 	return s.tx(ctx, org, "check live", func(q *db.Queries) error {
-		_, err := lockLive(ctx, q, org, id)
+		_, err := lockLive(ctx, q, org, id, "")
 		return err
 	})
 }

@@ -17,8 +17,8 @@ import (
 
 // lockBlocks locks a page read and changed by its blocks, with its Yjs
 // state.
-func (s *Store) lockBlocks(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.Node, document.LiveState, error) {
-	n, err := lockLive(ctx, q, org, id)
+func (s *Store) lockBlocks(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string) (document.Node, document.LiveState, error) {
+	n, err := lockLive(ctx, q, org, id, reach)
 	if errors.Is(err, document.ErrNotLive) || (err == nil && n.Kind != document.NodePage) {
 		err = document.ErrNoBlocks
 	}
@@ -31,11 +31,11 @@ func (s *Store) lockBlocks(ctx context.Context, q *db.Queries, org grn.GRN, id s
 
 // Blocks implements document.EditStore. A page nobody has edited live
 // gets its Yjs state here, since that is what names its blocks.
-func (s *Store) Blocks(ctx context.Context, org grn.GRN, id string) (int, []document.Block, error) {
+func (s *Store) Blocks(ctx context.Context, org grn.GRN, id, reach string) (int, []document.Block, error) {
 	var version int
 	var blocks []document.Block
 	err := s.tx(ctx, org, "read blocks", func(q *db.Queries) error {
-		n, st, err := s.lockBlocks(ctx, q, org, id)
+		n, st, err := s.lockBlocks(ctx, q, org, id, reach)
 		if err != nil {
 			return err
 		}
@@ -47,11 +47,11 @@ func (s *Store) Blocks(ctx context.Context, org grn.GRN, id string) (int, []docu
 }
 
 // EditBlocks implements document.EditStore.
-func (s *Store) EditBlocks(ctx context.Context, org grn.GRN, editor, id string, bot bool, edits []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
+func (s *Store) EditBlocks(ctx context.Context, org grn.GRN, editor, id, reach string, bot bool, edits []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
 	var answers []document.EditAnswer
 	var wait time.Duration
 	err := s.tx(ctx, org, "edit page", func(q *db.Queries) error {
-		cur, st, err := s.lockBlocks(ctx, q, org, id)
+		cur, st, err := s.lockBlocks(ctx, q, org, id, reach)
 		if err != nil {
 			return err
 		}

@@ -1,12 +1,17 @@
 package api
 
 import (
+	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // The operations that change a page by its blocks and take changes back
@@ -16,6 +21,106 @@ import (
 // causeNoted is the kind of a cause whose writer gave a note and named
 // no item. The pinned description has no name for it yet.
 const causeNoted apigen.CoworkPageCauseKind = "edit"
+
+// memory is the bot whose memory a page is in and its home page there,
+// the zero value for a page that is in none.
+type memory struct {
+	bot  grn.GRN
+	home string
+}
+
+// coworkPastOn is coworkOn for a route on a page's blocks or its past,
+// which a page of a bot's memory has too (garam's ADR-0363 decision
+// 10). Such a page is reached by its bot and by whoever the policy
+// service allows to watch the bot, as its owner is (memoryCall), and is
+// unknown to anyone else. A bot's write is counted where counted is
+// set.
+func (s *Server) coworkPastOn(r *http.Request, orgSlug apigen.Org, action, id string, who func(*http.Request) (*user.User, error), counted bool) (*caller, memory, error) {
+	c, err := s.coworkOn(r, orgSlug, action, id, who)
+	if err != nil {
+		return nil, memory{}, err
+	}
+	name, home, err := s.cowork.MemoryOf(r.Context(), c.org, id)
+	if err != nil {
+		return nil, memory{}, err
+	}
+	in := memory{}
+	if home != "" {
+		in = memory{bot: registration.NewBotGRN(c.org, name), home: home}
+		if c.user.GRN.String() != in.bot.String() {
+			watches, err := s.allows(r, c, in.bot, org.ActionBotWatch)
+			if err != nil {
+				return nil, memory{}, err
+			}
+			if !watches {
+				return nil, memory{}, document.ErrUnknownNode
+			}
+		}
+	}
+	if counted {
+		err = s.admitBot(r.Context(), c)
+	}
+	return c, in, err
+}
+
+// grantTries is how often a call that changes several pages asks who
+// may change them, where that changes before it is made.
+const grantTries = 3
+
+// granted runs do with the pages a revert or a take-back of the page id
+// may change that the policy service lets the caller write, each asked
+// on its own. do refuses a page that is not among them, and is run
+// again where their restrictions changed since they were asked about.
+func (s *Server) granted(r *http.Request, c *caller, id, reach string, under bool, do func(document.Grant) error) error {
+	var err error
+	for range grantTries {
+		var w document.Writes
+		if w, err = s.cowork.Writes(r.Context(), c.org, id, reach, under); err != nil {
+			return err
+		}
+		may, err2 := visible(s, r, c, org.ActionDocumentWrite, w.Pages, func(id string) grn.GRN { return docOf(c.org, id) })
+		if err2 != nil {
+			return err2
+		}
+		g := document.Grant{Pages: make(map[string]bool, len(may)), Stamp: w.Stamp}
+		for _, id := range may {
+			g.Pages[id] = true
+		}
+		if err = do(g); !errors.Is(err, document.ErrGrant) {
+			return err
+		}
+	}
+	return err
+}
+
+// hideCauses leaves out of versions the pages their changes were for
+// that the caller may not read: a history does not say of a page that
+// it is there.
+func (s *Server) hideCauses(r *http.Request, c *caller, versions []document.NodeVersion) error {
+	var pages []string
+	for _, v := range versions {
+		for _, change := range v.Causes {
+			if p := change.Why.Page; p != "" && !slices.Contains(pages, p) {
+				pages = append(pages, p)
+			}
+		}
+	}
+	if len(pages) == 0 {
+		return nil
+	}
+	reads, err := visible(s, r, c, org.ActionDocumentRead, pages, func(id string) grn.GRN { return docOf(c.org, id) })
+	if err != nil {
+		return err
+	}
+	for _, v := range versions {
+		for i := range v.Causes {
+			if why := &v.Causes[i].Why; !slices.Contains(reads, why.Page) {
+				why.Page = ""
+			}
+		}
+	}
+	return nil
+}
 
 func causeToAPI(c document.Change) apigen.CoworkPageCause {
 	out := apigen.CoworkPageCause{
@@ -36,12 +141,12 @@ func causeToAPI(c document.Change) apigen.CoworkPageCause {
 
 // ListCoworkPageBlocks lists a page's blocks with their IDs.
 func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentRead, id)
+	c, in, err := s.coworkPastOn(r, orgSlug, org.ActionDocumentRead, id, s.actor, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	version, blocks, err := s.cowork.Blocks(r.Context(), c.org, id)
+	version, blocks, err := s.cowork.Blocks(r.Context(), c.org, id, in.home)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -88,7 +193,7 @@ func (s *Server) pageEdit(r *http.Request, c *caller, body apigen.CoworkPageEdit
 func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
 	// The store counts a bot's edits as it writes them, so those it
 	// writes together count once.
-	c, err := s.coworkOn(r, orgSlug, org.ActionDocumentWrite, id, s.actor)
+	c, in, err := s.coworkPastOn(r, orgSlug, org.ActionDocumentWrite, id, s.actor, false)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -103,17 +208,22 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	before, err := s.cowork.Node(r.Context(), c.org, id)
+	var before document.Node
+	if in.home != "" {
+		before, err = s.cowork.MemoryNode(r.Context(), c.org, in.bot, id)
+	} else {
+		before, err = s.cowork.Node(r.Context(), c.org, id)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	var answer document.EditAnswer
 	if editor := c.user.GRN.String(); isRegisteredBot(c.user) {
-		answer, err = s.coworkEdits.Edit(r.Context(), c.org, editor, before.ID, edit)
+		answer, err = s.coworkEdits.Edit(r.Context(), c.org, editor, before.ID, in.home, edit)
 	} else {
 		var answers []document.EditAnswer
-		if answers, _, err = s.cowork.EditBlocks(r.Context(), c.org, editor, before.ID, false, []document.PageEdit{edit}); err == nil {
+		if answers, _, err = s.cowork.EditBlocks(r.Context(), c.org, editor, before.ID, in.home, false, []document.PageEdit{edit}); err == nil {
 			answer, err = answers[0], answers[0].Err
 		}
 	}
@@ -122,15 +232,22 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		return
 	}
 	if !answer.Applied() {
-		reason := apigen.CoworkPageEditAnswerReason(answer.Reason)
-		out := apigen.CoworkPageEditAnswer{Outcome: apigen.CoworkPageEditRetry, Reason: &reason, Blocks: &answer.Blocks}
+		out := apigen.CoworkPageEditAnswer{Outcome: apigen.CoworkPageEditRetry}
+		if answer.Reason != document.RetryFull {
+			// The pinned description has no reason for one past what
+			// waits: retryAt alone says when to send it again.
+			reason := apigen.CoworkPageEditAnswerReason(answer.Reason)
+			out.Reason, out.Blocks = &reason, &answer.Blocks
+		}
 		if !answer.RetryAt.IsZero() {
 			out.RetryAt = &answer.RetryAt
 		}
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	s.wakeEdited(r, c, before, edit)
+	if in.home == "" {
+		s.wakeEdited(r, c, before, edit)
+	}
 	writeJSON(w, http.StatusOK, apigen.CoworkPageEditAnswer{Outcome: apigen.CoworkPageEditApplied, Version: &answer.Version})
 }
 
@@ -151,7 +268,7 @@ func (s *Server) wakeEdited(r *http.Request, c *caller, before document.Node, ed
 // RevertCoworkPage takes a page, or it and the pages under it, back to
 // a version or a moment.
 func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentWrite, id)
+	c, in, err := s.coworkPastOn(r, orgSlug, org.ActionDocumentWrite, id, s.actor, true)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -171,14 +288,12 @@ func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 	if body.At != nil {
 		to.At = *body.At
 	}
-	if to.Under {
-		if _, err := s.mayDeleteUnder(r, c, id, org.ActionDocumentWrite); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
-	reverted, err := s.cowork.Revert(r.Context(), c.org, c.user.GRN.String(), id, to)
-	if err != nil {
+	var reverted []document.Reverted
+	if err := s.granted(r, c, id, in.home, to.Under, func(g document.Grant) (err error) {
+		to.Grant = g
+		reverted, err = s.cowork.Revert(r.Context(), c.org, c.user.GRN.String(), id, in.home, to)
+		return err
+	}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -196,7 +311,7 @@ func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 // TakeBackCoworkPageChanges takes back one person's or one bot's
 // changes to a page since a version.
 func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentWrite, id)
+	c, in, err := s.coworkPastOn(r, orgSlug, org.ActionDocumentWrite, id, s.actor, true)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -206,10 +321,14 @@ func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	version, kept, err := s.cowork.TakeBack(r.Context(), c.org, c.user.GRN.String(), id, document.TakeBack{
-		Principal: body.Principal, Since: body.Since, Note: chatQuery(body.Note),
-	})
-	if err != nil {
+	var version int
+	var kept []string
+	if err := s.granted(r, c, id, in.home, false, func(g document.Grant) (err error) {
+		version, kept, err = s.cowork.TakeBack(r.Context(), c.org, c.user.GRN.String(), id, in.home, document.TakeBack{
+			Principal: body.Principal, Since: body.Since, Note: chatQuery(body.Note), Grant: g,
+		})
+		return err
+	}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -222,7 +341,7 @@ func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Reques
 
 // NameCoworkPageVersion names a version of a page.
 func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, version int) {
-	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentWrite, id)
+	c, in, err := s.coworkPastOn(r, orgSlug, org.ActionDocumentWrite, id, s.actor, true)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -232,7 +351,10 @@ func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	v, err := s.cowork.NameVersion(r.Context(), c.org, id, version, body.Name)
+	v, err := s.cowork.NameVersion(r.Context(), c.org, id, in.home, version, body.Name)
+	if err == nil {
+		err = s.hideCauses(r, c, []document.NodeVersion{v})
+	}
 	if err != nil {
 		writeError(w, err)
 		return

@@ -402,9 +402,16 @@ page nothing narrows. What it decides:
     for five minutes or 50 changed blocks; a version can be named, and
     a name closes it. Any other change is a version of its own.
   - A page, or a page and those under it, goes back to a version or a
-    moment, refused whole where one page is refused. One principal's
-    changes since a version are taken back, leaving what others changed
-    after. Both are new changes.
+    moment, refused whole where it would change a page the caller may
+    not write. One principal's changes since a version are taken back,
+    leaving what others changed after. Both are new changes. A page of
+    a bot's memory goes back the same way, for the bot and for a holder
+    of `iam:bot.watch` on it.
+  - Updates and their checkpoints are deleted after 30 days, every hour
+    by each API process, so one principal's changes are taken back that
+    far. Versions and the rows of `cowork_changes` stay.
+  - `cowork_page_bytes` counts what each page holds, kept by triggers in
+    the transaction that writes, and an organization's use is their sum.
   - A block is a line of the body, named by the Yjs item ID of the line
     break that opens it, `first` for the first line. A bot edits by
     block; another bot's edit of the block within three minutes is told

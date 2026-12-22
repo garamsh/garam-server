@@ -207,6 +207,8 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 	}
 	var out document.Sharing
 	err = s.tx(ctx, org, "share page", func(q *db.Queries) error {
+		// A revert or a take-back that asked who may write the page is
+		// made before this or asks again (ADR-0380).
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}

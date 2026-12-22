@@ -32,6 +32,12 @@ const (
 	MaxVersionNameRunes = 100
 	// MaxRevertPages is the most pages one revert takes back.
 	MaxRevertPages = TreeNodes
+	// HistoryLasts is how long the updates to a page's text are kept one
+	// by one: one principal's changes are taken back as far, and a
+	// version taken over by later ones is read as far. The kept versions
+	// and what each change was have no such end.
+	HistoryLasts = historyDays * 24 * time.Hour
+	historyDays  = 30
 )
 
 // Sentinel errors of versions.
@@ -46,9 +52,19 @@ var (
 		map[string]string{"max": strconv.Itoa(MaxRevertPages)})
 	ErrPrincipal = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.principal",
 		"the principal whose changes are taken back is the GRN of a person or a bot", nil)
-	// ErrHistory is a version from before each change was kept.
+	// ErrHistory is a version from before the changes that are kept one
+	// by one: past HistoryLasts, or before each was kept.
 	ErrHistory = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.history",
-		"this page's changes were not kept one by one that far back: name a later version, or take the whole page back", nil)
+		fmt.Sprintf("this page's changes are not kept one by one that far back, which is %d days at most: name a later version, "+
+			"or take the whole page back to a version", historyDays), map[string]string{"days": strconv.Itoa(historyDays)})
+	// ErrGrant is a change of several pages whose places or restrictions
+	// changed since the caller was asked about them.
+	ErrGrant = errorx.NewWithCode(errorx.KindAborted, "cowork.grant",
+		"who may change these pages changed meanwhile: try again", nil)
+	// ErrNotWritable is a change that would reach a page the caller may
+	// not change. It names no page.
+	ErrNotWritable = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.not_writable",
+		"this would change a page under it that you may not change", nil)
 )
 
 // CauseKind is what a change was for.
@@ -414,16 +430,10 @@ func putEntry[T any](entries []T, h held, is func(T) bool) ([]T, error) {
 	return slices.Insert(entries, min(h.at, len(entries)), e), nil
 }
 
-// TakeBackBody answers the update that undoes, in the page whose state
-// is now, the updates of changes principal made, and the body it
-// leaves. since is the state the changes were made after, updates
-// theirs in order, and mine which of them are principal's. The update
-// is nil where it changes nothing.
-func TakeBackBody(e Engine, kind NodeKind, since []byte, updates [][]byte, mine []bool, now LiveState) ([]byte, string, error) {
-	undo, err := e.TakeBack(since, updates, mine)
-	if err != nil {
-		return nil, "", err
-	}
+// TakeBackBody answers undo, an update Engine.TakeBack made of a page's
+// updates, and the body it leaves in the page whose state is now. The
+// update is nil where it changes nothing.
+func TakeBackBody(e Engine, kind NodeKind, undo []byte, now LiveState) ([]byte, string, error) {
 	d, err := open(e, now)
 	if err != nil {
 		return nil, "", err
@@ -460,6 +470,23 @@ func VersionName(s string) (string, error) {
 	return s, nil
 }
 
+// Grant is the pages a call that reaches past the page it names may
+// change: Pages, which the policy service was asked about, and Stamp,
+// what decided their access as it stood then (Writes). A page it does
+// not hold refuses the call.
+type Grant struct {
+	Pages map[string]bool
+	Stamp string
+}
+
+// Writes are the pages a revert or a take-back of a page may change,
+// itself among them, and what decides who may as it stands: the
+// restrictions, shares and places of those pages and of the ones above.
+type Writes struct {
+	Pages []string
+	Stamp string
+}
+
 // Revert is where a page goes back to: Version, or the moment At where
 // Version is 0; with Under, the pages under it too.
 type Revert struct {
@@ -467,6 +494,7 @@ type Revert struct {
 	At      time.Time
 	Under   bool
 	Note    string
+	Grant   Grant
 }
 
 // Check answers the revert with its note trimmed, or refuses it.
@@ -503,6 +531,7 @@ type TakeBack struct {
 	Principal string
 	Since     int
 	Note      string
+	Grant     Grant
 }
 
 // Check answers the take-back with its note trimmed, or refuses it.
@@ -521,15 +550,19 @@ func (t TakeBack) Check() (TakeBack, error) {
 // VersionStore keeps what takes a page's changes back.
 type VersionStore interface {
 	EditStore
+	// Writes answers the pages a revert of id, with those under it where
+	// under is set, or a take-back in it may change.
+	Writes(ctx context.Context, org grn.GRN, id, reach string, under bool) (Writes, error)
 	// Revert takes a page, or it and the pages under it, back, and
-	// answers each page it changed, this one first.
-	Revert(ctx context.Context, org grn.GRN, editor, id string, to Revert) ([]Reverted, error)
+	// answers each page it changed, this one first. ErrGrant is a Grant
+	// made before who may change them changed.
+	Revert(ctx context.Context, org grn.GRN, editor, id, reach string, to Revert) ([]Reverted, error)
 	// TakeBack takes back one principal's changes to a page, and answers
 	// the version that made, 0 where there was nothing to take back, and
 	// the fields it left because someone else changed them after.
-	TakeBack(ctx context.Context, org grn.GRN, editor, id string, of TakeBack) (version int, kept []string, err error)
+	TakeBack(ctx context.Context, org grn.GRN, editor, id, reach string, of TakeBack) (version int, kept []string, err error)
 	// NameVersion names a version of a page; an empty name takes it off.
-	NameVersion(ctx context.Context, org grn.GRN, id string, version int, name string) (NodeVersion, error)
+	NameVersion(ctx context.Context, org grn.GRN, id, reach string, version int, name string) (NodeVersion, error)
 	// Notices answers up to max of what others' changes tell the person
 	// user, the latest first, after the cursor. The title is the page's
 	// as it is now: the caller asks whether user may read it.

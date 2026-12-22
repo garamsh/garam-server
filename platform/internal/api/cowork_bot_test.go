@@ -31,6 +31,72 @@ type botCowork struct {
 	edited         []document.PageEdit
 	answer         document.EditAnswer
 	notices        []document.Notice
+	// versions are those of every page, under the pages a revert or a
+	// take-back may change, and moved how often who may change them
+	// changes before one is made.
+	versions []document.NodeVersion
+	trash    []document.Node
+	under    []string
+	moved    int
+	grants   []document.Grant
+	reaches  []string
+}
+
+func (s *botCowork) MemoryOf(_ context.Context, _ grn.GRN, id string) (string, string, error) {
+	if of := s.memory[id]; of != "" {
+		bot, err := grn.Parse(of)
+		return bot.Identifier, "home of " + bot.Identifier, err
+	}
+	return "", "", nil
+}
+
+func (s *botCowork) MemoryNode(_ context.Context, _, bot grn.GRN, id string) (document.Node, error) {
+	if s.memory[id] != bot.String() {
+		return document.Node{}, document.ErrUnknownNode
+	}
+	return s.nodes[id], nil
+}
+
+func (s *botCowork) Blocks(_ context.Context, _ grn.GRN, _, reach string) (int, []document.Block, error) {
+	s.reaches = append(s.reaches, reach)
+	return 1, nil, nil
+}
+
+func (s *botCowork) Versions(_ context.Context, _ grn.GRN, _, reach string) ([]document.NodeVersion, error) {
+	s.reaches = append(s.reaches, reach)
+	return s.versions, nil
+}
+
+func (s *botCowork) Version(_ context.Context, _ grn.GRN, _, reach string, _ int) (document.NodeVersion, error) {
+	s.reaches = append(s.reaches, reach)
+	return s.versions[0], nil
+}
+
+func (s *botCowork) NameVersion(ctx context.Context, org grn.GRN, id, reach string, v int, _ string) (document.NodeVersion, error) {
+	return s.Version(ctx, org, id, reach, v)
+}
+
+func (s *botCowork) Writes(_ context.Context, _ grn.GRN, id, _ string, _ bool) (document.Writes, error) {
+	return document.Writes{Pages: append([]string{id}, s.under...), Stamp: fmt.Sprint(s.moved)}, nil
+}
+
+func (s *botCowork) Trash(context.Context, grn.GRN) ([]document.Node, error) { return s.trash, nil }
+
+func (s *botCowork) take(reach string, g document.Grant) error {
+	s.reaches, s.grants = append(s.reaches, reach), append(s.grants, g)
+	if s.moved > 0 {
+		s.moved--
+		return document.ErrGrant
+	}
+	return nil
+}
+
+func (s *botCowork) Revert(_ context.Context, _ grn.GRN, _, _, reach string, to document.Revert) ([]document.Reverted, error) {
+	return nil, s.take(reach, to.Grant)
+}
+
+func (s *botCowork) TakeBack(_ context.Context, _ grn.GRN, _, _, reach string, of document.TakeBack) (int, []string, error) {
+	return 0, []string{}, s.take(reach, of.Grant)
 }
 
 func (s *botCowork) AdmitBotWrite(context.Context, grn.GRN, string) error {
@@ -40,7 +106,8 @@ func (s *botCowork) AdmitBotWrite(context.Context, grn.GRN, string) error {
 	return nil
 }
 
-func (s *botCowork) EditBlocks(_ context.Context, _ grn.GRN, _, _ string, _ bool, e []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
+func (s *botCowork) EditBlocks(_ context.Context, _ grn.GRN, _, _, reach string, _ bool, e []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
+	s.reaches = append(s.reaches, reach)
 	s.edited = append(s.edited, e...)
 	out := make([]document.EditAnswer, len(e))
 	for i := range out {

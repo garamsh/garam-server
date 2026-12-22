@@ -5,13 +5,15 @@
 -- cowork_changes for every change to a page, naming who made it and
 -- what for; the Yjs states folded over, in cowork_live_checkpoints,
 -- beside the updates, which a fold no longer deletes; the blocks a bot
--- is writing; when each bot wrote; and what a change tells a person.
+-- is writing; when each bot wrote; what a change tells a person; and
+-- the bytes each page holds, in cowork_page_bytes, which triggers keep.
 --
 -- What this does to stored rows: no value is changed or dropped. Every
 -- page gets one row in cowork_changes for the version it stands at, so
 -- what changes after this is read from there on.
 
-LOCK TABLE cowork_nodes, cowork_node_versions, cowork_live_states, cowork_live_updates IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE cowork_nodes, cowork_node_versions, cowork_live_states, cowork_live_updates, cowork_room_messages, cowork_comments
+    IN SHARE ROW EXCLUSIVE MODE;
 
 -- opened_at is set on a version later changes may still be taken into:
 -- an automatic one nobody has named.
@@ -69,6 +71,9 @@ CREATE TABLE cowork_live_checkpoints (
 
 CREATE INDEX cowork_live_updates_editor_idx ON cowork_live_updates (node_id, editor_grn, revision DESC);
 
+-- What the history past its thirty days is found by.
+CREATE INDEX cowork_live_updates_at_idx ON cowork_live_updates (at);
+
 -- A block a bot is writing, by its ID, until a time.
 CREATE TABLE cowork_block_marks (
     node_id uuid NOT NULL REFERENCES cowork_nodes (id) ON DELETE CASCADE,
@@ -100,3 +105,81 @@ CREATE TABLE cowork_notices (
 );
 
 CREATE INDEX cowork_notices_user_idx ON cowork_notices (user_grn, at DESC);
+
+-- The bytes a page holds, with its versions, its history, its comments
+-- and its room's messages: the sum an organization's limit is read off,
+-- so no write adds up every row the organization ever kept. The
+-- triggers below keep it in the transaction that writes or deletes
+-- those rows, whoever does and by whichever cascade, and a write locks
+-- the row of its own page alone.
+CREATE TABLE cowork_page_bytes (
+    node_id uuid PRIMARY KEY REFERENCES cowork_nodes (id) ON DELETE CASCADE,
+    org_grn text NOT NULL,
+    bytes   bigint NOT NULL
+);
+
+CREATE INDEX cowork_page_bytes_org_idx ON cowork_page_bytes (org_grn);
+
+INSERT INTO cowork_page_bytes (node_id, org_grn, bytes)
+SELECT n.id, n.org_grn, n.size
+     + coalesce((SELECT sum(v.size) FROM cowork_node_versions v WHERE v.node_id = n.id), 0)
+     + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m WHERE m.room_id = n.id), 0)
+     + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k WHERE k.node_id = n.id), 0)
+     + coalesce((SELECT sum(octet_length(l.state)) FROM cowork_live_states l WHERE l.node_id = n.id), 0)
+     + coalesce((SELECT sum(octet_length(u.data)) FROM cowork_live_updates u WHERE u.node_id = n.id), 0)
+FROM cowork_nodes n;
+
+CREATE FUNCTION cowork_page_bytes_begin() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO cowork_page_bytes (node_id, org_grn, bytes) SELECT n.id, n.org_grn, n.size FROM new_rows n;
+    RETURN NULL;
+END;
+$$;
+
+-- Adds what a statement changed of a table's bytes to its pages: the
+-- first argument is the column naming the page, the second what a row
+-- of the table counts. A page being deleted has no row left to add to.
+CREATE FUNCTION cowork_page_bytes_add() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    v_rows text;
+BEGIN
+    v_rows := concat_ws(' UNION ALL ',
+        CASE WHEN TG_OP <> 'DELETE' THEN format('SELECT %I AS node_id, %s AS n FROM new_rows', TG_ARGV[0], TG_ARGV[1]) END,
+        CASE WHEN TG_OP <> 'INSERT' THEN format('SELECT %I AS node_id, -(%s) AS n FROM old_rows', TG_ARGV[0], TG_ARGV[1]) END);
+    EXECUTE format('UPDATE cowork_page_bytes b SET bytes = b.bytes + d.n
+        FROM (SELECT r.node_id, sum(r.n)::bigint AS n FROM (%s) r WHERE r.node_id IS NOT NULL
+              GROUP BY r.node_id HAVING sum(r.n) <> 0) d
+        WHERE b.node_id = d.node_id', v_rows);
+    RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER cowork_page_bytes_insert AFTER INSERT ON cowork_nodes
+    REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION cowork_page_bytes_begin();
+CREATE TRIGGER cowork_page_bytes_update AFTER UPDATE ON cowork_nodes
+    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT
+    EXECUTE FUNCTION cowork_page_bytes_add('id', 'size');
+
+DO $$
+DECLARE
+    v record;
+BEGIN
+    FOR v IN SELECT * FROM (VALUES
+        ('cowork_node_versions',    'node_id', 'size'),
+        ('cowork_room_messages',    'room_id', 'octet_length(body)'),
+        ('cowork_comments',         'node_id', 'octet_length(body)'),
+        ('cowork_live_states',      'node_id', 'octet_length(state)'),
+        ('cowork_live_updates',     'node_id', 'octet_length(data)'),
+        ('cowork_live_checkpoints', 'node_id', 'octet_length(state)'),
+        ('cowork_changes',          'node_id', 'coalesce(octet_length(note), 0) + coalesce(octet_length(was), 0)')
+    ) AS t (tab, page, bytes)
+    LOOP
+        EXECUTE format('CREATE TRIGGER cowork_page_bytes_insert AFTER INSERT ON %I REFERENCING NEW TABLE AS new_rows
+            FOR EACH STATEMENT EXECUTE FUNCTION cowork_page_bytes_add(%L, %L)', v.tab, v.page, v.bytes);
+        EXECUTE format('CREATE TRIGGER cowork_page_bytes_update AFTER UPDATE ON %I REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
+            FOR EACH STATEMENT EXECUTE FUNCTION cowork_page_bytes_add(%L, %L)', v.tab, v.page, v.bytes);
+        EXECUTE format('CREATE TRIGGER cowork_page_bytes_delete AFTER DELETE ON %I REFERENCING OLD TABLE AS old_rows
+            FOR EACH STATEMENT EXECUTE FUNCTION cowork_page_bytes_add(%L, %L)', v.tab, v.page, v.bytes);
+    END LOOP;
+END;
+$$;

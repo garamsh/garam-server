@@ -849,7 +849,7 @@ func (s *Server) ListCoworkNodeVersions(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	versions, err := s.cowork.Versions(r.Context(), c.org, id)
+	versions, err := s.cowork.Versions(r.Context(), c.org, id, "")
 	if err != nil {
 		writeError(w, err)
 		return
@@ -869,7 +869,7 @@ func (s *Server) GetCoworkNodeVersion(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	v, err := s.cowork.Version(r.Context(), c.org, id, version)
+	v, err := s.cowork.Version(r.Context(), c.org, id, "", version)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -155,7 +155,9 @@ func TestTakeBackBody_UndoesOnePrincipalsUpdatesAndKeepsWhatAnEditorHoldsUnsent(
 	adaEd.receive(updates[0])
 	unsent := adaEd.edit(document.Op{Insert: "typing "})
 
-	update, body, err := document.TakeBackBody(s.e, document.NodePage, base, updates, mine, s.state)
+	undo, err := s.e.TakeBack(base, updates, mine)
+	require.NoError(t, err)
+	update, body, err := document.TakeBackBody(s.e, document.NodePage, undo, s.state)
 	require.NoError(t, err)
 	assert.Equal(t, "one\ntwo\nthree ADA", body)
 	s.keep(update, body)
@@ -164,7 +166,9 @@ func TestTakeBackBody_UndoesOnePrincipalsUpdatesAndKeepsWhatAnEditorHoldsUnsent(
 	adaEd.catchUp(s)
 	assert.Equal(t, s.body, adaEd.text())
 
-	none, _, err := document.TakeBackBody(s.e, document.NodePage, base, updates, []bool{false, false, false}, s.state)
+	undo, err = s.e.TakeBack(base, updates, []bool{false, false, false})
+	require.NoError(t, err)
+	none, _, err := document.TakeBackBody(s.e, document.NodePage, undo, s.state)
 	require.NoError(t, err)
 	assert.Nil(t, none)
 }

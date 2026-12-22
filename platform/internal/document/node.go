@@ -305,8 +305,10 @@ type NodeStore interface {
 	// privileged lets it delete what another member made. checked is as
 	// TrashNode's.
 	PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool, checked []string) error
-	Versions(ctx context.Context, org grn.GRN, id string) ([]NodeVersion, error)
-	Version(ctx context.Context, org grn.GRN, id string, version int) (NodeVersion, error)
+	// Versions and Version read a page's past. reach is the home page of
+	// the bot whose memory the page is in, "" outside it.
+	Versions(ctx context.Context, org grn.GRN, id, reach string) ([]NodeVersion, error)
+	Version(ctx context.Context, org grn.GRN, id, reach string, version int) (NodeVersion, error)
 	// Scan answers up to max pages outside the trash and the bots'
 	// memory, the latest change first, after the cursor, with their
 	// bodies: what a search, a backlink read and the agenda open.
@@ -341,6 +343,10 @@ type NodeStore interface {
 // made the first time it is reached. A page it is given is the home or
 // under it, and any other answers as unknown (ADR-0295).
 type MemoryStore interface {
+	// MemoryOf answers the identifier of the bot in whose memory the page
+	// id is and the ID of its home page, both "" for a page that is in
+	// none.
+	MemoryOf(ctx context.Context, org grn.GRN, id string) (bot, home string, err error)
 	// Home answers the ID of the bot's home page, made if it is not.
 	Home(ctx context.Context, org, bot grn.GRN) (string, error)
 	// Memory answers the pages under the page parent of the bot's
@@ -572,6 +578,20 @@ func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node,
 func Fit(in *Node, v Properties) Properties {
 	defs := Defined(in)
 	return PropertiesOf(defs.Fit(v.Values(defs)))
+}
+
+// FitOver fits v to what parent defines, over cur: a value of cur's that
+// parent does not read stays as it is, out of sight (Shown).
+func FitOver(parent *Node, v, cur Properties) Properties {
+	out, read := Fit(parent, v), Fit(parent, cur)
+	for id, raw := range cur {
+		_, shown := read[id]
+		_, put := out[id]
+		if !shown && !put {
+			out[id] = raw
+		}
+	}
+	return out
 }
 
 // Shown are the values of v that a reader of the page is shown: the ones

@@ -52,25 +52,48 @@ IDs, and what a notice stores.
    went on from in `cowork_live_checkpoints` at the first fold and
    every 500 revisions. A version's text is read from the nearest
    checkpoint and the updates after it.
+   - Updates and checkpoints are kept for 30 days, the constant
+     `document.HistoryLasts`. Every hour each API process deletes what
+     is older, one page at a time, and keeps one checkpoint: the state
+     the deleted updates made. Kept versions and the rows of
+     `cowork_changes` are not deleted.
+   - A number that later changes were taken into is read for those 30
+     days. After them it is refused, and the kept versions are read
+     as before.
 4. **A revert.**
    - The page named goes to the version or the moment asked for. The
      pages under it go to that version's moment.
    - A page made under it since goes to the trash, unless it holds a
      page that is older. A page trashed since, by its last trashing,
      comes back. A page moved in or out since stays where it is, and
-     no page's place is reverted.
+     no page's place is reverted. A page that was in the trash at that
+     moment, by its own trashing or by that of a page between it and
+     the one named, stays as it is. The trashings are read from the
+     page's versions, whose kinds name them.
+   - A moment past the 30 days of decision 3 goes to the last version
+     kept at or before it.
    - Values are fitted to the properties the parent defines now, and a
      link to a room that is gone is dropped.
-   - It asks `document.write` on every page it changes, and what S3
-     asks before a page and those under it are deleted. If one page is
-     refused, nothing is changed. It takes at most 2000 pages.
+   - `document.write` is asked on every page it may change, the pages
+     under it included. If it would change one that was refused,
+     nothing is changed and the answer names no page. A child that
+     would lose a value with the sheet counts as changed. Decision 5
+     asks the same. It takes at most 2000 pages.
+   - The policy service is asked before the transaction. Inside it,
+     under the lock that moves and sharing take, the restrictions,
+     shares and places of those pages and of the ones above are
+     compared with what was asked about. Where they differ the caller
+     is asked about again, three times at most.
    - It tells nobody by a notice.
 5. **A take-back.** The body is replayed from the version with Yjs's
    undo tracking the principal's updates alone, and the undo is a new
    update. A title, value, sheet entry or view goes back where that
    principal was the last to change it; one changed after by someone
-   else stays, and the answer names it. Before the history decision 3
-   keeps, it is refused rather than done in part.
+   else stays, and the answer names it. Where a change since that
+   version is older than the 30 days of decision 3, or was never kept by
+   itself, it is refused with `cowork.history` rather than done in part.
+   The replay runs before the page is locked and again if the page was
+   written meanwhile; after three times it runs under the lock.
 6. **A block is a line, named by the Yjs item ID of the line break that
    opens it.** The first line is always `first`. A whole-text write
    moves no line break of a line it keeps. Which line is which is
@@ -89,7 +112,9 @@ IDs, and what a notice stores.
    another bot marks answers `retry` with the time the mark ends;
    otherwise it is applied and marks its blocks for three minutes. One
    bot's edits of a page are written together, at most every two
-   seconds. A person's edit is never refused for a mark.
+   seconds. At most 100 edits, or 1 MiB of them, wait for a page: one
+   past that answers `retry` with a time and no reason. A person's edit
+   is never refused for a mark.
 8. **A bot writes 60 times a minute in an organization.** The count is
    kept in `cowork_bot_writes`, so it holds across processes. A batch
    of block edits counts once, and any other write counts per request.
@@ -111,7 +136,33 @@ IDs, and what a notice stores.
       no longer read.
     - The table also takes the kind `done`. Nothing sends it yet.
 
+11. **The bytes of a page are counted as they are written.**
+    `cowork_page_bytes` holds one row for each page, with what the
+    page, its versions, its history, its comments and its room's
+    messages hold. Triggers change it in the transaction that writes or
+    deletes those rows, cascades included. An organization's use is the
+    sum of its pages' rows, so a write locks the row of its own page
+    alone.
+12. **A bot's memory has the same past.** The five operations and the
+    reads of versions reach a page of a bot's memory for that bot and
+    for whoever holds `iam:bot.watch` on it, as its owner does, with
+    `document.read` or `document.write` on the page (ADR-0363 decision
+    10 of garam). Anyone else is told there is no such page. A revert
+    stays under the bot's home page, and the home page itself is not
+    changed.
+13. **A version names a cause's page only to who may read that page.**
+    The rest of the cause is shown.
+
 ## Rejected alternatives
+
+- **Add up the organization's rows at each write.** It needs no table,
+  and it reads every update the organization keeps while the page is
+  locked.
+- **One counter for each organization.** The sum is one read, and every
+  write in the organization would wait for the one before it.
+- **Count in the store's functions.** It needs no trigger, and a
+  cascade, an older replica or a later writer would leave the count
+  wrong.
 
 - **Merge the changes of an automatic version into one row.** It is
   smaller, and who set a status, and from what, would be lost.
@@ -136,13 +187,17 @@ IDs, and what a notice stores.
   `platform/internal/document/postgres` read or write them. The rows of
   `cowork_live_updates` now stay after a fold, so sealing them matters
   for as long as the page exists.
-- A page's storage grows with every update made to it, and nothing
-  trims it.
+- One principal's changes are taken back for 30 days. What is older
+  goes back by version, with what everyone changed since.
+- A page's versions and its rows in `cowork_changes` still grow with
+  its use, and nothing trims them.
+- A change to what a counted column holds, as sealing makes, changes
+  the expression its triggers count by too.
 - History starts at migration `000185`. A take-back from a version
-  whose updates an earlier fold deleted is refused.
-- A page of a bot's memory answers 404 to the five operations, as it
-  does to the rest of the page routes. A bot's owner cannot revert a
-  memory page through them.
+  whose updates an earlier fold deleted is refused. During a rolling
+  deploy a replica of the release before still deletes updates at a
+  fold and records no change, so a take-back over those minutes is
+  refused too.
 - An editor line with hard line breaks in it is one block in the editor
   and several on the platform. An Enter pressed at the start of a line
   leaves the line's ID on the empty line above.

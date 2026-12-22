@@ -59,7 +59,7 @@ func TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchem
 	require.NoError(t, err)
 	pushed, err = store.PushLive(ctx, w.org, ada, page.ID, second)
 	require.NoError(t, err)
-	versions, err := store.Versions(ctx, w.org, page.ID)
+	versions, err := store.Versions(ctx, w.org, page.ID, "")
 	require.NoError(t, err)
 	var kept []int
 	for _, v := range versions {

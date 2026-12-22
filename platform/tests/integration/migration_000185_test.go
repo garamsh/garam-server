@@ -51,28 +51,32 @@ func TestMigration000185_APageKeepsItsPastAndIsReadBackFromTheUpgradeOn(t *testi
 	require.NoError(t, m.Migrate(185))
 	store := documentpg.New(p, engine)
 	ctx := t.Context()
+	may := liveWorld{store: store, w: registrationWorld{org: org, pool: p}}
+	countedBytes(t, may, "the pages from before")
 	body := "just before\nafter\n"
 	_, err = store.ChangeNode(ctx, org, ada, page, document.NodeChange{Body: &body, Version: 3})
 	require.NoError(t, err)
 	body = "just before\nafter\nmore\n"
 	_, err = store.ChangeNode(ctx, org, ada, page, document.NodeChange{Body: &body, Version: 4})
 	require.NoError(t, err)
-	versions, err := store.Versions(ctx, org, page)
+	versions, err := store.Versions(ctx, org, page, "")
 	require.NoError(t, err)
 	require.Len(t, versions, 3, "the versions before the upgrade take nothing in")
-	fourth, err := store.Version(ctx, org, page, 4)
+	fourth, err := store.Version(ctx, org, page, "", 4)
 	require.NoError(t, err)
 	assert.Equal(t, "just before\nafter\n", fourth.Body)
 
-	_, _, err = store.TakeBack(ctx, org, ada, page, document.TakeBack{Principal: ada, Since: 1})
+	_, _, err = may.takeBack(t, ada, page, document.TakeBack{Principal: ada, Since: 1})
 	require.ErrorIs(t, err, document.ErrHistory)
-	_, _, err = store.TakeBack(ctx, org, ada, page, document.TakeBack{Principal: ada, Since: 3})
+	_, _, err = may.takeBack(t, ada, page, document.TakeBack{Principal: ada, Since: 3})
 	require.NoError(t, err)
 	n, err := store.Node(ctx, org, page)
 	require.NoError(t, err)
 	assert.Equal(t, "just before\n", n.Body)
-	_, err = store.Revert(ctx, org, ada, page, document.Revert{Version: 1})
+	_, err = may.revert(t, ada, page, document.Revert{Version: 1})
 	require.NoError(t, err, "a version kept before it is reverted to")
+
+	countedBytes(t, may, "what is written after")
 
 	require.NoError(t, m.Migrate(180))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE body = E'before\n'`))

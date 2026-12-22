@@ -69,6 +69,9 @@ const (
 	RetryWriting RetryReason = "writing"
 	// RetryChanged is a block that no longer says what the edit read.
 	RetryChanged RetryReason = "changed"
+	// RetryFull is an edit past what waits to be written with others
+	// (Batcher).
+	RetryFull RetryReason = "full"
 )
 
 // EditAnswer is what became of an edit: applied, with the page's
@@ -77,7 +80,8 @@ type EditAnswer struct {
 	Version int
 	Reason  RetryReason
 	// RetryAt is when the other bot's mark ends, where Reason is
-	// RetryWriting.
+	// RetryWriting, and when the page is written next where it is
+	// RetryFull.
 	RetryAt time.Time
 	Blocks  []string
 	// Err refuses this edit, whatever became of those written with it.
@@ -279,16 +283,18 @@ func ApplyEdits(e Engine, s LiveState, others []WritingMark, edits []PageEdit) (
 	return out, nil
 }
 
-// EditStore keeps the edits of pages by their blocks.
+// EditStore keeps the edits of pages by their blocks. reach is the home
+// page of the bot whose memory a call is on, which it does not leave,
+// and "" for the organization's pages, which the memory is none of.
 type EditStore interface {
 	// Blocks answers a page's blocks and the version they stand at.
-	Blocks(ctx context.Context, org grn.GRN, id string) (int, []Block, error)
+	Blocks(ctx context.Context, org grn.GRN, id, reach string) (int, []Block, error)
 	// EditBlocks applies edits to a page as one write of editor's. Where
 	// bot is set, a block another bot is writing answers RetryWriting,
 	// what is written is marked, and a write sooner than BotWriteEvery
 	// after the bot's last one to the page is not made: wait is how long
 	// it still has.
-	EditBlocks(ctx context.Context, org grn.GRN, editor, id string, bot bool, edits []PageEdit) (answers []EditAnswer, wait time.Duration, err error)
+	EditBlocks(ctx context.Context, org grn.GRN, editor, id, reach string, bot bool, edits []PageEdit) (answers []EditAnswer, wait time.Duration, err error)
 	// AdmitBotWrite counts a write of bot in org, and refuses the one
 	// past BotWritesPerMinute.
 	AdmitBotWrite(ctx context.Context, org grn.GRN, bot string) error

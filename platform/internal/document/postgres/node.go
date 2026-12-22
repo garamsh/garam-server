@@ -563,11 +563,12 @@ func (s *Store) change(ctx context.Context, org grn.GRN, editor, id string, c do
 // changeHeld changes cur, which q's transaction holds locked.
 func (s *Store) changeHeld(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, c document.NodeChange) (document.Node, error) {
 	old := func(v int) (string, error) {
-		was, err := s.versionAt(ctx, q, cur, v)
+		was, err := s.versionAt(ctx, q, cur, v, nil)
 		// A version below the current one is missing only where the
-		// pushes of an editor took it over before each change was kept:
-		// what was read there has changed since.
-		if errors.Is(err, document.ErrVersion) && v < cur.Version {
+		// pushes of an editor took it over before each change was kept,
+		// or longer ago than the changes are: what was read there has
+		// changed since.
+		if errors.Is(err, document.ErrHistory) || errors.Is(err, document.ErrVersion) && v < cur.Version {
 			return "", document.ErrConflict
 		}
 		return was.Body, err
@@ -708,7 +709,11 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 				if err := s.keep(ctx, q, org, next, &set, write{kind: kindSheet}); err != nil {
 					return err
 				}
-				if err := s.refit(ctx, q, org, set, document.Cause{}, answered(c.Writable)); err != nil {
+				loses, err := answered(ctx, q, org, c.Writable)
+				if err != nil {
+					return err
+				}
+				if err := s.refit(ctx, q, org, set, write{loses: loses}); err != nil {
 					return err
 				}
 				next = set
@@ -747,44 +752,41 @@ func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string,
 		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindSheet}); err != nil {
 			return err
 		}
-		return s.refit(ctx, q, org, next, document.Cause{}, answered(writable))
+		loses, err := answered(ctx, q, org, writable)
+		if err != nil {
+			return err
+		}
+		return s.refit(ctx, q, org, next, write{loses: loses})
 	})
 	return next, err
 }
 
 // answered is which children a caller asked about may lose a value: the
 // ones among writable, each while its reach is the one it was answered
-// for. One restricted or shared otherwise since keeps what it has.
-func answered(writable map[string]string) mayLose {
-	return func(ctx context.Context, q *db.Queries, org grn.GRN) (func(id string) bool, error) {
-		held, err := reaches(ctx, q, org, slices.Collect(maps.Keys(writable)))
-		return func(id string) bool {
-			reach, asked := writable[id]
-			return asked && held[id] == reach
-		}, err
-	}
+// for. One restricted or shared otherwise since keeps what it has. The
+// organization's lock (LockMoves) is held, so the reach stays as it is
+// read.
+func answered(ctx context.Context, q *db.Queries, org grn.GRN, writable map[string]string) (func(id string) bool, error) {
+	held, err := reaches(ctx, q, org, slices.Collect(maps.Keys(writable)))
+	return func(id string) bool {
+		reach, asked := writable[id]
+		return asked && held[id] == reach
+	}, err
 }
 
-// mayLose reads, under the organization's lock (LockMoves), which
-// children a change of the sheet above them may take a value from.
-type mayLose func(ctx context.Context, q *db.Queries, org grn.GRN) (func(id string) bool, error)
-
-// refit keeps, in each child of the page in that may lose a value, the
-// ones the properties of its sheet hold. A child that loses one changed
-// with the sheet, by who changed that and for what they did. Any other
-// child keeps what it has: it is shown none of it while no property
-// defines it (document.Shown), and has it again where one does.
-func (s *Store) refit(ctx context.Context, q *db.Queries, org grn.GRN, in document.Node, why document.Cause, lose mayLose) error {
+// refit keeps, in each child of the page in that with.loses names, the
+// values the properties of its sheet hold. A child that loses one
+// changed with the sheet, by who changed that and for what they did:
+// with is the write that changed it. Any other child keeps what it has:
+// it is shown none of it while no property defines it (document.Shown),
+// and has it again where one does.
+func (s *Store) refit(ctx context.Context, q *db.Queries, org grn.GRN, in document.Node, with write) error {
 	rows, err := q.ChildProperties(ctx, db.ChildPropertiesParams{OrgGrn: org.String(), Parent: mustID(in.ID)})
 	if err != nil {
 		return pgxerr.Classify(err, "read children", nil, nil)
 	}
-	loses, err := lose(ctx, q, org)
-	if err != nil {
-		return err
-	}
 	for _, r := range rows {
-		if !loses(uuidString(r.ID)) {
+		if with.loses == nil || !with.loses(uuidString(r.ID)) {
 			continue
 		}
 		props, err := decodeProperties(r.Properties)
@@ -801,7 +803,7 @@ func (s *Store) refit(ctx context.Context, q *db.Queries, org grn.GRN, in docume
 		}
 		next := cur
 		next.Properties, next.Editor, next.Version = kept, in.Editor, cur.Version+1
-		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, why: why, quiet: true}); err != nil {
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, why: with.why, quiet: true}); err != nil {
 			return err
 		}
 	}

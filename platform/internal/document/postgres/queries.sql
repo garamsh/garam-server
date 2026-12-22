@@ -191,6 +191,34 @@ SELECT greatest(
     (SELECT coalesce(max(v.version), 0) FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.at <= @at),
     (SELECT coalesce(max(c.version), 0) FROM cowork_changes c WHERE c.node_id = @node_id AND c.at <= @at))::integer AS version;
 
+-- name: KeptVersionUntil :one
+-- The last version kept at a version or before it, 0 where none is.
+SELECT coalesce(max(v.version), 0)::integer AS version FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version <= @version;
+
+-- name: TrashedAtMoment :one
+-- Whether the last of a page's own trips to the trash and out of it by
+-- a moment was one to it. No later change takes those versions over.
+SELECT coalesce((SELECT v.kind = 'trash' FROM cowork_node_versions v
+                 WHERE v.node_id = @node_id AND v.kind IN ('trash', 'restore') AND v.at <= @at
+                 ORDER BY v.version DESC LIMIT 1), false)::boolean AS trashed;
+
+-- name: PageAndChildren :many
+-- A page and the pages right under it, in the trash or not.
+SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND (c.id = @id OR c.parent_id = @id) ORDER BY c.id;
+
+-- name: AccessStamp :one
+-- One value that changes with the restrictions, the shares and the
+-- places of pages and of the pages above the page root.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @root
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT coalesce(md5(string_agg(concat_ws(' ', n.id, coalesce(n.parent_id::text, '-'), n.listed_only,
+           (SELECT string_agg(s.recipient_grn || '=' || s.role, ',' ORDER BY s.recipient_grn) FROM cowork_shares s WHERE s.node_id = n.id)),
+           ';' ORDER BY n.id)), '')::text AS stamp
+FROM cowork_nodes n WHERE n.org_grn = @org_grn AND (n.id = ANY(@ids::uuid[]) OR n.id IN (SELECT id FROM up));
+
 -- name: PutVersionName :exec
 -- Names a version, which closes it: later changes make their own.
 UPDATE cowork_node_versions SET name = sqlc.narg('name'), opened_at = NULL WHERE node_id = @node_id AND version = @version;
@@ -235,12 +263,18 @@ SELECT version, by_grn, cause, cause_page, cause_version, cause_at, cause_princi
 FROM cowork_changes WHERE node_id = @node_id AND (cause IS NOT NULL OR note IS NOT NULL)
 ORDER BY version, seq;
 
+-- name: ChangesOfVersion :many
+-- The changes a kept version holds: those since the one kept before it.
+SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, marker, at
+FROM cowork_changes c
+WHERE c.node_id = @node_id AND c.version <= @version
+  AND c.version > coalesce((SELECT max(v.version) FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version < @version), 0)
+ORDER BY version, seq;
+
 -- name: RevisionAt :one
--- The live revision a page stood at in a version, -1 where none of the
--- changes up to it was one to its live text, and whether a change made
--- that version.
-SELECT coalesce(max(revision), -1)::bigint AS revision, coalesce(bool_or(version = @version), false)::boolean AS made
-FROM cowork_changes WHERE node_id = @node_id AND version <= @version;
+-- The live revision a page stood at in a version: 0, what its live text
+-- began at, where none of the changes up to it was one to that text.
+SELECT coalesce(max(revision), 0)::bigint AS revision FROM cowork_changes WHERE node_id = @node_id AND version <= @version;
 
 -- name: UnkeptVersions :one
 -- Whether changes after a version were made before each was kept.
@@ -400,22 +434,9 @@ SELECT f.media_type, f.data FROM cowork_files f JOIN cowork_nodes n ON n.id = f.
 WHERE n.org_grn = @org_grn AND f.node_id = @node_id;
 
 -- name: CoworkUsage :one
-WITH o AS (SELECT @org_grn::text AS grn)
-SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k JOIN cowork_nodes n ON n.id = k.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(l.state)) FROM cowork_live_states l JOIN cowork_nodes n ON n.id = l.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(u.data)) FROM cowork_live_updates u JOIN cowork_nodes n ON n.id = u.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(p.state)) FROM cowork_live_checkpoints p JOIN cowork_nodes n ON n.id = p.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(coalesce(octet_length(h.note), 0) + coalesce(octet_length(h.was), 0)) FROM cowork_changes h
-                  JOIN cowork_nodes n ON n.id = h.node_id, o WHERE n.org_grn = o.grn), 0))::bigint AS bytes;
+-- The bytes the organization's pages hold: each page's are counted as
+-- its rows are written.
+SELECT coalesce(sum(b.bytes), 0)::bigint AS bytes FROM cowork_page_bytes b WHERE b.org_grn = @org_grn;
 
 -- name: ListPageTree :many
 -- Every page outside the trash and the bots' memory, with the memory
@@ -820,20 +841,55 @@ WHERE s.id = @id AND s.recipient_grn = @recipient_grn;
 SELECT state, revision FROM cowork_live_states WHERE node_id = @node_id;
 
 -- name: LiveUpdates :many
--- The updates kept after a revision, whoever made them.
-SELECT revision, data, editor_grn, at FROM cowork_live_updates WHERE node_id = @node_id AND revision > @after ORDER BY revision;
+-- The updates kept after a revision and up to another, whoever made
+-- them.
+SELECT revision, data, editor_grn, at FROM cowork_live_updates
+WHERE node_id = @node_id AND revision > @after AND revision <= @through ORDER BY revision;
 
 -- name: LiveCheckpoint :one
--- The last state folded at a revision or before it, null as revision
--- for the first one there is.
+-- The last state folded at a revision or before it.
 SELECT s.state, s.revision FROM (
     SELECT l.state, l.revision FROM cowork_live_states l WHERE l.node_id = @node_id
     UNION ALL
     SELECT c.state, c.revision FROM cowork_live_checkpoints c WHERE c.node_id = @node_id
 ) s
-WHERE sqlc.narg('revision')::bigint IS NULL OR s.revision <= sqlc.narg('revision')::bigint
-ORDER BY CASE WHEN sqlc.narg('revision')::bigint IS NULL THEN s.revision ELSE -s.revision END
-LIMIT 1;
+WHERE s.revision <= sqlc.arg('revision')::bigint
+ORDER BY s.revision DESC LIMIT 1;
+
+-- name: LiveRevision :one
+-- The revision a page's live text stands at, -1 where nobody has
+-- changed it since the page was made.
+SELECT coalesce(greatest((SELECT max(s.revision) FROM cowork_live_states s WHERE s.node_id = @node_id),
+                         (SELECT max(u.revision) FROM cowork_live_updates u WHERE u.node_id = @node_id)), -1)::bigint AS revision;
+
+-- name: PagesPastHistory :many
+-- The pages after one that hold updates older than history lasts.
+SELECT DISTINCT u.node_id FROM cowork_live_updates u
+WHERE u.at < clock_timestamp() - sqlc.arg('lasts_seconds')::double precision * interval '1 second' AND u.node_id > @after
+ORDER BY u.node_id LIMIT @max;
+
+-- name: LockPageForHistory :one
+-- A page locked to forget its past, no row where a write holds it.
+SELECT id FROM cowork_nodes WHERE id = @id FOR UPDATE SKIP LOCKED;
+
+-- name: HistoryCut :one
+-- The last revision older than history lasts with none after it that
+-- is, -1 where there is none.
+SELECT coalesce(max(u.revision), -1)::bigint AS revision FROM cowork_live_updates u
+WHERE u.node_id = @node_id AND u.revision < coalesce((
+    SELECT min(r.revision) FROM cowork_live_updates r
+    WHERE r.node_id = @node_id AND r.at >= clock_timestamp() - sqlc.arg('lasts_seconds')::double precision * interval '1 second'
+), 9223372036854775807);
+
+-- name: PutLiveCheckpoint :exec
+INSERT INTO cowork_live_checkpoints (node_id, revision, state) VALUES (@node_id, @revision, @state)
+ON CONFLICT (node_id, revision) DO NOTHING;
+
+-- name: DeletePastUpdates :exec
+DELETE FROM cowork_live_updates WHERE node_id = @node_id AND revision <= @through;
+
+-- name: DeletePastCheckpoints :exec
+DELETE FROM cowork_live_checkpoints WHERE node_id = @node_id AND revision < @before;
 
 -- name: InsertLiveCheckpoint :exec
 -- Keeps the state a fold goes on from: the first there is, and then one

@@ -3,6 +3,7 @@ package document_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -25,7 +26,7 @@ type slowStore struct {
 	fail   error
 }
 
-func (s *slowStore) EditBlocks(_ context.Context, _ grn.GRN, _, _ string, _ bool, e []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
+func (s *slowStore) EditBlocks(_ context.Context, _ grn.GRN, _, _, _ string, _ bool, e []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail != nil {
@@ -52,7 +53,7 @@ func TestBatcher_WhatABotSendsWithinTwoSecondsIsOneWrite(t *testing.T) {
 		b := document.NewBatcher(store)
 		org := grn.Org("acme")
 		start := time.Now()
-		first, err := b.Edit(t.Context(), org, "b", "p", edits(put("", "0")))
+		first, err := b.Edit(t.Context(), org, "b", "p", "", edits(put("", "0")))
 		require.NoError(t, err)
 		assert.Equal(t, 1, first.Version)
 		assert.Zero(t, time.Since(start), "the first is written at once")
@@ -66,7 +67,7 @@ func TestBatcher_WhatABotSendsWithinTwoSecondsIsOneWrite(t *testing.T) {
 				if i == 3 {
 					after = "stale"
 				}
-				a, err := b.Edit(t.Context(), org, "b", "p", edits(put(after, "x")))
+				a, err := b.Edit(t.Context(), org, "b", "p", "", edits(put(after, "x")))
 				assert.NoError(t, err)
 				answers[i] = a
 			})
@@ -86,14 +87,14 @@ func TestBatcher_AnEditWhoseCallerLeftIsNotWrittenAndAFailureReachesEveryone(t *
 		store := &slowStore{}
 		b := document.NewBatcher(store)
 		org := grn.Org("acme")
-		_, err := b.Edit(t.Context(), org, "b", "p", edits(put("", "0")))
+		_, err := b.Edit(t.Context(), org, "b", "p", "", edits(put("", "0")))
 		require.NoError(t, err)
 
-		go func() { _, _ = b.Edit(t.Context(), org, "b", "p", edits(put("", "1"))) }()
+		go func() { _, _ = b.Edit(t.Context(), org, "b", "p", "", edits(put("", "1"))) }()
 		synctest.Wait()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		_, err = b.Edit(ctx, org, "b", "p", edits(put("", "left")))
+		_, err = b.Edit(ctx, org, "b", "p", "", edits(put("", "left")))
 		require.Error(t, err)
 		time.Sleep(3 * time.Second)
 		synctest.Wait()
@@ -101,7 +102,51 @@ func TestBatcher_AnEditWhoseCallerLeftIsNotWrittenAndAFailureReachesEveryone(t *
 		assert.Len(t, store.writes[1], 1)
 
 		store.fail = errors.New("down")
-		_, err = b.Edit(t.Context(), org, "b", "p", edits(put("", "2")))
+		_, err = b.Edit(t.Context(), org, "b", "p", "", edits(put("", "2")))
 		assert.ErrorContains(t, err, "down")
 	})
+}
+
+// TestBatcher_WhatWaitsIsBounded holds that an edit past the most that
+// waits is to be sent again, by count and by bytes, that the edits
+// taken are written, and that one of any size is taken alone.
+func TestBatcher_WhatWaitsIsBounded(t *testing.T) {
+	large := strings.Repeat("x", document.MaxBatchBytes/2)
+	for name, tc := range map[string]struct {
+		text  string
+		taken int
+	}{
+		"edits": {"x", document.MaxBatchEdits},
+		"bytes": {large, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				store := &slowStore{}
+				b := document.NewBatcher(store)
+				org := grn.Org("acme")
+				_, err := b.Edit(t.Context(), org, "b", "p", "", edits(put("", large+large+large)))
+				require.NoError(t, err, "a lone edit is taken")
+
+				var wg sync.WaitGroup
+				for range tc.taken {
+					wg.Go(func() {
+						a, err := b.Edit(t.Context(), org, "b", "p", "", edits(put("", tc.text)))
+						assert.NoError(t, err)
+						assert.True(t, a.Applied())
+					})
+				}
+				synctest.Wait()
+				a, err := b.Edit(t.Context(), org, "b", "p", "", edits(put("", tc.text)))
+				require.NoError(t, err)
+				assert.Equal(t, document.EditAnswer{Reason: document.RetryFull, RetryAt: time.Now().Add(document.BotWriteEvery)}, a)
+				_, err = b.Edit(t.Context(), org, "b", "other", "", edits(put("", tc.text)))
+				require.NoError(t, err, "each page has its own")
+				wg.Wait()
+
+				a, err = b.Edit(t.Context(), org, "b", "p", "", edits(put("", tc.text)))
+				require.NoError(t, err)
+				assert.True(t, a.Applied(), "what was written waits no longer")
+			})
+		})
+	}
 }

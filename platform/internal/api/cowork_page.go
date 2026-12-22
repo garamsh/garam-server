@@ -668,12 +668,15 @@ func (s *Server) QueryCoworkView(w http.ResponseWriter, r *http.Request, orgSlug
 
 // ListCoworkPageVersions lists a page's versions.
 func (s *Server) ListCoworkPageVersions(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
+	c, in, err := s.coworkPastOn(r, orgSlug, org.ActionDocumentRead, id, s.currentUser, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	versions, err := s.cowork.Versions(r.Context(), c.org, id)
+	versions, err := s.cowork.Versions(r.Context(), c.org, id, in.home)
+	if err == nil {
+		err = s.hideCauses(r, c, versions)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -687,12 +690,15 @@ func (s *Server) ListCoworkPageVersions(w http.ResponseWriter, r *http.Request, 
 
 // GetCoworkPageVersion reads one version of a page.
 func (s *Server) GetCoworkPageVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, version int) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
+	c, in, err := s.coworkPastOn(r, orgSlug, org.ActionDocumentRead, id, s.currentUser, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	v, err := s.cowork.Version(r.Context(), c.org, id, version)
+	v, err := s.cowork.Version(r.Context(), c.org, id, in.home, version)
+	if err == nil {
+		err = s.hideCauses(r, c, []document.NodeVersion{v})
+	}
 	if err != nil {
 		writeError(w, err)
 		return

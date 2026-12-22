@@ -34,6 +34,31 @@ func home(ctx context.Context, q *db.Queries, org, bot grn.GRN) (string, error) 
 	return uuidString(id), nil
 }
 
+// MemoryOf implements document.MemoryStore. A bot's home page is right
+// under the memory page and named by the bot's identifier.
+func (s *Store) MemoryOf(ctx context.Context, org grn.GRN, id string) (bot, home string, err error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return "", "", err
+	}
+	n, err := readHeld(ctx, s.q, org, pid)
+	if err != nil {
+		return "", "", err
+	}
+	up, err := ancestors(ctx, s.q, org, pid)
+	if err != nil {
+		return "", "", err
+	}
+	bot, home = n.Title, n.ID
+	for _, a := range up {
+		if a.Reserved.String == string(document.ReservedMemory) {
+			return bot, home, nil
+		}
+		bot, home = a.Title, uuidString(a.ID)
+	}
+	return "", "", nil
+}
+
 // Home implements document.MemoryStore.
 func (s *Store) Home(ctx context.Context, org, bot grn.GRN) (string, error) {
 	var id string

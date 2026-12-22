@@ -52,7 +52,7 @@ func (l liveWorld) read(t *testing.T, id string) document.Node {
 
 func (l liveWorld) versions(t *testing.T, id string) []document.NodeVersion {
 	t.Helper()
-	v, err := l.store.Versions(context.Background(), l.w.org, id)
+	v, err := l.store.Versions(context.Background(), l.w.org, id, "")
 	require.NoError(t, err)
 	return v
 }
@@ -97,7 +97,7 @@ func (l liveWorld) set(t *testing.T, who, id, property, value string) document.N
 // blockIDs are a page's block IDs by what the blocks say.
 func (l liveWorld) blockIDs(t *testing.T, id string) map[string]string {
 	t.Helper()
-	_, blocks, err := l.store.Blocks(context.Background(), l.w.org, id)
+	_, blocks, err := l.store.Blocks(context.Background(), l.w.org, id, "")
 	require.NoError(t, err)
 	out := map[string]string{}
 	for _, b := range blocks {
@@ -108,13 +108,37 @@ func (l liveWorld) blockIDs(t *testing.T, id string) map[string]string {
 
 func (l liveWorld) editBlock(t *testing.T, who string, bot bool, id, block, was, now string) (document.EditAnswer, time.Duration) {
 	t.Helper()
-	answers, wait, err := l.store.EditBlocks(context.Background(), l.w.org, who, id, bot,
+	answers, wait, err := l.store.EditBlocks(context.Background(), l.w.org, who, id, "", bot,
 		[]document.PageEdit{{Blocks: []document.BlockEdit{{Block: block, Was: &was, Text: &now}}}})
 	require.NoError(t, err)
 	if wait > 0 {
 		return document.EditAnswer{}, wait
 	}
 	return answers[0], 0
+}
+
+// grant lets a call change every page it may.
+func (l liveWorld) grant(t *testing.T, id string, under bool) document.Grant {
+	t.Helper()
+	w, err := l.store.Writes(context.Background(), l.w.org, id, "", under)
+	require.NoError(t, err)
+	g := document.Grant{Pages: map[string]bool{}, Stamp: w.Stamp}
+	for _, p := range w.Pages {
+		g.Pages[p] = true
+	}
+	return g
+}
+
+func (l liveWorld) revert(t *testing.T, who, id string, to document.Revert) ([]document.Reverted, error) {
+	t.Helper()
+	to.Grant = l.grant(t, id, to.Under)
+	return l.store.Revert(context.Background(), l.w.org, who, id, "", to)
+}
+
+func (l liveWorld) takeBack(t *testing.T, who, id string, of document.TakeBack) (int, []string, error) {
+	t.Helper()
+	of.Grant = l.grant(t, id, false)
+	return l.store.TakeBack(context.Background(), l.w.org, who, id, "", of)
 }
 
 func textOf(t *testing.T, d document.LiveDoc) string {
@@ -162,7 +186,7 @@ func TestCoworkVersions_ABotsEditARevertAndATakeBackReachAnOpenEditorWhoseUnsent
 			require.True(t, answer.Applied(), "%+v", answer)
 		}, "one\n\nTWO\n"},
 		{"a take-back of the bot's changes", func() {
-			version, kept, err := l.store.TakeBack(ctx, l.w.org, bob, id, document.TakeBack{Principal: bot, Since: 1})
+			version, kept, err := l.takeBack(t, bob, id, document.TakeBack{Principal: bot, Since: 1})
 			require.NoError(t, err)
 			assert.NotZero(t, version)
 			assert.Empty(t, kept)
@@ -171,7 +195,7 @@ func TestCoworkVersions_ABotsEditARevertAndATakeBackReachAnOpenEditorWhoseUnsent
 			l.write(t, bob, id, l.read(t, id).Body+"three\n")
 			person2 := nextUpdate(t, events)
 			require.NoError(t, person.Apply(person2.Update))
-			_, err := l.store.Revert(ctx, l.w.org, bob, id, document.Revert{Version: 1})
+			_, err := l.revert(t, bob, id, document.Revert{Version: 1})
 			require.NoError(t, err)
 		}, "one\n\ntwo\n"},
 	} {
@@ -217,7 +241,7 @@ func TestCoworkVersions_BlocksAreTheSameOnEveryReadAndAcrossWrites(t *testing.T)
 
 	file, err := l.store.CreateNode(context.Background(), l.w.org, ada, document.NodeDraft{Title: "f.txt", Kind: document.NodeFile})
 	require.NoError(t, err)
-	_, _, err = l.store.Blocks(context.Background(), l.w.org, file.ID)
+	_, _, err = l.store.Blocks(context.Background(), l.w.org, file.ID, "")
 	assert.ErrorIs(t, err, document.ErrNoBlocks)
 }
 
@@ -244,21 +268,21 @@ func TestCoworkVersions_AnAutomaticVersionClosesAfterFiveMinutesOrFiftyBlocks(t 
 	assert.Equal(t, "edit", l.versions(t, id)[0].Kind)
 
 	// Each change taken in is still a version to read, and to name.
-	second, err := l.store.Version(ctx, l.w.org, id, 2)
+	second, err := l.store.Version(ctx, l.w.org, id, "", 2)
 	require.NoError(t, err)
 	assert.Equal(t, "a\n", second.Body)
 	assert.Empty(t, second.Properties)
 	assert.Equal(t, ada, second.Editor)
-	named, err := l.store.NameVersion(ctx, l.w.org, id, 2, " Draft ")
+	named, err := l.store.NameVersion(ctx, l.w.org, id, "", 2, " Draft ")
 	require.NoError(t, err)
 	assert.Equal(t, "Draft", named.Name)
 	assert.Equal(t, []int{4, 2, 1}, numbers())
 	assert.Equal(t, []string{bob}, l.versions(t, id)[0].Authors, "the version after it holds the changes since")
-	_, err = l.store.NameVersion(ctx, l.w.org, id, 9, "x")
+	_, err = l.store.NameVersion(ctx, l.w.org, id, "", 9, "x")
 	assert.ErrorIs(t, err, document.ErrVersion)
 
 	// A named version takes nothing more in.
-	_, err = l.store.NameVersion(ctx, l.w.org, id, 4, "Before the run")
+	_, err = l.store.NameVersion(ctx, l.w.org, id, "", 4, "Before the run")
 	require.NoError(t, err)
 	l.write(t, ada, id, "a\nb\nc\n")
 	assert.Equal(t, []int{5, 4, 2, 1}, numbers())
@@ -273,7 +297,7 @@ func TestCoworkVersions_AnAutomaticVersionClosesAfterFiveMinutesOrFiftyBlocks(t 
 	l.write(t, ada, id, "a\nb\nc\nd\n"+lines+"last\n")
 	assert.Equal(t, []int{8, 7, 5, 4, 2, 1}, numbers(), "fifty blocks changed close it")
 
-	unnamed, err := l.store.NameVersion(ctx, l.w.org, id, 4, "")
+	unnamed, err := l.store.NameVersion(ctx, l.w.org, id, "", 4, "")
 	require.NoError(t, err)
 	assert.Empty(t, unnamed.Name)
 }
@@ -289,7 +313,7 @@ func TestCoworkVersions_EveryChangeOfAStatusIsKeptOnItsOwn(t *testing.T) {
 		l.set(t, []string{ada, bob}[i%2], id, "status", s)
 		l.write(t, ada, id, fmt.Sprintf("body %d\n", i))
 	}
-	_, _, err := l.store.TakeBack(ctx, l.w.org, bob, id, document.TakeBack{Principal: ada, Since: 9, Note: "too soon"})
+	_, _, err := l.takeBack(t, bob, id, document.TakeBack{Principal: ada, Since: 9, Note: "too soon"})
 	require.NoError(t, err)
 	l.age(t, id, time.Hour)
 	_, err = l.store.JoinLive(ctx, l.w.org, id) // folds the updates
@@ -334,7 +358,7 @@ func TestCoworkVersions_AVersionSaysWhoAndWhatFor(t *testing.T) {
 	ada, bot, id := l.w.owner.String(), l.bot(t).String(), l.page.ID
 	item := l.make(t, "Ship", "", "")
 	x := "x"
-	answers, _, err := l.store.EditBlocks(ctx, l.w.org, bot, id, true, []document.PageEdit{
+	answers, _, err := l.store.EditBlocks(ctx, l.w.org, bot, id, "", true, []document.PageEdit{
 		{Blocks: []document.BlockEdit{{Text: &x}}, Why: document.Cause{Kind: document.CauseItem, Page: item.ID, Note: "first"}},
 		{Blocks: []document.BlockEdit{{Text: &x}}, Why: document.Cause{Note: "second"}},
 	})
@@ -347,14 +371,14 @@ func TestCoworkVersions_AVersionSaysWhoAndWhatFor(t *testing.T) {
 	assert.Equal(t, document.Cause{Kind: document.CauseItem, Page: item.ID, Note: "first"}, v.Causes[0].Why)
 	assert.Equal(t, document.Cause{Note: "second"}, v.Causes[1].Why)
 
-	_, err = l.store.Revert(ctx, l.w.org, ada, id, document.Revert{Version: 1, Note: "wrong page"})
+	_, err = l.revert(t, ada, id, document.Revert{Version: 1, Note: "wrong page"})
 	require.NoError(t, err)
 	v = l.versions(t, id)[0]
 	assert.Equal(t, "revert", v.Kind)
 	require.Len(t, v.Causes, 1)
 	assert.Equal(t, document.Cause{Kind: document.CauseRevert, Version: 1, Note: "wrong page"}, v.Causes[0].Why)
 	assert.Equal(t, 3, l.read(t, id).Version, "a revert is a new version, and what it took back is still there")
-	taken, err := l.store.Version(ctx, l.w.org, id, 2)
+	taken, err := l.store.Version(ctx, l.w.org, id, "", 2)
 	require.NoError(t, err)
 	assert.Equal(t, "x\nx\none\n\ntwo\n", taken.Body)
 }
@@ -378,7 +402,7 @@ func TestCoworkVersions_ARevertTakesAPageAndWhatIsUnderItBack(t *testing.T) {
 	top, err := l.changeSheet(t, ada, top.ID, sheet, top.Version)
 	require.NoError(t, err)
 	l.set(t, ada, kept.ID, "size", "L")
-	named, err := l.store.NameVersion(ctx, l.w.org, top.ID, l.write(t, ada, top.ID, "top at v\n").Version, "v")
+	named, err := l.store.NameVersion(ctx, l.w.org, top.ID, "", l.write(t, ada, top.ID, "top at v\n").Version, "v")
 	require.NoError(t, err)
 
 	// Since: the content of three pages, the sheet, and the tree.
@@ -400,7 +424,7 @@ func TestCoworkVersions_ARevertTakesAPageAndWhatIsUnderItBack(t *testing.T) {
 	made := l.make(t, "Made", kept.ID, "made\n")
 	underIn := l.make(t, "Under in", in.ID, "x\n")
 
-	got, err := l.store.Revert(ctx, l.w.org, ada, top.ID, document.Revert{Version: named.Version, Under: true})
+	got, err := l.revert(t, ada, top.ID, document.Revert{Version: named.Version, Under: true})
 	require.NoError(t, err)
 	outcomes := map[string]document.RevertOutcome{}
 	for _, p := range got {
@@ -426,17 +450,17 @@ func TestCoworkVersions_ARevertTakesAPageAndWhatIsUnderItBack(t *testing.T) {
 	assert.Equal(t, "in changed\n", l.read(t, in.ID).Body)
 	assert.Nil(t, l.read(t, underIn.ID).TrashedAt)
 
-	again, err := l.store.Revert(ctx, l.w.org, ada, top.ID, document.Revert{Version: named.Version, Under: true})
+	again, err := l.revert(t, ada, top.ID, document.Revert{Version: named.Version, Under: true})
 	require.NoError(t, err)
 	assert.Empty(t, again, "there is nothing left to take back")
 
 	// The revert is itself taken back, by the moment before it.
 	back := l.versions(t, top.ID)[1].At
-	got, err = l.store.Revert(ctx, l.w.org, ada, top.ID, document.Revert{At: back})
+	got, err = l.revert(t, ada, top.ID, document.Revert{At: back})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "top changed\n", l.read(t, top.ID).Body)
-	_, err = l.store.Revert(ctx, l.w.org, ada, top.ID, document.Revert{At: top.CreatedAt.Add(-time.Hour)})
+	_, err = l.revert(t, ada, top.ID, document.Revert{At: top.CreatedAt.Add(-time.Hour)})
 	assert.ErrorIs(t, err, document.ErrRevert)
 }
 
@@ -458,7 +482,7 @@ func TestCoworkVersions_TakingOnePrincipalBackLeavesTheOthers(t *testing.T) {
 	_, err = l.store.ChangeNode(ctx, l.w.org, ada, id, document.NodeChange{Title: &title, Version: l.read(t, id).Version})
 	require.NoError(t, err)
 
-	version, kept, err := l.store.TakeBack(ctx, l.w.org, ada, id, document.TakeBack{Principal: bot, Since: since, Note: "undo"})
+	version, kept, err := l.takeBack(t, ada, id, document.TakeBack{Principal: bot, Since: since, Note: "undo"})
 	require.NoError(t, err)
 	n := l.read(t, id)
 	assert.Equal(t, n.Version, version)
@@ -471,14 +495,14 @@ func TestCoworkVersions_TakingOnePrincipalBackLeavesTheOthers(t *testing.T) {
 	require.Len(t, v.Causes, 1)
 	assert.Equal(t, document.Cause{Kind: document.CauseTakeBack, Version: since, Principal: bot, Note: "undo"}, v.Causes[0].Why)
 
-	version, _, err = l.store.TakeBack(ctx, l.w.org, ada, id, document.TakeBack{Principal: l.w.sender.String(), Since: since})
+	version, _, err = l.takeBack(t, ada, id, document.TakeBack{Principal: l.w.sender.String(), Since: since})
 	require.NoError(t, err)
 	assert.Zero(t, version, "a principal who changed nothing")
 
 	// A page changed before each change was kept has no history to
 	// replay there.
 	l.exec(t, `DELETE FROM cowork_changes WHERE node_id = $1::uuid AND version = $2`, id, n.Version)
-	_, _, err = l.store.TakeBack(ctx, l.w.org, ada, id, document.TakeBack{Principal: bot, Since: since})
+	_, _, err = l.takeBack(t, ada, id, document.TakeBack{Principal: bot, Since: since})
 	assert.ErrorIs(t, err, document.ErrHistory)
 }
 
@@ -527,7 +551,7 @@ func TestCoworkVersions_ABotsWritesAreMarkedSpacedAndCounted(t *testing.T) {
 	require.NoError(t, l.store.AdmitBotWrite(ctx, l.w.org, second), "each bot has its own")
 	l.age(t, id, document.BotWriteEvery)
 	was, now := "II", "3"
-	_, _, err := l.store.EditBlocks(ctx, l.w.org, first, id, true, []document.PageEdit{{Blocks: []document.BlockEdit{{Block: ids["two"], Was: &was, Text: &now}}}})
+	_, _, err := l.store.EditBlocks(ctx, l.w.org, first, id, "", true, []document.PageEdit{{Blocks: []document.BlockEdit{{Block: ids["two"], Was: &was, Text: &now}}}})
 	assert.ErrorIs(t, err, document.ErrBotWrites, "an edit by blocks is one of them")
 	l.exec(t, `UPDATE cowork_bot_writes SET at = ARRAY(SELECT t - interval '1 minute' FROM unnest(at) t)`)
 	assert.NoError(t, l.store.AdmitBotWrite(ctx, l.w.org, first))
@@ -544,7 +568,7 @@ func TestCoworkVersions_WhatABotSendsTogetherIsOneWrite(t *testing.T) {
 	for i := range sent {
 		go func() {
 			line := fmt.Sprintf("line %d", i)
-			a, err := b.Edit(context.Background(), l.w.org, bot, id, document.PageEdit{Blocks: []document.BlockEdit{{Text: &line}}})
+			a, err := b.Edit(context.Background(), l.w.org, bot, id, "", document.PageEdit{Blocks: []document.BlockEdit{{Text: &line}}})
 			assert.NoError(t, err)
 			versions <- a.Version
 		}()
