@@ -141,7 +141,7 @@ describe("the clusters list's clusters", () => {
 
     expect(
       screen.getByRole("heading", { level: 1, name: /Bot clusters/ }),
-    ).toHaveTextContent("Clusters2");
+    ).toHaveTextContent("Bot clusters2");
     // The one is not connected; the other is a control service nothing
     // pairs with it.
     const [, first, second] = screen.getAllByRole("row");
