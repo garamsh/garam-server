@@ -177,6 +177,15 @@ four first, Chat, Inbox, Cowork and Bots, then Products and People set
 apart below them and, for an owner or admin, Admin at the bottom
 ([ADR-0354](./adr/0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)), each with its icon from mockup 14's Lucide board
 ([ADR-0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md)).
+
+**Not built:** the menu in two groups, the desktop's (garam ADR-0398,
+[ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
+Chat, Inbox, My bots and My documents are the person's own, at addresses
+that name no organization, and show every organization's in one list.
+Teams, Cowork and Manage are the chosen organization's, and Teams takes
+the place of Bots and People. Every address of before leads on. A task
+the person is the assignee of has "Assign to my bot".
+
 The web's Inbox is under `…/mail`: the person's tasks and notices of
 every organization, with the mail the organization sent every member
 under the notices, and where the server holds no tasks that mail alone
@@ -990,6 +999,9 @@ These decide the application itself:
   — a canvas node is edited in Cowork with the desktop's Excalidraw
   editor, opened by Edit canvas and saved over the version it opened;
   `/excalidraw/fonts` serves its fonts; it supersedes ADR-0300's point 5
+- [ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+  — the lists of every organization, the status told as it changes and a
+  task done by one's own bot, not built
 - [ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)
   — People shows presence dots and a person's Working on; it amends
   ADR-0271's People

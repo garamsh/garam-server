@@ -1,7 +1,10 @@
 # ADR 0381: A task is its page, its moves, questions and answers are sealed beside it, an index names who is in it, and giving one shares that page alone
 
 > Status: accepted; builds garam's ADR-0377 on the platform, supersedes
-> ADR-0380 decision 10 in part
+> ADR-0380 decision 10 in part;
+> added to by
+> [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+> (the errand beside a task, not built)
 > Date: 2026-12-22
 
 Drafted by the worker building the tasks of the Cowork pages plan

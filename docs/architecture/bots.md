@@ -74,6 +74,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   bot is the organization's, copies its maker's place and engine and
   none of its tools, and keeps `made_by`. Thirty changes an hour count
   for a line of bots. Until it is built no bot changes another.
+- **Decided, not built: every list of bots says which AI runs each**
+  ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 11):
+  the engine, the company and the model, read from a declared bot's
+  declaration and its model route, and told by the PC for a registered
+  one. It is shown and decides nothing.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours, keeps no limit and no plan, and flags no

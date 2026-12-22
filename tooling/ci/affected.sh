@@ -16,7 +16,8 @@
 # a promotion into the branch releases are cut from runs them all.
 # AFFECTED_OUTPUT, when set, names a file the selection is appended to
 # in the form GitHub Actions reads from $GITHUB_OUTPUT, each a JSON list:
-#   ci            the selected modules defining that verb
+#   ci            the jobs that run the selected modules' gates, each the
+#                 modules of one job apart by a space
 #   suites        {"module", "target", "stack"} for each line a selected
 #                 module's `suites-parts` prints: a target of its suites
 #                 and the verbs of deploy/local that bring up its stack
@@ -27,6 +28,10 @@
 #                 no image is built from (.dockerignore and the two
 #                 beside the Dockerfiles)
 #   sharded       the modules whose suites run in shards
+
+# A module AFFECTED_OWN_JOB names has a job of its own for its gate, and
+# the others share one: setting a runner up takes about as long as one
+# of their gates, and each job waits for a runner of its own.
 
 set -eu
 
@@ -39,6 +44,7 @@ test -n "$base" || { echo 'affected: no base — usage: tooling/ci/affected.sh <
 table=tooling/ci/modules
 test -f "$table" || { echo "affected: $table not found — run from the repository root" >&2; exit 2; }
 
+own_job=${AFFECTED_OWN_JOB:-platform policy platform-web}
 scratch_output=$(mktemp)
 trap 'rm -f "$scratch_output"' EXIT INT TERM
 
@@ -57,6 +63,9 @@ listed() { printf '%s\n' "$modules" | grep -qxF "$1"; }
 
 for m in $modules; do
 	test -f "$m/Makefile" || fail "$table lists $m, and $m/Makefile does not exist"
+done
+for m in $own_job; do
+	listed "$m" || fail "AFFECTED_OWN_JOB names $m, and $table lists no such module"
 done
 for dep in $(printf '%s\n' "$rows" | awk '{for (i = 2; i <= NF; i++) print $i}'); do
 	listed "$dep" || fail "$table names $dep as a dependency, and lists no such module"
@@ -188,12 +197,17 @@ for m in $modules; do
 done
 n="$(printf '%s\n' "$selected$gates" | grep -c . || true)"
 echo "affected: $n of $count modules"
-ci='' suites='' stack_suites='' sharded=''
+ci='' shared='' suites='' stack_suites='' sharded=''
 for m in $modules; do
 	reason="$(printf '%s\n' "$selected$gates" | awk -F "$tab" -v m="$m" '$1 == m {print $2}')"
 	test -n "$reason" || continue
 	echo "  $m: $reason"
-	grep -q '^ci:' "$m/Makefile" && ci="$ci,\"$m\""
+	if grep -q '^ci:' "$m/Makefile"; then
+		case " $own_job " in
+		*" $m "*) ci="$ci,\"$m\"" ;;
+		*) shared="$shared $m" ;;
+		esac
+	fi
 	is_selected "$m" && grep -q '^suites:' "$m/Makefile" || continue
 	parts="$(make -s --no-print-directory -C "$m" suites-parts)" || fail "make -C $m suites-parts failed"
 	test -n "$parts" || fail "make -C $m suites-parts named no target"
@@ -209,6 +223,7 @@ for m in $modules; do
 $parts
 PARTS
 done
+test -z "$shared" || ci="$ci,\"${shared# }\""
 
 images=''
 if test -n "${AFFECTED_EVERY:-}$built"; then

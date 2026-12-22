@@ -40,18 +40,18 @@ jobs:
   ci:
     needs: changes
     if: needs.changes.outputs.images == '[]' && needs.changes.outputs.ci != '[]'
-    name: ci (${{ matrix.module }})
+    name: ci (${{ matrix.modules }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        module: ${{ fromJSON(needs.changes.outputs.ci) }}
+        modules: ${{ fromJSON(needs.changes.outputs.ci) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
-          module: ${{ matrix.module }}
+          module: ${{ matrix.modules }}
       - env:
-          MODULE: ${{ matrix.module }}
-        run: make -C "$MODULE" ci
+          MODULES: ${{ matrix.modules }}
+        run: make ci MODULES="$MODULES"

@@ -3,7 +3,10 @@
 > Status: accepted; superseded in part by
 > [ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 > (decisions 4 and 5: the owner reaches the registration and the SOUL
-> through the bot-owner role on the bot)
+> through the bot-owner role on the bot);
+> decisions 3, 5 and 10 superseded by
+> [ADR-0393](./0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
+> (a seat both sides agree to; leaving ends a registration)
 > Date: 2026-12-13
 
 Drafted for #2501, part 1 of 3 (the platform model and routes), and
