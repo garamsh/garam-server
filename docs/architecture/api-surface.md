@@ -789,9 +789,12 @@ What each limit covers is in the two files, named here and not copied.
 A caller meets one more limit, which neither file states. **Both
 listeners bound a request body at 1 MiB before anything decodes it**,
 the figure the composition root holds as `maxRequestBody` in
-`platform/internal/cli/cli.go`. The browser listener answers a body past
-it with 413 and its `Error`, kind `invalid_argument`, from the one
-decoder every browser handler reads a body through. The machine listener
+`platform/internal/cli/cli.go`. Two bodies have a bound of their own: an
+instance's report on the machine listener, 4 MiB, and a Cowork file on
+the browser listener, 8 MiB. The browser listener answers a body past
+its bound with 413 and its `Error`, kind `invalid_argument`, from the
+one decoder every browser handler of JSON reads a body through, and from
+the two Cowork file handlers in the same words. The machine listener
 refuses it as an invalid argument with 400, because each of its handlers
 decodes on its own. The bound is on the request rather than a field,
 which is what leaves it standing where §What nothing checks says a

@@ -211,8 +211,8 @@ file not yet written fails a request and not the start.
 **Listeners.** One: `GARAM_HTTP_ADDR`, HTTP, plaintext, no TLS. Callers
 are browsers through the site's and the console's `/api` proxy
 (`site-web/src/proxy.ts:21-26`, `platform-web/src/proxy.ts:41-43`).
-Read timeout 30s, a request body bounded at 1 MiB, keep-alives off
-(`cli.go:263,273`, `serve.go:168-176,200`).
+Read timeout 30s, a request body bounded at 1 MiB and a Cowork file at
+8 MiB, keep-alives off (`cli.go:263,273`, `serve.go:168-176,200`).
 
 **Probes.** `/healthz` and `/readyz` on the same port. Readiness is
 bounded at 2s and reports the database

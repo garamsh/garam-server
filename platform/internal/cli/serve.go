@@ -27,6 +27,7 @@ import (
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
@@ -398,7 +399,25 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// error body reaches that refusal.
 		ErrorHandlerFunc: api.BindingError,
 	})
-	return o.recoverPanics(http.MaxBytesHandler(otelhttp.NewHandler(handler, serviceAPI), maxRequestBody))
+	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(handler, serviceAPI)))
+}
+
+// boundedAPIBodies bounds each request's body before a decoder
+// allocates for it: a Cowork file at what its two routes take, which
+// they answer 413 past, and every other at maxRequestBody. The mux is
+// asked for its match and never serves, since serving would set the
+// request's Pattern ahead of the router and the traces would name it.
+func boundedAPIBodies(next http.Handler) http.Handler {
+	files := http.NewServeMux()
+	files.Handle("PUT /v1/orgs/{org}/cowork/pages/{page}/file", next)
+	files.Handle("PUT /v1/orgs/{org}/cowork/nodes/{node}/file", next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit := int64(maxRequestBody)
+		if _, pattern := files.Handler(r); pattern != "" {
+			limit = document.MaxFileBytes
+		}
+		http.MaxBytesHandler(next, limit).ServeHTTP(w, r)
+	})
 }
 
 // envBool reads a boolean environment variable, taking the fallback
