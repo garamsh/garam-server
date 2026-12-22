@@ -53,7 +53,7 @@ export async function deleteOperator(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/clusters`, "layout");
+  revalidatePath(`/console/orgs/${org}/connectors`, "layout");
   revalidatePath(`/console/orgs/${org}/agents`);
-  redirect(`/console/orgs/${org}/clusters`);
+  redirect(`/console/orgs/${org}/connectors#bot-clusters`);
 }

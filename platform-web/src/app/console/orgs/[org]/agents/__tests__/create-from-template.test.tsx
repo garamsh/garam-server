@@ -247,7 +247,7 @@ describe("create from template", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open the cluster" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/clusters/hosted");
+    ).toHaveAttribute("href", "/console/orgs/acme/connectors/clusters/hosted");
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

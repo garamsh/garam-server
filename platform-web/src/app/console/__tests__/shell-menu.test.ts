@@ -84,8 +84,17 @@ describe("the organization's menu", () => {
     ).toEqual({
       "registered-bots": "members",
       projects: "permissions",
-      connections: "apps",
     });
+  });
+
+  it("lists one Connectors row where Clusters, Apps and Connections were", () => {
+    const admin = SHELL_MENU.find((entry) => entry.id === "admin");
+    const running = flatItems(admin?.items ?? []).map((item) => item.segment);
+
+    expect(running).toContain("connectors");
+    for (const gone of ["clusters", "apps", "connections"]) {
+      expect(running).not.toContain(gone);
+    }
   });
 
   it("shows Admin to owners and admins alone", () => {

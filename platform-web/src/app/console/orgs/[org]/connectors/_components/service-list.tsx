@@ -1,0 +1,246 @@
+"use client";
+
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { useId, useState } from "react";
+
+import { StatusDot } from "@/components/status-dot";
+import type { Bot, Connection, ConnectionProvider } from "@/features/orgs";
+import type { Locale } from "@/lib/locale";
+import { useTranslator } from "@/lib/messages/locale-context";
+
+import {
+  InstallDialog,
+  type InstallableApp,
+} from "../services/_components/install-dialog";
+import { ConnectDialog, ConnectionDetails, Reconnect } from "./connections";
+
+/**
+ * One connector the organization may install, and whether it did;
+ * absent where that was not read.
+ */
+export type ServiceApp = InstallableApp & { installed: boolean | undefined };
+
+const LINK = "underline-offset-4 hover:underline focus-visible:underline";
+
+/**
+ * Every service of the organization in one list, one row each: its
+ * name, one line of what it is, and at the end of the row either its
+ * state or the one thing to do with it. The accounts it connected come
+ * first, then the services it may connect, then the connectors it may
+ * install (ADR-0192).
+ *
+ * `connections` is absent where garam did not answer them, and no
+ * service is then offered to connect, since one may be connected
+ * already. `canWrite` and `canInstall` are false only where the server
+ * denied the action (ADR-0103). A connector not known to be installed
+ * or not carries neither a state nor an install.
+ */
+export function ServiceList({
+  org,
+  locale,
+  connections,
+  providers,
+  bots,
+  apps,
+  appsHref,
+  projects,
+  canWrite,
+  canInstall,
+  unfolded,
+}: {
+  org: string;
+  locale: Locale;
+  connections: Connection[] | undefined;
+  providers: ConnectionProvider[];
+  bots: Bot[] | undefined;
+  apps: ServiceApp[];
+  appsHref: string;
+  projects: { grn: string; name: string }[];
+  canWrite: boolean;
+  canInstall: boolean;
+  /** The connection a finished connect came back with. */
+  unfolded: string | undefined;
+}) {
+  const t = useTranslator();
+  const unconnected = connections
+    ? providers.filter(
+        (provider) =>
+          !connections.some((each) => each.provider === provider.id),
+      )
+    : [];
+  return (
+    <ul aria-label={t("connections.list")} className="flex flex-col divide-y">
+      {connections?.map((connection) => (
+        <ConnectionRow
+          key={`connection ${connection.name}`}
+          org={org}
+          locale={locale}
+          connection={connection}
+          provider={providers.find((p) => p.id === connection.provider)}
+          bots={bots}
+          canWrite={canWrite}
+          unfolded={connection.name === unfolded}
+        />
+      ))}
+      {unconnected.map((provider) => (
+        <Row
+          key={`provider ${provider.id}`}
+          name={provider.displayName}
+          line={t("connections.offered")}
+          end={
+            canWrite ? (
+              <ConnectDialog org={org} provider={provider} />
+            ) : (
+              <StatusDot tone="neutral" label={t("connections.notConnected")} />
+            )
+          }
+        />
+      ))}
+      {apps.map((app) => (
+        <Row
+          key={`app ${app.slug}`}
+          name={
+            app.installed ? (
+              <Link href={`${appsHref}/${app.slug}`} className={LINK}>
+                {app.name}
+              </Link>
+            ) : (
+              app.name
+            )
+          }
+          line={app.description || t("apps.noDescription")}
+          end={
+            app.installed === undefined ? null : app.installed ? (
+              <StatusDot tone="ok" label={t("apps.installed")} />
+            ) : canInstall ? (
+              <InstallDialog org={org} app={app} projects={projects} />
+            ) : (
+              <StatusDot tone="neutral" label={t("apps.notInstalled")} />
+            )
+          }
+        />
+      ))}
+    </ul>
+  );
+}
+
+function Row({
+  name,
+  line,
+  end,
+  children,
+}: {
+  name: React.ReactNode;
+  line: React.ReactNode;
+  end: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <li className="flex flex-col gap-3 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium wrap-anywhere">{name}</span>
+          <span className="text-xs text-muted-foreground wrap-anywhere">
+            {line}
+          </span>
+        </div>
+        <div className="shrink-0">{end}</div>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/** A connected account; its name unfolds what is kept of it. */
+function ConnectionRow({
+  org,
+  locale,
+  connection,
+  provider,
+  bots,
+  canWrite,
+  unfolded,
+}: {
+  org: string;
+  locale: Locale;
+  connection: Connection;
+  provider: ConnectionProvider | undefined;
+  bots: Bot[] | undefined;
+  canWrite: boolean;
+  unfolded: boolean;
+}) {
+  const t = useTranslator();
+  const [open, setOpen] = useState(unfolded);
+  const lineId = useId();
+  const service = provider?.displayName ?? connection.provider;
+  // A name that only repeats the service's says nothing under it.
+  const account =
+    connection.name.toLowerCase() === service.toLowerCase()
+      ? []
+      : [connection.name];
+  const lapsed = connection.status === "reconnect_needed";
+  const { allBots, bots: chosen } = connection.allowList;
+  const allowed = allBots
+    ? t("connections.allowedAll")
+    : chosen.length === 0
+      ? t("connections.allowedNone")
+      : t("connections.allowedSome", { count: String(chosen.length) });
+  return (
+    <Row
+      name={
+        <button
+          type="button"
+          aria-expanded={open}
+          // Two accounts of one service share its name.
+          aria-describedby={lineId}
+          onClick={() => setOpen(!open)}
+          className="flex cursor-pointer items-center gap-1 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {service}
+          <ChevronRight
+            aria-hidden
+            className={
+              open
+                ? "size-4 rotate-90 text-muted-foreground"
+                : "size-4 text-muted-foreground"
+            }
+          />
+        </button>
+      }
+      line={
+        <span id={lineId}>
+          {[
+            ...account,
+            lapsed ? t("connections.reconnectNeededHint") : allowed,
+          ].join(" · ")}
+        </span>
+      }
+      end={
+        !lapsed ? (
+          <StatusDot tone="ok" label={t("connections.connected")} />
+        ) : canWrite ? (
+          <Reconnect
+            org={org}
+            name={connection.name}
+            provider={connection.provider}
+            primary
+          />
+        ) : (
+          <StatusDot tone="warn" label={t("connections.reconnectNeeded")} />
+        )
+      }
+    >
+      {open && (
+        <ConnectionDetails
+          org={org}
+          locale={locale}
+          connection={connection}
+          provider={provider}
+          bots={bots}
+          canWrite={canWrite}
+        />
+      )}
+    </Row>
+  );
+}

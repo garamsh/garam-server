@@ -244,6 +244,8 @@ export type InstanceReport = {
   lastContactAt: string | null;
   outcomes: DeclarationOutcome[];
   running: RunningCondition[];
+  /** The connector program's version, absent where none was reported. */
+  connectorVersion?: string;
 };
 
 /**
@@ -328,6 +330,7 @@ export function lookupInstanceReport(
         lastContactAt: z.string().nullable(),
         report: z
           .object({
+            connector: z.object({ version: z.string() }).optional(),
             declarations: z.array(DeclarationOutcomeParser),
             objects: z.array(z.unknown()).optional(),
           })
@@ -337,6 +340,7 @@ export function lookupInstanceReport(
       lastContactAt,
       outcomes: report?.declarations ?? [],
       running: runningConditions(report?.objects ?? []),
+      connectorVersion: report?.connector?.version,
     })),
   );
 }

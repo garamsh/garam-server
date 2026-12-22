@@ -15,9 +15,8 @@ export const navigationEn = {
   "nav.products": "Products",
   "nav.groups": "Teams",
   "nav.settings": "Settings",
-  "nav.connections": "App connections",
   "nav.places": "Bot clusters",
-  "nav.apps": "Apps",
+  "nav.connectors": "Connectors",
   "nav.permissions": "Permissions",
   "nav.audit": "Access log",
   "nav.device": "Sign in the CLI",
@@ -50,9 +49,8 @@ export const navigationEn = {
     "roles role policy permission access guardrail cedar",
   "palette.terms.projects": "project resource",
   "palette.terms.audit": "log history who denied",
-  "palette.terms.clusters":
-    "cluster place kubernetes register connector model route",
-  "palette.terms.apps": "app install instance connection",
+  "palette.terms.connectors":
+    "connector service connection install cluster kubernetes register model",
   "palette.terms.settings": "general rename delete identifier organization",
   "palette.terms.overview": "start summary events mail",
   "palette.terms.registered-bots": "registered bot request approve",

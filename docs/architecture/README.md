@@ -3012,6 +3012,11 @@ ADRs:
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
   supersedes part of 0188; accepted
+- [0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)
+  — Clusters, Apps and App connections are one Connectors screen in two
+  groups, services and bot clusters; a cluster is listed once, the
+  console says "connector" and old addresses lead on; amends ADR-0354;
+  accepted
 - [0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
   — garam's side of garam ADR-0393: each of a bot's switches is a row
   and a permit under the reserved prefix `manage-`; each act is an
