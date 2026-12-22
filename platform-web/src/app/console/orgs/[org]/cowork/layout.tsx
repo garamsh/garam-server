@@ -70,7 +70,6 @@ export default async function CoworkLayout({
           org={org}
           user={people.find((person) => person.you)?.id ?? ""}
           after={lastOf(roots.data.pages)}
-          timeZone={timeZone}
         />
       )}
       <Toasts />

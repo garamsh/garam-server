@@ -139,7 +139,6 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.prop.when": "일시",
   "cowork.builtin": "모든 페이지에 있는 속성이라 바꿀 수 없습니다.",
   "cowork.trashed": "“{name}”을(를) 휴지통으로 옮겼습니다",
-  "cowork.askInChat": "봇에게는 채팅에서 맡기세요.",
   "cowork.template.top":
     "맨 위 페이지에는 속성과 틀을 담을 부모 페이지가 없습니다.",
   "cowork.template.saved": "틀로 저장했습니다",

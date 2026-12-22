@@ -383,7 +383,9 @@ func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient sh
 	}
 	out := apigen.CoworkSharedPageList{Pages: make([]apigen.CoworkSharedPage, 0, len(pages))}
 	for _, p := range pages {
-		out.Pages = append(out.Pages, sharedPageToAPI(p, roles[p.Share], false))
+		if role, reads := roles[p.Share]; reads {
+			out.Pages = append(out.Pages, sharedPageToAPI(p, role, false))
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -444,15 +446,17 @@ func (s *Server) readableShared(r *http.Request, recipient sharee, pages []docum
 // on a copy the role it was shared with, and on a page of an organization
 // what the policy service lets them, which a page above it shared only to
 // those listed holds below the role of the share, and another share or a
-// role may take above it (ADR-0373).
+// role may take above it (ADR-0373). A page recipient may no longer read
+// has none.
 func (s *Server) sharedRoles(r *http.Request, recipient sharee, pages []document.SharedPage) (map[string]document.ShareRole, error) {
 	out := make(map[string]document.ShareRole, len(pages))
 	nodes := map[string][]document.Node{}
 	for _, p := range pages {
-		out[p.Share] = p.Role
 		if p.Kind == document.SharedNode {
 			nodes[p.Org] = append(nodes[p.Org], document.Node{ID: p.Node})
+			continue
 		}
+		out[p.Share] = p.Role
 	}
 	for slug, group := range nodes {
 		facts, err := s.accessOf(r, &caller{org: orgGRN(slug), user: recipient.who}, group)
@@ -460,8 +464,11 @@ func (s *Server) sharedRoles(r *http.Request, recipient sharee, pages []document
 			return nil, err
 		}
 		for _, p := range pages {
-			if p.Kind == document.SharedNode && p.Org == slug {
-				out[p.Share] = document.ShareRole(facts[p.Node].access.Role)
+			if p.Kind != document.SharedNode || p.Org != slug {
+				continue
+			}
+			if held, reads := facts[p.Node]; reads {
+				out[p.Share] = document.ShareRole(held.access.Role)
 			}
 		}
 	}
@@ -470,6 +477,10 @@ func (s *Server) sharedRoles(r *http.Request, recipient sharee, pages []document
 
 func (s *Server) writeSharedPage(w http.ResponseWriter, r *http.Request, recipient sharee, p document.SharedPage) {
 	roles, err := s.sharedRoles(r, recipient, []document.SharedPage{p})
+	role, reads := roles[p.Share]
+	if err == nil && !reads {
+		err = document.ErrUnknownShare
+	}
 	if err == nil && p.Kind == document.SharedNode {
 		p.Body, err = s.asRead(r.Context(), recipient.who, orgGRN(p.Org), p.Node, p.Body)
 	}
@@ -477,7 +488,7 @@ func (s *Server) writeSharedPage(w http.ResponseWriter, r *http.Request, recipie
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, sharedPageToAPI(p, roles[p.Share], true))
+	writeJSON(w, http.StatusOK, sharedPageToAPI(p, role, true))
 }
 
 // mayOnShared refuses unless the policy service lets recipient take

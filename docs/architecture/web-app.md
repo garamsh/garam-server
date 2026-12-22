@@ -224,8 +224,8 @@ comment on a personal page's copy. A task's window in a chat and the
 task beside the Inbox list have a reply box, whose comment is about the
 task's page as a whole (`_components/tasks/task-comments.ts`); there is
 none where the server serves no conversations on that page or the person
-may not comment. The console asks no bot to write: the screens' bot
-actions take the person to Chat and say to ask there. What a person may
+may not comment. The console asks no bot to write, and its screens offer
+none to ask. What a person may
 do to a page, the console takes from that page's role alone; the
 organization's `iam:document.write` decides only who is offered a new
 page at the top and the pin. One port for each person and organization
@@ -235,8 +235,10 @@ goes, and a sign-out or another person's sign-in drops it. The port
 takes a page's own access as read for a minute, so the screen and the
 list column ask once, and sends back with a grant whether it stops at
 its page. A call for a page waits fifteen seconds at most. Beside the
-screens are the web's own pin, export, public link address and
-backlinks. A schedule's time, and the calendar day it stands on, are
+screens are the web's own public link address and backlinks; its pin,
+its export and marking a to-do done are items of the page's ⋯. The port
+reads times in the browser's own zone from the first, so drawing the
+page again in that zone opens nothing a second time. A schedule's time, and the calendar day it stands on, are
 read in the reader's zone: the console writes the browser's IANA zone to
 the `garam-tz` cookie and draws the page again, and a server page reads
 it (`src/lib/time-zone-server.ts`), UTC until the browser has written

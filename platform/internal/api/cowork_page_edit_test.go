@@ -331,3 +331,36 @@ func TestCoworkPageHistory_ABotsMemoryIsTakenBackByItAndByItsOwner(t *testing.T)
 		"watching the bot is not writing the page")
 	assert.Empty(t, f.store.mail, "what a memory says wakes nobody")
 }
+
+// TestCoworkPages_APageWithdrawnWhileItIsReadIsNotAnswered holds that a
+// page whose read is withdrawn between the question that found it and
+// the one that asks its role is left out of a list and is not there on
+// its own, and is never answered with a role the API does not name.
+func TestCoworkPages_APageWithdrawnWhileItIsReadIsNotAnswered(t *testing.T) {
+	const kept, withdrawn = "00000000-0000-4000-8000-00000000cafe", "00000000-0000-4000-8000-00000000beef"
+	f, store, _, _ := newBotCoworkFixture(t)
+	for _, id := range []string{kept, withdrawn} {
+		n := document.Node{ID: id, Title: "Plan", Kind: document.NodePage, Version: 1}
+		store.nodes[id] = n
+		store.trash = append(store.trash, n)
+	}
+	reads := map[string]int{}
+	f.probe = func(q policydecision.Question) bool {
+		if q.Resource.Identifier == withdrawn && q.Action == org.ActionDocumentRead {
+			reads[withdrawn]++
+			return reads[withdrawn] == 1
+		}
+		return q.Action == org.ActionDocumentRead
+	}
+
+	rec := f.do(t, "GET", f.path("/cowork/pages?trashed=true"), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	pages := decodeBody[apigen.CoworkPageList](t, rec).Pages
+	require.Len(t, pages, 1)
+	assert.Equal(t, kept, pages[0].Id)
+	assert.Equal(t, apigen.CoworkShareView, pages[0].Access.Role)
+	require.Equal(t, 2, reads[withdrawn], "listed, then asked its role")
+
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", f.path("/cowork/pages/"+kept), "", f.member).Code)
+	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", f.path("/cowork/pages/"+withdrawn), "", f.member).Code)
+}

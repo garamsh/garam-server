@@ -117,9 +117,14 @@ export function createCoworkPort(
 
   const markOf = (wire: WirePage) =>
     `${wire.version} ${wire.commentsState?.revision}`;
+  // Each title as the person last typed it. The server keeps one without
+  // the spaces around it, and the screen would draw that over the space
+  // just typed and lose the caret.
+  const typed = new Map<string, string>();
   function told(page: Page) {
     given.set(page.id, markOf(pages.get(page.id)!));
-    return page;
+    const title = typed.get(page.id);
+    return title?.trim() === page.title ? { ...page, title } : page;
   }
 
   const shared = new Map<
@@ -153,6 +158,7 @@ export function createCoworkPort(
     versions.delete(id);
     shared.delete(id);
     given.delete(id);
+    typed.delete(id);
   };
   // What a read answers for a page that is not the person's to read, or
   // is not there. Any other failure may pass.
@@ -277,15 +283,26 @@ export function createCoworkPort(
     },
     async changePage(id, change, version) {
       const written = change.blocks && keepStarts(change.blocks, titleOf);
-      const made = taken(
-        await api.changePage(org, id, {
-          version,
-          ...(change.title !== undefined && { title: change.title }),
-          ...(written && { body: toMarkdown(written, titleOf) }),
-        }),
-      );
+      const body = written && toMarkdown(written, titleOf);
+      const held = pages.get(id);
+      // The server refuses a write that changes nothing, as a space typed
+      // after the title does: it is not sent.
+      const kept =
+        held?.version === version &&
+        (change.title === undefined || change.title.trim() === held.title) &&
+        (body === undefined || body === held.body);
+      const made = kept
+        ? held
+        : taken(
+            await api.changePage(org, id, {
+              version,
+              ...(change.title !== undefined && { title: change.title }),
+              ...(body !== undefined && { body }),
+            }),
+          );
       // The person's lines are now the ones held, under their IDs.
       if (written) bodies.set(id, written);
+      if (change.title !== undefined) typed.set(id, change.title);
       return told(keep(made));
     },
     async setPageValues(id, values: Record<string, Value | null>) {
