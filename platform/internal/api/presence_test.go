@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -493,17 +494,22 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 }
 
 // onePage is the Cowork store of one page, the only method a status
-// reads of it.
+// reads of it, which counts its reads and fails them with err.
 type onePage struct {
 	document.NodeStore
-	node document.Node
+	node  document.Node
+	reads *atomic.Int32
+	err   error
 }
 
-func (p onePage) Node(_ context.Context, _ grn.GRN, id string) (document.Node, error) {
-	if id != p.node.ID {
-		return document.Node{}, document.ErrUnknownNode
+func (p onePage) PageTitles(_ context.Context, _ grn.GRN, ids []string) (map[string]string, error) {
+	if p.reads != nil {
+		p.reads.Add(1)
 	}
-	return p.node, nil
+	if p.err != nil || !slices.Contains(ids, p.node.ID) {
+		return nil, p.err
+	}
+	return map[string]string{p.node.ID: p.node.Title}, nil
 }
 
 const pageInHand = "0199c1a0-0000-7000-8000-000000000001"
@@ -537,6 +543,86 @@ func TestPresence_WhoAsksForWorkingIsToldThePageTheyMayRead(t *testing.T) {
 	assert.Nil(t, got.Work, "one who may not read the page is told of none")
 
 	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", f.path("/presence?states=busy"), "", f.member).Code)
+}
+
+func TestPresence_APageWhoseTitleIsNotReadCostsItsEntryThePageAlone(t *testing.T) {
+	f := newPresenceFixture(t)
+	o := orgGRNOf(f.slug)
+	f.server.WithCowork(onePage{err: errors.New("the store is away")})
+	require.NoError(t, f.store.Report(context.Background(),
+		presence.BotWord(o, mustGRN(t, f.bot), presence.Doing{Status: presence.AtWork, Page: pageInHand}), time.Now()))
+	f.grants = func(q policydecision.Question) bool { return q.Action == org.ActionDocumentRead }
+
+	rec := f.do(t, "GET", f.path("/presence?states=working"), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	entries := decodeBody[apigen.PresenceList](t, rec).Entries
+	require.Len(t, entries, 1)
+	assert.Equal(t, apigen.PresenceWorking, entries[0].Status)
+	assert.Nil(t, entries[0].Work)
+}
+
+func TestPresence_APagesTitleIsReadOnceForAllWhoAskAndItsReadingAskedOfEach(t *testing.T) {
+	f := newPresenceFixture(t)
+	o := orgGRNOf(f.slug)
+	var reads atomic.Int32
+	f.server.WithCowork(onePage{node: document.Node{ID: pageInHand, Title: "Plans"}, reads: &reads})
+	require.NoError(t, f.store.Report(context.Background(),
+		presence.BotWord(o, mustGRN(t, f.bot), presence.Doing{Status: presence.AtWork, Page: pageInHand}), time.Now()))
+	f.grants = func(q policydecision.Question) bool {
+		return q.Action == org.ActionDocumentRead && q.Subject == userGRNOf("member-sub")
+	}
+	work := func(who *http.Cookie) *apigen.PresenceWork {
+		rec := f.do(t, "GET", f.path("/presence?states=working"), "", who)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		entries := decodeBody[apigen.PresenceList](t, rec).Entries
+		require.Len(t, entries, 1)
+		return entries[0].Work
+	}
+
+	require.NotNil(t, work(f.member))
+	require.NotNil(t, work(f.member))
+	assert.Nil(t, work(f.reader), "a title held is not one who may not read the page")
+	assert.Equal(t, int32(1), reads.Load())
+}
+
+func TestPresenceStream_OneCallerHoldsAFewStreamsAtMost(t *testing.T) {
+	f := newPresenceFixture(t)
+	f.server.WithPresenceStream(presence.NewBoard(f.store, toldChanges(nil), time.Millisecond), time.Hour, time.Hour)
+	server := httptest.NewServer(f.handler)
+	t.Cleanup(server.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	open := func(who *http.Cookie) (int, func()) {
+		ctx, end := context.WithCancel(ctx)
+		req, err := http.NewRequestWithContext(ctx, "GET", server.URL+versioned(f.path("/presence/stream")), nil)
+		require.NoError(t, err)
+		req.AddCookie(who)
+		res, err := server.Client().Do(req)
+		require.NoError(t, err)
+		closed := func() { end(); _ = res.Body.Close() }
+		t.Cleanup(closed)
+		return res.StatusCode, closed
+	}
+
+	var first func()
+	for range 16 {
+		status, closed := open(f.member)
+		require.Equal(t, http.StatusOK, status)
+		if first == nil {
+			first = closed
+		}
+	}
+	status, _ := open(f.member)
+	assert.Equal(t, http.StatusTooManyRequests, status)
+	status, _ = open(f.reader)
+	assert.Equal(t, http.StatusOK, status, "another caller's are their own")
+
+	first()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		status, closed := open(f.member)
+		closed()
+		assert.Equal(c, http.StatusOK, status)
+	}, 5*time.Second, 20*time.Millisecond, "a stream that ended is given back")
 }
 
 func TestPresence_WhomTheCallerMayNotReadIsLeftOut(t *testing.T) {

@@ -17,3 +17,26 @@ BEGIN
     RETURN NULL;
 END
 $$;
+
+-- A member who left and a bot whose registration ended are no longer
+-- listed, and no report says so, so each is announced as it happens.
+CREATE FUNCTION presence_participant_gone()
+    RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM pg_notify('garam_presence', OLD.org_grn);
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER presence_participant_gone
+    AFTER DELETE ON org_members
+    FOR EACH ROW
+    EXECUTE FUNCTION presence_participant_gone();
+
+CREATE TRIGGER presence_participant_gone
+    AFTER UPDATE OF state ON registered_bots
+    FOR EACH ROW
+    WHEN (OLD.state = 'active' AND NEW.state <> 'active')
+    EXECUTE FUNCTION presence_participant_gone();

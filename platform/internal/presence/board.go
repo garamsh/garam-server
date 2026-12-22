@@ -139,10 +139,13 @@ func untilNext(entries []Entry, now time.Time) time.Duration {
 func (b *Board) tell(at *room, entries []Entry) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if at.last != nil && slices.EqualFunc(at.last, entries, Entry.Same) {
+	same := at.last != nil && slices.EqualFunc(at.last, entries, Entry.Same)
+	// Kept though nothing changed, so that one who begins to watch is told
+	// when each was last heard and not when it last changed.
+	at.last = entries
+	if same {
 		return
 	}
-	at.last = entries
 	for viewer := range at.viewers {
 		select {
 		case <-viewer:

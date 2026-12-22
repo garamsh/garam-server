@@ -2,17 +2,32 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
+
+// How much one caller may hold of the streams, so that one cannot keep
+// the process's connections to itself, and how long one event may take to
+// write: a peer that stops reading would otherwise hold its stream where
+// what it may read is never asked again.
+const (
+	maxPresenceStreams = 16
+	presenceWriteTime  = 10 * time.Second
+)
+
+var errTooManyStreams = errorx.New(errorx.KindResourceExhausted, "too many presence streams are open; close one and open it again")
 
 // presenceStream is how a followed organization's statuses reach a
 // stream: the board that tells them, how often a line with nothing in
@@ -21,12 +36,33 @@ type presenceStream struct {
 	board   *presence.Board
 	beat    time.Duration
 	recheck time.Duration
+
+	mu   sync.Mutex
+	open map[grn.GRN]int
+}
+
+// hold takes one of who's streams and answers what gives it back, false
+// where they hold as many as they may.
+func (p *presenceStream) hold(who grn.GRN) (func(), bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.open[who] >= maxPresenceStreams {
+		return nil, false
+	}
+	p.open[who]++
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.open[who]--; p.open[who] == 0 {
+			delete(p.open, who)
+		}
+	}, true
 }
 
 // WithPresenceStream gives the server what streamPresence follows. A
 // server without it answers that route unavailable.
 func (s *Server) WithPresenceStream(board *presence.Board, beat, recheck time.Duration) *Server {
-	s.presenceStream = &presenceStream{board: board, beat: beat, recheck: recheck}
+	s.presenceStream = &presenceStream{board: board, beat: beat, recheck: recheck, open: map[grn.GRN]int{}}
 	return s
 }
 
@@ -59,11 +95,16 @@ func (s *Server) StreamPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, errorx.New(errorx.KindUnavailable, "presence is not configured"))
 		return
 	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
+	if _, ok := w.(http.Flusher); !ok {
 		writeError(w, errorx.New(errorx.KindInternal, "response cannot stream"))
 		return
 	}
+	release, ok := s.presenceStream.hold(c.user.GRN)
+	if !ok {
+		writeError(w, errTooManyStreams)
+		return
+	}
+	defer release()
 	told, stop := s.presenceStream.board.Watch(c.org)
 	defer stop()
 	var latest []presence.Entry
@@ -86,10 +127,10 @@ func (s *Server) StreamPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
-	if err := writePresenceEvent(w, "list", apigen.PresenceList{Entries: shown}); err != nil {
+	out := eventWriter{w: w, control: http.NewResponseController(w)}
+	if err := out.event("list", apigen.PresenceList{Entries: shown}); err != nil {
 		return
 	}
-	flusher.Flush()
 
 	beat := time.NewTicker(s.presenceStream.beat)
 	defer beat.Stop()
@@ -109,15 +150,16 @@ func (s *Server) StreamPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 			if !s.stillCalls(r, c) {
 				return
 			}
-			if c, err = s.streamCaller(r, orgSlug); err != nil {
+			// Asked as a probe: an open stream asks again every minute,
+			// and each asking is not a new attempt to record.
+			if c, err = s.streamCaller(r.WithContext(policydecision.AsProbe(r.Context())), orgSlug); err != nil {
 				return
 			}
 			sight = s.sightOf(c)
 		case <-beat.C:
-			if _, err := io.WriteString(w, keepAliveComment); err != nil {
+			if err := out.send(keepAliveComment); err != nil {
 				return
 			}
-			flusher.Flush()
 			continue
 		}
 		// An error ends the stream, so that nobody goes on being told
@@ -131,10 +173,9 @@ func (s *Server) StreamPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 		if len(change.Entries) == 0 && len(change.Gone) == 0 {
 			continue
 		}
-		if err := writePresenceEvent(w, "change", change); err != nil {
+		if err := out.event("change", change); err != nil {
 			return
 		}
-		flusher.Flush()
 	}
 }
 
@@ -166,11 +207,34 @@ func sameEntry(a, b apigen.PresenceEntry) bool {
 	return a.Status == b.Status && sinceSame && workSame
 }
 
-func writePresenceEvent(w io.Writer, event string, data any) error {
+// eventWriter writes a stream's events, each within presenceWriteTime.
+type eventWriter struct {
+	w       io.Writer
+	control *http.ResponseController
+}
+
+func (e eventWriter) event(name string, data any) error {
 	body, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, body)
-	return err
+	return e.send(fmt.Sprintf("event: %s\ndata: %s\n\n", name, body))
+}
+
+// send writes text and flushes it. The deadline is lifted again, since a
+// stream that is quiet is not a peer that stopped reading.
+func (e eventWriter) send(text string) error {
+	if err := e.control.SetWriteDeadline(time.Now().Add(presenceWriteTime)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	if _, err := io.WriteString(e.w, text); err != nil {
+		return err
+	}
+	if err := e.control.Flush(); err != nil {
+		return err
+	}
+	if err := e.control.SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	return nil
 }

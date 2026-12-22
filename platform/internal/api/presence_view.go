@@ -1,14 +1,15 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
 	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/user"
-	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -77,6 +78,9 @@ func (v *presenceSight) view(r *http.Request, entries []presence.Entry, working 
 
 // askWho asks of the participants not asked about yet.
 func (v *presenceSight) askWho(r *http.Request, entries []presence.Entry) error {
+	// What is left out of a list is no refused attempt, and a stream asks
+	// again every minute, so none of it is recorded (ADR-0303).
+	r = r.WithContext(policydecision.AsProbe(r.Context()))
 	var bots []grn.GRN
 	for _, e := range entries {
 		g, err := grn.Parse(e.Who)
@@ -107,7 +111,8 @@ func (v *presenceSight) askWho(r *http.Request, entries []presence.Entry) error 
 
 // askPages reads the pages in hand not asked about yet: the title of
 // each the caller may read, and nothing of one in the trash or in the
-// bots' memory.
+// bots' memory. A title that cannot be read costs its entry the page and
+// no more, since the statuses do not rest on it.
 func (v *presenceSight) askPages(r *http.Request, entries []presence.Entry) error {
 	var pages []string
 	for _, e := range entries {
@@ -122,23 +127,18 @@ func (v *presenceSight) askPages(r *http.Request, entries []presence.Entry) erro
 	if err != nil {
 		return err
 	}
+	titles, err := v.s.titles.of(r.Context(), v.s.cowork, v.c.org, allowed)
+	if err != nil {
+		slog.WarnContext(r.Context(), "the pages in hand are told without their titles",
+			slog.String("org", v.c.org.String()), slog.String("error", err.Error()))
+		return nil
+	}
 	for _, id := range pages {
 		v.pages[id] = nil
-		if !slices.Contains(allowed, id) {
-			continue
+		if title, ok := titles[id]; ok {
+			runes := []rune(title)
+			v.pages[id] = &apigen.PresenceWork{Page: id, Title: string(runes[:min(len(runes), maxWorkTitle)])}
 		}
-		n, err := v.s.cowork.Node(r.Context(), v.c.org, id)
-		if errorx.IsKind(err, errorx.KindNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if n.TrashedAt != nil {
-			continue
-		}
-		title := []rune(n.Title)
-		v.pages[id] = &apigen.PresenceWork{Page: id, Title: string(title[:min(len(title), maxWorkTitle)])}
 	}
 	return nil
 }

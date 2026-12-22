@@ -284,6 +284,11 @@ type NodeStore interface {
 	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
 	// Trash answers the pages in the trash whose parent is not.
 	Trash(ctx context.Context, org grn.GRN) ([]Node, error)
+	// PageTitles answers, by the id asked, the title of each page of ids
+	// that a member reaches and that is outside the trash; a page that is
+	// neither, or whose title does not open, is left out. Who may read
+	// each is the caller's to ask.
+	PageTitles(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error)
 	// Node answers a page with its body and its runs.
 	Node(ctx context.Context, org grn.GRN, id string) (Node, error)
 	CreateNode(ctx context.Context, org grn.GRN, author string, d NodeDraft) (Node, error)

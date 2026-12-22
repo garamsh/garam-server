@@ -935,6 +935,60 @@ func (q *Queries) GetShareOf(ctx context.Context, arg GetShareOfParams) (GetShar
 	return i, err
 }
 
+const heldPageTitles = `-- name: HeldPageTitles :many
+WITH RECURSIVE up AS (
+    SELECT c.id AS page, c.parent_id, false AS in_memory FROM cowork_nodes c
+    WHERE c.org_grn = $1 AND c.id = ANY($2::uuid[])
+    UNION ALL
+    SELECT up.page, p.parent_id, coalesce(p.reserved = $3::text, false) FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT n.id, n.title, n.title_sealed, n.key_version
+FROM cowork_nodes n
+WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[]) AND n.trashed_at IS NULL
+  AND (n.reserved IS NOT NULL OR NOT EXISTS (SELECT 1 FROM up WHERE up.page = n.id AND up.in_memory))
+`
+
+type HeldPageTitlesParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+	Memory string
+}
+
+type HeldPageTitlesRow struct {
+	ID          pgtype.UUID
+	Title       string
+	TitleSealed []byte
+	KeyVersion  int32
+}
+
+// The titles of those of the pages a member reaches that are outside the
+// trash: a page under the bots' memory is left out, and the memory page
+// itself is not.
+func (q *Queries) HeldPageTitles(ctx context.Context, arg HeldPageTitlesParams) ([]HeldPageTitlesRow, error) {
+	rows, err := q.db.Query(ctx, heldPageTitles, arg.OrgGrn, arg.Ids, arg.Memory)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HeldPageTitlesRow
+	for rows.Next() {
+		var i HeldPageTitlesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.TitleSealed,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const historyCut = `-- name: HistoryCut :one
 SELECT coalesce(max(u.revision), -1)::bigint AS revision FROM cowork_live_updates u
 WHERE u.node_id = $1 AND u.revision < coalesce((
