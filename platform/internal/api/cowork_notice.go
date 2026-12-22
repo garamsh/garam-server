@@ -173,14 +173,14 @@ type noticePart struct {
 // everyNotices answers a page of what Cowork tells who in every
 // organization, each read by itself. Those of a personal page are of
 // none, and are answered where none is named.
-func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, p listfilter.Page) (apigen.CoworkNoticeList, error) {
+func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, size int, token *string) (apigen.CoworkNoticeList, error) {
 	out := apigen.CoworkNoticeList{Notices: []apigen.CoworkNotice{}}
-	at, err := placesOf(p)
+	at, err := placesOf(token)
 	if err != nil {
 		return out, err
 	}
-	for part := range at {
-		if _, err := at.after(part).Time(); err != nil {
+	for _, c := range at {
+		if _, err := c.Time(); err != nil {
 			return out, err
 		}
 	}
@@ -190,7 +190,7 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, p l
 	}
 	defer cancel()
 	part := func(r *http.Request, of string, q document.NoticeQuery) (noticePart, error) {
-		ns, unread, err := s.noticesAfter(r, who, q, at.after(of), p.Size+1)
+		ns, unread, err := s.noticesAfter(r, who, q, at.after(of), size+1)
 		return noticePart{notices: ns, unread: unread}, err
 	}
 	var copies func(*http.Request) (noticePart, error)
@@ -211,7 +211,7 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, p l
 		parts[of] = v.notices
 		out.Unread = min(out.Unread+v.unread, maxUnread)
 	}
-	listed, next := mergeParts(parts, p.Size, at, func(a, b document.Notice) int {
+	listed, next := mergeParts(parts, size, at, func(a, b document.Notice) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(b.ID, a.ID))
 	}, noticeCursor)
 	out.NextPageToken = next
@@ -261,12 +261,12 @@ func (s *Server) ListMyCoworkNotices(w http.ResponseWriter, r *http.Request, par
 		writeError(w, err)
 		return
 	}
-	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.NoticesPerPage)
+	p, err := listfilter.ParsePage(params.PageSize, nil, document.NoticesPerPage)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out, err := s.everyNotices(r, who, params.OnlyOrg, p)
+	out, err := s.everyNotices(r, who, params.OnlyOrg, p.Size, params.PageToken)
 	if err != nil {
 		writeError(w, err)
 		return

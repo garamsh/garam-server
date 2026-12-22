@@ -106,7 +106,7 @@ FROM convs c
 LEFT JOIN org_messages l ON l.seq = c.last_seq AND l.org_grn = @org_grn
 LEFT JOIN org_chat_reads r ON r.org_grn = @org_grn AND r.reader_grn = @me AND r.conversation = c.with_grn
 WHERE c.last_seq < @cursor_seq::bigint
-   OR (c.last_seq = @cursor_seq::bigint AND c.with_grn > @cursor_with::text)
+   OR (c.last_seq = @cursor_seq::bigint AND @cursor_with::text <> '' AND c.with_grn > @cursor_with::text)
 ORDER BY c.last_seq DESC, c.with_grn
 LIMIT @max;
 

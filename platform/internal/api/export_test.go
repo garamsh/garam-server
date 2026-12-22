@@ -1,6 +1,9 @@
 package api
 
 import (
+	"testing"
+
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -36,3 +39,23 @@ func (s *Server) SetOrgReadWithin(d time.Duration) { s.orgReadWithin = d }
 // SetOrgReadsAtOnce sets how many parts of lists the server reads at
 // once, as Config.OrgReadsAtOnce does.
 func (s *Server) SetOrgReadsAtOnce(n int) { s.orgReads = make(chan struct{}, n) }
+
+// PlacesToken is the next-page token of a list of every organization
+// whose parts ended at in.
+func PlacesToken(in map[string]listfilter.Cursor) string {
+	out := places{}
+	for part, c := range in {
+		out.set(part, c)
+	}
+	return out.token()
+}
+
+// PlaceIn answers where part ended in token.
+func PlaceIn(t testing.TB, token, part string) listfilter.Cursor {
+	t.Helper()
+	at, err := placesOf(&token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at.after(part)
+}

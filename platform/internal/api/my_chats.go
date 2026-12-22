@@ -43,12 +43,12 @@ func (s *Server) ListMyChats(w http.ResponseWriter, r *http.Request, params apig
 		writeError(w, err)
 		return
 	}
-	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, chat.PageSize)
+	p, err := listfilter.ParsePage(params.PageSize, nil, chat.PageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out, err := s.myChats(r, u, params.OnlyOrg, p)
+	out, err := s.myChats(r, u, params.OnlyOrg, p.Size, params.PageToken)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -56,14 +56,14 @@ func (s *Server) ListMyChats(w http.ResponseWriter, r *http.Request, params apig
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) myChats(r *http.Request, u *user.User, only *string, p listfilter.Page) (apigen.MyChatList, error) {
+func (s *Server) myChats(r *http.Request, u *user.User, only *string, size int, token *string) (apigen.MyChatList, error) {
 	var out apigen.MyChatList
-	at, err := placesOf(p)
+	at, err := placesOf(token)
 	if err != nil {
 		return out, err
 	}
-	for part := range at {
-		if _, err := strconv.ParseInt(at.after(part).Key, 10, 64); err != nil {
+	for _, c := range at {
+		if _, err := strconv.ParseInt(c.Key, 10, 64); err != nil {
 			return out, listfilter.ErrToken
 		}
 	}
@@ -73,7 +73,7 @@ func (s *Server) myChats(r *http.Request, u *user.User, only *string, p listfilt
 	}
 	defer cancel()
 	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (chatPart, error) {
-		return s.chatsAfter(r, u, o, at.after(o.grn.String()), p.Size+1)
+		return s.chatsAfter(r, u, o, at.after(o.grn.String()), size+1)
 	}, nil)
 	if err != nil {
 		return out, err
@@ -84,10 +84,18 @@ func (s *Server) myChats(r *http.Request, u *user.User, only *string, p listfilt
 		parts[of] = v.chats
 		out.Unread += v.unread
 	}
-	listed, next := mergeParts(parts, p.Size, at, func(a, b listedChat) int {
+	listed, next := mergeParts(parts, size, at, func(a, b listedChat) int {
 		// A group nobody has written in has no time and comes last.
 		return cmp.Or(b.sent.Compare(a.sent), cmp.Compare(a.entry.Org, b.entry.Org), cmp.Compare(a.entry.With, b.entry.With))
-	}, func(c listedChat) listfilter.Cursor { return c.at })
+	}, func(c listedChat) listfilter.Cursor {
+		// A conversation's place is its last message's, which no other
+		// has, so the token leaves out whom it is with: a GRN is most of
+		// a place. Those nobody has written in share one.
+		if c.at.Key != "0" {
+			return listfilter.Cursor{Key: c.at.Key}
+		}
+		return c.at
+	})
 	out.NextPageToken = next
 	out.Conversations = make([]apigen.MyChat, 0, len(listed))
 	for _, c := range listed {

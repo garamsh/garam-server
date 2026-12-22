@@ -108,12 +108,12 @@ func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ap
 		writeError(w, err)
 		return
 	}
-	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, orgevent.PageSize)
+	p, err := listfilter.ParsePage(params.PageSize, nil, orgevent.PageSize)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out, err := s.everyMail(r, u.GRN, params.OnlyOrg, p)
+	out, err := s.everyMail(r, u.GRN, params.OnlyOrg, p.Size, params.PageToken)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -124,14 +124,14 @@ func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ap
 // everyMail answers a page of the mail that reached who, each
 // organization's read by itself. That of one they are not an active
 // member of is answered where none is named.
-func (s *Server) everyMail(r *http.Request, who grn.GRN, only *string, p listfilter.Page) (apigen.OrgMailList, error) {
+func (s *Server) everyMail(r *http.Request, who grn.GRN, only *string, size int, token *string) (apigen.OrgMailList, error) {
 	var out apigen.OrgMailList
-	at, err := placesOf(p)
+	at, err := placesOf(token)
 	if err != nil {
 		return out, err
 	}
-	for part := range at {
-		if _, err := at.after(part).Time(); err != nil {
+	for _, c := range at {
+		if _, err := c.Time(); err != nil {
 			return out, err
 		}
 	}
@@ -141,7 +141,7 @@ func (s *Server) everyMail(r *http.Request, who grn.GRN, only *string, p listfil
 	}
 	defer cancel()
 	part := func(ctx context.Context, of string, from orgevent.From) ([]orgevent.Mail, error) {
-		return s.orgEvents.MailOf(ctx, who, from, listfilter.Filter{Limit: p.Size + 1, After: at.after(of)})
+		return s.orgEvents.MailOf(ctx, who, from, listfilter.Filter{Limit: size + 1, After: at.after(of)})
 	}
 	var left func(*http.Request) ([]orgevent.Mail, error)
 	if only == nil {
@@ -158,7 +158,7 @@ func (s *Server) everyMail(r *http.Request, who grn.GRN, only *string, p listfil
 		return out, err
 	}
 	out.Orgs, out.OutsideOrgs = read.orgs, read.outside
-	mail, next := mergeParts(read.values, p.Size, at, func(a, b orgevent.Mail) int {
+	mail, next := mergeParts(read.values, size, at, func(a, b orgevent.Mail) int {
 		return cmp.Or(b.SentAt.Compare(a.SentAt), cmp.Compare(b.ID, a.ID))
 	}, func(m orgevent.Mail) listfilter.Cursor { return listfilter.At(m.SentAt, m.ID) })
 	out.NextPageToken = next

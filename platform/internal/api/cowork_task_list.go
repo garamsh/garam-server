@@ -248,19 +248,19 @@ type taskPart struct {
 
 // everyTasks answers a page of the caller's tasks of every
 // organization, each read by after.
-func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, p listfilter.Page,
+func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, size int, token *string,
 	after func(*http.Request, taskReader, listfilter.Cursor) ([]document.TaskPage, apigen.CoworkTaskCounts, error),
 	check func(listfilter.Cursor) error, before func(a, b document.TaskPage) int, cursor func(document.TaskPage) listfilter.Cursor,
 ) (apigen.CoworkTaskList, error) {
 	var out apigen.CoworkTaskList
-	at, err := placesOf(p)
+	at, err := placesOf(token)
 	if err != nil {
 		return out, err
 	}
 	// A place that does not read is the token's fault and no
 	// organization's.
-	for part := range at {
-		if err := check(at.after(part)); err != nil {
+	for _, c := range at {
+		if err := check(c); err != nil {
 			return out, err
 		}
 	}
@@ -298,7 +298,7 @@ func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, p lis
 		out.Counts.Waiting += part.counts.Waiting
 		out.Counts.Done = min(out.Counts.Done+part.counts.Done, document.MaxDoneTasks)
 	}
-	listed, next := mergeParts(parts, p.Size, at,
+	listed, next := mergeParts(parts, size, at,
 		func(a, b listedTask) int { return before(a.page, b.page) },
 		func(t listedTask) listfilter.Cursor { return cursor(t.page) })
 	out.NextPageToken = next
@@ -325,13 +325,13 @@ func (s *Server) ListMyCoworkTasks(w http.ResponseWriter, r *http.Request, param
 		writeError(w, err)
 		return
 	}
-	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.TasksPerPage)
+	p, err := listfilter.ParsePage(params.PageSize, nil, document.TasksPerPage)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	key := who.GRN.String()
-	out, err := s.everyTasks(r, who, params.OnlyOrg, p,
+	out, err := s.everyTasks(r, who, params.OnlyOrg, p.Size, params.PageToken,
 		func(r *http.Request, t taskReader, from listfilter.Cursor) ([]document.TaskPage, apigen.CoworkTaskCounts, error) {
 			return s.openAfter(r, t, from, p.Size+1)
 		},
@@ -349,7 +349,7 @@ func (s *Server) ListMyDoneCoworkTasks(w http.ResponseWriter, r *http.Request, p
 		writeError(w, err)
 		return
 	}
-	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.TasksPerPage)
+	p, err := listfilter.ParsePage(params.PageSize, nil, document.TasksPerPage)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -365,7 +365,7 @@ func (s *Server) ListMyDoneCoworkTasks(w http.ResponseWriter, r *http.Request, p
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "to is not before from"))
 		return
 	}
-	out, err := s.everyTasks(r, who, params.OnlyOrg, p,
+	out, err := s.everyTasks(r, who, params.OnlyOrg, p.Size, params.PageToken,
 		func(r *http.Request, t taskReader, from listfilter.Cursor) ([]document.TaskPage, apigen.CoworkTaskCounts, error) {
 			return s.doneAfter(r, t, q, from, p.Size+1)
 		},

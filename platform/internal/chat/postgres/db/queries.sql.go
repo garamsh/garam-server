@@ -512,7 +512,7 @@ FROM convs c
 LEFT JOIN org_messages l ON l.seq = c.last_seq AND l.org_grn = $1
 LEFT JOIN org_chat_reads r ON r.org_grn = $1 AND r.reader_grn = $2 AND r.conversation = c.with_grn
 WHERE c.last_seq < $3::bigint
-   OR (c.last_seq = $3::bigint AND c.with_grn > $4::text)
+   OR (c.last_seq = $3::bigint AND $4::text <> '' AND c.with_grn > $4::text)
 ORDER BY c.last_seq DESC, c.with_grn
 LIMIT $5
 `

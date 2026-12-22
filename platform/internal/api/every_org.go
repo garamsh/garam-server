@@ -3,7 +3,6 @@ package api
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -196,34 +195,6 @@ func readListPart[T any](s *Server, r *http.Request, within time.Duration, read 
 	return value, apigen.OrgReadDone, nil
 }
 
-// places is where the page before ended in each part of a list of every
-// organization, so one that was not read is neither skipped nor told
-// twice when it is read again.
-type places map[string][2]string
-
-// placesID marks a token as one that holds places.
-const placesID = "orgs"
-
-func placesOf(p listfilter.Page) (places, error) {
-	out := places{}
-	if p.After.IsZero() {
-		return out, nil
-	}
-	if p.After.ID != placesID {
-		return nil, listfilter.ErrToken
-	}
-	if err := json.Unmarshal([]byte(p.After.Key), &out); err != nil || out == nil {
-		return nil, listfilter.ErrToken
-	}
-	return out, nil
-}
-
-// after is where part ended, zero at its start.
-func (p places) after(part string) listfilter.Cursor {
-	at := p[part]
-	return listfilter.Cursor{Key: at[0], ID: at[1]}
-}
-
 // mergeParts takes a page of size from the heads of parts, each in its
 // own order and holding one entry more than a page where it has as
 // much, by the order before gives. It answers the token of the next
@@ -246,12 +217,11 @@ func mergeParts[T any](parts map[string][]T, size int, at places, before func(a,
 		taken[best]++
 		out = append(out, item)
 		c := cursor(item)
-		at[best] = [2]string{c.Key, c.ID}
+		at.set(best, c)
 	}
 	for _, k := range keys {
 		if taken[k] < len(parts[k]) {
-			held, _ := json.Marshal(at)
-			token := listfilter.Cursor{Key: string(held), ID: placesID}.Token()
+			token := at.token()
 			return out, &token
 		}
 	}

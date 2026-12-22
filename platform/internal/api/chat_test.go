@@ -173,7 +173,10 @@ func (m *memoryChat) Conversations(ctx context.Context, o grn.GRN, me string, p 
 	// A page starts after the conversation its cursor names, so the
 	// handler's pass-through of the page and its token is held.
 	if !p.After.IsZero() {
-		at := slices.IndexFunc(out, func(c chat.Conversation) bool { return c.With == p.After.ID })
+		// A place of a list of every organization names no one.
+		at := slices.IndexFunc(out, func(c chat.Conversation) bool {
+			return c.With == p.After.ID || p.After.ID == "" && c.Place.Key == p.After.Key
+		})
 		if at < 0 {
 			return chat.ConversationPage{}, listfilter.ErrToken
 		}
