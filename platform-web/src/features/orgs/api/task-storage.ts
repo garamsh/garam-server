@@ -1,6 +1,6 @@
 // What the browser keeps of tasks not yet sent, and of the tasks a chat
-// made: under the signed-in person's ID, read by nobody else, told to no
-// server and dropped at sign-out. Every write may throw, where the
+// made: under the signed-in person's ID, read by nobody else, told to
+// no server and dropped at sign-out. Every write may throw, where the
 // browser keeps nothing for this site.
 import type { TaskDraft } from "@garam/design/cowork/port/model.ts";
 

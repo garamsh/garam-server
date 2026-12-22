@@ -13,7 +13,9 @@ export const ME = "grn:root/iam/user/alice";
 export const me = { id: ME, name: "Alice", bot: false };
 export const bob = { id: "grn:root/iam/user/bob", name: "Bob", bot: false };
 
-/** A task as garam answers one, with `over` for what a test is about. */
+/**
+ * A task as garam answers one, with `over` for what a test is about.
+ */
 export function coworkTask(
   over: Partial<CoworkTask> & { page: string; title: string },
 ): CoworkTask {
@@ -39,7 +41,10 @@ export function coworkTask(
 
 const open = (tasks: CoworkTask[]) => tasks.filter((t) => t.stage !== "done");
 
-/** The counts garam would give: a self-given one not begun is not counted. */
+/**
+ * The counts garam would give: a self-given one not begun is not
+ * counted.
+ */
 function counts(tasks: CoworkTask[]) {
   const of = (stage: CoworkTask["stage"]) =>
     tasks.filter((t) => t.stage === stage).length;

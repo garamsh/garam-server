@@ -51,7 +51,9 @@ interface Chat {
   cards: Record<string, string[]>;
   made: (message: string, page: string) => void;
   drafts: ReturnType<typeof useDrafts>;
-  /** Whom the chat is with, whose tasks being written are kept together. */
+  /**
+   * Whom the chat is with, whose tasks being written are kept together.
+   */
   page: string;
 }
 

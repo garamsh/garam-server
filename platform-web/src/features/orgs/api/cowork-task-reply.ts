@@ -1,6 +1,6 @@
-// How a task call answers a browser, shared by the reads and the writes.
-// A thrown error's words and code do not reach it, so an expected
-// refusal is returned with both.
+// How a task call answers a browser, shared by the reads and the
+// writes. A thrown error's words and code do not reach it, so an
+// expected refusal is returned with both.
 import { z } from "zod";
 
 import { GaramApiError, refusal } from "@/lib/garam";

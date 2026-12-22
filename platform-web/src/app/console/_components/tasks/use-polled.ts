@@ -6,8 +6,8 @@ import { TASK_CHANGED } from "@/features/orgs/actions";
 
 /**
  * What a read answered last, read again on a clock, as the window is
- * come back to and as a task changes. A read that failed leaves what was
- * read before; no second one starts while one is out. The read is
+ * come back to and as a task changes. A read that failed leaves what
+ * was read before; no second one starts while one is out. The read is
  * started over where its identity changes.
  */
 export function usePolled<T>(

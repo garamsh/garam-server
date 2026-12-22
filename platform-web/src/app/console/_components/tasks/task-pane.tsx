@@ -30,7 +30,9 @@ const LATER_MS = 24 * 60 * 60 * 1000;
 
 const NONE: never[] = [];
 
-/** Whether a read was refused for good: it may not be shown any more. */
+/**
+ * Whether a read was refused for good: it may not be shown any more.
+ */
 export const isGone = (error: unknown) =>
   typeof error === "object" &&
   error !== null &&
@@ -69,10 +71,10 @@ function useQuestions(read: () => Promise<Question[]>, task: Task | undefined) {
 }
 
 /**
- * A task beside the list: what it is, what it asks, the moves the server
- * offers the person here and the way to its page. Everything it says is
- * read by it, so what one may no longer read is no longer said, and a
- * read that failed takes nothing away.
+ * A task beside the list: what it is, what it asks, the moves the
+ * server offers the person here and the way to its page. Everything it
+ * says is read by it, so what one may no longer read is no longer said,
+ * and a read that failed takes nothing away.
  */
 export function TaskPane({
   org,
