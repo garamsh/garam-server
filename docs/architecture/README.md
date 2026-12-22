@@ -3013,9 +3013,12 @@ ADRs:
   decision 3 and 0382 decision 2; accepted, not built
 - [0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
   — garam's side of garam ADR-0394: a seat for a member's bot is a row
-  with its terms by version and its moves; filling it makes an active
-  registration under a new GRN; no action is added; leaving ends a
-  registration; open tasks are given to the next bot; a bot's AI is
+  with its terms by version, its teams and its moves; each request has
+  an identifier, and an acceptance that names it and a PC makes an
+  active registration; what the last bot was given is a list that gives
+  nothing until an administrator confirms it; what comes while a seat is
+  empty waits at it; no action is added; leaving ends a registration; a
+  bot's memory is answered to it and its owner alone; a bot's AI is
   shown in every list; the old registration routes answer 410, never
-  404, for the installed 0.1.0; amends 0251, 0276 and 0309 in part;
-  accepted, not built
+  404, for the installed 0.1.0, the one that reads first and a release
+  before; amends 0251, 0276 and 0309 in part; accepted, not built

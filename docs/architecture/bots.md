@@ -75,7 +75,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   none of its tools, and keeps `made_by`. Thirty changes an hour count
   for a line of bots. Until it is built no bot changes another.
 - **Decided, not built: every list of bots says which AI runs each**
-  ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 8):
+  ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 11):
   the engine, the company and the model, read from a declared bot's
   declaration and its model route, and told by the PC for a registered
   one. It is shown and decides nothing.

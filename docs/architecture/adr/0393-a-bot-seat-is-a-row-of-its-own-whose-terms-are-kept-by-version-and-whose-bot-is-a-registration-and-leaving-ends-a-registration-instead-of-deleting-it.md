@@ -6,8 +6,9 @@
 
 The server's side of garam ADR-0394, which holds what the owner decided:
 a seat for a member's bot that either side starts and both agree to.
-This record decides what garam keeps, who may do each step, how what is
-registered today moves, and what an installed 0.1.0 desktop is answered.
+This record decides what garam keeps, who may do each step, how rights
+are confirmed, how what is registered today moves, and what an installed
+0.1.0 desktop is answered. It carries the findings of a security review.
 
 ## Contents
 - Context
@@ -22,126 +23,259 @@ registered today moves, and what an installed 0.1.0 desktop is answered.
   its owner's membership is a foreign key that deletes it. A place that
   outlives its bot and its member has nowhere to be.
 - A registered bot's GRN is what its rights, teams, mail, tasks and page
-  shares are held by.
+  shares are held by. Being a member of a team is one row,
+  `group_members`, and it carries the team's roles (ADR-0363 decision
+  6).
 - `iam:bot.register` on the organization is asked of an administrator
   who approves, lists and ends registrations, and the owner holds it on
   their own bot by `role-bot-owner`
   ([ADR-0351](./0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
+- The memory routes of a registered bot answer the bot and whoever the
+  policy service allows `iam:bot.watch` on it (`memoryCall` in
+  `platform/internal/api/cowork_bot.go`). The owner's role holds that,
+  and an organization's permit can give it to others.
 - The desktop of 0.1.0 reads each registration every 30 seconds, and
   deletes the bot from the PC on a 404 that carries a problem and on the
   state `ended`.
+- In this record a seat's **job** is the name of what it does, and a
+  **role** is IAM's, as in garam ADR-0394.
 
 ## Decision
 
-1. **`bot_seats` holds the seat, `bot_seat_terms` its words by version,
-   and `bot_seat_moves` what happened.**
+1. **Six tables.** `bot_seats` holds the seat, `bot_seat_terms` its
+   words by version, `bot_seat_requests` each request and application,
+   `bot_seat_teams` the teams it is in, `bot_seat_rights` what the last
+   bot was given, and `bot_seat_moves` what happened.
    - A seat has an identifier garam draws, its organization, its state,
-     the member it waits on or whose bot fills it, the bot, the current
-     version and the version the bot's owner accepted.
-   - A row of terms is a version's name, role and instructions, who
-     wrote it and when. It is never rewritten. The bounds are those of a
-     bot's name and SOUL, and 128 characters for a role.
-   - A move is who did what, when, on which version and bot: made,
-     asked, applied, approved, accepted, declined, taken back, terms
-     changed, terms accepted, terms declined, removed, left, deleted. It
+     its keeper, its introduction, its bot, the PC the bot runs on, the
+     current version and the version the bot's owner accepted. Its
+     address is `grn:<org>/iam/seat/<id>`, the seat's entry in the
+     directory (garam-server ADR-0394, which is being written), made
+     with the seat and retired with it. The type joins `lib/grn` and no
+     entity of the policy schema, so no policy can name a seat. The
+     entry of a bot that fills a seat is the seat's, and a bot that has
+     left one is answered for by the seat it was in.
+   - A row of terms is a version's name, job and instructions, who wrote
+     it, whether as an administrator, whether members may read it while
+     the seat is open, and when. It is never rewritten. The bounds are
+     those of a bot's name and SOUL, and 128 characters for a job.
+   - A request has an identifier, its seat, which side began it, the
+     member, the version, the rights confirmed with it and by whom, and
+     how it ended. One at most is live for a seat, by a partial unique
+     index.
+   - A move is who did what, when, on which version, request and bot. It
      holds no text.
    - An organization holds at most 1,000 seats. A member's bounds stay
-     50 open and 200 in all, counted over registrations and the seats
-     that wait on them.
-2. **The state is one column, and every step is one transaction on the
-   seat's row, locked.** A step names the version its caller read, and
-   one that is not current is refused `bot_seat.changed`. A step the
-   state does not allow is refused `bot_seat.state`. So an approval and
-   an acceptance that cross end in one bot.
-3. **Filling a seat makes an active registration.** The bot's GRN is
-   drawn at that moment, `reg-` as now. `registered_bots` loses the
-   state `requested`: a request is a seat's, and a registration is
-   `active` or `ended`. The registration names its seat, and its name
-   and SOUL are the accepted version's. Nothing else that reads a
-   registration changes.
+     50 open and 200 in all, counted over registrations and live
+     requests.
+2. **The state is one column, and every step is one transaction** that
+   takes the organization's lock first (`LockPages`) and then the seat's
+   row. A step on a request names its identifier and the version its
+   caller read. One that is over, or a version that is not current, is
+   refused `bot_seat.changed`. A step the state does not allow is
+   refused `bot_seat.state`. An acceptance sent again under the request
+   it filled is answered as it was the first time, for the same PC
+   alone.
+3. **An acceptance fills the seat, and nothing else does.**
+   - An approval ends the application and opens a request in its place,
+     in one transaction, for the same member and version. The answer to
+     both carries the live identifier, by which the desktop goes on.
+   - `acceptBotSeat` names the PC, an identifier the desktop draws once
+     and keeps, and a name for people to read. garam records it. It
+     proves nothing: both PCs are their owner's, and the record is what
+     keeps two of them from each making a bot. `moveBotSeat` changes it,
+     by the owner alone.
+   - The registration is made `active` then. Its GRN is drawn at that
+     moment, `reg-` as now, or is the one the request carries (decision
+     12). `registered_bots` loses the state `requested`. The
+     registration names its seat, and its name and SOUL are the accepted
+     version's. Nothing else that reads a registration changes.
 4. **Who may do each step adds no action.**
 
    | Step | Asked |
    |---|---|
-   | make, change, ask, take back, approve, decline an application, delete | `iam:bot.register` on the organization |
-   | apply | membership |
-   | accept, decline a request, accept or decline new terms | the caller is the member the seat waits on, or whose bot fills it |
+   | make, change, ask, take back, approve, decline an application, show instructions to members, change teams, delete | `iam:bot.register` on the organization |
+   | apply; take one's own application back | membership; being its applicant |
+   | accept, decline a request, accept or decline new terms, move to another PC | the caller is the member the request names, or whose bot fills it |
    | remove the bot | `iam:bot.register` on the bot, which an administrator and the owner hold |
-   | list the seats with names, roles, bots and AI | `iam:bot.read` on the organization |
-   | read the instructions of a seat | `iam:bot.register` on the organization, or being the member it waits on or whose bot fills it; of an open seat, membership |
+   | list the seats with names, jobs, introductions, bots and AI | `iam:bot.read` on the organization |
+   | read the instructions of a seat | `iam:bot.register` on the organization, or being the member its live request names or whose bot fills it; of an open seat, membership where the version is one members may read |
 
-   Being the one a seat waits on is the seat's own state, as being the
-   one an invitation names is. It gives no right on anything else. Every
-   step refuses a bot's token: a seat is agreed to by people. A
-   suspended member takes no step.
-5. **A member reads what waits on them across organizations by
+   A version an administrator wrote may be read by members, and one a
+   member wrote may not until an administrator says so. Being the one a
+   request names is the request's own state, as being the one an
+   invitation names is. It gives no right on anything else. Every step
+   refuses a bot's token: a seat is agreed to by people. A suspended
+   member takes no step.
+
+   **A seat an application made is deleted with it**, where that is
+   declined, taken back or ended by its member's leaving before the seat
+   was ever filled: its terms, its request and its address. The moves
+   stay, which hold no text.
+5. **Rights are a list that gives nothing until an administrator
+   confirms it and the bot is there.**
+   - When a registration ends, what it was given is written to
+     `bot_seat_rights` in the same transaction, before it is taken: the
+     teams it was in, projects, what a team was given with it, role
+     links, page shares other than those of a task alone, and the app
+     connections whose allow list named it. A permit the organization
+     wrote by hand that names the old bot is listed by its name as one
+     to write again, and is not offered. Its switches over other bots
+     are not listed. An administrator adds to the list and takes from
+     it, for a first bot too.
+   - `askForBotSeat` and `approveBotSeat` name the entries that are
+     confirmed, and one that is not on the list, or that moved since it
+     was read, is refused `bot_seat.changed`. The policy service is
+     asked, before the lock, whether the administrator may give each, by
+     the question its own route asks: that they hold the role they link,
+     `document.manage` on the page, and so on. One they may not is
+     refused by name.
+   - At the acceptance they are asked again for the administrator who
+     confirmed. What they may no longer give is left out, and the seat
+     says which. The rest is written in the transaction that makes the
+     registration, and role links by the feed from the confirmed rows,
+     as a membership's are, so there is no moment at which the bot has
+     more than was confirmed.
+   - **The seat's teams are its own rows and carry no right.** A team's
+     list of members and the directory show the seat. A row of
+     `group_members` for the bot is written at the acceptance, for a
+     confirmed team alone, and no decision reads `bot_seat_teams`. A
+     test asks the policy service about a bot in a seat whose team was
+     not confirmed, for each thing the team holds, and is denied.
+   - The owner is the subject of every question about the bot, as now,
+     so their rights are the ceiling.
+6. **A member reads what waits on them across organizations by
    `listMyBotSeats`,** with the terms whole and, where they have a bot
-   in the seat, the version they accepted. It is read with the Inbox,
-   and it is the one answer the desktop follows its bots by.
-6. **A registration ends when its member leaves; it is not deleted.**
+   in the seat, the version they accepted. It is read with the Inbox.
+   **It names each bot of theirs that was removed, as removed**, for as
+   long as the registration is kept, so the desktop never has to take a
+   missing one for an answer. A caller garam cannot tell about is
+   answered an error and not a shorter list.
+7. **A registration ends when its member leaves; it is not deleted.**
    The foreign key to `org_members` goes, and a trigger on a member's
-   removal ends their registrations and opens their seats, with the move
-   `left`. What an end does already, taking the bot out of its teams and
-   projects, clearing its switch and telling the policy service, happens
-   on that path too. Deleting the person's account still deletes their
-   rows, and the seat opens.
-7. **The seat remembers the last bot, and its open tasks are given
-   again.** When the seat is filled, each open task assigned to the last
-   bot is given to the new one as a move by the person whose step filled
-   the seat, through the one function that gives a task (ADR-0381
-   decision 5). It is done after the answer, page by page, by the worker
-   that sweeps wakes, and is resumed after a stop. A task that person
-   may not share stays, and its giver has a notice. The seat answers how
-   many are open.
-8. **The AI is `ai` on a bot in every list a member reads**: an engine,
-   a company and a model, the last two absent where not known, and
-   whether the place or the declaration says so.
-   - A PC tells it by `setBotAI`, asked as `setBotIsolation` is
-     (`iam:bot.pc-host` on the bot), and only where it changed. It is
-     text to show, up to 64 and 128 characters, and no decision reads
-     it.
-   - For a declared bot it is read from the live declaration: its
-     engine, its model, and the company of the first model route it
-     names, or of the engine where that calls one company alone
-     (`harnessProviders`).
-   - It needs no seat.
-9. **The organization's chat takes no message to a registered bot.**
-   `postChatMessage` refuses it with `chat.bot_takes_messages`, the list
-   of whom to chat with leaves it out, and the bot's four chat routes
-   go. A conversation there was stays readable. A group keeps such a bot
-   as a member, for its roles, and hands it nothing.
-10. **The old routes go, and answer 410.** The six operations of garam
-    ADR-0394 decision 14 leave the specification and their code. One
-    handler outside it answers their methods and paths with a problem of
-    status 410, the reason `app.update_needed` and a detail that says to
-    update the app. It reads nothing and asks nothing, so it says
-    nothing of whether a bot exists. **No release may answer one of them
-    404 or an `ended` while 0.1.0 is installed anywhere.** A test calls
-    each and holds the status and the detail.
-11. **The migration fills the seats from what is registered.** In one
+   removal ends their registrations and live requests and opens their
+   seats, with the move `left`. A removal holds the organization's lock
+   already. What an end does already, taking the bot out of its teams
+   and projects, clearing its switch and telling the policy service,
+   happens on that path too. Deleting the person's account still deletes
+   their rows, and the seat opens.
+8. **What comes for an empty seat is kept for the seat.**
+   - A message to the address of a seat with a bot is the bot's, as now.
+     One to an empty seat is kept with the seat as its recipient and
+     answered `waiting`, with the keeper's name. The sender may take it
+     back while it waits. At the acceptance the waiting ones become the
+     new bot's, in that transaction, each with a mark that it came while
+     the seat was empty.
+   - No route answers a waiting message's text to anybody but its
+     sender. The keeper is answered how many, from whom and since when.
+   - A task may name an empty seat. The page is shared with nobody for
+     it, and the seat's list shows the task to those who may read the
+     page.
+   - **Open tasks are given to the new bot after the acceptance**, those
+     that named the seat and those of its last bot. Each is a move by
+     the administrator who confirmed the request, through the one
+     function that gives a task (ADR-0381 decision 5), so that person's
+     right to share the page is what is asked, and not that of the
+     member who accepted. The worker that sweeps wakes does it page by
+     page and resumes after a stop. A task that person may not share
+     stays with the seat, and its giver has a notice.
+   - The keeper is an administrator. Where they leave or are no longer
+     one, the seat answers with the organization's owners until another
+     is named.
+9. **Deleting a seat gives its tasks back.** The registration ends, and
+   the worker of decision 8 gives each open task to whoever gave it, as
+   a move by the administrator who deleted the seat, with the reason. A
+   giver who is gone leaves it with nobody, and it is listed as such.
+   Waiting messages are deleted, and each sender has a notice. The
+   address stays taken, and answers that the seat is gone and who to
+   turn to.
+10. **A registered bot's memory is answered to the bot and to the person
+    its registration names.** The memory routes, and the page routes
+    that reach a page of one, stop asking `iam:bot.watch`, so that no
+    permit opens them, and refuse everybody else as if the page were not
+    there. This ships first, alone.
+    - The desktop brings the pages over with the bot's token, and then
+      deletes them by `forgetMovedMemory`, which names the version of
+      each page it has written. One that changed since is not deleted.
+    - A registration that ended keeps its pages. `listMyBotMemories` and
+      `deleteMyBotMemory` answer the person it names, a member still or
+      not. An organization's deletion takes them with everything else,
+      and a person's account takes its own.
+    - New pages are refused `app.update_needed` once no supported
+      desktop writes them.
+11. **The AI is `ai` on a bot in every list a member reads**: an engine,
+    a company and a model, the last two absent where not known, whether
+    the place or the declaration says so, and when it was told.
+    - A PC tells it by `setBotAI`, asked as `setBotIsolation` is
+      (`iam:bot.pc-host` on the bot), and only where it changed. It is
+      text to show, up to 64 and 128 characters, and no decision reads
+      it. garam writes the time.
+    - For a declared bot it is read from the live declaration: its
+      engine, its model, and the company of the first model route it
+      names, or of the engine where that calls one company alone
+      (`harnessProviders`). Its time is the generation's.
+    - It needs no seat.
+12. **The migration fills the seats from what is registered.** In one
     transaction: an `active` registration gets a filled seat with one
-    version, its name, an empty role and its SOUL, accepted; a
-    `requested` one gets an applied seat; an `ended` one is left. No
-    GRN, team, task or mail is rewritten. The foreign key goes and the
-    trigger of decision 6 comes in the same migration, which a server of
-    the release before runs on unchanged. A `requested` row stays,
-    though nothing new reads it, until the release after: that older
-    server would answer 404 for it during the roll (ADR-0178). A request
-    made to it meanwhile gets its seat by the same statement when the
-    API next starts.
+    version a member wrote, its name, an empty job, its SOUL, accepted,
+    its teams, and no PC until the desktop that has it says so by
+    `moveBotSeat`; a `requested` one gets an applied seat, whose
+    application carries its GRN; an `ended` one is left. The keeper is
+    the administrator who approved, or an owner. No GRN, team, task or
+    mail is rewritten. An application made to a server of before during
+    the roll gets its seat by the same statement when the API next
+    starts. A `requested` row stays, though nothing new reads it, until
+    the release after.
+13. **The organization's chat takes no message to a registered bot.**
+    `postChatMessage` refuses it with `chat.bot_takes_messages`, the
+    list of whom to chat with leaves it out, and the bot's four chat
+    routes go. A conversation there was stays readable. A group keeps
+    such a bot as a member, for its roles, and hands it nothing.
+14. **The old routes answer 410, the one that reads a registration
+    first.**
+    - **`getBotRegistration` answers 410 in a release of its own, before
+      the tables above.** It is being built apart. A server of the
+      release before it answers `ended` or a problem 404, a policy's
+      refusal among them, and one is met while Pods are replaced
+      (ADR-0178) and after a rollback. So the release with the seats
+      needs that one on every server first, and becomes the oldest that
+      may be rolled back to with it: the deployment notes say so.
+    - The other five leave the specification and their code with the
+      seats. One handler outside it answers all six with status 410, the
+      reason `app.update_needed` and a detail that says to update the
+      app. It asks nothing and reads nothing, before a session or a
+      policy is looked at, so no refusal comes in its place.
+    - **No release may answer one of them 404 or an `ended` while 0.1.0
+      is installed anywhere.** A test calls each with a session, with
+      none, and with one a policy refuses, and holds the status and the
+      detail.
+    - **The release is held until a 0.1.0 installed from its published
+      package has been run against it** by garam ADR-0394 §What an
+      installed 0.1.0 desktop meets.
 
 ## Rejected alternatives
 
 - **More states on `registered_bots`.** A seat with no member has no
   owner, which every reader of that table expects, and the next bot
   would reuse the last one's GRN.
-- **`Iam::Seat` as a resource with its own actions.** The owner asked
-  for no new permission system, and the state already says who is waited
-  on.
+- **`Iam::Seat` as a resource with its own actions, or as a member of a
+  team.** The owner asked for no new permission system, and the state
+  already says who is waited on. In a team it would hold the team's
+  roles with nobody in it.
+- **Leaving the last bot's rows in place, turned off.** Every reader of
+  a team, a share or an allow list would have to know the state of a
+  seat, and the one that did not would give a right.
+- **Confirming the rights after the bot is in the seat.** The bot would
+  work without them, or with them for a moment before.
+- **Keeping one identifier for an application and the request it
+  becomes.** An acceptance would then name what the organization had not
+  yet agreed to.
 - **Rewriting every task in the transaction that fills the seat.** Each
   is a sealed page and a question to the policy service.
-- **Keeping the pages shared with the last bot for the next.** A share
-  was given to one person's bot, and the next is another person's.
+- **Keeping `iam:bot.watch` as what opens a memory, and refusing permits
+  of it.** Each policy an organization writes would have to be read for
+  it. The route names the person instead and asks no permission, so
+  ADR-0351's rule that no permission reads ownership stands.
 - **Checking a PC's AI by an attestation.** The PC is its owner's, and
   the owner decided it is the PC's word.
 - **404 with no body for the old routes.** 0.1.0 would survive it, but
@@ -154,16 +288,19 @@ registered today moves, and what an installed 0.1.0 desktop is answered.
 - An ended registration of a member who left stays with its mail, where
   it was deleted before, until the organization or the person's account
   goes.
-- An administrator reads by `bot_seat_moves` who agreed to which text
-  and when.
-- Two servers of different releases run side by side for minutes, and an
-  application made to the old one is moved when the next API starts.
+- An administrator reads by `bot_seat_moves` and `bot_seat_requests` who
+  agreed to which text and confirmed which rights, and when.
+- 0.1.0 does not learn that a bot was approved from the first release
+  on. Its owner updates to go on.
+- A permit an organization wrote by hand for one bot is written again
+  for the next.
 - The switches of garam ADR-0393 are kept by the bot's GRN, so the next
   bot in a seat starts with all of them off.
 
 ## Signs the decision was wrong
 
-- The worker of decision 7 leaves tasks behind that nobody is told of.
+- The worker of decision 8 leaves tasks behind that nobody is told of.
 - The 410 handler still answers calls a year on.
-- Administrators ask to give the seat a role, which would say the seat
-  should be a principal after all.
+- Administrators give each new bot a right by hand that the list did not
+  have.
+- Messages wait at empty seats for months.
