@@ -394,6 +394,11 @@ say.
     counted, and nor is one to a person or a team that gives no more
     than the organization's default role. A bot does not hold that role,
     so any share gives one more.
+  - A permit an organization wrote itself is no share. The policy
+    service is asked whether the mover manages the page it goes under,
+    so one that would raise the mover is seen. **One that raises
+    somebody else is not**, and the move goes through: whoever wrote it
+    gave that role on whatever is put under the page.
   - A team is compared as a team. A member who has the role by name and
     would have it through a team counts as raised, and so does one who
     holds it by a role on the organization.

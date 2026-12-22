@@ -3,11 +3,14 @@
 package integration_test
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
 )
 
 // The cases here hold, against the real policy service, what a role on a
@@ -217,6 +220,52 @@ func TestDocumentAccess_AMoveByAnEditorRaisesNobody(t *testing.T) {
 	w.list(id, false, given{w.user("bob"), "manage"})
 	moves("by who manages it", id, managed)
 	assert.Equal(t, "manage", w.roleOf("cy", child))
+}
+
+// TestDocumentAccess_AMoveByAnEditorGainsNothingByAPermit holds that a
+// page goes under none its mover manages by a permit the organization
+// wrote itself, which no share tells of (ADR-0373).
+func TestDocumentAccess_AMoveByAnEditorGainsNothingByAPermit(t *testing.T) {
+	ctx := context.Background()
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	id, home := w.page("Merger", "page")["id"].(string), w.page("Home", "page")["id"].(string)
+	child, deep := w.child("Under", id)["id"].(string), w.child("Deep", home)["id"].(string)
+	w.shareWith(id, w.user("bob"), "edit")
+
+	acme := orgRootGRN("acme").String()
+	writer := &policyv1.Subject{Type: "Iam::User", Id: w.user("ada").String()}
+	const policy = "grn:acme/iam/policy/bob-manages-home"
+	drop := func() error {
+		_, err := w.rp.client.DeletePolicy(ctx, &policyv1.DeletePolicyRequest{Writer: writer, Org: acme, Policy: policy})
+		return err
+	}
+	// The service outlives the test.
+	_ = drop()
+	t.Cleanup(func() { _ = drop() })
+	_, err := w.rp.client.CreatePolicy(ctx, &policyv1.CreatePolicyRequest{
+		Writer: writer, Org: acme, Policy: policy, Name: "bob manages home",
+		Body: &policyv1.PolicyBody{Body: &policyv1.PolicyBody_Permit{Permit: `permit (principal == Iam::User::"` + w.user("bob").String() +
+			`", action in [Iam::Action::"document.read", Iam::Action::"document.comment", Iam::Action::"document.write", Iam::Action::"document.manage"], ` +
+			`resource in Iam::Document::"grn:acme/iam/document/` + home + `");`}},
+	})
+	require.NoError(t, err)
+	_, err = w.rp.client.ActivatePolicy(ctx, &policyv1.ActivatePolicyRequest{Writer: writer, Org: acme, Policy: policy})
+	require.NoError(t, err)
+	require.Equal(t, "manage", w.roleOf("bob", deep), "control: the permit holds")
+
+	for what, under := range map[string]string{"under the page": home, "under one below it": deep} {
+		status, out := w.move("bob", id, under)
+		assert.Equal(t, http.StatusForbidden, status, "%s: %v", what, out)
+		assert.Equal(t, "cowork.move_gains", reason(out), what)
+	}
+	for _, page := range []string{id, child} {
+		assert.Equal(t, "edit", w.roleOf("bob", page))
+	}
+
+	w.shareWith(id, w.user("bob"), "manage")
+	status, out := w.move("bob", id, home)
+	assert.Equal(t, http.StatusOK, status, "who manages it moves it: %v", out)
 }
 
 // TestDocumentAccess_AMoveByAnEditorTakesNoPageOutOfItsList holds that
