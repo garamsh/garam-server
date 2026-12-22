@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
@@ -52,7 +53,10 @@ const takeAway = () =>
 
 const poll = () => act(() => vi.advanceTimersByTimeAsync(LIVE_MS));
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  dropPorts();
+});
 
 describe("a page the reader loses", () => {
   it("leaves the screen", async () => {

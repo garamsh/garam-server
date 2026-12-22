@@ -2,6 +2,7 @@ import { getSession } from "@/features/auth";
 import { redirectToSignIn } from "@/lib/sign-in-redirect";
 
 import { listConsoleOrgs } from "./console-orgs";
+import { CoworkKeeper } from "./cowork/ports";
 import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
 import { RefreshBehind } from "./refresh-behind";
 import { TimeZoneSync } from "./time-zone-sync";
@@ -32,6 +33,9 @@ export async function ConsoleShell() {
       <ShellSidebar orgs={list} nickname={nickname} />
       <TimeZoneSync />
       <RefreshBehind />
+      <CoworkKeeper
+        user={session.status === "signed-in" ? session.user.grn : null}
+      />
     </>
   );
 }

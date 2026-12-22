@@ -236,11 +236,32 @@ describe("an open page", () => {
 });
 
 describe("sharing", () => {
+  /** p1's sharing with these already held. */
+  const held = (
+    shares: { recipient: string; pageOnly?: boolean; role: string }[],
+  ) =>
+    route("get", `${BASE}/nodes/p1/sharing`, () =>
+      HttpResponse.json({
+        shares: shares.map((s) => ({
+          id: s.recipient,
+          name: "",
+          bot: false,
+          by: ALICE,
+          at: AT,
+          ...s,
+        })),
+        listedOnly: false,
+        recipients: [],
+      }),
+    );
+  const bob = "grn:root/iam/user/bob";
+  const cora = "grn:root/iam/user/cora";
+
   it("sends who a page is shared with as one list, and whether only they reach it", async () => {
+    held([]);
     const sent = route("put", `${BASE}/nodes/p1/sharing`, () =>
       HttpResponse.json({}),
     );
-    const bob = "grn:root/iam/user/bob";
 
     await port().setSharing("p1", [{ who: bob, role: "view" }], true);
 
@@ -248,6 +269,43 @@ describe("sharing", () => {
       shares: [{ recipient: bob, role: "view", pageOnly: false }],
       listedOnly: true,
     });
+  });
+
+  it("keeps a grant to one page alone, and widens it only to manage", async () => {
+    held([
+      { recipient: bob, role: "view", pageOnly: true },
+      { recipient: cora, role: "edit", pageOnly: true },
+    ]);
+    const sent = route("put", `${BASE}/nodes/p1/sharing`, () =>
+      HttpResponse.json({}),
+    );
+
+    await port().setShares("p1", [
+      { who: bob, role: "comment" },
+      { who: cora, role: "manage" },
+    ]);
+
+    expect(sent[0]!.body).toEqual({
+      shares: [
+        { recipient: bob, role: "comment", pageOnly: true },
+        { recipient: cora, role: "manage", pageOnly: false },
+      ],
+    });
+  });
+
+  it("reads a page's sharing once for all who ask, until it is written", async () => {
+    const read = held([]);
+    route("put", `${BASE}/nodes/p1/sharing`, () => HttpResponse.json({}));
+    const open = port();
+
+    await Promise.all([open.sharing("p1"), open.listShares("p1")]);
+    await open.sharing("p1");
+    expect(read).toHaveLength(1);
+
+    await open.setShares("p1", []);
+    await open.sharing("p1");
+    // One the write reads for itself, and one after it.
+    expect(read).toHaveLength(3);
   });
 
   it("says why a move is refused for want of a manager", async () => {

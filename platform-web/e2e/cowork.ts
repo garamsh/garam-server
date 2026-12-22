@@ -48,6 +48,33 @@ export const shareOnly = (
     listedOnly: true,
   });
 
+/** Shares a page with these, the organization still reaching it. */
+export const shareWith = (
+  seed: Seed,
+  id: string,
+  shares: { recipient: string; role: "comment" | "edit" }[],
+) =>
+  call<unknown>(seed, "PUT", `/nodes/${id}/sharing`, {
+    shares,
+    listedOnly: false,
+  });
+
+/** What every member may do with a page not given to them by name. */
+export async function setDefaultRole(seed: Seed, role: "view" | "comment") {
+  const answer = await fetch(
+    `${process.env.GARAM_API_URL}/v1/orgs/${seed.orgSlug}`,
+    {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        cookie: `garam_session=${seed.sessionToken}`,
+      },
+      body: JSON.stringify({ coworkDefaultRole: role }),
+    },
+  );
+  expect(answer.ok, `default role: ${answer.status}`).toBe(true);
+}
+
 /** Writes a page's body over the version it is at. */
 export async function writeBody(seed: Seed, id: string, body: string) {
   const { version } = await readPage(seed, id);

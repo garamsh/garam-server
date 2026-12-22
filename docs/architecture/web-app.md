@@ -200,7 +200,17 @@ again. A role on a
 page is the one the server says the reader has there (`access.role`); the
 share list says what was given. It draws no task and no conversation of
 the shared screens: it gives them no port for either. The console asks no bot to
-write: the screens' bot actions say to ask in a chat. Beside the screens
+write: the screens' bot actions take the person to Chat and say to ask
+there. What a person may do to a page, the console takes from that
+page's role alone; the organization's `iam:document.write` decides only
+who is offered a new page at the top and the pin. One port for each
+person and organization stands for as long as the tab does
+(`_components/cowork/ports.tsx`), so what the server has not kept
+outlives the route: the tab asks before it goes, and a sign-out or
+another person's sign-in drops it. The port takes a page's own access
+as read for a minute, so the screen and the list column ask once, and
+sends back with a grant whether it stops at its page. A call for a page
+waits fifteen seconds at most. Beside the screens
 are the web's own pin, export, public link address, comments and
 backlinks. A schedule's time, and the calendar day it
 stands on, are read in the reader's zone: the console writes the
