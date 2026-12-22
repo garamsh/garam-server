@@ -37,20 +37,27 @@ func (s *Server) WithBotRecords(records botrecord.Store, places BotPlaces) *Serv
 // person: a registered bot holds no bot of its own.
 var errNotAPerson = errorx.New(errorx.KindPermissionDenied, "only a person holds personal bots")
 
-// personalCall is what a personal bot route reads before it acts: the
-// signed-in person.
-func (s *Server) personalCall(r *http.Request) (*user.User, error) {
+// personalSession is what a personal bot route reads before it acts:
+// the signed-in person and their session.
+func (s *Server) personalSession(r *http.Request) (signedIn, error) {
 	if s.botRecords == nil {
-		return nil, errorx.New(errorx.KindUnavailable, "bot records are not configured")
+		return signedIn{}, errorx.New(errorx.KindUnavailable, "bot records are not configured")
 	}
-	u, err := s.currentUser(r)
+	current, err := s.currentSession(r)
 	if err != nil {
-		return nil, err
+		return signedIn{}, err
 	}
-	if u.GRN.Organization != grn.RootOwner || u.GRN.ServiceType != user.ServiceType {
-		return nil, errNotAPerson
+	if g := current.user.GRN; g.Organization != grn.RootOwner || g.ServiceType != user.ServiceType {
+		return signedIn{}, errNotAPerson
 	}
-	return u, nil
+	return current, nil
+}
+
+// personalCall is personalSession for a route that reads the person
+// alone.
+func (s *Server) personalCall(r *http.Request) (*user.User, error) {
+	current, err := s.personalSession(r)
+	return current.user, err
 }
 
 // personalBotGRN is the personal bot the path names. An identifier no
@@ -64,8 +71,15 @@ func personalBotGRN(slug apigen.PersonalBotSlug) (grn.GRN, error) {
 }
 
 func personalBotToAPI(b botrecord.PersonalBot) apigen.PersonalBot {
-	return apigen.PersonalBot{Grn: b.GRN.String(), Name: b.Name, CreatedAt: b.CreatedAt,
+	out := apigen.PersonalBot{Grn: b.GRN.String(), Name: b.Name, CreatedAt: b.CreatedAt,
 		SwitchedOffAt: b.SwitchedOffAt}
+	if b.PC != "" {
+		out.Pc = &b.PC
+	}
+	if b.PCName != "" {
+		out.PcName = &b.PCName
+	}
+	return out
 }
 
 // ListPersonalBots answers the signed-in person's own bots.
@@ -103,10 +117,12 @@ func (s *Server) ListPersonalBots(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// DeclarePersonalBot records a bot the signed-in person owns, under a
-// GRN garam draws (ADR-0362 decision 1).
+// DeclarePersonalBot declares a bot the signed-in person owns: 201 for
+// a new one, under a GRN garam draws (ADR-0362 decision 1), and 200 for
+// the one the PC it names has already (ADR-0395 decision 18). The PC's
+// name is the session's and never the request's.
 func (s *Server) DeclarePersonalBot(w http.ResponseWriter, r *http.Request) {
-	u, err := s.personalCall(r)
+	current, err := s.personalSession(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -116,24 +132,45 @@ func (s *Server) DeclarePersonalBot(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	b, err := botrecord.DeclarePersonal(r.Context(), s.botRecords, u.GRN, req.Name)
+	d := botrecord.Declaration{Name: req.Name, PCName: current.session.DeviceName}
+	if req.Pc != nil {
+		if d.PC = *req.Pc; d.PC == "" {
+			writeError(w, botrecord.ErrPCInvalid)
+			return
+		}
+	}
+	b, declared, err := botrecord.DeclarePersonal(r.Context(), s.botRecords, current.user.GRN, d)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, personalBotToAPI(b))
+	status := http.StatusOK
+	if declared {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, personalBotToAPI(b))
 }
 
-// DeletePersonalBot deletes one of the signed-in person's bots.
-func (s *Server) DeletePersonalBot(w http.ResponseWriter, r *http.Request, slug apigen.PersonalBotSlug) {
+// DeletePersonalBot deletes one of the signed-in person's bots. A
+// record that names a PC is deleted only where the request names it.
+func (s *Server) DeletePersonalBot(
+	w http.ResponseWriter, r *http.Request, slug apigen.PersonalBotSlug, params apigen.DeletePersonalBotParams,
+) {
 	u, err := s.personalCall(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	g, err := personalBotGRN(slug)
+	var pc string
+	if params.Pc != nil {
+		pc = *params.Pc
+	}
 	if err == nil {
-		err = s.botRecords.DeletePersonal(r.Context(), u.GRN, g)
+		err = botrecord.CheckPC(pc)
+	}
+	if err == nil {
+		err = s.botRecords.DeletePersonal(r.Context(), u.GRN, g, pc)
 	}
 	if err != nil {
 		writeError(w, err)

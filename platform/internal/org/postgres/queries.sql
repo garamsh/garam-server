@@ -28,6 +28,7 @@ LIMIT sqlc.narg('row_limit');
 UPDATE orgs SET
     name       = coalesce(sqlc.narg('name'), name),
     cowork_default_role = coalesce(sqlc.narg('cowork_default_role'), cowork_default_role),
+    errands    = coalesce(sqlc.narg('errands'), errands),
     updated_at = sqlc.arg('updated_at')
 WHERE grn = sqlc.arg('grn')
 RETURNING *;

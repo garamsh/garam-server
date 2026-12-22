@@ -45,7 +45,14 @@ connector is `garamsh/garam-bot-operator`'s interface
   member who registered it, and a personal bot's the person whose
   record under `root` it is: `personal_bots`, declared at
   `/v1/me/bots` under a GRN garam draws (`pb-` and 32 hex digits),
-  at most 50 a person, gone with its person. A declared bot's GRN
+  at most 50 a person, gone with its person. Its record names the PC
+  it is of, by the ID that PC drew, and what that PC signed in as,
+  which is shown to the owner and decides nothing
+  ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md) decision 18,
+  [garam ADR-0400](https://github.com/garamsh/garam/blob/2dd5d97b62feb80f4ebd5650936c9f2ccfaa3073/docs/architecture/adr/0400-a-personal-bots-record-answers-the-name-its-pc-signed-in-with-which-is-shown-and-decides-nothing.md)).
+  The first PC that declares its name takes a record that names none,
+  and a request that does not name the record's PC neither deletes it
+  nor declares over it (`bot.other_pc`). A declared bot's GRN
   stays its declaration's id. One bot is switched off and on again:
   a person's own at `/v1/me/bots/{bot}/switch-off`, an organization's
   at `/v1/orgs/{org}/bots/{bot}/switch-off` under `iam:bot.register`

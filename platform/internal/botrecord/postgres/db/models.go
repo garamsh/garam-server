@@ -14,4 +14,6 @@ type PersonalBot struct {
 	Name          string
 	CreatedAt     pgtype.Timestamptz
 	SwitchedOffAt pgtype.Timestamptz
+	Pc            pgtype.Text
+	PcName        pgtype.Text
 }
