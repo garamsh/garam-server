@@ -1,6 +1,11 @@
 # ADR 0374: garam's own routes accept a bot's delegated token beside a proof of its key, read the three switches on every request, and ask the policy service with the owner and the bot
 
-> Status: accepted; amends ADR-0372 decision 1 and ADR-0368 (garam's own routes read the switch)
+> Status: accepted; amends ADR-0372 decision 1 and ADR-0368 (garam's own
+> routes read the switch);
+> added to by
+> [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+> (a personal bot's token names an errand, which is read on each
+> request, not built)
 > Date: 2026-12-22
 
 Drafted by the worker building S7 of the bot identity standard's plan.

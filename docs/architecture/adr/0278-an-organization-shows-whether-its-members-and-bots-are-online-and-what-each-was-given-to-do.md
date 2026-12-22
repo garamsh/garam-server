@@ -6,7 +6,11 @@
 > its work is whoever holds `iam:bot.pc-host` on it, its owner through
 > the bot-owner role, not a comparison with its owner;
 > a bot may read presence too by
-> [ADR-0394](./0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
+> [ADR-0394](./0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md);
+> superseded in part by
+> [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+> (decision 1: what runs a participant holds the lease and tells
+> changes, `working` among them, not built)
 > Date: 2026-12-13
 
 Drafted for #2820, under #2809 and the owner's mockup 8 (`OPeople`). It
