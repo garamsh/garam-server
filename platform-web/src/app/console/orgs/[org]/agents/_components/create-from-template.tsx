@@ -83,7 +83,7 @@ export function CreateFromTemplate({
   if (delegated.length === 0) {
     return (
       <ControlNotice
-        operatorsHref={orgHref(org, "clusters")}
+        operatorsHref={orgHref(org, "connectors/clusters")}
         reason={t("agentPage.create.noController", { name: hosted.name })}
         fix={{ at: "operator", identifier: hosted.identifier }}
       />
@@ -99,7 +99,7 @@ export function CreateFromTemplate({
   if (templates.status !== "ok") {
     return (
       <ControlNotice
-        operatorsHref={orgHref(org, "clusters")}
+        operatorsHref={orgHref(org, "connectors/clusters")}
         reason={controlFailureCopy(templates, "iam:bot-template.read", t)}
         fix={NO_FIX}
       />

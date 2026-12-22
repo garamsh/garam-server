@@ -65,6 +65,8 @@ export async function installApp(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/apps`, "layout");
-  redirect(`/console/orgs/${org}/apps/${encodeURIComponent(app)}`);
+  revalidatePath(`/console/orgs/${org}/connectors`, "layout");
+  redirect(
+    `/console/orgs/${org}/connectors/services/${encodeURIComponent(app)}`,
+  );
 }

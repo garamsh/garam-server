@@ -2999,3 +2999,8 @@ ADRs:
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
   supersedes part of 0188; accepted
+- [0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)
+  — Clusters, Apps and App connections are one Connectors screen in two
+  groups, services and bot clusters; a cluster is listed once, the
+  console says "connector" and old addresses lead on; amends ADR-0354;
+  accepted

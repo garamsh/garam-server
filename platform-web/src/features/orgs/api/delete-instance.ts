@@ -6,6 +6,8 @@ import { z } from "zod";
 
 import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 
+import { CONNECTOR } from "../connector-app";
+
 /**
  * What the delete control has to show: nothing yet, or a refusal. A
  * deleted instance is the installation it is sent back to.
@@ -48,6 +50,12 @@ export async function deleteInstance(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/apps/${installation}`, "layout");
-  redirect(`/console/orgs/${org}/apps/${encodeURIComponent(installation)}`);
+  revalidatePath(`/console/orgs/${org}/connectors`, "layout");
+  // A deleted cluster leaves the connectors screen, where clusters are
+  // listed; another connector's instance leaves its own page.
+  redirect(
+    installation === CONNECTOR
+      ? `/console/orgs/${org}/connectors`
+      : `/console/orgs/${org}/connectors/services/${encodeURIComponent(installation)}`,
+  );
 }

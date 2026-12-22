@@ -24,23 +24,42 @@ async function redirectOf(pathname: string): Promise<string | null> {
   return null;
 }
 
+/** Each old address below an organization, and where it now leads. */
+async function expectMoves(moves: [from: string, to: string][]) {
+  for (const [from, to] of moves) {
+    expect(await redirectOf(`/console/orgs/acme/${from}`), from).toBe(
+      `/console/orgs/acme/${to}`,
+    );
+  }
+}
+
 describe("old console addresses", () => {
-  it("send Places, and the Operators and Hosts it replaced, to Clusters", async () => {
-    expect(await redirectOf("/console/orgs/acme/places")).toBe(
-      "/console/orgs/acme/clusters",
-    );
-    expect(await redirectOf("/console/orgs/acme/places/field-one")).toBe(
-      "/console/orgs/acme/clusters/field-one",
-    );
-    expect(await redirectOf("/console/orgs/acme/places/field-one/keys")).toBe(
-      "/console/orgs/acme/clusters/field-one/keys",
-    );
-    expect(await redirectOf("/console/orgs/acme/operators/field-one")).toBe(
-      "/console/orgs/acme/clusters/field-one",
-    );
-    expect(await redirectOf("/console/orgs/acme/hosts")).toBe(
-      "/console/orgs/acme/clusters",
-    );
+  it("send each list Connectors replaced to its group", async () => {
+    await expectMoves([
+      ["clusters", "connectors#bot-clusters"],
+      ["places", "connectors#bot-clusters"],
+      ["hosts", "connectors#bot-clusters"],
+      ["operators", "connectors#bot-clusters"],
+      ["connectors/clusters", "connectors#bot-clusters"],
+      ["apps", "connectors#services"],
+      ["connectors/services", "connectors#services"],
+      // garam's consent callback comes back here with its query.
+      ["connections", "connectors"],
+    ]);
+  });
+
+  it("send a detail page to the same place under Connectors", async () => {
+    await expectMoves([
+      ["clusters/field-one", "connectors/clusters/field-one"],
+      ["clusters/field-one/connect", "connectors/clusters/field-one/connect"],
+      ["places/field-one/keys", "connectors/clusters/field-one/keys"],
+      ["operators/field-one", "connectors/clusters/field-one"],
+      ["apps/garam-bot-connector", "connectors/services/garam-bot-connector"],
+      [
+        "apps/garam-bot-connector/i-1a2b",
+        "connectors/services/garam-bot-connector/i-1a2b",
+      ],
+    ]);
   });
 
   it("send a person's old page under Members to People, and leave the members list alone", async () => {
@@ -50,8 +69,11 @@ describe("old console addresses", () => {
     expect(await redirectOf("/console/orgs/acme/members")).toBeNull();
   });
 
-  it("leave Clusters, Settings and the rest where they are", async () => {
-    expect(await redirectOf("/console/orgs/acme/clusters")).toBeNull();
+  it("leave Connectors, Settings and the rest where they are", async () => {
+    expect(await redirectOf("/console/orgs/acme/connectors")).toBeNull();
+    expect(
+      await redirectOf("/console/orgs/acme/connectors/clusters/field-one"),
+    ).toBeNull();
     expect(await redirectOf("/console/orgs/acme/settings")).toBeNull();
     expect(await redirectOf("/console/orgs/acme/teams")).toBeNull();
   });

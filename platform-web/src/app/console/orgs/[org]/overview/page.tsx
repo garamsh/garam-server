@@ -340,7 +340,7 @@ export default async function OverviewPage({ params }: Params) {
     {
       key: "cluster",
       label: t("admin.overview.startCluster"),
-      href: orgHref(org, "clusters"),
+      href: orgHref(org, "connectors"),
       done: operators.status === "ok" && operators.data.length > 0,
     },
     {

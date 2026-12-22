@@ -66,7 +66,7 @@ export const sharedKo = {
   "shared.unsentInstance":
     "garam이 응답하지 않아 인스턴스가 만들어졌는지 알 수 없습니다. 다시 시도하기 전에 인스턴스 목록을 확인하세요.",
   "shared.unsentApp":
-    "garam이 응답하지 않아 앱이 설치되었는지 알 수 없습니다. 다시 시도하기 전에 앱 목록을 확인하세요.",
+    "garam이 응답하지 않아 커넥터가 설치되었는지 알 수 없습니다. 다시 시도하기 전에 커넥터 목록을 확인하세요.",
   "shared.unsentOperator":
     "garam이 응답하지 않아 운영자가 등록되었는지 알 수 없습니다. 다시 시도하기 전에 운영자 목록을 확인하세요.",
   "shared.makeRole": "{role}(으)로 변경",

@@ -97,7 +97,10 @@ export async function issueOperatorKey(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/clusters/${operator}`, "layout");
+  revalidatePath(
+    `/console/orgs/${org}/connectors/clusters/${operator}`,
+    "layout",
+  );
   return {
     status: "issued",
     kid: issued.key.kid,

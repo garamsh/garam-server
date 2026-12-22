@@ -132,15 +132,9 @@ export const SHELL_MENU: readonly ShellEntry[] = [
       },
       { label: "shell.admin.audit", segment: "audit" },
       {
-        label: "shell.admin.clusters",
-        segment: "clusters",
+        label: "shell.admin.connectors",
+        segment: "connectors",
         group: "shell.admin.groupRunning",
-      },
-      { label: "shell.admin.apps", segment: "apps" },
-      {
-        label: "shell.admin.connections",
-        segment: "connections",
-        under: "apps",
       },
       {
         label: "shell.admin.settings",

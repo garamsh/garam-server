@@ -15,7 +15,7 @@ const ROUTES = [
   { name: "Members", segment: "/members" },
   { name: "Overview", segment: "/overview" },
   { name: "a person's page", segment: "/people/SELF" },
-  { name: "Bot clusters", segment: "/clusters" },
+  { name: "Connectors", segment: "/connectors" },
   { name: "a project's page", segment: "/projects/frontend" },
 ];
 
