@@ -16,10 +16,11 @@ type PasswordCredentialStore interface {
 	// Get returns the user's verifier, or
 	// ErrPasswordCredentialNotFound.
 	Get(ctx context.Context, userGRN grn.GRN) (Verifier, error)
-	// Replace writes a verifier over the one held, which is how a
-	// sign-in under parameters other than the current policy re-hashes
-	// without asking anyone to reset.
-	Replace(ctx context.Context, userGRN grn.GRN, v Verifier) error
+	// Replace writes fresh over held, which is how a sign-in under
+	// parameters other than the current policy re-hashes without asking
+	// anyone to reset. Where held is no longer the user's verifier it
+	// writes nothing.
+	Replace(ctx context.Context, userGRN grn.GRN, held, fresh Verifier) error
 	// Change writes fresh over held, ends every sign-in of the user but
 	// the one the session keep belongs to, and records the change, all
 	// or nothing (ADR-0378). It answers ErrPasswordRejected where held

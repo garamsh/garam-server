@@ -26,9 +26,15 @@ and supersedes nothing.
    session.
 3. The change ends every other sign-in of the account, with the refresh
    tokens of CLIs and desktops and any device sign-in approved and not
-   yet redeemed. The sign-in the request is made on stays whole, the
-   sessions web clients opened from it among them.
-4. The verifier, the ended sessions and the event are one statement.
+   yet redeemed. It also ends every preview session of the account and
+   every preview code not yet used, those opened from the sign-in the
+   request is made on among them, since a preview session names no
+   sign-in. Otherwise the sign-in the request is made on stays whole,
+   the sessions web clients opened from it among them.
+4. The verifier, the ended sessions and the event are one statement. A
+   sign-in that re-hashes the password it checked writes only over the
+   verifier it checked, so it cannot put back a password changed in
+   between.
 5. The event is a row of `audit_account_events`: the account and what
    changed. It names no organization, since an account belongs to none,
    and no route reads it yet.

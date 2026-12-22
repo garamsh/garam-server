@@ -23,6 +23,8 @@ WITH changed AS (
           (SELECT coalesce(k.signed_in_from, k.id) FROM sessions k WHERE k.id = $4)
 ), approvals AS (
     DELETE FROM device_authorizations d USING changed WHERE d.user_grn = changed.user_grn
+), previews AS (
+    DELETE FROM preview_sessions p USING changed WHERE p.user_grn = changed.user_grn
 )
 INSERT INTO audit_account_events (subject_grn, change)
 SELECT user_grn, 'password_changed' FROM changed
@@ -41,7 +43,8 @@ type ChangePasswordParams struct {
 // checked against, so of two changes on one password one changes. The
 // sign-in the kept session belongs to stays whole; a kept session that
 // is gone keeps nothing. A device sign-in approved and not yet redeemed
-// would open a session after this, so it goes too.
+// would open a session after this, so it goes too. Preview sessions and
+// their unused codes name the user and no session, so all of them go.
 func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error) {
 	result, err := q.db.Exec(ctx, changePassword,
 		arg.Verifier,
@@ -696,17 +699,26 @@ func (q *Queries) ReleasePasswordAttempt(ctx context.Context, attemptID string) 
 }
 
 const replacePasswordVerifier = `-- name: ReplacePasswordVerifier :exec
-UPDATE password_credentials SET verifier = $2, updated_at = $3 WHERE user_grn = $1
+UPDATE password_credentials SET verifier = $1, updated_at = $2
+WHERE user_grn = $3 AND verifier = $4
 `
 
 type ReplacePasswordVerifierParams struct {
-	UserGrn   string
 	Verifier  string
 	UpdatedAt pgtype.Timestamptz
+	UserGrn   string
+	Held      string
 }
 
+// A re-hash writes only over the verifier the sign-in checked: a
+// password changed in between keeps the new one.
 func (q *Queries) ReplacePasswordVerifier(ctx context.Context, arg ReplacePasswordVerifierParams) error {
-	_, err := q.db.Exec(ctx, replacePasswordVerifier, arg.UserGrn, arg.Verifier, arg.UpdatedAt)
+	_, err := q.db.Exec(ctx, replacePasswordVerifier,
+		arg.Verifier,
+		arg.UpdatedAt,
+		arg.UserGrn,
+		arg.Held,
+	)
 	return err
 }
 

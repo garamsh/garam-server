@@ -101,8 +101,11 @@ VALUES ($1, $2, $3, $4);
 -- name: GetPasswordCredential :one
 SELECT verifier FROM password_credentials WHERE user_grn = $1;
 
+-- A re-hash writes only over the verifier the sign-in checked: a
+-- password changed in between keeps the new one.
 -- name: ReplacePasswordVerifier :exec
-UPDATE password_credentials SET verifier = $2, updated_at = $3 WHERE user_grn = $1;
+UPDATE password_credentials SET verifier = sqlc.arg('verifier'), updated_at = sqlc.arg('updated_at')
+WHERE user_grn = sqlc.arg('user_grn') AND verifier = sqlc.arg('held');
 
 -- Changing a password is one statement, so the new verifier, the end of
 -- every other sign-in and the event of it commit together or not at all
@@ -110,7 +113,8 @@ UPDATE password_credentials SET verifier = $2, updated_at = $3 WHERE user_grn = 
 -- checked against, so of two changes on one password one changes. The
 -- sign-in the kept session belongs to stays whole; a kept session that
 -- is gone keeps nothing. A device sign-in approved and not yet redeemed
--- would open a session after this, so it goes too.
+-- would open a session after this, so it goes too. Preview sessions and
+-- their unused codes name the user and no session, so all of them go.
 -- name: ChangePassword :execrows
 WITH changed AS (
     UPDATE password_credentials SET verifier = sqlc.arg('verifier'), updated_at = now()
@@ -123,6 +127,8 @@ WITH changed AS (
           (SELECT coalesce(k.signed_in_from, k.id) FROM sessions k WHERE k.id = sqlc.arg('keep'))
 ), approvals AS (
     DELETE FROM device_authorizations d USING changed WHERE d.user_grn = changed.user_grn
+), previews AS (
+    DELETE FROM preview_sessions p USING changed WHERE p.user_grn = changed.user_grn
 )
 INSERT INTO audit_account_events (subject_grn, change)
 SELECT user_grn, 'password_changed' FROM changed;

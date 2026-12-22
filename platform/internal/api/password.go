@@ -391,7 +391,7 @@ func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier
 			slog.String("user_id", g.String()))
 		return
 	}
-	if err := s.credentials.Replace(r.Context(), g, fresh); err != nil {
+	if err := s.credentials.Replace(r.Context(), g, held, fresh); err != nil {
 		slog.WarnContext(r.Context(), "password verifier not upgraded",
 			slog.String("error", err.Error()),
 			slog.String("user_id", g.String()))
