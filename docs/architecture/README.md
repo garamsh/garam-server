@@ -3068,7 +3068,8 @@ ADRs:
   each went, `listMyChats` new; an errand is one row for a task whose
   assignee has a personal bot of theirs do it, read on every request,
   asked as the person under `iam:document.errand` too, served only while
-  it is `working`, held by one device for one run and ended in the
+  it is `working`, held by one device for one run, which that run's own
+  key keeps and the PC says the end of, and ended in the
   transaction that ends it; a page is read by itself only where every
   reader of the task may read it, and a write is made only where its
   readers may read all that was read; one switch turns errands off; adds

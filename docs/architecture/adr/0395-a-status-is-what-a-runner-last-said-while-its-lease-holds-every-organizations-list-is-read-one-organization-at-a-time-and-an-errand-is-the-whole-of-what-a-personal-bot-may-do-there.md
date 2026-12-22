@@ -13,8 +13,8 @@ own do it.
 
 ## Context
 
-- **`org_presence` has one row for a participant, written every 30 to
-  45 seconds by each.** Its words are `online`, `away` and `offline`
+- **`org_presence` has one row for a participant, written every 30 to 45
+  seconds by each.** Its words are `online`, `away` and `offline`
   (`platform/internal/presence`). Nothing says that a bot works.
 - **A change that comes within 2 seconds of the last is accepted and
   dropped** (`MinChangeGap`). That was right where the next report came
@@ -152,17 +152,21 @@ own do it.
    `cowork_errands` holds an ID, the organization, the page, the owner,
    the bot, its name and its face as they were when it was picked, a
    state and since when, the PC and the device that hold it, how many
-   runs it had, and when and why it ended. Its question and answer are
-   sealed under the page's key.
+   runs it had, the key of the last and when that key was last heard,
+   and when and why it ended. Its question and answer are sealed under
+   the page's key.
 
    | State | Means | The task is |
    |---|---|---|
    | `waiting` | its PC has not taken it | `doing` |
    | `working` | its PC has | `doing` |
-   | `asking` | the bot asked its owner | the owner's turn |
-   | `stopped` | a run ended with nothing done, or 7 days passed | the owner's turn |
+   | `asking` | the bot asked its owner, or handed back what it could not do | the owner's turn |
+   | `stopped` | a run failed or was cut off, or it waited 7 days | the owner's turn |
    | `over` | it was let go of, or the task went on | as the move left it |
 
+   - **`stopped` is live and `over` is not.** Out of `stopped` the
+     owner's press starts another run, after a failure and after 7 days
+     alike. Nothing leaves `over`.
    - **Who may not see a status is not told one here.** The task's
      answer carries `errand` with the bot's name and face, the owner and
      the state. Without `iam:presence.read` on the organization the
@@ -213,12 +217,13 @@ own do it.
     `act` the bot, bound to a key, 600 seconds at most. It carries the
     errand and the number of its run. On each request, after ADR-0374
     decision 2's checks, garam reads the row:
-    - **its state is `working`**, this run is its last, the session's
-      device holds it, the token is bound to the key that took the run,
-      and `sub` is the task's assignee still. In `waiting`, `asking`,
-      `stopped` and `over` nothing is read and nothing is written;
-    - the route is one of decision 13's, and the page is one
-      decision 14 lets it have;
+    - **its state is `working`**, read as decision 17 reads it, this run
+      is its last, the session's device holds it, the token is bound to
+      the key that took the run, and `sub` is the task's assignee still.
+      In `waiting`, `asking`, `stopped` and `over` nothing is read and
+      nothing is written;
+    - the route is one of decision 13's, and the page is one decision 14
+      lets it have;
     - the policy service permits the route's action and
       `iam:document.errand` **to the person**, on that page.
 
@@ -229,11 +234,12 @@ own do it.
     in every organization, as now.
 13. **The routes under an errand are a closed list**: reading the task,
     its moves, questions and comments; `progress`, `wait`, `return` and
-    `finish`; asking its owner; reading and changing the pages of its
-    set, making one beneath the task, and commenting there. `assign`,
-    `reopen`, answering a question of the task, sharing, moving,
-    deleting, search, contacts, chat, mail, products and connection
-    tokens are refused with `insufficient_scope`.
+    `finish`; asking its owner and handing back to them; keeping the
+    run; reading and changing the pages of its set, making one beneath
+    the task, and commenting there. `assign`, `reopen`, answering a
+    question of the task, sharing, moving, deleting, search, contacts,
+    chat, mail, products and connection tokens are refused with
+    `insufficient_scope`.
     - `iam:document.manage` is never asked for it, so it shares nothing.
       A page it makes is under the task and is reached as the task is.
 14. **A page is read by itself only where every reader of the task's
@@ -300,6 +306,10 @@ own do it.
       to the owner. Whoever else reads the task is told that the bot
       asked its owner to let it read a page.
     - A bot's question is a write, and decision 14 is asked of it first.
+    - **`handBackToMyOwner` is the same row with no answer asked for**:
+      what was done, what is left and why, written on the task by the
+      bot. The errand is `asking`. The owner answers it as a question,
+      which goes on, or lets the bot go, or finishes the task themself.
     - The PC asks by the same row when it holds a write that copies the
       bot's instructions or a skill (garam ADR-0398 decision 11). It
       sends the skill's name and the length and not the words, they are
@@ -312,8 +322,8 @@ own do it.
     page trashed each set `over` with its reason. The bot's next request
     is refused with `cowork.errand_over`, though its token has minutes
     left. A write that was committed before stays.
-    - The locks are taken in the order the page's writes take them, so
-      a write of the bot and the end of its errand are one after the
+    - The locks are taken in the order the page's writes take them, so a
+      write of the bot and the end of its errand are one after the
       other.
 17. **One device holds an errand.** `takeMyErrand` sets the device and
     the key of the run's tokens and adds one to the run, where the row
@@ -326,21 +336,40 @@ own do it.
       last began to wait. An answer, a page let read and a new start
       each begin them again, each being the owner's press. The bot's own
       question does not end by the clock.
-    - A PC whose lease ended keeps the errand for 10 minutes. After them
-      a `working` errand is read as `stopped`, by the clock as a status
-      is, and only the owner's press starts another run. garam starts
-      none.
-    - **A PC that wakes up does not bring it back.** `reportMyRunner`,
-      before it renews a lease that ended more than 10 minutes ago, and
-      a request under an errand, before it is served, write `stopped`
-      where the clock already says so. Were the lease only renewed, the
-      errand would read as `working` again and its old token would
-      write.
+    - **A run is kept by its own key and by nothing else.**
+      `keepMyErrandRun` (`POST /v1/me/errands/{errand}/keep`) is called
+      every 30 seconds while a run goes on, with the errand's token and
+      a proof of the key that took it, and every request under the
+      errand counts as one. `reportMyRunner` is the session's word for a
+      PC's bots (decision 2) and keeps no run: an app that was started
+      again still sends it and no longer has the key.
+    - A `working` errand whose key was not heard for 10 minutes is read
+      as `stopped`, by the clock as a status is, and only the owner's
+      press starts another run. garam starts none.
+    - **A PC that wakes up does not bring it back.** A keep and a
+      request under the errand write `stopped`, before they are served,
+      where the clock already says so, and are refused. No later word
+      makes that run `working` again.
+    - **The PC says how a run ended.** `endMyErrandRun`
+      (`POST /v1/me/errands/{errand}/end`) names the number of the run
+      and `failed` or `cut_off`, and sets `stopped` at once where that
+      run is the last and `working`. It takes the session of the device
+      that holds the errand and not the run's key, since a cut-off run
+      has none left. It can end a run and nothing else. Said again, or
+      of an older run, it changes nothing and is answered with the
+      errand as it stands.
+    - **An app that starts ends what it had.** `listMyErrands` answers
+      the errands that are `working` on this device with the number of
+      the run. Before it takes any, the app calls `endMyErrandRun` with
+      `cut_off` for each whose key it does not hold, a take whose answer
+      never came among them, and tries again until it is answered. Then
+      `restartMyErrand` finds `stopped` and starts.
     - **A copy of a PC's whole disk is that PC to garam**: it has the
       session, its key and the PC's ID, and can take an errand that
       waits. It cannot write in a run it did not take, since the run is
       bound to a key that is held in memory and never stored (garam
-      ADR-0374 decision 2). Revoking the session ends both.
+      ADR-0374 decision 2). It can end the other's run, as the PC itself
+      could. Revoking the session ends both.
     - A PC hears of errands in the answer to its `reportMyRunner`, which
       says when `listMyErrands` has something new. A pick on a phone
       reaches a PC that is on within 30 seconds.
@@ -391,10 +420,10 @@ written, after `dev` and the open pull requests are read.
 - **The operator holding the lease for its bots.** See decision 6.
 - **Status in memory with no table.** Several processes answer, and one
   that restarts would show everybody offline.
-- **An `Iam::Bot` for a personal bot in the organization, with a
-  permit for each errand.** The feed is a moment behind, and a right
-  that is taken back would hold until it caught up. The row is read in
-  the request.
+- **An `Iam::Bot` for a personal bot in the organization, with a permit
+  for each errand.** The feed is a moment behind, and a right that is
+  taken back would hold until it caught up. The row is read in the
+  request.
 - **Reading whatever the owner may read under the task.** The owner may
   read a page the task's other readers may not, and the result is theirs
   to read.
@@ -407,12 +436,19 @@ written, after `dev` and the open pull requests are read.
   organization of thousands would be counted at each write.
 - **A policy as the only way to turn errands off.** Whoever wants them
   off would have to write one.
+- **Keeping a run by the PC's word for its bots.** An app that was
+  started again goes on sending it, and the errand stays `working` with
+  nobody working and no way to start it again.
+- **Storing the run's key, so that a restart goes on.** A copy of the
+  disk could then write in the run.
+- **Only the clock, with no word of a failure.** The owner would wait 10
+  minutes to be told what the PC knew at once.
 - **A share of the page with the bot.** It outlives the errand, shows in
   the page's list of who reads it, and is not bound to a run.
 - **A token that lives as long as the task.** Then taking it back needs
   a list of what was taken back.
-- **The person's own token with the bot's name in a header.** Any
-  holder could then act as the person everywhere.
+- **The person's own token with the bot's name in a header.** Any holder
+  could then act as the person everywhere.
 - **An `ask` that names the assignee.** `next` would be the one who
   asks, and every reader of a task would need the exception.
 - **A list that leaves out a failed organization in silence**, as the
