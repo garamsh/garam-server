@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   Sun,
+  Trash2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Dialog as DialogPrimitive } from "radix-ui";
@@ -135,8 +136,7 @@ const SECTION_TERMS: Readonly<Record<string, MessageKey>> = {
   permissions: "palette.terms.permissions",
   projects: "palette.terms.projects",
   audit: "palette.terms.audit",
-  clusters: "palette.terms.clusters",
-  apps: "palette.terms.apps",
+  connectors: "palette.terms.connectors",
   settings: "palette.terms.settings",
   overview: "palette.terms.overview",
   "registered-bots": "palette.terms.registered-bots",
@@ -407,6 +407,18 @@ export function CommandPaletteDialog({
                       {t(entry.label)}
                     </CommandItem>
                   ))}
+                  {sections.some((entry) => entry.segment === "cowork") && (
+                    <CommandItem
+                      value="section cowork trash"
+                      keywords={[t("cowork.w.trash"), t("nav.cowork"), "trash"]}
+                      onSelect={() =>
+                        run(() => router.push(`${coworkHref(org)}/trash`))
+                      }
+                    >
+                      <Trash2 />
+                      {t("cowork.w.trash")}
+                    </CommandItem>
+                  )}
                 </CommandGroup>
               )}
               {!actionsOnly && (

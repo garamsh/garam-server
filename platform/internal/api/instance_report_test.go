@@ -68,6 +68,18 @@ func TestInstanceReport_AnswersTheKeptReportAndTheLatestContact(t *testing.T) {
 			"trustPolicy":{"requireSignature":true,"notation":{"identities":["*"]}}},
 		"declarations":[],"objects":[]}}`, rec.Body.String(), "REP-12 and REP-13: the release, the access and the cluster's policy")
 
+	f.reports.kept[instanceGRN] = bot.KeptReport{Instance: g, Report: &bot.Report{
+		ObservedAt:   time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC),
+		Connector:    bot.ReportConnector{Version: "0.3.0", Mode: "apply", Namespaces: []string{}, Hub: true},
+		Declarations: []bot.DeclarationOutcome{}, Objects: []bot.ReportedObject{},
+	}}
+	rec = f.do(t, "GET", path, "", owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"instance":"`+instanceGRN+`","lastContactAt":"2026-11-24T12:00:01Z","report":{
+		"observedAt":"2026-11-24T12:00:00Z",
+		"connector":{"version":"0.3.0","mode":"apply","namespaces":[],"trustPolicyAccess":"none","hub":true},
+		"declarations":[],"objects":[]}}`, rec.Body.String(), "REP-17: the connector serves every bot the garam tools")
+
 	rec = f.do(t, "GET", connectorPath(slug)+"/instances/0000000000000000/report", "", owner)
 	assert.Equal(t, http.StatusNotFound, rec.Code, "a record the organization does not hold")
 }

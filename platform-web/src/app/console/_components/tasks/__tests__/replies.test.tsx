@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dropUnsent, keepCard } from "@/features/orgs/actions";
+import { dropUnsent, keepCard, TASK_CHANGED } from "@/features/orgs/actions";
 import { en } from "@/lib/messages/en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { coworkPage } from "@/testing/mocks/cowork";
@@ -25,6 +25,8 @@ vi.mock("next/navigation", () => ({
 
 const REPLY = en["cowork.comment.reply"];
 const SEND = en["cowork.comment.send"];
+// Beside the list the box says whom it answers, the task's requester.
+const REPLY_TO = en["cowork.task.task.replyTo"].replace("{name}", "Bob");
 const PAGE = `${API_URL}/v1/orgs/acme/cowork/pages/p-plan`;
 const COMMENTS = `${API_URL}/v1/orgs/acme/cowork/nodes/p-plan/comments`;
 const task = coworkTask({ page: "p-plan", title: "Plan" });
@@ -153,18 +155,18 @@ async function openInChat(person = ME) {
   return { drawn, window };
 }
 
-const boxIn = (element: HTMLElement) =>
-  within(element).findByRole("textbox", { name: REPLY });
+const boxIn = (element: HTMLElement, name: string = REPLY) =>
+  within(element).findByRole("textbox", { name });
 
 describe.each([
-  ["beside the Inbox list", openInInbox],
-  ["in a chat's task window", async () => (await openInChat()).window],
-])("the reply box %s", (_, open) => {
+  ["beside the Inbox list", openInInbox, REPLY_TO],
+  ["in a chat's task window", async () => (await openInChat()).window, REPLY],
+])("the reply box %s", (_, open, label) => {
   it("sends a comment about the task's page as a whole", async () => {
     const { sent, tasks } = answer();
     const at = await open();
 
-    await userEvent.type(await boxIn(at), "Looks right");
+    await userEvent.type(await boxIn(at, label), "Looks right");
     await userEvent.click(within(at).getByRole("button", { name: SEND }));
 
     await waitFor(() => expect(sent).toEqual([{ body: "Looks right" }]));
@@ -181,7 +183,7 @@ describe.each([
     await within(at).findAllByText(/Plan/);
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(within(at).queryByRole("textbox", { name: REPLY })).toBeNull();
+    expect(within(at).queryByRole("textbox", { name: label })).toBeNull();
   });
 
   it("is not there where the server serves no conversations", async () => {
@@ -190,7 +192,7 @@ describe.each([
     const at = await open();
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(within(at).queryByRole("textbox", { name: REPLY })).toBeNull();
+    expect(within(at).queryByRole("textbox", { name: label })).toBeNull();
   });
 
   it("gives way to the answer the task asks the person for", async () => {
@@ -199,7 +201,132 @@ describe.each([
     expect(await within(at).findByText("Ship it?")).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(within(at).queryByRole("textbox", { name: REPLY })).toBeNull();
+    // Beside the list the question's answer box bears the same words, so
+    // there is that one and no second.
+    expect(within(at).queryAllByRole("textbox", { name: label })).toHaveLength(
+      label === REPLY ? 0 : 1,
+    );
+  });
+});
+
+describe("questions beside the list", () => {
+  const ask = (id: string, text: string, buttons: string[] = []) => ({
+    id,
+    text,
+    buttons: buttons.map((label) => ({ label, kind: "default" as const })),
+    by: bob,
+    at: "2026-01-02T03:04:05Z",
+    yours: true,
+  });
+
+  it("has a box for each, the second one's under its own", async () => {
+    const { tasks } = answer({ question: true });
+    tasks.tasks = [{ ...task, questions: 2 }];
+    tasks.questions["p-plan"] = [
+      ask("q1", "Ship it?", ["Yes"]),
+      ask("q2", "Which day?"),
+    ];
+    const pane = await openInInbox();
+    await within(pane).findByText("Which day?");
+
+    expect(await within(pane).findAllByRole("textbox")).toHaveLength(2);
+    await userEvent.type(
+      await boxIn(pane, en["cowork.task.question.otherwise"]),
+      "Monday",
+    );
+    expect(await boxIn(pane, REPLY_TO)).toHaveTextContent("");
+  });
+
+  it("leaves the box being written in as one arrives", async () => {
+    const { sent, tasks } = answer();
+    const pane = await openInInbox();
+    await userEvent.type(await boxIn(pane, REPLY_TO), "half");
+
+    tasks.tasks = [{ ...task, questions: 1 }];
+    tasks.questions["p-plan"] = [ask("q1", "Which day?")];
+    window.dispatchEvent(new Event(TASK_CHANGED));
+    await within(pane).findByText("Which day?");
+
+    const box = await boxIn(pane, REPLY_TO);
+    expect(box).toHaveTextContent("half");
+    await userEvent.type(box, " said");
+    await userEvent.click(within(pane).getByRole("button", { name: SEND }));
+    await waitFor(() => expect(sent).toEqual([{ body: "half said" }]));
+    expect(
+      await boxIn(pane, en["cowork.task.question.otherwise"]),
+    ).toHaveTextContent("");
+  });
+
+  it("leaves a comment half written its box on coming back", async () => {
+    const { tasks } = answer();
+    const pane = await openInInbox();
+    await userEvent.type(await boxIn(pane, REPLY_TO), "half");
+    await userEvent.click(screen.getByRole("tab", { name: /Notifications/ }));
+
+    tasks.tasks = [{ ...task, questions: 1 }];
+    tasks.questions["p-plan"] = [ask("q1", "Which day?")];
+    await userEvent.click(screen.getByRole("tab", { name: /Tasks/ }));
+    const again = await screen.findByRole("article");
+    await within(again).findByText("Which day?");
+
+    await waitFor(async () =>
+      expect(await boxIn(again, REPLY_TO)).toHaveTextContent("half"),
+    );
+    expect(
+      await boxIn(again, en["cowork.task.question.otherwise"]),
+    ).toHaveTextContent("");
+  });
+
+  it.each([
+    ["withdrawn", { withdrawnAt: "2026-01-03T00:00:00Z" }, "Withdrawn"],
+    [
+      "answered elsewhere",
+      { answer: { words: "Tuesday", by: bob, at: "2026-01-03T00:00:00Z" } },
+      "Tuesday",
+    ],
+  ])(
+    "keeps the words written for a question %s, and says it ended",
+    async (_, ended, said) => {
+      const { tasks } = answer({ question: true });
+      tasks.tasks = [{ ...task, questions: 2 }];
+      tasks.questions["p-plan"] = [
+        ask("q1", "Ship it?"),
+        ask("q2", "Which day?"),
+      ];
+      const pane = await openInInbox();
+      await within(pane).findByText("Which day?");
+      await userEvent.type(await boxIn(pane, REPLY_TO), "Monday");
+
+      tasks.tasks = [{ ...task, questions: 1 }];
+      tasks.questions["p-plan"] = [
+        { ...ask("q1", "Ship it?"), ...ended },
+        ask("q2", "Which day?"),
+      ];
+      window.dispatchEvent(new Event(TASK_CHANGED));
+
+      expect(await within(pane).findByText(said)).toBeVisible();
+      expect(
+        within(pane).getByRole("textbox", { name: "Not sent" }),
+      ).toHaveValue("Monday");
+      // Neither the other question nor the comment box took them.
+      for (const name of [REPLY_TO, en["cowork.task.question.otherwise"]]) {
+        expect(await boxIn(pane, name)).toHaveTextContent("");
+      }
+    },
+  );
+});
+
+describe("the box at the foot", () => {
+  it("answers whom the head names, the one who handed it back", async () => {
+    const { tasks } = answer();
+    const scout = { id: "grn:acme/iam/bot/scout", name: "Scout", bot: true };
+    tasks.tasks = [
+      { ...task, last: { ...task.last, move: "return", by: scout } },
+    ];
+    const pane = await openInInbox();
+    const name = en["cowork.task.task.replyTo"].replace("{name}", "Scout");
+    expect(await boxIn(pane, name)).toBeVisible();
+    expect(within(pane).queryByRole("textbox", { name: REPLY_TO })).toBeNull();
   });
 });
 

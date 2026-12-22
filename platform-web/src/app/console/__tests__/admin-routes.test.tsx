@@ -5,11 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import MembersPage from "@/app/console/orgs/[org]/members/page";
 import OverviewPage from "@/app/console/orgs/[org]/overview/page";
 import RegisteredBotsPage from "@/app/console/orgs/[org]/registered-bots/page";
-import AppsPage from "@/app/console/orgs/[org]/apps/page";
-import ConnectionsPage from "@/app/console/orgs/[org]/connections/page";
+import ConnectorsPage from "@/app/console/orgs/[org]/connectors/page";
 import AuditPage from "@/app/console/orgs/[org]/audit/page";
 import PermissionsPage from "@/app/console/orgs/[org]/permissions/page";
-import PlacesPage from "@/app/console/orgs/[org]/clusters/page";
 import ProjectsPage from "@/app/console/orgs/[org]/projects/page";
 import OrgSettingsPage from "@/app/console/orgs/[org]/settings/page";
 import TeamsPage from "@/app/console/orgs/[org]/teams/page";
@@ -59,12 +57,10 @@ const ROUTES = [
   ["members", () => MembersPage(withSearch), "this organization's members"],
   ["teams", () => TeamsPage(params), "this organization's teams"],
   ["projects", () => ProjectsPage(params), "this organization's projects"],
-  ["clusters", () => PlacesPage(withSearch), "this organization's clusters"],
-  ["apps", () => AppsPage(params), "this organization's apps"],
   [
-    "connections",
-    () => ConnectionsPage(withSearch),
-    "this organization's app connections",
+    "connectors",
+    () => ConnectorsPage(withSearch),
+    "this organization's clusters",
   ],
   [
     "permissions",

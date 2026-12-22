@@ -69,6 +69,12 @@ SELECT COALESCE(h.head, 0)::bigint AS head, COALESCE(h.purged_through, -1)::bigi
 FROM instances c LEFT JOIN bot_declaration_heads h ON h.instance_grn = c.grn
 WHERE c.grn = $1;
 
+-- What a person named the record and its organization (DECL-20).
+-- name: GetDeclarationPlace :one
+SELECT left(o.name, 256)::text AS organization, left(i.name, 256)::text AS cluster
+FROM instances i JOIN orgs o ON o.grn = i.org_grn
+WHERE i.grn = $1;
+
 -- name: GetLiveDeclaration :one
 SELECT * FROM bot_declarations WHERE instance_grn = $1 AND id = $2 AND NOT tombstoned;
 
@@ -120,14 +126,13 @@ SELECT EXISTS (
 
 -- Bot tokens (ADR-0189).
 
--- The live Bot declaration that places the bot on the record; none
--- answers zero rows. It takes no lock of its own: RecordBotToken runs
--- inside HoldInstance, the record row's FOR NO KEY UPDATE that every
--- declaration write also takes, so no tombstone lands before the token
--- is written.
+-- The declared bot placed on the record; none answers zero rows. It
+-- takes no lock of its own: RecordBotToken runs inside HoldInstance,
+-- the record row's FOR NO KEY UPDATE that every declaration write also
+-- takes, so no tombstone lands before the token is written.
 -- name: PlacingDeclarationExists :one
-SELECT id FROM bot_declarations
-WHERE id = sqlc.arg('id') AND instance_grn = sqlc.arg('instance_grn') AND kind = sqlc.arg('kind') AND NOT tombstoned;
+SELECT id FROM placed_bots
+WHERE id = sqlc.arg('id') AND instance_grn = sqlc.arg('instance_grn');
 
 -- name: SweepBotTokens :exec
 DELETE FROM bot_tokens WHERE instance_grn = $1 AND expires_at <= now();
@@ -148,10 +153,11 @@ RETURNING expires_at;
 
 -- A token is live while it has not expired and the connector key it
 -- was minted under is neither revoked nor past its rollover, which no
--- delete covers.
+-- delete covers, and while its bot is placed on the record.
 -- name: ResolveBotToken :one
 SELECT b.instance_grn, b.declaration_id, b.jkt, b.expires_at FROM bot_tokens b
 JOIN instance_keys k ON k.id = b.key_id
+JOIN placed_bots p ON p.id = b.declaration_id AND p.instance_grn = b.instance_grn
 WHERE b.token_hash = $1 AND b.expires_at > now()
   AND k.revoked_at IS NULL AND (k.retires_at IS NULL OR k.retires_at > now());
 
@@ -162,21 +168,21 @@ DELETE FROM bot_tokens WHERE declaration_id = $1;
 DELETE FROM bot_tokens t USING instances i
 WHERE t.instance_grn = i.grn AND i.installation_grn = $1;
 
--- Whether the organization holds a bot record under the GRN
--- ADR-0179 renames into the identifier space a declaration takes.
--- name: BotRecordExists :one
-SELECT EXISTS (SELECT 1 FROM bots WHERE grn = $1) AS held;
+-- What kind of bot has the identifier (migration 000190); none answers
+-- zero rows.
+-- name: GetBotIdentifierKind :one
+SELECT kind FROM bot_identifiers WHERE grn = $1;
 
 -- Availability (ADR-0197). Every write runs inside HoldInstance.
 
 -- name: ListLiveBotIDs :many
-SELECT id FROM bot_declarations WHERE instance_grn = $1 AND kind = 'Bot' AND NOT tombstoned ORDER BY id;
+SELECT id FROM placed_bots WHERE instance_grn = $1 ORDER BY id;
 
 -- name: ListInstancesWithBots :many
-SELECT DISTINCT instance_grn FROM bot_declarations WHERE kind = 'Bot' AND NOT tombstoned ORDER BY instance_grn;
+SELECT DISTINCT instance_grn FROM placed_bots ORDER BY instance_grn;
 
 -- name: GetBotPlace :one
-SELECT instance_grn FROM bot_declarations WHERE id = $1 AND kind = 'Bot' AND NOT tombstoned;
+SELECT instance_grn FROM placed_bots WHERE id = grn_id(sqlc.arg('bot_grn')) AND grn = sqlc.arg('bot_grn');
 
 -- The kept report with the time it arrived by the database's clock.
 -- name: GetReportArrival :one
@@ -208,10 +214,10 @@ SELECT pg_notify('garam_bot_availability', sqlc.arg('bot_grn')::text);
 -- name: GetAvailability :one
 SELECT d.instance_grn, a.status, a.reason, a.observed_generation, a.since, a.version, a.reported,
        r.observed_at AS report_observed_at
-FROM bot_declarations d
+FROM placed_bots d
 JOIN bot_availability a ON a.bot_id = d.id
 LEFT JOIN bot_reports r ON r.instance_grn = d.instance_grn
-WHERE d.id = $1 AND d.kind = 'Bot' AND NOT d.tombstoned;
+WHERE d.id = grn_id(sqlc.arg('bot_grn')) AND d.grn = sqlc.arg('bot_grn');
 
 -- The stops of a bot's workspace its organization is told of (garam#2902,
 -- #2747). garam counts no bot run time (ADR-0326).
@@ -274,7 +280,9 @@ ORDER BY i.grn;
 -- The egress gateway's usage and limit events an instance's connector
 -- reported (garam#3103, REP-14). An event is kept once by the instance,
 -- its source and its id, and only where it names a Bot declaration
--- placed on the instance (REP-8); none answers zero rows.
+-- placed on the instance (REP-8) whose identifier is a declared bot's;
+-- none answers zero rows. A deleted declaration's is kept, since the
+-- gateway may tell of it late.
 
 -- name: KeepModelUsage :execrows
 INSERT INTO bot_model_usage (instance_grn, source, event_id, org_grn, bot_id, period, at, route, model,
@@ -285,6 +293,7 @@ SELECT i.grn, sqlc.arg('source'), sqlc.arg('event_id'), i.org_grn, d.id,
        sqlc.arg('output_tokens'), sqlc.arg('refused'), sqlc.narg('limit_kind'), sqlc.narg('retry_after'), now()
 FROM instances i
 JOIN bot_declarations d ON d.instance_grn = i.grn AND d.id = sqlc.arg('bot_id') AND d.kind = 'Bot'
+    AND bot_is('grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id, 'declared')
 WHERE i.grn = sqlc.arg('instance_grn')
 ON CONFLICT (instance_grn, source, event_id) DO NOTHING;
 
@@ -296,5 +305,6 @@ SELECT bot_id, route, model,
        max(at) FILTER (WHERE limit_kind IS NOT NULL)::timestamptz AS last_limit_at
 FROM bot_model_usage
 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+    AND bot_is('grn:' || grn_id(org_grn) || '/iam/bot/' || bot_id, 'declared')
 GROUP BY bot_id, route, model
 ORDER BY bot_id, route, model;

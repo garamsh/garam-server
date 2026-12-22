@@ -6,8 +6,8 @@
 include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
-.PHONY: ci format lint test build gen check-gen stack-up suites suites-parts integration integration-shards-check
-.PHONY: policy-service e2e e2e-policy-service mutation
+.PHONY: ci format lint test build gen check-gen stack-up suites suites-parts integration shards-check
+.PHONY: policy-service e2e mutation compile-cache
 
 # A third tool directive on the terms go.mk states, and the only one no
 # whole-set name reaches: `mutation` is invoked by hand and by nothing
@@ -29,6 +29,16 @@ test:
 
 build:
 	$(go-build)
+
+# compile-cache compiles what the gate and the suites compile, tests and
+# the tools among them, and runs none of it: what it leaves is Go's own
+# build and module caches (.github/workflows/cache.yml).
+compile-cache:
+	go build ./...
+	go build tool
+	go vet ./...
+	go test -exec true ./...
+	go test -exec true -tags policyservice ./tests/integration/
 
 # gen regenerates everything derived from a source of truth: the
 # OpenAPI servers, sqlc queries, and mocks. The client of
@@ -81,17 +91,15 @@ stack-up:
 
 suites: integration e2e policy-service
 
-# The same suites in parts CI runs side by side, each on a stack of its
-# own: `integration` in shards, since on one runner it takes longer
-# than go test's default limit of ten minutes, and the other two
-# together. tooling/ci/affected.sh asks for the names.
+# The same suites in parts CI runs side by side, each with the verbs of
+# deploy/local that bring up what it needs: `integration` in shards,
+# since on one runner it takes longer than go test's default limit of
+# ten minutes. tooling/ci/affected.sh reads these lines.
 INTEGRATION_SHARDS := 1of3 2of3 3of3
-SUITES_PARTS := $(INTEGRATION_SHARDS:%=integration-%) e2e-policy-service
 
 suites-parts:
-	@echo '$(SUITES_PARTS)'
-
-e2e-policy-service: e2e policy-service
+	@printf '%s db-up\n' $(INTEGRATION_SHARDS:%=integration-%)
+	@printf '%s db-up backend-up\n' e2e policy-service
 
 INTEGRATION_PKGS = $(call go-test-pkgs,./tests/integration/...)
 INTEGRATION_TEST_FILES = $(call go-test-files,./tests/integration/...)
@@ -104,11 +112,10 @@ E2E_TEST_FILES = $(call go-test-files,./tests/e2e/...)
 # deploy/local's db-up).
 #
 # integration-<k>of<n> runs one shard of it and leaves the names it ran
-# in INTEGRATION_RAN_DIR; integration-shards-check fails unless the
-# shards recorded there ran every test the suite declares once
+# in SHARDS_RAN_DIR; shards-check fails unless the shards recorded
+# there ran every test the suite declares once
 # (tooling/ci/go-test-shard.sh). It needs no stack.
 INTEGRATION_TIMEOUT := 20m
-INTEGRATION_RAN_DIR ?= $(CURDIR)/.integration-ran
 INTEGRATION_ENV = GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' GARAM_TEST_OPENBAO_ADDR='https://$(OPENBAO_HOST_ADDR)' \
 	GARAM_TEST_OPENBAO_CONTAINER='$(OPENBAO_CONTAINER)' \
 	GARAM_TEST_S3_ENDPOINT='http://$(RUSTFS_HOST_ADDR)'
@@ -135,11 +142,11 @@ endef
 $(INTEGRATION_SHARDS:%=integration-%): integration-%:
 	$(integration-needs)
 	$(integration-one-package)
-	$(INTEGRATION_ENV) ../tooling/ci/go-test-shard.sh run $* '$(INTEGRATION_RAN_DIR)' $(INTEGRATION_PKGS) -timeout $(INTEGRATION_TIMEOUT)
+	$(INTEGRATION_ENV) ../tooling/ci/go-test-shard.sh run $* '$(SHARDS_RAN_DIR)' $(INTEGRATION_PKGS) -timeout $(INTEGRATION_TIMEOUT)
 
-integration-shards-check:
+shards-check:
 	$(integration-one-package)
-	@../tooling/ci/go-test-shard.sh check '$(INTEGRATION_RAN_DIR)' $(addprefix tests/integration/,$(INTEGRATION_TEST_FILES))
+	@../tooling/ci/go-test-shard.sh check '$(SHARDS_RAN_DIR)' $(addprefix tests/integration/,$(INTEGRATION_TEST_FILES))
 
 # policy-service runs the platform's suites that ask the stack's real
 # policy service: what it decides, what the relay writes to it and what

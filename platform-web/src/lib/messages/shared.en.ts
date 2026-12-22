@@ -63,7 +63,7 @@ export const sharedEn = {
   "shared.unsentInstance":
     "garam didn't answer, so the instance may or may not have been created. Check the instance list before trying again.",
   "shared.unsentApp":
-    "garam didn't answer, so the app may or may not have been installed. Check the app list before trying again.",
+    "garam didn't answer, so the connector may or may not have been installed. Check the connector list before trying again.",
   "shared.unsentOperator":
     "garam didn't answer, so the operator may or may not have been registered. Check the operator list before trying again.",
   "shared.makeRole": "Make {role}",

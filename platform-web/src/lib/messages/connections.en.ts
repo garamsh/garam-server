@@ -1,19 +1,24 @@
 // The words of an organization's app connections (garam#3120, ADR-0342),
 // in English. Merged into `en` in en.ts.
 export const connectionsEn = {
-  "connections.pageTitle": "App connections — garam",
-  "connections.title": "App connections",
-  "connections.description":
-    "Apps this organization connected, such as an issue tracker.",
-  "connections.subject": "this organization's app connections",
-  "connections.none": "No app is connected yet.",
+  "connections.pageTitle": "Connectors — garam",
+  "connections.title": "Connectors",
+  "connections.description": "The services bots use and where bots run.",
+  "connections.group": "Services",
+  "connections.list": "Services",
+  "connections.subject": "this organization's connected services",
+  "connections.empty": "There is no service to connect or install yet.",
+  "connections.offered": "Connect an account for bots to use.",
+  "connections.notConnected": "Not connected",
+  "connections.connectNamed": "Connect {name}",
+  "connections.another": "Connect another account",
   "connections.connected": "Connected",
   "connections.reconnectNeeded": "Reconnect needed",
   "connections.reconnectNeededHint":
-    "The app refused to renew this grant, so no bot is given its token until someone connects it again.",
-  "connections.provider": "App",
+    "The service refused to renew this grant, so no bot is given its token until someone connects it again.",
+  "connections.provider": "Service",
   "connections.scopes": "Scopes",
-  "connections.noScopes": "The app's default",
+  "connections.noScopes": "The service's default",
   "connections.connectedBy": "Connected by",
   "connections.connectedAt": "Connected on",
   "connections.allowed": "Bots given its token",
@@ -34,24 +39,20 @@ export const connectionsEn = {
   "connections.disconnecting": "Disconnecting…",
   "connections.disconnectLabel": "Disconnect {name}",
   "connections.reconnectLabel": "Connect {name} again",
-  "connections.formTitle": "Connect an app",
   "connections.name": "Name",
   "connections.nameHint":
-    "How bots and this page name the connection: lowercase letters, digits and hyphens. A connection of the same app under this name is connected again.",
-  "connections.chooseProvider": "App",
+    "How bots and this page name the connection: lowercase letters, digits and hyphens. A connection of the same service under this name is connected again.",
   "connections.connect": "Connect",
-  "connections.connecting": "Opening the app…",
+  "connections.connecting": "Opening the service…",
   "connections.invalid":
-    "Give a name of lowercase letters, digits and hyphens, and choose an app.",
-  "connections.noProviders":
-    "This deployment lets no app be connected. Its operator lists the apps garam may connect.",
+    "Give a name of lowercase letters, digits and hyphens, and choose a service.",
   "connections.result.connected": "{name} is connected.",
   "connections.result.connectedHint":
     "No bot is given its token until you choose which may use it.",
   "connections.result.denied": "{name} was not connected.",
   "connections.result.deniedHint":
-    "The app's consent was declined, so nothing was kept.",
+    "The service's consent was declined, so nothing was kept.",
   "connections.result.failed": "{name} could not be connected.",
   "connections.result.failedHint":
-    "The app's answer could not be completed, or the request ran out. Start again.",
+    "The service's answer could not be completed, or the request ran out. Start again.",
 } as const;

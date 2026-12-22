@@ -181,7 +181,7 @@ describe("command palette", () => {
 
     await user.clear(screen.getByRole("combobox"));
     await user.type(screen.getByRole("combobox"), "kubernetes");
-    expect(screen.getByRole("option", { name: "Bot clusters" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Connectors" })).toBeVisible();
   });
 
   it("matches what was typed as written, not scattered letters", async () => {
@@ -233,6 +233,16 @@ describe("command palette", () => {
     expect(
       screen.getByPlaceholderText("구성원, 봇, 팀, Cowork 항목 찾기…"),
     ).toBeVisible();
+  });
+
+  it("opens the Cowork's trash", async () => {
+    const user = userEvent.setup();
+    renderPalette();
+    await openPalette(user);
+
+    await user.click(screen.getByRole("option", { name: "Trash" }));
+
+    expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/cowork/trash");
   });
 
   it("switches organization", async () => {

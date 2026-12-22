@@ -60,10 +60,11 @@ the service refuses as `INVALID_ARGUMENT` with the reason
 hosted operator asked an `iam` action it holds no route to is denied.
 A question whose bot is not its subject's, which the service refuses
 with the reason `ACTOR_NOT_SUBJECTS`, is a refusal of its own, which the
-platform reads against its own records: a cluster's bot whose
-declaration was deleted is answered 403, and one garam still holds, of
-which the service has not heard yet, 503, as a service that could not be
-reached is. In a batch it denies its entry alone. Every other refusal,
+platform reads against its own records: one garam still holds, of
+which the service has not heard yet, is answered 503, as a service that
+could not be reached is, and any other 403. A cluster's bot whose
+declaration was deleted is refused before, 401, its token no longer
+accepted. In a batch it denies its entry alone. Every other refusal,
 an unknown action, a resource of the wrong kind and a context the schema
 does not name among them, stays an error. It decides what both listeners
 ask it: `serve machine` every message send
@@ -1219,6 +1220,28 @@ decides where each part is read.
   (ADR-0248) asks the limit alone.
 - **A denial's record names the actor** (§The policy service's record
   in [audit.md](./audit.md)).
+- **Decided, not built: a bot reads whom it can write to**
+  ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)).
+  `role-worker` gains `iam:org.member-list`, `iam:bot.read`,
+  `iam:group.read`, `iam:group.member-list` and `iam:presence.read`, and
+  `iam:message.send` takes a team as its resource, and is asked of the
+  bot that would receive for that team too. The contact routes ask them
+  of the owner and the bot for each entry, as probes, and answer no
+  count. A team may stand under another, and the policy service is not
+  told: a role or a share given to a team reaches its own members and
+  none beneath.
+- **Decided, not built: a personal bot under an errand**
+  ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
+  The policy service holds no entity for a personal bot and goes on
+  refusing it as an actor. A token that names an errand is asked as the
+  person, for the route's action and for `iam:document.errand` on the
+  page, and is held to the errand's row, its pages and a closed list of
+  routes, read on each request. `role-owner`, `role-admin` and
+  `role-member` hold `iam:document.errand`, which an organization
+  forbids to keep its pages from members' own bots, or turns off whole
+  with the switch `errands`. A page is read under it only where every
+  reader of the task's page may read it or the owner let it, and a write
+  only where its readers may read every page the conversation has read.
 - **Decided, not built: what lets a bot manage other bots**
   ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
   Each of a bot's switches is a permit for that bot alone under the

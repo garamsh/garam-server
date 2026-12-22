@@ -3,7 +3,8 @@
 export const botPluginsEn = {
   "botPlugins.title": "Plugins",
   "botPlugins.description":
-    "Tools the bot's workspaces carry over their image. Each is pinned to the version you pick.",
+    "Programs installed in the workspace beyond its image, such as Python or Go. Each is pinned to the version you pick.",
+  "botPlugins.garamTools": "garam tools: always on for every bot.",
   "botPlugins.none": "No plugin is installed.",
   "botPlugins.install": "Install plugin",
   "botPlugins.unsupported":

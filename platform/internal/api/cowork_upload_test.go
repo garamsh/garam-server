@@ -267,6 +267,46 @@ func TestCoworkFile_APieceIsReadOnceTheOneBeforeHasLeft(t *testing.T) {
 	assert.Equal(t, []int{0, 1, 2}, left)
 }
 
+// deadlines keeps the time each write was given.
+type deadlines struct {
+	*httptest.ResponseRecorder
+	writes []time.Time
+}
+
+func (d *deadlines) SetWriteDeadline(by time.Time) error {
+	if !by.IsZero() {
+		d.writes = append(d.writes, by)
+	}
+	return nil
+}
+
+// TestCoworkFile_ADownloadHasOneEndHoweverSlowlyItIsTaken takes a short
+// file in three pieces: no piece gives the answer longer than it had.
+func TestCoworkFile_ADownloadHasOneEndHoweverSlowlyItIsTaken(t *testing.T) {
+	f, store, _ := newUploadFixture(t)
+	store.size = 3
+	store.pieces = func(yield func([]byte, error) bool) {
+		for range 3 {
+			time.Sleep(time.Millisecond)
+			if !yield([]byte("x"), nil) {
+				return
+			}
+		}
+	}
+	rec := &deadlines{ResponseRecorder: httptest.NewRecorder()}
+	req := httptest.NewRequest(http.MethodGet, "/v1"+f.path("/cowork/nodes/"+liveID+"/file"), nil)
+	req.AddCookie(f.member)
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentRead}] = true
+	began := time.Now()
+	f.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, rec.writes, 3)
+	for _, by := range rec.writes {
+		assert.Equal(t, rec.writes[0], by)
+	}
+	assert.WithinDuration(t, began.Add(time.Minute), rec.writes[0], 10*time.Second)
+}
+
 // TestCoworkFile_WhoAsksIsDecidedOnEveryRequest downloads with a bot's
 // credential, then takes its access away, and then moves the file into
 // another bot's memory.

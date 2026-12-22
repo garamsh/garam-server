@@ -32,6 +32,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.back": "채팅 목록으로",
   "chat.answering": "{name}의 답을 기다리는 중",
   "chat.noAnswer": "아직 답이 없습니다.",
+  "chat.noneCame": "답을 받지 못했습니다.",
   "chat.noModel": "모델이 정해지지 않았습니다.",
   "chat.botState": "봇의 상태: {state}",
   "chat.sendAgain": "다시 보내기",

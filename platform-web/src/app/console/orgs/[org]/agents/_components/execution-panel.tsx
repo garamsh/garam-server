@@ -52,7 +52,10 @@ export function ExecutionPanel({
 
   if (blocker !== null)
     return (
-      <ControlNotice operatorsHref={orgHref(org, "clusters")} {...blocker} />
+      <ControlNotice
+        operatorsHref={orgHref(org, "connectors/clusters")}
+        {...blocker}
+      />
     );
   if (execution === null || execution.status === "loading") {
     return (
@@ -64,7 +67,7 @@ export function ExecutionPanel({
   if (execution.status !== "ok") {
     return (
       <ControlNotice
-        operatorsHref={orgHref(org, "clusters")}
+        operatorsHref={orgHref(org, "connectors/clusters")}
         reason={controlFailureCopy(execution, "iam:bot.execution-read", t)}
         fix={NO_FIX}
       />

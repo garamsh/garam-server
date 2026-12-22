@@ -252,7 +252,7 @@ What this repository runs against itself. `docs/convention/ci.md`
 decides how a check is named and secured; this section records where one
 runs.
 
-Every job in `ci.yml`, `images.yml` and `release.yml` runs on
+Every job in `ci.yml`, `cache.yml` and `release.yml` runs on
 GitHub-hosted `ubuntu-24.04`, and none runs on aurora's runners
 ([ADR-0112](./adr/0112-promotions-run-on-github-hosted-runners-and-no-ci-job-moves-to-aurora.md)).
 A pull request into `dev` is verified by the PM's local run, and a
@@ -266,9 +266,10 @@ public on 2026-10-18: attempt 2 of run 39084547402 started its jobs
 on hosted runners.
 
 - `.github/workflows/ci.yml` triggers on `pull_request` into `main` or
-  `dev` and on nothing else; `.github/workflows/images.yml` on the
-  same event and bases except where a pull request changes only
-  `docs/`;
+  `dev` and on a push to `dev` that changes more than `docs/`;
+  `.github/workflows/cache.yml` on that push alone, and it checks
+  nothing;
+  `.github/workflows/docs.yml` on a push to `dev` that changes `docs/`;
   `.github/workflows/release.yml` triggers on a `v*` tag (ADR-0039).
   No workflow publishes the test image; since 2026-12-09 no registry
   holds it, and the Make targets that pushed and pinned it are
@@ -276,34 +277,47 @@ on hosted runners.
   `dev` is the default branch, and every pull request but the
   promotion pull request targets it
   (`docs/convention/git.md` §Promotion). The base filter names both
-  `main` and `dev`, so every pull request into either starts both
-  workflows (#1657). It named `main` alone from #1059 until then, on
+  `main` and `dev`, so every pull request into either starts it
+  (#1657). It named `main` alone from #1059 until then, on
   the owner's decision that verification ran on the promotion.
 - **A pull request runs the modules it can affect, and one check
   reports them (#1661).** `ci.yml`'s `changes` job runs
   `make affected` against the pull request's base, which prints each
   module it selects with its reason: changed, depending on a changed
-  one, or a root file changed (`tooling/ci/affected.sh`, over the
-  table `tooling/ci/modules`). One `ci (<module>)` job runs
-  `make -C <module> ci` for each selected module, and one
-  `suites (<module>)` job runs `make -C <module> stack-up suites` for
-  each that has suites. The platform's suites are four jobs, the
-  targets `make -C platform suites-parts` names: three shards of
-  `integration`, which divide its tests by name, and the other two
-  suites together. `integration-shards-check` fails unless the shards
-  ran every test the suite declares once
-  (`tooling/ci/go-test-shard.sh`). `ci-ok` needs all of them and fails
-  when one failed, was cancelled, or was skipped while modules were
-  selected for it. A promotion into `main` selects every module.
+  one, or a root file or one in no module changed
+  (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
+  file under `docs/` selects only the gate of a module with a string
+  naming it or its folder. One `ci (…)` job runs the gate of each of
+  platform, policy and platform-web, and one those of the other
+  selected modules, which are about as short as a job's setup; and one
+  job runs each line the module's `suites-parts` prints: a target of its
+  suites and the verbs of `deploy/local` that bring up what it needs.
+  Those needing a database alone start at once; those running this
+  repository's images wait for the `image` jobs, which build each
+  image once in the run, check it and hand it on (`STACK_PREBUILT`).
+  The platform's `integration` and the console's browser suite run in
+  shards that divide their tests by name, and `shards-check` fails
+  unless each suite's shards ran every test it declares once
+  (`tooling/ci/shards-ran.sh`), so a count of shards can change with
+  nothing else to edit. The counts are set by the plan's 20 hosted
+  runners at once, which every repository of the account shares.
+  `ci-ok` needs all of them and fails
+  when one failed, was cancelled, or was skipped while something was
+  selected for it. A promotion into `main` selects every module, and
+  so does a push to `dev`, so what a pull request skipped runs once
+  after it lands. Merges that land during that run share the next one.
+  A push to `dev` that changes `docs/` alone runs the gates that read
+  what it changed (`docs.yml`), each push its own.
   Neither `main` nor `dev` has branch protection or a ruleset,
   measured on 2026-10-28, so no required check names a job; requiring
   `ci-ok` is the owner's setting.
-- **A superseded run is cancelled; a release run is not.** `ci.yml` and
-  `images.yml` each declare a concurrency group keyed on
-  `github.workflow` and `github.ref` — under their one trigger that ref
-  is the pull request's merge ref, one value per pull request — with
-  `cancel-in-progress`, so a push that replaces a head stops the run
-  reading the old one, up to the four job-runs a full merge costs.
+- **A superseded run is cancelled; a release run is not.** `ci.yml`
+  declares a concurrency group keyed on
+  `github.workflow` and the pull request's number, with
+  `cancel-in-progress` there, so a push that replaces a head stops the
+  run reading the old one, and so does closing or merging the pull
+  request (`ci-closed.yml`), whose run takes no runner. On `dev`, where it is `github.ref`,
+  the run in progress finishes.
   `release.yml` declares none, and the absence is what enforces it: a
   group cancels a pending run of that group when a newer one queues
   behind it, whichever way `cancel-in-progress` is set, so a group there
@@ -311,11 +325,12 @@ on hosted runners.
   cancelled mid-publish leaves the version half-published with the next
   version as the only repair (ADR-0039 §Consequences). What reads the
   guard is that `grep -n '^concurrency:' .github/workflows/*.yml` names
-  two files and not three (#899).
+  two files, `ci.yml` and `cache.yml`, whose group never cancels a run
+  in progress, and not `release.yml` (#899).
 - **Every image a release publishes is built on a pull request.**
-  `images.yml` builds the four from what `release.yml` says each is
-  built from, once each, and then checks the console's, the site's
-  and the policy service's. The web one is the
+  `ci.yml`'s `image` jobs build each from what `release.yml` says it is
+  built from, and check it, unless `docs/` alone changed, which no
+  image is built from. The web one is the
   image a release used to be able to fail on irreversibly: the server
   image was pushed before the web image was built, and immutability
   makes the repair the next version (ADR-0039 §Consequences).
@@ -324,17 +339,17 @@ on hosted runners.
   #850 no image was built by any check.
 - **A pull request's image builds take their layers from the GitHub
   Actions cache and their bases from `mirror.gcr.io`.**
-  The `suites` jobs' `make -C <module> stack-up` and `images`'
-  `make web-image-e2e` run with `IMAGE_BUILD_CACHE=gha`
-  (`tooling/make/stack.mk`), on the runner's Docker
+  The `image` jobs' `make image-check` runs with
+  `IMAGE_BUILD_CACHE=gha`, on the runner's Docker
   switched to the containerd image store by
-  `tooling/enable-containerd-image-store.sh`, so a run reuses the
-  `go mod download` and `go build` layers an earlier run of the same
-  pull request wrote (#1519). GitHub restores a cache only from the
-  run's own ref and the default branch, and every cache here is written
-  on a `refs/pull/N/merge` ref, since both workflows run on pull
-  requests alone. A new promotion pull request therefore starts cold,
-  and `release.yml`'s tag run reads no cache (#1622). The server
+  `tooling/enable-containerd-image-store.sh`, and read the layers the
+  same jobs write on a push to `dev`, with `gha-write` (#1519). GitHub
+  restores a cache only from the run's own ref and its base or default
+  branch, so the runs on `dev` are the writers: a cache a pull request
+  writes serves no other, and each such write took the others' room in
+  the repository's 10 GB (garam-server#106). `cache.yml` writes the Go,
+  Cargo and pnpm caches the jobs restore. `release.yml`'s tag run reads
+  no cache (#1622). The server
   image's `go mod download` is tried three times, 10 and 20 seconds
   apart, so a transient proxy error costs a retry rather than the run
   (#1622).
@@ -1467,7 +1482,7 @@ ADRs:
   `X.Y.Z` and 0134's §Decision 3
 - [0158](./adr/0158-garam-carries-no-gaon-operator-and-a-release-publishes-six-images.md)
   — garam carries no gaon operator and publishes none: a release
-  publishes six images, all or none, and `images.yml` builds the six;
+  publishes six images, all or none, and `ci.yml` builds the six;
   `gaon-operator/` and the documents describing it leave in a later
   pull request, after
   garamsh/garam-agent-operator holds it at a commit passing its own
@@ -2182,6 +2197,7 @@ ADRs:
   mail reaches an active registration only and the owner cannot read
   its mailbox from garam.sh; ending keeps the record and its mail;
   amends 0225 decisions 1, 3 and 7 and 0249 decisions 1, 2 and 4;
+  amended by 0388 (bots mail bots);
   accepted, built in part: the platform model and routes (#2501
   part 1)
 - [0252](./adr/0252-the-desktop-places-a-personal-bot-on-the-default-cluster-through-the-me-route-and-says-what-a-cluster-cannot-host.md)
@@ -2396,11 +2412,14 @@ ADRs:
   drawers three deep, each drawer a schema for what it holds, with a
   trash, the bots' memory, a version per change, scoped search and a
   size limit; extends 0277; accepted (#2881); superseded in part by 0356
+  and 0385
 - [0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)
   — an organization pins Cowork nodes, reads its whole tree at once, and
   the web console draws its Cowork as mockup 14 does: the tree, pins,
   trash and memory in the list column, the root drawer as home;
-  extends 0287; accepted (#2884); superseded in part by 0356
+  extends 0287; accepted (#2884); superseded in part by 0356. The
+  column's trash and memory are on its Cowork row, as garam's ADR-0390
+  records
 - [0289](./adr/0289-the-desktop-inbox-holds-messages-in-a-thread-for-each-counterpart-and-notifications-and-chat-lists-only-the-bots-i-run.md)
   — the desktop's Inbox holds messages, a thread for each counterpart,
   and notifications that point to where something happened, what needs
@@ -2980,7 +2999,8 @@ ADRs:
   identifier, compared whole, with no app's deployment and no service
   in its declaration; its scope is a list that holds
   `iam:message.send` alone, and every other check of the exchange
-  stands; amends 0362 decision 4; its list added to by 0392; accepted
+  stands; amends 0362 decision 4; its list added to by 0388 and 0392;
+  accepted
 - [0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
   — a conversation on a Cowork page is held to the Yjs IDs of the first
   and last character of its words, and on a copy to offsets every write
@@ -2995,10 +3015,38 @@ ADRs:
   read again while on show; a bot is drawn by its face; a message with
   no answer says why where the server tells, and can be sent again;
   amends 0276 and 0355; accepted
+- [0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
+  — a Cowork file is sealed in pieces of 4 MiB, each bound to its place,
+  under a key of its own that the page's key seals, and kept in an
+  S3-compatible store; without a store no new file is taken; room is
+  reserved when an upload starts, and versions, the trash, unfinished
+  uploads and deleted files count until their objects are gone, seven
+  days after their rows; the console's cookies take `__Host-`; the
+  files in
+  `cowork_files` move one at a time and are read from either place;
+  pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
+  accepted, not built
 - [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
   supersedes part of 0188; accepted
+- [0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md)
+  — Clusters, Apps and App connections are one Connectors screen in two
+  groups, services and bot clusters; a cluster is listed once, the
+  console says "connector" and old addresses lead on; amends ADR-0354;
+  accepted
+- [0388](./adr/0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)
+  — a bot, registered or declared on a cluster, mails another bot of
+  its organization by the registered bot's mail routes under
+  `iam:message.send`, which starts no task, and an answer to a bot is
+  mail for it; a cluster's exchange signs `iam:document.comment` too;
+  builds garam's 0389; amends 0251 decision 8 and 0382 decision 2;
+  accepted
+- [0391](./adr/0391-a-final-release-is-the-last-candidates-images-under-a-second-tag.md)
+  — a final release at its newest candidate's commit copies the
+  candidate's image digests to its own tag and builds nothing, the
+  images stop carrying a version, and the digest keeps its signature
+  and provenance; would supersede 0039 in part; proposed, unbuilt
 - [0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
   — garam's side of garam ADR-0393: each of a bot's switches is a row
   and a permit under the reserved prefix `manage-`; each act is an
@@ -3011,3 +3059,44 @@ ADRs:
   manages, a task given to it and a change of that task's page ask for
   the same rights; a deleted bot is kept seven days; amends 0368
   decision 3 and 0382 decision 2; accepted, not built
+- [0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
+  — garam's side of garam ADR-0394: a seat for a member's bot is a row
+  with its terms by version, its teams and its moves; each request has
+  an identifier, and an acceptance that names it and a PC makes an
+  active registration; what the last bot was given is a list that gives
+  nothing until an administrator confirms it; what comes while a seat is
+  empty waits at it; no action is added; leaving ends a registration; a
+  bot's memory is answered to it and its owner alone; a bot's AI is
+  shown in every list; the old registration routes answer 410, never
+  404, for the installed 0.1.0, and the one that reads does so for an
+  end or a 404 a release before; amends 0251, 0276 and 0309 in part;
+  accepted, not built
+- [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
+  — garam's side of garam ADR-0396: contacts are read from the rows
+  there are, matched in the platform by pairs of syllables and stems
+  with no extension, index or model, and shown only where the reads that
+  exist permit it, which `role-worker` gains; `more` is told and no
+  number; a team's mail is one table whose holder is set by one update,
+  its named contact receiving, or the nearest team's above, or the
+  administrators, and never a bot the writer may not write to; a name
+  alone is no close match; `groups.parent_grn` puts a team under one
+  other, five levels at most, and gives no role and is not told to the
+  policy service; what a bot sends is bounded from the rows it wrote;
+  who is gone is said only to who knew them; adds to 0278, 0351 decision
+  1, 0363 and 0382 decision 2; accepted, not built
+- [0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+  — garam's side of garam ADR-0398: what runs a participant holds a
+  lease of 90 seconds and tells changes, a PC's in one request for all
+  its bots, `working` among them, and a stream carries them to whoever
+  may see each; the page in hand is named to who may read it; every
+  organization's list is read one organization at a time and says how
+  each went, `listMyChats` new; an errand is one row for a task whose
+  assignee has a personal bot of theirs do it, read on every request,
+  asked as the person under `iam:document.errand` too, served only while
+  it is `working`, held by one device for one run, which that run's own
+  key keeps and the PC says the end of, and ended in the
+  transaction that ends it; a page is read by itself only where every
+  reader of the task may read it, and a write is made only where its
+  readers may read all that was read; one switch turns errands off; adds
+  to 0368, 0374 and 0381; supersedes 0278 and 0280 in part and 0354's
+  menu; accepted, not built

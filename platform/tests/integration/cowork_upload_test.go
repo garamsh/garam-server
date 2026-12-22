@@ -939,12 +939,12 @@ func TestCoworkUpload_APieceThatDoesNotOpenEndsTheAnswer(t *testing.T) {
 	assert.ErrorIs(t, ended, cowork.ErrPieceDamaged)
 }
 
-// TestMigration000189_GoesBackOnlyWhileTheStoreHoldsNothing takes the
+// TestMigration000193_GoesBackOnlyWhileTheStoreHoldsNothing takes the
 // migration back over a file, which it refuses, and without one.
-func TestMigration000189_GoesBackOnlyWhileTheStoreHoldsNothing(t *testing.T) {
+func TestMigration000193_GoesBackOnlyWhileTheStoreHoldsNothing(t *testing.T) {
 	ctx := context.Background()
 	w := newUploadWorld(t, "mig189", filesIn(memory.New()))
-	down, err := os.ReadFile(migrationsDir(t) + "/000189_cowork_uploads.down.sql")
+	down, err := os.ReadFile(migrationsDir(t) + "/000193_cowork_uploads.down.sql")
 	require.NoError(t, err)
 	n := uploadFile(t, w.store, w.org, w.ada, document.UploadDraft{Name: "a.bin"}, []byte("a"))
 	back := func() error {

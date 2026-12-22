@@ -16,6 +16,11 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
+// slowestTaken is the bytes a second an answer is taken at least, past
+// its first minute: a download keeps its place no longer, and one cut
+// off is taken up by a range.
+const slowestTaken = 256 << 10
+
 // A file is read whole or by one range (garam's ADR-0387 decision 3).
 // Who asks is decided on every request, a range's too, so access taken
 // away ends with the next one.
@@ -92,6 +97,7 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 	_ = rc.SetReadDeadline(time.Time{})
 	defer func() { _ = rc.SetWriteDeadline(time.Time{}) }()
 	begun := false
+	end := time.Now().Add(pieceTime + time.Duration((asked.to-asked.from+1)/slowestTaken)*time.Second)
 	for data, err := range f.Read(r.Context(), asked.from, asked.to) {
 		if err != nil {
 			if !begun {
@@ -106,7 +112,11 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 			begin()
 			begun = true
 		}
-		_ = rc.SetWriteDeadline(time.Now().Add(pieceTime))
+		by := time.Now().Add(pieceTime)
+		if end.Before(by) {
+			by = end
+		}
+		_ = rc.SetWriteDeadline(by)
 		if _, err := w.Write(data); err != nil {
 			return
 		}

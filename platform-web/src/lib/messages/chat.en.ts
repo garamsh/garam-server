@@ -30,6 +30,7 @@ export const chatEn = {
   "chat.back": "Back to the chats",
   "chat.answering": "Waiting for {name}",
   "chat.noAnswer": "No answer yet.",
+  "chat.noneCame": "No answer came.",
   "chat.noModel": "This bot has no model set.",
   "chat.botState": "Status: {state}.",
   "chat.sendAgain": "Send again",

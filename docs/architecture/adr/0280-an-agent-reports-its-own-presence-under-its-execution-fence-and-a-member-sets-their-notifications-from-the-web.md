@@ -1,6 +1,9 @@
 # ADR 0280: An agent reports its own presence under its execution fence, and a member sets their notifications from the web
 
-> Status: accepted
+> Status: accepted;
+> superseded in part by
+> [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+> (a bot's process says `working` too, not built)
 > Date: 2026-12-13
 
 Drafted for #2860 and #2823. The first completes

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -168,21 +169,72 @@ func (s *Server) ListBotRegistrations(w http.ResponseWriter, r *http.Request, or
 	writeJSON(w, http.StatusOK, registeredBotsToAPI(bots))
 }
 
-// GetBotRegistration answers one registration with its SOUL to a holder
-// of iam:bot.register on its bot, which its owner is. To anyone else it
-// is not found.
+// reasonUpdateNeeded is the reason of an answer this version of the app
+// cannot act on.
+const reasonUpdateNeeded = "app.update_needed"
+
+// goneRegistration is the 410 of GetBotRegistration.
+type goneRegistration struct {
+	apigen.Error
+	// RegistrationState is `ended` for a caller who may read the ended
+	// registration, and absent for everyone else.
+	RegistrationState string `json:"registration_state,omitempty"`
+}
+
+// GetBotRegistration answers a requested or active registration with its
+// SOUL to a holder of iam:bot.register on its bot. Where there is none to
+// answer, because it is missing, the policy refuses the caller or it
+// ended, the answer is 410, never a 404 or the state `ended`: the desktop
+// of 0.1.0 deletes its bot on either. The 410s differ only in
+// registration_state, so none tells a refused caller that a registration
+// is there.
 func (s *Server) GetBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {
-		writeError(w, err)
+		writeRegistrationReadError(w, err)
 		return
 	}
 	b, err := s.registrationOn(r, c, bot, org.ActionBotRegister)
 	if err != nil {
-		writeError(w, err)
+		writeRegistrationReadError(w, err)
+		return
+	}
+	if b.State == registration.StateEnded {
+		writeRegistrationGone(w, registration.StateEnded)
 		return
 	}
 	writeJSON(w, http.StatusOK, registeredBotToAPI(*b, true))
+}
+
+// writeRegistrationReadError answers err as every route does, except
+// that not found is the 410 that says no state.
+func writeRegistrationReadError(w http.ResponseWriter, err error) {
+	if !errorx.IsKind(err, errorx.KindNotFound) {
+		writeError(w, err)
+		return
+	}
+	if recorder, ok := w.(causeRecorder); ok {
+		recorder.RecordCause(err)
+	}
+	writeRegistrationGone(w, "")
+}
+
+func writeRegistrationGone(w http.ResponseWriter, state registration.State) {
+	detail := "there is no registration this app can read; update the app"
+	reason := reasonUpdateNeeded
+	body := goneRegistration{Error: apigen.Error{
+		Type:   problemType,
+		Title:  http.StatusText(http.StatusGone),
+		Status: http.StatusGone,
+		Detail: &detail,
+		Kind:   errorx.KindFailedPrecondition.String(),
+		Reason: &reason,
+	}, RegistrationState: string(state)}
+	if pather, ok := w.(requestPather); ok {
+		instance := pather.RequestPath()
+		body.Instance = &instance
+	}
+	writeProblem(w, http.StatusGone, body)
 }
 
 // ReviseBotSoul replaces the SOUL of a requested registration, for a
@@ -305,22 +357,31 @@ func (s *Server) SetBotIsolation(w http.ResponseWriter, r *http.Request, orgSlug
 	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
 }
 
-// SendRegisteredBotMail stores mail from a member for an active
-// registered bot of the organization. It wakes nothing, and only the
-// bot reads it, with its own credential (ADR-0255).
+// SendRegisteredBotMail stores mail for a bot of the organization,
+// registered with it or declared on one of its clusters, from a member
+// who may read the bot or from another of its bots that may message it
+// (ADR-0388). It wakes nothing, and only the bot reads it (ADR-0255).
 func (s *Server) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	if s.registrations == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "registered bots are not configured"))
 		return
 	}
-	u, err := s.currentUser(r)
+	u, err := s.delegatedOrSession(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	target := registration.NewBotGRN(orgGRN(orgSlug), bot)
-	if err := s.authorizeOn(r, orgGRN(orgSlug), target, u, org.ActionBotRead); err != nil {
+	action := org.ActionBotRead
+	if isRegisteredBot(u) {
+		action = message.ActionSend
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), target, u, action); err != nil {
 		writeError(w, err)
+		return
+	}
+	if u.GRN == target {
+		writeError(w, registration.ErrOwnMail)
 		return
 	}
 	var req apigen.BotMailBody
@@ -332,16 +393,7 @@ func (s *Server) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	held, err := s.registrations.Get(r.Context(), target)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if held.Organization != orgGRN(orgSlug) {
-		writeError(w, registration.ErrBotNotFound)
-		return
-	}
-	m, err := s.registrations.Send(r.Context(), target, u.GRN, req.Body)
+	m, err := s.registrations.Send(audit.OnBehalfOf(r.Context(), u.OnBehalfOf), target, u.GRN, req.Body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -415,8 +467,8 @@ func registeredBotsToAPI(bots []registration.Bot) apigen.RegisteredBotList {
 	return out
 }
 
-// mailToAPI renders a registered bot's mail. Its writer is a member of
-// the organization the bot is registered with, or the bot, each
+// mailToAPI renders a bot's mail. Its writer is a member or a bot of the
+// organization the bot is of, or the bot itself, each
 // authorized as such when it was written (ADR-0255), so it stands in
 // that organization (ADR-0321).
 func mailToAPI(m registration.Mail) apigen.BotMail {

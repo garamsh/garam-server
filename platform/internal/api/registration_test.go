@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
@@ -35,6 +36,10 @@ type memoryRegistrations struct {
 	credentials map[string]grn.GRN
 	accesses    []registration.Access
 	taken       map[string]bool
+	// declared are the bots a cluster of the organization runs, and
+	// owners whom each send was marked as made for.
+	declared map[grn.GRN]bool
+	owners   []grn.GRN
 }
 
 func (m *memoryRegistrations) find(g grn.GRN) *registration.Bot {
@@ -172,14 +177,13 @@ func (m *memoryRegistrations) Get(_ context.Context, g grn.GRN) (*registration.B
 	return nil, registration.ErrBotNotFound
 }
 
-func (m *memoryRegistrations) Send(_ context.Context, g, person grn.GRN, body string) (registration.Mail, error) {
-	b := m.find(g)
-	if b == nil {
+func (m *memoryRegistrations) Send(ctx context.Context, g, person grn.GRN, body string) (registration.Mail, error) {
+	if b := m.find(g); b == nil && !m.declared[g] {
 		return registration.Mail{}, registration.ErrBotNotFound
-	}
-	if b.State != registration.StateActive {
+	} else if b != nil && b.State != registration.StateActive {
 		return registration.Mail{}, registration.ErrNotActive
 	}
+	m.owners = append(m.owners, audit.OwnerFrom(ctx))
 	mail := registration.Mail{
 		ID: "m" + strconv.Itoa(len(m.mail)+1), Bot: g, Person: person, Direction: registration.DirectionIn,
 		Body: body, CreatedAt: time.Unix(0, 0).UTC(),
@@ -211,6 +215,15 @@ func (m *memoryRegistrations) Take(_ context.Context, g grn.GRN, id string) erro
 	return registration.ErrMailNotFound
 }
 
+func (m *memoryRegistrations) Held(_ context.Context, g grn.GRN, id string) (registration.Mail, error) {
+	for _, x := range m.mail {
+		if x.ID == id && x.Bot == g && x.Direction == registration.DirectionIn {
+			return x, nil
+		}
+	}
+	return registration.Mail{}, registration.ErrMailNotFound
+}
+
 func (m *memoryRegistrations) Reply(_ context.Context, g grn.GRN, id, body string) (registration.Mail, error) {
 	for _, x := range m.mail {
 		if x.ID == id && x.Bot == g && x.Direction == registration.DirectionIn {
@@ -222,6 +235,9 @@ func (m *memoryRegistrations) Reply(_ context.Context, g grn.GRN, id, body strin
 			reply := registration.Mail{
 				ID: "m" + strconv.Itoa(len(m.mail)+1), Bot: g, Person: x.Person, Direction: registration.DirectionOut,
 				Body: body, InReplyTo: id, CreatedAt: time.Unix(0, 0).UTC(),
+			}
+			if x.Person.ServiceType == registration.ServiceType {
+				reply.Bot, reply.Person, reply.Direction = x.Person, g, registration.DirectionIn
 			}
 			m.mail = append(m.mail, reply)
 			return reply, nil
@@ -448,7 +464,7 @@ func TestRegistration_AnOwnerRequestsAndAnAdministratorAccepts(t *testing.T) {
 		require.NotNil(t, got.Soul, name)
 		assert.Equal(t, "Reads pull requests.", *got.Soul, "the %s reads the SOUL before acceptance", name)
 	}
-	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", f.botPath(bot, ""), "", f.reader).Code, "another member does not")
+	assert.Equal(t, http.StatusGone, f.do(t, "GET", f.botPath(bot, ""), "", f.reader).Code, "another member does not")
 
 	mine := decodeBody[apigen.RegisteredBotList](t, f.do(t, "GET", f.path("/bot-registrations"), "", f.member)).Bots
 	assert.Len(t, mine, 1)
@@ -483,6 +499,43 @@ func TestRegistration_AnOwnerRequestsAndAnAdministratorAccepts(t *testing.T) {
 	assert.Equal(t, "Owner", listed[0].Owner.Name, "the organization sees whose bot it is")
 	assert.Nil(t, listed[0].Soul)
 	assert.Equal(t, http.StatusCreated, f.do(t, "POST", f.botPath(bot, "/mail"), `{"body":"hi"}`, f.reader).Code)
+}
+
+// TestRegistration_ReadingOneNeverAnswersNotFoundOrEnded holds the two
+// answers the desktop of 0.1.0 deletes its bot on out of the route: a
+// live registration is read as before, everything else it would have
+// answered is one 410, and only a caller who may read an ended
+// registration is told it ended.
+func TestRegistration_ReadingOneNeverAnswersNotFoundOrEnded(t *testing.T) {
+	f := newRegistrationFixture(t)
+	bot := f.request(t, offerBody)
+
+	gone := func(path string, cookie *http.Cookie) map[string]any {
+		t.Helper()
+		rec := f.do(t, "GET", path, "", cookie)
+		require.Equal(t, http.StatusGone, rec.Code, rec.Body.String())
+		body := decodeBody[map[string]any](t, rec)
+		assert.Equal(t, "app.update_needed", body["reason"])
+		assert.NotEmpty(t, body["detail"])
+		delete(body, "instance")
+		return body
+	}
+	path := f.botPath(bot, "")
+	missing := gone(f.path("/registered-bots/00000000-0000-4000-8000-000000000000"), f.admin)
+	assert.NotContains(t, missing, "registration_state")
+
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", path, "", f.member).Code, "a requested one is read")
+	assert.Equal(t, missing, gone(path, f.reader), "a refused caller is told what a missing one says")
+	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(bot, "/approval"), `{"soulVersion":1}`, f.admin).Code)
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", path, "", f.member).Code, "an active one is read")
+
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", path, "", f.member).Code)
+	for name, cookie := range map[string]*http.Cookie{"owner": f.member, "administrator": f.admin} {
+		assert.Equal(t, "ended", gone(path, cookie)["registration_state"], name)
+	}
+	assert.Equal(t, missing, gone(path, f.reader), "another member")
+	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", path, "", f.nobody).Code,
+		"a person outside the organization is refused as before")
 }
 
 // TestRegistration_TheOrganizationNeitherInvitesNorAsks holds garam
@@ -629,7 +682,7 @@ func TestRegistration_StaysInsideTheOrganizationAndItsPolicy(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, f.do(t, "POST", "/orgs/"+other+"/registered-bots/"+slug+"/mail", `{"body":"hi"}`, f.admin).Code)
 	assert.Equal(t, http.StatusNotFound, f.do(t, "POST", "/orgs/"+other+"/registered-bots/"+slug+"/approval", `{"soulVersion":1}`, f.admin).Code)
-	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", "/orgs/"+other+"/registered-bots/"+slug, "", f.admin).Code)
+	assert.Equal(t, http.StatusGone, f.do(t, "GET", "/orgs/"+other+"/registered-bots/"+slug, "", f.admin).Code)
 	assert.Empty(t, f.store.mail)
 
 	for _, c := range []struct{ method, path, body string }{

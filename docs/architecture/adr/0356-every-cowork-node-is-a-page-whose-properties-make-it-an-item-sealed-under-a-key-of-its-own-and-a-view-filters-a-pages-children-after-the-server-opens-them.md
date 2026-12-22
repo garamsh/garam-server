@@ -1,6 +1,8 @@
 # ADR 0356: Every Cowork node is a page whose properties make it an item, sealed under a key of its own, and a view filters a page's children after the server opens them
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0385](./0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
+> (decision 7, for a file's bytes, which a key of the file seals)
 > Date: 2026-12-21
 
 Decision (Cupa, for sauce, 2026-12-21): Cowork takes mockup C

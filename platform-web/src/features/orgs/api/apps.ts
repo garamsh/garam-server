@@ -223,6 +223,31 @@ export function lookupInstanceContact(
   );
 }
 
+/**
+ * Whether the instance's connector serves the garam tools to every bot,
+ * false where its report does not say so or cannot be read: a bot then
+ * declares them, which a connector that serves them answers once.
+ */
+export async function connectorServesHub(
+  org: string,
+  installation: string,
+  instance: string,
+): Promise<boolean> {
+  const read = await refusableRead(
+    garamFetchAuthenticated(
+      reportPath(org, installation, instance),
+      z.object({
+        report: z
+          .object({
+            connector: z.object({ hub: z.boolean().optional() }).optional(),
+          })
+          .nullable(),
+      }),
+    ),
+  );
+  return read.status === "ok" && read.data.report?.connector?.hub === true;
+}
+
 function reportPath(
   org: string,
   installation: string,
@@ -244,6 +269,8 @@ export type InstanceReport = {
   lastContactAt: string | null;
   outcomes: DeclarationOutcome[];
   running: RunningCondition[];
+  /** The connector program's version, absent where none was reported. */
+  connectorVersion?: string;
 };
 
 /**
@@ -328,6 +355,7 @@ export function lookupInstanceReport(
         lastContactAt: z.string().nullable(),
         report: z
           .object({
+            connector: z.object({ version: z.string() }).optional(),
             declarations: z.array(DeclarationOutcomeParser),
             objects: z.array(z.unknown()).optional(),
           })
@@ -337,6 +365,7 @@ export function lookupInstanceReport(
       lastContactAt,
       outcomes: report?.declarations ?? [],
       running: runningConditions(report?.objects ?? []),
+      connectorVersion: report?.connector?.version,
     })),
   );
 }

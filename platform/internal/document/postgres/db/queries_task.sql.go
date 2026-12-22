@@ -203,8 +203,9 @@ SELECT (
             NOT m.to_group AND $4::text IN (m.sender_grn, m.recipient_grn)
          OR m.to_group AND EXISTS (SELECT 1 FROM group_members g WHERE g.group_grn = m.recipient_grn AND g.member_grn = $4)))
  OR $1 = 'mail' AND EXISTS (
-        SELECT 1 FROM registered_bot_mail bm JOIN registered_bots b ON b.grn = bm.bot_grn
-        WHERE bm.id = $5::text AND b.org_grn = $2 AND $4 IN (bm.bot_grn, bm.person_grn))
+        SELECT 1 FROM registered_bot_mail bm
+        WHERE bm.id = $5::text AND grn_org(bm.bot_grn) = grn_id($2)
+          AND $4 IN (bm.bot_grn, bm.person_grn, bm.from_bot_grn))
  OR $1 = 'org-mail' AND EXISTS (
         SELECT 1 FROM org_mail k
         WHERE k.id = $3::uuid AND k.org_grn = $2 AND (k.sender_grn = $4

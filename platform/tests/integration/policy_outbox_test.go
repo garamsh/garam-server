@@ -223,6 +223,7 @@ func TestPolicyOutbox_AFeedThatIsOffWritesNothing(t *testing.T) {
 	seedOutboxOrg(t, p)
 	execSQL(t, p, `DELETE FROM orgs`)
 	execSQL(t, p, `DELETE FROM users`)
+	execSQL(t, p, `DELETE FROM bot_identifiers`)
 
 	assert.Empty(t, outboxMarks(t, p))
 
@@ -267,6 +268,7 @@ func TestPolicyFeedStart_MarksEveryLiveEntityAsTheTriggersWould(t *testing.T) {
 	// mark, so the backfill and the triggers cannot drift apart.
 	execSQL(t, p, `DELETE FROM orgs`)
 	execSQL(t, p, `DELETE FROM users`)
+	execSQL(t, p, `DELETE FROM bot_identifiers`)
 	execSQL(t, p, `DELETE FROM policy_outbox`)
 	seedOutboxOrg(t, p)
 	assert.Equal(t, markKeys(marks), markKeys(outboxMarks(t, p)))

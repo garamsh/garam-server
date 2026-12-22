@@ -856,10 +856,10 @@ rest of the Cowork is untouched.
   their organization.
 - **The order.** The store is set once every `serve api` process is of
   this release: one from before it says a file in the store is missing.
-- **Going back.** The release before runs beside the tables of 000189,
+- **Going back.** The release before runs beside the tables of 000193,
   and a key a file needs is kept from it by a foreign key. Its sealing
   then logs `the sealing goes past an owner` for a rotated key until the
-  newer release has sealed the files again. 000189 is taken back only
+  newer release has sealed the files again. 000193 is taken back only
   while the store holds nothing, and neither is any migration before it.
   `garam cowork unseal` leaves the files as they are.
 

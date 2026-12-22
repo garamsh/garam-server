@@ -2,10 +2,11 @@
 # affected prints the modules a change can affect, each with the reason
 # it was chosen (ci.md §One entry point per task, #1661): the modules
 # whose files the change touches, every module depending on one of
-# those, and every module when the change touches a file the root
-# owns. The modules and the edges no workspace file declares are
-# tooling/ci/modules; the rest are read from go.work's go.mod files and
-# from pnpm `workspace:` dependencies.
+# those, and every module when the change touches a file the root owns
+# or one it cannot place. A file under docs/ selects the gate of a
+# module that reads it. The modules and the edges no workspace file
+# declares are tooling/ci/modules; the rest are read from go.work's
+# go.mod files and from pnpm `workspace:` dependencies.
 #
 # Usage: tooling/ci/affected.sh <base>, from the repository root. The
 # change is everything between the merge base of <base> and HEAD and the
@@ -14,12 +15,23 @@
 # AFFECTED_EVERY, when set, selects every module with it as the reason:
 # a promotion into the branch releases are cut from runs them all.
 # AFFECTED_OUTPUT, when set, names a file the selection is appended to
-# as `ci=` and `suites=` lines in the form GitHub Actions reads from
-# $GITHUB_OUTPUT. `ci` is a JSON list of the selected modules defining
-# that verb. `suites` is one of {"module", "target"} objects, a job
-# each: a module's `suites`, or, where its Makefile has a
-# `suites-parts` that prints the targets its suites split into, each of
-# those.
+# in the form GitHub Actions reads from $GITHUB_OUTPUT, each a JSON list:
+#   ci            the jobs that run the selected modules' gates, each the
+#                 modules of one job apart by a space
+#   suites        {"module", "target", "stack"} for each line a selected
+#                 module's `suites-parts` prints: a target of its suites
+#                 and the verbs of deploy/local that bring up its stack
+#   stack-suites  those of them whose stack runs this repository's
+#                 images, which `backend-up` starts
+#   images        the images to build: every one the root Makefile's
+#                 `image-check` takes, unless docs/ alone changed, which
+#                 no image is built from (.dockerignore and the two
+#                 beside the Dockerfiles)
+#   sharded       the modules whose suites run in shards
+
+# A module AFFECTED_OWN_JOB names has a job of its own for its gate, and
+# the others share one: setting a runner up takes about as long as one
+# of their gates, and each job waits for a runner of its own.
 
 set -eu
 
@@ -32,7 +44,14 @@ test -n "$base" || { echo 'affected: no base — usage: tooling/ci/affected.sh <
 table=tooling/ci/modules
 test -f "$table" || { echo "affected: $table not found — run from the repository root" >&2; exit 2; }
 
+own_job=${AFFECTED_OWN_JOB:-platform policy platform-web}
+scratch_output=$(mktemp)
+trap 'rm -f "$scratch_output"' EXIT INT TERM
+
 fail() { echo "affected: $*" >&2; exit 1; }
+
+all_images="$(sed -n 's/^IMAGE_CHECK_\([a-z]*\) :=.*/\1/p' Makefile)"
+test -n "$all_images" || fail "the root Makefile names no IMAGE_CHECK_<image>"
 
 # The table, comments dropped: one "module dep dep" line each.
 rows="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$table" | grep -v '^$' || true)"
@@ -44,6 +63,9 @@ listed() { printf '%s\n' "$modules" | grep -qxF "$1"; }
 
 for m in $modules; do
 	test -f "$m/Makefile" || fail "$table lists $m, and $m/Makefile does not exist"
+done
+for m in $own_job; do
+	listed "$m" || fail "AFFECTED_OWN_JOB names $m, and $table lists no such module"
 done
 for dep in $(printf '%s\n' "$rows" | awk '{for (i = 2; i <= NF; i++) print $i}'); do
 	listed "$dep" || fail "$table names $dep as a dependency, and lists no such module"
@@ -106,6 +128,24 @@ root_file() {
 selected=''
 tab="$(printf '\t')"
 is_selected() { printf '%s\n' "$selected" | cut -f1 | grep -qxF "$1"; }
+# built is set once a file outside docs/ changed.
+built=''
+# gates holds those of a module selected for its gate alone.
+gates=''
+select_gate() { printf '%s\n' "$selected$gates" | cut -f1 | grep -qxF "$1" || gates="$gates$1$tab$2
+"; }
+
+# The modules a file of docs/ is an input of: those with a string naming
+# it or a folder it is in, by its path from the repository root.
+select_readers() {
+	path=$1
+	while test "$path" != docs; do
+		for reader in $(git grep -lF -e "\"$path\"" -e "'$path'" -e "\"$path/" -e "'$path/" -- $modules || true); do
+			select_gate "$(module_of "$reader")" "$reader reads $path"
+		done
+		path=${path%/*}
+	done
+}
 select_module() { is_selected "$1" || selected="$selected$1$tab$2
 "; }
 
@@ -114,11 +154,15 @@ if test -n "${AFFECTED_EVERY:-}"; then
 	echo "affected: every module — $AFFECTED_EVERY"
 else
 	mergebase="$(git merge-base "$base" HEAD)" || fail "git found no merge base of $base and HEAD"
-	files="$(git diff --name-only "$mergebase" --)"
+	files="$(git diff --no-renames --name-only "$mergebase" --)"
 	nfiles="$(printf '%s' "$files" | grep -c '' || true)"
 	echo "affected: $nfiles files changed since $base (merge base $(printf '%.12s' "$mergebase")), read by git diff against the working tree"
 	outside=''
 	for f in $files; do
+		case $f in
+		docs/*) outside="$outside $f"; select_readers "$f"; continue ;;
+		esac
+		built=1
 		if root_file "$f"; then
 			for m in $modules; do select_module "$m" "root file $f"; done
 			continue
@@ -127,10 +171,10 @@ else
 		if test -n "$m"; then
 			select_module "$m" "changed ($f)"
 		else
-			outside="$outside $f"
+			for m in $modules; do select_module "$m" "$f, which is in no module"; done
 		fi
 	done
-	test -z "$outside" || echo "affected: in no module, so selecting none:$outside"
+	test -z "$outside" || echo "affected: in no module or image, so selecting only the gates that read them:$outside"
 
 	# Every module depending on a selected one, until none is added.
 	while :; do
@@ -146,24 +190,51 @@ else
 	done
 fi
 
-n="$(printf '%s' "$selected" | grep -c '' || true)"
-echo "affected: $n of $count modules"
-ci='' suites=''
+# A module selected whole needs no line for its gate.
 for m in $modules; do
-	is_selected "$m" || continue
-	reason="$(printf '%s' "$selected" | awk -F "$tab" -v m="$m" '$1 == m {print $2}')"
-	echo "  $m: $reason"
-	grep -q '^ci:' "$m/Makefile" && ci="$ci,\"$m\""
-	grep -q '^suites:' "$m/Makefile" || continue
-	targets=suites
-	if grep -q '^suites-parts:' "$m/Makefile"; then
-		targets="$(make -s --no-print-directory -C "$m" suites-parts)" || fail "make -C $m suites-parts failed"
-		test -n "$targets" || fail "make -C $m suites-parts named no target"
-	fi
-	for t in $targets; do suites="$suites,{\"module\":\"$m\",\"target\":\"$t\"}"; done
+	is_selected "$m" && gates="$(printf '%s' "$gates" | awk -F "$tab" -v m="$m" '$1 != m')
+"
 done
+n="$(printf '%s\n' "$selected$gates" | grep -c . || true)"
+echo "affected: $n of $count modules"
+ci='' shared='' suites='' stack_suites='' sharded=''
+for m in $modules; do
+	reason="$(printf '%s\n' "$selected$gates" | awk -F "$tab" -v m="$m" '$1 == m {print $2}')"
+	test -n "$reason" || continue
+	echo "  $m: $reason"
+	if grep -q '^ci:' "$m/Makefile"; then
+		case " $own_job " in
+		*" $m "*) ci="$ci,\"$m\"" ;;
+		*) shared="$shared $m" ;;
+		esac
+	fi
+	is_selected "$m" && grep -q '^suites:' "$m/Makefile" || continue
+	parts="$(make -s --no-print-directory -C "$m" suites-parts)" || fail "make -C $m suites-parts failed"
+	test -n "$parts" || fail "make -C $m suites-parts named no target"
+	while read -r target stack; do
+		test -n "$stack" || fail "make -C $m suites-parts names no stack for $target"
+		job="{\"module\":\"$m\",\"target\":\"$target\",\"stack\":\"$stack\"}"
+		case " $stack " in
+		*' backend-up '*) stack_suites="$stack_suites,$job" ;;
+		*) suites="$suites,$job" ;;
+		esac
+		case $target in *-[0-9]*of[0-9]*) case $sharded in *"\"$m\""*) ;; *) sharded="$sharded,\"$m\"" ;; esac ;; esac
+	done <<PARTS
+$parts
+PARTS
+done
+test -z "$shared" || ci="$ci,\"${shared# }\""
+
+images=''
+if test -n "${AFFECTED_EVERY:-}$built"; then
+	for image in $all_images; do images="$images,\"$image\""; done
+fi
+echo "affected: images [${images#,}]"
 
 if test -n "${AFFECTED_OUTPUT:-}"; then
-	printf 'ci=[%s]\nsuites=[%s]\n' "${ci#,}" "${suites#,}" >> "$AFFECTED_OUTPUT"
-	echo "affected: ci=[${ci#,}] suites=[${suites#,}] written to $AFFECTED_OUTPUT"
+	printf 'ci=[%s]\nsuites=[%s]\nstack-suites=[%s]\nimages=[%s]\nsharded=[%s]\n' \
+		"${ci#,}" "${suites#,}" "${stack_suites#,}" "${images#,}" "${sharded#,}" >"$scratch_output"
+	cat "$scratch_output" >>"$AFFECTED_OUTPUT"
+	echo "affected: written to $AFFECTED_OUTPUT:"
+	sed 's/^/  /' "$scratch_output"
 fi

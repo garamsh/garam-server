@@ -2045,7 +2045,7 @@ func (s *fakeDeclarations) Declare(ctx context.Context, g grn.GRN, id string, ob
 	case exists && d.Tombstoned:
 		return bot.Declaration{}, false, bot.ErrDeclarationTombstoned
 	case !exists && s.botIDs[id]:
-		return bot.Declaration{}, false, bot.ErrDeclarationIDHeldByBot
+		return bot.Declaration{}, false, bot.ErrDeclarationTaken
 	}
 	for otherID, other := range s.declarations {
 		if otherID != id && other.Instance == g && !other.Tombstoned && other.Object.Kind() == object.Kind() &&

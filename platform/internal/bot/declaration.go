@@ -47,7 +47,11 @@ var (
 	ErrDeclaredObjectInvalid = errorx.New(errorx.KindInvalidArgument, "the object is not one the connector admits")
 	// ErrDeclarationTaken answers an identifier already placed on
 	// another record, which it names for good.
-	ErrDeclarationTaken = errorx.New(errorx.KindAlreadyExists, "the identifier names a declaration placed on another record")
+	ErrDeclarationTaken = errorx.New(errorx.KindAlreadyExists, "the identifier is taken")
+	// ErrDeclarationIDReserved answers a new declaration whose
+	// identifier begins as one garam draws for a registered bot does,
+	// whether or not such a bot is there.
+	ErrDeclarationIDReserved = errorx.New(errorx.KindInvalidArgument, "an identifier that begins with reg- is garam's to draw")
 	// ErrDeclarationTombstoned answers an identifier whose declaration
 	// was tombstoned: it is never placed again.
 	ErrDeclarationTombstoned = errorx.New(errorx.KindAlreadyExists, "the identifier names a tombstoned declaration")
@@ -192,6 +196,16 @@ type Page struct {
 	// TrustPolicy is the trusted signers the record's organization
 	// keeps, nil where it keeps none (DECL-17).
 	TrustPolicy *TrustPolicy
+	// Place is what a person named the record and its organization
+	// (DECL-20).
+	Place Place
+}
+
+// Place is cluster-connection's Place: the names a person gave a record's
+// organization and the record.
+type Place struct {
+	Organization string `json:"organization,omitempty"`
+	Cluster      string `json:"cluster,omitempty"`
 }
 
 // Position is where a record's log stands: the last position written,

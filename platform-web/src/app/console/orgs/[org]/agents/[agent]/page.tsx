@@ -17,6 +17,7 @@ import {
   readBotDeclaration,
   readDeclarationOn,
   readBotModelUsage,
+  connectorServesHub,
   readBotPlugins,
   slugFromGrn,
   type BotDeclaration,
@@ -183,6 +184,15 @@ export default async function AgentPage({ params, searchParams }: Params) {
     ? await readSettings(org, agent, declared.instance)
     : recordSettings;
   const agentGrn = bot.grn;
+  // Whether its cluster says it gives every bot the garam tools.
+  const garamTools =
+    settings !== null && "declaration" in settings
+      ? await connectorServesHub(
+          org,
+          settings.declaration.installation,
+          settings.declaration.instance,
+        )
+      : false;
   // What the organization calls it, or its identifier where it calls
   // it nothing (ADR-0119).
   const name = agentDisplayName({
@@ -247,7 +257,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
               />
             ) : (
               <ControlNotice
-                operatorsHref={orgHref(org, "clusters")}
+                operatorsHref={orgHref(org, "connectors/clusters")}
                 reason={hosted.reason}
                 fix={NO_FIX}
               />
@@ -305,6 +315,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
             bot={agent}
             initial={plugins.data}
             catalog={plugins.catalog}
+            garamTools={garamTools}
           />
         </Section>
       ),
@@ -396,7 +407,8 @@ export default async function AgentPage({ params, searchParams }: Params) {
               agent={reported}
               holder={holder ?? null}
               placeHref={
-                place && orgHref(org, `clusters/${slugFromGrn(place.grn)}`)
+                place &&
+                orgHref(org, `connectors/clusters/${slugFromGrn(place.grn)}`)
               }
               t={t}
             />
