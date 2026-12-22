@@ -15,6 +15,7 @@ import {
   lookupOperators,
   lookupPresence,
   readBotDeclaration,
+  readDeclarationOn,
   readBotModelUsage,
   readBotPlugins,
   slugFromGrn,
@@ -103,6 +104,13 @@ export default async function AgentPage({ params, searchParams }: Params) {
       ? lookupAgentEvents(org, agent)
       : null,
   );
+  // A declared bot's settings are read below, from the cluster it is on.
+  const recordSettingsRead = agentsRead.then((read) =>
+    read.status === "ok" &&
+    read.data.some((candidate) => slugFromGrn(candidate.grn) === agent)
+      ? readSettings(org, agent)
+      : null,
+  );
   const [
     organization,
     agents,
@@ -113,7 +121,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
     readings,
     plugins,
     modelUsage,
-    settings,
+    recordSettings,
   ] = await Promise.all([
     getOrg(org),
     agentsRead,
@@ -124,7 +132,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
     access,
     readBotPlugins(org, agent),
     readBotModelUsage(org),
-    readSettings(org, agent),
+    recordSettingsRead,
   ]);
 
   const fallback = <PageHeader title={t("agentPage.title")} />;
@@ -171,6 +179,9 @@ export default async function AgentPage({ params, searchParams }: Params) {
   }
   const bot = reported ?? declared;
   if (bot === undefined) notFound();
+  const settings = declared
+    ? await readSettings(org, agent, declared.instance)
+    : recordSettings;
   const agentGrn = bot.grn;
   // What the organization calls it, or its identifier where it calls
   // it nothing (ADR-0119).
@@ -262,12 +273,18 @@ export default async function AgentPage({ params, searchParams }: Params) {
           aria-label={t("orgBots.editTitle")}
           className="rounded-xl border bg-card p-4"
         >
-          <BotSettings
-            org={org}
-            bot={agent}
-            declaration={settings.declaration}
-            routes={settings.routes}
-          />
+          {"declaration" in settings ? (
+            <BotSettings
+              org={org}
+              bot={agent}
+              declaration={settings.declaration}
+              routes={settings.routes}
+            />
+          ) : settings.unread === "forbidden" ? (
+            <RefusedRead subject={t("agentPage.settingsSubject")} />
+          ) : (
+            <ApiUnreachable subject={t("agentPage.settingsSubject")} />
+          )}
         </section>
       ),
     });
@@ -335,7 +352,10 @@ export default async function AgentPage({ params, searchParams }: Params) {
   const state = declared && (await clusterBotState(org, declared, t));
   // A working bot has its account, whatever the routes read now says.
   const noRoute =
-    declared && state?.tone !== "ok" && settings !== null
+    declared &&
+    state?.tone !== "ok" &&
+    settings !== null &&
+    "declaration" in settings
       ? missingRoute(settings.declaration, settings.routes)
       : null;
   return (
@@ -458,25 +478,46 @@ export default async function AgentPage({ params, searchParams }: Params) {
   );
 }
 
+type Settings =
+  | { declaration: BotDeclaration; routes: ModelRoute[] | null }
+  | { unread: "forbidden" | "unreachable" };
+
 /**
  * What the settings tab edits, or null where there is nothing to offer:
- * the bot is declared nowhere the caller can read, or placing it on
- * that instance is denied (iam:bot.place), which is what writing its
- * declaration takes.
+ * the bot is declared nowhere, or placing it on that instance is denied
+ * (iam:bot.place), which is what writing its declaration takes. With
+ * `instanceGrn`, the instance the bot is known to be declared on, a
+ * declaration that could not be read is answered as `unread`.
  */
-async function readSettings(org: string, agent: string) {
-  const declaration = await readBotDeclaration(org, agent);
-  if (declaration === null) return null;
+async function readSettings(
+  org: string,
+  agent: string,
+  instanceGrn?: string,
+): Promise<Settings | null> {
+  let declaration;
+  let unread;
+  if (instanceGrn === undefined) {
+    declaration = await readBotDeclaration(org, agent);
+  } else {
+    const read = await readDeclarationOn(org, instanceGrn, agent);
+    if (read.status === "ok") declaration = read.data;
+    else unread = read.status;
+  }
+  const instance = instanceGrn
+    ? slugFromGrn(instanceGrn)
+    : declaration?.instance;
+  if (instance === undefined || (!declaration && !unread)) return null;
   const [permissions, routes] = await Promise.all([
     checkPermissions(org, {
       edit: {
         action: "iam:bot.place",
-        resource: { type: "instance", id: declaration.instance },
+        resource: { type: "instance", id: instance },
       },
     }),
     listModelRoutes(org),
   ]);
   if (permissions.get("edit") === "denied") return null;
+  if (!declaration) return { unread: unread! };
   return {
     declaration,
     routes: routes.status === "ok" ? routes.data : null,

@@ -35,12 +35,13 @@ const PRESENCE_TONE = {
 export type ClusterBotState = BotState & { clusterMessage: string | null };
 
 /**
- * The setups an organization's clusters refused, for its cluster bots. One
- * reader serves a whole render, so a cluster's report is read once. It is
- * null for a bot whose setup was applied, or where a read it needs is
- * refused or unanswered: the bot then keeps garam's judgement of it.
+ * What an organization's clusters made of the setups of its cluster
+ * bots. One reader serves a whole render, so a cluster's report is read
+ * once. It is null for a bot whose report says nothing of the setup now
+ * declared, or where a read it needs is refused or unanswered: the bot
+ * then has garam's judgement of it alone.
  */
-export function refusedSetups(org: string) {
+export function reportedSetups(org: string) {
   let places: ReturnType<typeof lookupBotPlaces> | undefined;
   const reports = new Map<string, ReturnType<typeof lookupInstanceReport>>();
   const lists = new Map<string, ReturnType<typeof listInstanceBots>>();
@@ -58,11 +59,9 @@ export function refusedSetups(org: string) {
     const reported = await report;
     if (reported.status !== "ok") return null;
     const id = slugFromGrn(bot.grn);
-    const refusals = reported.data.outcomes.filter(
-      (o) => o.id === id && o.outcome !== "applied",
-    );
-    if (refusals.length === 0) return null;
-    // Only a refusal of the generation now declared says anything of it.
+    const outcomes = reported.data.outcomes.filter((o) => o.id === id);
+    if (outcomes.length === 0) return null;
+    // Only an outcome of the generation now declared says anything of it.
     let list = lists.get(instance);
     if (!list) {
       list = listInstanceBots(org, place.installation, instance);
@@ -71,32 +70,33 @@ export function refusedSetups(org: string) {
     const declared = await list;
     if (declared.status !== "ok") return null;
     const declaration = declared.data.find((d) => d.id === id);
-    const refusal = refusals.find(
+    const outcome = outcomes.find(
       (o) => o.generation === declaration?.generation,
     );
-    return declaration && refusal ? { declaration, refusal } : null;
+    return declaration && outcome ? { declaration, outcome } : null;
   };
 }
 
 /**
- * The state of a bot declared on a cluster: a setup its cluster refused,
- * else garam's judgement of it (ADR-0197). Bots, its page and the Chat
- * profile all say it, so one bot is one state on each.
+ * The state of a bot declared on a cluster: what its cluster made of the
+ * setup now declared and garam's judgement of the bot (ADR-0197). Bots,
+ * its page and the Chat profile all say it, so one bot is one state on
+ * each.
  */
 export async function clusterBotState(
   org: string,
   bot: ChatBot,
   t: Translate,
-  refusedSetup = refusedSetups(org),
+  reportedSetup = reportedSetups(org),
 ): Promise<ClusterBotState> {
-  const [availability, refused] = await Promise.all([
+  const [availability, setup] = await Promise.all([
     lookupBotAvailability(org, slugFromGrn(bot.grn)),
-    refusedSetup(bot),
+    reportedSetup(bot),
   ]);
-  const state = refused
+  const state = setup
     ? declaredBotState(
-        refused.declaration,
-        [refused.refusal],
+        setup.declaration,
+        [setup.outcome],
         availability,
         bot.instanceName,
         t,
@@ -106,7 +106,8 @@ export async function clusterBotState(
     tone: state.tone,
     label: state.label,
     sentence: state.sentence,
-    clusterMessage: refused?.refusal.message || null,
+    clusterMessage:
+      (setup?.outcome.outcome !== "applied" && setup?.outcome.message) || null,
   };
 }
 

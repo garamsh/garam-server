@@ -35,7 +35,7 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import {
   clusterBotState,
-  refusedSetups,
+  reportedSetups,
   registeredBotState,
 } from "../../../_components/bot-states";
 
@@ -86,7 +86,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     readLocale(),
   ]);
   const t = translator(locale);
-  const refusedSetup = refusedSetups(org);
+  const reportedSetup = reportedSetups(org);
   // Where the server denies posting, no row leads to a conversation.
   const mayPost = choices.may.get("post") !== "denied";
 
@@ -165,7 +165,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   const all = [
     ...records.filter((row) => !owned.some((bot) => bot.grn === row.grn)),
     ...(await Promise.all(
-      declared.map((bot) => clusterBotRow(org, bot, mayPost, t, refusedSetup)),
+      declared.map((bot) => clusterBotRow(org, bot, mayPost, t, reportedSetup)),
     )),
     ...owned
       .filter((bot) => bot.state === "active")
@@ -258,9 +258,14 @@ async function clusterBotRow(
   bot: ChatBot,
   mayPost: boolean,
   t: ReturnType<typeof translator>,
-  refusedSetup: ReturnType<typeof refusedSetups>,
+  reportedSetup: ReturnType<typeof reportedSetups>,
 ): Promise<MemberRow> {
-  const state = await clusterBotState(org, bot, t, refusedSetup);
+  const state = await clusterBotState(org, bot, t, reportedSetup);
+  // Its page, on the settings tab where the caller has one.
+  const settingsHref = orgHref(
+    org,
+    `agents/${slugFromGrn(bot.grn)}?tab=settings`,
+  );
   return {
     kind: "agent",
     grn: bot.grn,
@@ -269,6 +274,7 @@ async function clusterBotRow(
     href: chatHref(org, bot.grn),
     status: { tone: state.tone, label: state.label },
     runsOn: { key: slugFromGrn(bot.instance), label: bot.instanceName },
+    declaredSettingsHref: settingsHref,
     profile: {
       grn: bot.grn,
       name: bot.name,
@@ -278,8 +284,7 @@ async function clusterBotRow(
       placeName: bot.instanceName,
       owner: null,
       chatHref: mayPost ? chatHref(org, bot.grn) : null,
-      // Its page, on the settings tab where the caller has one.
-      settingsHref: orgHref(org, `agents/${slugFromGrn(bot.grn)}?tab=settings`),
+      settingsHref,
     },
   };
 }

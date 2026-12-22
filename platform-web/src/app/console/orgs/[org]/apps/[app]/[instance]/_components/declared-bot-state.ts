@@ -36,20 +36,32 @@ export function declaredBotState(
   place: string,
   t: Translate,
 ): DeclaredBotState {
-  const refused = outcomes.some(
-    (o) =>
-      o.id === bot.id &&
-      o.generation === bot.generation &&
-      o.outcome !== "applied",
+  const current = outcomes.filter(
+    (o) => o.id === bot.id && o.generation === bot.generation,
   );
-  if (refused) return setupFailed(place, t);
+  if (current.some((o) => o.outcome !== "applied")) {
+    return setupFailed(place, t);
+  }
+  // Where the place applied the setup and says nothing yet of whether the
+  // bot can take a message, that is all that is known of it.
+  if (
+    current.length > 0 &&
+    typeof availability === "object" &&
+    availability.reason === "NotReported"
+  ) {
+    return {
+      tone: "neutral",
+      label: t("apps.declared.applied"),
+      sentence: t("apps.declared.appliedOn", { place }),
+    };
+  }
   return availabilityState(availability, place, t);
 }
 
 /**
  * The one state of a bot on `place` from garam's judgement alone
- * (ADR-0197), for a list that does not read the place's report: the
- * Bots list's bots declared on a cluster.
+ * (ADR-0197), for a bot whose place's report says nothing of the setup
+ * now declared, or could not be read.
  */
 export function availabilityState(
   availability: Availability | "refused" | "unread",

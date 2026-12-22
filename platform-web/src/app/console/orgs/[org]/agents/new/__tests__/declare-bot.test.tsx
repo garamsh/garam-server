@@ -552,4 +552,19 @@ describe("the new bot page on a cluster that hosts bots", () => {
       expect(body).not.toContain(earlier);
     }
   });
+
+  it("starts on the first cluster that has connected", () => {
+    const { container } = render(
+      <DeclareBotForm
+        org="acme"
+        places={[home, field]}
+        routes={[claude]}
+        unconnected={["garam-bot-connector/i-default"]}
+      />,
+    );
+
+    expect(within(container).getByLabelText("Runs on")).toHaveValue(
+      "garam-bot-connector/i-1a2b3c",
+    );
+  });
 });

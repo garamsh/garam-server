@@ -79,6 +79,8 @@ export type MemberRow = {
   invitationId?: string;
   /** Whether the caller may cancel this invitation. */
   cancellable?: boolean;
+  /** The settings a declared bot's row menu leads to. */
+  declaredSettingsHref?: string;
   /** Present on a bot the table opens a profile for instead of a page. */
   profile?: BotProfile;
 };
@@ -346,9 +348,9 @@ function RowActions({
             <Link href={row.href}>{t("console.memberList.open")}</Link>
           </DropdownMenuItem>
         )}
-        {row.profile?.settingsHref && (
+        {row.declaredSettingsHref && (
           <DropdownMenuItem asChild>
-            <Link href={row.profile.settingsHref}>
+            <Link href={row.declaredSettingsHref}>
               {t("botProfile.settings")}
             </Link>
           </DropdownMenuItem>

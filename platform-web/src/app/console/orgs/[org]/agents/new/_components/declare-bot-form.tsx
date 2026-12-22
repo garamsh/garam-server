@@ -84,7 +84,9 @@ export function DeclareBotForm({
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(declareBot, idle);
   const hydrated = useHydrated();
-  const [placeKey, setPlaceKey] = useState(keyOf(places[0]));
+  const [placeKey, setPlaceKey] = useState(() =>
+    keyOf(places.find((p) => !unconnected?.includes(keyOf(p))) ?? places[0]),
+  );
   const place = places.find((p) => keyOf(p) === placeKey) ?? places[0];
   const reported = classes?.[keyOf(place)] ?? [];
   const classChoices = reported.length > 0 ? reported : [DEFAULT_CLASS];

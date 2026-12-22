@@ -8,6 +8,7 @@ import {
   API_URL,
   answerPermissionChecks,
   botConnectorInstallation,
+  fieldBot,
 } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
@@ -201,7 +202,7 @@ describe("the page of a declared bot no report names", () => {
     },
   );
 
-  it.each(["conflict", "invalid"])(
+  it.each(["conflict", "invalid", "refused", "namespaceNotWatched"])(
     "says the setup was not applied, with the cluster's words folded away, on %s",
     async (outcome) => {
       serveDeclared();
@@ -240,6 +241,72 @@ describe("the page of a declared bot no report names", () => {
       expect(screen.getByRole("region", { name: "Status" })).toHaveTextContent(
         "No report yet",
       );
+    },
+  );
+
+  it("says only that the setup was applied where no report says more", async () => {
+    serveDeclared();
+    serveOutcome("applied");
+    await renderAgent();
+
+    const status = screen.getByRole("region", { name: "Status" });
+    expect(status).toHaveTextContent("Setup applied");
+    expect(status).toHaveTextContent("Lab cluster applied this bot's setup.");
+    expect(status).not.toHaveTextContent("No report yet");
+    expect(status).not.toHaveTextContent("ownership marker");
+  });
+
+  // An earlier place in the list, which answers for no declaration.
+  function serveEarlierPlace(answer: number) {
+    server.use(
+      http.get(`${ORG}/installations/garam-bot-connector/instances`, () =>
+        HttpResponse.json(
+          ["i-first", "i-1a2b3c"].map((id) => ({
+            ...fieldBot,
+            grn: `grn:acme/iam/instance/${id}`,
+            name: id,
+          })),
+        ),
+      ),
+      http.get(
+        `${ORG}/installations/garam-bot-connector/instances/i-first/declarations/${BOT}`,
+        () => problem(answer, "internal", "no"),
+      ),
+    );
+  }
+
+  it.each([403, 500])(
+    "reads the settings from the bot's own cluster where an earlier one answers %i",
+    async (answer) => {
+      serveDeclared();
+      serveEarlierPlace(answer);
+      await renderAgent("settings");
+
+      expect(
+        screen.getByRole("tab", { name: "Edit settings" }),
+      ).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByLabelText("Engine")).toHaveValue("claude-code");
+    },
+  );
+
+  it.each([
+    [403, "You can't view this bot's settings"],
+    [500, "this bot's settings"],
+  ])(
+    "says the settings were not read where the bot's cluster answers %i",
+    async (answer, said) => {
+      serveDeclared();
+      server.use(
+        http.get(`${PLACE}/declarations/${BOT}`, () =>
+          problem(answer, "internal", "no"),
+        ),
+      );
+      await renderAgent("settings");
+
+      expect(
+        screen.getByRole("tab", { name: "Edit settings" }),
+      ).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByRole("tabpanel")).toHaveTextContent(said);
     },
   );
 });

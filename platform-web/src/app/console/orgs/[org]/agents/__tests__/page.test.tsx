@@ -274,6 +274,17 @@ describe("agents", () => {
     expect(screen.queryByText(/ownership marker/)).toBeNull();
   });
 
+  it("offers no Settings in the row menu of a bot only reported", async () => {
+    const user = userEvent.setup();
+    await renderAgents();
+
+    await user.click(
+      screen.getByRole("button", { name: "Actions for 1c3d5e7f90a2b4c6" }),
+    );
+    expect(screen.getByRole("menu")).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Settings" })).toBeNull();
+  });
+
   it("gives each row one tab stop for the profile, and the row menu is the other", async () => {
     answerClusterBot("True");
     await renderAgents();

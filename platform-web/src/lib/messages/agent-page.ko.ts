@@ -74,6 +74,7 @@ export const agentPageKo: Record<keyof typeof agentPageEn, string> = {
   "agentPage.exec.notRendered": "아직 렌더링되지 않음",
   "agentPage.exec.effective": "적용됨",
   "agentPage.clusterMessage": "클러스터가 보낸 내용",
+  "agentPage.settingsSubject": "이 봇의 설정",
   "agentPage.noModelRoute": "{place}에 {harness}용 모델 경로가 없습니다.",
   "agentPage.exec.noReport": "런타임 보고 없음",
   "agentPage.exec.reported": "리비전 {revision}, {when}에 보고",
