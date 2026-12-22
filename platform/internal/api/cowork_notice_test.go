@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -80,6 +82,94 @@ func TestListMyCoworkNotices_AnswersOnlyThePagesStillReadAndCountsThem(t *testin
 	store.notices = nil
 	rec = f.do(t, "GET", "/me/cowork/notices", "", f.member)
 	assert.JSONEq(t, `{"notices":[],"unread":0,"outsideOrgs":"read","orgs":[{"org":"`+f.slug+`","name":"acme","state":"read"}]}`, rec.Body.String())
+}
+
+// TestListMyCoworkNotices_AsksAboutEachPageOnce holds what a read of
+// the notices costs: the page listed and the unread count are of the
+// same notices, and who may read their pages is asked once for both.
+func TestListMyCoworkNotices_AsksAboutEachPageOnce(t *testing.T) {
+	f, store, bot, _ := newBotCoworkFixture(t)
+	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
+	tellAll(f, store, bot.Grn)
+	reads := readsAllBut(f, noticeSecret)
+	asked := map[string]int{}
+	f.probe = func(q policydecision.Question) bool {
+		if q.Action == org.ActionDocumentRead {
+			asked[q.Resource.Identifier]++
+		}
+		return reads(q)
+	}
+
+	rec := f.do(t, "GET", "/me/cowork/notices", "", f.member)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, map[string]int{noticeSecret: 1, noticeOpen: 1}, asked)
+}
+
+// tellMany tells of n notices, the newest first, of a page the caller
+// may not read where hidden says so of its position.
+func tellMany(f *registrationFixture, store *botCowork, n int, hidden func(int) bool) []string {
+	acme := orgGRNOf(f.slug)
+	var readable []string
+	store.notices = nil
+	for i := range n {
+		id, page := fmt.Sprintf("n%04d", i), noticeOpen
+		if hidden(i) {
+			page = noticeSecret
+		} else {
+			readable = append(readable, id)
+		}
+		store.notices = append(store.notices, document.Notice{
+			ID: id, Page: page, Org: acme, OrgName: "acme", ByName: "Loa",
+			Kind: document.NoticeMentioned, At: noticeAt.Add(-time.Duration(i) * time.Second),
+		})
+	}
+	return readable
+}
+
+// TestListMyCoworkNotices_PagesToTheEndPastThoseLeftOut holds that a
+// read that goes on past a batch misses no notice and repeats none.
+func TestListMyCoworkNotices_PagesToTheEndPastThoseLeftOut(t *testing.T) {
+	f, store, _, _ := newBotCoworkFixture(t)
+	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
+	readable := tellMany(f, store, 700, func(i int) bool { return i%3 == 0 })
+	f.probe = readsAllBut(f, noticeSecret)
+
+	var listed []string
+	query := "?org=" + f.slug
+	for range len(readable) {
+		rec := f.do(t, "GET", "/me/cowork/notices"+query, "", f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		page := decodeBody[apigen.CoworkNoticeList](t, rec)
+		for _, n := range page.Notices {
+			listed = append(listed, n.Id)
+		}
+		if page.NextPageToken == nil {
+			break
+		}
+		query = "?org=" + f.slug + "&pageToken=" + *page.NextPageToken
+	}
+
+	assert.Equal(t, readable, listed)
+}
+
+// TestListMyCoworkNotices_GrowsItsBatchesWhereMostAreLeftOut holds what
+// getting past many notices costs: each read asks for twice as many as
+// the one before, up to a bound.
+func TestListMyCoworkNotices_GrowsItsBatchesWhereMostAreLeftOut(t *testing.T) {
+	f, store, _, _ := newBotCoworkFixture(t)
+	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
+	readable := tellMany(f, store, 1800, func(i int) bool { return i < 1799 })
+	f.probe = readsAllBut(f, noticeSecret)
+
+	rec := f.do(t, "GET", "/me/cowork/notices?org="+f.slug, "", f.member)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	list := decodeBody[apigen.CoworkNoticeList](t, rec)
+	require.Len(t, list.Notices, 1)
+	assert.Equal(t, readable[0], list.Notices[0].Id)
+	// The page and the count first, then the reads that go on.
+	assert.Equal(t, []int{101, 200, 101, 202, 404, 500, 500}, store.noticeMaxes)
 }
 
 // TestListMyCoworkNotices_CopiesThatFailLeaveTheOrganizationsNotices
