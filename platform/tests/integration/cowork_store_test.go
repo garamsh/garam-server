@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 )
@@ -44,7 +45,7 @@ func titles(pages []document.Node) []string {
 func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkflow")
-	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))
 	ada, bob := w.owner.String(), w.sender.String()
 
 	top, err := store.Children(ctx, w.org, "", false, document.Cursor{}, document.ChildrenPerPage)
@@ -135,7 +136,7 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 
 	file, err := store.CreateNode(ctx, w.org, bob, document.NodeDraft{Parent: work.ID, Title: "notes.txt", Kind: document.NodeFile})
 	require.NoError(t, err)
-	_, _, err = store.File(ctx, w.org, file.ID)
+	_, err = store.File(ctx, w.org, file.ID, "", 0)
 	assert.ErrorIs(t, err, document.ErrNoFile)
 	_, err = store.PutFile(ctx, w.org, bob, one.ID, 0, []byte("no"))
 	assert.ErrorIs(t, err, document.ErrNotFile)
@@ -143,9 +144,7 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 	require.NoError(t, err)
 	require.NotNil(t, put.File)
 	assert.EqualValues(t, 5, put.File.Bytes)
-	_, data, err := store.File(ctx, w.org, file.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "hello", string(data))
+	assert.Equal(t, "hello", string(fileBytes(t, store, w.org, file.ID)))
 
 	_, err = store.TrashNode(ctx, w.org, bob, file.ID, nil)
 	require.NoError(t, err)

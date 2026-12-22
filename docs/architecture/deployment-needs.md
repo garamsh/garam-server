@@ -35,6 +35,7 @@ ADR-0379, which follows the change that added it.
 - Databases
 - Secrets and key material
 - Cowork root key
+- Cowork file store
 - Not established
 
 ## What it is
@@ -159,6 +160,9 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_TRANSIT_IDENTITY_FILE` or `GARAM_TRANSIT_TOKEN_FILE`; `GARAM_TRANSIT_AUTH_ROLE`, `GARAM_TRANSIT_AUTH_MOUNT`, `GARAM_TRANSIT_NAMESPACE`, `GARAM_TRANSIT_MOUNT` | as for `serve machine` | as for `serve machine`; the chart renders the identity file, a token of the pod's service account, unless told otherwise |
 | `GARAM_COWORK_DEV_KEY_FILE` | no | for development and tests alone, in the place of Transit: an owner-only hex key file (ADR-0379) |
 | `GARAM_COWORK_SEALING` | no | `true`; `false`, which the chart renders unless told, leaves the rows written before the sealing as they are (§Cowork root key) |
+| `GARAM_COWORK_S3_ENDPOINT`, `GARAM_COWORK_S3_REGION`, `GARAM_COWORK_S3_BUCKET`, `GARAM_COWORK_S3_PREFIX`, `GARAM_COWORK_S3_ACCESS_KEY_FILE`, `GARAM_COWORK_S3_SECRET_KEY_FILE` | no | no Cowork file store; set all six or none, and a part of them is refused at start (`platform/internal/cli/cowork_files.go`; ADR-0385). A store that is not reached is logged and does not stop the start |
+| `GARAM_COWORK_FILE_LIMIT`, `GARAM_COWORK_FILES_LIMIT` | no | 500 MiB for one file and 10 GiB for an organization's; a positive number of bytes |
+| `GARAM_COWORK_FILE_KEEP` | no | `168h`; a positive duration |
 | `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
 | `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
 | `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up is counted against, so behind the site every sign-up shares one address's bound; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353) |
@@ -621,6 +625,7 @@ enforces about key material.
 | `APPLE_PRIVATE_KEY_FILE` | `serve api` | owner-only PKCS#8 P-256 PEM (Apple's `.p8`) |
 | `GARAM_CA_KEY_FILE` | `serve machine` | owner-only hex file |
 | `GARAM_COWORK_DEV_KEY_FILE` | `serve api`, in development alone | owner-only hex file |
+| `GARAM_COWORK_S3_ACCESS_KEY_FILE`, `GARAM_COWORK_S3_SECRET_KEY_FILE` | `serve api` | owner-only files |
 | `GARAM_MACHINE_TLS_KEY_FILE` | `serve machine` | owner-only file |
 | `GARAM_POLICY_SIGNING_KEY_FILE` | `serve api`, `serve machine` | owner-only RSA PEM |
 | `GARAM_TRANSIT_TOKEN_FILE` | `serve api`, `serve machine`, each its own | owner-only file |
@@ -826,6 +831,37 @@ plaintext. In this order:
    own tool: `migrate -path platform/migrations -database <url> goto
    <version>`. 000186 refuses while a row is sealed.
 4. Start the older release.
+
+## Cowork file store
+
+`serve api` keeps the files of the Cowork there, sealed (ADR-0385, and
+garam's ADR 0387). It reaches the store once at start and logs what it
+answered. All of it is optional: without it no new file is taken, one
+the store holds already answers 503 `cowork.files_unavailable`, and the
+rest of the Cowork is untouched.
+
+- **An S3-compatible store**: its endpoint, region, a bucket of garam's
+  own with a key prefix, and a credential limited to putting, getting,
+  deleting and listing objects under it. The bucket is private, with no
+  public address and no lifecycle rule that deletes. garam makes no
+  bucket. It is addressed by path, and a checksum is sent only where an
+  operation requires one. The port's tests run against RustFS 1.1.0.
+- **A backup of the bucket** beside the database's, since neither
+  restores a file alone. It runs after the database's backup has ended,
+  so that it holds the objects that backup names, and keeps deleted
+  objects at least as long as the database's backups are kept.
+- **Time to clear.** Every `serve api` process deletes once a minute the
+  uploads that lapsed and the objects that are due, seven days after
+  their file. While the store does not answer they stay counted against
+  their organization.
+- **The order.** The store is set once every `serve api` process is of
+  this release: one from before it says a file in the store is missing.
+- **Going back.** The release before runs beside the tables of 000194,
+  and a key a file needs is kept from it by a foreign key. Its sealing
+  then logs `the sealing goes past an owner` for a rotated key until the
+  newer release has sealed the files again. 000194 is taken back only
+  while the store holds nothing, and neither is any migration before it.
+  `garam cowork unseal` leaves the files as they are.
 
 ## Not established
 

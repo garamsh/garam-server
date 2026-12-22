@@ -1,0 +1,9 @@
+# The store set without its region. The render must refuse and name it:
+# the binary does not start on a store set in part.
+api:
+  coworkFiles:
+    endpoint: https://store.garam.example
+    bucket: garam-cowork
+    prefix: cowork/
+    credentials:
+      secretName: garam-cowork-store

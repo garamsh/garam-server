@@ -6,7 +6,8 @@ the API, the machine listener, and — behind
 a profile — the web frontend.
 
 This compose file is also what the test gates run against. `make db-up`
-starts only its `postgres` and `openbao` services for the Go
+starts only its `postgres`, `openbao` and `rustfs` services, the last
+with its bucket, for the Go
 suites `make integration` and `make e2e`, and `make db-down` removes
 them again; `make
 backend-up` starts everything but the profile-gated `web` service, the
@@ -63,6 +64,13 @@ token inside the container, where `make integration` has the suite read
 them, and each test makes a Transit mount of its own and removes it. It
 publishes host port 28200 by default, and `GARAM_OPENBAO_PORT` moves it
 as `GARAM_DB_PORT` moves Postgres.
+
+The `rustfs` service is the S3-compatible store the api keeps Cowork
+files in (ADR-0385), pinned by digest. The `rustfs-bucket` one-shot
+makes its bucket, `garam-cowork`, and writes the api the two credential
+files. It publishes host port 29000 by default, and `GARAM_RUSTFS_PORT`
+moves it. `make integration` runs the store's port against it, under a
+prefix of each run's own.
 
 Every port the stack publishes is bound to `127.0.0.1`, so no other
 host reaches it: Docker publishes a bare port on every interface, and

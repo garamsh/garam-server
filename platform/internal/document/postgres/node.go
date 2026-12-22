@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"mime"
-	"path"
 	"slices"
 	"time"
 
@@ -203,6 +201,14 @@ func lock(ctx context.Context, q *queries, org grn.GRN, id, reach string) (docum
 	row, err := q.LockNode(ctx, db.LockNodeParams{OrgGrn: org.String(), ID: pid})
 	if err != nil {
 		return document.Node{}, pgxerr.Classify(err, "lock page", document.ErrUnknownNode, nil)
+	}
+	if document.NodeKind(row.Kind) == document.NodeFile {
+		f, err := q.NodeFile(ctx, pid)
+		if err != nil {
+			return document.Node{}, pgxerr.Classify(err, "read the page's file", nil, nil)
+		}
+		row.MediaType, row.MediaTypeSealed, row.FileKeyVersion, row.FileBytes = f.MediaType, f.MediaTypeSealed, f.FileKeyVersion, f.FileBytes
+		row.FileID, row.BlobKeyVersion, row.BlobName, row.BlobType, row.BlobSize = f.FileID, f.BlobKeyVersion, f.BlobName, f.BlobType, f.BlobSize
 	}
 	n, err := q.openNode(ctx, org, db.GetNodeRow(row))
 	if err != nil {
@@ -523,6 +529,11 @@ func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d do
 // only under the home page reach. start makes it a task by a move, nil
 // where that follows from its values.
 func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author string, d document.NodeDraft, reach string, start func(document.Node) (document.Node, *document.TaskWrite, error)) (document.Node, error) {
+	return s.createAs(ctx, q, org, newID(), author, d, nil, reach, start)
+}
+
+// createAs is create of the page id, which has file where it is set.
+func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype.UUID, author string, d document.NodeDraft, file *document.FileInfo, reach string, start func(document.Node) (document.Node, *document.TaskWrite, error)) (document.Node, error) {
 	in, err := above(ctx, q, org, d.Parent, reach)
 	if err != nil {
 		return document.Node{}, err
@@ -545,9 +556,8 @@ func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author stri
 	if err != nil {
 		return document.Node{}, err
 	}
-	id := newID()
 	made := document.Node{
-		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body,
+		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body, File: file,
 		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
 	}
 	var task *document.TaskWrite
@@ -1344,68 +1354,6 @@ func (s *Store) Scan(ctx context.Context, org grn.GRN, after document.Cursor, ma
 		return nil, pgxerr.Classify(err, "scan pages", nil, nil)
 	}
 	return openNodes(ctx, q, org, rows, func(r db.ScanPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
-}
-
-// PutFile implements document.NodeStore. The file's media type is read
-// from the page's title.
-func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, over int, data []byte) (document.Node, error) {
-	if len(data) > document.MaxFileBytes {
-		return document.Node{}, document.ErrFileSize
-	}
-	var n document.Node
-	err := s.tx(ctx, org, "put file", func(q *queries) error {
-		cur, err := lock(ctx, q, org, id, "")
-		if err != nil {
-			return err
-		}
-		if cur.Kind != document.NodeFile {
-			return document.ErrNotFile
-		}
-		if cur.TrashedAt != nil {
-			return document.ErrTrashed
-		}
-		if err := document.CheckVersion(cur, over); err != nil {
-			return err
-		}
-		had := 0
-		if cur.File != nil {
-			had = cur.File.Bytes
-		}
-		if err := fits(ctx, q, org, int64(len(data)-had)); err != nil {
-			return err
-		}
-		media := mime.TypeByExtension(path.Ext(cur.Title))
-		if media == "" {
-			media = "application/octet-stream"
-		}
-		pid, _ := nodeID(cur.ID)
-		if err := q.putFile(ctx, org, pid, media, data); err != nil {
-			return err
-		}
-		if err := q.TouchNodeFile(ctx, db.TouchNodeFileParams{ID: pid, EditorGrn: editor}); err != nil {
-			return pgxerr.Classify(err, "change page", nil, nil)
-		}
-		n, err = s.recordHeld(ctx, q, org, cur, kindFile)
-		return err
-	})
-	return n, err
-}
-
-// File implements document.NodeStore.
-func (s *Store) File(ctx context.Context, org grn.GRN, id string) (document.Node, []byte, error) {
-	n, err := s.Node(ctx, org, id)
-	if err != nil {
-		return document.Node{}, nil, err
-	}
-	if n.Kind != document.NodeFile {
-		return document.Node{}, nil, document.ErrNotFile
-	}
-	pid, _ := nodeID(id)
-	data, err := s.reads().fileData(ctx, org, pid)
-	if err != nil {
-		return document.Node{}, nil, err
-	}
-	return n, data, nil
 }
 
 // Usage implements document.NodeStore.

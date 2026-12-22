@@ -531,13 +531,46 @@ page nothing narrows, and that what a page says is sealed
   refused (`cowork.live_update`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
-- A file node keeps one file of up to 8 MiB, and the Cowork holds at most
-  1 GiB per organization. Accepted and not built: files of any kind up
-  to 500 MiB, 10 GiB an organization, sealed in pieces under a key of
-  their own in an S3-compatible store, with every version's kept, a
-  deleted file's room counted for seven more days, and the files here
-  moved into it one at a time
-  ([ADR-0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)).
+- A file node keeps one file, 500 MiB at most, and an organization's
+  files take 10 GiB, both settings. Each is sealed in pieces of 4 MiB
+  under a key of its own and kept in an S3-compatible store
+  (`platform/internal/document/postgres/upload.go`; ADR-0385, and
+  garam's ADR 0387). What pages say, and the files kept in the database
+  before there was a store, take at most 1 GiB beside that. Without a
+  store no file is taken, and those in the database are read as before.
+- A file is sent as an upload of numbered parts. Its room is held from
+  the start, and a part is kept as it arrives, so one that broke off
+  goes on from `getCoworkUpload`. It lapses 24 hours after its last
+  part. The page, or its version, is made when the upload finishes. A
+  person or a bot has 20 open at once in an organization, and a bot's
+  whole upload is one of its writes. Who sends is asked about at every
+  part. Their unfinished uploads reserve a quarter of the organization's
+  room at most, or one file alone past it. Whoever started an upload
+  cancels it without the page, and so does an owner or an admin.
+- A process holds 16 pieces at once for what is sent and 16 for what is
+  taken: 4 of each for a person or a bot, a bot's counting against its
+  owner too, and half for an organization, past which it answers 429. A
+  piece has a minute to cross, and the next is read once it has left. A
+  download ends a minute after it starts plus a second for every
+  256 KiB it answers, and a range takes up one cut off.
+- A file goes with the last page and version that name it. Its room is
+  back once the store has deleted its objects: seven days later, a
+  setting, or at once for an upload given up. The rows in
+  `cowork_object_deletions` are those still to delete
+  (`000194_cowork_uploads.up.sql`).
+- A file is read whole or by one range, with `If-Range` against its
+  `ETag`, by a member or a registered bot; several ranges get the whole.
+  Only the pieces a range touches are read and opened, one at a time,
+  and a process keeps the last 16 opened, for a minute. Who asks is
+  decided on every request. An answer that cannot be completed ends
+  short of its `Content-Length`, with the connection dropped.
+- `?version=` reads the file that version had, and a revert takes the
+  file back. A version that recorded no file leaves the page's file as
+  it is.
+- `garam cowork files sweep` lists the objects under the deployment's
+  prefix that no row names and are older than 7 days, and deletes them
+  only with `--delete`.
+- Not built: the move of the files in the database (ADR-0385).
 - Members with `iam:document.write` pin up to 20 nodes for the whole
   organization; a pin is no version, and a reserved node or one in the
   trash is not pinned

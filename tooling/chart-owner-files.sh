@@ -3,8 +3,8 @@
 # process that reads them as files it owns: the machine listener's key
 # material, the policy service's pair, the token signing key of the api
 # and the machine listener, the api's Sign in with Apple key and plugin
-# registry credential key, the app connections' files of the api and the
-# machine listener, and the live channel SVID of both. The
+# registry credential key and Cowork file store credential, the app
+# connections' files of the api and the machine listener, and the live channel SVID of both. The
 # process refuses a key file it does not own or that any group or other
 # bit is set on (ADR-0015), and a refusal of that kind arrives at the
 # pod's start, one deploy after a render that looked right.
@@ -34,7 +34,7 @@
 # workloads.
 
 set -e
-echo "chart-owner-files: key material, policy pair, signing key, Apple key, registry credential key, app connections, live channel SVID and OpenBao identity, from $CHART_FULL_VALUES and $CHART_DEFAULT_VALUES — mode, owner and directory only, $CHART_DIR/README.md §What the checks are complete over"
+echo "chart-owner-files: key material, policy pair, signing key, Apple key, registry credential key, Cowork file store credential, app connections, live channel SVID and OpenBao identity, from $CHART_FULL_VALUES and $CHART_DEFAULT_VALUES — mode, owner and directory only, $CHART_DIR/README.md §What the checks are complete over"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 for v in full default; do
@@ -95,11 +95,12 @@ copy api policy-signing 0400 /run/garam/policy-signing signing.pem
 copy machine policy-signing 0400 /run/garam/policy-signing signing.pem
 copy api apple-signin 0400 /run/garam/apple-signin AuthKey.p8 APPLE_PRIVATE_KEY_FILE
 copy api plugin-registry-key 0400 /run/garam/plugin-registry-key plugin-registry-kek.hex GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE
+copy api cowork-files 0400 /run/garam/cowork-files secret-key GARAM_COWORK_S3_SECRET_KEY_FILE
 copy api connections 0400 /run/garam/connections connection-kek.hex GARAM_CONNECTION_KEY_FILE
 copy machine connections 0400 /run/garam/connections connection-kek.hex GARAM_CONNECTION_KEY_FILE
 copy api spiffe-svid 0400 /run/garam/spiffe-svid tls.key GARAM_SPIFFE_KEY_FILE
 copy machine spiffe-svid 0400 /run/garam/spiffe-svid tls.key GARAM_SPIFFE_KEY_FILE
-test "$checked" -eq 10 || { echo "chart-owner-files: $checked copies read, expected 10"; exit 1; }
+test "$checked" -eq 11 || { echo "chart-owner-files: $checked copies read, expected 11"; exit 1; }
 
 # identity <render> <workload> <dir>: the service account token the
 # <workload> pod logs in to OpenBao with, at <dir>/token.

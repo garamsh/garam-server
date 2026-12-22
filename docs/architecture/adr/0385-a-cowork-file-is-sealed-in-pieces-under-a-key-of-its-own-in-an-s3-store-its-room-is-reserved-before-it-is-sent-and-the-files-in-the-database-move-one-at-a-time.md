@@ -95,11 +95,15 @@ counted, deleted and moved out of the database.
    - A process takes 16 parts or files at once that are being sent to
      it, and 16 more that it is sending, so neither way can exhaust its
      memory or hold up the other. One person or bot has 4 of one way,
-     and one organization half of them; past a share the answer is 429
+     a bot's counting against its owner too, and one organization half of
+     them; past a share the answer is 429
      `cowork.pieces_held`, and past the 16 it is 503, both with
      `Retry-After`. A piece has one minute to cross the network, and the
      next is read once it has left, so a slow reader holds its place and
-     no more.
+     no more. A download ends a minute after its first piece is asked
+     for, plus a second for every 256 KiB of its answer: a reader slower
+     than that is cut off and takes it up again by a range, so no place
+     is held for the hours a piece a minute would allow.
    - A process keeps the last 16 pieces it opened for a range, 64 MiB,
      for a minute: a PDF is read many times over in the same pieces.
      Who may read is still decided on every request.
@@ -115,7 +119,9 @@ counted, deleted and moved out of the database.
      limit, past which the answer is 429 `cowork.uploads_room`; one
      file larger than that is allowed alone. Whoever started an upload
      can cancel it with its page closed to them or gone, and so can an
-     owner or an admin of the organization. A whole file sent in one
+     owner or an admin of the organization. No list shows them the
+     uploads of others: they cancel one whose ID they were given, and the
+     rest lapse. A whole file sent in one
      request, which holds no room past the request, counts against
      neither this nor the limit of uploads open at once.
    - **Whatever the store may still hold is counted**, once: the files

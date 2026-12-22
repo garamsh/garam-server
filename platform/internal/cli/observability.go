@@ -247,6 +247,11 @@ func (o *observability) recoverPanics(next http.Handler) http.Handler {
 			if v == nil {
 				return
 			}
+			// A handler that drops the connection of an answer it began
+			// asks net/http to, by this panic.
+			if v == http.ErrAbortHandler {
+				panic(v)
+			}
 			o.logger.LogAttrs(r.Context(), slog.LevelError, "http panic",
 				slog.String("operation", r.Pattern),
 				slog.Int("status", http.StatusInternalServerError),

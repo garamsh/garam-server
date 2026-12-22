@@ -3,8 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -229,9 +227,7 @@ func pageToAPI(n document.Node, a pageFacts, withBody bool) apigen.CoworkPage {
 		body := n.Body
 		out.Body = &body
 	}
-	if n.File != nil {
-		out.File = &apigen.CoworkFile{MediaType: n.File.MediaType, Bytes: n.File.Bytes}
-	}
+	out.File = coworkFileToAPI(n.File)
 	if len(n.Runs) > 0 {
 		runs := make([]apigen.CoworkRun, 0, len(n.Runs))
 		for _, run := range n.Runs {
@@ -771,16 +767,12 @@ func (s *Server) PutCoworkPageFile(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, document.ErrVersion)
 		return
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, document.MaxFileBytes+1))
+	data, release, err := s.readFile(w, r, c)
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeError(w, errBodyTooLarge)
-			return
-		}
-		writeError(w, errorx.Wrap(err, "request body", errorx.KindInvalidArgument))
+		writeError(w, err)
 		return
 	}
+	defer release()
 	n, err := s.cowork.PutFile(r.Context(), c.org, c.user.GRN.String(), id, params.Version, data)
 	if err != nil {
 		writeError(w, err)

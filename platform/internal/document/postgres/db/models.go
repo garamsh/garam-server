@@ -3,3 +3,25 @@
 //   sqlc v1.31.1
 
 package db
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type CoworkBlob struct {
+	ID          pgtype.UUID
+	OrgGrn      string
+	PageID      pgtype.UUID
+	UnderID     pgtype.UUID
+	Replaces    bool
+	OverVersion int32
+	Size        int64
+	State       string
+	StartedBy   string
+	CreatedAt   pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+	KeyVersion  int32
+	FileKey     []byte
+	Name        []byte
+	MediaType   []byte
+}
