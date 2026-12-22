@@ -34,7 +34,12 @@ const inPath = (id: string) => id !== "." && id !== "..";
 const Id = z.string().min(1).max(512).refine(inPath);
 const Token = z.string().max(4096);
 const page = z.tuple([Id, Id]);
-const token = z.tuple([Token.optional()]);
+// A list of every organization also takes one of them to read alone.
+// An argument left out before it arrives as null.
+const listed = z.tuple([
+  Token.nullish().transform((one) => one ?? undefined),
+  Id.optional(),
+]);
 
 function read<S extends z.ZodType<unknown[]>>(
   args: S,
@@ -71,9 +76,9 @@ const READS = {
   getTask: read(page, getTask),
   listPageTasks: read(page, listPageTasks),
   listQuestions: read(page, listQuestions),
-  listMyTasks: read(token, listMyTasks),
-  listMyDoneTasks: read(token, listMyDoneTasks),
-  listMyNotices: read(token, listMyNotices),
+  listMyTasks: read(listed, listMyTasks),
+  listMyDoneTasks: read(listed, listMyDoneTasks),
+  listMyNotices: read(listed, listMyNotices),
   readComments: read(
     z.tuple([
       z.union([z.object({ org: Id }), z.object({ share: Id })]),

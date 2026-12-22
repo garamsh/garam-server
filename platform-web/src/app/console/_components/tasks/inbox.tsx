@@ -33,6 +33,8 @@ import {
 } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { UnreadLine } from "../unread-line";
+import { merged, type Missed, readEveryOrg } from "./every-org";
 import { Notices, useNotices } from "./notices";
 import { partyOf } from "./party";
 import { RowsLoading } from "./rows-loading";
@@ -48,38 +50,62 @@ const narrow = () => !window.matchMedia("(min-width: 768px)").matches;
 
 const taskKey = (task: Task) => `${task.org}/${task.page}`;
 
+// The order the server answers the open tasks in: by stage, the latest
+// move first within one.
+const STAGES = ["yours", "delivered", "doing", "waiting", "done"];
+const byStage = (a: Task, b: Task) =>
+  STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) || b.last.at - a.last.at;
+const byDone = (a: Task, b: Task) => (b.doneAt ?? 0) - (a.doneAt ?? 0);
+
+const openPage = (token?: string, org?: string) =>
+  answered(listMyTasks(token, org));
+const donePage = (token?: string, org?: string) =>
+  answered(listMyDoneTasks(token, org));
+
 // Every open task, a page after another: what the person's turn is must
 // not sit behind a button.
-async function readOpen() {
-  const tasks: Task[] = [];
-  let token: string | undefined;
-  let list;
-  do {
-    list = await answered(listMyTasks(token));
-    tasks.push(...list.tasks.map(taskModel));
-    token = list.nextPageToken;
-  } while (token !== undefined);
-  return { tasks, counts: list.counts };
+async function readOpen(asked: ReadonlySet<string>) {
+  const read = await readEveryOrg(openPage, Infinity, asked);
+  const tasks = merged(
+    read.pages.flatMap((page) => page.tasks.map(taskModel)),
+    read.alone.flatMap((part) =>
+      part.pages.flatMap((page) => page.tasks.map(taskModel)),
+    ),
+    taskKey,
+    byStage,
+  );
+  const counts = { ...read.pages[read.pages.length - 1].counts };
+  for (const part of read.uncounted) {
+    const of = part.pages[part.pages.length - 1].counts;
+    for (const stage of Object.keys(counts) as (keyof typeof counts)[])
+      counts[stage] += of[stage];
+  }
+  return { tasks, counts, missed: read.missed };
 }
 
 /** The done tasks, as many pages of them as were asked for. */
-function useDone(pages: number) {
+function useDone(pages: number, asked: ReadonlySet<string>) {
   const read = useCallback(async () => {
-    const tasks: Task[] = [];
-    let token: string | undefined;
-    for (let page = 0; page < pages; page++) {
-      const list = await answered(listMyDoneTasks(token));
-      tasks.push(...list.tasks.map(taskModel));
-      token = list.nextPageToken;
-      if (token === undefined) break;
-    }
-    return { tasks, more: token !== undefined };
-  }, [pages]);
+    const read = await readEveryOrg(donePage, pages, asked);
+    const tasks = merged(
+      read.pages.flatMap((page) => page.tasks.map(taskModel)),
+      read.alone.flatMap((part) =>
+        part.pages.flatMap((page) => page.tasks.map(taskModel)),
+      ),
+      taskKey,
+      byDone,
+    );
+    return { tasks, more: read.more, missed: read.missed };
+  }, [pages, asked]);
   const polled = usePolled(pages > 0 ? read : null, INBOX_MS);
   // The rows there stay while a longer list is on its way.
   const [kept, setKept] = useState(polled.data);
   if (polled.data && polled.data !== kept) setKept(polled.data);
-  return { data: polled.data ?? kept, failure: polled.failure };
+  return {
+    data: polled.data ?? kept,
+    failure: polled.failure,
+    refresh: polled.refresh,
+  };
 }
 
 /**
@@ -99,8 +125,12 @@ export function Inbox({
 }) {
   const t = useTranslator();
   const [tab, setTab] = useState<string>(initialTab);
-  const open = usePolled(readOpen, INBOX_MS);
-  const notices = useNotices(INBOX_MS);
+  // The organizations asked for again: held rather than state, so that
+  // asking starts no read over and the rows there stay.
+  const [asked] = useState(() => new Set<string>());
+  const readTasks = useCallback(() => readOpen(asked), [asked]);
+  const open = usePolled(readTasks, INBOX_MS);
+  const notices = useNotices(INBOX_MS, asked);
   const [selected, setSelected] = useState<Task>();
   const [hidden, setHidden] = useState(false);
   // The row to return the focus to, once the list is in sight again.
@@ -149,6 +179,8 @@ export function Inbox({
             person={person}
             open={open.data}
             failed={!!open.failure}
+            asked={asked}
+            refresh={open.refresh}
             selected={selected && taskKey(selected)}
             select={(task) => {
               setHidden(narrow());
@@ -205,18 +237,29 @@ function TaskList({
   person,
   open,
   failed,
+  asked,
+  refresh,
   selected,
   select,
 }: {
   person: string;
   open?: Awaited<ReturnType<typeof readOpen>>;
   failed: boolean;
+  asked: Set<string>;
+  refresh: () => void;
   selected?: string;
   select: (task: Task) => void;
 }) {
   const t = useTranslator();
   const [donePages, setDonePages] = useState(0);
-  const done = useDone(donePages);
+  const done = useDone(donePages, asked);
+  // One line for an organization, whichever of the two lists lacks it.
+  const missed = new Map<string, Missed>(
+    [
+      ...(open?.missed ?? []),
+      ...(donePages > 0 ? (done.data?.missed ?? []) : []),
+    ].map((one) => [one.org, one]),
+  );
 
   const row = (task: Task, at: number | undefined, reason?: string) => (
     <li key={taskKey(task)}>
@@ -239,6 +282,19 @@ function TaskList({
           {t("tasks.unread")}
         </p>
       )}
+      {[...missed.values()].map((one) => (
+        <UnreadLine
+          key={one.org}
+          words={t("tasks.orgUnread", { name: one.name })}
+          retry={t("tasks.retry")}
+          retryName={t("tasks.retryOrg", { name: one.name })}
+          again={() => {
+            asked.add(one.org);
+            refresh();
+            done.refresh();
+          }}
+        />
+      ))}
       {!open && !failed && <RowsLoading />}
       {open?.tasks.length === 0 && (
         <p role="note" className="px-3 py-2 text-sm text-muted-foreground">

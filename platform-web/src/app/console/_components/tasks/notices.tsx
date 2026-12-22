@@ -20,33 +20,51 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { conversationHref, coworkHref } from "../cowork/links";
+import { UnreadLine } from "../unread-line";
+import { merged, readEveryOrg } from "./every-org";
 import { RowsLoading } from "./rows-loading";
 import { usePolled } from "./use-polled";
 import { When } from "./when";
 
 type Notice = NoticeList["notices"][number];
 
-/** The person's notices, as many pages of them as were asked for. */
-export function useNotices(every: number) {
+const noticePage = (token?: string, org?: string) =>
+  answered(listMyNotices(token, org));
+
+/**
+ * The person's notices, as many pages of them as were asked for, with
+ * those of the organizations `asked` for again.
+ */
+export function useNotices(every: number, asked: Set<string>) {
   const [pages, setPages] = useState(1);
   const read = useCallback(async () => {
-    const notices: Notice[] = [];
-    let token: string | undefined;
-    let unread = 0;
-    for (let page = 0; page < pages; page++) {
-      const list = await answered(listMyNotices(token));
-      notices.push(...list.notices);
-      unread = list.unread;
-      token = list.nextPageToken;
-      if (token === undefined) break;
-    }
-    return { notices, unread, more: token !== undefined };
-  }, [pages]);
+    const read = await readEveryOrg(noticePage, pages, asked);
+    const notices = merged(
+      read.pages.flatMap((page) => page.notices),
+      read.alone.flatMap((part) => part.pages.flatMap((page) => page.notices)),
+      (notice) => notice.id,
+      (a, b) => Date.parse(b.at) - Date.parse(a.at),
+    );
+    const unread = read.uncounted.reduce(
+      (sum, part) => sum + part.pages[part.pages.length - 1].unread,
+      read.pages[read.pages.length - 1].unread,
+    );
+    const { more, missed, outside } = read;
+    return { notices, unread, more, missed, outside };
+  }, [pages, asked]);
   const polled = usePolled(read, every);
   // What was listed stays on screen while more of it is read.
   const [kept, setKept] = useState(polled.data);
   if (polled.data && polled.data !== kept) setKept(polled.data);
-  return { ...polled, data: kept, more: () => setPages(pages + 1) };
+  return {
+    ...polled,
+    data: kept,
+    more: () => setPages(pages + 1),
+    retry: (org?: string) => {
+      if (org !== undefined) asked.add(org);
+      polled.refresh();
+    },
+  };
 }
 
 /**
@@ -83,6 +101,22 @@ export function Notices({
         <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
           {t("tasks.noticesUnread")}
         </p>
+      )}
+      {data?.missed.map((one) => (
+        <UnreadLine
+          key={one.org}
+          words={t("tasks.noticesOrgUnread", { name: one.name })}
+          retry={t("tasks.retry")}
+          retryName={t("tasks.retryOrg", { name: one.name })}
+          again={() => notices.retry(one.org)}
+        />
+      ))}
+      {data?.outside && (
+        <UnreadLine
+          words={t("tasks.noticesOutsideUnread")}
+          retry={t("tasks.retry")}
+          again={() => notices.retry()}
+        />
       )}
       {!data && !failure && <RowsLoading />}
       {data?.notices.length === 0 && (

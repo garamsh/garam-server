@@ -449,3 +449,93 @@ describe("the menu's number", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe("an organization the Inbox's lists are without", () => {
+  const counts = { yours: 1, delivered: 0, doing: 0, waiting: 0, done: 0 };
+  const none = { ...counts, yours: 0 };
+  const acme = coworkTask({ page: "p-review", title: "Review the plan" });
+  const globex = coworkTask({
+    page: "p-globex",
+    title: "Globex's order",
+    org: "globex",
+    orgName: "Globex",
+  });
+  const without = [{ org: "globex", name: "Globex", state: "slow" }];
+  // Globex is in no list of every organization, and answers when alone.
+  const slow = (path: string, part: object, whole: object) =>
+    http.get(`${API_URL}/v1/me/cowork/${path}`, ({ request }) =>
+      HttpResponse.json(
+        new URL(request.url).searchParams.get("org") === "globex"
+          ? part
+          : { ...whole, orgs: without },
+      ),
+    );
+
+  it("is named over the tasks, and read alone when asked for again", async () => {
+    answerTasks([]);
+    server.use(
+      slow("tasks", { tasks: [globex], counts }, { tasks: [acme], counts }),
+    );
+    inbox();
+    expect(
+      await screen.findByText("Globex's tasks didn't load"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Review the plan")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Try again: Globex" }),
+    );
+
+    expect(await screen.findByText("Globex's order")).toBeInTheDocument();
+    expect(screen.queryByText("Globex's tasks didn't load")).toBeNull();
+    expect(screen.getByRole("tab", { name: /Tasks/ })).toHaveTextContent(
+      "Tasks2",
+    );
+  });
+
+  it("stays named where reading it alone fails too", async () => {
+    answerTasks([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks`, ({ request }) =>
+        new URL(request.url).searchParams.has("org")
+          ? problem(503, "unavailable", "no")
+          : HttpResponse.json({
+              tasks: [acme],
+              counts: none,
+              orgs: without,
+            }),
+      ),
+    );
+    inbox();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again: Globex" }),
+    );
+    await settle();
+
+    expect(screen.getByText("Globex's tasks didn't load")).toBeInTheDocument();
+    expect(screen.getByText("Review the plan")).toBeInTheDocument();
+  });
+
+  it("is named over the notices, as are the pages shared from outside", async () => {
+    answerTasks([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/notices`, () =>
+        HttpResponse.json({
+          notices: [],
+          unread: 0,
+          orgs: without,
+          outsideOrgs: "unavailable",
+        }),
+      ),
+    );
+    inbox();
+    await userEvent.click(screen.getByRole("tab", { name: /Notifications/ }));
+
+    expect(
+      await screen.findByText("Globex's notifications didn't load"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Notifications of pages shared with you didn't load"),
+    ).toBeInTheDocument();
+  });
+});
