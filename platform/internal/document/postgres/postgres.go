@@ -3,26 +3,84 @@
 package postgres
 
 import (
+	"context"
+	"sync"
+	"time"
+
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 )
 
 // Store keeps the organizations' Cowork nodes. Its engine holds the
-// Yjs state of pages and canvases (ADR-0338).
+// Yjs state of pages and canvases (ADR-0338), and what a page says is
+// sealed under the keys of its keyring (ADR-0356 decision 7).
 type Store struct {
 	pool   *pgxpool.Pool
-	q      *db.Queries
 	engine document.Engine
+	keys   *seal.Keyring
+
+	mu sync.Mutex
+	// resting is until when this process leaves an older space key be
+	// (resealing.go).
+	resting map[keyNeed]time.Time
 }
 
 // New constructs a Postgres-backed store whose live editing runs on
-// engine.
-func New(pool *pgxpool.Pool, engine document.Engine) *Store {
-	return &Store{pool: pool, q: db.New(pool), engine: engine}
+// engine and which seals with keys.
+func New(pool *pgxpool.Pool, engine document.Engine, keys *seal.Keyring) *Store {
+	return &Store{pool: pool, engine: engine, keys: keys, resting: map[keyNeed]time.Time{}}
+}
+
+// reads answers the store's statements for one operation that runs
+// outside a transaction.
+func (s *Store) reads() *queries { return newQueries(db.New(s.pool), s.keys) }
+
+// transact runs fn in one transaction. Nothing calls the root key while
+// the transaction holds its connection and its locks: where fn needs a
+// space key this process has not opened, or one its owner does not have
+// yet, the transaction is given up, the key is fetched, and fn runs
+// again from the start. What fn leaves outside it is therefore what its
+// last run set.
+func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
+	got := map[keyNeed]fetchedKey{}
+	for {
+		q := newQueries(nil, s.keys)
+		q.fetched = got
+		err := s.attempt(ctx, what, q, fn)
+		if len(q.missing) == 0 {
+			return err
+		}
+		for _, need := range q.missing {
+			if _, ok := got[need]; !ok {
+				got[need] = s.reads().fetch(ctx, need)
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return pgxerr.Classify(err, what, nil, nil)
+		}
+	}
+}
+
+// attempt is one run of fn, which is committed where it needs no key it
+// did not have.
+func (s *Store) attempt(ctx context.Context, what string, q *queries, fn func(t pgx.Tx, q *queries) error) error {
+	t, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, "begin "+what, nil, nil)
+	}
+	defer func() { _ = t.Rollback(ctx) }()
+	q.Queries = db.New(t)
+	if err := fn(t, q); err != nil || len(q.missing) > 0 {
+		return err
+	}
+	return pgxerr.Classify(t.Commit(ctx), "commit "+what, nil, nil)
 }
 
 func uuidString(u pgtype.UUID) string {

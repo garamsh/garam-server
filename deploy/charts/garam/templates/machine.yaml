@@ -151,18 +151,9 @@ spec:
 {{- $transit := .Values.machine.transit }}
 {{- if $transit.address }}
             # The message signing keys are held in Transit (ADR-0104).
-            # The token file is written and renewed by what the
-            # deployment runs, and re-read on every call.
-            - name: GARAM_TRANSIT_ADDR
-              value: {{ $transit.address | quote }}
-            - name: GARAM_TRANSIT_CA_FILE
-              value: {{ printf "/etc/garam/transit/%s" (required "machine.transit.caKey is required" $transit.caKey) | quote }}
-            - name: GARAM_TRANSIT_TOKEN_FILE
-              value: {{ required "machine.transit.tokenFile is required beside machine.transit.address: it names the file the OpenBao token is read from" $transit.tokenFile | quote }}
+{{- include "garam.transitEnv" (dict "transit" $transit "value" "machine.transit") }}
             - name: GARAM_TRANSIT_SIGNING_KEY
               value: {{ required "machine.transit.signingKey is required beside machine.transit.address: it names the Transit key messages are signed under" $transit.signingKey | quote }}
-            - name: GARAM_TRANSIT_MOUNT
-              value: {{ required "machine.transit.mount is required" $transit.mount | quote }}
 {{- end }}
           ports:
             - name: mtls
@@ -194,9 +185,7 @@ spec:
               mountPath: /etc/garam/policy
               readOnly: true
 {{- if $transit.address }}
-            - name: transit-ca
-              mountPath: /etc/garam/transit
-              readOnly: true
+{{- include "garam.transitMounts" (dict "transit" $transit) }}
 {{- end }}
 {{- if $serviceKeys.secretName }}
             - name: identity-service-keys
@@ -225,14 +214,7 @@ spec:
               - key: {{ $policy.caKey }}
                 path: {{ $policy.caKey }}
 {{- if $transit.address }}
-        # The root OpenBao is verified against. It is public, so it is
-        # projected as it is rather than copied to an owner-only file.
-        - name: transit-ca
-          secret:
-            secretName: {{ required "machine.transit.caSecretName is required beside machine.transit.address: it names the Secret holding the root OpenBao's certificate is verified against" $transit.caSecretName }}
-            items:
-              - key: {{ $transit.caKey }}
-                path: {{ $transit.caKey }}
+{{- include "garam.transitVolumes" (dict "transit" $transit "value" "machine.transit") }}
 {{- end }}
 {{- if $serviceKeys.secretName }}
         # The first-party services' public keys. Mounted as a directory,

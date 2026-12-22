@@ -1,0 +1,5 @@
+# Both ways to the OpenBao token. The render must refuse and name
+# api.transit.tokenFile: garam refuses to start holding both.
+api:
+  transit:
+    tokenFile: /vault/secrets/token

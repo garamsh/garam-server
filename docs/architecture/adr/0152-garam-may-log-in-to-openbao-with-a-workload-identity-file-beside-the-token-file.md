@@ -4,7 +4,10 @@
 > [ADR-0170](./0170-garam-carries-no-gaon-integration-and-gaon-operator-leaves-without-a-handover.md)
 > (the gaon-specific deployment clause of §Decision and the
 > §Consequences bullet on `deployment-contract.md`; the login mechanism
-> stands)
+> stands);
+> [ADR-0379](./0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)
+> (decision 3's owner-only rule for the identity file, and the
+> §Consequences bullet on the chart rendering the token-file form alone)
 > Date: 2026-11-13
 
 Drafted for #1830, which reserves this number. It adds a second form to

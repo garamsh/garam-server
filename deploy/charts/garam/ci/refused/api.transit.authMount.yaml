@@ -1,0 +1,5 @@
+# The pod's login with no auth method. The render must refuse and name
+# api.transit.authMount: the binary's own default is another method's.
+api:
+  transit:
+    authMount: ""

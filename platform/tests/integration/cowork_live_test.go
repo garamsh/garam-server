@@ -9,11 +9,19 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 )
 
+// spaceKeys opens the space keys under one key-encryption key, so every
+// store of a test opens what another sealed.
+func spaceKeys(t testing.TB) *seal.Keyring {
+	t.Helper()
+	return seal.NewKeyring(fileRoot(t))
+}
+
 // yjsEngine is the engine the platform runs pages' Yjs state on.
-func yjsEngine(t *testing.T) document.Engine {
+func yjsEngine(t testing.TB) document.Engine {
 	t.Helper()
 	e, err := yjs.New()
 	require.NoError(t, err)
@@ -30,7 +38,7 @@ func TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchem
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworklive")
 	engine := yjsEngine(t)
-	store := documentpg.New(w.pool, engine)
+	store := documentpg.New(w.pool, engine, spaceKeys(t))
 	ada, bot := w.owner.String(), w.sender.String()
 
 	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Plan", Kind: document.NodePage, Body: text("one\n")})

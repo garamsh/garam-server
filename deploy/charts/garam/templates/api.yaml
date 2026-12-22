@@ -7,7 +7,7 @@ metadata:
   labels:
     {{- include "garam.labels" (dict "root" $ "component" "api") | nindent 4 }}
 spec:
-{{- include "garam.replicasAndRollout" (dict "root" $ "workload" "api") }}
+{{- include "garam.replicasAndRollout" (dict "root" $ "workload" "api" "recreate" .Values.api.recreate) }}
   selector:
     matchLabels:
       {{- include "garam.selectorLabels" (dict "root" $ "component" "api") | nindent 6 }}
@@ -39,6 +39,7 @@ spec:
 {{- $connections := include "garam.connections" . | fromYaml }}
 {{- $svid := include "garam.liveChannelSVID" (dict "root" $ "component" "api") | fromYaml }}
 {{- $km := .Values.machine.keyMaterial }}
+{{- $transit := .Values.api.transit }}
       # The signing key, where a Secret names it, is projected 0440, so
       # the pod's group decides who reads it: fsGroup makes that group
       # the copy's.
@@ -178,6 +179,14 @@ spec:
               value: {{ required "api.policy.signingKeyFile is required unless api.policy.signingKey.secretName names the Secret to copy it from: it names the file the token signing key is read from" $keyFile | quote }}
             - name: GARAM_POLICY_TOKEN_ISSUER
               value: {{ required "api.policy.tokenIssuer is required: it is the issuer the policy service trusts" $policy.tokenIssuer | quote }}
+            # The Cowork's space keys are wrapped under a Transit key
+            # (ADR-0379).
+{{- $_ := required "api.transit.address is required: a Cowork page is always sealed, under a key OpenBao holds" $transit.address }}
+{{- include "garam.transitEnv" (dict "transit" $transit "value" "api.transit") }}
+            - name: GARAM_TRANSIT_COWORK_KEY
+              value: {{ required "api.transit.coworkKey is required: it names the Transit key the Cowork's space keys are wrapped under" $transit.coworkKey | quote }}
+            - name: GARAM_COWORK_SEALING
+              value: {{ .Values.api.coworkSealing | quote }}
           ports:
             - name: http
               containerPort: 8080
@@ -203,6 +212,7 @@ spec:
             - name: machine-root
               mountPath: /etc/garam/machine-root
               readOnly: true
+{{- include "garam.transitMounts" (dict "transit" $transit) }}
           resources: {{- toYaml .Values.api.resources | nindent 12 }}
       volumes:
 {{- include "garam.ownerOnlyVolumes" $signing }}
@@ -228,6 +238,7 @@ spec:
             items:
               - key: {{ $km.serverRootKey }}
                 path: {{ $km.serverRootKey }}
+{{- include "garam.transitVolumes" (dict "transit" $transit "value" "api.transit") }}
 ---
 apiVersion: v1
 kind: Service

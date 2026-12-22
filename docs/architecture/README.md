@@ -1412,7 +1412,9 @@ ADRs:
   the file's writer, discovery and key set; accepted, built in
   `platform/internal/message/transit`; superseded in part by ADR-0170
   (the gaon-specific deployment clause and the consequence on
-  deployment-contract.md's gaon pointer); supersedes nothing
+  deployment-contract.md's gaon pointer) and by ADR-0379 (the identity
+  file's group may read it, and the chart renders the login);
+  supersedes nothing
 - [0153](./adr/0153-the-gaon-guest-runs-as-root-and-its-supervisor-drops-each-program-to-the-account-it-needs.md)
   — the gaon guest's MicroVM runs as `0:0` and its supervisor drops the
   runtime and the adapter to 65532 with no capability and keeps the
@@ -1645,7 +1647,9 @@ ADRs:
   rolls rather than recreates, the policy client detects a lost Node
   by keepalive, and the measurable run for #2012 is defined; proposed,
   not built (#2015); supersedes the "replica safety above one is not
-  established" position of the deployment contract
+  established" position of the deployment contract; superseded in part
+  by ADR-0379 (the rolling upgrade and the version-skew rule, for the
+  one upgrade that begins the Cowork's sealing)
 - [0179](./adr/0179-garam-renames-agent-to-bot-and-agent-means-the-harness.md)
   — garam renames the managed resource from "agent" to "bot" in all
   new API resource names, the console, IAM GRN types and
@@ -2902,6 +2906,18 @@ ADRs:
   the policy service on it, and a list keeps the pages allowed
   `document.read`; a member's role holds `document.read` alone; the
   listed group is an `Iam::Listing`; builds 0356 decision 9; accepted
+- [0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)
+  — the storage layer alone seals and opens what a page says, each
+  value bound to its owner, page, column, row and key version; a space
+  key is wrapped by the Transit key `cowork-root` and kept in memory
+  once opened, so an OpenBao outage refuses what needs another key with
+  503 and nothing is written in plaintext; every `serve api` process
+  seals the rows before it and those under a rotated key, a batch at a
+  time; `garam cowork status`, `rotate`, `rewrap` and `unseal` are the
+  operator's; the chart has garam log in to OpenBao with its pod's
+  service account token, in a namespace where one is named; the upgrade
+  to it stops every older api pod first; builds 0356 decisions 7 and 11;
+  supersedes 0152 and 0178 in part; accepted
 - [0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)
   — a person's bot is a record under `root`, `pb-` and 32 hex digits
   garam draws, at most 50 a person, read and changed by that person

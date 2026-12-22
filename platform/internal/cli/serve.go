@@ -106,9 +106,21 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer closePolicy()
 
+	// What a page says is sealed under a root key garam does not hold,
+	// so a process that names none does not start: there is no way to
+	// keep a page in plaintext (ADR-0379).
+	keys, err := coworkKeys()
+	if err != nil {
+		return err
+	}
+
 	ttl, err := time.ParseDuration(envOr(envSessionTTL, "168h"))
 	if err != nil {
 		return errorx.Wrap(err, string(envSessionTTL), errorx.KindInvalidArgument)
+	}
+	sealing, err := envBool(envCoworkSealing, "true")
+	if err != nil {
+		return err
 	}
 	cookieSecure, err := envBool(envCookieSecure, "true")
 	if err != nil {
@@ -187,12 +199,17 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	documents := documentpg.New(pool, yjsEngine)
+	documents := documentpg.New(pool, yjsEngine, keys)
+	unsealed, err := newUnsealedRows(obs.registry)
+	if err != nil {
+		return err
+	}
+	go documents.RunSealing(ctx, sealingEvery, sealing, unsealed.set)
 	// An update kept by any process reaches the streams open here over
 	// the feed's one connection; losing it leaves the streams without
 	// others' edits and every durable path untouched, and the editors'
 	// catch-up makes up for what was missed (ADR-0338).
-	liveFeed := documentpg.NewFeed(pool)
+	liveFeed := documentpg.NewFeed(pool, keys)
 	go func() {
 		if err := liveFeed.Receive(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("live feed stopped", slog.String("error", err.Error()))

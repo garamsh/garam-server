@@ -20,7 +20,7 @@ import (
 func text(s string) *string { return &s }
 
 // value is a property value as the store keeps it.
-func value(t *testing.T, v cowork.Value) json.RawMessage {
+func value(t testing.TB, v cowork.Value) json.RawMessage {
 	t.Helper()
 	raw, err := json.Marshal(v)
 	require.NoError(t, err)
@@ -44,7 +44,7 @@ func titles(pages []document.Node) []string {
 func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkflow")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada, bob := w.owner.String(), w.sender.String()
 
 	top, err := store.Children(ctx, w.org, "", document.Cursor{}, document.ChildrenPerPage)
@@ -193,7 +193,7 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 func TestCoworkStore_SheetsPropertiesAndRunsHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkagenda")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada, bob := w.owner.String(), w.sender.String()
 	loa := grnOf("bot", "coworkagenda-loa").String()
 
@@ -283,7 +283,7 @@ func TestCoworkStore_SheetsPropertiesAndRunsHoldAgainstTheSchema(t *testing.T) {
 func TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworksheet")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada := w.owner.String()
 
 	board, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Board"})
@@ -340,7 +340,7 @@ func TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage(t *test
 func TestCoworkStore_MovesMadeTogetherNeverMakeACycleOrLoseAPage(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkmoves")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada, bob := w.owner.String(), w.sender.String()
 
 	for round := 0; round < 10; round++ {

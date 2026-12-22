@@ -22,7 +22,7 @@ import (
 func TestCoworkStore_EachBotKeepsItsOwnMemoryAndAPageKnowsItsBacklinks(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkbots")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	keeper, other := registration.NewBotGRN(w.org, "keeper"), registration.NewBotGRN(w.org, "other")
 
 	none, err := store.Memory(ctx, w.org, keeper, "")
@@ -88,7 +88,7 @@ func TestCoworkStore_EachBotKeepsItsOwnMemoryAndAPageKnowsItsBacklinks(t *testin
 func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkwake")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	bot := registration.NewBotGRN(w.org, "keeper").String()
 
 	meetings, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{Title: "Meetings"})

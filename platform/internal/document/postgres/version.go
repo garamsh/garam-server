@@ -2,12 +2,10 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -63,12 +61,8 @@ type write struct {
 // keep writes next, a change to cur by next.Editor, to cur's row, makes
 // a new body its Yjs state's by one update, so the people editing it
 // receive it (ADR-0338 decision 3), and records the change.
-func (s *Store) keep(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node, next *document.Node, w write) error {
+func (s *Store) keep(ctx context.Context, q *queries, org grn.GRN, cur document.Node, next *document.Node, w write) error {
 	pid, err := nodeID(cur.ID)
-	if err != nil {
-		return err
-	}
-	cols, err := encodeColumns(next.Properties, next.Sheet)
 	if err != nil {
 		return err
 	}
@@ -77,7 +71,7 @@ func (s *Store) keep(ctx context.Context, q *db.Queries, org grn.GRN, cur docume
 		if w.live == nil {
 			// The state is made here where the page has none, so what the
 			// body said before is kept with it.
-			st, err := s.live(ctx, q, cur)
+			st, err := s.live(ctx, q, org, cur)
 			if err != nil {
 				return err
 			}
@@ -91,22 +85,22 @@ func (s *Store) keep(ctx context.Context, q *db.Queries, org grn.GRN, cur docume
 	}
 	// The page's row takes its new size, a version of that size is kept
 	// beside it, and so is the update.
-	grow := int64(2*(len(next.Title)+len(next.Body)+cols.size())+len(w.update)) - cur.Size
-	if err := fits(ctx, q, org, grow); err != nil {
+	bytes, err := weight(*next)
+	if err != nil {
+		return err
+	}
+	if err := fits(ctx, q, org, 2*bytes+int64(len(w.update))-cur.Size); err != nil {
 		return err
 	}
 	if w.update != nil {
-		if rev, err = s.keepLive(ctx, q, pid, *w.live, next.Editor, w.update); err != nil {
+		if rev, err = s.keepLive(ctx, q, org, pid, *w.live, next.Editor, w.update); err != nil {
 			return err
 		}
 	}
 	next.Links = document.Links(next.Body)
-	at, err := q.UpdateNode(ctx, db.UpdateNodeParams{
-		OrgGrn: org.String(), ID: pid, Title: next.Title, Body: next.Body, Properties: cols.props, Sheet: cols.sheet,
-		Links: next.Links, EditorGrn: next.Editor, Version: int32(next.Version),
-	})
+	at, err := q.updateNode(ctx, org, *next)
 	if err != nil {
-		return pgxerr.Classify(err, "change page", document.ErrUnknownNode, nil)
+		return err
 	}
 	next.ChangedAt = at.Time
 	if next.Size, err = refreshSize(ctx, q, pid); err != nil {
@@ -117,7 +111,7 @@ func (s *Store) keep(ctx context.Context, q *db.Queries, org grn.GRN, cur docume
 
 // recordHeld records a change of kind the transaction already made to
 // the row of cur, and reads the page back.
-func (s *Store) recordHeld(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node, kind string) (document.Node, error) {
+func (s *Store) recordHeld(ctx context.Context, q *queries, org grn.GRN, cur document.Node, kind string) (document.Node, error) {
 	pid := mustID(cur.ID)
 	if _, err := refreshSize(ctx, q, pid); err != nil {
 		return document.Node{}, err
@@ -133,9 +127,8 @@ func (s *Store) recordHeld(ctx context.Context, q *db.Queries, org grn.GRN, cur 
 // version, with the change that made it from before, nil for a new
 // page. Every write goes through it, so none is missing from the
 // history.
-func (s *Store) record(ctx context.Context, q *db.Queries, org grn.GRN, before *document.Node, next document.Node, w write, rev int64) error {
-	pid := mustID(next.ID)
-	if err := keepVersion(ctx, q, pid, before, next, w.kind); err != nil {
+func (s *Store) record(ctx context.Context, q *queries, org grn.GRN, before *document.Node, next document.Node, w write, rev int64) error {
+	if err := keepVersion(ctx, q, org, before, next, w.kind); err != nil {
 		return err
 	}
 	var was document.Was
@@ -145,11 +138,11 @@ func (s *Store) record(ctx context.Context, q *db.Queries, org grn.GRN, before *
 			return err
 		}
 	}
-	if err := insertChange(ctx, q, pid, next, w.why, was, rev); err != nil {
+	if err := q.insertChange(ctx, org, next, w.why, was, rev); err != nil {
 		return err
 	}
 	for _, why := range w.more {
-		if err := insertChange(ctx, q, pid, next, why, document.Was{}, rev); err != nil {
+		if err := q.insertChange(ctx, org, next, why, document.Was{}, rev); err != nil {
 			return err
 		}
 	}
@@ -166,12 +159,13 @@ func (s *Store) record(ctx context.Context, q *db.Queries, org grn.GRN, before *
 // one takes the place of the one before it while that is open: under
 // document.VersionLasts old, with fewer than document.VersionBlocks
 // blocks changed in it, and named by nobody.
-func keepVersion(ctx context.Context, q *db.Queries, pid pgtype.UUID, before *document.Node, next document.Node, kind string) error {
-	arg := db.InsertNodeVersionParams{NodeID: pid, Kind: kind, EditorGrn: next.Editor}
+func keepVersion(ctx context.Context, q *queries, org grn.GRN, before *document.Node, next document.Node, kind string) error {
+	pid := mustID(next.ID)
+	of := versionOf{kind: kind, editor: next.Editor}
 	// A body no Yjs state keeps the history of is a version for each of
 	// its changes.
-	arg.Opens = automatic(kind) && before != nil && (before.Body == next.Body || document.Live(next.Kind))
-	if arg.Opens {
+	of.opens = automatic(kind) && before != nil && (before.Body == next.Body || document.Live(next.Kind))
+	if of.opens {
 		open, err := q.OpenVersion(ctx, db.OpenVersionParams{
 			NodeID: pid, Version: int32(before.Version), LastsSeconds: document.VersionLasts.Seconds(),
 		})
@@ -179,17 +173,24 @@ func keepVersion(ctx context.Context, q *db.Queries, pid pgtype.UUID, before *do
 		case errors.Is(err, pgx.ErrNoRows):
 		case err != nil:
 			return pgxerr.Classify(err, "read the open version", nil, nil)
-		case document.BlocksChanged(open.BodyBefore, before.Body) < document.VersionBlocks:
+		default:
+			from, err := q.bodyBefore(ctx, org, pid, open)
+			if err != nil {
+				return err
+			}
+			if document.BlocksChanged(from, before.Body) >= document.VersionBlocks {
+				break
+			}
 			if err := q.DeleteNodeVersion(ctx, db.DeleteNodeVersionParams{NodeID: pid, Version: int32(before.Version)}); err != nil {
 				return pgxerr.Classify(err, "take over the open version", nil, nil)
 			}
-			arg.OpenedAt = open.OpenedAt
+			of.openedAt = open.OpenedAt
 			if open.Kind != kind {
-				arg.Kind = kindEdit
+				of.kind = kindEdit
 			}
 		}
 	}
-	return pgxerr.Classify(q.InsertNodeVersion(ctx, arg), "keep the version", nil, nil)
+	return q.insertVersion(ctx, org, next, of)
 }
 
 func optionalText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
@@ -198,64 +199,16 @@ func moment(at time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: at, Valid: !at.IsZero()}
 }
 
-// insertChange keeps one change that made next's version. Its note and
-// what its fields held are the page's content.
-func insertChange(ctx context.Context, q *db.Queries, pid pgtype.UUID, next document.Node, why document.Cause, was document.Was, rev int64) error {
-	arg := db.InsertChangeParams{
-		ID: pgtype.UUID{Bytes: uuid.New(), Valid: true}, NodeID: pid, Version: int32(next.Version), ByGrn: next.Editor,
-		Revision: pgtype.Int8{Int64: rev, Valid: rev >= 0}, Cause: optionalText(string(why.Kind)),
-		CauseVersion: pgtype.Int4{Int32: int32(why.Version), Valid: why.Version > 0}, CauseAt: moment(why.At),
-		CausePrincipal: optionalText(why.Principal),
-	}
-	if why.Page != "" {
-		page, err := nodeID(why.Page)
-		if err != nil {
-			return err
-		}
-		arg.CausePage = page
-	}
-	if why.Note != "" {
-		arg.Note = []byte(why.Note)
-	}
-	if !was.Empty() {
-		b, err := encode(was)
-		if err != nil {
-			return err
-		}
-		arg.Was = b
-	}
-	return pgxerr.Classify(q.InsertChange(ctx, arg), "keep the change", nil, nil)
-}
-
-func changeFromRow(r db.ListChangesRow) (document.Change, error) {
-	c := document.Change{
-		Version: int(r.Version), Revision: unrevised, By: r.ByGrn, Marker: r.Marker, At: r.At.Time,
-		Why: document.Cause{
-			Kind: document.CauseKind(r.Cause.String), Page: uuidString(r.CausePage), Version: int(r.CauseVersion.Int32),
-			At: r.CauseAt.Time, Principal: r.CausePrincipal.String, Note: string(r.Note),
-		},
-	}
-	if r.Revision.Valid {
-		c.Revision = r.Revision.Int64
-	}
-	if len(r.Was) > 0 {
-		if err := json.Unmarshal(r.Was, &c.Was); err != nil {
-			return document.Change{}, errorx.Wrap(err, "read a page's change", errorx.KindInternal)
-		}
-	}
-	return c, nil
-}
-
 // changesOf answers the changes that made the versions after one up to
 // another, the first first.
-func changesOf(ctx context.Context, q *db.Queries, pid pgtype.UUID, after, through int) ([]document.Change, error) {
+func changesOf(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, after, through int) ([]document.Change, error) {
 	rows, err := q.ListChanges(ctx, db.ListChangesParams{NodeID: pid, AfterVersion: int32(after), Through: int32(through)})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read a page's changes", nil, nil)
 	}
 	out := make([]document.Change, 0, len(rows))
 	for _, r := range rows {
-		c, err := changeFromRow(r)
+		c, err := q.openChange(ctx, org, pid, r)
 		if err != nil {
 			return nil, err
 		}
@@ -266,7 +219,7 @@ func changesOf(ctx context.Context, q *db.Queries, pid pgtype.UUID, after, throu
 
 // announcePage tells the streams open on a page, and on the pages it is
 // and was under, that its fields or its place changed.
-func announcePage(ctx context.Context, q *db.Queries, before *document.Node, next document.Node, was document.Was) error {
+func announcePage(ctx context.Context, q *queries, before *document.Node, next document.Node, was document.Was) error {
 	if before != nil && was.Empty() && before.Parent == next.Parent && before.Position == next.Position &&
 		(before.TrashedAt == nil) == (next.TrashedAt == nil) && sameFile(before.File, next.File) {
 		return nil
@@ -292,7 +245,7 @@ func sameFile(a, b *document.FileInfo) bool {
 
 // tell keeps what the change tells the people it calls on. What is in
 // the bots' memory calls on nobody.
-func tell(ctx context.Context, q *db.Queries, org grn.GRN, before *document.Node, next document.Node) error {
+func tell(ctx context.Context, q *queries, org grn.GRN, before *document.Node, next document.Node) error {
 	tells := document.Tells(before, next)
 	if len(tells) == 0 {
 		return nil
@@ -314,7 +267,8 @@ func tell(ctx context.Context, q *db.Queries, org grn.GRN, before *document.Node
 
 // Notices implements document.VersionStore.
 func (s *Store) Notices(ctx context.Context, user grn.GRN, after document.Cursor, max int) ([]document.Notice, error) {
-	rows, err := s.q.ListNotices(ctx, db.ListNoticesParams{
+	q := s.reads()
+	rows, err := q.ListNotices(ctx, db.ListNoticesParams{
 		UserGrn: user.String(), BeforeID: after.ID, Before: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(max),
 	})
 	if err != nil {
@@ -326,29 +280,16 @@ func (s *Store) Notices(ctx context.Context, user grn.GRN, after document.Cursor
 		if err != nil {
 			return nil, errorx.Wrap(err, "stored notice", errorx.KindInternal)
 		}
+		title, err := q.nodeTitle(ctx, org, r.NodeID, r.KeyVersion, r.Title, r.TitleSealed)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, document.Notice{
-			ID: uuidString(r.ID), Page: uuidString(r.NodeID), Title: r.Title, Org: org, OrgName: r.OrgName,
+			ID: uuidString(r.ID), Page: uuidString(r.NodeID), Title: title, Org: org, OrgName: r.OrgName,
 			By: r.ByGrn, ByName: r.ByName, Kind: document.NoticeKind(r.Kind), At: r.At.Time,
 		})
 	}
 	return out, nil
-}
-
-// versionFromRow reads a version off a row of the version queries,
-// which share one shape.
-func versionFromRow(r db.GetNodeVersionRow) (document.NodeVersion, error) {
-	props, err := decodeProperties(r.Properties)
-	if err != nil {
-		return document.NodeVersion{}, err
-	}
-	sheet, err := decodeSheet(r.Sheet)
-	if err != nil {
-		return document.NodeVersion{}, err
-	}
-	return document.NodeVersion{
-		Version: int(r.Version), Kind: r.Kind, Title: r.Title, Parent: uuidString(r.ParentID), Body: r.Body,
-		Properties: props, Sheet: sheet, Editor: r.EditorGrn, Name: string(r.Name), Authors: []string{r.EditorGrn}, At: r.At.Time,
-	}, nil
 }
 
 // Versions implements document.NodeStore: newest first, without their
@@ -358,25 +299,26 @@ func (s *Store) Versions(ctx context.Context, org grn.GRN, id, reach string) ([]
 		return nil, err
 	}
 	pid := mustID(id)
-	rows, err := s.q.ListNodeVersions(ctx, db.ListNodeVersionsParams{OrgGrn: org.String(), NodeID: pid})
+	q := s.reads()
+	rows, err := q.ListNodeVersions(ctx, db.ListNodeVersionsParams{OrgGrn: org.String(), NodeID: pid})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list versions", nil, nil)
 	}
 	out := make([]document.NodeVersion, 0, len(rows))
 	for _, r := range rows {
-		v, err := versionFromRow(db.GetNodeVersionRow(r))
+		v, err := q.openVersion(ctx, org, id, db.GetNodeVersionRow(r))
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, v)
 	}
-	return out, s.creditVersions(ctx, pid, out)
+	return out, creditVersions(ctx, q, org, pid, out)
 }
 
 // creditVersions fills in whose changes each version holds and what
 // they were for. versions are all of the page's, newest first.
-func (s *Store) creditVersions(ctx context.Context, pid pgtype.UUID, versions []document.NodeVersion) error {
-	authors, err := s.q.VersionAuthors(ctx, pid)
+func creditVersions(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, versions []document.NodeVersion) error {
+	authors, err := q.VersionAuthors(ctx, pid)
 	if err != nil {
 		return pgxerr.Classify(err, "read who changed the versions", nil, nil)
 	}
@@ -384,7 +326,7 @@ func (s *Store) creditVersions(ctx context.Context, pid pgtype.UUID, versions []
 	for _, a := range authors {
 		by[int(a.Version)] = append(by[int(a.Version)], a.ByGrn)
 	}
-	said, err := s.q.SaidChanges(ctx, pid)
+	said, err := q.SaidChanges(ctx, pid)
 	if err != nil {
 		return pgxerr.Classify(err, "read what the versions were for", nil, nil)
 	}
@@ -396,8 +338,8 @@ func (s *Store) creditVersions(ctx context.Context, pid pgtype.UUID, versions []
 		}
 		for ; next < len(said) && int(said[next].Version) <= v.Version; next++ {
 			r := said[next]
-			c, err := changeFromRow(db.ListChangesRow{
-				Version: r.Version, ByGrn: r.ByGrn, Cause: r.Cause, CausePage: r.CausePage, CauseVersion: r.CauseVersion,
+			c, err := q.openChange(ctx, org, pid, db.ListChangesRow{
+				ID: r.ID, KeyVersion: r.KeyVersion, Version: r.Version, ByGrn: r.ByGrn, Cause: r.Cause, CausePage: r.CausePage, CauseVersion: r.CauseVersion,
 				CauseAt: r.CauseAt, CausePrincipal: r.CausePrincipal, Note: r.Note, At: r.At,
 			})
 			if err != nil {
@@ -417,24 +359,25 @@ func (s *Store) Version(ctx context.Context, org grn.GRN, id, reach string, v in
 		return document.NodeVersion{}, err
 	}
 	pid := mustID(id)
-	row, err := s.q.GetNodeVersion(ctx, db.GetNodeVersionParams{OrgGrn: org.String(), NodeID: pid, Version: int32(v)})
+	q := s.reads()
+	row, err := q.GetNodeVersion(ctx, db.GetNodeVersionParams{OrgGrn: org.String(), NodeID: pid, Version: int32(v)})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return s.versionAt(ctx, s.q, n, v, nil)
+		return s.versionAt(ctx, q, org, n, v, nil)
 	}
 	if err != nil {
 		return document.NodeVersion{}, pgxerr.Classify(err, "read version", document.ErrVersion, nil)
 	}
-	got, err := versionFromRow(row)
+	got, err := q.openVersion(ctx, org, id, row)
 	if err != nil {
 		return document.NodeVersion{}, err
 	}
-	rows, err := s.q.ChangesOfVersion(ctx, db.ChangesOfVersionParams{NodeID: pid, Version: int32(v)})
+	rows, err := q.ChangesOfVersion(ctx, db.ChangesOfVersionParams{NodeID: pid, Version: int32(v)})
 	if err != nil {
 		return document.NodeVersion{}, pgxerr.Classify(err, "read who changed the version", nil, nil)
 	}
 	var authors []string
 	for _, r := range rows {
-		c, err := changeFromRow(db.ListChangesRow(r))
+		c, err := q.openChange(ctx, org, pid, db.ListChangesRow(r))
 		if err != nil {
 			return document.NodeVersion{}, err
 		}
@@ -457,7 +400,7 @@ func (s *Store) Version(ctx context.Context, org grn.GRN, id, reach string, v in
 // never had, or had before each change was kept, and ErrHistory one
 // whose text is past document.HistoryLasts. read holds the texts
 // already made out of the updates, and takes this one in.
-func (s *Store) versionAt(ctx context.Context, q *db.Queries, cur document.Node, v int, read texts) (document.NodeVersion, error) {
+func (s *Store) versionAt(ctx context.Context, q *queries, org grn.GRN, cur document.Node, v int, read texts) (document.NodeVersion, error) {
 	if v < 1 || v > cur.Version {
 		return document.NodeVersion{}, document.ErrVersion
 	}
@@ -466,11 +409,11 @@ func (s *Store) versionAt(ctx context.Context, q *db.Queries, cur document.Node,
 	if err != nil {
 		return document.NodeVersion{}, pgxerr.Classify(err, "read version", document.ErrVersion, nil)
 	}
-	kept, err := versionFromRow(db.GetNodeVersionRow(row))
+	kept, err := q.openVersion(ctx, org, cur.ID, db.GetNodeVersionRow(row))
 	if err != nil || kept.Version == v {
 		return kept, err
 	}
-	changes, err := changesOf(ctx, q, pid, v-1, kept.Version)
+	changes, err := changesOf(ctx, q, org, pid, v-1, kept.Version)
 	if err != nil {
 		return document.NodeVersion{}, err
 	}
@@ -499,7 +442,7 @@ func (s *Store) versionAt(ctx context.Context, q *db.Queries, cur document.Node,
 		out.Body = body
 		return out, nil
 	}
-	st, err := s.liveAt(ctx, q, pid, v)
+	st, err := s.liveAt(ctx, q, org, pid, v)
 	if err != nil {
 		return document.NodeVersion{}, err
 	}
@@ -523,38 +466,38 @@ type textAt struct {
 }
 
 // liveAt answers the Yjs state a page had at version v.
-func (s *Store) liveAt(ctx context.Context, q *db.Queries, pid pgtype.UUID, v int) (document.LiveState, error) {
+func (s *Store) liveAt(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, v int) (document.LiveState, error) {
 	at, err := q.RevisionAt(ctx, db.RevisionAtParams{NodeID: pid, Version: int32(v)})
 	if err != nil {
 		return document.LiveState{}, pgxerr.Classify(err, "read the version's revision", nil, nil)
 	}
-	return stateAt(ctx, q, pid, at)
+	return stateAt(ctx, q, org, pid, at)
 }
 
 // stateAt answers the Yjs state a page had at a revision, ErrHistory
 // where what makes it is no longer kept.
-func stateAt(ctx context.Context, q *db.Queries, pid pgtype.UUID, revision int64) (document.LiveState, error) {
-	from, err := q.LiveCheckpoint(ctx, db.LiveCheckpointParams{NodeID: pid, Revision: revision})
-	if err != nil {
-		return document.LiveState{}, pgxerr.Classify(err, "read the version's state", document.ErrHistory, nil)
-	}
-	rows, err := updatesBetween(ctx, q, pid, from.Revision, revision)
+func stateAt(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, revision int64) (document.LiveState, error) {
+	st, err := q.liveCheckpoint(ctx, org, pid, revision)
 	if err != nil {
 		return document.LiveState{}, err
 	}
-	st := document.LiveState{State: from.State, Revision: revision, Updates: make([][]byte, len(rows))}
+	rows, err := updatesBetween(ctx, q, org, pid, st.Revision, revision)
+	if err != nil {
+		return document.LiveState{}, err
+	}
+	st.Revision, st.Updates = revision, make([][]byte, len(rows))
 	for i, u := range rows {
-		st.Updates[i] = u.Data
+		st.Updates[i] = u.data
 	}
 	return st, nil
 }
 
 // updatesBetween answers every update after one revision up to another,
 // ErrHistory where one of them is gone.
-func updatesBetween(ctx context.Context, q *db.Queries, pid pgtype.UUID, after, through int64) ([]db.LiveUpdatesRow, error) {
-	rows, err := q.LiveUpdates(ctx, db.LiveUpdatesParams{NodeID: pid, After: after, Through: through})
+func updatesBetween(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, after, through int64) ([]liveUpdate, error) {
+	rows, err := q.liveUpdates(ctx, org, pid, after, through)
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read the live updates", nil, nil)
+		return nil, err
 	}
 	// The revisions are unique and in order, so none is missing where
 	// there are as many as they span.
@@ -570,25 +513,20 @@ func (s *Store) NameVersion(ctx context.Context, org grn.GRN, id, reach string, 
 	if err != nil {
 		return document.NodeVersion{}, err
 	}
-	err = s.tx(ctx, org, "name version", func(q *db.Queries) error {
+	err = s.tx(ctx, org, "name version", func(q *queries) error {
 		cur, err := lockChangeable(ctx, q, org, id, reach)
 		if err != nil {
 			return err
 		}
-		pid := mustID(cur.ID)
-		_, err = q.GetNodeVersion(ctx, db.GetNodeVersionParams{OrgGrn: org.String(), NodeID: pid, Version: int32(v)})
-		if errors.Is(err, pgx.ErrNoRows) {
-			if err := s.keepAgain(ctx, q, org, cur, v); err != nil {
-				return err
-			}
-		} else if err != nil {
-			return pgxerr.Classify(err, "read version", nil, nil)
+		was, err := s.versionAt(ctx, q, org, cur, v, nil)
+		if err != nil {
+			return err
 		}
-		arg := db.PutVersionNameParams{NodeID: pid, Version: int32(v)}
-		if name != "" {
-			arg.Name = []byte(name)
+		if err := s.keepAgain(ctx, q, org, cur, was); err != nil {
+			return err
 		}
-		return pgxerr.Classify(q.PutVersionName(ctx, arg), "name version", nil, nil)
+		was.Name = name
+		return q.setVersion(ctx, org, cur.ID, was)
 	})
 	if err != nil {
 		return document.NodeVersion{}, err
@@ -596,33 +534,27 @@ func (s *Store) NameVersion(ctx context.Context, org grn.GRN, id, reach string, 
 	return s.Version(ctx, org, id, reach, v)
 }
 
-// keepAgain keeps the version v of cur that later changes were taken
-// into as one of its own.
-func (s *Store) keepAgain(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node, v int) error {
-	was, err := s.versionAt(ctx, q, cur, v, nil)
+// keepAgain keeps was, a version of cur, as one of its own where later
+// changes were taken into it.
+func (s *Store) keepAgain(ctx context.Context, q *queries, org grn.GRN, cur document.Node, was document.NodeVersion) error {
+	_, err := q.GetNodeVersion(ctx, db.GetNodeVersionParams{OrgGrn: org.String(), NodeID: mustID(cur.ID), Version: int32(was.Version)})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return pgxerr.Classify(err, "read version", nil, nil)
+	}
+	n := versionNode(cur.ID, was)
+	bytes, err := weight(n)
 	if err != nil {
 		return err
 	}
-	cols, err := encodeColumns(was.Properties, was.Sheet)
-	if err != nil {
+	if err := fits(ctx, q, org, bytes); err != nil {
 		return err
 	}
-	if err := fits(ctx, q, org, int64(len(was.Title)+len(was.Body)+cols.size())); err != nil {
-		return err
-	}
-	parent, err := parentID(was.Parent, document.ErrUnknownParent)
-	if err != nil {
-		return err
-	}
-	return pgxerr.Classify(q.InsertPastVersion(ctx, db.InsertPastVersionParams{
-		NodeID: mustID(cur.ID), Version: int32(v), Title: was.Title, ParentID: parent, Body: was.Body,
-		Properties: cols.props, Sheet: cols.sheet, EditorGrn: was.Editor, At: moment(was.At),
-	}), "keep the version", nil, nil)
+	return q.insertVersion(ctx, org, n, versionOf{kind: kindEdit, editor: was.Editor, at: was.At})
 }
 
 // lockChangeable locks a page the call may change: neither reserved nor
 // a bot's home page nor in the trash.
-func lockChangeable(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string) (document.Node, error) {
+func lockChangeable(ctx context.Context, q *queries, org grn.GRN, id, reach string) (document.Node, error) {
 	n, err := lock(ctx, q, org, id, reach)
 	if err != nil {
 		return document.Node{}, err
@@ -639,7 +571,7 @@ func lockChangeable(ctx context.Context, q *db.Queries, org grn.GRN, id, reach s
 // putBack keeps next, cur with its content taken back, and what follows
 // from it: the children's values where the sheet changed, and the wakes
 // a meeting owes.
-func (s *Store) putBack(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node, next *document.Node, w write) error {
+func (s *Store) putBack(ctx context.Context, q *queries, org grn.GRN, cur document.Node, next *document.Node, w write) error {
 	w.quiet = true
 	next.Version = cur.Version + 1
 	if err := s.keep(ctx, q, org, cur, next, w); err != nil {
@@ -658,11 +590,11 @@ func (s *Store) putBack(ctx context.Context, q *db.Queries, org grn.GRN, cur doc
 	if err != nil {
 		return err
 	}
-	return planWakes(ctx, q, *next, memory)
+	return planWakes(ctx, q, org, *next, memory)
 }
 
 // parentOf reads the page cur is under, nil at the top.
-func parentOf(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node) (*document.Node, error) {
+func parentOf(ctx context.Context, q *queries, org grn.GRN, cur document.Node) (*document.Node, error) {
 	if cur.Parent == "" {
 		return nil, nil
 	}
@@ -680,7 +612,7 @@ type undone struct {
 // undo makes what undoes, in the page's text as it stands, the updates
 // the principal of made after its version. The update is nil where they
 // made none.
-func (s *Store) undo(ctx context.Context, q *db.Queries, pid pgtype.UUID, of document.TakeBack) (*undone, error) {
+func (s *Store) undo(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, of document.TakeBack) (*undone, error) {
 	revision, err := q.LiveRevision(ctx, pid)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the live revision", nil, nil)
@@ -690,17 +622,17 @@ func (s *Store) undo(ctx context.Context, q *db.Queries, pid pgtype.UUID, of doc
 		// Nobody has changed the body since the page was made.
 		return out, nil
 	}
-	since, err := s.liveAt(ctx, q, pid, of.Since)
+	since, err := s.liveAt(ctx, q, org, pid, of.Since)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := updatesBetween(ctx, q, pid, since.Revision, revision)
+	rows, err := updatesBetween(ctx, q, org, pid, since.Revision, revision)
 	if err != nil {
 		return nil, err
 	}
 	updates, mine := make([][]byte, len(rows)), make([]bool, len(rows))
 	for i, u := range rows {
-		updates[i], mine[i] = u.Data, u.EditorGrn == of.Principal
+		updates[i], mine[i] = u.data, u.editor == of.Principal
 	}
 	if !slices.Contains(mine, true) {
 		return out, nil
@@ -730,12 +662,13 @@ func (s *Store) TakeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 	if of, err = of.Check(); err != nil {
 		return 0, nil, err
 	}
+	q := s.reads()
 	cur, err := s.node(ctx, org, id, reach)
 	if err != nil {
 		return 0, nil, err
 	}
 	for range takeBackTries {
-		made, err := s.undo(ctx, s.q, mustID(cur.ID), of)
+		made, err := s.undo(ctx, q, org, mustID(cur.ID), of)
 		if err != nil {
 			// It is made, and what fails answered, under the lock, after
 			// the refusals that come first.
@@ -751,7 +684,7 @@ func (s *Store) TakeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 // takeBack takes changes back in one transaction. made undoes them in
 // the page's text, and is made there where it is nil.
 func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach string, of document.TakeBack, made *undone) (version int, kept []string, err error) {
-	err = s.tx(ctx, org, "take changes back", func(q *db.Queries) error {
+	err = s.tx(ctx, org, "take changes back", func(q *queries) error {
 		version, kept = 0, nil
 		// Before the page: a change of what decides who may write the
 		// pages under it waits for this one.
@@ -773,7 +706,7 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		if unkept {
 			return document.ErrHistory
 		}
-		changes, err := changesOf(ctx, q, pid, of.Since, cur.Version)
+		changes, err := changesOf(ctx, q, org, pid, of.Since, cur.Version)
 		if err != nil {
 			return err
 		}
@@ -803,7 +736,7 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		w := write{kind: kindTakeBack, why: document.Cause{
 			Kind: document.CauseTakeBack, Version: of.Since, Principal: of.Principal, Note: of.Note,
 		}}
-		if err := s.takeBackBody(ctx, q, &next, of, made, &w); err != nil {
+		if err := s.takeBackBody(ctx, q, org, &next, of, made, &w); err != nil {
 			return err
 		}
 		kept = left
@@ -843,7 +776,7 @@ func sameContent(a, b document.Node) (bool, error) {
 
 // takeBackBody undoes what the principal of wrote in next's body, and
 // sets w to keep that. errWritten is a body written since made was.
-func (s *Store) takeBackBody(ctx context.Context, q *db.Queries, next *document.Node, of document.TakeBack, made *undone, w *write) error {
+func (s *Store) takeBackBody(ctx context.Context, q *queries, org grn.GRN, next *document.Node, of document.TakeBack, made *undone, w *write) error {
 	pid := mustID(next.ID)
 	revision, err := q.LiveRevision(ctx, pid)
 	if err != nil {
@@ -851,7 +784,7 @@ func (s *Store) takeBackBody(ctx context.Context, q *db.Queries, next *document.
 	}
 	switch {
 	case made == nil:
-		if made, err = s.undo(ctx, q, pid, of); err != nil {
+		if made, err = s.undo(ctx, q, org, pid, of); err != nil {
 			return err
 		}
 	case made.revision != revision:
@@ -860,7 +793,7 @@ func (s *Store) takeBackBody(ctx context.Context, q *db.Queries, next *document.
 	if made.update == nil {
 		return nil
 	}
-	now, err := s.live(ctx, q, *next)
+	now, err := s.live(ctx, q, org, *next)
 	if err != nil {
 		return err
 	}
