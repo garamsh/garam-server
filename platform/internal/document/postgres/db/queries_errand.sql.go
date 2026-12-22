@@ -239,3 +239,20 @@ func (q *Queries) OrgHasErrands(ctx context.Context, orgGrn string) (bool, error
 	err := row.Scan(&errands)
 	return errands, err
 }
+
+const stopWaitingErrand = `-- name: StopWaitingErrand :exec
+UPDATE cowork_errands SET state = 'stopped', since = $1
+WHERE owner_grn = $2 AND id = $3 AND state = 'waiting'
+`
+
+type StopWaitingErrandParams struct {
+	Since    pgtype.Timestamptz
+	OwnerGrn string
+	ID       pgtype.UUID
+}
+
+// An errand that waited too long, written as the clock has it.
+func (q *Queries) StopWaitingErrand(ctx context.Context, arg StopWaitingErrandParams) error {
+	_, err := q.db.Exec(ctx, stopWaitingErrand, arg.Since, arg.OwnerGrn, arg.ID)
+	return err
+}

@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -273,6 +274,95 @@ func TestCoworkErrands_OneThatWaitedAWeekIsStoppedUntilItsOwnerPresses(t *testin
 	now := w.task(page).Errand
 	assert.Equal(t, cowork.ErrandWaiting, now.State)
 	assert.True(t, now.Since.After(since), "the 7 days begin again")
+	assert.Equal(t, []string{"waiting", "stopped", "waiting"}, w.events(e.ID), "the audit has the stop and the press")
+}
+
+// TestCoworkErrands_ABegunTaskIsPickedForByItsAssigneeAlone holds the
+// assignee's check where no take is made that would refuse another.
+func TestCoworkErrands_ABegunTaskIsPickedForByItsAssigneeAlone(t *testing.T) {
+	w := newErrandWorld(t, "errandbegun")
+	page := w.give(w.ada, w.bob, nil)
+	require.NoError(t, w.step(w.bob, page, document.TaskStep{Move: cowork.MoveTake}))
+	require.Equal(t, cowork.StatusDoing, w.task(page).Task.Status)
+	adas := declarePersonal(t, w.bots, w.w.owner, "Ada's").GRN
+	require.ErrorIs(t, w.store.AssignErrand(context.Background(), w.w.org, w.ada, page, w.draft(page, adas)), cowork.ErrTaskParty)
+	assert.Nil(t, w.task(page).Errand)
+	require.NoError(t, w.assign(page, w.draft(page, w.scout)), "control")
+}
+
+func TestCoworkErrands_AFinishedTaskIsGivenToNoBot(t *testing.T) {
+	w := newErrandWorld(t, "erranddone")
+	page := w.give(w.bob, w.bob, nil)
+	require.NoError(t, w.step(w.bob, page, document.TaskStep{Move: cowork.MoveFinish}))
+	require.Equal(t, cowork.StatusDone, w.task(page).Task.Status)
+	require.ErrorIs(t, w.assign(page, w.draft(page, w.scout)), cowork.ErrTaskMove)
+	assert.Nil(t, w.task(page).Errand)
+}
+
+// TestCoworkErrands_ABotThatIsOffIsNotStartedAgain puts an errand of a
+// bot that is off back to stopped, which no route does.
+func TestCoworkErrands_ABotThatIsOffIsNotStartedAgain(t *testing.T) {
+	ctx := context.Background()
+	w := newErrandWorld(t, "errandoff")
+	_, e := w.picked()
+	_, err := w.bots.SwitchPersonal(ctx, w.w.sender, w.scout, true)
+	require.NoError(t, err)
+	execSQL(t, w.w.pool, `UPDATE cowork_errands SET state = 'stopped', over_why = NULL WHERE owner_grn = $1 AND id = $2`, w.bob, e.ID)
+	require.ErrorIs(t, w.store.RestartErrand(ctx, w.bob, e, 0), document.ErrErrandBotOff)
+	assert.Equal(t, cowork.ErrandStopped, w.state(e.ID))
+}
+
+// TestCoworkErrands_APickWaitsForAnotherOfThePersons has the 50th errand
+// made beside a pick, as one in another organization is, whose lock is
+// another. The pick waits for it and is refused.
+func TestCoworkErrands_APickWaitsForAnotherOfThePersons(t *testing.T) {
+	ctx := context.Background()
+	w := newErrandWorld(t, "errandrace")
+	insert := `INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name)
+		SELECT $1, gen_random_uuid(), $2, gen_random_uuid(), $3, 'Scout' FROM generate_series(1, $4::int)`
+	execSQL(t, w.w.pool, insert, w.bob, w.w.org.String(), w.scout.String(), 49)
+	page := w.give(w.ada, w.bob, nil)
+	d := w.draft(page, w.scout)
+	tx, err := w.w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT 1 FROM users WHERE grn = $1 FOR NO KEY UPDATE`, w.bob)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, insert, w.bob, w.w.org.String(), w.scout.String(), 1)
+	require.NoError(t, err)
+	picked := started(func() error { return w.assign(page, d) })
+	select {
+	case err := <-picked:
+		t.Fatalf("the pick did not wait: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	require.NoError(t, tx.Commit(ctx))
+	require.ErrorIs(t, <-picked, document.ErrErrands)
+}
+
+// TestCoworkErrands_APickTakesTheOrganizationBeforeThePerson holds the
+// order a person's deletion takes the two in, so neither waits for the
+// other in a ring.
+func TestCoworkErrands_APickTakesTheOrganizationBeforeThePerson(t *testing.T) {
+	ctx := context.Background()
+	w := newErrandWorld(t, "errandorder")
+	page := w.give(w.ada, w.bob, nil)
+	d := w.draft(page, w.scout)
+	tx, err := w.w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, w.w.org.String())
+	require.NoError(t, err)
+	picked := started(func() error { return w.assign(page, d) })
+	select {
+	case err := <-picked:
+		t.Fatalf("the pick did not wait: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	_, err = tx.Exec(ctx, `SELECT 1 FROM users WHERE grn = $1 FOR UPDATE NOWAIT`, w.bob)
+	require.NoError(t, err, "the pick holds the person before the organization")
+	require.NoError(t, tx.Commit(ctx))
+	require.NoError(t, <-picked)
 }
 
 func TestCoworkErrands_APersonHoldsFifty(t *testing.T) {

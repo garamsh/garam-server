@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '5s';
+
 DROP TRIGGER cowork_errands_end_with_member ON org_members;
 DROP TRIGGER cowork_errands_end_with_suspension ON org_members;
 DROP TRIGGER cowork_errands_end_with_bot ON personal_bots;

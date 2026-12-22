@@ -81,6 +81,11 @@ func (s *Store) AssignErrand(ctx context.Context, org grn.GRN, owner, page strin
 		return errorx.New(errorx.KindInvalidArgument, "an errand's ID is a UUID")
 	}
 	return s.tx(ctx, org, "assign a task to a bot", func(q *queries) error {
+		// The organization's lock comes before the person's, as where a
+		// person is deleted.
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		if _, err := q.HoldErrandOwner(ctx, owner); err != nil {
 			return pgxerr.Classify(err, "read the owner", cowork.ErrTaskParty, nil)
 		}
@@ -227,6 +232,15 @@ func (s *Store) RestartErrand(ctx context.Context, owner string, e document.Erra
 		}
 		if bot.SwitchedOffAt.Valid {
 			return document.ErrErrandBotOff
+		}
+		if row.State != string(now.State) {
+			// The clock stopped it, which is written before it waits
+			// again, so that its audit says so.
+			if err := q.StopWaitingErrand(ctx, db.StopWaitingErrandParams{
+				OwnerGrn: owner, ID: id, Since: pgtype.Timestamptz{Time: now.Since, Valid: true},
+			}); err != nil {
+				return pgxerr.Classify(err, "stop the errand", nil, nil)
+			}
 		}
 		if err := q.AwaitErrand(ctx, db.AwaitErrandParams{OwnerGrn: owner, ID: id}); err != nil {
 			return pgxerr.Classify(err, "start the errand again", nil, nil)

@@ -16,8 +16,6 @@
 -- queues behind the wait.
 SET LOCAL lock_timeout = '5s';
 
-ALTER TABLE orgs ADD COLUMN errands boolean NOT NULL DEFAULT true;
-
 CREATE TABLE cowork_errands (
     owner_grn text NOT NULL,
     id        uuid NOT NULL,
@@ -127,3 +125,7 @@ CREATE TRIGGER cowork_errands_end_with_suspension
 CREATE TRIGGER cowork_errands_end_with_member
     AFTER DELETE ON org_members
     FOR EACH ROW EXECUTE FUNCTION cowork_errands_of_member_end();
+
+-- Last, so that the lock on orgs, which stops its readers, is held for
+-- no wait on another table.
+ALTER TABLE orgs ADD COLUMN errands boolean NOT NULL DEFAULT true;

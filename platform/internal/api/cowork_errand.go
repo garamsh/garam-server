@@ -59,6 +59,16 @@ func (s *Server) errandOwner(r *http.Request, orgSlug apigen.Org, id string) (*c
 	return c, nil
 }
 
+// mayGiveErrand refuses unless the caller may write the page id and no
+// policy forbids them an errand there. The bot writes the page for
+// them, and the pick itself begins the task.
+func (s *Server) mayGiveErrand(r *http.Request, c *caller, id string) error {
+	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
+		return err
+	}
+	return s.mayErrand(r, c, id)
+}
+
 // mayErrand refuses where a policy forbids the caller an errand on the
 // page id, which they may read.
 func (s *Server) mayErrand(r *http.Request, c *caller, id string) error {
@@ -86,7 +96,7 @@ func (s *Server) AssignTaskToMyBot(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	if err := s.mayErrand(r, c, id); err != nil {
+	if err := s.mayGiveErrand(r, c, id); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -141,7 +151,7 @@ func (s *Server) RestartMyErrand(w http.ResponseWriter, r *http.Request, id apig
 		writeError(w, err)
 		return
 	}
-	if err := s.mayErrand(r, c, e.Page); err != nil {
+	if err := s.mayGiveErrand(r, c, e.Page); err != nil {
 		writeError(w, err)
 		return
 	}

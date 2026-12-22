@@ -647,9 +647,10 @@ page nothing narrows, and that what a page says is sealed
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
 decisions 9 to 11 and 16). An errand is a row of `cowork_errands` beside
 the task, one live on a page and 50 for a person: which personal bot, in
-which state and since when. `iam:document.errand` is asked of the
-assignee on the page, `orgs.errands` turns errands off for the
-organization, and a bot's token gives none. One that waited 7 days reads
+which state and since when. `iam:document.write` and
+`iam:document.errand` are asked of the assignee on the page,
+`orgs.errands` turns errands off for the organization, and a bot's token
+gives none. One that waited 7 days reads
 as `stopped`, and its owner starts it again. The task given on or
 finished, the page in the trash or deleted, the bot switched off or
 deleted and the member suspended or gone each end it in the transaction

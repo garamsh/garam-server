@@ -41,3 +41,8 @@ WHERE node_id = @node_id AND state <> 'over';
 -- An errand that waits for its bot's PC, again.
 UPDATE cowork_errands SET state = 'waiting', since = now()
 WHERE owner_grn = @owner_grn AND id = @id;
+
+-- name: StopWaitingErrand :exec
+-- An errand that waited too long, written as the clock has it.
+UPDATE cowork_errands SET state = 'stopped', since = @since
+WHERE owner_grn = @owner_grn AND id = @id AND state = 'waiting';

@@ -61,6 +61,10 @@ func TestCoworkErrand_IsAskedOfThePersonAndSaysAStatusOnlyToWhoSeesOne(t *testin
 	assert.Empty(t, store.errands)
 
 	f.allowed[permission{member, org.ActionDocumentErrand}] = true
+	f.allowed[permission{member, org.ActionDocumentWrite}] = false
+	assert.Equal(t, http.StatusForbidden, f.do(t, "PUT", f.path(path), body, f.member).Code, "who may only read the page")
+	assert.Empty(t, store.errands)
+	f.allowed[permission{member, org.ActionDocumentWrite}] = true
 	f.allowed[permission{member, org.ActionPresenceRead}] = false
 	given := f.task(t, "PUT", path, body, f.member, http.StatusOK)
 	require.NotNil(t, given.Errand)
@@ -86,6 +90,10 @@ func TestCoworkErrand_IsAskedOfThePersonAndSaysAStatusOnlyToWhoSeesOne(t *testin
 	assert.Equal(t, http.StatusForbidden, restart(f.member))
 	assert.Equal(t, cowork.ErrandStopped, store.errands[made.Page].State)
 	f.allowed[permission{member, org.ActionDocumentErrand}] = true
+	f.allowed[permission{member, org.ActionDocumentWrite}] = false
+	assert.Equal(t, http.StatusForbidden, restart(f.member), "who may write the page no more")
+	assert.Equal(t, cowork.ErrandStopped, store.errands[made.Page].State)
+	f.allowed[permission{member, org.ActionDocumentWrite}] = true
 	require.Equal(t, http.StatusOK, restart(f.member))
 	assert.Equal(t, cowork.ErrandWaiting, store.errands[made.Page].State)
 
