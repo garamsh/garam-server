@@ -352,8 +352,9 @@ true of the platform.
   and it gives no `manage` and counts for none. It answers for what the
   page says and its values: moving, deleting or restoring the page and
   putting one under it ask with `reach` in the context, which it does
-  not answer (`cowork.page_only`). A move that would give the mover
-  `manage` on the page needs `manage` on it already
+  not answer (`cowork.page_only`). A move that would give anybody a
+  higher role on the page, by a share of the page it goes under or of
+  one above that, needs `document.manage` on the page
   (`cowork.move_gains`). Giving a task makes one
   for an assignee, and for the owner of an assigned bot, where the
   service denies them the page, and asks `document.manage` of the giver

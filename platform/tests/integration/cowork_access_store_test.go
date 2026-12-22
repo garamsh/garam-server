@@ -60,6 +60,46 @@ func TestCoworkAccess_AMoveHoldsToTheRestrictionsItsCallerWasAskedAbout(t *testi
 	require.ErrorIs(t, <-moved, document.ErrSubtreeChanged)
 }
 
+// TestCoworkAccess_AMoveReadsWhoItRaisesOnceNobodyCanShare holds that a
+// share made where a page goes, between the question and the write, stops
+// a move by someone who does not manage the page, and not one by someone
+// who does.
+func TestCoworkAccess_AMoveReadsWhoItRaisesOnceNobodyCanShare(t *testing.T) {
+	ctx := context.Background()
+	f := newAccessFeed(t)
+	top := f.page("Top", "")
+	to, page := f.page("To", top.ID), f.page("Page", "")
+	cy := grn.New(grn.RootOwner, "user", "cy").String()
+	move := func(manages bool) error {
+		_, err := f.store.MoveNode(ctx, f.org, f.owner, page.ID, document.NodeMove{Parent: to.ID, Manages: manages})
+		return err
+	}
+	held, err := f.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(ctx) }()
+	_, err = held.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, f.org.String())
+	require.NoError(t, err)
+	_, err = held.Exec(ctx, `INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES ($1, $2, 'manage', $3)`, top.ID, cy, f.owner)
+	require.NoError(t, err)
+	moved := make(chan error, 1)
+	go func() { moved <- move(false) }()
+	f.waiting()
+	require.NoError(t, held.Commit(ctx))
+	require.ErrorIs(t, <-moved, document.ErrMoveGains)
+	at, err := f.store.Node(ctx, f.org, page.ID)
+	require.NoError(t, err)
+	assert.Empty(t, at.Parent, "nothing moved")
+
+	execSQL(t, f.pool, `UPDATE orgs SET cowork_default_role = 'view' WHERE grn = $1`, f.org.String())
+	execSQL(t, f.pool, `UPDATE cowork_shares SET role = 'edit', page_only = true WHERE recipient_grn = $1`, cy)
+	require.NoError(t, move(false), "a share of the page alone gives nothing under it")
+	_, err = f.store.MoveNode(ctx, f.org, f.owner, page.ID, document.NodeMove{})
+	require.NoError(t, err)
+	execSQL(t, f.pool, `UPDATE cowork_shares SET role = 'manage', page_only = false WHERE recipient_grn = $1`, cy)
+	require.ErrorIs(t, move(false), document.ErrMoveGains)
+	require.NoError(t, move(true), "who manages it moves it")
+}
+
 // TestCoworkAccess_AListWaitsForAMoveThatIsUnderWay holds that setting a
 // page's list takes the lock a move holds.
 func TestCoworkAccess_AListWaitsForAMoveThatIsUnderWay(t *testing.T) {

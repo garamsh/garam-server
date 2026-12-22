@@ -382,13 +382,32 @@ say.
   rotation's rollover counts as a withdrawal of the key it retired.
 - 2026-12-22 — A move asked `document.write` on the page and on where it
   goes, and `document.manage` only where the restricted pages above it
-  changed. A page moved under one the mover manages gave them `manage`
-  on it and on what is under it, though they held it to edit. Such a
-  move now needs `document.manage` on the page and is refused with
-  `cowork.move_gains`. It holds for an ordinary share as for one of the
-  page alone. A move under a page the mover does not manage, one to the
-  top and one of a page shared only to those listed give the mover
-  nothing more, and are asked as before.
+  changed. A page moved under one shared with somebody gave them that
+  role on it and on what is under it, so whoever held it to edit could
+  raise anybody, themselves among them. A move that gives anybody a
+  higher role now needs `document.manage` on the page, as sharing it
+  does, and is refused with `cowork.move_gains`.
+  - It is told by the shares and not by asking about each person. A
+    share of the page it goes under, or of one above that, raises its
+    recipient where the page's own shares and those above it now give
+    the same recipient no role as high. One of a page alone is not
+    counted, and nor is one to a person or a team that gives no more
+    than the organization's default role. A bot does not hold that role,
+    so any share gives one more.
+  - A permit an organization wrote itself is no share. The policy
+    service is asked whether the mover manages the page it goes under,
+    so one that would raise the mover is seen. **One that raises
+    somebody else is not**, and the move goes through: whoever wrote it
+    gave that role on whatever is put under the page.
+  - A team is compared as a team. A member who has the role by name and
+    would have it through a team counts as raised, and so does one who
+    holds it by a role on the organization.
+  - The move compares them in its own transaction, under the lock a
+    share takes.
+  - A page shared only to those listed gives what its list does wherever
+    it is, and at the top nothing is shared. A move that changes which
+    restricted pages are above the page asks `document.manage` as
+    before.
 - 2026-12-22 — A question on a page may carry `reach` in its context,
   which says that it is of the page with what is under it
   ([ADR-0381](./0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)
