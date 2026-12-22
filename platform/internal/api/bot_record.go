@@ -1,14 +1,17 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -77,9 +80,25 @@ func (s *Server) ListPersonalBots(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	var held map[grn.GRN]presence.Status
+	if s.presences != nil && len(bots) > 0 {
+		ids := make([]grn.GRN, 0, len(bots))
+		for _, b := range bots {
+			ids = append(ids, b.GRN)
+		}
+		if held, err = s.presences.OwnBots(r.Context(), ids, time.Now().UTC()); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	out := apigen.PersonalBotList{Bots: make([]apigen.PersonalBot, 0, len(bots))}
 	for _, b := range bots {
-		out.Bots = append(out.Bots, personalBotToAPI(b))
+		bot := personalBotToAPI(b)
+		if s.presences != nil {
+			status := apigen.PresenceState(cmp.Or(held[b.GRN], presence.Offline))
+			bot.Status = &status
+		}
+		out.Bots = append(out.Bots, bot)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

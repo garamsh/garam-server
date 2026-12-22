@@ -2410,6 +2410,30 @@ func (e PolicyStatus) Valid() bool {
 	}
 }
 
+// Defines values for PresenceState.
+const (
+	PresenceAway    PresenceState = "away"
+	PresenceOffline PresenceState = "offline"
+	PresenceOnline  PresenceState = "online"
+	PresenceWorking PresenceState = "working"
+)
+
+// Valid indicates whether the value is a known member of the PresenceState enum.
+func (e PresenceState) Valid() bool {
+	switch e {
+	case PresenceAway:
+		return true
+	case PresenceOffline:
+		return true
+	case PresenceOnline:
+		return true
+	case PresenceWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PresenceStatus.
 const (
 	Away    PresenceStatus = "away"
@@ -2827,6 +2851,21 @@ const (
 func (e ListGroupsParamsMember) Valid() bool {
 	switch e {
 	case GroupMemberMe:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListPresenceParamsStates.
+const (
+	PresenceStateWorking ListPresenceParamsStates = "working"
+)
+
+// Valid indicates whether the value is a known member of the ListPresenceParamsStates enum.
+func (e ListPresenceParamsStates) Valid() bool {
+	switch e {
+	case PresenceStateWorking:
 		return true
 	default:
 		return false
@@ -3437,6 +3476,7 @@ type BotPluginsWrite struct {
 
 // BotPresenceReport defines model for BotPresenceReport.
 type BotPresenceReport struct {
+	// Status What a report of one participant says, `online`, `away` or `offline`.
 	Status PresenceStatus `json:"status"`
 }
 
@@ -5831,6 +5871,14 @@ type Group struct {
 	Name   string `json:"name"`
 	OrgGrn string `json:"orgGrn"`
 
+	// Parent The GRN of the group this one stands directly under; null at the top, and where the caller may not read that group, which nothing tells apart.
+	//
+	// Example: grn:acme/iam/group/commerce
+	Parent *string `json:"parent"`
+
+	// Path The names of the groups this one stands under, the top one first; empty at the top. It begins beneath the nearest one the caller may not read, so it is empty wherever `parent` is null. It is to read: it is no address, no operation takes it, and it changes when a group above is moved or renamed.
+	Path []string `json:"path"`
+
 	// Roles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 	Roles ScopedRoles `json:"roles"`
 }
@@ -5838,6 +5886,9 @@ type Group struct {
 // GroupCreate defines model for GroupCreate.
 type GroupCreate struct {
 	Name string `json:"name"`
+
+	// Parent The GRN of the group to make it under; absent or null for the top.
+	Parent *string `json:"parent"`
 
 	// Roles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 	Roles *ScopedRoles `json:"roles,omitempty"`
@@ -5879,6 +5930,9 @@ type GroupPage struct {
 // GroupPatch defines model for GroupPatch.
 type GroupPatch struct {
 	Name *string `json:"name,omitempty"`
+
+	// Parent The GRN of the group to move this one under, or null to move it to the top. Absent, it stays where it is.
+	Parent json.RawMessage `json:"parent,omitempty"`
 
 	// Roles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 	Roles *ScopedRoles `json:"roles,omitempty"`
@@ -7012,6 +7066,9 @@ type PersonalBot struct {
 	Grn  string `json:"grn"`
 	Name string `json:"name"`
 
+	// Status What a participant is told to be. `working` is a bot's alone: it has a task in hand and waits for nobody. A bot that waits for a person is `online`.
+	Status *PresenceState `json:"status,omitempty"`
+
 	// SwitchedOffAt When the bot was switched off (`switchOffPersonalBot`). Omitted while it is on.
 	SwitchedOffAt *time.Time `json:"switchedOffAt,omitempty"`
 }
@@ -7143,14 +7200,31 @@ type PreferencesPatch struct {
 	Notifications *NotificationsPatch `json:"notifications,omitempty"`
 }
 
+// PresenceChange What changed of an organization's statuses, as `streamPresence` sends it.
+type PresenceChange struct {
+	// Entries Each replaces the entry of the same `who`.
+	Entries []PresenceEntry `json:"entries"`
+
+	// Gone The GRNs of those to be shown no longer: who left, and whom the caller may no longer read, which nothing tells apart.
+	Gone []string `json:"gone"`
+}
+
 // PresenceEntry defines model for PresenceEntry.
 type PresenceEntry struct {
 	// SeenAt When the participant last reported.
-	SeenAt time.Time      `json:"seenAt"`
-	Status PresenceStatus `json:"status"`
+	SeenAt time.Time `json:"seenAt"`
+
+	// Since Since when the status holds. Absent until garam serves garam-server ADR-0395.
+	Since *time.Time `json:"since,omitempty"`
+
+	// Status What a participant is told to be. `working` is a bot's alone: it has a task in hand and waits for nobody. A bot that waits for a person is `online`.
+	Status PresenceState `json:"status"`
 
 	// Who The GRN of the member or bot.
 	Who string `json:"who"`
+
+	// Work The page a bot is working on, to a caller who holds `iam:document.read` on that page. Anybody else is told that the bot works and of no page.
+	Work *PresenceWork `json:"work,omitempty"`
 }
 
 // PresenceList defines model for PresenceList.
@@ -7160,14 +7234,25 @@ type PresenceList struct {
 
 // PresenceReport defines model for PresenceReport.
 type PresenceReport struct {
+	// Status What a report of one participant says, `online`, `away` or `offline`.
 	Status PresenceStatus `json:"status"`
 
 	// Who The GRN of an active registered bot the caller owns; absent for the caller.
 	Who *string `json:"who,omitempty"`
 }
 
-// PresenceStatus defines model for PresenceStatus.
+// PresenceState What a participant is told to be. `working` is a bot's alone: it has a task in hand and waits for nobody. A bot that waits for a person is `online`.
+type PresenceState string
+
+// PresenceStatus What a report of one participant says, `online`, `away` or `offline`.
 type PresenceStatus string
+
+// PresenceWork The page a bot is working on, to a caller who holds `iam:document.read` on that page. Anybody else is told that the bot works and of no page.
+type PresenceWork struct {
+	// Page The page's ID.
+	Page  string `json:"page"`
+	Title string `json:"title"`
+}
 
 // Product defines model for Product.
 type Product struct {
@@ -7594,6 +7679,42 @@ type RouteReady struct {
 
 // RouteReadyStatus `True` where the route was taken and its key is there, `False` where it is not, `Unknown` where the cluster has not said.
 type RouteReadyStatus string
+
+// RunnerBot What a bot of the PC is doing.
+type RunnerBot struct {
+	// Bot The bot's GRN. A registered bot's names the organization whose workspace this is of; a personal bot's is under `root`, and is told to its owner alone.
+	Bot string `json:"bot"`
+
+	// Page The ID of the Cowork page it is working on, with `working` alone. It is kept only where it is a page of the bot's organization. No other word of the work is sent.
+	Page *string `json:"page,omitempty"`
+
+	// Status What a participant is told to be. `working` is a bot's alone: it has a task in hand and waits for nobody. A bot that waits for a person is `online`.
+	Status PresenceState `json:"status"`
+}
+
+// RunnerReport defines model for RunnerReport.
+type RunnerReport struct {
+	// All True where `changes` replaces all that garam has of the PC. A bot that is not among them is no longer run there, or comes in the revisions that follow.
+	All *bool `json:"all,omitempty"`
+
+	// Changes The bots that changed, or with `all` every bot the PC runs, up to the first 1,000.
+	Changes *[]RunnerBot `json:"changes,omitempty"`
+
+	// Revision The PC's count of its changes: with `changes`, the count these make it; without, the one it is at.
+	Revision int64 `json:"revision"`
+}
+
+// RunnerState defines model for RunnerState.
+type RunnerState struct {
+	// Errands True where a task that the caller gave to a bot of this PC waits to be taken. garam gives none yet, and answers false.
+	Errands bool `json:"errands"`
+
+	// Refused The GRNs of the bots the caller may not report for, whose entries were not kept.
+	Refused []string `json:"refused"`
+
+	// Revision The revision garam holds of the PC; 0 where it holds none.
+	Revision int64 `json:"revision"`
+}
 
 // ScopedRoles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 type ScopedRoles = []Role
@@ -8517,6 +8638,15 @@ type ListPluginVersionsParams struct {
 	Reference string `form:"reference" json:"reference"`
 }
 
+// ListPresenceParams defines parameters for ListPresence.
+type ListPresenceParams struct {
+	// States The statuses the caller knows beside `online`, `away` and `offline`. With `working`, a bot at work is told as that and its entry may have `work`. Any other word is 400. garam does not read this yet, and answers as without it.
+	States *[]ListPresenceParamsStates `form:"states,omitempty" json:"states,omitempty"`
+}
+
+// ListPresenceParamsStates defines parameters for ListPresence.
+type ListPresenceParamsStates string
+
 // AddOrderResultParams defines parameters for AddOrderResult.
 type AddOrderResultParams struct {
 	// Name The file's name, without a path.
@@ -8732,6 +8862,9 @@ type ChangeMyPasswordJSONRequestBody = PasswordChange
 
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
+
+// ReportMyRunnerJSONRequestBody defines body for ReportMyRunner for application/json ContentType.
+type ReportMyRunnerJSONRequestBody = RunnerReport
 
 // CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
 type CreateOrgJSONRequestBody = OrganizationCreate
@@ -9407,6 +9540,9 @@ type ServerInterface interface {
 	// UpdateMyPreferences Change the signed-in user's preferences.
 	// (PATCH /v1/me/preferences)
 	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
+	// ReportMyRunner Tell what the bots of the caller's PC are doing.
+	// (PUT /v1/me/runner)
+	ReportMyRunner(w http.ResponseWriter, r *http.Request)
 	// ListMySessions List the signed-in user's sessions, browser and CLI.
 	// (GET /v1/me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
@@ -9903,7 +10039,7 @@ type ServerInterface interface {
 	// GetGroup Get a group. Requires the `member` role.
 	// (GET /v1/orgs/{org}/groups/{group})
 	GetGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
-	// UpdateGroup Rename a group. Requires the `admin` role.
+	// UpdateGroup Rename a group or move it under another. Requires the `admin` role.
 	// (PATCH /v1/orgs/{org}/groups/{group})
 	UpdateGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// PutGroupGrant Give a team a role on the organization or one of its projects. Requires `iam:policy.attach` on the organization.
@@ -10115,10 +10251,13 @@ type ServerInterface interface {
 	ListPlugins(w http.ResponseWriter, r *http.Request, org Org)
 	// ListPresence Who of the organization is online. Requires `iam:presence.read`.
 	// (GET /v1/orgs/{org}/presence)
-	ListPresence(w http.ResponseWriter, r *http.Request, org Org)
+	ListPresence(w http.ResponseWriter, r *http.Request, org Org, params ListPresenceParams)
 	// ReportPresence Report a participant's status. Requires `iam:presence.report`.
 	// (PUT /v1/orgs/{org}/presence)
 	ReportPresence(w http.ResponseWriter, r *http.Request, org Org)
+	// StreamPresence Follow who of the organization is online or at work. Requires `iam:presence.read`.
+	// (GET /v1/orgs/{org}/presence/stream)
+	StreamPresence(w http.ResponseWriter, r *http.Request, org Org)
 	// AddProductItem Add an item to a process. Requires `iam:product.work`.
 	// (POST /v1/orgs/{org}/product-items)
 	AddProductItem(w http.ResponseWriter, r *http.Request, org Org)
@@ -12028,6 +12167,20 @@ func (siw *ServerInterfaceWrapper) UpdateMyPreferences(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMyPreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportMyRunner operation middleware
+func (siw *ServerInterfaceWrapper) ReportMyRunner(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportMyRunner(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20767,8 +20920,24 @@ func (siw *ServerInterfaceWrapper) ListPresence(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPresenceParams
+
+	// ------------- Optional query parameter "states" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "states", r.URL.Query(), &params.States, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "states"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "states", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListPresence(w, r, org)
+		siw.Handler.ListPresence(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20795,6 +20964,32 @@ func (siw *ServerInterfaceWrapper) ReportPresence(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReportPresence(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamPresence operation middleware
+func (siw *ServerInterfaceWrapper) StreamPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamPresence(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24540,6 +24735,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOnBot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.GetBotSwitch)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOffBot)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/runner", wrapper.ReportMyRunner)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)
@@ -24767,6 +24963,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments/{comment}", wrapper.ChangeBotCoworkSharedPageComment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/presence", wrapper.ListPresence)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/presence", wrapper.ReportPresence)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/presence/stream", wrapper.StreamPresence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/work-items", wrapper.ListWorkItems)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/work-items", wrapper.GiveWork)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/work-items/{item}", wrapper.ChangeWorkItem)

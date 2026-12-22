@@ -115,8 +115,8 @@ type Draft struct {
 }
 
 // Store keeps the organizations' presence and work. Every read and
-// write is of one organization, and one organization's participant never
-// reaches another's.
+// write is of one organization, and one organization's participant
+// never reaches another's.
 type Store interface {
 	// Participant answers whether who is a member, a bot or an active
 	// registered bot of the organization.
@@ -128,10 +128,19 @@ type Store interface {
 	// Report keeps what a runner of one participant says at now, unless
 	// it said the same under MinGap ago.
 	Report(ctx context.Context, w Word, now time.Time) error
+	// ReportPC keeps what a PC says of its bots at now, as PCReport has
+	// it, and answers the revision it holds of the PC after it.
+	ReportPC(ctx context.Context, p PCReport, now time.Time) (int64, error)
 	// Entries answers the status that holds at now of every participant
 	// of the organization a runner has said one of, by GRN; one who left
 	// is not among them.
 	Entries(ctx context.Context, org grn.GRN, now time.Time) ([]Entry, error)
+	// OwnBots answers the status that holds at now of each of a person's
+	// own bots that a runner has said one of.
+	OwnBots(ctx context.Context, bots []grn.GRN, now time.Time) (map[grn.GRN]Status, error)
+	// ActiveBots answers which of bots are active registered bots of the
+	// organization.
+	ActiveBots(ctx context.Context, org grn.GRN, bots []grn.GRN) ([]grn.GRN, error)
 	// Give keeps d from givenBy, which the caller has checked, working.
 	Give(ctx context.Context, org grn.GRN, givenBy string, d Draft) (Item, error)
 	// Items answers the work items of assignee, the open ones first and

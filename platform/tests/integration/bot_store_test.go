@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/presence"
+	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -366,8 +367,25 @@ func TestBotStore_ReportsPresenceUnderTheFenceAndTheFloor(t *testing.T) {
 		require.NoError(t, err)
 	}
 	atWork()
+	// No report says that the work ended, so the database announces it.
+	feed := presencepg.NewFeed(p)
+	changed, stop := feed.Follow(acme)
+	defer stop()
+	listening, end := context.WithCancel(ctx)
+	stopped := make(chan error, 1)
+	go func() { stopped <- feed.Receive(listening) }()
+	defer func() { end(); <-stopped }()
+	told := func(what string) {
+		select {
+		case <-changed:
+		case <-time.After(5 * time.Second):
+			require.FailNow(t, "not told of "+what)
+		}
+	}
+	told("the feed listening")
 	_, err = p.Exec(ctx, `UPDATE bot_executions SET lineage = gen_random_uuid() WHERE bot_grn = $1`, held.String())
 	require.NoError(t, err)
+	told("a replaced bot")
 	status, _ = read()
 	assert.Equal(t, "online", status, "a new lineage")
 	atWork()

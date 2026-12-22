@@ -63,6 +63,10 @@ type Service interface {
 	// serving browsers runs it; one that holds no subscription has
 	// nothing to deliver to.
 	Receive(ctx context.Context) error
+	// Deliver hands an announced event to the subscriptions this process
+	// holds, for one that hears the relay beside other channels and so
+	// does not run Receive.
+	Deliver(bot grn.GRN, e Event)
 }
 
 // service holds one entry per open subscription and none per bot: a
@@ -123,14 +127,14 @@ func (s *service) Watchers(ctx context.Context, caller, bot grn.GRN) (int, error
 }
 
 func (s *service) Receive(ctx context.Context) error {
-	return s.relay.Receive(ctx, s.deliver)
+	return s.relay.Receive(ctx, s.Deliver)
 }
 
-// deliver hands the event to the subscriptions on that bot. It walks
+// Deliver hands the event to the subscriptions on that bot. It walks
 // the open watches rather than indexing them by bot: watching is
 // exceptional, and an index would be the per-bot state ADR-0022 says
 // an unwatched bot must not have.
-func (s *service) deliver(bot grn.GRN, e Event) {
+func (s *service) Deliver(bot grn.GRN, e Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, sub := range s.open {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"sync"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -26,15 +26,6 @@ const LiveChannel = "garam_live_update"
 // followBuffer is how many events a follower may hold unread before it
 // loses the next ones.
 const followBuffer = 64
-
-// How long Receive waits before reopening a connection, as the watch
-// relay's does: short at first, because every open stream is silent
-// until it reconnects, and capped so a database that is down is not
-// retried into an outage.
-const (
-	feedReconnectMin = 100 * time.Millisecond
-	feedReconnectMax = 30 * time.Second
-)
 
 // liveAnnouncement is what a notification carries: which node something
 // happened to, and either the revision it kept an update at, the bot
@@ -68,7 +59,7 @@ type follower struct {
 var _ document.LiveFeed = (*Feed)(nil)
 
 // NewFeed constructs a Feed over pool, which opens the updates with
-// keys. Receive must run for it to deliver.
+// keys. It delivers while it is listened to.
 func NewFeed(pool *pgxpool.Pool, keys *seal.Keyring) *Feed {
 	return &Feed{pool: pool, keys: keys, followers: map[string]map[*follower]struct{}{}}
 }
@@ -120,61 +111,41 @@ func (f *Feed) deliver(node string, e document.LiveEvent) {
 	}
 }
 
-// Receive delivers announced updates until ctx is done. It holds one
-// connection for the process, and answers every failure by
-// reconnecting; an update announced while no connection was open is
-// not delivered, which the stream's catch-up makes up for.
-func (f *Feed) Receive(ctx context.Context) error {
-	delay := feedReconnectMin
-	for {
-		connected, err := f.receive(ctx)
-		if ctx.Err() != nil {
-			return errorx.Wrap(err, "live feed: stopped", errorx.KindUnavailable)
-		}
-		if connected {
-			delay = feedReconnectMin
-		}
-		slog.WarnContext(ctx, "live feed reconnecting",
-			slog.String("error", err.Error()),
-			slog.Duration("in", delay))
-		select {
-		case <-ctx.Done():
-			return errorx.Wrap(ctx.Err(), "live feed: stopped", errorx.KindUnavailable)
-		case <-time.After(delay):
-		}
-		delay = min(delay*2, feedReconnectMax)
+// Listening is the channel announced updates are delivered from. An
+// update announced while no connection was open is not delivered, which
+// the stream's catch-up makes up for.
+func (f *Feed) Listening() pglisten.Channel {
+	return pglisten.Channel{
+		Name: LiveChannel,
+		// What is named is read from its table before it is delivered.
+		Aside: true,
+		// A page nobody here follows takes no place in the queue, which
+		// the other channels of the connection would wait behind. One
+		// that does not read is left to Notified to report.
+		Wanted: func(payload string) bool {
+			var a liveAnnouncement
+			return json.Unmarshal([]byte(payload), &a) != nil || f.followed(a.Node)
+		},
+		Notified: func(ctx context.Context, payload string) error {
+			var a liveAnnouncement
+			if err := json.Unmarshal([]byte(payload), &a); err != nil {
+				return errorx.Wrap(err, "live feed: payload", errorx.KindInternal)
+			}
+			id, err := uuid.Parse(a.Node)
+			if err != nil {
+				return errorx.Wrap(err, "live feed: node", errorx.KindInternal)
+			}
+			f.tell(ctx, a, pgtype.UUID{Bytes: id, Valid: true})
+			return nil
+		},
 	}
 }
 
-// receive holds one connection for as long as it lasts and reports
-// whether it was established.
-func (f *Feed) receive(ctx context.Context) (bool, error) {
-	conn, err := f.pool.Acquire(ctx)
-	if err != nil {
-		return false, errorx.Wrap(err, "live feed: acquire", errorx.KindUnavailable)
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN "+LiveChannel); err != nil {
-		return false, errorx.Wrap(err, "live feed: listen", errorx.KindUnavailable)
-	}
-	for {
-		n, err := conn.Conn().WaitForNotification(ctx)
-		if err != nil {
-			return true, errorx.Wrap(err, "live feed: wait", errorx.KindUnavailable)
-		}
-		var a liveAnnouncement
-		if err := json.Unmarshal([]byte(n.Payload), &a); err != nil {
-			return true, errorx.Wrap(err, "live feed: payload", errorx.KindInternal)
-		}
-		id, err := uuid.Parse(a.Node)
-		if err != nil {
-			return true, errorx.Wrap(err, "live feed: node", errorx.KindInternal)
-		}
-		if !f.followed(a.Node) {
-			continue
-		}
-		f.tell(ctx, a, pgtype.UUID{Bytes: id, Valid: true})
-	}
+// Receive listens for the Feed alone until ctx is done. A process that
+// listens to more than one channel gives Listening to pglisten.Listen
+// with the others.
+func (f *Feed) Receive(ctx context.Context) error {
+	return pglisten.Listen(ctx, f.pool, f.Listening())
 }
 
 // tell reads what a names and hands it to the node's followers. What

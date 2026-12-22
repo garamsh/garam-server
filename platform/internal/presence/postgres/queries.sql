@@ -11,6 +11,10 @@ SELECT EXISTS (
     WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active'
 )::boolean AS found;
 
+-- name: ActiveRegisteredBots :many
+SELECT b.grn FROM registered_bots b
+WHERE b.org_grn = @org_grn AND b.grn = ANY(@bots::text[]) AND b.state = 'active';
+
 -- name: MakeRunner :execrows
 INSERT INTO presence_runners (runner, owner_grn, heard_at)
 VALUES (@runner, @owner_grn, @now)
@@ -18,8 +22,8 @@ ON CONFLICT (runner) DO NOTHING;
 
 -- name: LockRunner :one
 -- Locks the row until the transaction ends and writes no new one, and
--- answers when the runner was heard before.
-SELECT heard_at FROM presence_runners WHERE runner = @runner FOR UPDATE;
+-- answers the revision it holds and when the runner was heard before.
+SELECT revision, heard_at FROM presence_runners WHERE runner = @runner FOR UPDATE;
 
 -- name: SaidOf :one
 SELECT status, page FROM presence_states WHERE runner = @runner AND participant_grn = @who;
@@ -28,6 +32,17 @@ SELECT status, page FROM presence_states WHERE runner = @runner AND participant_
 -- A time that was taken before another report's and written after it
 -- does not move the runner back.
 UPDATE presence_runners SET heard_at = greatest(heard_at, @now) WHERE runner = @runner;
+
+-- name: SetRunnerRevision :exec
+UPDATE presence_runners SET revision = @revision WHERE runner = @runner;
+
+-- name: EndOtherStates :many
+UPDATE presence_states SET status = 'offline', since = @now, page = NULL
+WHERE runner = @runner AND status <> 'offline' AND NOT participant_grn = ANY(@who::text[])
+RETURNING org_grn;
+
+-- name: AnnounceChange :exec
+SELECT pg_notify(@channel::text, o.org) FROM unnest(@orgs::text[]) AS o(org);
 
 -- name: DropOldRunners :exec
 -- One that another report holds is left for the next.
@@ -82,6 +97,11 @@ WHERE s.org_grn = @org_grn::text AND (
  OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = s.org_grn AND a.grn = s.participant_grn)
  OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = s.org_grn AND b.grn = s.participant_grn AND b.state = 'active')
 );
+
+-- name: ListSaidOfOwnBots :many
+SELECT s.participant_grn, s.status, s.since, s.page, r.heard_at
+FROM presence_states s JOIN presence_runners r ON r.runner = s.runner
+WHERE s.org_grn IS NULL AND s.participant_grn = ANY(@bots::text[]);
 
 -- name: InsertWorkItem :one
 INSERT INTO org_work_items (org_grn, assignee_grn, given_by_grn, title, context, state)
