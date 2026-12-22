@@ -22,7 +22,7 @@ import { useCommentEnv, useOpenAt } from "./comment-env";
 import { useCoworkEnv } from "./env";
 import { coworkHref } from "./links";
 
-/** How often an open shared page is read again for what others wrote. */
+/** How often an open shared page is read again. */
 export const SHARED_LIVE_MS = 5000;
 
 export interface SharedViewProps {
@@ -44,8 +44,8 @@ const changed = (a: CoworkSharedPage, b: CoworkSharedPage) =>
   newer(a, b) || (a.version === b.version && a.role !== b.role);
 
 /**
- * The page as last read, with its lines: what the server drew, then what
- * a poll finds, one read at a time.
+ * The page as last read, with its lines: what the server drew, then
+ * what a poll finds, one read at a time.
  */
 function useShared(drawn: CoworkSharedPage) {
   const router = useRouter();

@@ -3,11 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { conversationHref } from "@/app/console/_components/cowork/links";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import SharedPage from "@/app/console/shared/[share]/page";
 import { en } from "@/lib/messages/en";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
@@ -46,7 +47,7 @@ const said = (id: string, body: string) => ({
   at: "2026-12-20T09:00:00Z",
 });
 
-/** The conversations at `url` as ADR-0379 answers them, and what is sent. */
+/** Answers the conversations at `url`, and keeps what is sent. */
 function conversations(url: string, ...bodies: string[]) {
   const comments = bodies.map((body, i) => said(`c-${i + 1}`, body));
   const sent: unknown[] = [];
@@ -107,6 +108,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe("the address of a conversation", () => {
+  it.each([
+    [{ org: "acme", page: "p1" }, "/console/orgs/acme/cowork/p1?comment=c%201"],
+    [{ share: "s 1" }, "/console/shared/s%201?comment=c%201"],
+  ])("is the page's with the comment named: %o", (of, href) => {
+    expect(conversationHref(of, "c 1")).toBe(href);
+  });
+});
+
 describe("the comments of an organization's page", () => {
   it("lists the conversations from the bubble and sends a comment", async () => {
     answerCowork([plan()]);
@@ -126,6 +136,7 @@ describe("the comments of an organization's page", () => {
 
   it("lets a person who may only comment say something", async () => {
     answerCowork([plan({ access: { role: "comment", own: false } })]);
+    server.use(answerPermissionChecks(() => "deny"));
     conversations(NODE);
     const user = await open();
 

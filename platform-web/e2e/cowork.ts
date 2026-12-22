@@ -46,3 +46,9 @@ export const makePage = (
     properties?: Record<string, unknown>;
   },
 ) => call<Page>(seed, "POST", "/pages", draft);
+
+export const readComments = (seed: Seed, id: string) =>
+  call<{
+    comments: { id: string; thread?: string; body: string }[];
+    threads?: { id: string; first: { resolved?: object } }[];
+  }>(seed, "GET", `/nodes/${id}/comments`);

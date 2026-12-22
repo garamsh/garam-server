@@ -186,16 +186,22 @@ page family
 their IDs between reads, since a Markdown body carries none, and reads
 an open page again every five seconds. A role on a
 page is the one the server says the reader has there (`access.role`); the
-share list says what was given. It draws no task and no conversation of
-the shared screens: it gives them no port for either. The console asks no bot to
-write: the screens' bot actions say to ask in a chat. Beside the screens
-are the web's own pin, export, public link address, comments and
-backlinks. A schedule's time, and the calendar day it
-stands on, are read in the reader's zone: the console writes the
-browser's IANA zone to the `garam-tz` cookie and draws the page again,
-and a server page reads it (`src/lib/time-zone-server.ts`), UTC until
-the browser has written it. A write's dialog opens on its first field,
-sends on Ctrl+Enter, and asks before Escape or Cancel drops what was
+share list says what was given. A page's comments are the shared
+screens' over `cowork-comments.ts`, on an organization's page and on one
+shared with the person, whose lines the shared editor draws read only;
+`?comment=` opens either at a conversation
+(`_components/cowork/links.ts` builds the address). Where the server
+serves no conversations the console shows no comment, and the bubble the
+shared header always draws opens nothing. A reply not yet sent is kept
+in the browser until sign-out. It draws no task of the shared screens:
+it gives them no port for one. The console asks no bot to write: the
+screens' bot actions say to ask in a chat. Beside the screens are the
+web's own pin, export, public link address and backlinks. A schedule's
+time, and the calendar day it stands on, are read in the reader's zone:
+the console writes the browser's IANA zone to the `garam-tz` cookie and
+draws the page again, and a server page reads it
+(`src/lib/time-zone-server.ts`), UTC until the browser has written it.
+A write's dialog opens on its first field, sends on Ctrl+Enter, and asks before Escape or Cancel drops what was
 written; dialogs, the palette and the menu sheet dim the page and open
 in 120 ms, which `src/app/overlays.css` is authoritative for. A menu
 click keeps the screen on show: the organization's sections, Home and

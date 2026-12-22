@@ -4,7 +4,7 @@ import { forgetUnsent } from "@garam/design/cowork/window/unsent.ts";
 const PREFIX = "garam-cowork-unsent:";
 
 /**
- * What is written and not sent, kept in this browser and told to nobody.
+ * What is written and not sent, kept in this browser, told to nobody.
  * The screens' key names the writer and their organization.
  */
 export const replyStore: ReplyStore = {
@@ -22,7 +22,10 @@ export const replyStore: ReplyStore = {
 /** Drops all that was not sent, as the person signs out. */
 export function dropUnsent() {
   forgetUnsent();
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+  const kept = Array.from({ length: localStorage.length }, (_, i) =>
+    localStorage.key(i),
+  );
+  for (const key of kept) {
+    if (key?.startsWith(PREFIX)) localStorage.removeItem(key);
   }
 }

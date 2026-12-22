@@ -55,7 +55,7 @@ async function reply<T>(run: () => Promise<T>): Promise<CommentReply<T>> {
   try {
     return { ok: true, value: await run() };
   } catch (error) {
-    // Throws what is no refusal of the API's, a redirect to sign in too.
+    // Throws what is no refusal of the API's, a sign-in redirect too.
     refusal(error);
     const api = error instanceof GaramApiError ? error : null;
     return {
