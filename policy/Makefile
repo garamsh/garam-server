@@ -9,7 +9,7 @@
 include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
-.PHONY: ci format lint test build gen check-gen stack-up suites integration compile-cache
+.PHONY: ci format lint test build gen check-gen stack-up suites suites-parts integration compile-cache
 
 ci: format lint test build check-gen
 
@@ -123,6 +123,11 @@ $(CVC5):
 	rm $@.zip
 
 suites: integration
+
+# The suites as CI runs them, with the verb of deploy/local that brings
+# up what they need (tooling/ci/affected.sh).
+suites-parts:
+	@echo integration db-up
 
 # `#[sqlx::test]` draws every test's connections from one budget per
 # test binary: the master pool holds 20 (sqlx-postgres 0.9.0
