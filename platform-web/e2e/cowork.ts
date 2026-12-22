@@ -30,6 +30,13 @@ type Page = { id: string; version: number; title: string; body?: string };
 export const readPage = (seed: Seed, id: string) =>
   call<Page>(seed, "GET", `/pages/${id}`);
 
+export const readSharing = (seed: Seed, id: string) =>
+  call<{ shares: { recipient: string; role: string }[] }>(
+    seed,
+    "GET",
+    `/nodes/${id}/sharing`,
+  );
+
 /** Makes a page at the top of the Cowork, with what it is given. */
 export const makePage = (
   seed: Seed,
