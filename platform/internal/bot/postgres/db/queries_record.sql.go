@@ -1334,41 +1334,6 @@ func (q *Queries) ReplaceToken(ctx context.Context, arg ReplaceTokenParams) erro
 	return err
 }
 
-const reportBotPresence = `-- name: ReportBotPresence :exec
-INSERT INTO org_presence (org_grn, participant_grn, status, seen_at)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_grn, participant_grn)
-DO UPDATE SET status = EXCLUDED.status, seen_at = EXCLUDED.seen_at
-WHERE (org_presence.status = EXCLUDED.status AND org_presence.seen_at <= $5)
-   OR (org_presence.status <> EXCLUDED.status AND org_presence.seen_at <= $6)
-`
-
-type ReportBotPresenceParams struct {
-	OrgGrn        string
-	Who           string
-	Status        string
-	SeenAt        pgtype.Timestamptz
-	SameBefore    pgtype.Timestamptz
-	ChangedBefore pgtype.Timestamptz
-}
-
-// ReportBotPresence keeps the bot's status in the organization's
-// presence, under the write floor ADR-0278 sets: a report of the same
-// status needs the last one older than same_before, and a change of
-// status older than changed_before. One the floor refuses changes
-// nothing.
-func (q *Queries) ReportBotPresence(ctx context.Context, arg ReportBotPresenceParams) error {
-	_, err := q.db.Exec(ctx, reportBotPresence,
-		arg.OrgGrn,
-		arg.Who,
-		arg.Status,
-		arg.SeenAt,
-		arg.SameBefore,
-		arg.ChangedBefore,
-	)
-	return err
-}
-
 const reportBotProvisioningState = `-- name: ReportBotProvisioningState :one
 UPDATE bots SET
     provisioning_state = $1,

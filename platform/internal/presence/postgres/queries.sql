@@ -11,28 +11,65 @@ SELECT EXISTS (
     WHERE b.org_grn = @org_grn AND b.grn = @who AND b.state = 'active'
 )::boolean AS found;
 
--- name: ReportPresence :exec
-INSERT INTO org_presence (org_grn, participant_grn, status, seen_at)
-VALUES (@org_grn, @who, @status, @seen_at)
-ON CONFLICT (org_grn, participant_grn)
-DO UPDATE SET status = EXCLUDED.status, seen_at = EXCLUDED.seen_at
--- A write the floor refuses changes nothing: a report of the same status
--- needs the last one to be older than @same_before, and a change of
--- status older than @changed_before (ADR-0278 decision 1).
-WHERE (org_presence.status = EXCLUDED.status AND org_presence.seen_at <= @same_before)
-   OR (org_presence.status <> EXCLUDED.status AND org_presence.seen_at <= @changed_before);
+-- name: HoldRunner :one
+-- Locks the runner's row until the transaction ends, making it where
+-- there is none, and answers it as it was: when it was heard before.
+INSERT INTO presence_runners (runner, owner_grn, heard_at)
+VALUES (@runner, @owner_grn, @now)
+ON CONFLICT (runner) DO UPDATE SET runner = EXCLUDED.runner
+RETURNING heard_at, (xmax = 0)::boolean AS made;
 
--- name: ListPresence :many
--- Only a participant the organization still has: a member who left, a
+-- name: SaidOf :one
+SELECT status, page FROM presence_states WHERE runner = @runner AND participant_grn = @who;
+
+-- name: HearRunner :exec
+-- A time that was taken before another report's and written after it
+-- does not move the runner back.
+UPDATE presence_runners SET heard_at = greatest(heard_at, @now) WHERE runner = @runner;
+
+-- name: DropOldRunners :exec
+-- One that another report holds is left for the next.
+DELETE FROM presence_runners WHERE runner IN (
+    SELECT o.runner FROM presence_runners o
+    WHERE o.owner_grn = @owner_grn AND o.heard_at < @before
+    FOR UPDATE SKIP LOCKED
+);
+
+-- name: ReviveStates :many
+-- What a runner said before it fell silent holds from now, once it is
+-- heard again.
+UPDATE presence_states SET since = @now
+WHERE runner = @runner AND status <> 'offline'
+RETURNING org_grn;
+
+-- name: KeepStates :many
+-- A page is kept where it is of the participant's organization. A row
+-- that says what is held already is not written.
+INSERT INTO presence_states (runner, participant_grn, org_grn, status, since, page)
+SELECT @runner, d.who, NULLIF(d.org, ''), d.status, @now, n.id
+FROM (
+    SELECT unnest(@who::text[]) AS who, unnest(@org::text[]) AS org,
+           unnest(@status::text[]) AS status, unnest(@page::text[]) AS page
+) d
+LEFT JOIN cowork_nodes n ON n.id = NULLIF(d.page, '')::uuid AND n.org_grn = d.org
+ON CONFLICT (runner, participant_grn) DO UPDATE
+SET org_grn = EXCLUDED.org_grn, status = EXCLUDED.status, page = EXCLUDED.page,
+    since = CASE WHEN presence_states.status = EXCLUDED.status THEN presence_states.since ELSE EXCLUDED.since END
+WHERE (presence_states.org_grn, presence_states.status, presence_states.page)
+      IS DISTINCT FROM (EXCLUDED.org_grn, EXCLUDED.status, EXCLUDED.page)
+RETURNING org_grn;
+
+-- name: ListSaid :many
+-- Only of a participant the organization still has: a member who left, a
 -- bot that was deleted and a bot whose registration ended are not
--- listed, whatever they last reported.
-SELECT p.participant_grn, p.status, p.seen_at FROM org_presence p
-WHERE p.org_grn = @org_grn AND (
-    EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = p.org_grn AND m.user_grn = p.participant_grn)
- OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = p.org_grn AND a.grn = p.participant_grn)
- OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = p.org_grn AND b.grn = p.participant_grn AND b.state = 'active')
-)
-ORDER BY p.participant_grn;
+-- listed, whatever was last said of them.
+SELECT s.participant_grn, s.status, s.since, s.page, r.heard_at
+FROM presence_states s JOIN presence_runners r ON r.runner = s.runner
+WHERE s.org_grn = @org_grn::text AND (
+    EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = s.org_grn AND m.user_grn = s.participant_grn)
+ OR EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = s.org_grn AND a.grn = s.participant_grn)
+ OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.org_grn = s.org_grn AND b.grn = s.participant_grn AND b.state = 'active')
+);
 
 -- name: InsertWorkItem :one
 INSERT INTO org_work_items (org_grn, assignee_grn, given_by_grn, title, context, state)

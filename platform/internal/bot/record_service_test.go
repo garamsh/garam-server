@@ -112,11 +112,11 @@ func (s *memoryStore) ReportRuntimeState(_ context.Context, botGRN grn.GRN, epoc
 	return a, nil
 }
 
-func (s *memoryStore) ReportPresence(_ context.Context, botGRN grn.GRN, epoch int, status presence.Status, _ Fencing) error {
+func (s *memoryStore) ReportPresence(_ context.Context, botGRN grn.GRN, epoch int, doing presence.Doing, _ Fencing) error {
 	if _, err := s.reportable(botGRN, epoch); err != nil {
 		return err
 	}
-	s.presences[botGRN] = status
+	s.presences[botGRN] = doing.Status
 	return nil
 }
 
@@ -291,17 +291,17 @@ func TestService_ReportPresenceIsAcceptedOnlyFromTheBotItself(t *testing.T) {
 	held := place(t, store, operator)
 	sibling := place(t, store, operator)
 
-	require.NoError(t, svc.ReportPresence(ctx, held.Bot, held.Bot, 1, presence.Online, Fencing{Bot: held.Bot}))
+	require.NoError(t, svc.ReportPresence(ctx, held.Bot, held.Bot, 1, presence.Doing{Status: presence.Online}, Fencing{Bot: held.Bot}))
 	assert.Equal(t, presence.Online, store.presences[held.Bot])
 
-	assert.ErrorIs(t, svc.ReportPresence(ctx, sibling.Bot, held.Bot, 1, presence.Away, Fencing{Bot: held.Bot}), ErrNotTheBot)
-	assert.ErrorIs(t, svc.ReportPresence(ctx, operator, held.Bot, 1, presence.Away, Fencing{Bot: held.Bot}), ErrNotTheBot)
+	assert.ErrorIs(t, svc.ReportPresence(ctx, sibling.Bot, held.Bot, 1, presence.Doing{Status: presence.Away}, Fencing{Bot: held.Bot}), ErrNotTheBot)
+	assert.ErrorIs(t, svc.ReportPresence(ctx, operator, held.Bot, 1, presence.Doing{Status: presence.Away}, Fencing{Bot: held.Bot}), ErrNotTheBot)
 	assert.Equal(t, presence.Online, store.presences[held.Bot], "a refused report was recorded")
 
 	reassigned, err := store.Assign(ctx, held.Bot, operator)
 	require.NoError(t, err)
 	require.Equal(t, 2, reassigned.Epoch)
-	assert.ErrorIs(t, svc.ReportPresence(ctx, held.Bot, held.Bot, 1, presence.Away, Fencing{Bot: held.Bot}), ErrStaleEpoch)
-	require.NoError(t, svc.ReportPresence(ctx, held.Bot, held.Bot, 2, presence.Away, Fencing{Bot: held.Bot}))
+	assert.ErrorIs(t, svc.ReportPresence(ctx, held.Bot, held.Bot, 1, presence.Doing{Status: presence.Away}, Fencing{Bot: held.Bot}), ErrStaleEpoch)
+	require.NoError(t, svc.ReportPresence(ctx, held.Bot, held.Bot, 2, presence.Doing{Status: presence.Away}, Fencing{Bot: held.Bot}))
 	assert.Equal(t, presence.Away, store.presences[held.Bot])
 }

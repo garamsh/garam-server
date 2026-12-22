@@ -16,18 +16,20 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/presence/postgres/db"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // Store keeps the presence and work of the organizations.
 type Store struct {
-	q *db.Queries
+	pool *pgxpool.Pool
+	q    *db.Queries
 }
 
 var _ presence.Store = (*Store)(nil)
 
 // New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{q: db.New(pool)} }
+func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
 // Participant implements presence.Store.
 func (s *Store) Participant(ctx context.Context, org grn.GRN, who string) (bool, error) {
@@ -48,29 +50,86 @@ func (s *Store) ActiveBot(ctx context.Context, org grn.GRN, who string) (bool, e
 }
 
 // Report implements presence.Store.
-func (s *Store) Report(ctx context.Context, org grn.GRN, who string, st presence.Status, now time.Time) error {
-	err := s.q.ReportPresence(ctx, db.ReportPresenceParams{
-		OrgGrn: org.String(), Who: who, Status: string(st), SeenAt: pgtype.Timestamptz{Time: now, Valid: true},
-		SameBefore:    pgtype.Timestamptz{Time: now.Add(-presence.MinGap), Valid: true},
-		ChangedBefore: pgtype.Timestamptz{Time: now.Add(-presence.MinChangeGap), Valid: true},
-	})
+func (s *Store) Report(ctx context.Context, w presence.Word, now time.Time) error {
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return pgxerr.Classify(err, "report presence", nil, nil)
+		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := Report(ctx, tx, w, now); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errorx.Wrap(err, "commit", errorx.KindUnavailable)
+	}
+	return nil
+}
+
+// Report is Store.Report inside a transaction of the caller's, for a
+// report that is admitted in the transaction of its own write (ADR-0280).
+// A report that says what the runner said under presence.MinGap ago
+// writes nothing.
+func Report(ctx context.Context, tx pgx.Tx, w presence.Word, now time.Time) error {
+	q := db.New(tx)
+	held, err := q.HoldRunner(ctx, db.HoldRunnerParams{Runner: w.Runner, OwnerGrn: w.Owner.String(), Now: stamp(now)})
+	if err != nil {
+		return pgxerr.Classify(err, "hold runner", nil, nil)
+	}
+	heard := held.HeardAt.Time
+	if !held.Made {
+		said, err := q.SaidOf(ctx, db.SaidOfParams{Runner: w.Runner, Who: w.Who})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return pgxerr.Classify(err, "read what a runner said", nil, nil)
+		}
+		if err == nil && said.Status == string(w.Status) && pageText(said.Page) == w.Page && now.Sub(heard) < presence.MinGap {
+			return nil
+		}
+	}
+	if err := q.HearRunner(ctx, db.HearRunnerParams{Runner: w.Runner, Now: stamp(now)}); err != nil {
+		return pgxerr.Classify(err, "hear runner", nil, nil)
+	}
+	if !held.Made && now.Sub(heard) > presence.TTL {
+		if _, err := q.ReviveStates(ctx, db.ReviveStatesParams{Runner: w.Runner, Now: stamp(now)}); err != nil {
+			return pgxerr.Classify(err, "revive what a runner said", nil, nil)
+		}
+	}
+	if _, err := q.KeepStates(ctx, db.KeepStatesParams{
+		Runner: w.Runner, Now: stamp(now), Who: []string{w.Who}, Org: []string{w.Org.String()},
+		Status: []string{string(w.Status)}, Page: []string{w.Page},
+	}); err != nil {
+		return pgxerr.Classify(err, "keep what a runner said", nil, nil)
+	}
+	if held.Made {
+		if err := q.DropOldRunners(ctx, db.DropOldRunnersParams{OwnerGrn: w.Owner.String(), Before: stamp(now.Add(-presence.RunnerKept))}); err != nil {
+			return pgxerr.Classify(err, "drop old runners", nil, nil)
+		}
 	}
 	return nil
 }
 
 // Entries implements presence.Store.
-func (s *Store) Entries(ctx context.Context, org grn.GRN) ([]presence.Entry, error) {
-	rows, err := s.q.ListPresence(ctx, org.String())
+func (s *Store) Entries(ctx context.Context, org grn.GRN, now time.Time) ([]presence.Entry, error) {
+	rows, err := s.q.ListSaid(ctx, org.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list presence", nil, nil)
 	}
-	out := make([]presence.Entry, 0, len(rows))
+	said := make([]presence.Said, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, presence.Entry{Who: r.ParticipantGrn, Status: presence.Status(r.Status), SeenAt: r.SeenAt.Time})
+		said = append(said, presence.Said{
+			Who: r.ParticipantGrn, Since: r.Since.Time, Heard: r.HeardAt.Time,
+			Doing: presence.Doing{Status: presence.Status(r.Status), Page: pageText(r.Page)},
+		})
 	}
-	return out, nil
+	return presence.Holding(said, now), nil
+}
+
+func stamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+
+func pageText(p pgtype.UUID) string {
+	if !p.Valid {
+		return ""
+	}
+	return uuid.UUID(p.Bytes).String()
 }
 
 // Give implements presence.Store.

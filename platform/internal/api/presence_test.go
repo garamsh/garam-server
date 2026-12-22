@@ -26,9 +26,8 @@ import (
 type memoryPresence struct {
 	participants map[grn.GRN]map[string]bool
 	activeBots   map[grn.GRN]map[string]bool
-	entries      map[grn.GRN]map[string]presence.Entry
+	said         map[grn.GRN]map[string]presence.Said // by runner and participant
 	items        map[grn.GRN][]presence.Item
-	refused      int // reports the write floor turned away
 }
 
 func (m *memoryPresence) Participant(_ context.Context, o grn.GRN, who string) (bool, error) {
@@ -39,32 +38,22 @@ func (m *memoryPresence) ActiveBot(_ context.Context, o grn.GRN, who string) (bo
 	return m.activeBots[o][who], nil
 }
 
-func (m *memoryPresence) Report(_ context.Context, o grn.GRN, who string, s presence.Status, now time.Time) error {
-	if m.entries[o] == nil {
-		m.entries[o] = map[string]presence.Entry{}
+func (m *memoryPresence) Report(_ context.Context, w presence.Word, now time.Time) error {
+	if m.said[w.Org] == nil {
+		m.said[w.Org] = map[string]presence.Said{}
 	}
-	if old, ok := m.entries[o][who]; ok {
-		gap := presence.MinGap
-		if old.Status != s {
-			gap = presence.MinChangeGap
-		}
-		if now.Sub(old.SeenAt) < gap {
-			m.refused++
-			return nil
-		}
-	}
-	m.entries[o][who] = presence.Entry{Who: who, Status: s, SeenAt: now}
+	m.said[w.Org][w.Runner+" "+w.Who] = presence.Said{Who: w.Who, Since: now, Heard: now, Doing: w.Doing}
 	return nil
 }
 
-func (m *memoryPresence) Entries(_ context.Context, o grn.GRN) ([]presence.Entry, error) {
-	var out []presence.Entry
-	for who, e := range m.entries[o] {
-		if m.participants[o][who] {
-			out = append(out, e)
+func (m *memoryPresence) Entries(_ context.Context, o grn.GRN, now time.Time) ([]presence.Entry, error) {
+	var said []presence.Said
+	for _, s := range m.said[o] {
+		if m.participants[o][s.Who] {
+			said = append(said, s)
 		}
 	}
-	return out, nil
+	return presence.Holding(said, now), nil
 }
 
 func (m *memoryPresence) Give(_ context.Context, o grn.GRN, givenBy string, d presence.Draft) (presence.Item, error) {
@@ -127,7 +116,7 @@ func newPresenceFixture(t *testing.T) *presenceFixture {
 			userGRNOf("reader-sub").String(): true, bot: true,
 		}},
 		activeBots: map[grn.GRN]map[string]bool{o: {bot: true}},
-		entries:    map[grn.GRN]map[string]presence.Entry{},
+		said:       map[grn.GRN]map[string]presence.Said{},
 		items:      map[grn.GRN][]presence.Item{},
 	}
 	f.server.WithPresence(store)
@@ -175,13 +164,33 @@ func TestPresence_AMemberReportsTheirOwnStatusAndEveryoneReadsIt(t *testing.T) {
 func TestPresence_AReportHoldsOnlyWhileItIsFresh(t *testing.T) {
 	f := newPresenceFixture(t)
 	member := userGRNOf("member-sub").String()
-	f.store.entries[orgGRNOf(f.slug)] = map[string]presence.Entry{
-		member: {Who: member, Status: presence.Online, SeenAt: time.Now().Add(-presence.TTL - time.Second)},
+	long := time.Now().Add(-presence.TTL - time.Second)
+	f.store.said[orgGRNOf(f.slug)] = map[string]presence.Said{
+		"gone": {Who: member, Since: long, Heard: long, Doing: presence.Doing{Status: presence.Online}},
 	}
 	assert.Equal(t, apigen.Offline, f.statuses(t, f.admin, f.path("/presence"))[member], "an old report is offline")
 
 	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"offline"}`, f.member).Code)
 	assert.Equal(t, apigen.Offline, f.statuses(t, f.admin, f.path("/presence"))[member], "and so is one who said so")
+}
+
+// A client of before refuses a word it does not know, so a bot at work
+// is online to it (ADR-0395 decision 4).
+func TestPresence_ABotAtWorkIsListedOnline(t *testing.T) {
+	f := newPresenceFixture(t)
+	o := orgGRNOf(f.slug)
+	require.NoError(t, f.store.Report(context.Background(), presence.BotWord(o, mustGRN(t, f.bot), presence.Doing{Status: presence.AtWork}), time.Now()))
+	assert.Equal(t, apigen.Online, f.statuses(t, f.reader, f.path("/presence"))[f.bot])
+}
+
+// Each session is a runner of its own, so one that says it is gone
+// leaves what another says (ADR-0395 decision 1).
+func TestPresence_AnotherSessionKeepsAMemberOnline(t *testing.T) {
+	f := newPresenceFixture(t)
+	o, member := orgGRNOf(f.slug), userGRNOf("member-sub")
+	require.NoError(t, f.store.Report(context.Background(), presence.PersonWord(o, member, "another", presence.Online), time.Now()))
+	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"offline"}`, f.member).Code)
+	assert.Equal(t, apigen.Online, f.statuses(t, f.reader, f.path("/presence"))[member.String()])
 }
 
 func TestPresence_AMemberReportsForTheirOwnBotAndNoOneElses(t *testing.T) {
@@ -356,31 +365,6 @@ func TestPresenceAndWork_AnotherOrganizationReadsAndWritesNothingOfThisOne(t *te
 	assert.Equal(t, presence.Working, f.store.items[orgGRNOf(f.slug)][0].State)
 }
 
-func TestPresence_AReportComingSoonerThanTheFloorChangesNothing(t *testing.T) {
-	f := newPresenceFixture(t)
-	member := userGRNOf("member-sub").String()
-	org := orgGRNOf(f.slug)
-
-	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"online"}`, f.member).Code)
-	first := f.store.entries[org][member].SeenAt
-
-	// The same status again at once is accepted and writes nothing.
-	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"online"}`, f.member).Code)
-	assert.Equal(t, 1, f.store.refused)
-	assert.Equal(t, first, f.store.entries[org][member].SeenAt)
-
-	// A change of status inside the change floor is turned away too.
-	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"away"}`, f.member).Code)
-	assert.Equal(t, 2, f.store.refused)
-	assert.Equal(t, apigen.Online, f.statuses(t, f.admin, f.path("/presence"))[member])
-
-	// Once the last write is older than the floor a report lands again.
-	f.store.entries[org][member] = presence.Entry{Who: member, Status: presence.Online, SeenAt: time.Now().Add(-presence.MinGap - time.Second)}
-	assert.Equal(t, http.StatusNoContent, f.do(t, "PUT", f.path("/presence"), `{"status":"online"}`, f.member).Code)
-	assert.True(t, f.store.entries[org][member].SeenAt.After(first.Add(-time.Second)))
-	assert.Equal(t, 2, f.store.refused)
-}
-
 func TestPresence_ARegisteredBotReportsForItselfWithItsOwnCredential(t *testing.T) {
 	f := newPresenceFixture(t)
 	bot, token := f.activeBot(t)
@@ -396,10 +380,6 @@ func TestPresence_ARegisteredBotReportsForItselfWithItsOwnCredential(t *testing.
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PUT", path, `{"status":"away"}`, f.member).Code,
 		"the owner's session does not report as the bot")
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PUT", path, `{"status":"away"}`, f.admin).Code)
-
-	// The write floor holds for a bot as for a member.
-	assert.Equal(t, http.StatusNoContent, f.bearerDo(t, "PUT", path, `{"status":"online"}`, token).Code)
-	assert.Equal(t, 1, f.store.refused)
 
 	// A registration that is no longer active is not found, whatever
 	// the credential still says.
@@ -435,7 +415,7 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 	slug := bot.Grn[len("grn:"+f.slug+"/iam/bot/"):]
 	assert.Equal(t, http.StatusNotFound,
 		f.bearerDo(t, "PUT", "/orgs/"+elsewhere+"/registered-bots/"+slug+"/presence", body, token).Code)
-	assert.Empty(t, f.store.entries[orgGRNOf(elsewhere)])
+	assert.Empty(t, f.store.said[orgGRNOf(elsewhere)])
 
 	// No credential, an empty one, a wrong scheme and one that is not a bot's.
 	for name, header := range map[string]string{

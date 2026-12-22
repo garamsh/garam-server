@@ -1,11 +1,12 @@
 // Package presence owns whether the members and bots of an organization
-// are online, and what each has been given to do (ADR-0278).
+// are online or at work, and what each has been given to do (ADR-0278,
+// ADR-0395).
 //
 // A person and a bot are the same kind of participant, as they are in
-// the chat (ADR-0274): both have a dot and both have work. What a
-// participant reports is a status and the moment it was reported; the
-// status that holds is read against the clock here, so one who stops
-// reporting is offline without a write.
+// the chat (ADR-0274): both have a status and both have work. What runs
+// a participant is a runner. It says a status and holds it for as long
+// as it is heard from: the status that holds is read against the clock
+// here, so one whose runner is silent is offline without a write.
 package presence
 
 import (
@@ -20,16 +21,18 @@ import (
 
 // Limits.
 const (
-	// TTL is how long a report holds: a participant whose last report is
-	// older is offline. A client reports about every half of it.
+	// TTL is how long what a runner said holds after it was last heard.
+	// A client reports about every half of it.
 	TTL = 90 * time.Second
-	// MinGap is the least time between two writes of the same status for
-	// one participant, and MinChangeGap between two changes of status: a
-	// report that comes sooner is accepted and changes nothing, so a
-	// client, however many tabs it has open, cannot make the store write
-	// faster than this (ADR-0278).
-	MinGap       = 10 * time.Second
-	MinChangeGap = 2 * time.Second
+	// MinGap is the least time between two writes of the same status by
+	// one runner: a report that comes sooner is accepted and changes
+	// nothing, so a client, however many tabs it has open, cannot make
+	// the store write faster than this (ADR-0278). A change is always
+	// kept (ADR-0395 decision 2).
+	MinGap = 10 * time.Second
+	// RunnerKept is how long a runner that is not heard is kept, for when
+	// its participants were last seen.
+	RunnerKept = 30 * 24 * time.Hour
 	// MaxTitle and MaxContext bound a work item's two lines.
 	MaxTitle   = 200
 	MaxContext = 200
@@ -40,6 +43,8 @@ const (
 // Sentinel errors.
 var (
 	ErrStatus      = errorx.NewWithCode(errorx.KindInvalidArgument, "presence.status", "presence is online, away or offline", nil)
+	ErrBotStatus   = errorx.NewWithCode(errorx.KindInvalidArgument, "presence.status", "a bot is online, working or offline", nil)
+	ErrPage        = errorx.NewWithCode(errorx.KindInvalidArgument, "presence.page", "a page is named by its ID, with working alone", nil)
 	ErrParticipant = errorx.NewWithCode(errorx.KindNotFound, "presence.participant_not_found", "member or bot not found", nil)
 	ErrTitle       = errorx.NewWithCode(errorx.KindInvalidArgument, "work.title_invalid", "a work item has a title of up to 200 characters", nil)
 	ErrContext     = errorx.NewWithCode(errorx.KindInvalidArgument, "work.context_invalid", "a work item's context is up to 200 characters", nil)
@@ -48,39 +53,25 @@ var (
 	ErrNoItem      = errorx.NewWithCode(errorx.KindNotFound, "work.not_found", "work item not found", nil)
 )
 
-// Status is what a participant reports about themselves.
+// Status is what a participant is told to be.
 type Status string
 
-// The statuses.
+// The statuses. AtWork is a bot's alone.
 const (
 	Online  Status = "online"
 	Away    Status = "away"
+	AtWork  Status = "working"
 	Offline Status = "offline"
 )
 
-// ParseStatus answers s as a status, or ErrStatus.
+// ParseStatus answers s as a status a person's client reports, or
+// ErrStatus.
 func ParseStatus(s string) (Status, error) {
 	switch v := Status(s); v {
 	case Online, Away, Offline:
 		return v, nil
 	}
 	return "", ErrStatus
-}
-
-// Entry is one participant's last report.
-type Entry struct {
-	Who    string
-	Status Status
-	SeenAt time.Time
-}
-
-// Effective is the status that holds at now: what was reported while
-// the report is fresh, offline once it is not.
-func (e Entry) Effective(now time.Time) Status {
-	if e.Status == Offline || now.Sub(e.SeenAt) > TTL {
-		return Offline
-	}
-	return e.Status
 }
 
 // State is where a work item stands.
@@ -134,13 +125,13 @@ type Store interface {
 	// organization. Who may act for it is the policy service's to
 	// decide, not this store's (ADR-0351).
 	ActiveBot(ctx context.Context, org grn.GRN, who string) (bool, error)
-	// Report keeps who's status as seen at now, unless a write of the
-	// same status is under MinGap old or a change of status under
-	// MinChangeGap.
-	Report(ctx context.Context, org grn.GRN, who string, s Status, now time.Time) error
-	// Entries answers the last report of every participant of the
-	// organization who has reported; one who left is not among them.
-	Entries(ctx context.Context, org grn.GRN) ([]Entry, error)
+	// Report keeps what a runner of one participant says at now, unless
+	// it said the same under MinGap ago.
+	Report(ctx context.Context, w Word, now time.Time) error
+	// Entries answers the status that holds at now of every participant
+	// of the organization a runner has said one of, by GRN; one who left
+	// is not among them.
+	Entries(ctx context.Context, org grn.GRN, now time.Time) ([]Entry, error)
 	// Give keeps d from givenBy, which the caller has checked, working.
 	Give(ctx context.Context, org grn.GRN, givenBy string, d Draft) (Item, error)
 	// Items answers the work items of assignee, the open ones first and

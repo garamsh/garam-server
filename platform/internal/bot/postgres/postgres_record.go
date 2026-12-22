@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/presence"
+	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -143,11 +144,11 @@ func (s *ExecutionStore) ReportRuntimeState(ctx context.Context, botGRN grn.GRN,
 	return rowToBot(row)
 }
 
-// ReportPresence records that the bot assigned at epoch is status. The
+// ReportPresence records what the bot assigned at epoch is doing. The
 // execution fence admits it first and the epoch fences it, in the one
-// transaction, as ReportRuntimeState does; the write floor then turns
-// away a report that comes too soon, which is no error.
-func (s *ExecutionStore) ReportPresence(ctx context.Context, botGRN grn.GRN, epoch int, status presence.Status, fence bot.Fencing) error {
+// transaction, as ReportRuntimeState does; a report that only repeats
+// the last too soon writes nothing, which is no error.
+func (s *ExecutionStore) ReportPresence(ctx context.Context, botGRN grn.GRN, epoch int, doing presence.Doing, fence bot.Fencing) error {
 	e, err := narrowEpoch(epoch)
 	if err != nil {
 		return err
@@ -175,14 +176,12 @@ func (s *ExecutionStore) ReportPresence(ctx context.Context, botGRN grn.GRN, epo
 	if err != nil {
 		return s.fenced(ctx, q, err, "report presence", botGRN)
 	}
-	now := time.Now().UTC()
-	if err := q.ReportBotPresence(ctx, db.ReportBotPresenceParams{
-		OrgGrn: org, Who: botGRN.String(), Status: string(status),
-		SeenAt:        pgxtype.Timestamptz(now),
-		SameBefore:    pgxtype.Timestamptz(now.Add(-presence.MinGap)),
-		ChangedBefore: pgxtype.Timestamptz(now.Add(-presence.MinChangeGap)),
-	}); err != nil {
-		return errorx.Wrap(err, "report presence", errorx.KindUnavailable)
+	orgGRN, err := grn.Parse(org)
+	if err != nil {
+		return errorx.Wrap(err, "report presence: bot org grn", errorx.KindInternal)
+	}
+	if err := presencepg.Report(ctx, tx, presence.BotWord(orgGRN, botGRN, doing), time.Now().UTC()); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return errorx.Wrap(err, "commit", errorx.KindUnavailable)

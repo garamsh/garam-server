@@ -3,7 +3,9 @@
 > Status: accepted, not built; supersedes in part ADR-0278 (decision 1's
 > report of one participant at a time) and ADR-0280 (its three
 > statuses); adds to ADR-0374, to ADR-0381, and to ADR-0368, whose
-> personal bot acts for no question here
+> personal bot acts for no question here; superseded in part by
+> ADR-0396 (decision 3's one report for a process that hosts several
+> bots)
 > Date: 2026-12-23
 
 The server's side of garam ADR-0398, which holds what the owner decided:
