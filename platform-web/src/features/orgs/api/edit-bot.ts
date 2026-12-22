@@ -7,6 +7,7 @@ import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { DeclarationParser, declarationPath } from "./declaration";
+import { withTaskTool } from "./task-tool";
 
 /**
  * What the settings form has to show: nothing yet, a form filled short
@@ -41,8 +42,9 @@ const Members = z.record(z.string(), z.unknown());
 /**
  * Writes the next generation of a bot's declaration with
  * `putInstanceDeclaration`: the object as garam holds it now, with its
- * engine, sign-in, model and accounts replaced, so every other member
- * goes back as it was. Where the generation is no longer the one the
+ * engine, sign-in, model and accounts replaced and the task tools
+ * added where it lacks them, so every other member goes back as it was.
+ * Where the generation is no longer the one the
  * form showed, nothing is written. The write carries no precondition,
  * so one landing between this read and it is not seen.
  *
@@ -94,7 +96,14 @@ export async function editBot(
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        object: { ...current.object, spec: { ...spec, agent } },
+        object: {
+          ...current.object,
+          spec: {
+            ...spec,
+            agent,
+            permissions: withTaskTool(spec.permissions),
+          },
+        },
       } satisfies components["schemas"]["DeclarationWrite"]),
     });
   } catch (error) {

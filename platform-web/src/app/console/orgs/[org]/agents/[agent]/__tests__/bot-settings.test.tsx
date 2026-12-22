@@ -56,7 +56,11 @@ const object = {
   metadata: { namespace: "org-acme", name: "g10", labels: { team: "a" } },
   spec: {
     persona: { role: "Answers", instructions: "Be brief" },
-    permissions: { tools: ["search"] },
+    permissions: {
+      tools: [{ name: "search" }],
+      secrets: [{ name: "registry" }],
+      egress: ["api.example.com"],
+    },
     placement: { node: "n1" },
     agent: {
       harness: "claude-code",
@@ -133,6 +137,10 @@ describe("editing a declared bot's settings", () => {
           ...object,
           spec: {
             ...object.spec,
+            permissions: {
+              ...object.spec.permissions,
+              tools: [{ name: "search" }, { name: "hub" }],
+            },
             agent: {
               ...object.spec.agent,
               auth: "apiKey",
@@ -145,6 +153,32 @@ describe("editing a declared bot's settings", () => {
       },
     ]);
   });
+
+  it.each([
+    ["no permissions", undefined, { tools: [{ name: "hub" }] }],
+    [
+      "the task tool already, as it was written",
+      { tools: [{ name: "hub", server: "mine" }, { name: "search" }] },
+      { tools: [{ name: "hub", server: "mine" }, { name: "search" }] },
+    ],
+  ])(
+    "gives the task tools to a bot declaring %s",
+    async (_, permissions, written) => {
+      const sent = serveDeclaration(3, {
+        ...object,
+        spec: { ...object.spec, permissions },
+      });
+      const form = renderForm();
+
+      await userEvent.setup().click(form.getByRole("button", { name: "Save" }));
+
+      await form.findByRole("status");
+      expect(sent).toHaveLength(1);
+      expect(
+        (sent[0] as { object: typeof object }).object.spec.permissions,
+      ).toEqual(written);
+    },
+  );
 
   it("keeps the accounts after the one it edits", async () => {
     const sent = serveDeclaration();
