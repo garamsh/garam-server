@@ -96,6 +96,35 @@ func TestCoworkShares_ABotThatEndsWhileItIsSharedAPageIsLeftNothing(t *testing.T
 	}
 }
 
+// TestCoworkShares_ABotEndedByAnyStatementIsLeftNothing holds that the
+// database keeps that for a statement that takes no lock itself: it
+// waits for the share being made before it looks for any.
+func TestCoworkShares_ABotEndedByAnyStatementIsLeftNothing(t *testing.T) {
+	ctx := context.Background()
+	w := newTaskWorld(t, "botendrow")
+	bot := w.bot(t).String()
+	id := w.make(t, "Secret", "", "x\n").ID
+	sharing, err := w.w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = sharing.Rollback(ctx) }()
+	_, err = sharing.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, w.w.org.String())
+	require.NoError(t, err)
+	_, err = sharing.Exec(ctx, `INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES ($1, $2, 'edit', $3)`, id, bot, w.ada)
+	require.NoError(t, err)
+	ended := started(func() error {
+		_, err := w.w.pool.Exec(ctx, `UPDATE registered_bots SET state = 'ended', ended_at = now() WHERE grn = $1`, bot)
+		return err
+	})
+	select {
+	case err := <-ended:
+		t.Fatalf("it did not wait: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	require.NoError(t, sharing.Commit(ctx))
+	require.NoError(t, <-ended)
+	assert.Zero(t, w.sharesOf(bot))
+}
+
 func started(do func() error) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- do() }()
