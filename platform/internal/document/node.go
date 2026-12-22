@@ -267,6 +267,13 @@ type Visible func(ctx context.Context, pages []Node) ([]Node, error)
 // organization.
 func Everything(_ context.Context, pages []Node) ([]Node, error) { return pages, nil }
 
+// Without is what a list of pages leaves out: Tasks each task and what
+// is under it, Files each file under a page and what is under that, a
+// file at the top staying.
+type Without struct {
+	Tasks, Files bool
+}
+
 // NodeStore keeps the organizations' Cowork pages. Every method is
 // scoped to one organization, and a page of another answers as unknown.
 type NodeStore interface {
@@ -276,9 +283,9 @@ type NodeStore interface {
 	TaskStore
 	FileStore
 	// Children answers a page of the children of the page parent, '' for
-	// the top, outside the trash, by position, after the cursor.
-	// withoutTasks leaves out each task, and everything under one.
-	Children(ctx context.Context, org grn.GRN, parent string, withoutTasks bool, after Cursor, limit int) ([]Node, error)
+	// the top, outside the trash, by position, after the cursor, less
+	// what without leaves out.
+	Children(ctx context.Context, org grn.GRN, parent string, without Without, after Cursor, limit int) ([]Node, error)
 	// AllChildren answers every child of parent outside the trash, with
 	// no body, for a view to filter and sort.
 	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
@@ -339,9 +346,11 @@ type NodeStore interface {
 	Usage(ctx context.Context, org grn.GRN) (int64, error)
 	// Tree answers every page outside the trash and the memory, by
 	// position, without bodies; the reserved page is in it, what it
-	// holds is not. withoutTasks leaves out each task and what is under
-	// it.
-	Tree(ctx context.Context, org grn.GRN, withoutTasks bool) ([]Node, error)
+	// holds is not. It is less what without leaves out.
+	Tree(ctx context.Context, org grn.GRN, without Without) ([]Node, error)
+	// Descendants answers the IDs of every page under the page id that
+	// is outside the trash.
+	Descendants(ctx context.Context, org grn.GRN, id string) ([]string, error)
 	// Trail answers the titles of the pages from the top down to the
 	// page id, itself last.
 	Trail(ctx context.Context, org grn.GRN, id string) ([]string, error)
@@ -483,6 +492,10 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 	}
 	d.Properties = props
 	if d.Sheet != nil {
+		// A draft has no reserved name: only Cowork itself makes those.
+		if err := cowork.CheckDrawer(d.Kind, d.Parent, "", *d.Sheet, nil); err != nil {
+			return NodeDraft{}, err
+		}
 		if err := d.Sheet.Check(nil); err != nil {
 			return NodeDraft{}, err
 		}
@@ -580,13 +593,30 @@ func ApplyProperties(cur Node, in *Node, editor string, version int, patch map[s
 }
 
 // ApplySheet answers the page cur with its sheet replaced over
-// version, the page in the sheet's children's properties being cur's.
+// version, the page in the sheet's children's properties being cur's. A
+// sheet that says nothing of the drawer mark keeps cur's, and one that
+// newly marks the page gets the list as its first view (ADR-0388).
 func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node, error) {
+	// Marking the memory page is refused as any marking out of place is,
+	// ahead of the refusal of every write to it.
+	if cur.Reserved != "" && sheet.Marked() {
+		return Node{}, cowork.ErrDrawer
+	}
 	if cur.Reserved != "" || cur.TrashedAt != nil {
 		return Node{}, ErrReserved
 	}
 	if version != cur.Version {
 		return Node{}, ErrConflict
+	}
+	sheet = sheet.Keep(cur.Sheet)
+	if err := cowork.CheckDrawer(cur.Kind, cur.Parent, string(cur.Reserved), sheet, cur.Sheet); err != nil {
+		return Node{}, err
+	}
+	sheet = sheet.AddList(cur.Sheet)
+	// Unmarked is kept one way, so a write that says false over a page
+	// never marked changes nothing.
+	if !sheet.Marked() {
+		sheet.Drawer = nil
 	}
 	if err := checkDeclared(&sheet); err != nil {
 		return Node{}, err

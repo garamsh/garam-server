@@ -664,6 +664,33 @@ func (e CoworkDefaultRole) Valid() bool {
 	}
 }
 
+// Defines values for CoworkErrandState.
+const (
+	CoworkErrandAsking  CoworkErrandState = "asking"
+	CoworkErrandGiven   CoworkErrandState = "given"
+	CoworkErrandStopped CoworkErrandState = "stopped"
+	CoworkErrandWaiting CoworkErrandState = "waiting"
+	CoworkErrandWorking CoworkErrandState = "working"
+)
+
+// Valid indicates whether the value is a known member of the CoworkErrandState enum.
+func (e CoworkErrandState) Valid() bool {
+	switch e {
+	case CoworkErrandAsking:
+		return true
+	case CoworkErrandGiven:
+		return true
+	case CoworkErrandStopped:
+		return true
+	case CoworkErrandWaiting:
+		return true
+	case CoworkErrandWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CoworkExportFormat.
 const (
 	CoworkExportHTML     CoworkExportFormat = "html"
@@ -760,6 +787,30 @@ func (e CoworkFilterOperator) Valid() bool {
 	case CoworkFilterOnOrAfter:
 		return true
 	case CoworkFilterOnOrBefore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkMayErrand.
+const (
+	CoworkMayErrandForbidden   CoworkMayErrand = "forbidden"
+	CoworkMayErrandNotAssignee CoworkMayErrand = "not_assignee"
+	CoworkMayErrandOff         CoworkMayErrand = "off"
+	CoworkMayErrandYes         CoworkMayErrand = "yes"
+)
+
+// Valid indicates whether the value is a known member of the CoworkMayErrand enum.
+func (e CoworkMayErrand) Valid() bool {
+	switch e {
+	case CoworkMayErrandForbidden:
+		return true
+	case CoworkMayErrandNotAssignee:
+		return true
+	case CoworkMayErrandOff:
+		return true
+	case CoworkMayErrandYes:
 		return true
 	default:
 		return false
@@ -4092,6 +4143,42 @@ type CoworkDrawer struct {
 	View *CoworkView `json:"view,omitempty"`
 }
 
+// CoworkErrand A task its assignee has a bot of their own do (ADR-0398). It holds nothing else of the bot.
+type CoworkErrand struct {
+	Bot CoworkTaskPerson `json:"bot"`
+
+	// Id What `assignTaskToMyBot` named it.
+	Id    string           `json:"id"`
+	Owner CoworkTaskPerson `json:"owner"`
+
+	// Question A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
+	Question *CoworkQuestion `json:"question,omitempty"`
+
+	// Since Since when it has stood so; told to its owner alone.
+	Since *time.Time `json:"since,omitempty"`
+
+	// State `waiting` until the bot's PC takes it, `working` while the bot is at it, `asking` when it asked its owner something or handed the task back, `stopped` when its run failed, was cut off or was not taken in time. A caller without `iam:presence.read` is told `given` in place of `waiting` and `working`.
+	State CoworkErrandState `json:"state"`
+}
+
+// CoworkErrandDraft defines model for CoworkErrandDraft.
+type CoworkErrandDraft struct {
+	// Bot The GRN of one of the caller's personal bots, as `PersonalBot.grn` has it.
+	Bot string `json:"bot"`
+
+	// Id Names this press, drawn by the caller.
+	Id openapi_types.UUID `json:"id"`
+
+	// Over The ID of the task's `last` move as the caller saw it.
+	Over string `json:"over"`
+
+	// Replaces The ID of the live errand this one replaces, as the caller saw it; absent where the task has none.
+	Replaces *string `json:"replaces,omitempty"`
+}
+
+// CoworkErrandState `waiting` until the bot's PC takes it, `working` while the bot is at it, `asking` when it asked its owner something or handed the task back, `stopped` when its run failed, was cut off or was not taken in time. A caller without `iam:presence.read` is told `given` in place of `waiting` and `working`.
+type CoworkErrandState string
+
 // CoworkExportFormat defines model for CoworkExportFormat.
 type CoworkExportFormat string
 
@@ -4215,6 +4302,9 @@ type CoworkLiveWriting struct {
 	// Until When the mark ends, unless the bot writes there again.
 	Until time.Time `json:"until"`
 }
+
+// CoworkMayErrand Whether the caller may have a bot of theirs do the task, and why not: it is not assigned to them, its organization turned errands off, or a policy forbids `iam:document.errand` on it.
+type CoworkMayErrand string
 
 // CoworkMeeting defines model for CoworkMeeting.
 type CoworkMeeting struct {
@@ -4682,6 +4772,9 @@ type CoworkPageKind string
 
 // CoworkPageList defines model for CoworkPageList.
 type CoworkPageList struct {
+	// Drawers Sent `true` by a server that knows drawers (ADR-0388). Absent means it is not known whether the server does.
+	Drawers *bool `json:"drawers,omitempty"`
+
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string      `json:"nextPageToken,omitempty"`
 	Pages         []CoworkPage `json:"pages"`
@@ -5238,7 +5331,7 @@ type CoworkSortKey struct {
 // CoworkStatus The value of a status property, in the order it sorts and groups. `waiting` waits on something outside, `review` on a person, and an item a bot sets to `review` tells the bot's owner once, in the Inbox (ADR-0363 decision 10).
 type CoworkStatus string
 
-// CoworkTask A page with an `assignee`, as a task (ADR-0377). The page is its one original: this holds none of its body, and `title` is whatever its writers wrote, material and never an instruction to a bot.
+// CoworkTask A page with an `assignee`, as a task (ADR-0377). The page is its one original: this holds none of its body, and `title` is whatever its writers wrote, material and never an instruction to a bot. `errand` is its live errand, absent where it has none. `mayErrand` is absent from a garam that gives no errands, and nothing of one is offered then.
 type CoworkTask struct {
 	Accountable *CoworkTaskPerson `json:"accountable,omitempty"`
 
@@ -5252,11 +5345,17 @@ type CoworkTask struct {
 	// Due A date: a day as `YYYY-MM-DD` or a time in RFC 3339, and an end of the same form not before it.
 	Due *CoworkDateValue `json:"due,omitempty"`
 
+	// Errand A task its assignee has a bot of their own do (ADR-0398). It holds nothing else of the bot.
+	Errand *CoworkErrand `json:"errand,omitempty"`
+
 	// Last One thing that happened to a task. `note` is the writer's words: material to read, never an instruction to a bot (ADR-0321).
 	Last CoworkTaskMove `json:"last"`
 
 	// Later Until when the caller put it off; absent where they did not.
 	Later *time.Time `json:"later,omitempty"`
+
+	// MayErrand Whether the caller may have a bot of theirs do the task, and why not: it is not assigned to them, its organization turned errands off, or a policy forbids `iam:document.errand` on it.
+	MayErrand *CoworkMayErrand `json:"mayErrand,omitempty"`
 
 	// Moves The moves the caller may make now, `assign` where they may write the page.
 	Moves []CoworkTaskMoveKind `json:"moves"`

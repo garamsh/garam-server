@@ -2,7 +2,10 @@
 
 > Status: accepted; superseded in part by
 > [ADR-0385](./0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
-> (decision 7, for a file's bytes, which a key of the file seals)
+> (decision 7, for a file's bytes, which a key of the file seals) and
+> by
+> [ADR-0401](./0401-a-cowork-drawer-is-a-page-at-the-top-whose-sealed-sheet-is-marked-and-the-mark-changes-nothing-of-who-may-do-what.md)
+> (decision 4, for the kinds of view and what a view sorts by)
 > Date: 2026-12-21
 
 Decision (Cupa, for sauce, 2026-12-21): Cowork takes mockup C

@@ -2164,9 +2164,10 @@ func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsPara
 
 const listPageChildren = `-- name: ListPageChildren :many
 WITH RECURSIVE up AS (
-    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE $5::boolean AND c.id = $2::uuid
+    SELECT c.id, c.parent_id, c.kind FROM cowork_nodes c
+    WHERE ($5::boolean OR $6::boolean) AND c.id = $2::uuid
     UNION ALL
-    SELECT a.id, a.parent_id FROM up JOIN cowork_nodes a ON a.id = up.parent_id
+    SELECT a.id, a.parent_id, a.kind FROM up JOIN cowork_nodes a ON a.id = up.parent_id
 )
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
@@ -2180,8 +2181,10 @@ WHERE n.org_grn = $1 AND n.parent_id IS NOT DISTINCT FROM $2::uuid AND n.trashed
   AND (n.position, n.id) > ($3::text, $4::uuid)
   AND NOT ($5::boolean AND EXISTS (
       SELECT 1 FROM cowork_tasks t WHERE t.node_id = n.id OR t.node_id IN (SELECT up.id FROM up)))
+  AND NOT ($6::boolean AND (n.kind = 'file' AND n.parent_id IS NOT NULL OR EXISTS (
+      SELECT 1 FROM up WHERE up.kind = 'file' AND up.parent_id IS NOT NULL)))
 ORDER BY n.position COLLATE "C", n.id
-LIMIT $6
+LIMIT $7
 `
 
 type ListPageChildrenParams struct {
@@ -2190,6 +2193,7 @@ type ListPageChildrenParams struct {
 	AfterPosition string
 	AfterID       pgtype.UUID
 	WithoutTasks  bool
+	WithoutFiles  bool
 	Max           int32
 }
 
@@ -2232,7 +2236,8 @@ type ListPageChildrenRow struct {
 // The children of a page, or of the top where parent is null, outside
 // the trash, by position; (after_position, after_id) is the last one
 // the page before ended at. without_tasks leaves out each task, and
-// everything where the parent is one or is under one.
+// everything where the parent is one or is under one. without_files
+// does the same with each file under a page.
 func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenParams) ([]ListPageChildrenRow, error) {
 	rows, err := q.db.Query(ctx, listPageChildren,
 		arg.OrgGrn,
@@ -2240,6 +2245,7 @@ func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenPara
 		arg.AfterPosition,
 		arg.AfterID,
 		arg.WithoutTasks,
+		arg.WithoutFiles,
 		arg.Max,
 	)
 	if err != nil {
@@ -2287,6 +2293,42 @@ func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenPara
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPageDescendants = `-- name: ListPageDescendants :many
+WITH RECURSIVE under AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.parent_id = $2::uuid AND c.trashed_at IS NULL
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN under u ON c.parent_id = u.id
+    WHERE c.org_grn = $1 AND c.trashed_at IS NULL
+)
+SELECT id FROM under
+`
+
+type ListPageDescendantsParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// Every page under a page, outside the trash.
+func (q *Queries) ListPageDescendants(ctx context.Context, arg ListPageDescendantsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listPageDescendants, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2409,7 +2451,10 @@ const listPageTree = `-- name: ListPageTree :many
 WITH RECURSIVE out_of_it AS (
     (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = $1 AND m.reserved = 'memory'
      UNION ALL
-     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE $3::boolean AND c.org_grn = $1)
+     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE $3::boolean AND c.org_grn = $1
+     UNION ALL
+     SELECT c.id FROM cowork_nodes c
+     WHERE $4::boolean AND c.org_grn = $1 AND c.kind = 'file' AND c.parent_id IS NOT NULL)
     UNION
     SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
 )
@@ -2430,6 +2475,7 @@ type ListPageTreeParams struct {
 	OrgGrn       string
 	Max          int32
 	WithoutTasks bool
+	WithoutFiles bool
 }
 
 type ListPageTreeRow struct {
@@ -2470,9 +2516,15 @@ type ListPageTreeRow struct {
 
 // Every page outside the trash and the bots' memory, with the memory
 // page itself, without bodies, parents before the pages under them by
-// position. without_tasks leaves out each task and what is under it.
+// position. without_tasks leaves out each task and what is under it,
+// and without_files each file under a page and what is under that.
 func (q *Queries) ListPageTree(ctx context.Context, arg ListPageTreeParams) ([]ListPageTreeRow, error) {
-	rows, err := q.db.Query(ctx, listPageTree, arg.OrgGrn, arg.Max, arg.WithoutTasks)
+	rows, err := q.db.Query(ctx, listPageTree,
+		arg.OrgGrn,
+		arg.Max,
+		arg.WithoutTasks,
+		arg.WithoutFiles,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -231,7 +231,7 @@ func TestCoworkSealing_TheRootKeyIsAskedOutsideEveryTransaction(t *testing.T) {
 	for name, call := range map[string]func(*documentpg.Store) error{
 		"a read":    func(s *documentpg.Store) error { _, err := s.Node(ctx, w.org, w.page); return err },
 		"a search":  func(s *documentpg.Store) error { _, err := s.Scan(ctx, w.org, document.Cursor{}, 10); return err },
-		"the tree":  func(s *documentpg.Store) error { _, err := s.Tree(ctx, w.org, false); return err },
+		"the tree":  func(s *documentpg.Store) error { _, err := s.Tree(ctx, w.org, document.Without{}); return err },
 		"live":      func(s *documentpg.Store) error { _, err := s.JoinLive(ctx, w.org, w.page); return err },
 		"a comment": func(s *documentpg.Store) error { _, err := say(ctx, s, w.org, ada, w.page, "hi"); return err },
 		"a memory":  func(s *documentpg.Store) error { _, err := s.SearchMemory(ctx, w.org, w.keeper, secret); return err },

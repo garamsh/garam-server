@@ -289,6 +289,10 @@ func pageDraftFromAPI(body apigen.CoworkPageDraft) (document.NodeDraft, error) {
 	if body.Kind != nil {
 		d.Kind = document.NodeKind(*body.Kind)
 	}
+	if body.Drawer != nil && *body.Drawer {
+		sheet := cowork.NewDrawer()
+		d.Sheet = &sheet
+	}
 	return d, nil
 }
 
@@ -296,15 +300,20 @@ func pageChangeFromAPI(body apigen.CoworkPageChange) document.NodeChange {
 	return document.NodeChange{Title: body.Title, Body: body.Body, Version: body.Version}
 }
 
+// withoutOf reads the two parameters that leave pages out of a list.
+func withoutOf(tasks, files *bool) document.Without {
+	return document.Without{Tasks: tasks != nil && *tasks, Files: files != nil && *files}
+}
+
 // readableChildren is one page of the children of parent that the caller
 // may read, and the token of the next. It reads on past the ones they may
 // not, so the token names the last page shown and never one they were not.
-func (s *Server) readableChildren(r *http.Request, c *caller, parent string, withoutTasks bool, p listfilter.Page) ([]document.Node, *string, error) {
+func (s *Server) readableChildren(r *http.Request, c *caller, parent string, without document.Without, p listfilter.Page) ([]document.Node, *string, error) {
 	f := p.Filter()
 	after := document.Cursor{Position: f.After.Key, ID: f.After.ID}
 	var kept []document.Node
 	for {
-		nodes, err := s.cowork.Children(r.Context(), c.org, parent, withoutTasks, after, f.Limit)
+		nodes, err := s.cowork.Children(r.Context(), c.org, parent, without, after, f.Limit)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -346,7 +355,7 @@ func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug
 			writeError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, apigen.CoworkPageList{Pages: pagesToAPI(nodes, a)})
+		writeJSON(w, http.StatusOK, pageList(nodes, a, nil))
 		return
 	}
 	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.ChildrenPerPage)
@@ -360,7 +369,7 @@ func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug
 			return
 		}
 	}
-	nodes, next, err := s.readableChildren(r, c, chatQuery(params.Parent), params.WithoutTasks != nil && *params.WithoutTasks, p)
+	nodes, next, err := s.readableChildren(r, c, chatQuery(params.Parent), withoutOf(params.WithoutTasks, params.WithoutFiles), p)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -370,7 +379,7 @@ func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkPageList{Pages: pagesToAPI(nodes, a), NextPageToken: next})
+	writeJSON(w, http.StatusOK, pageList(nodes, a, next))
 }
 
 // CreateCoworkPage makes a page.
@@ -826,22 +835,23 @@ func (s *Server) descendants(ctx context.Context, c *caller, id string) (map[str
 	if _, err := s.cowork.Node(ctx, c.org, id); err != nil {
 		return nil, err
 	}
-	all, err := s.cowork.Tree(ctx, c.org, false)
+	ids, err := s.cowork.Descendants(ctx, c.org, id)
 	if err != nil {
 		return nil, err
 	}
-	under := map[string]bool{id: true}
-	for grew := true; grew; {
-		grew = false
-		for _, n := range all {
-			if !under[n.ID] && under[n.Parent] {
-				under[n.ID] = true
-				grew = true
-			}
-		}
+	under := make(map[string]bool, len(ids))
+	for _, i := range ids {
+		under[i] = true
 	}
-	delete(under, id)
 	return under, nil
+}
+
+// pageList is the answer of the list of pages and of the tree, saying
+// that this server knows drawers (ADR-0388): a client offers them only
+// where an answer says so.
+func pageList(nodes []document.Node, a map[string]pageFacts, next *string) apigen.CoworkPageList {
+	drawers := true
+	return apigen.CoworkPageList{Pages: pagesToAPI(nodes, a), NextPageToken: next, Drawers: &drawers}
 }
 
 func (s *Server) writePages(w http.ResponseWriter, r *http.Request, c *caller, nodes []document.Node) {
@@ -882,7 +892,7 @@ func (s *Server) GetCoworkPageTree(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	nodes, err := s.cowork.Tree(r.Context(), c.org, params.WithoutTasks != nil && *params.WithoutTasks)
+	nodes, err := s.cowork.Tree(r.Context(), c.org, withoutOf(params.WithoutTasks, params.WithoutFiles))
 	if err == nil {
 		nodes, err = s.visible(r, c)(r.Context(), nodes)
 	}
@@ -890,7 +900,12 @@ func (s *Server) GetCoworkPageTree(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	s.writePages(w, r, c, nodes)
+	access, err := s.accessOf(r, c, nodes)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pageList(nodes, access, nil))
 }
 
 // ListPinnedCoworkPages answers the organization's pinned pages.

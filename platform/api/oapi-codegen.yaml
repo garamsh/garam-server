@@ -6,3 +6,8 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
+  # Specified and not built (garam ADR-0398): with no route here each
+  # answers 404, as the contract says until it is served.
+  exclude-operation-ids:
+    - assignTaskToMyBot
+    - releaseTaskFromMyBot

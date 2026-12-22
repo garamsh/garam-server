@@ -2804,7 +2804,7 @@ ADRs:
   version 0; edits land at once, kept safe by versions, restores and
   take-backs per principal, bots' writing marks and write limits;
   implements garam#3186; supersedes 0287, 0288, 0290, 0291, 0294, 0298,
-  0299 and 0338 in part; accepted
+  0299 and 0338 in part; accepted; superseded in part by 0401
 - [0357](./adr/0357-an-invitation-link-is-not-a-key-so-the-console-shows-it-with-copy-first-and-no-acknowledgement-and-keeps-the-last-one-on-the-page.md)
   — an invitation link is not a key: it admits one person once and can
   be revoked and made again, so the invitation dialog shows it with Copy
@@ -3129,3 +3129,9 @@ ADRs:
   — a declared bot reports its own presence with its bot token,
   delegated or not, and no action is asked of it; supersedes in part
   ADR-0374 (decision 8); accepted
+- [0401](./adr/0401-a-cowork-drawer-is-a-page-at-the-top-whose-sealed-sheet-is-marked-and-the-mark-changes-nothing-of-who-may-do-what.md)
+  — a Cowork drawer is a top page marked on its sealed sheet; a view
+  may be a list and sort by change, size or type; lists and the tree
+  leave out files under pages and say the server knows drawers;
+  permissions are as they were; accepted; supersedes in part ADR-0356
+  (decision 4)

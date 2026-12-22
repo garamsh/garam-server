@@ -415,7 +415,12 @@ page nothing narrows, and that what a page says is sealed
 
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,
-  and shows them as a table, a board and a calendar.
+  and shows them as a table, a board, a calendar or a list.
+- A drawer is a top page marked on its sealed sheet
+  ([ADR-0401](./adr/0401-a-cowork-drawer-is-a-page-at-the-top-whose-sealed-sheet-is-marked-and-the-mark-changes-nothing-of-who-may-do-what.md)):
+  its views may sort by last change, size or type, the list of pages
+  and the tree answer `drawers: true` and may leave out files under
+  pages, and who may do what is as for any page.
 - Everything a page stores is sealed under a key derived from its
   organization's space key, which the Transit key `cowork-root`
   wraps; the PC's personal Cowork seals under a key in the OS
