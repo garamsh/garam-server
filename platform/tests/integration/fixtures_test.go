@@ -140,7 +140,7 @@ func truncate(t testing.TB, p *pgxpool.Pool) {
 		SELECT * FROM apps WHERE org_grn IS NULL;
 		TRUNCATE users, orgs, groups, projects,
 		group_members, project_members, org_members, invitations, sessions,
-		oauth_states, password_credentials, password_attempts, sign_up_attempts,
+		oauth_states, password_credentials, password_attempts, sign_up_attempts, audit_account_events,
 		mail_suppressions,
 		bots, bot_assignments, operators,
 		operator_assertions,

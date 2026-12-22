@@ -6,7 +6,7 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "nav.newOrganization": "새 조직",
   "nav.home": "홈",
   "nav.overview": "개요",
-  "nav.mail": "수신함",
+  "nav.mail": "받은 편지함",
   "nav.projects": "프로젝트",
   "nav.bots": "봇",
   "nav.registeredBots": "등록된 봇",

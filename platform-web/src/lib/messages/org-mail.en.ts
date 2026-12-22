@@ -7,7 +7,6 @@ export const orgMailEn = {
   "orgMail.older": "Show older",
   "orgMail.newest": "Back to the newest",
   "orgMail.pages": "Pages of mail",
-  "orgMail.from": "From {sender}",
   "orgMail.none": "No one has mailed every member yet.",
   "orgMail.unreachable": "The mail could not be read. Try again in a moment.",
   "orgMail.readRefused": "You cannot read this mail.",

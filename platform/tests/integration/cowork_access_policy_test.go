@@ -19,6 +19,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
@@ -105,7 +106,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskSessions{owner: w.user("ada")}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(regs, orgs, noPersonalBots{}))
+		identity.WithBotOwners(regs, orgs, noPersonalBots{}), identity.WithDevices(apppg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
 
