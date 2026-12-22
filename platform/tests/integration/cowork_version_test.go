@@ -593,7 +593,7 @@ func TestCoworkVersions_AChangeTellsThePeopleItCallsOnOncePerPage(t *testing.T) 
 	l := newLiveWorld(t, "notices")
 	ada, bob, bot, id := l.w.owner, l.w.sender, l.bot(t).String(), l.page.ID
 	told := func(who grn.GRN) []string {
-		notices, err := l.store.Notices(ctx, who, document.Cursor{}, 10)
+		notices, err := l.store.Notices(ctx, document.NoticeQuery{Who: who, Max: 10})
 		require.NoError(t, err)
 		out := []string{}
 		for _, n := range notices {
@@ -622,9 +622,9 @@ func TestCoworkVersions_AChangeTellsThePeopleItCallsOnOncePerPage(t *testing.T) 
 	assert.Len(t, told(ada), 1, "her own page tells her nothing")
 	l.set(t, bob.String(), other.ID, "assignee", ada.String())
 	require.Equal(t, []string{"Other assigned " + bob.String(), "Plan review " + bot}, told(ada))
-	first, err := l.store.Notices(ctx, ada, document.Cursor{}, 1)
+	first, err := l.store.Notices(ctx, document.NoticeQuery{Who: ada, Max: 1})
 	require.NoError(t, err)
-	rest, err := l.store.Notices(ctx, ada, document.Cursor{At: first[0].At, ID: first[0].ID}, 10)
+	rest, err := l.store.Notices(ctx, document.NoticeQuery{Who: ada, After: document.Cursor{At: first[0].At, ID: first[0].ID}, Max: 10})
 	require.NoError(t, err)
 	require.Len(t, rest, 1)
 	assert.Equal(t, "Plan", rest[0].Title)

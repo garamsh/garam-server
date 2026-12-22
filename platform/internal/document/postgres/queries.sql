@@ -66,7 +66,13 @@ ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING;
 -- name: ListPageChildren :many
 -- The children of a page, or of the top where parent is null, outside
 -- the trash, by position; (after_position, after_id) is the last one
--- the page before ended at.
+-- the page before ended at. without_tasks leaves out each task, and
+-- everything where the parent is one or is under one.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE @without_tasks::boolean AND c.id = sqlc.narg('parent')::uuid
+    UNION ALL
+    SELECT a.id, a.parent_id FROM up JOIN cowork_nodes a ON a.id = up.parent_id
+)
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
@@ -75,6 +81,8 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = @org_grn AND n.parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid AND n.trashed_at IS NULL
   AND (n.position, n.id) > (@after_position::text, @after_id::uuid)
+  AND NOT (@without_tasks::boolean AND EXISTS (
+      SELECT 1 FROM cowork_tasks t WHERE t.node_id = n.id OR t.node_id IN (SELECT up.id FROM up)))
 ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
 
@@ -532,11 +540,13 @@ SELECT coalesce(sum(b.bytes), 0)::bigint AS bytes FROM cowork_page_bytes b WHERE
 -- name: ListPageTree :many
 -- Every page outside the trash and the bots' memory, with the memory
 -- page itself, without bodies, parents before the pages under them by
--- position.
-WITH RECURSIVE mem AS (
-    SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = @org_grn AND m.reserved = 'memory'
-    UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN mem ON c.parent_id = mem.id
+-- position. without_tasks leaves out each task and what is under it.
+WITH RECURSIVE out_of_it AS (
+    (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = @org_grn AND m.reserved = 'memory'
+     UNION ALL
+     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE @without_tasks::boolean AND c.org_grn = @org_grn)
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
 )
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
@@ -544,7 +554,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM out_of_it)
 ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
 
@@ -755,7 +765,7 @@ DELETE FROM cowork_shares WHERE node_id = @node_id AND NOT (recipient_grn = ANY(
 
 -- name: PutNodeShare :exec
 INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES (@node_id, @recipient_grn, @role, @shared_by)
-ON CONFLICT (node_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role;
+ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role;
 
 -- name: GetPublication :one
 SELECT token, published_by, published_at FROM cowork_publications WHERE node_id = @node_id;
@@ -1030,22 +1040,8 @@ SELECT @node_id, m.user_grn, @by_grn, @kind FROM org_members m
 WHERE m.org_grn = @org_grn AND m.user_grn <> @by_grn
   AND (m.user_grn = ANY(@whom::text[])
        OR (@owner::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = @by_grn)))
-ON CONFLICT (node_id, user_grn) DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now();
-
--- name: ListNotices :many
--- What others' changes tell a person, the latest first, of the pages
--- outside the trash of the organizations they are in.
-SELECT k.id, k.node_id, n.title, n.title_sealed, n.key_version, n.org_grn, o.name AS org_name, k.by_grn, coalesce(b.name, u.nickname, '')::text AS by_name, k.kind, k.at
-FROM cowork_notices k
-JOIN cowork_nodes n ON n.id = k.node_id
-JOIN orgs o ON o.grn = n.org_grn
-JOIN org_members m ON m.org_grn = n.org_grn AND m.user_grn = k.user_grn AND m.suspended_at IS NULL
-LEFT JOIN registered_bots b ON b.grn = k.by_grn
-LEFT JOIN users u ON u.grn = k.by_grn
-WHERE k.user_grn = @user_grn AND n.trashed_at IS NULL
-  AND (@before_id::text = '' OR k.at < @before OR (k.at = @before AND k.id::text < @before_id::text))
-ORDER BY k.at DESC, k.id::text DESC
-LIMIT @max;
+ON CONFLICT (node_id, user_grn) WHERE comment_id IS NULL
+DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now(), read_at = NULL;
 
 -- name: InsertLiveState :exec
 INSERT INTO cowork_live_states (node_id, state, revision, key_version, state_sealed) VALUES (@node_id, '', 0, @key_version, @state_sealed);

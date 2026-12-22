@@ -2219,81 +2219,12 @@ func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsPara
 	return items, nil
 }
 
-const listNotices = `-- name: ListNotices :many
-SELECT k.id, k.node_id, n.title, n.title_sealed, n.key_version, n.org_grn, o.name AS org_name, k.by_grn, coalesce(b.name, u.nickname, '')::text AS by_name, k.kind, k.at
-FROM cowork_notices k
-JOIN cowork_nodes n ON n.id = k.node_id
-JOIN orgs o ON o.grn = n.org_grn
-JOIN org_members m ON m.org_grn = n.org_grn AND m.user_grn = k.user_grn AND m.suspended_at IS NULL
-LEFT JOIN registered_bots b ON b.grn = k.by_grn
-LEFT JOIN users u ON u.grn = k.by_grn
-WHERE k.user_grn = $1 AND n.trashed_at IS NULL
-  AND ($2::text = '' OR k.at < $3 OR (k.at = $3 AND k.id::text < $2::text))
-ORDER BY k.at DESC, k.id::text DESC
-LIMIT $4
-`
-
-type ListNoticesParams struct {
-	UserGrn  string
-	BeforeID string
-	Before   pgtype.Timestamptz
-	Max      int32
-}
-
-type ListNoticesRow struct {
-	ID          pgtype.UUID
-	NodeID      pgtype.UUID
-	Title       string
-	TitleSealed []byte
-	KeyVersion  int32
-	OrgGrn      string
-	OrgName     string
-	ByGrn       string
-	ByName      string
-	Kind        string
-	At          pgtype.Timestamptz
-}
-
-// What others' changes tell a person, the latest first, of the pages
-// outside the trash of the organizations they are in.
-func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]ListNoticesRow, error) {
-	rows, err := q.db.Query(ctx, listNotices,
-		arg.UserGrn,
-		arg.BeforeID,
-		arg.Before,
-		arg.Max,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListNoticesRow
-	for rows.Next() {
-		var i ListNoticesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.NodeID,
-			&i.Title,
-			&i.TitleSealed,
-			&i.KeyVersion,
-			&i.OrgGrn,
-			&i.OrgName,
-			&i.ByGrn,
-			&i.ByName,
-			&i.Kind,
-			&i.At,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listPageChildren = `-- name: ListPageChildren :many
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE $5::boolean AND c.id = $2::uuid
+    UNION ALL
+    SELECT a.id, a.parent_id FROM up JOIN cowork_nodes a ON a.id = up.parent_id
+)
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
@@ -2302,8 +2233,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = $1 AND n.parent_id IS NOT DISTINCT FROM $2::uuid AND n.trashed_at IS NULL
   AND (n.position, n.id) > ($3::text, $4::uuid)
+  AND NOT ($5::boolean AND EXISTS (
+      SELECT 1 FROM cowork_tasks t WHERE t.node_id = n.id OR t.node_id IN (SELECT up.id FROM up)))
 ORDER BY n.position COLLATE "C", n.id
-LIMIT $5
+LIMIT $6
 `
 
 type ListPageChildrenParams struct {
@@ -2311,6 +2244,7 @@ type ListPageChildrenParams struct {
 	Parent        pgtype.UUID
 	AfterPosition string
 	AfterID       pgtype.UUID
+	WithoutTasks  bool
 	Max           int32
 }
 
@@ -2347,13 +2281,15 @@ type ListPageChildrenRow struct {
 
 // The children of a page, or of the top where parent is null, outside
 // the trash, by position; (after_position, after_id) is the last one
-// the page before ended at.
+// the page before ended at. without_tasks leaves out each task, and
+// everything where the parent is one or is under one.
 func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenParams) ([]ListPageChildrenRow, error) {
 	rows, err := q.db.Query(ctx, listPageChildren,
 		arg.OrgGrn,
 		arg.Parent,
 		arg.AfterPosition,
 		arg.AfterID,
+		arg.WithoutTasks,
 		arg.Max,
 	)
 	if err != nil {
@@ -2503,10 +2439,12 @@ func (q *Queries) ListPageTrash(ctx context.Context, arg ListPageTrashParams) ([
 }
 
 const listPageTree = `-- name: ListPageTree :many
-WITH RECURSIVE mem AS (
-    SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = $1 AND m.reserved = 'memory'
-    UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN mem ON c.parent_id = mem.id
+WITH RECURSIVE out_of_it AS (
+    (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = $1 AND m.reserved = 'memory'
+     UNION ALL
+     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE $3::boolean AND c.org_grn = $1)
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
 )
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
@@ -2514,14 +2452,15 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
+WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM out_of_it)
 ORDER BY n.position COLLATE "C", n.id
 LIMIT $2
 `
 
 type ListPageTreeParams struct {
-	OrgGrn string
-	Max    int32
+	OrgGrn       string
+	Max          int32
+	WithoutTasks bool
 }
 
 type ListPageTreeRow struct {
@@ -2557,9 +2496,9 @@ type ListPageTreeRow struct {
 
 // Every page outside the trash and the bots' memory, with the memory
 // page itself, without bodies, parents before the pages under them by
-// position.
+// position. without_tasks leaves out each task and what is under it.
 func (q *Queries) ListPageTree(ctx context.Context, arg ListPageTreeParams) ([]ListPageTreeRow, error) {
-	rows, err := q.db.Query(ctx, listPageTree, arg.OrgGrn, arg.Max)
+	rows, err := q.db.Query(ctx, listPageTree, arg.OrgGrn, arg.Max, arg.WithoutTasks)
 	if err != nil {
 		return nil, err
 	}
@@ -4068,7 +4007,7 @@ func (q *Queries) PutNodeFile(ctx context.Context, arg PutNodeFileParams) error 
 
 const putNodeShare = `-- name: PutNodeShare :exec
 INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES ($1, $2, $3, $4)
-ON CONFLICT (node_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role
+ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role
 `
 
 type PutNodeShareParams struct {
@@ -4094,7 +4033,8 @@ SELECT $1, m.user_grn, $2, $3 FROM org_members m
 WHERE m.org_grn = $4 AND m.user_grn <> $2
   AND (m.user_grn = ANY($5::text[])
        OR ($6::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = $2)))
-ON CONFLICT (node_id, user_grn) DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now()
+ON CONFLICT (node_id, user_grn) WHERE comment_id IS NULL
+DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now(), read_at = NULL
 `
 
 type PutNoticesParams struct {

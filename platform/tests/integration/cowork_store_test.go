@@ -47,7 +47,7 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada, bob := w.owner.String(), w.sender.String()
 
-	top, err := store.Children(ctx, w.org, "", document.Cursor{}, document.ChildrenPerPage)
+	top, err := store.Children(ctx, w.org, "", false, document.Cursor{}, document.ChildrenPerPage)
 	require.NoError(t, err)
 	require.Len(t, top, 1, "the bots' memory is made on first use")
 	assert.Equal(t, document.ReservedMemory, top[0].Reserved)
@@ -155,7 +155,7 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 	assert.ErrorIs(t, err, document.ErrUnknownNode)
 	assert.ErrorIs(t, store.PurgeNode(ctx, w.org, ada, one.ID, true, nil), document.ErrNotTrashed)
 
-	tree, err := store.Tree(ctx, w.org)
+	tree, err := store.Tree(ctx, w.org, false)
 	require.NoError(t, err)
 	got := make([]string, 0, len(tree))
 	for _, n := range tree {
@@ -318,11 +318,11 @@ func TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage(t *test
 		_, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Parent: board.ID, Title: "Page " + string(rune('A'+i))})
 		require.NoError(t, err)
 	}
-	first, err := store.Children(ctx, w.org, board.ID, document.Cursor{}, 4)
+	first, err := store.Children(ctx, w.org, board.ID, false, document.Cursor{}, 4)
 	require.NoError(t, err)
 	require.Len(t, first, 4)
 	last := first[len(first)-1]
-	rest, err := store.Children(ctx, w.org, board.ID, document.Cursor{Position: last.Position, ID: last.ID}, 4)
+	rest, err := store.Children(ctx, w.org, board.ID, false, document.Cursor{Position: last.Position, ID: last.ID}, 4)
 	require.NoError(t, err)
 	require.Len(t, rest, 2, "the card and the first page made are the two after the fourth")
 	seen := map[string]bool{}

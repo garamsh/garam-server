@@ -204,7 +204,7 @@ func (s *Server) UnpublishCoworkNode(w http.ResponseWriter, r *http.Request, org
 }
 
 // ListCoworkComments answers the comments on a page.
-func (s *Server) ListCoworkComments(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
+func (s *Server) ListCoworkComments(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, _ apigen.ListCoworkCommentsParams) {
 	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
@@ -346,10 +346,16 @@ func (s *Server) PutCoworkCopy(w http.ResponseWriter, r *http.Request, source ap
 }
 
 // DeleteCoworkCopy stops sharing a personal page.
-func (s *Server) DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, source apigen.CoworkCopySource) {
+// This server answers no revision of a copy's comments, so one that is
+// named is not known to be the latest, and nothing is deleted.
+func (s *Server) DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, source apigen.CoworkCopySource, params apigen.DeleteCoworkCopyParams) {
 	me, err := s.me(r)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if params.CommentsRevision != nil {
+		writeError(w, document.ErrCopyComments)
 		return
 	}
 	if err := s.cowork.DeleteCopy(r.Context(), me, source); err != nil {

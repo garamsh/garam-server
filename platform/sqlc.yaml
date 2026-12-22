@@ -166,7 +166,9 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
-    queries: internal/document/postgres/queries.sql
+    queries:
+      - internal/document/postgres/queries.sql
+      - internal/document/postgres/queries_notice.sql
     gen:
       go:
         package: db

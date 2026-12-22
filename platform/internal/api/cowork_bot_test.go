@@ -31,6 +31,8 @@ type botCowork struct {
 	edited         []document.PageEdit
 	answer         document.EditAnswer
 	notices        []document.Notice
+	readBy         []grn.GRN
+	read           []document.NoticesRead
 	// versions are those of every page, under the pages a revert or a
 	// take-back may change, and moved how often who may change them
 	// changes before one is made.
@@ -116,8 +118,20 @@ func (s *botCowork) EditBlocks(_ context.Context, _ grn.GRN, _, _, reach string,
 	return out, 0, nil
 }
 
-func (s *botCowork) Notices(context.Context, grn.GRN, document.Cursor, int) ([]document.Notice, error) {
-	return s.notices, nil
+// Notices answers the notices the test keeps, the latest first.
+func (s *botCowork) Notices(_ context.Context, q document.NoticeQuery) ([]document.Notice, error) {
+	out := []document.Notice{}
+	for _, n := range s.notices {
+		if (q.After.ID == "" || n.At.Before(q.After.At)) && !(q.Unread && n.Read) && len(out) < q.Max {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+func (s *botCowork) ReadNotices(_ context.Context, who grn.GRN, read document.NoticesRead) error {
+	s.readBy, s.read = append(s.readBy, who), append(s.read, read)
+	return nil
 }
 
 func newBotCowork() *botCowork {

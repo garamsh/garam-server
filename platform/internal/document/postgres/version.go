@@ -265,33 +265,6 @@ func tell(ctx context.Context, q *queries, org grn.GRN, before *document.Node, n
 	return nil
 }
 
-// Notices implements document.VersionStore.
-func (s *Store) Notices(ctx context.Context, user grn.GRN, after document.Cursor, max int) ([]document.Notice, error) {
-	q := s.reads()
-	rows, err := q.ListNotices(ctx, db.ListNoticesParams{
-		UserGrn: user.String(), BeforeID: after.ID, Before: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(max),
-	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list notices", nil, nil)
-	}
-	out := make([]document.Notice, 0, len(rows))
-	for _, r := range rows {
-		org, err := grn.Parse(r.OrgGrn)
-		if err != nil {
-			return nil, errorx.Wrap(err, "stored notice", errorx.KindInternal)
-		}
-		title, err := q.nodeTitle(ctx, org, r.NodeID, r.KeyVersion, r.Title, r.TitleSealed)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, document.Notice{
-			ID: uuidString(r.ID), Page: uuidString(r.NodeID), Title: title, Org: org, OrgName: r.OrgName,
-			By: r.ByGrn, ByName: r.ByName, Kind: document.NoticeKind(r.Kind), At: r.At.Time,
-		})
-	}
-	return out, nil
-}
-
 // Versions implements document.NodeStore: newest first, without their
 // bodies.
 func (s *Store) Versions(ctx context.Context, org grn.GRN, id, reach string) ([]document.NodeVersion, error) {

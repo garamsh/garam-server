@@ -388,7 +388,7 @@ func positionAt(ctx context.Context, q *queries, org grn.GRN, parent pgtype.UUID
 }
 
 // Children implements document.NodeStore.
-func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, after document.Cursor, limit int) ([]document.Node, error) {
+func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, withoutTasks bool, after document.Cursor, limit int) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "list pages", func(q *queries) error {
 		pid, err := parentID(parent, document.ErrUnknownNode)
@@ -411,7 +411,8 @@ func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, after 
 			}
 		}
 		rows, err := q.ListPageChildren(ctx, db.ListPageChildrenParams{
-			OrgGrn: org.String(), Parent: pid, AfterPosition: after.Position, AfterID: afterID, Max: int32(limit),
+			OrgGrn: org.String(), Parent: pid, WithoutTasks: withoutTasks,
+			AfterPosition: after.Position, AfterID: afterID, Max: int32(limit),
 		})
 		if err != nil {
 			return pgxerr.Classify(err, "list pages", nil, nil)
@@ -428,7 +429,7 @@ func (s *Store) AllChildren(ctx context.Context, org grn.GRN, parent string) ([]
 	var out []document.Node
 	var after document.Cursor
 	for {
-		batch, err := s.Children(ctx, org, parent, after, document.ChildrenPerPage)
+		batch, err := s.Children(ctx, org, parent, false, after, document.ChildrenPerPage)
 		if err != nil {
 			return nil, err
 		}
@@ -1298,10 +1299,10 @@ func (s *Store) Usage(ctx context.Context, org grn.GRN) (int64, error) {
 }
 
 // Tree implements document.NodeStore.
-func (s *Store) Tree(ctx context.Context, org grn.GRN) ([]document.Node, error) {
+func (s *Store) Tree(ctx context.Context, org grn.GRN, withoutTasks bool) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "read page tree", func(q *queries) error {
-		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{OrgGrn: org.String(), Max: document.TreeNodes})
+		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{OrgGrn: org.String(), WithoutTasks: withoutTasks, Max: document.TreeNodes})
 		if err != nil {
 			return pgxerr.Classify(err, "read page tree", nil, nil)
 		}

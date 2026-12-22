@@ -92,6 +92,10 @@ var (
 	// not its latest: the copy keeps no history to merge it against.
 	ErrCopyVersion = errorx.NewWithCode(errorx.KindAborted, "cowork.copy_version",
 		"the shared page changed since you read it: read it again and write over the latest", nil)
+	// ErrCopyComments is a deletion that names a revision of the copy's
+	// comments that is not known to be the latest (garam ADR-0379).
+	ErrCopyComments = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.copy_comments",
+		"something was said on the shared page since you read its comments: read them again", nil)
 	ErrPersonalFull = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.personal_full",
 		fmt.Sprintf("shared personal pages hold at most %d MiB", PersonalLimitBytes>>20),
 		map[string]string{"mib": strconv.Itoa(PersonalLimitBytes >> 20)})

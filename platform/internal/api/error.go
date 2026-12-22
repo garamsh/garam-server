@@ -199,6 +199,12 @@ func writeError(w http.ResponseWriter, err error) {
 			body.Resource = &resource
 		}
 	}
+	// An error of lib's own carries a code instead, which is as much the
+	// client's to branch on: garam's pages name theirs in a reason (garam
+	// ADR-0377).
+	if code, _, coded := errorx.CodeOf(err); !ok && coded && status < http.StatusInternalServerError {
+		body.Reason = &code
+	}
 	if recorder, ok := w.(causeRecorder); ok && !disclosed {
 		recorder.RecordCause(err)
 	}

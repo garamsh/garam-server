@@ -169,7 +169,7 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 		}
 		return pages, err
 	}
-	pages, err := plain(store.Tree(ctx, w.org))
+	pages, err := plain(store.Tree(ctx, w.org, false))
 	keep("tree", pages, err)
 	for _, p := range pages {
 		versions, err := store.Versions(ctx, w.org, p.ID, "")
@@ -184,7 +184,7 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	}
 	past, err := store.Version(ctx, w.org, w.page, "", 3)
 	keep("a version later changes joined", past, err)
-	told, err := store.Notices(ctx, w.sender, document.Cursor{}, 10)
+	told, err := store.Notices(ctx, document.NoticeQuery{Who: w.sender, Max: 10})
 	keep("notices", told, err)
 	scanned, err := plain(store.Scan(ctx, w.org, document.Cursor{}, document.ScanBatch))
 	keep("scan", scanned, err)

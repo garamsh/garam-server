@@ -154,28 +154,6 @@ func TestCoworkLive_TheStreamTellsOfMarksAndOfPagesTheReaderMayRead(t *testing.T
 	}, got)
 }
 
-func TestListMyOrgMail_HoldsWhatOthersChangesTellAndOnlyOfPagesStillRead(t *testing.T) {
-	const secret, open = "00000000-0000-4000-8000-00000000beef", "00000000-0000-4000-8000-00000000cafe"
-	f, store, bot, _ := newBotCoworkFixture(t)
-	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
-	acme := orgGRNOf(f.slug)
-	f.probe = readsAllBut(f, secret)
-	at := time.Date(2026, 12, 22, 1, 2, 3, 0, time.UTC)
-	store.notices = []document.Notice{
-		{ID: "n2", Page: secret, Title: "Hidden budget", Org: acme, OrgName: "acme", By: bot.Grn, ByName: "Loa", Kind: document.NoticeReview, At: at.Add(time.Hour)},
-		{ID: "n1", Page: open, Title: "Plan", Org: acme, OrgName: "acme", By: bot.Grn, ByName: "Loa", Kind: document.NoticeMentioned, At: at},
-	}
-	rec := f.do(t, "GET", "/me/org-mail", "", f.member)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.NotContains(t, rec.Body.String(), "Hidden budget")
-	list := decodeBody[apigen.OrgMailList](t, rec).Mail
-	require.Len(t, list, 1)
-	assert.Equal(t, apigen.OrgMail{
-		Id: "n1", Org: acme.String(), OrgName: "acme", Sender: bot.Grn, SenderName: "Loa",
-		Subject: "You are mentioned in Plan", Body: "Loa mentioned you in [Plan](node:" + open + ").", SentAt: at,
-	}, list[0])
-}
-
 type pageCall struct{ method, path, body, action string }
 
 // historyCalls are the operations on a page's blocks and its past.
@@ -229,7 +207,7 @@ func TestCoworkPageHistory_ADelegatedBotHoldsNoMoreThanItsOwner(t *testing.T) {
 		assert.Equal(t, d.bot, q.Actor, q.Action)
 	}
 
-	rec := d.send(t, "GET", "/me/org-mail", "", d.issueFor(t, d.bot, org.ActionDocumentRead), d.proving)
+	rec := d.send(t, "GET", "/me/cowork/notices", "", d.issueFor(t, d.bot, org.ActionDocumentRead), d.proving)
 	assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code, rec.Body.String())
 }
 

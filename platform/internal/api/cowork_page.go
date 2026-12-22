@@ -271,12 +271,12 @@ func pageChangeFromAPI(body apigen.CoworkPageChange) document.NodeChange {
 // readableChildren is one page of the children of parent that the caller
 // may read, and the token of the next. It reads on past the ones they may
 // not, so the token names the last page shown and never one they were not.
-func (s *Server) readableChildren(r *http.Request, c *caller, parent string, p listfilter.Page) ([]document.Node, *string, error) {
+func (s *Server) readableChildren(r *http.Request, c *caller, parent string, withoutTasks bool, p listfilter.Page) ([]document.Node, *string, error) {
 	f := p.Filter()
 	after := document.Cursor{Position: f.After.Key, ID: f.After.ID}
 	var kept []document.Node
 	for {
-		nodes, err := s.cowork.Children(r.Context(), c.org, parent, after, f.Limit)
+		nodes, err := s.cowork.Children(r.Context(), c.org, parent, withoutTasks, after, f.Limit)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -332,7 +332,7 @@ func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug
 			return
 		}
 	}
-	nodes, next, err := s.readableChildren(r, c, chatQuery(params.Parent), p)
+	nodes, next, err := s.readableChildren(r, c, chatQuery(params.Parent), params.WithoutTasks != nil && *params.WithoutTasks, p)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -780,7 +780,7 @@ func (s *Server) descendants(ctx context.Context, c *caller, id string) (map[str
 	if _, err := s.cowork.Node(ctx, c.org, id); err != nil {
 		return nil, err
 	}
-	all, err := s.cowork.Tree(ctx, c.org)
+	all, err := s.cowork.Tree(ctx, c.org, false)
 	if err != nil {
 		return nil, err
 	}
@@ -830,13 +830,13 @@ func (s *Server) ListCoworkPageBacklinks(w http.ResponseWriter, r *http.Request,
 
 // GetCoworkPageTree answers every page outside the trash and the
 // memory.
-func (s *Server) GetCoworkPageTree(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+func (s *Server) GetCoworkPageTree(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.GetCoworkPageTreeParams) {
 	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	nodes, err := s.cowork.Tree(r.Context(), c.org)
+	nodes, err := s.cowork.Tree(r.Context(), c.org, params.WithoutTasks != nil && *params.WithoutTasks)
 	if err == nil {
 		nodes, err = s.visible(r, c)(r.Context(), nodes)
 	}

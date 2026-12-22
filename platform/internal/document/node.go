@@ -261,7 +261,8 @@ type NodeStore interface {
 	VersionStore
 	// Children answers a page of the children of the page parent, '' for
 	// the top, outside the trash, by position, after the cursor.
-	Children(ctx context.Context, org grn.GRN, parent string, after Cursor, limit int) ([]Node, error)
+	// withoutTasks leaves out each task, and everything under one.
+	Children(ctx context.Context, org grn.GRN, parent string, withoutTasks bool, after Cursor, limit int) ([]Node, error)
 	// AllChildren answers every child of parent outside the trash, with
 	// no body, for a view to filter and sort.
 	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
@@ -322,8 +323,9 @@ type NodeStore interface {
 	Usage(ctx context.Context, org grn.GRN) (int64, error)
 	// Tree answers every page outside the trash and the memory, by
 	// position, without bodies; the reserved page is in it, what it
-	// holds is not.
-	Tree(ctx context.Context, org grn.GRN) ([]Node, error)
+	// holds is not. withoutTasks leaves out each task and what is under
+	// it.
+	Tree(ctx context.Context, org grn.GRN, withoutTasks bool) ([]Node, error)
 	// Trail answers the titles of the pages from the top down to the
 	// page id, itself last.
 	Trail(ctx context.Context, org grn.GRN, id string) ([]string, error)
