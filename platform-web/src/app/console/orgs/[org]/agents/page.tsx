@@ -35,6 +35,7 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { ListPage } from "../../../_components/templates/list-page";
 import {
   clusterBotState,
+  refusedSetups,
   registeredBotState,
 } from "../../../_components/bot-states";
 
@@ -85,6 +86,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     readLocale(),
   ]);
   const t = translator(locale);
+  const refusedSetup = refusedSetups(org);
   // Where the server denies posting, no row leads to a conversation.
   const mayPost = choices.may.get("post") !== "denied";
 
@@ -163,7 +165,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   const all = [
     ...records.filter((row) => !owned.some((bot) => bot.grn === row.grn)),
     ...(await Promise.all(
-      declared.map((bot) => clusterBotRow(org, bot, mayPost, t)),
+      declared.map((bot) => clusterBotRow(org, bot, mayPost, t, refusedSetup)),
     )),
     ...owned
       .filter((bot) => bot.state === "active")
@@ -256,8 +258,9 @@ async function clusterBotRow(
   bot: ChatBot,
   mayPost: boolean,
   t: ReturnType<typeof translator>,
+  refusedSetup: ReturnType<typeof refusedSetups>,
 ): Promise<MemberRow> {
-  const state = await clusterBotState(org, bot, t);
+  const state = await clusterBotState(org, bot, t, refusedSetup);
   return {
     kind: "agent",
     grn: bot.grn,

@@ -388,6 +388,16 @@ export default async function AgentPage({ params, searchParams }: Params) {
               >
                 <StatusDot tone={state.tone} label={state.label} />
                 {state.sentence && <p>{state.sentence}</p>}
+                {state.clusterMessage && (
+                  <details>
+                    <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+                      {t("agentPage.clusterMessage")}
+                    </summary>
+                    <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                      {state.clusterMessage}
+                    </p>
+                  </details>
+                )}
                 {noRoute && (
                   <p className="text-muted-foreground">
                     {t("agentPage.noModelRoute", {

@@ -8,6 +8,7 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import {
   API_URL,
+  botConnectorInstallation,
   answerPermissionChecks,
   reportedAgent,
 } from "@/testing/mocks/handlers";
@@ -204,6 +205,73 @@ describe("agents", () => {
         name: "Settings",
       }),
     ).toHaveAttribute("href", href);
+  });
+
+  it("says a refused setup on the list and profile, reading each cluster's report once", async () => {
+    const user = userEvent.setup();
+    const instance = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c`;
+    const bots = [
+      { id: "decl-0123456789abcdef", name: "Researcher" },
+      { id: "decl-fedcba9876543210", name: "Writer" },
+    ];
+    let reports = 0;
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+        HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        HttpResponse.json({
+          bots: bots.map((bot) => ({
+            grn: `grn:acme/iam/bot/${bot.id}`,
+            name: bot.name,
+            namespace: "research",
+            instance: "grn:acme/iam/instance/i-1a2b3c",
+            instanceName: "Lab cluster",
+          })),
+        }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/bots/:bot/availability`, () =>
+        HttpResponse.json({ status: "Unknown", reason: "NotReported" }),
+      ),
+      http.get(`${instance}/report`, () => {
+        reports += 1;
+        return HttpResponse.json({
+          lastContactAt: "2026-12-17T00:00:00Z",
+          report: {
+            declarations: bots.map((bot) => ({
+              id: bot.id,
+              generation: 2,
+              outcome: "conflict",
+              message: "the ownership marker is malformed",
+            })),
+          },
+        });
+      }),
+      http.get(`${instance}/declarations`, () =>
+        HttpResponse.json({
+          declarations: bots.map((bot) => ({
+            id: bot.id,
+            instance: "grn:acme/iam/instance/i-1a2b3c",
+            generation: 2,
+            object: { kind: "Bot", metadata: { name: bot.name } },
+            createdAt: "2026-12-17T00:00:00Z",
+            updatedAt: "2026-12-17T00:00:00Z",
+          })),
+        }),
+      ),
+    );
+    await renderAgents();
+
+    for (const { name } of bots) {
+      const row = openerOf(name).closest("tr") as HTMLElement;
+      expect(row).toHaveTextContent("Setup failed");
+    }
+    expect(reports).toBe(1);
+    await user.click(openerOf("Researcher"));
+    expect(screen.getByRole("complementary")).toHaveTextContent(
+      "Lab cluster could not set up this bot.",
+    );
+    expect(screen.queryByText(/ownership marker/)).toBeNull();
   });
 
   it("gives each row one tab stop for the profile, and the row menu is the other", async () => {

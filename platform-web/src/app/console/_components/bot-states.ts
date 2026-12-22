@@ -1,6 +1,9 @@
 import type { StatusTone } from "@/components/status-dot";
 import {
+  listInstanceBots,
   lookupBotAvailability,
+  lookupBotPlaces,
+  lookupInstanceReport,
   slugFromGrn,
   type ChatBot,
   type PresenceStatus,
@@ -9,7 +12,10 @@ import {
 } from "@/features/orgs";
 import type { Translate } from "@/lib/messages";
 
-import { availabilityState } from "../orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state";
+import {
+  availabilityState,
+  declaredBotState,
+} from "../orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state";
 
 /** A bot's one state as a dot and its word, and the sentence behind it. */
 export type BotState = {
@@ -25,22 +31,83 @@ const PRESENCE_TONE = {
   offline: "neutral",
 } as const satisfies Record<PresenceStatus, StatusTone>;
 
+/** A cluster bot's state, with what its cluster said of a setup it refused. */
+export type ClusterBotState = BotState & { clusterMessage: string | null };
+
 /**
- * The state of a bot declared on a cluster: garam's judgement of it
- * (ADR-0197). Bots and People both say it, so one bot is one state on
- * both lists.
+ * The setups an organization's clusters refused, for its cluster bots. One
+ * reader serves a whole render, so a cluster's report is read once. It is
+ * null for a bot whose setup was applied, or where a read it needs is
+ * refused or unanswered: the bot then keeps garam's judgement of it.
+ */
+export function refusedSetups(org: string) {
+  let places: ReturnType<typeof lookupBotPlaces> | undefined;
+  const reports = new Map<string, ReturnType<typeof lookupInstanceReport>>();
+  const lists = new Map<string, ReturnType<typeof listInstanceBots>>();
+  return async (bot: ChatBot) => {
+    const read = await (places ??= lookupBotPlaces(org));
+    if (read.status !== "ok") return null;
+    const instance = slugFromGrn(bot.instance);
+    const place = read.data.find((p) => p.instance === instance);
+    if (!place) return null;
+    let report = reports.get(instance);
+    if (!report) {
+      report = lookupInstanceReport(org, place.installation, instance);
+      reports.set(instance, report);
+    }
+    const reported = await report;
+    if (reported.status !== "ok") return null;
+    const id = slugFromGrn(bot.grn);
+    const refusals = reported.data.outcomes.filter(
+      (o) => o.id === id && o.outcome !== "applied",
+    );
+    if (refusals.length === 0) return null;
+    // Only a refusal of the generation now declared says anything of it.
+    let list = lists.get(instance);
+    if (!list) {
+      list = listInstanceBots(org, place.installation, instance);
+      lists.set(instance, list);
+    }
+    const declared = await list;
+    if (declared.status !== "ok") return null;
+    const declaration = declared.data.find((d) => d.id === id);
+    const refusal = refusals.find(
+      (o) => o.generation === declaration?.generation,
+    );
+    return declaration && refusal ? { declaration, refusal } : null;
+  };
+}
+
+/**
+ * The state of a bot declared on a cluster: a setup its cluster refused,
+ * else garam's judgement of it (ADR-0197). Bots, its page and the Chat
+ * profile all say it, so one bot is one state on each.
  */
 export async function clusterBotState(
   org: string,
   bot: ChatBot,
   t: Translate,
-): Promise<BotState> {
-  const state = availabilityState(
-    await lookupBotAvailability(org, slugFromGrn(bot.grn)),
-    bot.instanceName,
-    t,
-  );
-  return { tone: state.tone, label: state.label, sentence: state.sentence };
+  refusedSetup = refusedSetups(org),
+): Promise<ClusterBotState> {
+  const [availability, refused] = await Promise.all([
+    lookupBotAvailability(org, slugFromGrn(bot.grn)),
+    refusedSetup(bot),
+  ]);
+  const state = refused
+    ? declaredBotState(
+        refused.declaration,
+        [refused.refusal],
+        availability,
+        bot.instanceName,
+        t,
+      )
+    : availabilityState(availability, bot.instanceName, t);
+  return {
+    tone: state.tone,
+    label: state.label,
+    sentence: state.sentence,
+    clusterMessage: refused?.refusal.message || null,
+  };
 }
 
 /**

@@ -1,6 +1,5 @@
 import {
   agentDisplayName,
-  lookupBotAvailability,
   lookupOperators,
   lookupPresence,
   slugFromGrn,
@@ -12,8 +11,8 @@ import type { translator } from "@/lib/messages";
 
 import { agentHealth, holderOf } from "../../../../_components/agent-status";
 import type { BotProfile } from "../../../../_components/bot-profile";
+import { clusterBotState } from "../../../../_components/bot-states";
 import { orgHref } from "../../../../_components/navigation";
-import { availabilityState } from "../../apps/[app]/[instance]/_components/declared-bot-state";
 
 type Reads = {
   agents: Awaited<ReturnType<typeof lookupAgents>>;
@@ -38,11 +37,7 @@ export async function openBotProfile(
       ? chatBots.data.find((bot) => bot.grn === grn)
       : undefined;
   if (cluster) {
-    const state = availabilityState(
-      await lookupBotAvailability(org, slugFromGrn(grn)),
-      cluster.instanceName,
-      t,
-    );
+    const state = await clusterBotState(org, cluster, t);
     return {
       grn,
       name,

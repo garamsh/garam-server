@@ -79,6 +79,43 @@ function serveDeclared({ auth = "subscription" } = {}) {
   );
 }
 
+const PLACE = `${ORG}/installations/garam-bot-connector/instances/i-1a2b3c`;
+
+/** The cluster's report of the bot's setup, and the setup's generation. */
+function serveOutcome(outcome: string, generation = 1) {
+  server.use(
+    http.get(`${PLACE}/report`, () =>
+      HttpResponse.json({
+        lastContactAt: "2026-12-17T00:00:00Z",
+        report: {
+          declarations: [
+            {
+              id: BOT,
+              generation,
+              outcome,
+              message: "the ownership marker is malformed",
+            },
+          ],
+        },
+      }),
+    ),
+    http.get(`${PLACE}/declarations`, () =>
+      HttpResponse.json({
+        declarations: [
+          {
+            id: BOT,
+            instance: "grn:acme/iam/instance/i-1a2b3c",
+            generation: 1,
+            object: { kind: "Bot", metadata: { name: "g10-bot" } },
+            createdAt: "2026-12-17T00:00:00Z",
+            updatedAt: "2026-12-17T00:00:00Z",
+          },
+        ],
+      }),
+    ),
+  );
+}
+
 function renderAgent(tab?: string, agent = BOT) {
   return renderServerComponent(
     AgentPage({
@@ -161,6 +198,48 @@ describe("the page of a declared bot no report names", () => {
       expect(
         screen.getByRole("heading", { level: 1, name: "Bot" }),
       ).toBeVisible();
+    },
+  );
+
+  it.each(["conflict", "invalid"])(
+    "says the setup was not applied, with the cluster's words folded away, on %s",
+    async (outcome) => {
+      serveDeclared();
+      serveOutcome(outcome);
+      await renderAgent();
+
+      const status = screen.getByRole("region", { name: "Status" });
+      expect(status).toHaveTextContent("Setup failed");
+      expect(status).not.toHaveTextContent("No report yet");
+      const said = within(status).getByText(
+        "the ownership marker is malformed",
+      );
+      expect(said.closest("details")).not.toHaveAttribute("open");
+    },
+  );
+
+  it("ignores a refusal of an earlier generation", async () => {
+    serveDeclared();
+    serveOutcome("conflict", 0);
+    await renderAgent();
+
+    const status = screen.getByRole("region", { name: "Status" });
+    expect(status).toHaveTextContent("No report yet");
+    expect(status).not.toHaveTextContent("ownership marker");
+  });
+
+  it.each([403, 500])(
+    "keeps garam's judgement where the cluster's report answers %i",
+    async (answer) => {
+      serveDeclared();
+      server.use(
+        http.get(`${PLACE}/report`, () => problem(answer, "internal", "no")),
+      );
+      await renderAgent();
+
+      expect(screen.getByRole("region", { name: "Status" })).toHaveTextContent(
+        "No report yet",
+      );
     },
   );
 });

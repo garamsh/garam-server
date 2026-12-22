@@ -233,10 +233,10 @@ function reportPath(
 
 type ReportOutcome = components["schemas"]["DeclarationOutcome"];
 
-/** What an instance made of one declaration; its message is not shown. */
+/** What an instance made of one declaration, and what it said of it. */
 export type DeclarationOutcome = Pick<
   ReportOutcome,
-  "id" | "generation" | "outcome"
+  "id" | "generation" | "outcome" | "message"
 >;
 
 /** What the instance page reads of garam's view of an instance's reports. */
@@ -256,6 +256,7 @@ const DeclarationOutcomeParser = parserFor<DeclarationOutcome>()(
       "namespaceNotWatched",
       "refused",
     ]),
+    message: z.string().optional(),
   }),
 );
 

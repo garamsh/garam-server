@@ -72,6 +72,7 @@ export const agentPageEn = {
   "agentPage.exec.rendered": "Rendered",
   "agentPage.exec.notRendered": "Not rendered yet",
   "agentPage.exec.effective": "Effective",
+  "agentPage.clusterMessage": "What the cluster said",
   "agentPage.noModelRoute": "No model route for {harness} on {place}.",
   "agentPage.exec.noReport": "No runtime report",
   "agentPage.exec.reported": "Revision {revision}, reported {when}",
