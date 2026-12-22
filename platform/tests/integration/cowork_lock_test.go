@@ -1,0 +1,309 @@
+package integration_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
+)
+
+// deadlocks counts the statements of a pool postgres ended for a
+// deadlock, which the store runs again and answers nothing of.
+type deadlocks struct{ seen atomic.Int64 }
+
+func (d *deadlocks) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (d *deadlocks) TraceQueryEnd(_ context.Context, _ *pgx.Conn, q pgx.TraceQueryEndData) {
+	if pgxerr.IsDeadlock(q.Err) {
+		d.seen.Add(1)
+	}
+}
+
+// newLockWorld makes a page in a store on a pool whose deadlocks are
+// counted, and found soon. Nobody listens to its pages.
+func newLockWorld(t *testing.T, name string) (liveWorld, *deadlocks) {
+	t.Helper()
+	d := &deadlocks{}
+	l := liveWorld{w: newRegistrationWorld(t, name), engine: yjsEngine(t)}
+	l.store = documentpg.New(connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
+		cfg.ConnConfig.Tracer = d
+		cfg.ConnConfig.RuntimeParams["deadlock_timeout"] = "50ms"
+	}), l.engine)
+	l.page = l.make(t, "Plan", "", "one\n")
+	return l, d
+}
+
+// TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock runs
+// reverts, take-backs, writes, comments, moves, trips to the trash and
+// back, lists and public links, on one tree at the same time.
+func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
+	ctx := context.Background()
+	l, seen := newLockWorld(t, "locks")
+	ada, bob, root := l.w.owner.String(), l.w.sender.String(), l.page.ID
+	var upper, all []string
+	for i := range 3 {
+		up := l.make(t, fmt.Sprintf("Upper %d", i), root, "one\n").ID
+		upper, all = append(upper, up), append(all, up)
+		for j := range 4 {
+			all = append(all, l.make(t, fmt.Sprintf("Lower %d %d", i, j), up, "one\n").ID)
+		}
+	}
+	at := time.Now()
+	time.Sleep(10 * time.Millisecond)
+
+	one := func(ids []string) string { return ids[rand.IntN(len(ids))] }
+	values := []map[string]json.RawMessage{
+		{"status": json.RawMessage(`"todo"`)}, {"status": json.RawMessage(`"doing"`)}, {"size": json.RawMessage(`"L"`)},
+	}
+	granted := func(id string, under bool) document.Grant {
+		w, err := l.store.Writes(ctx, l.w.org, id, "", under)
+		g := document.Grant{Pages: map[string]bool{}, Stamp: w.Stamp}
+		assert.NoError(t, err)
+		for _, p := range w.Pages {
+			g.Pages[p] = true
+		}
+		return g
+	}
+	acts := map[string]func() error{
+		"revert": func() error {
+			id := one(append([]string{root}, upper...))
+			_, err := l.store.Revert(ctx, l.w.org, ada, id, "", document.Revert{At: at, Under: true, Grant: granted(id, true)})
+			return err
+		},
+		"take back": func() error {
+			id := one(all)
+			_, _, err := l.store.TakeBack(ctx, l.w.org, ada, id, "", document.TakeBack{Principal: bob, Since: 1, Grant: granted(id, false)})
+			return err
+		},
+		"write": func() error {
+			body := fmt.Sprintf("one\n%d\n", rand.IntN(1000))
+			n, err := l.store.Node(ctx, l.w.org, one(all))
+			if err != nil {
+				return err
+			}
+			_, err = l.store.ChangeNode(ctx, l.w.org, bob, n.ID, document.NodeChange{Body: &body, Version: n.Version})
+			return err
+		},
+		"set": func() error {
+			_, err := l.store.SetProperties(ctx, l.w.org, bob, one(all), 0, values[rand.IntN(len(values))])
+			return err
+		},
+		"change of a sheet": func() error {
+			n, err := l.store.Node(ctx, l.w.org, one(append([]string{root}, upper...)))
+			if err != nil {
+				return err
+			}
+			// Now with a property of its own, now without: the pages
+			// under it lose what they hold for it.
+			sheet := cowork.NewSheet()
+			if n.Sheet == nil || len(n.Sheet.Properties) == 0 {
+				sheet.Properties = []cowork.Definition{{ID: "size", Name: "Size", Kind: cowork.KindText}}
+			}
+			under, err := l.store.Unfitted(ctx, l.w.org, n.ID, func(*cowork.Sheet) cowork.Sheet { return sheet })
+			if err != nil {
+				return err
+			}
+			_, err = l.store.ChangeSheet(ctx, l.w.org, bob, n.ID, sheet, n.Version, under)
+			return err
+		},
+		"comment": func() error {
+			_, err := l.store.CommentNode(ctx, l.w.org, bob, one(all), "noted")
+			return err
+		},
+		"make": func() error {
+			_, err := l.store.CreateNode(ctx, l.w.org, bob, document.NodeDraft{Title: "New", Kind: document.NodePage, Parent: one(upper)})
+			return err
+		},
+		"move": func() error {
+			id, to := one(all[1:]), one(upper)
+			n, err := l.store.Node(ctx, l.w.org, id)
+			if err != nil {
+				return err
+			}
+			left, err := l.store.ListedAbove(ctx, l.w.org, n.Parent)
+			if err != nil {
+				return err
+			}
+			joined, err := l.store.ListedAbove(ctx, l.w.org, to)
+			if err != nil {
+				return err
+			}
+			_, err = l.store.MoveNode(ctx, l.w.org, bob, id, document.NodeMove{Parent: to, Left: left, Joined: joined})
+			return err
+		},
+		"trash": func() error {
+			id := one(all)
+			under, err := l.store.ListedUnder(ctx, l.w.org, id)
+			if err != nil {
+				return err
+			}
+			_, err = l.store.TrashNode(ctx, l.w.org, bob, id, under)
+			return err
+		},
+		"share": func() error {
+			listed := rand.IntN(2) == 0
+			_, err := l.store.SetShares(ctx, l.w.org, ada, one(all[1:]), []document.ShareDraft{
+				{Recipient: ada, Role: document.RoleManage}, {Recipient: bob, Role: document.RoleEdit}}, &listed)
+			return err
+		},
+		"publish": func() error {
+			id := one(all)
+			above, err := l.store.ListedAbove(ctx, l.w.org, id)
+			if err != nil {
+				return err
+			}
+			_, err = l.store.Publish(ctx, l.w.org, ada, id, above)
+			return err
+		},
+		"restore": func() error {
+			_, err := l.store.RestoreNode(ctx, l.w.org, bob, one(all), document.NodeRestore{ToTop: true})
+			return err
+		},
+	}
+	// What moves pages waits a little, so a revert that asked who may
+	// change them is not always too late, and most pages are out of the
+	// trash.
+	paced := map[string]time.Duration{"trash": 200 * time.Millisecond, "restore": 20 * time.Millisecond, "move": 100 * time.Millisecond, "make": 100 * time.Millisecond,
+		"share": 200 * time.Millisecond, "publish": 50 * time.Millisecond}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	done, refused := map[string]int{}, map[string]int{}
+	until := time.Now().Add(lockLoad(t))
+	for name, act := range acts {
+		for range 2 {
+			wg.Go(func() {
+				for time.Now().Before(until) {
+					time.Sleep(paced[name])
+					err := act()
+					if err == nil {
+						mu.Lock()
+						done[name]++
+						mu.Unlock()
+						continue
+					}
+					// Another got there first, which each refuses by name.
+					if k := errorx.KindOf(err); !assert.Contains(t, []errorx.Kind{
+						errorx.KindAborted, errorx.KindFailedPrecondition, errorx.KindInvalidArgument,
+						errorx.KindNotFound, errorx.KindAlreadyExists, errorx.KindPermissionDenied,
+					}, k, "%s: %v", name, err) {
+						return
+					}
+					mu.Lock()
+					refused[name+": "+err.Error()]++
+					mu.Unlock()
+				}
+			})
+		}
+	}
+	wg.Wait()
+	t.Logf("done: %v\nrefused: %v", done, refused)
+	for name := range acts {
+		assert.Positive(t, done[name], "%s was never done", name)
+	}
+	assert.Zero(t, seen.seen.Load(), "deadlocks")
+	countedBytes(t, l, "after the load")
+}
+
+// lockLoad is how long the load runs: longer where
+// GARAM_TEST_LOCK_LOAD, a duration, asks for it.
+func lockLoad(t *testing.T) time.Duration {
+	t.Helper()
+	v := os.Getenv("GARAM_TEST_LOCK_LOAD")
+	if v == "" {
+		return 4 * time.Second
+	}
+	d, err := time.ParseDuration(v)
+	require.NoError(t, err)
+	return d
+}
+
+// TestCoworkLocks_ADeadlockIsRunAgain holds that a write postgres ends
+// for a deadlock is made from its start, once the other is done.
+func TestCoworkLocks_ADeadlockIsRunAgain(t *testing.T) {
+	ctx := context.Background()
+	l, seen := newLockWorld(t, "again")
+	child := l.make(t, "Child", l.page.ID, "one\n")
+
+	// The other locks the page and then the one above it, which no
+	// function of the store does, and finds a deadlock later than the
+	// store.
+	held, err := l.w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(ctx) }()
+	const lock = `SELECT id FROM cowork_nodes WHERE id = $1 FOR UPDATE`
+	_, err = held.Exec(ctx, `SET LOCAL deadlock_timeout = '1min'`)
+	require.NoError(t, err)
+	_, err = held.Exec(ctx, lock, child.ID)
+	require.NoError(t, err)
+	set := make(chan error, 1)
+	go func() {
+		_, err := l.store.SetProperties(ctx, l.w.org, l.w.owner.String(), child.ID, 0, map[string]json.RawMessage{"status": json.RawMessage(`"doing"`)})
+		set <- err
+	}()
+	require.Eventually(t, func() bool {
+		return countRows(t, l.w.pool, `SELECT count(*) FROM pg_locks WHERE NOT granted AND pid IN
+			(SELECT pid FROM pg_stat_activity WHERE datname = current_database())`) > 0
+	}, 10*time.Second, 5*time.Millisecond)
+	_, err = held.Exec(ctx, lock, l.page.ID)
+	require.NoError(t, err)
+	require.NoError(t, held.Commit(ctx))
+	require.NoError(t, <-set)
+	assert.EqualValues(t, 1, seen.seen.Load())
+	n := l.read(t, child.ID)
+	assert.JSONEq(t, `"doing"`, string(n.Properties["status"]))
+	assert.Equal(t, child.Version+1, n.Version, "it is made once")
+}
+
+var errEngine = errors.New("the engine stopped")
+
+// brokenEngine cannot undo.
+type brokenEngine struct{ document.Engine }
+
+func (brokenEngine) TakeBack([]byte, [][]byte, []bool) ([]byte, error) { return nil, errEngine }
+
+// TestCoworkHistory_ATakeBackTheEngineFailsChangesNothing holds that a
+// text that cannot be undone fails the whole take-back, and is not read
+// as one with nothing to undo.
+func TestCoworkHistory_ATakeBackTheEngineFailsChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	l := newLiveWorld(t, "broken")
+	ada, bob, id := l.w.owner.String(), l.w.sender.String(), l.page.ID
+	since := l.write(t, ada, id, "start\n").Version
+	l.write(t, bob, id, "start\nBOB\n")
+	was := l.set(t, bob, id, "status", "doing")
+
+	of := document.TakeBack{Principal: bob, Since: since, Grant: l.grant(t, id, false)}
+	version, kept, err := documentpg.New(l.w.pool, brokenEngine{l.engine}).TakeBack(ctx, l.w.org, ada, id, "", of)
+	require.ErrorIs(t, err, errEngine)
+	assert.Zero(t, version)
+	assert.Empty(t, kept)
+	now := l.read(t, id)
+	assert.Equal(t, was.Version, now.Version)
+	assert.Equal(t, "start\nBOB\n", now.Body)
+	assert.JSONEq(t, `"doing"`, string(now.Properties["status"]))
+
+	_, _, err = l.takeBack(t, ada, id, document.TakeBack{Principal: bob, Since: since})
+	require.NoError(t, err)
+	now = l.read(t, id)
+	assert.Equal(t, "start\n", now.Body)
+	assert.NotContains(t, now.Properties, "status")
+}

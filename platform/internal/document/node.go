@@ -95,9 +95,6 @@ var (
 		"only who made it or an administrator deletes it for good", nil)
 	ErrPins = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.pins",
 		fmt.Sprintf("an organization pins at most %d pages", MaxPins), nil)
-	// ErrUnavailable is an operation whose work is another release's.
-	ErrUnavailable = errorx.NewWithCode(errorx.KindUnimplemented, "cowork.unavailable",
-		"this operation is not served yet", nil)
 )
 
 // Properties are a page's values by property ID, each as JSON in the
@@ -183,7 +180,13 @@ type NodeVersion struct {
 	Properties Properties
 	Sheet      *cowork.Sheet
 	Editor     string
-	At         time.Time
+	// Name is what a person or a bot called it, '' where none did.
+	Name string
+	// Authors are whose changes it holds, the first to change first, and
+	// Causes what they were for, where any said.
+	Authors []string
+	Causes  []Change
+	At      time.Time
 }
 
 // NodeDraft is a page to be made under Parent.
@@ -255,6 +258,7 @@ func Everything(_ context.Context, pages []Node) ([]Node, error) { return pages,
 type NodeStore interface {
 	RoomStore
 	ShareStore
+	VersionStore
 	// Children answers a page of the children of the page parent, '' for
 	// the top, outside the trash, by position, after the cursor.
 	Children(ctx context.Context, org grn.GRN, parent string, after Cursor, limit int) ([]Node, error)
@@ -301,8 +305,10 @@ type NodeStore interface {
 	// privileged lets it delete what another member made. checked is as
 	// TrashNode's.
 	PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool, checked []string) error
-	Versions(ctx context.Context, org grn.GRN, id string) ([]NodeVersion, error)
-	Version(ctx context.Context, org grn.GRN, id string, version int) (NodeVersion, error)
+	// Versions and Version read a page's past. reach is the home page of
+	// the bot whose memory the page is in, "" outside it.
+	Versions(ctx context.Context, org grn.GRN, id, reach string) ([]NodeVersion, error)
+	Version(ctx context.Context, org grn.GRN, id, reach string, version int) (NodeVersion, error)
 	// Scan answers up to max pages outside the trash and the bots'
 	// memory, the latest change first, after the cursor, with their
 	// bodies: what a search, a backlink read and the agenda open.
@@ -337,6 +343,10 @@ type NodeStore interface {
 // made the first time it is reached. A page it is given is the home or
 // under it, and any other answers as unknown (ADR-0295).
 type MemoryStore interface {
+	// MemoryOf answers the identifier of the bot in whose memory the page
+	// id is and the ID of its home page, both "" for a page that is in
+	// none.
+	MemoryOf(ctx context.Context, org grn.GRN, id string) (bot, home string, err error)
 	// Home answers the ID of the bot's home page, made if it is not.
 	Home(ctx context.Context, org, bot grn.GRN) (string, error)
 	// Memory answers the pages under the page parent of the bot's
@@ -568,6 +578,20 @@ func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node,
 func Fit(in *Node, v Properties) Properties {
 	defs := Defined(in)
 	return PropertiesOf(defs.Fit(v.Values(defs)))
+}
+
+// FitOver fits v to what parent defines, over cur: a value of cur's that
+// parent does not read stays as it is, out of sight (Shown).
+func FitOver(parent *Node, v, cur Properties) Properties {
+	out, read := Fit(parent, v), Fit(parent, cur)
+	for id, raw := range cur {
+		_, shown := read[id]
+		_, put := out[id]
+		if !shown && !put {
+			out[id] = raw
+		}
+	}
+	return out
 }
 
 // Shown are the values of v that a reader of the page is shown: the ones

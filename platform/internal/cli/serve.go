@@ -259,6 +259,8 @@ func serveAPI(cmd *cobra.Command) error {
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
+	// A page's updates are kept for thirty days (ADR-0380).
+	go documents.ForgetHistory(ctx, historyForgottenEvery)
 
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
 	if err != nil {
@@ -331,6 +333,10 @@ func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Servic
 // whose time came, so a bot is woken at most this long after its
 // meeting starts (ADR-0295).
 const meetingWakeEvery = 30 * time.Second
+
+// historyForgottenEvery is how often `serve api` deletes what is past
+// the time a page's updates are kept (ADR-0380).
+const historyForgottenEvery = time.Hour
 
 // apiServer is the listener `serve api` answers on. It closes each
 // connection after one response rather than keeping it alive. The

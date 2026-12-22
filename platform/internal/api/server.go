@@ -98,6 +98,9 @@ type Server struct {
 	orgEvents  orgevent.Store
 	presences  presence.Store
 	cowork     document.NodeStore
+	// coworkEdits writes the bots' edits of pages, those sent together as
+	// one (ADR-0380).
+	coworkEdits *document.Batcher
 	// live and liveFeed edit and follow pages and canvases as Yjs state
 	// (ADR-0338); nil answers those routes unavailable.
 	live     document.LiveStore

@@ -309,3 +309,23 @@ func TestIsForeignKeyViolation_LeavesClassifyAlone(t *testing.T) {
 	assert.Same(t, sentinelNotFound, pgxerr.Classify(err, "grant consent", sentinelNotFound, nil),
 		"and so is the caller sentinel it returns")
 }
+
+// TestIsDeadlock_ReadsTheCode covers the predicate a store runs a
+// transaction again on, through the chain the store hands over.
+func TestIsDeadlock_ReadsTheCode(t *testing.T) {
+	tests := map[string]struct {
+		err  error
+		want bool
+	}{
+		"the deadlock code":     {pgError("40P01"), true},
+		"classified":            {pgxerr.Classify(pgError("40P01"), "lock page", sentinelNotFound, nil), true},
+		"serialization failure": {pgError("40001"), false},
+		"not a driver error":    {errors.New("dial tcp: connection refused"), false},
+		"no error at all":       {nil, false},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tt.want, pgxerr.IsDeadlock(tt.err))
+		})
+	}
+}

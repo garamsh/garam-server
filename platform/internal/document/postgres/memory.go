@@ -34,6 +34,31 @@ func home(ctx context.Context, q *db.Queries, org, bot grn.GRN) (string, error) 
 	return uuidString(id), nil
 }
 
+// MemoryOf implements document.MemoryStore. A bot's home page is right
+// under the memory page and named by the bot's identifier.
+func (s *Store) MemoryOf(ctx context.Context, org grn.GRN, id string) (bot, home string, err error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return "", "", err
+	}
+	n, err := readHeld(ctx, s.q, org, pid)
+	if err != nil {
+		return "", "", err
+	}
+	up, err := ancestors(ctx, s.q, org, pid)
+	if err != nil {
+		return "", "", err
+	}
+	bot, home = n.Title, n.ID
+	for _, a := range up {
+		if a.Reserved.String == string(document.ReservedMemory) {
+			return bot, home, nil
+		}
+		bot, home = a.Title, uuidString(a.ID)
+	}
+	return "", "", nil
+}
+
 // Home implements document.MemoryStore.
 func (s *Store) Home(ctx context.Context, org, bot grn.GRN) (string, error) {
 	var id string
@@ -77,6 +102,7 @@ func (s *Store) Memory(ctx context.Context, org, bot grn.GRN, parent string) ([]
 func (s *Store) SearchMemory(ctx context.Context, org, bot grn.GRN, query string) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "search the bot's memory", func(q *db.Queries) error {
+		out = nil
 		reach, err := home(ctx, q, org, bot)
 		if err != nil {
 			return err
@@ -132,7 +158,7 @@ func (s *Store) Remember(ctx context.Context, org, bot grn.GRN, d document.NodeD
 		if d.Parent == "" {
 			d.Parent = reach
 		}
-		made, err = create(ctx, q, org, bot.String(), d, reach)
+		made, err = s.create(ctx, q, org, bot.String(), d, reach)
 		return err
 	})
 	return made, err
@@ -162,6 +188,9 @@ func (s *Store) ChangeMemory(ctx context.Context, org, bot grn.GRN, id string, c
 // Forget implements document.MemoryStore.
 func (s *Store) Forget(ctx context.Context, org, bot grn.GRN, id string) error {
 	return s.tx(ctx, org, "forget a memory", func(q *db.Queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		reach, err := home(ctx, q, org, bot)
 		if err != nil {
 			return err
@@ -174,6 +203,9 @@ func (s *Store) Forget(ctx context.Context, org, bot grn.GRN, id string) error {
 			return document.ErrReserved
 		}
 		pid, _ := nodeID(cur.ID)
+		if _, err := q.LockNodeToDelete(ctx, db.LockNodeToDeleteParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "lock page", document.ErrUnknownNode, nil)
+		}
 		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
 		return pgxerr.Classify(err, "forget a memory", nil, nil)
 	})

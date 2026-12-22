@@ -338,7 +338,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   `getCoworkMemory`, `changeCoworkMemory`, `forgetCoworkMemory`) reach
   `.memory/<bot slug>`, written by the bot alone and read by it and
   whoever holds `iam:bot.watch` on it, which its owner holds through the
-  bot-owner role. A body links `[name](node:<id>)` and mentions
+  bot-owner role. The bot and that holder also read the versions of its
+  pages and take them back by the page routes. `editCoworkPage` changes
+  a page by its blocks and answers `applied` or `retry`
+  ([ADR-0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)).
+  A body links `[name](node:<id>)` and mentions
   `[@name](person:<GRN>)`; a write that newly mentions a registered bot,
   or a to-do or meeting that newly names it, mails it from the writer,
   and a meeting mails whom it names when it starts, from `cowork_wakes`

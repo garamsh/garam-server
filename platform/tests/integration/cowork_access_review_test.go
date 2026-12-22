@@ -325,10 +325,11 @@ func TestDocumentAccess_ATeamIsNotDeletedWhileItIsTheOnlyManagerOfAListedPage(t 
 	assert.Zero(t, left, "its shares go with it")
 }
 
-// TestDocumentAccess_APageRouteNotServedYetAsksThePageFirst holds that a
-// route that answers 501 answers it only to a caller who may act on the
-// page, and a page the caller cannot read as one that is not there.
-func TestDocumentAccess_APageRouteNotServedYetAsksThePageFirst(t *testing.T) {
+// TestDocumentAccess_ARouteOfAPagesPastAsksThePageFirst holds that the
+// routes of a page's blocks and its past read what they are sent only of
+// a caller who may act on the page, and answer a page the caller cannot
+// read as one that is not there.
+func TestDocumentAccess_ARouteOfAPagesPastAsksThePageFirst(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("view")
 	page := w.page("Plans", "page")
@@ -345,7 +346,7 @@ func TestDocumentAccess_APageRouteNotServedYetAsksThePageFirst(t *testing.T) {
 	}
 	for _, r := range routes {
 		status, _ := w.as("ada", r.method, pages+"/"+id+r.path, map[string]any{})
-		assert.Equal(t, http.StatusNotImplemented, status, "a manager is told it is not served: %s", r.path)
+		assert.Contains(t, []int{http.StatusOK, http.StatusBadRequest}, status, "a manager is let through: %s", r.path)
 		status, _ = w.as("cy", r.method, pages+"/"+secretID+r.path, map[string]any{})
 		assert.Equal(t, http.StatusNotFound, status, "a page cy cannot read is not there: %s", r.path)
 		if r.method != http.MethodGet {

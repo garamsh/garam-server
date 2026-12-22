@@ -11,6 +11,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const accessStamp = `-- name: AccessStamp :one
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $3
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT coalesce(md5(string_agg(concat_ws(' ', n.id, coalesce(n.parent_id::text, '-'), n.listed_only,
+           (SELECT string_agg(s.recipient_grn || '=' || s.role, ',' ORDER BY s.recipient_grn) FROM cowork_shares s WHERE s.node_id = n.id)),
+           ';' ORDER BY n.id)), '')::text AS stamp
+FROM cowork_nodes n WHERE n.org_grn = $1 AND (n.id = ANY($2::uuid[]) OR n.id IN (SELECT id FROM up))
+`
+
+type AccessStampParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+	Root   pgtype.UUID
+}
+
+// One value that changes with the restrictions, the shares and the
+// places of pages and of the pages above the page root.
+func (q *Queries) AccessStamp(ctx context.Context, arg AccessStampParams) (string, error) {
+	row := q.db.QueryRow(ctx, accessStamp, arg.OrgGrn, arg.Ids, arg.Root)
+	var stamp string
+	err := row.Scan(&stamp)
+	return stamp, err
+}
+
 const addRoomMember = `-- name: AddRoomMember :exec
 INSERT INTO cowork_room_members (room_id, member_grn) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
@@ -25,6 +52,29 @@ func (q *Queries) AddRoomMember(ctx context.Context, arg AddRoomMemberParams) er
 	return err
 }
 
+const admitBotWrite = `-- name: AdmitBotWrite :execrows
+INSERT INTO cowork_bot_writes AS w (org_grn, bot_grn, at) VALUES ($1, $2, ARRAY[clock_timestamp()])
+ON CONFLICT (org_grn, bot_grn) DO UPDATE
+SET at = array_append(ARRAY(SELECT t FROM unnest(w.at) t WHERE t > clock_timestamp() - interval '1 minute'), clock_timestamp())
+WHERE cardinality(ARRAY(SELECT t FROM unnest(w.at) t WHERE t > clock_timestamp() - interval '1 minute')) < $3::integer
+`
+
+type AdmitBotWriteParams struct {
+	OrgGrn string
+	BotGrn string
+	Max    int32
+}
+
+// Counts a write of a bot, unless it wrote max times in the last
+// minute.
+func (q *Queries) AdmitBotWrite(ctx context.Context, arg AdmitBotWriteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, admitBotWrite, arg.OrgGrn, arg.BotGrn, arg.Max)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const announceLive = `-- name: AnnounceLive :exec
 SELECT pg_notify('garam_live_update', $1::text)
 `
@@ -36,8 +86,105 @@ func (q *Queries) AnnounceLive(ctx context.Context, payload string) error {
 	return err
 }
 
+const blockMarks = `-- name: BlockMarks :many
+SELECT bot_grn, block, until FROM cowork_block_marks
+WHERE node_id = $1 AND until > clock_timestamp()
+ORDER BY bot_grn, until, block
+`
+
+type BlockMarksRow struct {
+	BotGrn string
+	Block  string
+	Until  pgtype.Timestamptz
+}
+
+// The blocks bots are writing on a page now.
+func (q *Queries) BlockMarks(ctx context.Context, nodeID pgtype.UUID) ([]BlockMarksRow, error) {
+	rows, err := q.db.Query(ctx, blockMarks, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BlockMarksRow
+	for rows.Next() {
+		var i BlockMarksRow
+		if err := rows.Scan(&i.BotGrn, &i.Block, &i.Until); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const changesOfVersion = `-- name: ChangesOfVersion :many
+SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, marker, at
+FROM cowork_changes c
+WHERE c.node_id = $1 AND c.version <= $2
+  AND c.version > coalesce((SELECT max(v.version) FROM cowork_node_versions v WHERE v.node_id = $1 AND v.version < $2), 0)
+ORDER BY version, seq
+`
+
+type ChangesOfVersionParams struct {
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+type ChangesOfVersionRow struct {
+	ID             pgtype.UUID
+	Version        int32
+	Revision       pgtype.Int8
+	ByGrn          string
+	Cause          pgtype.Text
+	CausePage      pgtype.UUID
+	CauseVersion   pgtype.Int4
+	CauseAt        pgtype.Timestamptz
+	CausePrincipal pgtype.Text
+	Note           []byte
+	Was            []byte
+	Marker         bool
+	At             pgtype.Timestamptz
+}
+
+// The changes a kept version holds: those since the one kept before it.
+func (q *Queries) ChangesOfVersion(ctx context.Context, arg ChangesOfVersionParams) ([]ChangesOfVersionRow, error) {
+	rows, err := q.db.Query(ctx, changesOfVersion, arg.NodeID, arg.Version)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChangesOfVersionRow
+	for rows.Next() {
+		var i ChangesOfVersionRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Revision,
+			&i.ByGrn,
+			&i.Cause,
+			&i.CausePage,
+			&i.CauseVersion,
+			&i.CauseAt,
+			&i.CausePrincipal,
+			&i.Note,
+			&i.Was,
+			&i.Marker,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const childProperties = `-- name: ChildProperties :many
-SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id FOR UPDATE
+SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id FOR NO KEY UPDATE
 `
 
 type ChildPropertiesParams struct {
@@ -185,20 +332,11 @@ func (q *Queries) CountRoomMembers(ctx context.Context, roomID pgtype.UUID) (int
 }
 
 const coworkUsage = `-- name: CoworkUsage :one
-WITH o AS (SELECT $1::text AS grn)
-SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k JOIN cowork_nodes n ON n.id = k.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(l.state)) FROM cowork_live_states l JOIN cowork_nodes n ON n.id = l.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(u.data)) FROM cowork_live_updates u JOIN cowork_nodes n ON n.id = u.node_id, o
-                  WHERE n.org_grn = o.grn), 0))::bigint AS bytes
+SELECT coalesce(sum(b.bytes), 0)::bigint AS bytes FROM cowork_page_bytes b WHERE b.org_grn = $1
 `
 
+// The bytes the organization's pages hold: each page's are counted as
+// its rows are written.
 func (q *Queries) CoworkUsage(ctx context.Context, orgGrn string) (int64, error) {
 	row := q.db.QueryRow(ctx, coworkUsage, orgGrn)
 	var bytes int64
@@ -223,21 +361,6 @@ func (q *Queries) DeleteCopy(ctx context.Context, arg DeleteCopyParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
-const deleteLiveUpdatesThrough = `-- name: DeleteLiveUpdatesThrough :exec
-DELETE FROM cowork_live_updates WHERE node_id = $1 AND revision <= $2
-`
-
-type DeleteLiveUpdatesThroughParams struct {
-	NodeID   pgtype.UUID
-	Revision int64
-}
-
-// The updates a fold took in.
-func (q *Queries) DeleteLiveUpdatesThrough(ctx context.Context, arg DeleteLiveUpdatesThroughParams) error {
-	_, err := q.db.Exec(ctx, deleteLiveUpdatesThrough, arg.NodeID, arg.Revision)
-	return err
-}
-
 const deleteNode = `-- name: DeleteNode :execrows
 DELETE FROM cowork_nodes WHERE org_grn = $1 AND id = $2
 `
@@ -255,12 +378,63 @@ func (q *Queries) DeleteNode(ctx context.Context, arg DeleteNodeParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const deleteNodeVersion = `-- name: DeleteNodeVersion :exec
+DELETE FROM cowork_node_versions WHERE node_id = $1 AND version = $2
+`
+
+type DeleteNodeVersionParams struct {
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+func (q *Queries) DeleteNodeVersion(ctx context.Context, arg DeleteNodeVersionParams) error {
+	_, err := q.db.Exec(ctx, deleteNodeVersion, arg.NodeID, arg.Version)
+	return err
+}
+
 const deleteNodeWakes = `-- name: DeleteNodeWakes :exec
 DELETE FROM cowork_wakes WHERE node_id = $1
 `
 
 func (q *Queries) DeleteNodeWakes(ctx context.Context, nodeID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteNodeWakes, nodeID)
+	return err
+}
+
+const deletePastBlockMarks = `-- name: DeletePastBlockMarks :exec
+DELETE FROM cowork_block_marks WHERE node_id = $1 AND until <= clock_timestamp()
+`
+
+func (q *Queries) DeletePastBlockMarks(ctx context.Context, nodeID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deletePastBlockMarks, nodeID)
+	return err
+}
+
+const deletePastCheckpoints = `-- name: DeletePastCheckpoints :exec
+DELETE FROM cowork_live_checkpoints WHERE node_id = $1 AND revision < $2
+`
+
+type DeletePastCheckpointsParams struct {
+	NodeID pgtype.UUID
+	Before int64
+}
+
+func (q *Queries) DeletePastCheckpoints(ctx context.Context, arg DeletePastCheckpointsParams) error {
+	_, err := q.db.Exec(ctx, deletePastCheckpoints, arg.NodeID, arg.Before)
+	return err
+}
+
+const deletePastUpdates = `-- name: DeletePastUpdates :exec
+DELETE FROM cowork_live_updates WHERE node_id = $1 AND revision <= $2
+`
+
+type DeletePastUpdatesParams struct {
+	NodeID  pgtype.UUID
+	Through int64
+}
+
+func (q *Queries) DeletePastUpdates(ctx context.Context, arg DeletePastUpdatesParams) error {
+	_, err := q.db.Exec(ctx, deletePastUpdates, arg.NodeID, arg.Through)
 	return err
 }
 
@@ -278,29 +452,6 @@ func (q *Queries) DeletePublication(ctx context.Context, arg DeletePublicationPa
 	return err
 }
 
-const dropLiveVersion = `-- name: DropLiveVersion :execrows
-DELETE FROM cowork_node_versions
-WHERE node_id = $1 AND version = $2 AND kind = 'live' AND editor_grn = $3
-  AND at > now() - interval '1 minute'
-`
-
-type DropLiveVersionParams struct {
-	NodeID    pgtype.UUID
-	Version   int32
-	EditorGrn string
-}
-
-// The version an editor's pushes made,
-// where it is the one given, theirs and under a minute old: their next
-// push takes it over.
-func (q *Queries) DropLiveVersion(ctx context.Context, arg DropLiveVersionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, dropLiveVersion, arg.NodeID, arg.Version, arg.EditorGrn)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const endMeeting = `-- name: EndMeeting :one
 UPDATE cowork_meetings SET ended_at = now() WHERE id = $1 RETURNING ended_at
 `
@@ -316,7 +467,7 @@ const ensureBotHome = `-- name: EnsureBotHome :one
 WITH mem AS (SELECT m.id FROM cowork_nodes m WHERE m.org_grn = $1 AND m.reserved = 'memory'),
 made AS (
     INSERT INTO cowork_nodes (org_grn, parent_id, position, title, kind, author_grn, editor_grn, size)
-    SELECT $1, mem.id, $2, $3, 'page', $4, $4, octet_length($3) FROM mem
+    SELECT $1, mem.id, $2, $3, 'page', $4, $4, octet_length($3::text) FROM mem
     WHERE NOT EXISTS (SELECT 1 FROM cowork_nodes h WHERE h.parent_id = mem.id AND h.title = $3)
     RETURNING id
 )
@@ -506,7 +657,7 @@ func (q *Queries) GetNodeFile(ctx context.Context, arg GetNodeFileParams) (GetNo
 }
 
 const getNodeVersion = `-- name: GetNodeVersion :one
-SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet, v.editor_grn, v.at
+SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet, v.editor_grn, v.name, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = $1 AND v.node_id = $2 AND v.version = $3
 `
@@ -526,6 +677,7 @@ type GetNodeVersionRow struct {
 	Properties []byte
 	Sheet      []byte
 	EditorGrn  string
+	Name       []byte
 	At         pgtype.Timestamptz
 }
 
@@ -541,6 +693,7 @@ func (q *Queries) GetNodeVersion(ctx context.Context, arg GetNodeVersionParams) 
 		&i.Properties,
 		&i.Sheet,
 		&i.EditorGrn,
+		&i.Name,
 		&i.At,
 	)
 	return i, err
@@ -660,6 +813,28 @@ func (q *Queries) GetShareOf(ctx context.Context, arg GetShareOfParams) (GetShar
 	return i, err
 }
 
+const historyCut = `-- name: HistoryCut :one
+SELECT coalesce(max(u.revision), -1)::bigint AS revision FROM cowork_live_updates u
+WHERE u.node_id = $1 AND u.revision < coalesce((
+    SELECT min(r.revision) FROM cowork_live_updates r
+    WHERE r.node_id = $1 AND r.at >= clock_timestamp() - $2::double precision * interval '1 second'
+), 9223372036854775807)
+`
+
+type HistoryCutParams struct {
+	NodeID       pgtype.UUID
+	LastsSeconds float64
+}
+
+// The last revision older than history lasts with none after it that
+// is, -1 where there is none.
+func (q *Queries) HistoryCut(ctx context.Context, arg HistoryCutParams) (int64, error) {
+	row := q.db.QueryRow(ctx, historyCut, arg.NodeID, arg.LastsSeconds)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
+}
+
 const inRoom = `-- name: InRoom :one
 SELECT EXISTS (
     SELECT 1 FROM cowork_room_members r JOIN cowork_nodes n ON n.id = r.room_id
@@ -678,6 +853,47 @@ func (q *Queries) InRoom(ctx context.Context, arg InRoomParams) (bool, error) {
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const insertChange = `-- name: InsertChange :exec
+INSERT INTO cowork_changes (id, node_id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, at)
+SELECT $1, v.node_id, v.version, $2, $3, $4, $5, $6,
+       $7, $8, $9, $10, v.at
+FROM cowork_node_versions v WHERE v.node_id = $11 AND v.version = $12
+`
+
+type InsertChangeParams struct {
+	ID             pgtype.UUID
+	Revision       pgtype.Int8
+	ByGrn          string
+	Cause          pgtype.Text
+	CausePage      pgtype.UUID
+	CauseVersion   pgtype.Int4
+	CauseAt        pgtype.Timestamptz
+	CausePrincipal pgtype.Text
+	Note           []byte
+	Was            []byte
+	NodeID         pgtype.UUID
+	Version        int32
+}
+
+// One change to a page, at the time the version it made was kept.
+func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) error {
+	_, err := q.db.Exec(ctx, insertChange,
+		arg.ID,
+		arg.Revision,
+		arg.ByGrn,
+		arg.Cause,
+		arg.CausePage,
+		arg.CauseVersion,
+		arg.CauseAt,
+		arg.CausePrincipal,
+		arg.Note,
+		arg.Was,
+		arg.NodeID,
+		arg.Version,
+	)
+	return err
 }
 
 const insertCopy = `-- name: InsertCopy :one
@@ -725,6 +941,32 @@ func (q *Queries) InsertCopyComment(ctx context.Context, arg InsertCopyCommentPa
 	var i InsertCopyCommentRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
+}
+
+const insertLiveCheckpoint = `-- name: InsertLiveCheckpoint :exec
+INSERT INTO cowork_live_checkpoints (node_id, revision, state)
+SELECT $1, $2, $3
+WHERE NOT EXISTS (SELECT 1 FROM cowork_live_checkpoints c
+                  WHERE c.node_id = $1 AND c.revision > $2::bigint - $4::bigint)
+`
+
+type InsertLiveCheckpointParams struct {
+	NodeID   pgtype.UUID
+	Revision int64
+	State    []byte
+	Every    int64
+}
+
+// Keeps the state a fold goes on from: the first there is, and then one
+// where the last kept is every revisions behind it.
+func (q *Queries) InsertLiveCheckpoint(ctx context.Context, arg InsertLiveCheckpointParams) error {
+	_, err := q.db.Exec(ctx, insertLiveCheckpoint,
+		arg.NodeID,
+		arg.Revision,
+		arg.State,
+		arg.Every,
+	)
+	return err
 }
 
 const insertLiveState = `-- name: InsertLiveState :exec
@@ -860,20 +1102,31 @@ func (q *Queries) InsertNodeComment(ctx context.Context, arg InsertNodeCommentPa
 }
 
 const insertNodeVersion = `-- name: InsertNodeVersion :exec
-INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, sheet, editor_grn, size)
-SELECT n.id, n.version, $1, n.title, n.parent_id, n.body, n.properties, n.sheet, $2,
+INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, sheet, editor_grn, at, opened_at, size)
+SELECT n.id, n.version, $1, n.title, n.parent_id, n.body, n.properties, n.sheet, $2, clock_timestamp(),
+       coalesce($3::timestamptz, CASE WHEN $4::boolean THEN clock_timestamp() END),
        octet_length(n.title) + octet_length(n.body) + octet_length(n.properties::text) + coalesce(octet_length(n.sheet::text), 0)
-FROM cowork_nodes n WHERE n.id = $3
+FROM cowork_nodes n WHERE n.id = $5
 `
 
 type InsertNodeVersionParams struct {
 	Kind      string
 	EditorGrn string
+	OpenedAt  pgtype.Timestamptz
+	Opens     bool
 	NodeID    pgtype.UUID
 }
 
+// The page's row as its current version. opened_at is set on an
+// automatic one: the time given, or now where opens is set.
 func (q *Queries) InsertNodeVersion(ctx context.Context, arg InsertNodeVersionParams) error {
-	_, err := q.db.Exec(ctx, insertNodeVersion, arg.Kind, arg.EditorGrn, arg.NodeID)
+	_, err := q.db.Exec(ctx, insertNodeVersion,
+		arg.Kind,
+		arg.EditorGrn,
+		arg.OpenedAt,
+		arg.Opens,
+		arg.NodeID,
+	)
 	return err
 }
 
@@ -890,6 +1143,42 @@ type InsertNodeWakeParams struct {
 
 func (q *Queries) InsertNodeWake(ctx context.Context, arg InsertNodeWakeParams) error {
 	_, err := q.db.Exec(ctx, insertNodeWake, arg.NodeID, arg.Who, arg.At)
+	return err
+}
+
+const insertPastVersion = `-- name: InsertPastVersion :exec
+INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, sheet, editor_grn, at, size)
+SELECT $1, $2, 'edit', p.title, $3, p.body, p.properties, p.sheet, $4, $5,
+       octet_length(p.title) + octet_length(p.body) + octet_length(p.properties::text) + coalesce(octet_length(p.sheet::text), 0)
+FROM (SELECT $6::text AS title, $7::text AS body, $8::jsonb AS properties,
+             $9::jsonb AS sheet) p
+`
+
+type InsertPastVersionParams struct {
+	NodeID     pgtype.UUID
+	Version    int32
+	ParentID   pgtype.UUID
+	EditorGrn  string
+	At         pgtype.Timestamptz
+	Title      string
+	Body       string
+	Properties []byte
+	Sheet      []byte
+}
+
+// A version later changes were taken over, kept again as it was.
+func (q *Queries) InsertPastVersion(ctx context.Context, arg InsertPastVersionParams) error {
+	_, err := q.db.Exec(ctx, insertPastVersion,
+		arg.NodeID,
+		arg.Version,
+		arg.ParentID,
+		arg.EditorGrn,
+		arg.At,
+		arg.Title,
+		arg.Body,
+		arg.Properties,
+		arg.Sheet,
+	)
 	return err
 }
 
@@ -1055,6 +1344,88 @@ type KeepRoomMembersParams struct {
 func (q *Queries) KeepRoomMembers(ctx context.Context, arg KeepRoomMembersParams) error {
 	_, err := q.db.Exec(ctx, keepRoomMembers, arg.RoomID, arg.Keep)
 	return err
+}
+
+const keptVersionUntil = `-- name: KeptVersionUntil :one
+SELECT coalesce(max(v.version), 0)::integer AS version FROM cowork_node_versions v WHERE v.node_id = $1 AND v.version <= $2
+`
+
+type KeptVersionUntilParams struct {
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+// The last version kept at a version or before it, 0 where none is.
+func (q *Queries) KeptVersionUntil(ctx context.Context, arg KeptVersionUntilParams) (int32, error) {
+	row := q.db.QueryRow(ctx, keptVersionUntil, arg.NodeID, arg.Version)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
+const listChanges = `-- name: ListChanges :many
+SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, marker, at
+FROM cowork_changes
+WHERE node_id = $1 AND version > $2 AND version <= $3
+ORDER BY version, seq
+`
+
+type ListChangesParams struct {
+	NodeID       pgtype.UUID
+	AfterVersion int32
+	Through      int32
+}
+
+type ListChangesRow struct {
+	ID             pgtype.UUID
+	Version        int32
+	Revision       pgtype.Int8
+	ByGrn          string
+	Cause          pgtype.Text
+	CausePage      pgtype.UUID
+	CauseVersion   pgtype.Int4
+	CauseAt        pgtype.Timestamptz
+	CausePrincipal pgtype.Text
+	Note           []byte
+	Was            []byte
+	Marker         bool
+	At             pgtype.Timestamptz
+}
+
+// The changes that made the versions after one and up to another, the
+// first first.
+func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]ListChangesRow, error) {
+	rows, err := q.db.Query(ctx, listChanges, arg.NodeID, arg.AfterVersion, arg.Through)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChangesRow
+	for rows.Next() {
+		var i ListChangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Revision,
+			&i.ByGrn,
+			&i.Cause,
+			&i.CausePage,
+			&i.CauseVersion,
+			&i.CauseAt,
+			&i.CausePrincipal,
+			&i.Note,
+			&i.Was,
+			&i.Marker,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCopies = `-- name: ListCopies :many
@@ -1524,7 +1895,7 @@ func (q *Queries) ListNodeShares(ctx context.Context, nodeID pgtype.UUID) ([]Lis
 }
 
 const listNodeVersions = `-- name: ListNodeVersions :many
-SELECT v.version, v.kind, v.title, v.parent_id, ''::text AS body, v.properties, v.sheet, v.editor_grn, v.at
+SELECT v.version, v.kind, v.title, v.parent_id, ''::text AS body, v.properties, v.sheet, v.editor_grn, v.name, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = $1 AND v.node_id = $2
 ORDER BY v.version DESC
@@ -1544,6 +1915,7 @@ type ListNodeVersionsRow struct {
 	Properties []byte
 	Sheet      []byte
 	EditorGrn  string
+	Name       []byte
 	At         pgtype.Timestamptz
 }
 
@@ -1565,6 +1937,77 @@ func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsPara
 			&i.Properties,
 			&i.Sheet,
 			&i.EditorGrn,
+			&i.Name,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotices = `-- name: ListNotices :many
+SELECT k.id, k.node_id, n.title, n.org_grn, o.name AS org_name, k.by_grn, coalesce(b.name, u.nickname, '')::text AS by_name, k.kind, k.at
+FROM cowork_notices k
+JOIN cowork_nodes n ON n.id = k.node_id
+JOIN orgs o ON o.grn = n.org_grn
+JOIN org_members m ON m.org_grn = n.org_grn AND m.user_grn = k.user_grn AND m.suspended_at IS NULL
+LEFT JOIN registered_bots b ON b.grn = k.by_grn
+LEFT JOIN users u ON u.grn = k.by_grn
+WHERE k.user_grn = $1 AND n.trashed_at IS NULL
+  AND ($2::text = '' OR k.at < $3 OR (k.at = $3 AND k.id::text < $2::text))
+ORDER BY k.at DESC, k.id::text DESC
+LIMIT $4
+`
+
+type ListNoticesParams struct {
+	UserGrn  string
+	BeforeID string
+	Before   pgtype.Timestamptz
+	Max      int32
+}
+
+type ListNoticesRow struct {
+	ID      pgtype.UUID
+	NodeID  pgtype.UUID
+	Title   string
+	OrgGrn  string
+	OrgName string
+	ByGrn   string
+	ByName  string
+	Kind    string
+	At      pgtype.Timestamptz
+}
+
+// What others' changes tell a person, the latest first, of the pages
+// outside the trash of the organizations they are in.
+func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]ListNoticesRow, error) {
+	rows, err := q.db.Query(ctx, listNotices,
+		arg.UserGrn,
+		arg.BeforeID,
+		arg.Before,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNoticesRow
+	for rows.Next() {
+		var i ListNoticesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NodeID,
+			&i.Title,
+			&i.OrgGrn,
+			&i.OrgName,
+			&i.ByGrn,
+			&i.ByName,
+			&i.Kind,
 			&i.At,
 		); err != nil {
 			return nil, err
@@ -2114,6 +2557,48 @@ func (q *Queries) ListedWithin(ctx context.Context, arg ListedWithinParams) ([]p
 	return items, nil
 }
 
+const liveCheckpoint = `-- name: LiveCheckpoint :one
+SELECT s.state, s.revision FROM (
+    SELECT l.state, l.revision FROM cowork_live_states l WHERE l.node_id = $1
+    UNION ALL
+    SELECT c.state, c.revision FROM cowork_live_checkpoints c WHERE c.node_id = $1
+) s
+WHERE s.revision <= $2::bigint
+ORDER BY s.revision DESC LIMIT 1
+`
+
+type LiveCheckpointParams struct {
+	NodeID   pgtype.UUID
+	Revision int64
+}
+
+type LiveCheckpointRow struct {
+	State    []byte
+	Revision int64
+}
+
+// The last state folded at a revision or before it.
+func (q *Queries) LiveCheckpoint(ctx context.Context, arg LiveCheckpointParams) (LiveCheckpointRow, error) {
+	row := q.db.QueryRow(ctx, liveCheckpoint, arg.NodeID, arg.Revision)
+	var i LiveCheckpointRow
+	err := row.Scan(&i.State, &i.Revision)
+	return i, err
+}
+
+const liveRevision = `-- name: LiveRevision :one
+SELECT coalesce(greatest((SELECT max(s.revision) FROM cowork_live_states s WHERE s.node_id = $1),
+                         (SELECT max(u.revision) FROM cowork_live_updates u WHERE u.node_id = $1)), -1)::bigint AS revision
+`
+
+// The revision a page's live text stands at, -1 where nobody has
+// changed it since the page was made.
+func (q *Queries) LiveRevision(ctx context.Context, nodeID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, liveRevision, nodeID)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
+}
+
 const liveState = `-- name: LiveState :one
 SELECT state, revision FROM cowork_live_states WHERE node_id = $1
 `
@@ -2140,7 +2625,7 @@ type LiveUpdateAtParams struct {
 	Revision int64
 }
 
-// The update kept at a revision, which a fold may have taken in since.
+// The update kept at a revision.
 func (q *Queries) LiveUpdateAt(ctx context.Context, arg LiveUpdateAtParams) ([]byte, error) {
 	row := q.db.QueryRow(ctx, liveUpdateAt, arg.NodeID, arg.Revision)
 	var data []byte
@@ -2149,16 +2634,27 @@ func (q *Queries) LiveUpdateAt(ctx context.Context, arg LiveUpdateAtParams) ([]b
 }
 
 const liveUpdates = `-- name: LiveUpdates :many
-SELECT revision, data FROM cowork_live_updates WHERE node_id = $1 ORDER BY revision
+SELECT revision, data, editor_grn, at FROM cowork_live_updates
+WHERE node_id = $1 AND revision > $2 AND revision <= $3 ORDER BY revision
 `
 
-type LiveUpdatesRow struct {
-	Revision int64
-	Data     []byte
+type LiveUpdatesParams struct {
+	NodeID  pgtype.UUID
+	After   int64
+	Through int64
 }
 
-func (q *Queries) LiveUpdates(ctx context.Context, nodeID pgtype.UUID) ([]LiveUpdatesRow, error) {
-	rows, err := q.db.Query(ctx, liveUpdates, nodeID)
+type LiveUpdatesRow struct {
+	Revision  int64
+	Data      []byte
+	EditorGrn string
+	At        pgtype.Timestamptz
+}
+
+// The updates kept after a revision and up to another, whoever made
+// them.
+func (q *Queries) LiveUpdates(ctx context.Context, arg LiveUpdatesParams) ([]LiveUpdatesRow, error) {
+	rows, err := q.db.Query(ctx, liveUpdates, arg.NodeID, arg.After, arg.Through)
 	if err != nil {
 		return nil, err
 	}
@@ -2166,7 +2662,12 @@ func (q *Queries) LiveUpdates(ctx context.Context, nodeID pgtype.UUID) ([]LiveUp
 	var items []LiveUpdatesRow
 	for rows.Next() {
 		var i LiveUpdatesRow
-		if err := rows.Scan(&i.Revision, &i.Data); err != nil {
+		if err := rows.Scan(
+			&i.Revision,
+			&i.Data,
+			&i.EditorGrn,
+			&i.At,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2300,12 +2801,12 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 
 // Serializes what changes where an organization's pages are and who the
 // lists on them reach, until the end of the transaction: a move, a
-// restriction, a list, a public link, the trash, and a member or a team
-// that goes, which takes the same lock (cowork_keep_a_manager,
+// restriction, a list, a public link, the trash, a delete, and a member
+// or a team that goes, which takes the same lock (cowork_keep_a_manager,
 // LockGroupPages). Each then reads what it was asked about as it stands.
-// Two moves each lock the page they move and then the page
-// they move it under, in opposite orders, and a cycle of the two is a
-// deadlock when they meet, so they are taken one at a time.
+// Whatever locks more pages than one and the page it is under holds it
+// too, so where the pages are stands while it locks them, from the top
+// down.
 func (q *Queries) LockMoves(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockMoves, orgGrn)
 	return err
@@ -2318,7 +2819,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.id = $2
-FOR UPDATE OF n
+FOR NO KEY UPDATE OF n
 `
 
 type LockNodeParams struct {
@@ -2348,6 +2849,9 @@ type LockNodeRow struct {
 	FileBytes  int32
 }
 
+// A page locked to be changed. The lock lets a write of another page
+// that names this one go on, which FOR UPDATE does not: a page's rows
+// name the page above it.
 func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow, error) {
 	row := q.db.QueryRow(ctx, lockNode, arg.OrgGrn, arg.ID)
 	var i LockNodeRow
@@ -2375,16 +2879,44 @@ func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow
 	return i, err
 }
 
+const lockNodeToDelete = `-- name: LockNodeToDelete :one
+SELECT id FROM cowork_nodes WHERE org_grn = $1 AND id = $2 FOR UPDATE
+`
+
+type LockNodeToDeleteParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// A page locked to be deleted, against the writes that name it too.
+func (q *Queries) LockNodeToDelete(ctx context.Context, arg LockNodeToDeleteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockNodeToDelete, arg.OrgGrn, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lockPageForHistory = `-- name: LockPageForHistory :one
+SELECT id FROM cowork_nodes WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED
+`
+
+// A page locked to forget its past, no row where a write holds it.
+func (q *Queries) LockPageForHistory(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockPageForHistory, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const lockSubtree = `-- name: LockSubtree :many
 WITH RECURSIVE sub AS (
-    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
+    SELECT r.id, 0 AS depth FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
     UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
+    SELECT c.id, sub.depth + 1 FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
 )
-SELECT n.id FROM cowork_nodes n
-WHERE n.org_grn = $1 AND n.id IN (SELECT sub.id FROM sub)
-ORDER BY n.id
-FOR UPDATE OF n
+SELECT n.id FROM sub JOIN cowork_nodes n ON n.id = sub.id
+ORDER BY sub.depth, n.id
+FOR NO KEY UPDATE OF n
 `
 
 type LockSubtreeParams struct {
@@ -2392,9 +2924,9 @@ type LockSubtreeParams struct {
 	ID     pgtype.UUID
 }
 
-// Locks a page and every page under it, in one order: a page locked is
-// neither restricted, moved nor given a page under it until the caller's
-// transaction ends.
+// Locks a page and every page under it to be changed, each after the
+// page above it: a page locked is neither restricted, moved nor given a
+// page under it until the caller's transaction ends.
 func (q *Queries) LockSubtree(ctx context.Context, arg LockSubtreeParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, lockSubtree, arg.OrgGrn, arg.ID)
 	if err != nil {
@@ -2510,22 +3042,6 @@ func (q *Queries) NodeSheets(ctx context.Context, arg NodeSheetsParams) ([]NodeS
 	return items, nil
 }
 
-const nodeVersionBody = `-- name: NodeVersionBody :one
-SELECT body FROM cowork_node_versions WHERE node_id = $1 AND version = $2
-`
-
-type NodeVersionBodyParams struct {
-	NodeID  pgtype.UUID
-	Version int32
-}
-
-func (q *Queries) NodeVersionBody(ctx context.Context, arg NodeVersionBodyParams) (string, error) {
-	row := q.db.QueryRow(ctx, nodeVersionBody, arg.NodeID, arg.Version)
-	var body string
-	err := row.Scan(&body)
-	return body, err
-}
-
 const nodesReach = `-- name: NodesReach :many
 SELECT id, cowork_reach(id) AS reach FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
 `
@@ -2559,6 +3075,37 @@ func (q *Queries) NodesReach(ctx context.Context, arg NodesReachParams) ([]Nodes
 		return nil, err
 	}
 	return items, nil
+}
+
+const openVersion = `-- name: OpenVersion :one
+SELECT v.kind, v.opened_at::timestamptz AS opened_at, coalesce(p.body, '')::text AS body_before
+FROM cowork_node_versions v
+LEFT JOIN LATERAL (SELECT b.body FROM cowork_node_versions b WHERE b.node_id = v.node_id AND b.version < v.version
+                   ORDER BY b.version DESC LIMIT 1) p ON true
+WHERE v.node_id = $1 AND v.version = $2 AND v.name IS NULL
+  AND v.opened_at > clock_timestamp() - $3::double precision * interval '1 second'
+`
+
+type OpenVersionParams struct {
+	NodeID       pgtype.UUID
+	Version      int32
+	LastsSeconds float64
+}
+
+type OpenVersionRow struct {
+	Kind       string
+	OpenedAt   pgtype.Timestamptz
+	BodyBefore string
+}
+
+// The automatic version of a page later changes are still taken into,
+// where version is one: when it opened, its kind, and what the page
+// said in the version before it.
+func (q *Queries) OpenVersion(ctx context.Context, arg OpenVersionParams) (OpenVersionRow, error) {
+	row := q.db.QueryRow(ctx, openVersion, arg.NodeID, arg.Version, arg.LastsSeconds)
+	var i OpenVersionRow
+	err := row.Scan(&i.Kind, &i.OpenedAt, &i.BodyBefore)
+	return i, err
 }
 
 const ownNodes = `-- name: OwnNodes :many
@@ -2636,6 +3183,36 @@ func (q *Queries) PageAncestors(ctx context.Context, arg PageAncestorsParams) ([
 	return items, nil
 }
 
+const pageAndChildren = `-- name: PageAndChildren :many
+SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $1 AND (c.id = $2 OR c.parent_id = $2) ORDER BY c.id
+`
+
+type PageAndChildrenParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// A page and the pages right under it, in the trash or not.
+func (q *Queries) PageAndChildren(ctx context.Context, arg PageAndChildrenParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, pageAndChildren, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pageInsertPosition = `-- name: PageInsertPosition :one
 SELECT coalesce((SELECT a.position FROM cowork_nodes a WHERE a.org_grn = $1 AND a.id = $2), '')::text AS after_position,
        coalesce((SELECT min(b.position COLLATE "C") FROM cowork_nodes b
@@ -2688,6 +3265,39 @@ func (q *Queries) PageManaged(ctx context.Context, id pgtype.UUID) (bool, error)
 	return exists, err
 }
 
+const pagesPastHistory = `-- name: PagesPastHistory :many
+SELECT DISTINCT u.node_id FROM cowork_live_updates u
+WHERE u.at < clock_timestamp() - $1::double precision * interval '1 second' AND u.node_id > $2
+ORDER BY u.node_id LIMIT $3
+`
+
+type PagesPastHistoryParams struct {
+	LastsSeconds float64
+	After        pgtype.UUID
+	Max          int32
+}
+
+// The pages after one that hold updates older than history lasts.
+func (q *Queries) PagesPastHistory(ctx context.Context, arg PagesPastHistoryParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, pagesPastHistory, arg.LastsSeconds, arg.After, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var node_id pgtype.UUID
+		if err := rows.Scan(&node_id); err != nil {
+			return nil, err
+		}
+		items = append(items, node_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const participantName = `-- name: ParticipantName :one
 SELECT coalesce((SELECT u.nickname FROM users u WHERE u.grn = $1), (SELECT b.name FROM registered_bots b WHERE b.grn = $1), '')::text AS name,
        EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = $1)::boolean AS bot
@@ -2721,6 +3331,30 @@ func (q *Queries) PinNode(ctx context.Context, arg PinNodeParams) error {
 	return err
 }
 
+const putBlockMarks = `-- name: PutBlockMarks :exec
+INSERT INTO cowork_block_marks (node_id, block, bot_grn, until)
+SELECT $1, b.block, $2, statement_timestamp() + $3::double precision * interval '1 second'
+FROM unnest($4::text[]) AS b(block)
+ON CONFLICT (node_id, block) DO UPDATE SET bot_grn = EXCLUDED.bot_grn, until = EXCLUDED.until
+`
+
+type PutBlockMarksParams struct {
+	NodeID  pgtype.UUID
+	BotGrn  string
+	Seconds float64
+	Blocks  []string
+}
+
+func (q *Queries) PutBlockMarks(ctx context.Context, arg PutBlockMarksParams) error {
+	_, err := q.db.Exec(ctx, putBlockMarks,
+		arg.NodeID,
+		arg.BotGrn,
+		arg.Seconds,
+		arg.Blocks,
+	)
+	return err
+}
+
 const putCopyShare = `-- name: PutCopyShare :exec
 INSERT INTO cowork_shares (copy_id, recipient_grn, role, shared_by) VALUES ($1, $2, $3, $4)
 ON CONFLICT (copy_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role
@@ -2740,6 +3374,22 @@ func (q *Queries) PutCopyShare(ctx context.Context, arg PutCopyShareParams) erro
 		arg.Role,
 		arg.SharedBy,
 	)
+	return err
+}
+
+const putLiveCheckpoint = `-- name: PutLiveCheckpoint :exec
+INSERT INTO cowork_live_checkpoints (node_id, revision, state) VALUES ($1, $2, $3)
+ON CONFLICT (node_id, revision) DO NOTHING
+`
+
+type PutLiveCheckpointParams struct {
+	NodeID   pgtype.UUID
+	Revision int64
+	State    []byte
+}
+
+func (q *Queries) PutLiveCheckpoint(ctx context.Context, arg PutLiveCheckpointParams) error {
+	_, err := q.db.Exec(ctx, putLiveCheckpoint, arg.NodeID, arg.Revision, arg.State)
 	return err
 }
 
@@ -2778,6 +3428,55 @@ func (q *Queries) PutNodeShare(ctx context.Context, arg PutNodeShareParams) erro
 		arg.Role,
 		arg.SharedBy,
 	)
+	return err
+}
+
+const putNotices = `-- name: PutNotices :exec
+INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind)
+SELECT $1, m.user_grn, $2, $3 FROM org_members m
+WHERE m.org_grn = $4 AND m.user_grn <> $2
+  AND (m.user_grn = ANY($5::text[])
+       OR ($6::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = $2)))
+ON CONFLICT (node_id, user_grn) DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now()
+`
+
+type PutNoticesParams struct {
+	NodeID pgtype.UUID
+	ByGrn  string
+	Kind   string
+	OrgGrn string
+	Whom   []string
+	Owner  bool
+}
+
+// Tells the members among whom, and, where owner is set, the person
+// whose bot made it, of a change someone else made, in place of what
+// they were told of the page before.
+func (q *Queries) PutNotices(ctx context.Context, arg PutNoticesParams) error {
+	_, err := q.db.Exec(ctx, putNotices,
+		arg.NodeID,
+		arg.ByGrn,
+		arg.Kind,
+		arg.OrgGrn,
+		arg.Whom,
+		arg.Owner,
+	)
+	return err
+}
+
+const putVersionName = `-- name: PutVersionName :exec
+UPDATE cowork_node_versions SET name = $1, opened_at = NULL WHERE node_id = $2 AND version = $3
+`
+
+type PutVersionNameParams struct {
+	Name    []byte
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+// Names a version, which closes it: later changes make their own.
+func (q *Queries) PutVersionName(ctx context.Context, arg PutVersionNameParams) error {
+	_, err := q.db.Exec(ctx, putVersionName, arg.Name, arg.NodeID, arg.Version)
 	return err
 }
 
@@ -2845,6 +3544,24 @@ func (q *Queries) RefreshNodeSize(ctx context.Context, id pgtype.UUID) (int64, e
 	var size int64
 	err := row.Scan(&size)
 	return size, err
+}
+
+const revisionAt = `-- name: RevisionAt :one
+SELECT coalesce(max(revision), 0)::bigint AS revision FROM cowork_changes WHERE node_id = $1 AND version <= $2
+`
+
+type RevisionAtParams struct {
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+// The live revision a page stood at in a version: 0, what its live text
+// began at, where none of the changes up to it was one to that text.
+func (q *Queries) RevisionAt(ctx context.Context, arg RevisionAtParams) (int64, error) {
+	row := q.db.QueryRow(ctx, revisionAt, arg.NodeID, arg.Version)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }
 
 const revokeSubtreePublications = `-- name: RevokeSubtreePublications :exec
@@ -2949,6 +3666,55 @@ func (q *Queries) RoomParticipants(ctx context.Context, arg RoomParticipantsPara
 	for rows.Next() {
 		var i RoomParticipantsRow
 		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const saidChanges = `-- name: SaidChanges :many
+SELECT version, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, at
+FROM cowork_changes WHERE node_id = $1 AND (cause IS NOT NULL OR note IS NOT NULL)
+ORDER BY version, seq
+`
+
+type SaidChangesRow struct {
+	Version        int32
+	ByGrn          string
+	Cause          pgtype.Text
+	CausePage      pgtype.UUID
+	CauseVersion   pgtype.Int4
+	CauseAt        pgtype.Timestamptz
+	CausePrincipal pgtype.Text
+	Note           []byte
+	At             pgtype.Timestamptz
+}
+
+// The changes of a page whose writer said what they were for.
+func (q *Queries) SaidChanges(ctx context.Context, nodeID pgtype.UUID) ([]SaidChangesRow, error) {
+	rows, err := q.db.Query(ctx, saidChanges, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SaidChangesRow
+	for rows.Next() {
+		var i SaidChangesRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.ByGrn,
+			&i.Cause,
+			&i.CausePage,
+			&i.CauseVersion,
+			&i.CauseAt,
+			&i.CausePrincipal,
+			&i.Note,
+			&i.At,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3069,28 +3835,19 @@ func (q *Queries) SetNodeListedOnly(ctx context.Context, arg SetNodeListedOnlyPa
 	return err
 }
 
-const setNodeProperties = `-- name: SetNodeProperties :exec
-UPDATE cowork_nodes
-SET properties = $1, editor_grn = $2, version = version + 1, changed_at = now()
-WHERE org_grn = $3 AND id = $4
+const setPageTrashed = `-- name: SetPageTrashed :exec
+UPDATE cowork_nodes SET trashed_at = CASE WHEN $1::boolean THEN now() END WHERE org_grn = $2 AND id = $3
 `
 
-type SetNodePropertiesParams struct {
-	Properties []byte
-	EditorGrn  string
-	OrgGrn     string
-	ID         pgtype.UUID
+type SetPageTrashedParams struct {
+	Trashed bool
+	OrgGrn  string
+	ID      pgtype.UUID
 }
 
-// The values a change to the page above takes from a page, as a new
-// version of it.
-func (q *Queries) SetNodeProperties(ctx context.Context, arg SetNodePropertiesParams) error {
-	_, err := q.db.Exec(ctx, setNodeProperties,
-		arg.Properties,
-		arg.EditorGrn,
-		arg.OrgGrn,
-		arg.ID,
-	)
+// One page into the trash or out of it, with what is under it as it is.
+func (q *Queries) SetPageTrashed(ctx context.Context, arg SetPageTrashedParams) error {
+	_, err := q.db.Exec(ctx, setPageTrashed, arg.Trashed, arg.OrgGrn, arg.ID)
 	return err
 }
 
@@ -3217,6 +3974,76 @@ func (q *Queries) ShareRecipients(ctx context.Context, arg ShareRecipientsParams
 	return items, nil
 }
 
+const sinceEditorWrote = `-- name: SinceEditorWrote :one
+SELECT extract(epoch FROM clock_timestamp() - u.at)::double precision AS seconds
+FROM cowork_live_updates u WHERE u.node_id = $1 AND u.editor_grn = $2
+ORDER BY u.revision DESC LIMIT 1
+`
+
+type SinceEditorWroteParams struct {
+	NodeID    pgtype.UUID
+	EditorGrn string
+}
+
+// How many seconds ago an editor last changed a page's live text.
+func (q *Queries) SinceEditorWrote(ctx context.Context, arg SinceEditorWroteParams) (float64, error) {
+	row := q.db.QueryRow(ctx, sinceEditorWrote, arg.NodeID, arg.EditorGrn)
+	var seconds float64
+	err := row.Scan(&seconds)
+	return seconds, err
+}
+
+const subtree = `-- name: Subtree :many
+WITH RECURSIVE sub AS (
+    SELECT r.id, 0 AS depth FROM cowork_nodes r WHERE r.org_grn = $2 AND r.id = $3
+    UNION ALL
+    SELECT c.id, sub.depth + 1 FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $2
+)
+SELECT n.id, n.parent_id, n.version, n.trashed_at FROM sub JOIN cowork_nodes n ON n.id = sub.id
+ORDER BY sub.depth, n.position COLLATE "C", n.id
+LIMIT $1
+`
+
+type SubtreeParams struct {
+	Max    int32
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type SubtreeRow struct {
+	ID        pgtype.UUID
+	ParentID  pgtype.UUID
+	Version   int32
+	TrashedAt pgtype.Timestamptz
+}
+
+// A page and the pages under it, in the trash or not, each after the
+// page above it.
+func (q *Queries) Subtree(ctx context.Context, arg SubtreeParams) ([]SubtreeRow, error) {
+	rows, err := q.db.Query(ctx, subtree, arg.Max, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SubtreeRow
+	for rows.Next() {
+		var i SubtreeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParentID,
+			&i.Version,
+			&i.TrashedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const takeDueWakes = `-- name: TakeDueWakes :many
 WITH taken AS (
     DELETE FROM cowork_wakes w
@@ -3278,6 +4105,26 @@ func (q *Queries) TouchNodeFile(ctx context.Context, arg TouchNodeFileParams) er
 	return err
 }
 
+const trashedAtMoment = `-- name: TrashedAtMoment :one
+SELECT coalesce((SELECT v.kind = 'trash' FROM cowork_node_versions v
+                 WHERE v.node_id = $1 AND v.kind IN ('trash', 'restore') AND v.at <= $2
+                 ORDER BY v.version DESC LIMIT 1), false)::boolean AS trashed
+`
+
+type TrashedAtMomentParams struct {
+	NodeID pgtype.UUID
+	At     pgtype.Timestamptz
+}
+
+// Whether the last of a page's own trips to the trash and out of it by
+// a moment was one to it. No later change takes those versions over.
+func (q *Queries) TrashedAtMoment(ctx context.Context, arg TrashedAtMomentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, trashedAtMoment, arg.NodeID, arg.At)
+	var trashed bool
+	err := row.Scan(&trashed)
+	return trashed, err
+}
+
 const trimRuns = `-- name: TrimRuns :exec
 DELETE FROM cowork_runs r USING cowork_nodes n WHERE n.id = r.node_id AND n.org_grn = $1 AND r.node_id = $2 AND r.seq <= (SELECT coalesce(max(m.seq), 0) FROM cowork_runs m WHERE m.node_id = $2) - $3::integer
 `
@@ -3292,6 +4139,26 @@ type TrimRunsParams struct {
 func (q *Queries) TrimRuns(ctx context.Context, arg TrimRunsParams) error {
 	_, err := q.db.Exec(ctx, trimRuns, arg.OrgGrn, arg.NodeID, arg.Keep)
 	return err
+}
+
+const unkeptVersions = `-- name: UnkeptVersions :one
+SELECT EXISTS (
+    SELECT 1 FROM cowork_node_versions v WHERE v.node_id = $1 AND v.version > $2
+      AND NOT EXISTS (SELECT 1 FROM cowork_changes c WHERE c.node_id = v.node_id AND c.version = v.version AND NOT c.marker)
+)::boolean AS unkept
+`
+
+type UnkeptVersionsParams struct {
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+// Whether changes after a version were made before each was kept.
+func (q *Queries) UnkeptVersions(ctx context.Context, arg UnkeptVersionsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, unkeptVersions, arg.NodeID, arg.Version)
+	var unkept bool
+	err := row.Scan(&unkept)
+	return unkept, err
 }
 
 const unmanagedWithin = `-- name: UnmanagedWithin :many
@@ -3406,4 +4273,103 @@ func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (pgtype.
 	var changed_at pgtype.Timestamptz
 	err := row.Scan(&changed_at)
 	return changed_at, err
+}
+
+const versionAtMoment = `-- name: VersionAtMoment :one
+SELECT greatest(
+    (SELECT coalesce(max(v.version), 0) FROM cowork_node_versions v WHERE v.node_id = $1 AND v.at <= $2),
+    (SELECT coalesce(max(c.version), 0) FROM cowork_changes c WHERE c.node_id = $1 AND c.at <= $2))::integer AS version
+`
+
+type VersionAtMomentParams struct {
+	NodeID pgtype.UUID
+	At     pgtype.Timestamptz
+}
+
+// The version a page stood at at a moment, 0 where it was not made yet.
+func (q *Queries) VersionAtMoment(ctx context.Context, arg VersionAtMomentParams) (int32, error) {
+	row := q.db.QueryRow(ctx, versionAtMoment, arg.NodeID, arg.At)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
+const versionAuthors = `-- name: VersionAuthors :many
+WITH v AS (
+    SELECT w.version, lag(w.version, 1, 0) OVER (ORDER BY w.version) AS after
+    FROM cowork_node_versions w WHERE w.node_id = $1
+)
+SELECT v.version, c.by_grn FROM v JOIN cowork_changes c
+    ON c.node_id = $1 AND c.version > v.after AND c.version <= v.version AND NOT c.marker
+GROUP BY v.version, c.by_grn ORDER BY v.version, min(c.seq)
+`
+
+type VersionAuthorsRow struct {
+	Version int32
+	ByGrn   string
+}
+
+// Whose changes each version of a page holds, those since the version
+// before it, the first to change first.
+func (q *Queries) VersionAuthors(ctx context.Context, nodeID pgtype.UUID) ([]VersionAuthorsRow, error) {
+	rows, err := q.db.Query(ctx, versionAuthors, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionAuthorsRow
+	for rows.Next() {
+		var i VersionAuthorsRow
+		if err := rows.Scan(&i.Version, &i.ByGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionFrom = `-- name: VersionFrom :one
+SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet, v.editor_grn, v.name, v.at
+FROM cowork_node_versions v WHERE v.node_id = $1 AND v.version >= $2
+ORDER BY v.version LIMIT 1
+`
+
+type VersionFromParams struct {
+	NodeID  pgtype.UUID
+	Version int32
+}
+
+type VersionFromRow struct {
+	Version    int32
+	Kind       string
+	Title      string
+	ParentID   pgtype.UUID
+	Body       string
+	Properties []byte
+	Sheet      []byte
+	EditorGrn  string
+	Name       []byte
+	At         pgtype.Timestamptz
+}
+
+// The first version kept at version or after it.
+func (q *Queries) VersionFrom(ctx context.Context, arg VersionFromParams) (VersionFromRow, error) {
+	row := q.db.QueryRow(ctx, versionFrom, arg.NodeID, arg.Version)
+	var i VersionFromRow
+	err := row.Scan(
+		&i.Version,
+		&i.Kind,
+		&i.Title,
+		&i.ParentID,
+		&i.Body,
+		&i.Properties,
+		&i.Sheet,
+		&i.EditorGrn,
+		&i.Name,
+		&i.At,
+	)
+	return i, err
 }

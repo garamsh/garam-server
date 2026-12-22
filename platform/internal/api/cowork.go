@@ -23,6 +23,7 @@ import (
 // unavailable.
 func (s *Server) WithCowork(store document.NodeStore) *Server {
 	s.cowork = store
+	s.coworkEdits = document.NewBatcher(store)
 	return s
 }
 
@@ -83,9 +84,22 @@ func (s *Server) coworkCallOn(r *http.Request, orgSlug apigen.Org, action, id st
 }
 
 // coworkBotCallOn is coworkCallOn for a route a registered bot also
-// calls with its own credential.
+// calls with its own credential. A bot's write is counted.
 func (s *Server) coworkBotCallOn(r *http.Request, orgSlug apigen.Org, action, id string) (*caller, error) {
-	return s.coworkOn(r, orgSlug, action, id, s.actor)
+	c, err := s.coworkOn(r, orgSlug, action, id, s.actor)
+	if err != nil || action != org.ActionDocumentWrite {
+		return c, err
+	}
+	return c, s.admitBot(r.Context(), c)
+}
+
+// admitBot counts a write of a registered bot, and refuses the one past
+// what a bot writes in a minute (ADR-0380). A person's is not counted.
+func (s *Server) admitBot(ctx context.Context, c *caller) error {
+	if !isRegisteredBot(c.user) {
+		return nil
+	}
+	return s.cowork.AdmitBotWrite(ctx, c.org, c.user.GRN.String())
 }
 
 func (s *Server) coworkOn(r *http.Request, orgSlug apigen.Org, action, id string, who func(*http.Request) (*user.User, error)) (*caller, error) {

@@ -31,6 +31,7 @@ type liveStub struct {
 	pushed  []byte
 	editor  string
 	refused error
+	writing []document.WritingMark
 }
 
 func (s *liveStub) JoinLive(_ context.Context, _ grn.GRN, _ string) (document.LiveSync, error) {
@@ -44,6 +45,10 @@ func (s *liveStub) PushLive(_ context.Context, _ grn.GRN, editor, id string, upd
 
 func (s *liveStub) LiveSince(_ context.Context, _ grn.GRN, _ string, vector []byte) (document.LiveSync, error) {
 	return document.LiveSync{Update: append([]byte{9}, vector...), Revision: 5}, s.refused
+}
+
+func (s *liveStub) Writing(context.Context, grn.GRN, string) ([]document.WritingMark, error) {
+	return s.writing, s.refused
 }
 
 func (s *liveStub) CheckLive(context.Context, grn.GRN, string) error { return s.refused }

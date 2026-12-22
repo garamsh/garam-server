@@ -2931,3 +2931,12 @@ ADRs:
   owners and administrators as `repo.release` is; no action contains
   it; accepted, built in the policy service and the platform's role
   table; supersedes nothing
+- [0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)
+  — every change to a Cowork page is a row naming who, when, why and
+  what stood before; an automatic version gathers them for five minutes
+  or 50 blocks; updates are kept for 30 days; a revert and a take-back
+  are new changes that ask to write every page they change; a block is a
+  line named by its line break's Yjs ID, and a rewritten body keeps the
+  lines the shared editor's rule keeps; a bot edits blocks under a
+  three-minute mark, at most 60 writes a minute; a notice holds no title
+  and is checked when read; builds 0356 decision 13; accepted
