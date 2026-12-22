@@ -104,7 +104,7 @@ require (
 	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261222062104-07248f8b7c12 // indirect
 	github.com/garamsh/garam/lib/session v0.0.0-20261222062104-07248f8b7c12 // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
-	github.com/go-gremlins/gremlins v0.7.0 // indirect
+	github.com/go-gremlins/gremlins v0.9.2 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-openapi/jsonpointer v1.0.2 // indirect
