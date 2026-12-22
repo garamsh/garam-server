@@ -156,7 +156,7 @@ export const coworkEn = {
   "cowork.pageOnly":
     "Only this page is shared with you: no moving, deleting, restoring or pages under it.",
   "cowork.moveGains":
-    "Moving there would give you Manage. Ask someone who manages this page.",
+    "Moving it there would widen access, which takes Manage. Ask someone who manages this page.",
   "cowork.share.view": "View",
   "cowork.share.manage": "Manage",
   "cowork.w.untitled": "Untitled",

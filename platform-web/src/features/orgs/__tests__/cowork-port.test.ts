@@ -7,6 +7,7 @@ import {
   LIVE_MS,
 } from "@/features/orgs/api/cowork-port";
 import { createTaskPort } from "@/features/orgs/api/cowork-tasks";
+import { restoreCoworkNode } from "@/features/orgs/api/cowork-writes";
 import { en } from "@/lib/messages/en";
 import { coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -345,6 +346,24 @@ describe("sharing", () => {
       await expect(sent).rejects.toThrow(en[key]);
     },
   );
+
+  it("words the refusal of bringing a page back out of the trash", async () => {
+    route("post", `${BASE}/pages/p1/restore`, () =>
+      problem(403, "permission_denied", "refused", {
+        reason: "cowork.page_only",
+      }),
+    );
+    const fields = new FormData();
+    fields.set("org", "acme");
+    fields.set("id", "p1");
+
+    const state = await restoreCoworkNode({ status: "idle" }, fields);
+
+    expect(state).toMatchObject({
+      status: "error",
+      message: en["cowork.pageOnly"],
+    });
+  });
 
   it("publishes and takes the link down", async () => {
     const url = `${BASE}/nodes/p1/publication`;

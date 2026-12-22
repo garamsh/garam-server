@@ -82,6 +82,32 @@ describe("the pages shared with me", () => {
   });
 });
 
+describe("a team's page shared with me", () => {
+  it.each([
+    ["manage", true],
+    ["edit", true],
+    ["comment", false],
+  ])("to %s offers Edit: %s", async (role, offered) => {
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/shared/s-node`, () =>
+        HttpResponse.json({ ...NODE, role, body: "rebuild" }),
+      ),
+      http.get(`${API_URL}/v1/me/cowork/shared/s-node/comments`, () =>
+        problem(404, "not_found", "no"),
+      ),
+    );
+    await renderServerComponent(
+      SharedPage({
+        params: Promise.resolve({ share: "s-node" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Edit" }) !== null).toBe(
+      offered,
+    );
+  });
+});
+
 describe("a published page", () => {
   it("shows the page the platform rendered, with no session", async () => {
     server.use(

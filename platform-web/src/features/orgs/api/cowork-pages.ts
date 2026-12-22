@@ -15,6 +15,7 @@ import { translator } from "@/lib/messages";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { PageListParser, PageParser, PageShape } from "./cowork-page-shapes";
+import { wordedRefusal } from "./cowork-refusal";
 import { SharingParser } from "./cowork-sharing";
 
 type Schemas = components["schemas"];
@@ -132,12 +133,6 @@ function send(method: string, body?: unknown): RequestInit {
 }
 
 /** The refusals the console words itself, told apart by code alone. */
-const WORDED = {
-  // Only this page is the person's: nothing that takes what is under it.
-  "cowork.page_only": "cowork.pageOnly",
-  "cowork.move_gains": "cowork.moveGains",
-} as const;
-
 async function reply<T>(
   run: () => Promise<T>,
   noManager: "cowork.noManager" | "cowork.noManagerMove" = "cowork.noManager",
@@ -150,10 +145,7 @@ async function reply<T>(
     const code = api?.reason?.code;
     // A list that would leave a page with nobody to manage it says which
     // of the two writes would.
-    const key =
-      code === "cowork.no_manager"
-        ? noManager
-        : WORDED[code as keyof typeof WORDED];
+    const key = code === "cowork.no_manager" ? noManager : wordedRefusal(error);
     return {
       ok: false,
       status: api?.status ?? 0,
