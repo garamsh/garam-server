@@ -169,9 +169,11 @@ four first, Chat, Inbox, Cowork and Bots, then Products and People set
 apart below them and, for an owner or admin, Admin at the bottom
 ([ADR-0354](./adr/0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)), each with its icon from mockup 14's Lucide board
 ([ADR-0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md)).
-The web's Inbox is the mail the organization sent every member, under
-`…/mail`; Home belongs to no entry and is reached by the organization's
-name ([ADR-0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)). No floating Chats sits over the page. Documents is no
+The web's Inbox is under `…/mail`: the person's tasks and notices of
+every organization, with the mail the organization sent every member
+under the notices, and where the server holds no tasks that mail alone
+(garam ADR-0377). Home belongs to no entry and is reached by the
+organization's name ([ADR-0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)). No floating Chats sits over the page. Documents is no
 entry and no route: its documents are Cowork pages, canvases and drawers
 ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)),
 and a canvas is edited in Cowork with the desktop's Excalidraw editor
@@ -186,8 +188,8 @@ page family
 their IDs between reads, since a Markdown body carries none, and reads
 an open page again every five seconds. A role on a
 page is the one the server says the reader has there (`access.role`); the
-share list says what was given. It draws no task and no conversation of
-the shared screens: it gives them no port for either. The console asks no bot to
+share list says what was given. It draws no conversation of the shared
+screens: it gives them no port for one. The console asks no bot to
 write: the screens' bot actions say to ask in a chat. Beside the screens
 are the web's own pin, export, public link address, comments and
 backlinks. A schedule's time, and the calendar day it
@@ -228,6 +230,23 @@ there, a place in `shell-menu.ts` and a route folder. Chat,
 Products and the Store are not entries: the platform has no API for them
 (§Not established). Overview's Recent lists the audit's records with the organization's
 events, and its header mails every member ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). A member reads that mail on the Mail screen below People, which asks for no permission of its own ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)).
+
+A task is a Cowork page with an assignee and a state (garam ADR-0377),
+read and written over the server's task routes in
+`src/features/orgs/api/cowork-tasks*.ts` and drawn by
+`_components/tasks/`. It has its page's address and no other. A server
+that answers 404 to the person's task list serves no tasks: the console
+then draws no tabs, no number, no task line, window or message action.
+The Inbox lists tasks under the stage the server answers for each and
+opens one beside its line; the number on the menu is the server's count
+of the person's turn. A chat message makes a task whose origin is that
+message and draws it as a card. An unsent draft, reply and the chat's
+cards are kept in the browser under the signed-in person, shown to
+nobody else and dropped at sign-out; a card names only the organization
+and the page, and reads the task each time, so it says nothing of one
+its reader may no longer open. The lists, an open task and a card in
+sight are read again while shown, and a failed read keeps what was read
+before.
 
 A list is left out of the menu and the palette where the server
 denies the caller every one of its reads. The organization's layout
