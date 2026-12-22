@@ -87,8 +87,8 @@ func (w *accessWorld) toBot(scope ...string) identity.Delegation {
 	}
 }
 
-// asDelegated sends one call under a token issued as d says, with a
-// proof of its key, and answers the status and the body.
+// asDelegated sends one call by the token of a delegation to garam's
+// own routes, proved by a key made for it.
 func (w *accessWorld) asDelegated(d identity.Delegation, method, path string, body any) (int, string) {
 	w.t.Helper()
 	held, err := w.issue(d)

@@ -1,7 +1,8 @@
 # ADR 0380: Every change to a page is a row of its own, versions gather them, a revert and a take-back are new changes, and a bot edits blocks by their line break's ID
 
 > Status: accepted; builds ADR-0356 decision 13 and the folding of its
-> decision 8
+> decision 8; decision 10 superseded in part by
+> [ADR-0381](./0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md) (where a notice is read, and what it is of)
 > Date: 2026-12-22
 
 Drafted by the worker building S5 of the Cowork pages plan. ADR-0356

@@ -315,14 +315,22 @@ func give(ctx context.Context, q *queries, org grn.GRN, by string, n document.No
 	return nil
 }
 
-// sameReach refuses with ErrGrant where who reaches the page id is not
-// what it was when that was asked about.
-func sameReach(ctx context.Context, q *queries, org grn.GRN, id, reach string) error {
+// holdReach is what a transaction that shares a page by given does
+// first: it holds the organization's lock, which every change of who
+// reaches a page takes, and refuses with ErrGrant where who reaches the
+// page id is not what it was when that was asked about.
+func holdReach(ctx context.Context, q *queries, org grn.GRN, id string, given document.Given) error {
+	if len(given.Shares) == 0 {
+		return nil
+	}
+	if err := q.LockMoves(ctx, org.String()); err != nil {
+		return pgxerr.Classify(err, "lock moves", nil, nil)
+	}
 	now, err := reachOf(ctx, q, org, id)
 	if err != nil {
 		return err
 	}
-	if now != reach {
+	if now != given.Reach {
 		return document.ErrGrant
 	}
 	return nil
@@ -339,6 +347,23 @@ func reachOf(ctx context.Context, q *queries, org grn.GRN, id string) (string, e
 	return now[id], err
 }
 
+// HoldsOrigin implements document.TaskStore.
+func (s *Store) HoldsOrigin(ctx context.Context, org grn.GRN, who string, o cowork.Origin) (bool, error) {
+	ask := db.HoldsOriginParams{Kind: string(o.Kind), OrgGrn: org.String(), Who: who, Named: o.ID}
+	if id, err := nodeID(o.ID); err == nil {
+		ask.ID = id
+	}
+	if o.Page != "" {
+		page, err := nodeID(o.Page)
+		if err != nil {
+			return false, nil
+		}
+		ask.Page = page
+	}
+	held, err := s.reads().HoldsOrigin(ctx, ask)
+	return held, pgxerr.Classify(err, "read what a task is made from", nil, nil)
+}
+
 // Reach implements document.TaskStore.
 func (s *Store) Reach(ctx context.Context, org grn.GRN, id string) (string, error) {
 	return reachOf(ctx, s.reads(), org, id)
@@ -352,7 +377,7 @@ func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d docu
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
-		if err := sameReach(ctx, q, org, d.Page.Parent, d.Given.Reach); err != nil {
+		if err := holdReach(ctx, q, org, d.Page.Parent, d.Page.Given); err != nil {
 			return err
 		}
 		var err error
@@ -367,12 +392,10 @@ func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d docu
 		if err != nil {
 			return err
 		}
-		if len(d.Listed) > 0 {
-			if err := list(ctx, q, org, author, made.ID, d.Listed); err != nil {
-				return err
-			}
+		if len(d.Listed) == 0 {
+			return nil
 		}
-		return give(ctx, q, org, author, made, d.Given.Shares)
+		return list(ctx, q, org, author, made.ID, d.Listed)
 	})
 	return made, err
 }
@@ -397,10 +420,8 @@ func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []
 // MoveTask implements document.TaskStore.
 func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step document.TaskStep) error {
 	return s.tx(ctx, org, "move a task", func(q *queries) error {
-		if len(step.Given.Shares) > 0 {
-			if err := q.LockMoves(ctx, org.String()); err != nil {
-				return pgxerr.Classify(err, "lock moves", nil, nil)
-			}
+		if err := holdReach(ctx, q, org, id, step.Given); err != nil {
+			return err
 		}
 		cur, err := lockTask(ctx, q, org, id)
 		if err != nil {
@@ -419,13 +440,8 @@ func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step 
 				return err
 			}
 		}
-		if len(step.Given.Shares) > 0 {
-			if err := sameReach(ctx, q, org, cur.ID, step.Given.Reach); err != nil {
-				return err
-			}
-			if err := give(ctx, q, org, who, cur, step.Given.Shares); err != nil {
-				return err
-			}
+		if err := give(ctx, q, org, who, cur, step.Given.Shares); err != nil {
+			return err
 		}
 		return s.keepTask(ctx, q, org, cur, next, w)
 	})

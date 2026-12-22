@@ -215,7 +215,12 @@ func (s *Server) ExportCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	writeExport(w, n.Title, n.Body, params.Format)
+	text, err := s.asText(r.Context(), c.org, n.ID, n.Body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeExport(w, n.Title, text, params.Format)
 }
 
 // GetPublishedCoworkPage answers a published page to whoever holds its
@@ -230,7 +235,7 @@ func (s *Server) GetPublishedCoworkPage(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	rendered, err := document.RenderPage(p.Body)
+	rendered, err := document.RenderPage(document.WithoutQuestions(p.Body))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -465,6 +470,9 @@ func (s *Server) sharedRoles(r *http.Request, recipient sharee, pages []document
 
 func (s *Server) writeSharedPage(w http.ResponseWriter, r *http.Request, recipient sharee, p document.SharedPage) {
 	roles, err := s.sharedRoles(r, recipient, []document.SharedPage{p})
+	if err == nil && p.Kind == document.SharedNode {
+		p.Body, err = s.asRead(r.Context(), recipient.who, orgGRN(p.Org), p.Node, p.Body)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -508,7 +516,7 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient 
 		writeError(w, err)
 		return
 	}
-	p, err := s.cowork.ChangeShared(r.Context(), recipient.id(), share, body.Body, body.Version)
+	p, err := s.cowork.ChangeShared(r.Context(), recipient.id(), share, *asWritten(recipient.who, &body.Body), body.Version)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -560,6 +568,12 @@ func (s *Server) ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if p.Kind == document.SharedNode {
+		if p.Body, err = s.asText(r.Context(), orgGRN(p.Org), p.Node, p.Body); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	writeExport(w, p.Name, p.Body, params.Format)
 }

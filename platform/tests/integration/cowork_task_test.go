@@ -32,8 +32,10 @@ func newTaskWorld(t *testing.T, name string) taskWorld {
 func (w taskWorld) give(by, to string, ask *cowork.Question) string {
 	w.t.Helper()
 	n, err := w.store.MakeTask(context.Background(), w.w.org, by, document.TaskDraft{
-		Page: document.NodeDraft{Title: "Ship", Parent: w.page.ID, Body: text("one\n")}, Assignee: to, RequestedBy: by, Ask: ask,
-		Given: document.Given{Reach: w.reach(w.page.ID)},
+		Page: document.NodeDraft{
+			Title: "Ship", Parent: w.page.ID, Body: text("one\n"), Given: document.Given{Reach: w.reach(w.page.ID)},
+		},
+		Assignee: to, RequestedBy: by, Ask: ask,
 	})
 	require.NoError(w.t, err)
 	return n.ID

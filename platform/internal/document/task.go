@@ -331,7 +331,6 @@ type TaskDraft struct {
 	// Listed is who the page is shared with where it stands at the top,
 	// reached by them alone.
 	Listed []ShareDraft
-	Given  Given
 }
 
 // Start is the new page n as the task d says, given by its maker.
@@ -459,10 +458,9 @@ func (n Node) Withdraw(who string, q Asked) (Node, *TaskWrite, error) {
 // TaskPage is a page with what is kept beside it of its task, as one
 // reader has it.
 type TaskPage struct {
-	Org     grn.GRN
-	OrgName string
-	Node    Node
-	Task    cowork.Task
+	Org  grn.GRN
+	Node Node
+	Task cowork.Task
 	// Last is the latest move.
 	Last      Moved
 	Questions []Asked
@@ -487,14 +485,27 @@ func (p TaskPage) LastAnswered() *Asked {
 	return out
 }
 
-// OrderTasks puts open tasks in the order who's Inbox lists them: by
-// stage, and within one the latest move first.
+// TaskPlace is where an open task stands in the order an Inbox lists
+// them: by stage, and within one the latest move first.
+type TaskPlace struct {
+	Stage int
+	At    time.Time
+	Page  string
+}
+
+// Place is where the task stands in who's Inbox.
+func (p TaskPage) Place(who string) TaskPlace {
+	return TaskPlace{Stage: slices.Index(cowork.Stages, p.Task.StageFor(who)), At: p.Last.At, Page: p.Node.ID}
+}
+
+// Compare is negative where a is listed before b.
+func (a TaskPlace) Compare(b TaskPlace) int {
+	return cmp.Or(cmp.Compare(a.Stage, b.Stage), b.At.Compare(a.At), cmp.Compare(a.Page, b.Page))
+}
+
+// OrderTasks puts open tasks in the order who's Inbox lists them.
 func OrderTasks(tasks []TaskPage, who string) {
-	slices.SortFunc(tasks, func(a, b TaskPage) int {
-		return cmp.Or(
-			cmp.Compare(slices.Index(cowork.Stages, a.Task.StageFor(who)), slices.Index(cowork.Stages, b.Task.StageFor(who))),
-			b.Last.At.Compare(a.Last.At), cmp.Compare(a.Node.ID, b.Node.ID))
-	})
+	slices.SortFunc(tasks, func(a, b TaskPage) int { return a.Place(who).Compare(b.Place(who)) })
 }
 
 // TaskQuery is which tasks that name Who are asked for: the open ones,
@@ -532,6 +543,13 @@ type Party struct {
 // whom each names. Whether a caller may read or write a page, and who
 // has to be given it, the caller asks first.
 type TaskStore interface {
+	// AssignPage is SetProperties for values that give the page's task to
+	// someone, with whom it is shared for that.
+	AssignPage(ctx context.Context, org grn.GRN, editor, id string, version int, patch map[string]json.RawMessage, given Given) (Node, error)
+	// HoldsOrigin says whether what origin names is there for who to
+	// read, a page's permission aside: a message of a chat of theirs or a
+	// mail they were sent, or a message or a comment on the page named.
+	HoldsOrigin(ctx context.Context, org grn.GRN, who string, origin cowork.Origin) (bool, error)
 	// MakeTask makes a page that is a task and gives it to someone.
 	MakeTask(ctx context.Context, org grn.GRN, author string, d TaskDraft) (Node, error)
 	// MoveTask makes one move.

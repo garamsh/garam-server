@@ -294,6 +294,11 @@ func (s *Server) parentOf(r *http.Request, c *caller, n document.Node, cache map
 }
 
 func (s *Server) writeLegacy(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node, withBody bool) {
+	var err error
+	if n.Body, err = s.asRead(r.Context(), c.user, c.org, n.ID, n.Body); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, status, s.legacyNode(r, c, n, s.parentOf(r, c, n, map[string]*document.Node{}), withBody))
 }
 
@@ -603,7 +608,7 @@ func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug
 
 // CreateCoworkNode makes a node, the last under its parent.
 func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkMaker(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -640,7 +645,7 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	ctx, raised := s.recording(r.Context())
-	n, err := s.cowork.CreateNode(ctx, c.org, c.user.GRN.String(), d)
+	n, err := s.createPage(ctx, r, c, d)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -714,7 +719,7 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 	if body.Version != nil {
 		version = *body.Version
 	}
-	change := document.LegacyChange{Body: body.Body, Version: version, Patch: patch}
+	change := document.LegacyChange{Body: asWritten(c.user, body.Body), Version: version, Patch: patch}
 	if body.Drawer != nil {
 		drawer := body.Drawer
 		change.Sheet = func(cur *cowork.Sheet) cowork.Sheet { return legacySheet(drawer, cur) }
@@ -723,8 +728,21 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 			return
 		}
 	}
-	n, err := s.cowork.ChangeLegacy(ctx, c.org, editor, id, change)
-	if err != nil {
+	to := assigneeIn(patch)
+	if to == before.Assignee() {
+		to = ""
+	}
+	recorded, raised := s.recording(ctx)
+	var n document.Node
+	if err := s.giving(r, c, id, to, func(given document.Given) (err error) {
+		change.Given = given
+		n, err = s.cowork.ChangeLegacy(recorded, c.org, editor, id, change)
+		return err
+	}); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(ctx, raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -1087,18 +1105,19 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	if err := s.admitBot(r.Context(), &caller{org: orgGRN(orgSlug), user: held}); err != nil {
+	c := &caller{org: orgGRN(orgSlug), user: held}
+	if err := s.admitBot(r.Context(), c); err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.GRN.String(), id, document.Run{
+	n, err := s.cowork.RecordRun(r.Context(), c.org, held.GRN.String(), id, document.Run{
 		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
 	})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, &caller{org: orgGRN(orgSlug)}, http.StatusOK, n, false)
+	s.writeLegacy(w, r, c, http.StatusOK, n, false)
 }
 
 // StartCoworkMeeting starts a meeting in a room.
@@ -1129,21 +1148,7 @@ func (s *Server) StartCoworkMeeting(w http.ResponseWriter, r *http.Request, orgS
 		}
 		d.Parent = &parent
 	}
-	if err := s.mayStartMeeting(r, c, id, d.Parent); err != nil {
-		writeError(w, err)
-		return
-	}
-	ctx, raised := s.recording(r.Context())
-	m, err := s.cowork.StartMeeting(ctx, c.org, c.user.GRN.String(), id, d)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
-		writeError(w, err)
-		return
-	}
-	s.writeMeeting(w, r, c, http.StatusCreated, m)
+	s.startMeeting(w, r, c, id, d)
 }
 
 // AddCoworkMeetingTodo makes an action item of a meeting.
@@ -1174,19 +1179,8 @@ func (s *Server) AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, or
 		}
 		a.Parent = &parent
 	}
-	under, err := s.mayAddActionItem(r, c, id, meeting, a.Parent)
+	n, err := s.addActionItem(r, c, id, meeting, a)
 	if err != nil {
-		writeError(w, err)
-		return
-	}
-	a.Parent = &under
-	ctx, raised := s.recording(r.Context())
-	n, err := s.cowork.AddActionItem(ctx, c.org, c.user.GRN.String(), id, meeting, a)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}

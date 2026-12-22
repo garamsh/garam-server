@@ -483,6 +483,9 @@ func (s *Store) node(ctx context.Context, org grn.GRN, id, reach string) (docume
 func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d document.NodeDraft) (document.Node, error) {
 	var made document.Node
 	err := s.tx(ctx, org, "create page", func(q *queries) error {
+		if err := holdReach(ctx, q, org, d.Parent, d.Given); err != nil {
+			return err
+		}
 		var err error
 		made, err = s.create(ctx, q, org, author, d, "", nil)
 		return err
@@ -549,6 +552,9 @@ func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author stri
 		return document.Node{}, err
 	}
 	if err := recordTask(ctx, q, org, made, task); err != nil {
+		return document.Node{}, err
+	}
+	if err := give(ctx, q, org, author, made, d.Given.Shares); err != nil {
 		return document.Node{}, err
 	}
 	memory, err := underMemory(ctx, q, org, row.ID)
@@ -647,8 +653,16 @@ func planWakes(ctx context.Context, q *queries, org grn.GRN, n document.Node, in
 
 // SetProperties implements document.NodeStore.
 func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage) (document.Node, error) {
+	return s.AssignPage(ctx, org, editor, id, over, patch, document.Given{})
+}
+
+// AssignPage implements document.TaskStore.
+func (s *Store) AssignPage(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage, given document.Given) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "set properties", func(q *queries) error {
+		if err := holdReach(ctx, q, org, id, given); err != nil {
+			return err
+		}
 		cur, in, err := lockUnder(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -660,6 +674,9 @@ func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id strin
 			return err
 		}
 		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties}); err != nil {
+			return err
+		}
+		if err := give(ctx, q, org, editor, cur, given.Shares); err != nil {
 			return err
 		}
 		memory, err := underMemory(ctx, q, org, mustID(cur.ID))
@@ -683,6 +700,9 @@ func mustID(id string) pgtype.UUID {
 func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c document.LegacyChange) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "change page", func(q *queries) error {
+		if err := holdReach(ctx, q, org, id, c.Given); err != nil {
+			return err
+		}
 		if c.Sheet != nil {
 			if err := q.LockMoves(ctx, org.String()); err != nil {
 				return pgxerr.Classify(err, "lock moves", nil, nil)
@@ -715,6 +735,9 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 					return err
 				}
 				if err := s.keep(ctx, q, org, next, &set, write{kind: kindProperties}); err != nil {
+					return err
+				}
+				if err := give(ctx, q, org, editor, cur, c.Given.Shares); err != nil {
 					return err
 				}
 				next = set

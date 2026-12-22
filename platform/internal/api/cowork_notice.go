@@ -71,8 +71,9 @@ func coworkPerson(id, name string) apigen.CoworkTaskPerson {
 	return apigen.CoworkTaskPerson{Id: id, Name: name, Bot: err == nil && g.ServiceType == registration.ServiceType}
 }
 
-// told keeps the notices of the pages who may read. The store answered
-// for the copies.
+// told keeps the notices of the pages who may read, but for a page whose
+// turn is theirs, which is among their tasks: one thing is told once, and
+// a comment on it is another. The store answered for the copies.
 func (s *Server) told(r *http.Request, who *user.User, notices []document.Notice) ([]document.Notice, error) {
 	var on []document.Notice
 	seen := map[grn.GRN]bool{}
@@ -87,12 +88,25 @@ func (s *Server) told(r *http.Request, who *user.User, notices []document.Notice
 		return nil, err
 	}
 	reads := map[grn.GRN]bool{}
+	pages := map[grn.GRN][]string{}
 	for _, n := range may {
 		reads[docOf(n.Org, n.Page)] = true
+		pages[n.Org] = append(pages[n.Org], n.Page)
+	}
+	turns := map[grn.GRN]bool{}
+	for of, ids := range pages {
+		tasks, err := s.cowork.Tasks(r.Context(), of, who.GRN.String(), ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range tasks {
+			turns[docOf(of, p.Node.ID)] = p.Task.Turn() == who.GRN.String()
+		}
 	}
 	out := make([]document.Notice, 0, len(notices))
 	for _, n := range notices {
-		if n.Org.IsZero() || reads[docOf(n.Org, n.Page)] {
+		page := docOf(n.Org, n.Page)
+		if n.Org.IsZero() || reads[page] && (n.Comment != "" || !turns[page]) {
 			out = append(out, n)
 		}
 	}

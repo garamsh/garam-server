@@ -1,0 +1,203 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Who a task goes to is given its page (garam ADR-0377 decision 10,
+// ADR-0381): whoever may not open it is shared that page alone, which
+// takes iam:document.manage on it as any share does. The policy service
+// answers every question of it.
+
+// assigneeIn is whom a write of a page's values gives it to, "" where
+// it names nobody. A value that is no name is the store's to refuse.
+func assigneeIn(values map[string]json.RawMessage) string {
+	var who string
+	if raw, ok := values[string(cowork.PropertyAssignee)]; !ok || json.Unmarshal(raw, &who) != nil {
+		return ""
+	}
+	return who
+}
+
+// newAssignee is whom a change of the page id's values gives it to, ""
+// where that is nobody or who has it already.
+func (s *Server) newAssignee(r *http.Request, c *caller, id string, values map[string]json.RawMessage) (string, error) {
+	to := assigneeIn(values)
+	if to == "" {
+		return "", nil
+	}
+	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil || n.Assignee() == to {
+		return "", err
+	}
+	return to, nil
+}
+
+// giving runs do with whom the page has to be shared with for its task
+// to go to the principal to, and again where who reaches the page
+// changed since that was asked. page is the one that is given, or the
+// one a new page goes under. do runs once with nobody where to is "".
+func (s *Server) giving(r *http.Request, c *caller, page, to string, do func(document.Given) error) error {
+	if to == "" {
+		return do(document.Given{})
+	}
+	if err := mayGiveTo(c, to); err != nil {
+		return err
+	}
+	return s.sharing(r, c, page, to, document.RoleEdit, do)
+}
+
+// mayGiveTo refuses a bot whose token is not for messages: it gives
+// nobody but itself work in place of one.
+func mayGiveTo(c *caller, to string) error {
+	if to == c.user.GRN.String() || c.user.OnBehalfOf.IsZero() {
+		return nil
+	}
+	return identity.RequireScope(c.user.Scope, message.ActionSend)
+}
+
+// sharing is giving for a role of the page: edit for whoever a task
+// goes to, and view for someone who is asked about it.
+func (s *Server) sharing(r *http.Request, c *caller, page, to string, role document.ShareRole, do func(document.Given) error) error {
+	var err error
+	for range grantTries {
+		var given document.Given
+		if given, err = s.givenTo(r, c, page, to, role); err != nil {
+			return err
+		}
+		if err = do(given); !errors.Is(err, document.ErrGrant) {
+			return err
+		}
+	}
+	return err
+}
+
+// givenTo answers whom the page has to be shared with for to to hold
+// role on it: to, and its owner too where to is a member's bot, since
+// the policy service decides such a bot's call for both. Nobody is where
+// they do already.
+func (s *Server) givenTo(r *http.Request, c *caller, page, to string, role document.ShareRole) (document.Given, error) {
+	var out document.Given
+	if to == c.user.GRN.String() {
+		return out, nil
+	}
+	p, ok, err := s.cowork.Party(r.Context(), c.org, to)
+	if err != nil {
+		return out, err
+	}
+	if !ok {
+		return out, document.ErrTaskOrg
+	}
+	// The reach is read before anybody is asked about, and the store
+	// holds to it.
+	if out.Reach, err = s.cowork.Reach(r.Context(), c.org, page); err != nil {
+		return out, err
+	}
+	target, action := c.org, org.ActionDocumentWrite
+	if page != "" {
+		target = docOf(c.org, page)
+	}
+	if role == document.RoleView {
+		action = org.ActionDocumentRead
+	}
+	who := []grn.GRN{p.ID}
+	if !p.Owner.IsZero() {
+		who = append(who, p.Owner)
+	}
+	questions := make([]policydecision.Question, len(who))
+	for i, g := range who {
+		questions[i] = policydecision.Question{Subject: g, Action: action, Resource: target, Probe: true}
+	}
+	decisions, err := s.decisions.Evaluations(r.Context(), questions)
+	if err != nil {
+		return out, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+	}
+	for i, g := range who {
+		if !decisions[i].Allowed {
+			out.Shares = append(out.Shares, document.ShareDraft{Recipient: g.String(), Role: role, PageOnly: true})
+		}
+	}
+	if len(out.Shares) == 0 {
+		return out, nil
+	}
+	manages, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, target, org.ActionDocumentManage)
+	if err != nil {
+		return out, err
+	}
+	if !manages {
+		return out, document.ErrTaskUnshared
+	}
+	return out, nil
+}
+
+// ownerOf is who answers for the caller: a bot's owner, and a person
+// themselves.
+func (s *Server) ownerOf(r *http.Request, c *caller) (grn.GRN, error) {
+	switch {
+	case !isRegisteredBot(c.user):
+		return c.user.GRN, nil
+	case !c.user.OnBehalfOf.IsZero():
+		return c.user.OnBehalfOf, nil
+	}
+	p, ok, err := s.cowork.Party(r.Context(), c.org, c.user.GRN.String())
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	if !ok || p.Owner.IsZero() {
+		return grn.GRN{}, registration.ErrBotNotFound
+	}
+	return p.Owner, nil
+}
+
+// listedFor is who a task that goes under no page is shared with, and
+// nobody else: whoever made it as manage, a bot's owner for a bot, since
+// a bot manages nothing, and the bot and whoever it is given to as edit.
+// A bot its organization runs makes one only under a page.
+func (s *Server) listedFor(r *http.Request, c *caller, to string) ([]document.ShareDraft, error) {
+	owner, err := s.ownerOf(r, c)
+	if err != nil {
+		return nil, err
+	}
+	if owner.ServiceType != user.ServiceType {
+		// A bot the organization runs has no person to manage the page.
+		return nil, document.ErrNoManager
+	}
+	out := []document.ShareDraft{{Recipient: owner.String(), Role: document.RoleManage}}
+	add := func(who grn.GRN) {
+		for _, d := range out {
+			if d.Recipient == who.String() {
+				return
+			}
+		}
+		out = append(out, document.ShareDraft{Recipient: who.String(), Role: document.RoleEdit})
+	}
+	add(c.user.GRN)
+	if to == c.user.GRN.String() {
+		return out, nil
+	}
+	p, ok, err := s.cowork.Party(r.Context(), c.org, to)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, document.ErrTaskOrg
+	}
+	add(p.ID)
+	if !p.Owner.IsZero() {
+		add(p.Owner)
+	}
+	return out, nil
+}

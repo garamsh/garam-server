@@ -40,7 +40,14 @@ func (s *Server) coworkBotCall(r *http.Request, orgSlug apigen.Org, action strin
 	return s.coworkAs(r, orgSlug, action, s.actor)
 }
 
-func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {
+// coworkMaker is who a route that makes a page acts for, a registered
+// bot too. What they may do is asked where the page goes (mayUnder), and
+// nothing before it: a bot's token for writing names no other action.
+func (s *Server) coworkMaker(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+	return s.coworkIn(r, orgSlug, s.actor)
+}
+
+func (s *Server) coworkIn(r *http.Request, orgSlug apigen.Org, who func(*http.Request) (*user.User, error)) (*caller, error) {
 	if s.cowork == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
@@ -48,7 +55,11 @@ func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, wh
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	return s.callerIn(r, orgGRN(orgSlug), u)
+}
+
+func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, who)
 	if err != nil {
 		return nil, err
 	}
@@ -103,14 +114,7 @@ func (s *Server) admitBot(ctx context.Context, c *caller) error {
 }
 
 func (s *Server) coworkOn(r *http.Request, orgSlug apigen.Org, action, id string, who func(*http.Request) (*user.User, error)) (*caller, error) {
-	if s.cowork == nil {
-		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
-	}
-	u, err := who(r)
-	if err != nil {
-		return nil, err
-	}
-	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	c, err := s.coworkIn(r, orgSlug, who)
 	if err != nil {
 		return nil, err
 	}

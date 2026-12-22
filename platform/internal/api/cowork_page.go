@@ -354,7 +354,7 @@ func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug
 
 // CreateCoworkPage makes a page.
 func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkMaker(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -378,7 +378,7 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	ctx, raised := s.recording(r.Context())
-	n, err := s.cowork.CreateNode(ctx, c.org, c.user.GRN.String(), d)
+	n, err := s.createPage(ctx, r, c, d)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -390,9 +390,23 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 	s.writePage(w, r, c, http.StatusCreated, n)
 }
 
+// createPage makes a page, shared with whoever its values give it to
+// where they may not open it.
+func (s *Server) createPage(ctx context.Context, r *http.Request, c *caller, d document.NodeDraft) (n document.Node, err error) {
+	err = s.giving(r, c, d.Parent, assigneeIn(d.Properties), func(given document.Given) (err error) {
+		d.Given = given
+		n, err = s.cowork.CreateNode(ctx, c.org, c.user.GRN.String(), d)
+		return err
+	})
+	return n, err
+}
+
 // writePage answers a page with its body and the caller's access.
 func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node) {
 	a, err := s.accessOf(r, c, []document.Node{n})
+	if err == nil {
+		n.Body, err = s.asRead(r.Context(), c.user, c.org, n.ID, n.Body)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -431,6 +445,7 @@ func (s *Server) ChangeCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, document.ErrVersion)
 		return
 	}
+	body.Body = asWritten(c.user, body.Body)
 	n, err := s.cowork.ChangeNode(r.Context(), c.org, c.user.GRN.String(), id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)
@@ -464,8 +479,21 @@ func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request,
 		}
 		patch[id] = raw
 	}
-	n, err := s.cowork.SetProperties(r.Context(), c.org, c.user.GRN.String(), id, body.Version, patch)
+	to, err := s.newAssignee(r, c, id, patch)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	ctx, raised := s.recording(r.Context())
+	var n document.Node
+	if err := s.giving(r, c, id, to, func(given document.Given) (err error) {
+		n, err = s.cowork.AssignPage(ctx, c.org, c.user.GRN.String(), id, body.Version, patch, given)
+		return err
+	}); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
