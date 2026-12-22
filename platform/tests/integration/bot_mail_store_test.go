@@ -168,12 +168,11 @@ func TestMigration000189_MailOfMembersStaysBothWays(t *testing.T) {
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(space, "mig189")))
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(space, ada, org.RoleMember)))
 	var bots []grn.GRN
-	for range 2 {
-		b, err := store.Request(ctx, space, ada, offer)
-		require.NoError(t, err)
-		_, err = store.Approve(ctx, b.GRN, b.SoulVersion)
-		require.NoError(t, err)
-		bots = append(bots, b.GRN)
+	for _, id := range []string{"reg-first", "reg-second"} {
+		bot := registration.NewBotGRN(space, id)
+		execSQL(t, p, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+			VALUES ($1, $2, $3, 'Bot', 'active', 'on_this_pc', 'Reads.', 1)`, bot.String(), space.String(), ada.String())
+		bots = append(bots, bot)
 	}
 	execSQL(t, p, `INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body) VALUES ($1, $2, 'in', 'kept')`, bots[0].String(), ada.String())
 	bodies := func() []string {

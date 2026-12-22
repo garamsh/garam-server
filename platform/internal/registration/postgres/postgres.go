@@ -56,11 +56,10 @@ func (s *Store) Request(ctx context.Context, org, owner grn.GRN, offer registrat
 	if int(held.Open) >= registration.MaxOpen || int(held.Total) >= registration.MaxRecords {
 		return registration.Bot{}, registration.ErrTooManyRegistrations
 	}
-	id, err := newIdentifier()
+	bot, err := freeBot(ctx, q, org)
 	if err != nil {
 		return registration.Bot{}, err
 	}
-	bot := registration.NewBotGRN(org, id)
 	if err := q.InsertRegisteredBot(ctx, db.InsertRegisteredBotParams{
 		Grn: bot.String(), OrgGrn: org.String(), OwnerGrn: owner.String(), Name: offer.Name,
 		Isolation: text(string(offer.Isolation)), Soul: text(offer.Soul),
@@ -468,13 +467,33 @@ func access(id, botGRN, actor, target string, openedAt, recordedAt pgtype.Timest
 // text is a present text column.
 func text(v string) pgtype.Text { return pgtype.Text{String: v, Valid: true} }
 
+// freeBot draws the GRN of a bot garam registers with org, again while
+// the one drawn is taken: an identifier names one bot of its
+// organization for good.
+func freeBot(ctx context.Context, q *db.Queries, org grn.GRN) (grn.GRN, error) {
+	for {
+		id, err := newIdentifier()
+		if err != nil {
+			return grn.GRN{}, err
+		}
+		bot := registration.NewBotGRN(org, id)
+		taken, err := q.IdentifierTaken(ctx, bot.String())
+		if err != nil {
+			return grn.GRN{}, pgxerr.Classify(err, "read bot identifier", nil, nil)
+		}
+		if !taken {
+			return bot, nil
+		}
+	}
+}
+
 // newIdentifier draws the identifier of a bot garam registers.
 func newIdentifier() (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		return "", errorx.Wrap(err, "draw bot identifier", errorx.KindInternal)
 	}
-	return "reg-" + hex.EncodeToString(b), nil
+	return registration.IdentifierPrefix + hex.EncodeToString(b), nil
 }
 
 // bot reads a stored row, whose GRNs the database's constraints

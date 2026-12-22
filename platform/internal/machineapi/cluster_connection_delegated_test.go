@@ -57,7 +57,8 @@ func serveDelegatedConnection(t *testing.T) delegatedConnection {
 	signing := newMachineKey(t)
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	accepting, err := identity.NewIssuer(garamIdentifier, signing, deskSessions{}, nil, identity.WithDPoP(proofs),
-		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}), identity.WithDevices(connectedInstances{}))
+		identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{}), identity.WithDevices(connectedInstances{}),
+		identity.WithPlacedBots(&placedBot{live: true}))
 	require.NoError(t, err)
 	events, tokens := &credentialEvents{}, &issuer{}
 	clusters := &connectionClusters{}

@@ -213,7 +213,7 @@ export async function ClusterGroup({
           label="places.register"
           lead="places.lead"
           nameOnly
-          defaultOpen={register !== undefined}
+          openedBy={register === undefined ? undefined : "register"}
         />
       )}
       {apps.install && permissions.get("install") !== "denied" && (

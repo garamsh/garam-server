@@ -208,7 +208,7 @@ func TestInstanceDeclaration_AnIdentifierABotRecordHoldsIsTaken(t *testing.T) {
 
 	rec := f.do(t, "PUT", path+"/mira", declarationWrite("mira"), owner)
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), "names a bot the organization already holds")
+	assert.Contains(t, rec.Body.String(), "the identifier is taken")
 	rec = f.do(t, "PUT", path+"/reviewer", declarationWrite("mira"), owner)
 	assert.Equal(t, http.StatusCreated, rec.Code, "the control: an identifier no bot record holds")
 }

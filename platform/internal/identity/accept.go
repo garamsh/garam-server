@@ -227,12 +227,13 @@ func (i *Issuer) readDeviceKey(ctx context.Context, a Accepted) error {
 
 // readSwitches reads, at this request, what the token's issuing
 // assumed (ADR-0362 decision 9): the bot's owner is still owner and the
-// bot is on, which [Issuer.OwnerOf] reads, a suspended registrant, an
-// ended registration and a switched-off bot among its refusals; and the
-// device that asked still stands. Any of them is [ErrDelegationRefused]
-// and a store that cannot answer is its own error.
+// bot is on, read by the path the token was asked by, with a suspended
+// registrant, an ended registration, a deleted declaration and a
+// switched-off bot among its refusals; and the device that asked still
+// stands. Any of them is [ErrDelegationRefused] and a store that cannot
+// answer is its own error.
 func (i *Issuer) readSwitches(ctx context.Context, owner, bot grn.GRN, clientID, sessionID string) error {
-	current, err := i.OwnerOf(ctx, bot)
+	current, err := i.ownerBy(ctx, bot, clientID, sessionID)
 	switch {
 	case errors.Is(err, ErrNotDelegable), errors.Is(err, ErrBotSwitchedOff):
 		return ErrDelegationRefused

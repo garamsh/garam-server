@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -148,7 +149,7 @@ func TestBotRecord_AnOrganizationsBotSwitchIsKeptUntilUndone(t *testing.T) {
 func TestBotRecord_TheIssuerRefusesWhatTheRecordsRefuse(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	createOrgs(t, p, "acme")
+	device := declarationRecords(t, p, 1)[0]
 	users := userpg.New(p)
 	s := botrecordpg.New(p)
 	private, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -158,35 +159,35 @@ func TestBotRecord_TheIssuerRefusesWhatTheRecordsRefuse(t *testing.T) {
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
 	issuer, err := identity.NewIssuer(issuerURL, key, authnpg.NewSessionStore(p), nil,
-		identity.WithBotOwners(registrationpg.New(p), orgpg.New(p), s))
+		identity.WithBotOwners(registrationpg.New(p), orgpg.New(p), s), identity.WithPlacedBots(botpg.New(p)))
 	require.NoError(t, err)
 
-	declared := scopedGRN("acme", botrecord.ServiceType, "reviewer")
+	declared := declareClusterBot(t, registrationWorld{org: orgRootGRN("acme"), pool: p}, device, "reviewer")
 	ada := createPerson(t, users, "ada")
 	personal := declarePersonal(t, s, ada, "Reviewer").GRN
 
-	owner, err := issuer.OwnerOf(ctx, declared)
+	owner, err := issuer.DeclaredOwner(ctx, device, declared)
 	require.NoError(t, err)
 	assert.Equal(t, orgRootGRN("acme"), owner, "a declared bot's owner is its organization")
-	owner, err = issuer.OwnerOf(ctx, personal)
+	owner, err = issuer.RegisteredOwner(ctx, personal)
 	require.NoError(t, err)
 	assert.Equal(t, ada, owner, "a personal bot's owner is its person")
 
 	_, err = s.SetSwitch(ctx, orgRootGRN("acme"), declared, true)
 	require.NoError(t, err)
-	_, err = issuer.OwnerOf(ctx, declared)
+	_, err = issuer.DeclaredOwner(ctx, device, declared)
 	assert.ErrorIs(t, err, identity.ErrBotSwitchedOff)
 	_, err = s.SwitchPersonal(ctx, ada, personal, true)
 	require.NoError(t, err)
-	_, err = issuer.OwnerOf(ctx, personal)
+	_, err = issuer.RegisteredOwner(ctx, personal)
 	assert.ErrorIs(t, err, identity.ErrBotSwitchedOff)
 
 	_, err = s.SwitchPersonal(ctx, ada, personal, false)
 	require.NoError(t, err)
-	_, err = issuer.OwnerOf(ctx, personal)
+	_, err = issuer.RegisteredOwner(ctx, personal)
 	require.NoError(t, err, "switched back on, it is answered again")
 	require.NoError(t, users.Delete(ctx, ada))
-	_, err = issuer.OwnerOf(ctx, personal)
+	_, err = issuer.RegisteredOwner(ctx, personal)
 	assert.ErrorIs(t, err, identity.ErrNotDelegable, "a deleted person's bot is no bot's")
 }
 

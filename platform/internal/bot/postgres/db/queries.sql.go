@@ -63,6 +63,7 @@ SELECT bot_id, route, model,
        max(at) FILTER (WHERE limit_kind IS NOT NULL)::timestamptz AS last_limit_at
 FROM bot_model_usage
 WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+    AND bot_is('grn:' || grn_id(org_grn) || '/iam/bot/' || bot_id, 'declared')
 GROUP BY bot_id, route, model
 ORDER BY bot_id, route, model
 `
@@ -107,19 +108,6 @@ func (q *Queries) BotModelUsageThisMonth(ctx context.Context, orgGrn string) ([]
 		return nil, err
 	}
 	return items, nil
-}
-
-const botRecordExists = `-- name: BotRecordExists :one
-SELECT EXISTS (SELECT 1 FROM bots WHERE grn = $1) AS held
-`
-
-// Whether the organization holds a bot record under the GRN
-// ADR-0179 renames into the identifier space a declaration takes.
-func (q *Queries) BotRecordExists(ctx context.Context, grn string) (bool, error) {
-	row := q.db.QueryRow(ctx, botRecordExists, grn)
-	var held bool
-	err := row.Scan(&held)
-	return held, err
 }
 
 const botUsageNoticesThisMonth = `-- name: BotUsageNoticesThisMonth :many
@@ -196,10 +184,10 @@ func (q *Queries) DeleteTrustPolicy(ctx context.Context, orgGrn string) error {
 const getAvailability = `-- name: GetAvailability :one
 SELECT d.instance_grn, a.status, a.reason, a.observed_generation, a.since, a.version, a.reported,
        r.observed_at AS report_observed_at
-FROM bot_declarations d
+FROM placed_bots d
 JOIN bot_availability a ON a.bot_id = d.id
 LEFT JOIN bot_reports r ON r.instance_grn = d.instance_grn
-WHERE d.id = $1 AND d.kind = 'Bot' AND NOT d.tombstoned
+WHERE d.id = grn_id($1) AND d.grn = $1
 `
 
 type GetAvailabilityRow struct {
@@ -213,8 +201,8 @@ type GetAvailabilityRow struct {
 	ReportObservedAt   pgtype.Timestamptz
 }
 
-func (q *Queries) GetAvailability(ctx context.Context, id string) (GetAvailabilityRow, error) {
-	row := q.db.QueryRow(ctx, getAvailability, id)
+func (q *Queries) GetAvailability(ctx context.Context, botGrn string) (GetAvailabilityRow, error) {
+	row := q.db.QueryRow(ctx, getAvailability, botGrn)
 	var i GetAvailabilityRow
 	err := row.Scan(
 		&i.InstanceGrn,
@@ -245,12 +233,25 @@ func (q *Queries) GetAvailabilityKept(ctx context.Context, botID string) (GetAva
 	return i, err
 }
 
-const getBotPlace = `-- name: GetBotPlace :one
-SELECT instance_grn FROM bot_declarations WHERE id = $1 AND kind = 'Bot' AND NOT tombstoned
+const getBotIdentifierKind = `-- name: GetBotIdentifierKind :one
+SELECT kind FROM bot_identifiers WHERE grn = $1
 `
 
-func (q *Queries) GetBotPlace(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRow(ctx, getBotPlace, id)
+// What kind of bot has the identifier (migration 000190); none answers
+// zero rows.
+func (q *Queries) GetBotIdentifierKind(ctx context.Context, grn string) (string, error) {
+	row := q.db.QueryRow(ctx, getBotIdentifierKind, grn)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
+}
+
+const getBotPlace = `-- name: GetBotPlace :one
+SELECT instance_grn FROM placed_bots WHERE id = grn_id($1) AND grn = $1
+`
+
+func (q *Queries) GetBotPlace(ctx context.Context, botGrn string) (string, error) {
+	row := q.db.QueryRow(ctx, getBotPlace, botGrn)
 	var instance_grn string
 	err := row.Scan(&instance_grn)
 	return instance_grn, err
@@ -491,6 +492,7 @@ SELECT i.grn, $1, $2, i.org_grn, d.id,
        $8, $9, $10, $11, now()
 FROM instances i
 JOIN bot_declarations d ON d.instance_grn = i.grn AND d.id = $12 AND d.kind = 'Bot'
+    AND bot_is('grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id, 'declared')
 WHERE i.grn = $13
 ON CONFLICT (instance_grn, source, event_id) DO NOTHING
 `
@@ -514,7 +516,9 @@ type KeepModelUsageParams struct {
 // The egress gateway's usage and limit events an instance's connector
 // reported (garam#3103, REP-14). An event is kept once by the instance,
 // its source and its id, and only where it names a Bot declaration
-// placed on the instance (REP-8); none answers zero rows.
+// placed on the instance (REP-8) whose identifier is a declared bot's;
+// none answers zero rows. A deleted declaration's is kept, since the
+// gateway may tell of it late.
 func (q *Queries) KeepModelUsage(ctx context.Context, arg KeepModelUsageParams) (int64, error) {
 	result, err := q.db.Exec(ctx, keepModelUsage,
 		arg.Source,
@@ -644,7 +648,7 @@ func (q *Queries) ListInstanceTrustPolicies(ctx context.Context, orgGrn string) 
 }
 
 const listInstancesWithBots = `-- name: ListInstancesWithBots :many
-SELECT DISTINCT instance_grn FROM bot_declarations WHERE kind = 'Bot' AND NOT tombstoned ORDER BY instance_grn
+SELECT DISTINCT instance_grn FROM placed_bots ORDER BY instance_grn
 `
 
 func (q *Queries) ListInstancesWithBots(ctx context.Context) ([]string, error) {
@@ -669,7 +673,7 @@ func (q *Queries) ListInstancesWithBots(ctx context.Context) ([]string, error) {
 
 const listLiveBotIDs = `-- name: ListLiveBotIDs :many
 
-SELECT id FROM bot_declarations WHERE instance_grn = $1 AND kind = 'Bot' AND NOT tombstoned ORDER BY id
+SELECT id FROM placed_bots WHERE instance_grn = $1 ORDER BY id
 `
 
 // Availability (ADR-0197). Every write runs inside HoldInstance.
@@ -851,24 +855,22 @@ func (q *Queries) NotifyOrgDeclarations(ctx context.Context, orgGrn string) erro
 
 const placingDeclarationExists = `-- name: PlacingDeclarationExists :one
 
-SELECT id FROM bot_declarations
-WHERE id = $1 AND instance_grn = $2 AND kind = $3 AND NOT tombstoned
+SELECT id FROM placed_bots
+WHERE id = $1 AND instance_grn = $2
 `
 
 type PlacingDeclarationExistsParams struct {
 	ID          string
 	InstanceGrn string
-	Kind        string
 }
 
 // Bot tokens (ADR-0189).
-// The live Bot declaration that places the bot on the record; none
-// answers zero rows. It takes no lock of its own: RecordBotToken runs
-// inside HoldInstance, the record row's FOR NO KEY UPDATE that every
-// declaration write also takes, so no tombstone lands before the token
-// is written.
+// The declared bot placed on the record; none answers zero rows. It
+// takes no lock of its own: RecordBotToken runs inside HoldInstance,
+// the record row's FOR NO KEY UPDATE that every declaration write also
+// takes, so no tombstone lands before the token is written.
 func (q *Queries) PlacingDeclarationExists(ctx context.Context, arg PlacingDeclarationExistsParams) (string, error) {
-	row := q.db.QueryRow(ctx, placingDeclarationExists, arg.ID, arg.InstanceGrn, arg.Kind)
+	row := q.db.QueryRow(ctx, placingDeclarationExists, arg.ID, arg.InstanceGrn)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -1005,6 +1007,7 @@ func (q *Queries) ReserveDeclarationID(ctx context.Context, id string) (int64, e
 const resolveBotToken = `-- name: ResolveBotToken :one
 SELECT b.instance_grn, b.declaration_id, b.jkt, b.expires_at FROM bot_tokens b
 JOIN instance_keys k ON k.id = b.key_id
+JOIN placed_bots p ON p.id = b.declaration_id AND p.instance_grn = b.instance_grn
 WHERE b.token_hash = $1 AND b.expires_at > now()
   AND k.revoked_at IS NULL AND (k.retires_at IS NULL OR k.retires_at > now())
 `
@@ -1018,7 +1021,7 @@ type ResolveBotTokenRow struct {
 
 // A token is live while it has not expired and the connector key it
 // was minted under is neither revoked nor past its rollover, which no
-// delete covers.
+// delete covers, and while its bot is placed on the record.
 func (q *Queries) ResolveBotToken(ctx context.Context, tokenHash string) (ResolveBotTokenRow, error) {
 	row := q.db.QueryRow(ctx, resolveBotToken, tokenHash)
 	var i ResolveBotTokenRow
