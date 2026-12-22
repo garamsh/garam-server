@@ -281,6 +281,8 @@ func TestPersonalBots_ABotIsOfThePCThatDeclaredIt(t *testing.T) {
 	refused(f.do(t, "DELETE", path+"?pc="+lap, "", named))
 	assert.Equal(t, http.StatusNotFound, f.do(t, "DELETE", path+"?pc="+desk, "", f.reader).Code,
 		"another person is not told that it names a PC")
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "DELETE", path+"?pc=desk", "", named).Code,
+		"an ID no PC draws is a wrong request, not another PC's")
 	assert.Equal(t, http.StatusNoContent, f.do(t, "DELETE", path+"?pc="+desk, "", named).Code)
 
 	for name, pc := range map[string]string{"empty": "", "short": "desk", "a space": "desk 0123456789abcdef",
@@ -357,4 +359,19 @@ func TestBotSwitch_AnOrganizationsBotIsSwitchedByWhoMayRegisterIt(t *testing.T) 
 	}
 	_, stillOff := records.off[declared]
 	assert.False(t, stillOff, "the declared bot was switched back on")
+}
+
+// TestErrands_AreNotServed holds that this garam has no errands: their
+// routes are not found, whoever asks.
+func TestErrands_AreNotServed(t *testing.T) {
+	f := newPersonalFixture(t)
+	for _, route := range [][2]string{
+		{"PUT", "/orgs/acme/cowork/tasks/p1/errand"}, {"DELETE", "/orgs/acme/cowork/tasks/p1/errand"},
+		{"GET", "/me/errands?pc=desk-0123456789abcdef"}, {"GET", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/take"},
+		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/keep"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/end"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/restart"},
+		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/ask"},
+		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/hand-back"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/questions/q1/answer"},
+	} {
+		assert.Equal(t, http.StatusNotFound, f.do(t, route[0], route[1], "{}", f.member).Code, route)
+	}
 }
