@@ -79,6 +79,11 @@ others asks the policy service about them.
    of a person on the bot that writes. A delegated token needs it in
    its scope too. A bot deletes what others said only with
    `iam:document.manage` in that scope.
+   - Changing a comment, resolving and reopening ask
+     `iam:document.read` beside `iam:document.comment`, before anything
+     is written, since the answer holds the comment, which another may
+     have written. Beginning a conversation, replying and deleting
+     answer nothing another said, and do not ask it.
 10. **What a comment no longer says is told no longer.** A mention
     taken out of a reply becomes `replied` for who wrote in the
     conversation, and is taken back from anyone else. A deleted comment

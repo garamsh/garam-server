@@ -3,11 +3,16 @@
 package integration_test
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 )
 
 // The cases here hold the comments of garam ADR-0379 against the real
@@ -92,4 +97,166 @@ func TestDocumentAccess_ACommentTellsWhoReadsThePageAlone(t *testing.T) {
 	assert.Equal(t, id, told["page"])
 	w.listOnly(id)
 	assert.Empty(t, inbox("bob"))
+}
+
+// saidOn is the conversations on a page as ada reads them, resolved ones
+// or open ones.
+func (w *accessWorld) saidOn(id string, resolved bool) string {
+	w.t.Helper()
+	status, out := w.as("ada", http.MethodGet, fmt.Sprintf("%s/%s/comments?resolved=%t", nodes, id, resolved), nil)
+	require.Equal(w.t, http.StatusOK, status, out)
+	raw, err := json.Marshal(out)
+	require.NoError(w.t, err)
+	return string(raw)
+}
+
+// toldBot counts the notices kept for the bot.
+func (w *accessWorld) toldBot() int {
+	w.t.Helper()
+	return countRows(w.t, w.pool, `SELECT count(*) FROM cowork_notices WHERE bot_grn = $1`, w.bot.GRN.String())
+}
+
+// TestDocumentAccess_ABotCommentsWithinTheScopeOfItsToken holds that a
+// token for document.comment alone comments and is answered nothing
+// another said, on the page and by the bot's share: it does not list,
+// resolve, reopen or change, and what is refused changes nothing.
+func TestDocumentAccess_ABotCommentsWithinTheScopeOfItsToken(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	id := w.page("Plans", "page")["id"].(string)
+	w.list(id, false, given{w.bot.GRN, "comment"})
+	const read, comment, manage = "iam:document.read", "iam:document.comment", "iam:document.manage"
+	status, out := w.as("ada", http.MethodPost, nodes+"/"+id+"/comments", map[string]any{"body": "from ada"})
+	require.Equal(t, http.StatusCreated, status, out)
+	adas := out["id"].(string)
+	for _, base := range []string{
+		nodes + "/" + id + "/comments",
+		"/v1/orgs/acme/registered-bots/" + w.bot.GRN.Identifier + "/cowork/shared/" + w.shareOfBot(id) + "/comments",
+	} {
+		status, raw := w.asBot(http.MethodPost, base, map[string]any{"body": "by the bot", "thread": adas}, comment)
+		require.Equal(t, http.StatusCreated, status, raw)
+		assert.NotContains(t, raw, "from ada")
+		var own struct{ ID string }
+		require.NoError(t, json.Unmarshal([]byte(raw), &own))
+
+		was := w.saidOn(id, false)
+		for _, c := range []struct {
+			method, path string
+			body         any
+			scope        []string
+		}{
+			{http.MethodGet, base, nil, []string{comment}},
+			{http.MethodPatch, base + "/" + adas, map[string]any{"resolved": true}, []string{comment}},
+			{http.MethodPatch, base + "/" + own.ID, map[string]any{"body": "changed"}, []string{comment}},
+			{http.MethodPatch, base + "/" + adas, map[string]any{"resolved": true}, []string{read}},
+			{http.MethodPost, base, map[string]any{"body": "x"}, []string{read}},
+			{http.MethodDelete, base + "/" + own.ID, nil, []string{read}},
+			{http.MethodDelete, base + "/" + adas, nil, []string{read, comment, manage}},
+			{http.MethodPost, base, map[string]any{"body": "[@Bob](person:" + w.user("bob").String() + ")"}, []string{read, comment}},
+		} {
+			status, raw := w.asBot(c.method, c.path, c.body, c.scope...)
+			assert.Equal(t, http.StatusForbidden, status, "%s %v %v: %s", c.method, c.body, c.scope, raw)
+			assert.NotContains(t, raw, "from ada")
+		}
+		assert.Equal(t, was, w.saidOn(id, false), "what is refused changes nothing")
+
+		status, raw = w.asBot(http.MethodPatch, base+"/"+adas, map[string]any{"resolved": true}, read, comment)
+		require.Equal(t, http.StatusOK, status, raw)
+		assert.Contains(t, raw, "from ada")
+		assert.Contains(t, w.saidOn(id, true), "from ada")
+		status, raw = w.asBot(http.MethodPatch, base+"/"+adas, map[string]any{"resolved": false}, read, comment)
+		require.Equal(t, http.StatusOK, status, raw)
+		status, raw = w.asBot(http.MethodDelete, base+"/"+own.ID, nil, comment)
+		assert.Equal(t, http.StatusNoContent, status, raw)
+	}
+}
+
+// TestDocumentAccess_ABotIsToldAndSaysNothingOnAPageItsOwnerMayNotRead
+// holds that a bot listed on a page its owner is not on is told nothing
+// said there and says nothing, and that both come back with the owner.
+func TestDocumentAccess_ABotIsToldAndSaysNothingOnAPageItsOwnerMayNotRead(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	id := w.page("Merger", "page")["id"].(string)
+	base, bot := nodes+"/"+id+"/comments", w.bot.GRN.String()
+	mention := func() map[string]any {
+		t.Helper()
+		status, out := w.as("oli", http.MethodPost, base, map[string]any{"body": "from oli [@Bot](person:" + bot + ")"})
+		require.Equal(t, http.StatusCreated, status, out)
+		return out
+	}
+	w.list(id, true, given{w.user("oli"), "manage"}, given{w.bot.GRN, "comment"})
+	out := mention()
+	require.NotContains(t, out, "unreached", "the control: its owner reads the page")
+	require.Equal(t, 1, w.toldBot())
+	first := out["id"].(string)
+	scope := []string{"iam:document.read", "iam:document.comment"}
+	status, raw := w.asBot(http.MethodGet, base, nil, scope...)
+	require.Equal(t, http.StatusOK, status, raw)
+
+	listed := func(to ...given) {
+		t.Helper()
+		status, out := w.as("oli", http.MethodPut, nodes+"/"+id+"/sharing", map[string]any{
+			"shares": w.shares(append(to, given{w.user("oli"), "manage"}, given{w.bot.GRN, "comment"})), "listedOnly": true})
+		require.Equal(t, http.StatusOK, status, out)
+	}
+	listed()
+	told := w.toldBot()
+	assert.Equal(t, []any{bot}, mention()["unreached"])
+	assert.Equal(t, told, w.toldBot())
+	for _, at := range []string{base, "/v1/orgs/acme/registered-bots/" + w.bot.GRN.Identifier + "/cowork/shared/" + w.shareOfBot(id) + "/comments"} {
+		for _, c := range []struct {
+			method, path string
+			body         any
+		}{
+			{http.MethodGet, at, nil}, {http.MethodPost, at, map[string]any{"body": "still"}},
+			{http.MethodPatch, at + "/" + first, map[string]any{"resolved": true}}, {http.MethodDelete, at + "/" + first, nil},
+		} {
+			status, raw := w.asBot(c.method, c.path, c.body, scope...)
+			refused(t, status, c.method+" "+c.path)
+			assert.NotContains(t, raw, "from oli")
+		}
+	}
+	listed(given{w.user("ada"), "view"})
+	assert.NotContains(t, mention(), "unreached")
+	assert.Equal(t, told+1, w.toldBot())
+}
+
+// TestDocumentAccess_AnEndedBotIsToldAndSaysNothing holds that a bot
+// whose registration ended is told nothing and that the token it was
+// given before is taken no more, on a page its share still names.
+func TestDocumentAccess_AnEndedBotIsToldAndSaysNothing(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	id := w.page("Plans", "page")["id"].(string)
+	w.list(id, false, given{w.bot.GRN, "comment"})
+	base, bot := nodes+"/"+id+"/comments", w.bot.GRN.String()
+	mention := map[string]any{"body": "from ada [@Bot](person:" + bot + ")"}
+	scope := []string{"iam:document.read", "iam:document.comment"}
+	status, out := w.as("ada", http.MethodPost, base, mention)
+	require.Equal(t, http.StatusCreated, status, out)
+	require.NotContains(t, out, "unreached", "the control: it is active")
+	first := out["id"].(string)
+	status, raw := w.asBot(http.MethodPost, base, map[string]any{"body": "by the bot"}, scope...)
+	require.Equal(t, http.StatusCreated, status, raw)
+
+	require.NoError(t, registrationpg.New(w.pool).End(context.Background(), w.bot.GRN))
+	told := w.toldBot()
+	status, out = w.as("ada", http.MethodPost, base, mention)
+	require.Equal(t, http.StatusCreated, status, out)
+	assert.Equal(t, []any{bot}, out["unreached"])
+	assert.Equal(t, told, w.toldBot())
+	was := w.saidOn(id, false)
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodGet, base, nil}, {http.MethodPost, base, map[string]any{"body": "still"}},
+		{http.MethodPatch, base + "/" + first, map[string]any{"resolved": true}}, {http.MethodDelete, base + "/" + first, nil},
+	} {
+		status, raw := w.asBot(c.method, c.path, c.body, scope...)
+		assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}, status, "%s: %s", c.method, raw)
+		assert.NotContains(t, raw, "from ada")
+	}
+	assert.Equal(t, was, w.saidOn(id, false))
 }

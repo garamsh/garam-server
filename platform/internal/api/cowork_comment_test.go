@@ -164,6 +164,9 @@ func TestCoworkComments_EachRouteAsksToReadOrToCommentOnThePage(t *testing.T) {
 			assert.Equal(t, document.CommentsOn{Org: orgGRNOf(f.slug), Node: liveID}, on, name)
 		}
 		f.allowed[permission{c.who, org.ActionDocumentRead}] = false
+		written, changed := store.writes, len(store.changes)
+		assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, send(calls[2]), "%s: what cannot be read is not answered", name)
+		assert.Equal(t, []int{written, changed}, []int{store.writes, len(store.changes)}, "%s: nor is it written or counted", name)
 		f.allowed[permission{c.who, org.ActionDocumentComment}] = false
 		for _, call := range calls {
 			assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, send(call), "%s: %s", name, call.method)
@@ -255,7 +258,7 @@ func TestCoworkComments_ADelegatedTokenIsHeldToItsScope(t *testing.T) {
 	d.f.grants = func(q policydecision.Question) bool { return true }
 	base := d.f.path("/cowork/nodes/" + liveID + "/comments")
 	mention := `{"body":"[@a](person:` + userGRNOf("reader-sub").String() + `)"}`
-	const comment, manage = org.ActionDocumentComment, org.ActionDocumentManage
+	const read, comment, manage = org.ActionDocumentRead, org.ActionDocumentComment, org.ActionDocumentManage
 	for _, c := range []struct {
 		call  commentCall
 		scope []string
@@ -265,6 +268,10 @@ func TestCoworkComments_ADelegatedTokenIsHeldToItsScope(t *testing.T) {
 		{commentCall{"POST", base, `{"body":"x"}`, 0}, []string{comment}, http.StatusCreated},
 		{commentCall{"POST", base, mention, 0}, []string{comment}, http.StatusForbidden},
 		{commentCall{"POST", base, mention, 0}, []string{comment, message.ActionSend}, http.StatusCreated},
+		{commentCall{"PATCH", base + "/" + saidID, `{"resolved":true}`, 0}, []string{comment}, http.StatusForbidden},
+		{commentCall{"PATCH", base + "/" + saidID, `{"body":"y"}`, 0}, []string{comment}, http.StatusForbidden},
+		{commentCall{"PATCH", base + "/" + saidID, `{"resolved":true}`, 0}, []string{read}, http.StatusForbidden},
+		{commentCall{"PATCH", base + "/" + saidID, `{"resolved":true}`, 0}, []string{read, comment}, http.StatusOK},
 		{commentCall{"DELETE", base + "/" + saidID, "", 0}, []string{comment}, http.StatusNoContent},
 		{commentCall{"DELETE", base + "/" + saidID, "", 0}, []string{comment, manage}, http.StatusNoContent},
 	} {
@@ -272,6 +279,7 @@ func TestCoworkComments_ADelegatedTokenIsHeldToItsScope(t *testing.T) {
 		assert.Equal(t, c.want, rec.Code, "%s %v: %s", c.call.method, c.scope, rec.Body.String())
 	}
 	assert.Equal(t, []bool{false, true}, store.manages)
+	assert.Len(t, store.changes, 1, "what is refused is not written")
 	var sends int
 	for _, q := range *d.asked {
 		if q.Action == message.ActionSend {

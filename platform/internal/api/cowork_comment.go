@@ -92,6 +92,18 @@ func (s *Server) onBotShare(r *http.Request, orgSlug apigen.Org, bot apigen.Regi
 	return s.onShare(r, me, share, action)
 }
 
+// mayReadComments refuses unless w may read what is said, within what a
+// delegated token was asked for. A copy is read by whoever reaches it.
+func (s *Server) mayReadComments(r *http.Request, w commenter) error {
+	if w.on.Node != "" {
+		return s.mayOn(r, w.c, w.on.Node, org.ActionDocumentRead)
+	}
+	if !w.who.OnBehalfOf.IsZero() {
+		return identity.RequireScope(w.who.Scope, org.ActionDocumentRead)
+	}
+	return nil
+}
+
 // managesComments is whether w deletes what others said: on a page who
 // holds document.manage, within what a delegated token was asked for,
 // and on a copy its owner.
@@ -268,7 +280,14 @@ func (s *Server) comment(w http.ResponseWriter, r *http.Request, who commenter) 
 	writeJSON(w, http.StatusCreated, commentToAPI(out))
 }
 
+// changeComment asks to read too, before it writes: whoever resolves a
+// conversation is answered its first comment, which another may have
+// written, and whoever changes their own is answered who resolved it.
 func (s *Server) changeComment(w http.ResponseWriter, r *http.Request, who commenter, id string) {
+	if err := s.mayReadComments(r, who); err != nil {
+		writeError(w, err)
+		return
+	}
 	var body apigen.CoworkCommentChange
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)

@@ -435,6 +435,14 @@ func TestCoworkComments_WhoeverAWriteTellsWasAskedAbout(t *testing.T) {
 	assert.Equal(t, many[document.MaxMentions:], told.Unreached)
 }
 
+// countedCopies holds that each of the owner's n copies counts the bytes
+// it and its comments hold.
+func countedCopies(t *testing.T, l liveWorld, n int) {
+	t.Helper()
+	assert.Equal(t, n, countRows(t, l.w.pool, `SELECT count(*) FROM cowork_copies c WHERE owner_grn = $1 AND size = octet_length(name_sealed) + octet_length(body_sealed)
+		+ (SELECT coalesce(sum(octet_length(body_sealed) + coalesce(octet_length(place), 0)), 0) FROM cowork_comments WHERE copy_id = c.id)`, l.w.owner.String()))
+}
+
 // TestCoworkComments_ACopyCarriesItsConversationsAndGoesWithNoneUnread
 // holds that every write of a copy's body carries the places on it, that
 // its size counts them, that a recipient whose share is gone reaches
@@ -473,8 +481,7 @@ func TestCoworkComments_ACopyCarriesItsConversationsAndGoesWithNoneUnread(t *tes
 	assert.Equal(t, &cowork.Span{Start: 2, End: 16}, place().Span)
 	size := func() {
 		t.Helper()
-		assert.Equal(t, 1, countRows(t, l.w.pool, `SELECT count(*) FROM cowork_copies c WHERE owner_grn = $1 AND size = octet_length(name_sealed) + octet_length(body_sealed)
-			+ (SELECT coalesce(sum(octet_length(body_sealed) + coalesce(octet_length(place), 0)), 0) FROM cowork_comments WHERE copy_id = c.id)`, ada))
+		countedCopies(t, l, 1)
 	}
 	size()
 

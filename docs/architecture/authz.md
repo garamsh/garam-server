@@ -332,7 +332,8 @@ true of the platform.
   is the bot or its owner, and the organization's default role, which
   is a permit for its members. A member's role holds `document.read`
   alone. Commenting, changing one's own comment and resolving ask
-  `document.comment`, and deleting another's asks `document.manage`; a
+  `document.comment`, the last two `document.read` as well since they
+  answer the comment, and deleting another's asks `document.manage`; a
   bot whose comment newly mentions someone also needs `message.send`
   ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)).
   The role a principal holds on a page does not exceed the role
