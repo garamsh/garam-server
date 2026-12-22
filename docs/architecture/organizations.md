@@ -69,7 +69,11 @@ the registration (`iam:bot.register` on the bot) and revise its SOUL,
 set its isolation and issue its credential (`iam:bot.pc-host`)
 ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
 `listBotRegistrations` and `getBotRegistration` answer what that role
-or the organization's `iam:bot.register` reaches. A bot on a member's PC is listed with a notice
+or the organization's `iam:bot.register` reaches. Where `getBotRegistration` has no
+registration to answer, missing, refused or ended, it answers 410 and
+never 404 or `ended`, on which the desktop of 0.1.0 deletes its bot;
+only a caller who may read an ended registration is told it ended.
+A bot on a member's PC is listed with a notice
 that the PC's owner and their personal bot can open it. Either side
 ends a registration (`endBotRegistration`): the state becomes `ended`
 and the record and its mail stay. A member mails an active one with
@@ -218,6 +222,19 @@ while its owner is not in that team or project, and every entry of a
 suspended member, or of a bot whose owner is suspended, is
 `suspended`. Adding a member to a
 team that holds a grant asks `iam:policy.attach` as well.
+
+**Decided, not built: contacts**
+([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)).
+An organization's people, bots and teams are answered as one directory:
+to a caller, its teams' members and the teams above, beneath and beside
+them, and by search the rest that its policies let it see. A team may
+stand under one other team, five levels at most: who may change both
+moves it, its address and grants stay, and deleting a team lifts those
+beneath it. A team gains an introduction and a contact, a member or a
+bot of it who receives the team's mail. An email address is never
+answered as a name. A member's bot is answered as its seat,
+`grn:<org>/iam/seat/<id>`, whose id is the registration's until seats
+are built and after.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service
@@ -480,7 +497,12 @@ page nothing narrows, and that what a page says is sealed
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
 - A file node keeps one file of up to 8 MiB, and the Cowork holds at most
-  1 GiB per organization.
+  1 GiB per organization. Accepted and not built: files of any kind up
+  to 500 MiB, 10 GiB an organization, sealed in pieces under a key of
+  their own in an S3-compatible store, with every version's kept, a
+  deleted file's room counted for seven more days, and the files here
+  moved into it one at a time
+  ([ADR-0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)).
 - Members with `iam:document.write` pin up to 20 nodes for the whole
   organization; a pin is no version, and a reserved node or one in the
   trash is not pinned
