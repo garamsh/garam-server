@@ -3,6 +3,7 @@ package org
 import (
 	"slices"
 
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -195,8 +196,8 @@ const (
 	// is ActionDocumentWrite, and changing a document's access, or any
 	// document whatever its access, is ActionDocumentManage. The author of
 	// a document holds the last for it without the permission.
-	ActionDocumentRead   = "iam:document.read"
-	ActionDocumentWrite  = "iam:document.write"
+	ActionDocumentRead   = document.ActionRead
+	ActionDocumentWrite  = document.ActionWrite
 	ActionDocumentManage = "iam:document.manage"
 
 	// Reading the bots an org holds and watching one work. The org
