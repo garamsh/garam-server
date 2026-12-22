@@ -131,6 +131,13 @@ function send(method: string, body?: unknown): RequestInit {
       };
 }
 
+/** The refusals the console words itself, told apart by code alone. */
+const WORDED = {
+  // Only this page is the person's: nothing that takes what is under it.
+  "cowork.page_only": "cowork.pageOnly",
+  "cowork.move_gains": "cowork.moveGains",
+} as const;
+
 async function reply<T>(
   run: () => Promise<T>,
   noManager: "cowork.noManager" | "cowork.noManagerMove" = "cowork.noManager",
@@ -140,15 +147,17 @@ async function reply<T>(
   } catch (error) {
     const { message } = refusal(error);
     const api = error instanceof GaramApiError ? error : null;
+    const code = api?.reason?.code;
+    // A list that would leave a page with nobody to manage it says which
+    // of the two writes would.
+    const key =
+      code === "cowork.no_manager"
+        ? noManager
+        : WORDED[code as keyof typeof WORDED];
     return {
       ok: false,
       status: api?.status ?? 0,
-      // A list that would leave a page with nobody to manage it is told
-      // apart by its code alone.
-      message:
-        api?.reason?.code === "cowork.no_manager"
-          ? translator(await readLocale())(noManager)
-          : message,
+      message: key ? translator(await readLocale())(key) : message,
     };
   }
 }

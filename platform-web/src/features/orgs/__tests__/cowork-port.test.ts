@@ -321,6 +321,31 @@ describe("sharing", () => {
     );
   });
 
+  it.each([
+    ["cowork.page_only", "cowork.pageOnly", "post", "/pages/p1/move"],
+    ["cowork.page_only", "cowork.pageOnly", "delete", "/pages/p1"],
+    ["cowork.page_only", "cowork.pageOnly", "post", "/pages/p1/restore"],
+    ["cowork.page_only", "cowork.pageOnly", "post", "/pages"],
+    ["cowork.move_gains", "cowork.moveGains", "post", "/pages/p1/move"],
+  ] as const)(
+    "words the refusal %s as %s for %s %s",
+    async (reason, key, method, path) => {
+      route(method, `${BASE}${path}`, () =>
+        problem(403, "permission_denied", "refused", { reason }),
+      );
+      const door = port();
+      const sent = path.endsWith("/move")
+        ? door.movePage("p1", "p2")
+        : path.endsWith("/restore")
+          ? door.restorePage("p1")
+          : method === "delete"
+            ? door.trashPage("p1")
+            : door.createPage("p1");
+
+      await expect(sent).rejects.toThrow(en[key]);
+    },
+  );
+
   it("publishes and takes the link down", async () => {
     const url = `${BASE}/nodes/p1/publication`;
     const put = route("put", url, () => HttpResponse.json({}));

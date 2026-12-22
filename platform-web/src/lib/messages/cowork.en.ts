@@ -153,6 +153,10 @@ export const coworkEn = {
   "cowork.closed.discard": "Discard",
   "cowork.noManager": "Someone listed needs Manage.",
   "cowork.noManagerMove": "Moving there would leave nobody to manage access.",
+  "cowork.pageOnly":
+    "Only this page is shared with you: no moving, deleting, restoring or pages under it.",
+  "cowork.moveGains":
+    "Moving there would give you Manage. Ask someone who manages this page.",
   "cowork.share.view": "View",
   "cowork.share.manage": "Manage",
   "cowork.w.untitled": "Untitled",

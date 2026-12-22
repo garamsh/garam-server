@@ -158,6 +158,10 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.noManager": "명단의 누군가는 관리 권한이 있어야 합니다.",
   "cowork.noManagerMove":
     "거기로 옮기면 접근 권한을 관리할 사람이 남지 않습니다.",
+  "cowork.pageOnly":
+    "이 페이지만 공유받아 옮기기, 삭제, 되살리기, 아래에 페이지 만들기는 할 수 없습니다.",
+  "cowork.moveGains":
+    "그리로 옮기면 관리 권한이 생깁니다. 이 페이지의 관리자에게 요청하세요.",
   "cowork.share.view": "보기",
   "cowork.share.manage": "관리",
   "cowork.w.untitled": "제목 없음",
