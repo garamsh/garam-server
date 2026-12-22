@@ -50,6 +50,7 @@ import { ChatList } from "./chat-list";
 import { UnreadBadge } from "./chat-rows";
 import { YoursBadge } from "./tasks/yours-badge";
 import { OPEN_PALETTE, openPalette } from "./command-palette";
+import { CoworkRowActions } from "./cowork/row-actions";
 import { CoworkColumn } from "./cowork/tree-column";
 import { useShellCowork } from "./cowork/report";
 import { IntentLink } from "./intent-link";
@@ -338,6 +339,7 @@ function EntryNode({
             open && "font-medium text-sidebar-accent-foreground",
             unfolded && "pr-8",
             action && "pr-15 max-md:pr-20",
+            unfolded && sublist === "cowork" && "pr-22 max-md:pr-32",
           )}
         >
           <entry.icon aria-hidden className={ICON} />
@@ -359,6 +361,9 @@ function EntryNode({
           >
             <Plus aria-hidden className="size-4" />
           </IntentLink>
+        )}
+        {unfolded && sublist === "cowork" && (
+          <CoworkRowActions onNavigate={onNavigate} />
         )}
         {unfolded && (
           <ChevronDown

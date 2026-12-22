@@ -6,7 +6,6 @@ import { z } from "zod";
 import {
   GaramApiError,
   garamFetchAuthenticated,
-  garamRequest,
   parserFor,
   refusal,
 } from "@/lib/garam";
@@ -368,31 +367,6 @@ export async function editPage(
   return reply(() =>
     called(`${pagePath(org, id)}/edits`, EditParser, send("POST", edit)),
   );
-}
-
-/** Keeps in a file page the bytes another one holds. */
-export async function copyPageFile(
-  org: string,
-  from: string,
-  to: string,
-  version: number,
-) {
-  const made = await reply(async () => {
-    const held = await garamRequest(
-      `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(from))}/file`,
-    );
-    return called(
-      `${pagePath(org, to)}/file?version=${Version.parse(version)}`,
-      PageParser,
-      {
-        method: "PUT",
-        headers: { "content-type": "application/octet-stream" },
-        body: await held.arrayBuffer(),
-      },
-    );
-  });
-  if (made.ok) redraw(org);
-  return made;
 }
 
 /** Keeps who a page is shared with, and whether only they reach it. */
