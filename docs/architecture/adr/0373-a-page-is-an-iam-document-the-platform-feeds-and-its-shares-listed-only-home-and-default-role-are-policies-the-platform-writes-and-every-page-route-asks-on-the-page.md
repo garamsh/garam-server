@@ -16,6 +16,7 @@ say.
 - Rejected alternatives
 - Consequences
 - Signs the decision was wrong
+- Errata
 
 ## Context
 
@@ -364,3 +365,14 @@ say.
 - The 1000-probe batch of a tree or a search is the slowest part of a
   request in an organization of tens of thousands of pages.
 - A `doc-` policy exists that the platform did not write.
+
+## Errata
+
+- 2026-12-22 — §Decision 9 says a stream opened with a delegated token
+  closes at a keep-alive "where the bot is switched off, its owner
+  suspended or the device gone", taking the device's record for the
+  whole of the device switch. A device is also cut by withdrawing its
+  key, which left the record and the stream both standing. A stream now
+  closes there too, where the desktop's session holds no key or a key of
+  the cluster's instance was withdrawn since the token was issued. The
+  decision stands, and the token's expiry alone closes no stream.

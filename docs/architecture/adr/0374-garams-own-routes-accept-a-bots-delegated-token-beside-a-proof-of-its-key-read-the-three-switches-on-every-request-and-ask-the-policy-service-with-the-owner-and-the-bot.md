@@ -17,6 +17,7 @@ is recorded, and what the policy service is asked.
 - Rejected alternatives
 - Consequences
 - Signs the decision was wrong
+- Errata
 
 ## Context
 
@@ -175,3 +176,13 @@ is recorded, and what the policy service is asked.
   organization chose, because the four actions reach `role-member`.
 - The credential events for a refused `use` grow faster than they are
   read.
+
+## Errata
+
+- 2026-12-22 — §Decision 2 reads the device switch as the session or the
+  instance still being held. That bounds a request by the token's 600
+  seconds, and a request held open past them had no such bound: a
+  stream went on after the device's key was withdrawn. A stream now
+  reads that key beside the three switches at each keep-alive
+  ([ADR-0373](./0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md) decision 9). The decision stands for every other
+  request.

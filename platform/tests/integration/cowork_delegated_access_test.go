@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -56,7 +57,7 @@ func (s deskSessions) GetByID(_ context.Context, id string) (*authn.Session, err
 	if id != "sid-desk" {
 		return nil, authn.ErrSessionNotFound
 	}
-	return &authn.Session{User: s.owner, ID: id, Kind: authn.SessionCLI, ExpiresAt: time.Now().Add(time.Hour)}, nil
+	return &authn.Session{User: s.owner, ID: id, Kind: authn.SessionCLI, Key: "device-key", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
 // noPersonalBots holds no bot an owner registered outside an
@@ -391,10 +392,20 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	require.Equal(t, http.StatusOK, status, "opened again: "+raw)
 
 	// A stream it holds open asks this again at each keep-alive.
-	require.NoError(t, w.issuer.StillAccepted(ctx, grn.Org("acme"), placed, device.String(), ""))
+	held := func(issued time.Time) error {
+		return w.issuer.StillAccepted(ctx, identity.Accepted{
+			Owner: grn.Org("acme"), Bot: placed, ClientID: device.String(), IssuedAt: issued})
+	}
+	apps, keys := apppg.New(w.pool), connectorKeys(t)
+	require.NoError(t, apps.BindKey(ctx, device, keys[0], nil))
+	require.NoError(t, held(time.Now()))
+	require.NoError(t, apps.RevokeKey(ctx, device, keys[0].KID()))
+	require.ErrorIs(t, held(time.Now()), identity.ErrDelegationRefused, "the key that asked was withdrawn")
+	require.NoError(t, apps.BindKey(ctx, device, keys[1], nil))
+	require.NoError(t, held(time.Now().Add(time.Minute)), "a token asked for with the key it holds now")
 	_, err = w.pool.Exec(ctx, `DELETE FROM instances WHERE grn = $1`, device.String())
 	require.NoError(t, err)
-	require.ErrorIs(t, w.issuer.StillAccepted(ctx, grn.Org("acme"), placed, device.String(), ""), identity.ErrDelegationRefused)
+	require.ErrorIs(t, held(time.Now().Add(time.Minute)), identity.ErrDelegationRefused, "the device is gone")
 	status, _ = ask(http.MethodGet, pages, nil, read)
 	assert.Equal(t, http.StatusUnauthorized, status, "the device is cut")
 }
