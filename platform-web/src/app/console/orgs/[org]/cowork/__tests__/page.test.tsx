@@ -10,6 +10,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useShellCowork } from "@/app/console/_components/cowork/report";
+import { usePageActions } from "@/app/console/_components/page-actions";
 import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
@@ -110,6 +111,7 @@ async function open(node: string) {
 
 beforeEach(() => {
   language.value = "en";
+  pushed.mockClear();
 });
 
 afterEach(() => dropPorts());
@@ -193,6 +195,95 @@ describe("the Cowork layout", () => {
     expect(
       await screen.findByText("2 pages, 1 pinned, memory p-memory"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the palette's new kinds", () => {
+  function Listed() {
+    return usePageActions().map((action) => (
+      <button key={action.id} type="button" onClick={action.run}>
+        {action.label}
+      </button>
+    ));
+  }
+
+  async function lay() {
+    const layout = await CoworkLayout({
+      children: <Listed />,
+      params: Promise.resolve({ org: "acme" }),
+    });
+    await renderServerComponent(
+      Promise.resolve(<LocaleProvider locale="en">{layout}</LocaleProvider>),
+    );
+  }
+
+  it.each([
+    ["New canvas", "canvas"],
+    ["New chat room", "chat_room"],
+  ])("makes the %s after the last page at the top", async (label, kind) => {
+    const sent: unknown[] = [];
+    answer([MEMORY, PLAN]);
+    server.use(
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(coworkPage({ id: "p-made", title: "" }));
+      }),
+    );
+    await lay();
+
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+
+    await waitFor(() =>
+      expect(pushed.mock.calls).toEqual([["/console/orgs/acme/cowork/p-made"]]),
+    );
+    expect(sent).toEqual([{ kind, after: "p-plan" }]);
+  });
+
+  it("lists neither for a caller who may not write", async () => {
+    answer([PLAN]);
+    server.use(answerPermissionChecks(() => "deny"));
+    await lay();
+
+    expect(screen.queryByRole("button", { name: "New canvas" })).toBeNull();
+  });
+});
+
+describe("a to-do's done button", () => {
+  const todo = (status?: string) =>
+    coworkPage({
+      id: "p-plan",
+      title: "Launch plan",
+      properties: status === undefined ? {} : { status },
+    });
+  const done = () => screen.queryByRole("button", { name: "Mark done" });
+
+  it("writes done over the version read, then goes", async () => {
+    const sent: unknown[] = [];
+    answer([todo("doing")]);
+    server.use(
+      http.patch(`${BASE}/pages/p-plan/properties`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...todo("done"), version: 2 });
+      }),
+    );
+    await open("p-plan");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
+
+    await waitFor(() => expect(done()).toBeNull());
+    expect(sent).toEqual([{ version: 1, properties: { status: "done" } }]);
+  });
+
+  it.each([
+    ["a page with no status", undefined, "edit"],
+    ["a to-do already done", "done", "edit"],
+    ["a caller who may only view", "doing", "view"],
+  ] as const)("is not on %s", async (_, status, role) => {
+    answer([{ ...todo(status), access: { role, own: false } }]);
+    await open("p-plan");
+
+    await screen.findByRole("textbox", { name: "Title" });
+    expect(done()).toBeNull();
   });
 });
 

@@ -61,6 +61,22 @@ export function lookupCoworkRootPages(
   );
 }
 
+/**
+ * The pages in the trash whose parent is not, the last trashed first,
+ * without their bodies.
+ */
+export function lookupCoworkTrash(
+  org: string,
+): Promise<RefusableRead<CoworkPageList>> {
+  return refusableRead(
+    garamFetchEveryPage(
+      `${base(org)}/pages?trashed=true`,
+      PageListParser,
+      (found) => found.pages,
+    ).then((pages) => ({ pages })),
+  );
+}
+
 /** One page with its body. */
 export function lookupCoworkPage(
   org: string,

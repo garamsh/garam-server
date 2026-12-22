@@ -103,3 +103,21 @@ export async function unpinCoworkNode(
 ): Promise<RegistrationState> {
   return one(formData, (org, id) => send(org, "DELETE", `${node(id)}/pin`));
 }
+
+/** Brings a page and what went to the trash with it back. */
+export async function restoreCoworkNode(
+  _state: RegistrationState,
+  formData: FormData,
+): Promise<RegistrationState> {
+  return one(formData, (org, id) =>
+    send(org, "POST", `/pages/${encodeURIComponent(id)}/restore`),
+  );
+}
+
+/** Deletes a page in the trash, with what it holds, for good. */
+export async function purgeCoworkNode(
+  _state: RegistrationState,
+  formData: FormData,
+): Promise<RegistrationState> {
+  return one(formData, (org, id) => send(org, "POST", `${node(id)}/purge`));
+}

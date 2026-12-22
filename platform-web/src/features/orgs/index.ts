@@ -218,6 +218,7 @@ export {
   lookupCoworkPinnedPages,
   lookupCoworkRootPages,
   lookupCoworkTeams,
+  lookupCoworkTrash,
   lookupMyCoworkSchedule,
   lookupMyCoworkTodos,
   type CoworkAgenda,

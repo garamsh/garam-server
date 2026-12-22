@@ -25,7 +25,14 @@ async function call<T>(
   return (await answer.json()) as T;
 }
 
-type Page = { id: string; version: number; title: string; body?: string };
+type Page = {
+  id: string;
+  version: number;
+  title: string;
+  body?: string;
+  kind?: string;
+  properties?: Record<string, unknown>;
+};
 type Sharing = {
   shares: { recipient: string; role: string }[];
   listedOnly: boolean;
@@ -98,3 +105,7 @@ export const makePage = (
     properties?: Record<string, unknown>;
   },
 ) => call<Page>(seed, "POST", "/pages", draft);
+
+/** Moves a page to the trash. */
+export const trash = (seed: Seed, id: string) =>
+  call<Page>(seed, "DELETE", `/pages/${id}`);

@@ -188,6 +188,8 @@ export {
 export {
   changeCoworkBody,
   pinCoworkNode,
+  purgeCoworkNode,
+  restoreCoworkNode,
   unpinCoworkNode,
 } from "./api/cowork-writes";
 export {
