@@ -3,11 +3,10 @@ package postgres
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	"github.com/garamsh/garam-server/platform/internal/watch/postgres/db"
@@ -24,17 +23,6 @@ const TurnEventChannel = "garam_turn_event"
 // covers the difference between a body's characters and the bytes its
 // JSON encoding takes.
 const maxAnnouncementBytes = 7500
-
-// How long the relay waits before reopening a connection: the first
-// attempt after a failure waits relayReconnectMin, doubling up to
-// relayReconnectMax while attempts keep failing, and returning to the
-// minimum once one connects. The minimum is short because every open
-// watch is silent until it does, and the maximum is what keeps a
-// database that is down from being retried into an outage of its own.
-const (
-	relayReconnectMin = 100 * time.Millisecond
-	relayReconnectMax = 30 * time.Second
-)
 
 // Relay carries events between garam's processes over
 // LISTEN/NOTIFY: no row, no acknowledgement, and nothing kept for a
@@ -107,70 +95,39 @@ func (r *Relay) Announce(ctx context.Context, bot grn.GRN, e watch.Event, fence 
 	return nil
 }
 
-// Receive delivers announced events until ctx is done. It holds one
-// connection for the process rather than one per watcher, and every
-// failure — a Postgres failover breaking it, a payload nobody can parse
-// — is answered by reconnecting, so only ctx ends this. Reconnecting
-// carries no resynchronisation: an event announced while no connection
-// was open is gone, which ADR-0022 already accepts.
-func (r *Relay) Receive(ctx context.Context, deliver func(bot grn.GRN, e watch.Event)) error {
-	delay := relayReconnectMin
-	for {
-		connected, err := r.receive(ctx, deliver)
-		if ctx.Err() != nil {
-			return errorx.Wrap(err, "watch relay: stopped", errorx.KindUnavailable)
-		}
-		if connected {
-			delay = relayReconnectMin
-		}
-		slog.WarnContext(ctx, "watch relay reconnecting",
-			slog.String("error", err.Error()),
-			slog.Duration("in", delay))
-		select {
-		case <-ctx.Done():
-			return errorx.Wrap(ctx.Err(), "watch relay: stopped", errorx.KindUnavailable)
-		case <-time.After(delay):
-		}
-		delay = min(delay*2, relayReconnectMax)
-	}
-}
-
-// receive holds one connection for as long as it lasts, and reports
-// whether it was established — which is what tells a database that is
-// down from one that dropped a live connection.
+// Listening is the channel announced events are delivered from.
 //
 // garam is the only writer on the channel and it writes what Announce
 // encoded, so a payload that does not parse is a defect in this package
 // rather than input. It is still answered with a reconnect: the answer
 // to every failure is the same one, here as in the policy listener.
-func (r *Relay) receive(ctx context.Context, deliver func(bot grn.GRN, e watch.Event)) (bool, error) {
-	conn, err := r.pool.Acquire(ctx)
-	if err != nil {
-		return false, errorx.Wrap(err, "watch relay: acquire", errorx.KindUnavailable)
+func (r *Relay) Listening(deliver func(bot grn.GRN, e watch.Event)) pglisten.Channel {
+	return pglisten.Channel{
+		Name: TurnEventChannel,
+		Notified: func(_ context.Context, payload string) error {
+			var a announcement
+			if err := json.Unmarshal([]byte(payload), &a); err != nil {
+				return errorx.Wrap(err, "watch relay: payload", errorx.KindInternal)
+			}
+			bot, err := grn.Parse(a.Bot)
+			if err != nil {
+				return errorx.Wrap(err, "watch relay: bot", errorx.KindInternal)
+			}
+			e, err := watch.NewEvent(a.Kind, a.Body)
+			if err != nil {
+				return errorx.Wrap(err, "watch relay: event", errorx.KindInternal)
+			}
+			deliver(bot, e)
+			return nil
+		},
 	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN "+TurnEventChannel); err != nil {
-		return false, errorx.Wrap(err, "watch relay: listen", errorx.KindUnavailable)
-	}
-	for {
-		n, err := conn.Conn().WaitForNotification(ctx)
-		if err != nil {
-			return true, errorx.Wrap(err, "watch relay: wait", errorx.KindUnavailable)
-		}
-		var a announcement
-		if err := json.Unmarshal([]byte(n.Payload), &a); err != nil {
-			return true, errorx.Wrap(err, "watch relay: payload", errorx.KindInternal)
-		}
-		bot, err := grn.Parse(a.Bot)
-		if err != nil {
-			return true, errorx.Wrap(err, "watch relay: bot", errorx.KindInternal)
-		}
-		e, err := watch.NewEvent(a.Kind, a.Body)
-		if err != nil {
-			return true, errorx.Wrap(err, "watch relay: event", errorx.KindInternal)
-		}
-		deliver(bot, e)
-	}
+}
+
+// Receive delivers announced events until ctx is done. Reconnecting
+// carries no resynchronisation: an event announced while no connection
+// was open is gone, which ADR-0022 already accepts.
+func (r *Relay) Receive(ctx context.Context, deliver func(bot grn.GRN, e watch.Event)) error {
+	return pglisten.Listen(ctx, r.pool, r.Listening(deliver))
 }
 
 // refusalOf reads the answer of bot_execution_admit, the bot

@@ -38,6 +38,51 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 test.describe("teams", () => {
+  test("keeps a row's dialog open while the page is read again", async ({
+    page,
+    signedIn,
+  }) => {
+    await page.request.post(
+      `/api/v1/orgs/${signedIn.orgSlug}/groups/engineering/members`,
+      { data: { memberGrn: "grn:root/iam/user/departed" } },
+    );
+    // The first visit of a browser reads the page again, to say its time
+    // zone. That read is held here until the dialog is up, so it lands
+    // with the dialog open.
+    const dialogUp = Promise.withResolvers<void>();
+    const landed = Promise.withResolvers<void>();
+    let held = false;
+    await page.route("**/teams/engineering*", async (route) => {
+      const headers = route.request().headers();
+      if (headers["rsc"] !== "1" || "next-router-prefetch" in headers) {
+        return route.continue();
+      }
+      held = true;
+      await dialogUp.promise;
+      await route.fulfill({ response: await route.fetch() });
+      landed.resolve();
+    });
+    await page.goto(teamUrl(signedIn.orgSlug));
+    // The read is asked for by an effect, so the page is hydrated by now.
+    await expect.poll(() => held).toBe(true);
+    await memberRow(page, "departed")
+      .getByRole("button", { name: /^Remove / })
+      .click();
+    const confirm = page.getByRole("button", {
+      name: "Remove from team",
+      exact: true,
+    });
+    await expect(confirm).toBeVisible();
+
+    dialogUp.resolve();
+    await landed.promise;
+
+    // The read is drawn a moment after it arrives, with nothing on the
+    // page to wait for.
+    await page.waitForTimeout(1000);
+    await expect(confirm).toBeVisible();
+  });
+
   test("opens a team from the list and comes back to the list", async ({
     page,
     signedIn,

@@ -30,6 +30,50 @@ func (q *Queries) ActiveRegisteredBot(ctx context.Context, arg ActiveRegisteredB
 	return found, err
 }
 
+const activeRegisteredBots = `-- name: ActiveRegisteredBots :many
+SELECT b.grn FROM registered_bots b
+WHERE b.org_grn = $1 AND b.grn = ANY($2::text[]) AND b.state = 'active'
+`
+
+type ActiveRegisteredBotsParams struct {
+	OrgGrn string
+	Bots   []string
+}
+
+func (q *Queries) ActiveRegisteredBots(ctx context.Context, arg ActiveRegisteredBotsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeRegisteredBots, arg.OrgGrn, arg.Bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const announceChange = `-- name: AnnounceChange :exec
+SELECT pg_notify($1::text, o.org) FROM unnest($2::text[]) AS o(org)
+`
+
+type AnnounceChangeParams struct {
+	Channel string
+	Orgs    []string
+}
+
+func (q *Queries) AnnounceChange(ctx context.Context, arg AnnounceChangeParams) error {
+	_, err := q.db.Exec(ctx, announceChange, arg.Channel, arg.Orgs)
+	return err
+}
+
 const changeWorkItem = `-- name: ChangeWorkItem :one
 UPDATE org_work_items SET state = $1, updated_at = $2
 WHERE org_grn = $3 AND id = $4
@@ -92,6 +136,38 @@ type DropOldRunnersParams struct {
 func (q *Queries) DropOldRunners(ctx context.Context, arg DropOldRunnersParams) error {
 	_, err := q.db.Exec(ctx, dropOldRunners, arg.OwnerGrn, arg.Before)
 	return err
+}
+
+const endOtherStates = `-- name: EndOtherStates :many
+UPDATE presence_states SET status = 'offline', since = $1, page = NULL
+WHERE runner = $2 AND status <> 'offline' AND NOT participant_grn = ANY($3::text[])
+RETURNING org_grn
+`
+
+type EndOtherStatesParams struct {
+	Now    pgtype.Timestamptz
+	Runner string
+	Who    []string
+}
+
+func (q *Queries) EndOtherStates(ctx context.Context, arg EndOtherStatesParams) ([]pgtype.Text, error) {
+	rows, err := q.db.Query(ctx, endOtherStates, arg.Now, arg.Runner, arg.Who)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.Text
+	for rows.Next() {
+		var org_grn pgtype.Text
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getWorkItem = `-- name: GetWorkItem :one
@@ -295,6 +371,46 @@ func (q *Queries) ListSaid(ctx context.Context, orgGrn string) ([]ListSaidRow, e
 	return items, nil
 }
 
+const listSaidOfOwnBots = `-- name: ListSaidOfOwnBots :many
+SELECT s.participant_grn, s.status, s.since, s.page, r.heard_at
+FROM presence_states s JOIN presence_runners r ON r.runner = s.runner
+WHERE s.org_grn IS NULL AND s.participant_grn = ANY($1::text[])
+`
+
+type ListSaidOfOwnBotsRow struct {
+	ParticipantGrn string
+	Status         string
+	Since          pgtype.Timestamptz
+	Page           pgtype.UUID
+	HeardAt        pgtype.Timestamptz
+}
+
+func (q *Queries) ListSaidOfOwnBots(ctx context.Context, bots []string) ([]ListSaidOfOwnBotsRow, error) {
+	rows, err := q.db.Query(ctx, listSaidOfOwnBots, bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSaidOfOwnBotsRow
+	for rows.Next() {
+		var i ListSaidOfOwnBotsRow
+		if err := rows.Scan(
+			&i.ParticipantGrn,
+			&i.Status,
+			&i.Since,
+			&i.Page,
+			&i.HeardAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkItems = `-- name: ListWorkItems :many
 SELECT id, assignee_grn, given_by_grn, title, context, state, created_at, updated_at
 FROM org_work_items
@@ -350,16 +466,21 @@ func (q *Queries) ListWorkItems(ctx context.Context, arg ListWorkItemsParams) ([
 }
 
 const lockRunner = `-- name: LockRunner :one
-SELECT heard_at FROM presence_runners WHERE runner = $1 FOR UPDATE
+SELECT revision, heard_at FROM presence_runners WHERE runner = $1 FOR UPDATE
 `
 
+type LockRunnerRow struct {
+	Revision int64
+	HeardAt  pgtype.Timestamptz
+}
+
 // Locks the row until the transaction ends and writes no new one, and
-// answers when the runner was heard before.
-func (q *Queries) LockRunner(ctx context.Context, runner string) (pgtype.Timestamptz, error) {
+// answers the revision it holds and when the runner was heard before.
+func (q *Queries) LockRunner(ctx context.Context, runner string) (LockRunnerRow, error) {
 	row := q.db.QueryRow(ctx, lockRunner, runner)
-	var heard_at pgtype.Timestamptz
-	err := row.Scan(&heard_at)
-	return heard_at, err
+	var i LockRunnerRow
+	err := row.Scan(&i.Revision, &i.HeardAt)
+	return i, err
 }
 
 const makeRunner = `-- name: MakeRunner :execrows
@@ -454,6 +575,20 @@ func (q *Queries) SaidOf(ctx context.Context, arg SaidOfParams) (SaidOfRow, erro
 	var i SaidOfRow
 	err := row.Scan(&i.Status, &i.Page)
 	return i, err
+}
+
+const setRunnerRevision = `-- name: SetRunnerRevision :exec
+UPDATE presence_runners SET revision = $1 WHERE runner = $2
+`
+
+type SetRunnerRevisionParams struct {
+	Revision int64
+	Runner   string
+}
+
+func (q *Queries) SetRunnerRevision(ctx context.Context, arg SetRunnerRevisionParams) error {
+	_, err := q.db.Exec(ctx, setRunnerRevision, arg.Revision, arg.Runner)
+	return err
 }
 
 const sweepRunners = `-- name: SweepRunners :exec

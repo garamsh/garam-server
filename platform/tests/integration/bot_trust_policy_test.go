@@ -40,7 +40,7 @@ func TestBotTrustPolicy_IsKeptForTheOrganizationAndWakesItsInstances(t *testing.
 	wakes := bot.NewWakes()
 	woken, stop := wakes.Subscribe(quiet)
 	defer stop()
-	go botpg.ListenDeclarations(ctx, botpg.New(p), wakes, func(error, time.Duration) {})
+	go func() { _ = botpg.ListenDeclarations(ctx, botpg.New(p), wakes) }()
 	policy := bot.TrustPolicy{RequireSignature: true}
 	policy.Cosign.PublicKeys = []string{"-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"}
 	// The listener's LISTEN may follow the first put, so the put is

@@ -1069,3 +1069,18 @@ SELECT pg_notify('garam_live_update', @payload::text);
 -- The state takes in every update through revision.
 UPDATE cowork_live_states SET state = '', key_version = @key_version, state_sealed = @state_sealed, revision = @revision
 WHERE node_id = @node_id;
+
+-- name: HeldPageTitles :many
+-- The titles of those of the pages a member reaches that are outside the
+-- trash: a page under the bots' memory is left out, and the memory page
+-- itself is not.
+WITH RECURSIVE up AS (
+    SELECT c.id AS page, c.parent_id, false AS in_memory FROM cowork_nodes c
+    WHERE c.org_grn = @org_grn AND c.id = ANY(@ids::uuid[])
+    UNION ALL
+    SELECT up.page, p.parent_id, coalesce(p.reserved = @memory::text, false) FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT n.id, n.title, n.title_sealed, n.key_version
+FROM cowork_nodes n
+WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL
+  AND (n.reserved IS NOT NULL OR NOT EXISTS (SELECT 1 FROM up WHERE up.page = n.id AND up.in_memory));

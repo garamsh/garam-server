@@ -97,7 +97,12 @@ type Server struct {
 	chats      chat.Store
 	orgEvents  orgevent.Store
 	presences  presence.Store
-	cowork     document.NodeStore
+	// presenceStream is what streamPresence follows, nil where the
+	// server follows none.
+	presenceStream *presenceStream
+	cowork         document.NodeStore
+	// titles holds the pages' titles a status names.
+	titles pageTitles
 	// coworkEdits writes the bots' edits of pages, those sent together as
 	// one (ADR-0380).
 	coworkEdits *document.Batcher

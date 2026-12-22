@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"context"
 	"crypto/x509"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -42,6 +44,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
@@ -154,9 +157,6 @@ func serveMachine(cmd *cobra.Command) error {
 	// A declaration written through `serve api` wakes the polls this
 	// process holds on its record (ADR-0187).
 	wakes := bot.NewWakes()
-	go botpg.ListenDeclarations(ctx, botpg.New(pool), wakes, func(err error, in time.Duration) {
-		obs.logger.Warn("declarations listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
-	})
 
 	// A bot's availability is judged on each report and on a sweep of
 	// this process, and a change of it wakes the polls held on the bot
@@ -164,10 +164,15 @@ func serveMachine(cmd *cobra.Command) error {
 	availabilityWakes := bot.NewWakes()
 	availability := bot.NewAvailabilityService(botpg.New(pool), apppg.New(pool),
 		bot.AvailabilityConfig{Wakes: availabilityWakes})
-	warnAvailability := func(err error, in time.Duration) {
-		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
-	}
-	go botpg.ListenAvailability(ctx, botpg.New(pool), availabilityWakes, warnAvailability)
+	// Both are heard over one connection outside the pool.
+	go func() {
+		err := pglisten.Listen(ctx, pool,
+			botpg.DeclarationsListening(wakes),
+			botpg.AvailabilityListening(availabilityWakes))
+		if err != nil && !errors.Is(err, context.Canceled) {
+			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
+		}
+	}()
 	go availability.Sweep(ctx, bot.AvailabilityRecheck, func(err error) {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
 	})

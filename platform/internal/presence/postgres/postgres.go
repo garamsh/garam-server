@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,66 +72,178 @@ func (s *Store) Report(ctx context.Context, w presence.Word, now time.Time) erro
 // presence.MinGap ago writes nothing.
 func Report(ctx context.Context, tx pgx.Tx, w presence.Word, now time.Time) error {
 	q := db.New(tx)
-	made, heard, err := hold(ctx, q, w, now)
+	held, err := hold(ctx, q, w.Runner, w.Owner, now)
 	if err != nil {
 		return err
 	}
-	if !made {
+	if !held.made {
 		said, err := q.SaidOf(ctx, db.SaidOfParams{Runner: w.Runner, Who: w.Who})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return pgxerr.Classify(err, "read what a runner said", nil, nil)
 		}
-		if err == nil && said.Status == string(w.Status) && pageText(said.Page) == w.Page && now.Sub(heard) < presence.MinGap {
+		if err == nil && said.Status == string(w.Status) && pageText(said.Page) == w.Page && now.Sub(held.heard) < presence.MinGap {
 			return nil
 		}
 	}
-	if err := q.HearRunner(ctx, db.HearRunnerParams{Runner: w.Runner, Now: stamp(now)}); err != nil {
-		return pgxerr.Classify(err, "hear runner", nil, nil)
+	changed, err := hear(ctx, q, w.Runner, held, now)
+	if err != nil {
+		return err
 	}
-	if !made && now.Sub(heard) > presence.TTL {
-		if _, err := q.ReviveStates(ctx, db.ReviveStatesParams{Runner: w.Runner, Now: stamp(now)}); err != nil {
-			return pgxerr.Classify(err, "revive what a runner said", nil, nil)
-		}
-	}
-	if _, err := q.KeepStates(ctx, db.KeepStatesParams{
+	kept, err := q.KeepStates(ctx, db.KeepStatesParams{
 		Runner: w.Runner, Now: stamp(now), Who: []string{w.Who}, Org: []string{w.Org.String()},
 		Status: []string{string(w.Status)}, Page: []string{w.Page},
-	}); err != nil {
+	})
+	if err != nil {
 		return pgxerr.Classify(err, "keep what a runner said", nil, nil)
 	}
-	if made {
-		before := stamp(now.Add(-presence.RunnerKept))
-		if err := q.DropOldRunners(ctx, db.DropOldRunnersParams{OwnerGrn: w.Owner.String(), Before: before}); err != nil {
-			return pgxerr.Classify(err, "drop old runners", nil, nil)
-		}
-		if err := q.SweepRunners(ctx, before); err != nil {
-			return pgxerr.Classify(err, "sweep old runners", nil, nil)
+	if held.made {
+		if err := dropOld(ctx, q, w.Owner, now); err != nil {
+			return err
 		}
 	}
-	return nil
+	return announce(ctx, q, append(changed, kept...))
 }
 
-// hold locks w's runner until the transaction ends, making it where
-// there is none, and answers when it was heard before.
-func hold(ctx context.Context, q *db.Queries, w presence.Word, now time.Time) (bool, time.Time, error) {
+// ReportPC implements presence.Store.
+func (s *Store) ReportPC(ctx context.Context, p presence.PCReport, now time.Time) (int64, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	runner := p.Runner()
+	held, err := hold(ctx, q, runner, p.Owner, now)
+	if err != nil {
+		return 0, err
+	}
+	changed, err := hear(ctx, q, runner, held, now)
+	if err != nil {
+		return 0, err
+	}
+	revision := held.revision
+	if p.Keeps(held.revision) {
+		kept := db.KeepStatesParams{Runner: runner, Now: stamp(now)}
+		for _, b := range p.Bots {
+			org := ""
+			if !b.Org.IsZero() {
+				org = b.Org.String()
+			}
+			kept.Who = append(kept.Who, b.Bot.String())
+			kept.Org = append(kept.Org, org)
+			kept.Status = append(kept.Status, string(b.Status))
+			kept.Page = append(kept.Page, b.Page)
+		}
+		if len(p.Bots) > 0 {
+			orgs, err := q.KeepStates(ctx, kept)
+			if err != nil {
+				return 0, pgxerr.Classify(err, "keep what a PC said", nil, nil)
+			}
+			changed = append(changed, orgs...)
+		}
+		if p.All {
+			// An empty list, not a null one, ends every state.
+			who := append([]string{}, kept.Who...)
+			orgs, err := q.EndOtherStates(ctx, db.EndOtherStatesParams{Runner: runner, Now: stamp(now), Who: who})
+			if err != nil {
+				return 0, pgxerr.Classify(err, "end what a PC no longer runs", nil, nil)
+			}
+			changed = append(changed, orgs...)
+		}
+		if err := q.SetRunnerRevision(ctx, db.SetRunnerRevisionParams{Runner: runner, Revision: p.Revision}); err != nil {
+			return 0, pgxerr.Classify(err, "keep a PC's revision", nil, nil)
+		}
+		revision = p.Revision
+	}
+	if held.made {
+		if err := dropOld(ctx, q, p.Owner, now); err != nil {
+			return 0, err
+		}
+	}
+	if err := announce(ctx, q, changed); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, errorx.Wrap(err, "commit", errorx.KindUnavailable)
+	}
+	return revision, nil
+}
+
+// runnerHeld is a runner as it was when its row was locked.
+type runnerHeld struct {
+	made     bool
+	revision int64
+	heard    time.Time
+}
+
+// hold locks the runner until the transaction ends, making it where
+// there is none.
+func hold(ctx context.Context, q *db.Queries, runner string, owner grn.GRN, now time.Time) (runnerHeld, error) {
 	for {
-		n, err := q.MakeRunner(ctx, db.MakeRunnerParams{Runner: w.Runner, OwnerGrn: w.Owner.String(), Now: stamp(now)})
+		n, err := q.MakeRunner(ctx, db.MakeRunnerParams{Runner: runner, OwnerGrn: owner.String(), Now: stamp(now)})
 		if err != nil {
-			return false, time.Time{}, pgxerr.Classify(err, "make runner", nil, nil)
+			return runnerHeld{}, pgxerr.Classify(err, "make runner", nil, nil)
 		}
 		if n == 1 {
-			return true, now, nil
+			return runnerHeld{made: true, heard: now}, nil
 		}
-		heard, err := q.LockRunner(ctx, w.Runner)
+		row, err := q.LockRunner(ctx, runner)
 		// One dropped between the two statements is made again.
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
 		if err != nil {
-			return false, time.Time{}, pgxerr.Classify(err, "lock runner", nil, nil)
+			return runnerHeld{}, pgxerr.Classify(err, "lock runner", nil, nil)
 		}
-		return false, heard.Time, nil
+		return runnerHeld{revision: row.Revision, heard: row.HeardAt.Time}, nil
 	}
+}
+
+// hear marks the held runner heard at now, and answers the
+// organizations of what holds again because it had fallen silent.
+func hear(ctx context.Context, q *db.Queries, runner string, held runnerHeld, now time.Time) ([]pgtype.Text, error) {
+	if err := q.HearRunner(ctx, db.HearRunnerParams{Runner: runner, Now: stamp(now)}); err != nil {
+		return nil, pgxerr.Classify(err, "hear runner", nil, nil)
+	}
+	if held.made || now.Sub(held.heard) <= presence.TTL {
+		return nil, nil
+	}
+	orgs, err := q.ReviveStates(ctx, db.ReviveStatesParams{Runner: runner, Now: stamp(now)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "revive what a runner said", nil, nil)
+	}
+	return orgs, nil
+}
+
+// dropOld removes runners long silent, when a new one is made.
+func dropOld(ctx context.Context, q *db.Queries, owner grn.GRN, now time.Time) error {
+	before := stamp(now.Add(-presence.RunnerKept))
+	if err := q.DropOldRunners(ctx, db.DropOldRunnersParams{OwnerGrn: owner.String(), Before: before}); err != nil {
+		return pgxerr.Classify(err, "drop old runners", nil, nil)
+	}
+	if err := q.SweepRunners(ctx, before); err != nil {
+		return pgxerr.Classify(err, "sweep old runners", nil, nil)
+	}
+	return nil
+}
+
+// announce tells every process, once the transaction is committed, of
+// each organization something changed in. A person's own bot is in
+// none.
+func announce(ctx context.Context, q *db.Queries, changed []pgtype.Text) error {
+	var orgs []string
+	for _, o := range changed {
+		if o.Valid && !slices.Contains(orgs, o.String) {
+			orgs = append(orgs, o.String)
+		}
+	}
+	if len(orgs) == 0 {
+		return nil
+	}
+	if err := q.AnnounceChange(ctx, db.AnnounceChangeParams{Channel: Channel, Orgs: orgs}); err != nil {
+		return pgxerr.Classify(err, "announce presence", nil, nil)
+	}
+	return nil
 }
 
 // Entries implements presence.Store.
@@ -147,6 +260,51 @@ func (s *Store) Entries(ctx context.Context, org grn.GRN, now time.Time) ([]pres
 		})
 	}
 	return presence.Holding(said, now), nil
+}
+
+// OwnBots implements presence.Store.
+func (s *Store) OwnBots(ctx context.Context, bots []grn.GRN, now time.Time) (map[grn.GRN]presence.Status, error) {
+	asked := make(map[string]grn.GRN, len(bots))
+	ids := make([]string, 0, len(bots))
+	for _, b := range bots {
+		asked[b.String()] = b
+		ids = append(ids, b.String())
+	}
+	rows, err := s.q.ListSaidOfOwnBots(ctx, ids)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the presence of own bots", nil, nil)
+	}
+	said := make([]presence.Said, 0, len(rows))
+	for _, r := range rows {
+		said = append(said, presence.Said{
+			Who: r.ParticipantGrn, Since: r.Since.Time, Heard: r.HeardAt.Time,
+			Doing: presence.Doing{Status: presence.Status(r.Status), Page: pageText(r.Page)},
+		})
+	}
+	out := make(map[grn.GRN]presence.Status, len(bots))
+	for _, e := range presence.Holding(said, now) {
+		out[asked[e.Who]] = e.Status
+	}
+	return out, nil
+}
+
+// ActiveBots implements presence.Store.
+func (s *Store) ActiveBots(ctx context.Context, org grn.GRN, bots []grn.GRN) ([]grn.GRN, error) {
+	asked := make(map[string]grn.GRN, len(bots))
+	ids := make([]string, 0, len(bots))
+	for _, b := range bots {
+		asked[b.String()] = b
+		ids = append(ids, b.String())
+	}
+	rows, err := s.q.ActiveRegisteredBots(ctx, db.ActiveRegisteredBotsParams{OrgGrn: org.String(), Bots: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "resolve registered bots", nil, nil)
+	}
+	out := make([]grn.GRN, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, asked[r])
+	}
+	return out, nil
 }
 
 func stamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

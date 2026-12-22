@@ -101,6 +101,9 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 		WHERE claimed_as = 'declared' AND instance_grn = $1 AND grn_id(grn) = ANY($2)`, place.String(), []string{registered, drawn}))
 	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM bot_identifier_conflicts`))
 
+	// The stores below read the schema of now.
+	require.NoError(t, m.Up())
+
 	s, regs := botpg.New(p), registrationpg.New(p)
 	signing, _ := newKey(t)
 	issuer, err := identity.NewIssuer(issuerURL, signing, nil, time.Now,

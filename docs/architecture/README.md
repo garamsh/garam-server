@@ -293,10 +293,12 @@ on hosted runners.
   job runs each line the module's `suites-parts` prints: a target of its
   suites and the verbs of `deploy/local` that bring up what it needs.
   Those needing a database alone start at once; those running this
-  repository's images wait for the `image` jobs, which build each
-  image once in the run, check it and hand it on (`STACK_PREBUILT`).
+  repository's images wait for the two `image` jobs, which between them
+  build each image once in the run, check it and hand it on
+  (`STACK_PREBUILT`). Each checks every one of its images and names
+  those that failed (`make images-check`).
   The platform's `integration` and the console's browser suite run in
-  shards that divide their tests by name, and `shards-check` fails
+  shards that divide their tests by name, and `ci-ok` fails
   unless each suite's shards ran every test it declares once
   (`tooling/ci/shards-ran.sh`), so a count of shards can change with
   nothing else to edit. The counts are set by the plan's 20 hosted

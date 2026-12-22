@@ -68,6 +68,32 @@ function renderRows(rows: MemberRow[]) {
   );
 }
 
+describe("a role changed elsewhere", () => {
+  it("is shown once the list is read again", () => {
+    const table = (role: MemberRow["role"]) => (
+      <TooltipProvider>
+        <UndoToasts delay={UNDO}>
+          <MemberList
+            org="acme"
+            kind="mixed"
+            rows={[{ ...BOB_ROW, role }]}
+            filters={FILTERS}
+            teamChoices={[]}
+            empty={null}
+          />
+        </UndoToasts>
+      </TooltipProvider>
+    );
+    const { rerender } = render(table("member"));
+
+    rerender(table("admin"));
+
+    expect(screen.getByRole("combobox", { name: /Bob/ })).toHaveTextContent(
+      "Admin",
+    );
+  });
+});
+
 const lastOwner = () =>
   problem(409, "failed_precondition", "last owner", { reason: "last_owner" });
 

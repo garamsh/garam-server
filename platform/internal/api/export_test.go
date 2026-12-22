@@ -23,3 +23,8 @@ func SetLiveKeepAlive(d time.Duration) time.Duration {
 
 // PartiesOf is who a question about u is asked of.
 func PartiesOf(u *user.User) policydecision.Question { return partiesOf(u) }
+
+// HoldPresenceStream takes one of who's streams of org.
+func (s *Server) HoldPresenceStream(who, org grn.GRN) (func(), bool) {
+	return s.presenceStream.hold(who, org)
+}

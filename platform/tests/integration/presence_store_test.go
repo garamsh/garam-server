@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema holds ADR-0278
@@ -148,4 +149,90 @@ func TestPresenceStore_ReportsAndWorkHoldAgainstTheSchema(t *testing.T) {
 	ok, err = store.Participant(ctx, other, bot)
 	require.NoError(t, err)
 	assert.False(t, ok)
+}
+
+// TestPresenceStore_APCsReportHoldsAndIsAnnounced holds ADR-0395
+// decisions 2 and 4 against the schema: a PC's changes are kept in the
+// order it counts them, a person's own bot is in no organization's
+// list, and a change is announced to whoever follows the organization.
+func TestPresenceStore_APCsReportHoldsAndIsAnnounced(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	w := newRegistrationWorld(t, "presencepc")
+	store := presencepg.New(w.pool)
+	bot := grnOf("bot", "reviewer")
+	second := grnOf("bot", "writer")
+	for _, b := range []grn.GRN{bot, second} {
+		_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Bot', 'active', 'on_this_pc', 'Reads.', 1)`, b.String(), w.org.String(), w.owner.String())
+		require.NoError(t, err)
+	}
+	own := grn.New(grn.RootOwner, "bot", "pb-1")
+
+	feed := presencepg.NewFeed(w.pool)
+	changed, stop := feed.Follow(w.org)
+	t.Cleanup(stop)
+	stopped := make(chan error, 1)
+	go func() { stopped <- feed.Receive(ctx) }()
+	t.Cleanup(func() { cancel(); <-stopped })
+	told := func(what string) {
+		t.Helper()
+		select {
+		case <-changed:
+		case <-time.After(5 * time.Second):
+			require.FailNow(t, "not told of "+what)
+		}
+	}
+	told("the feed listening")
+
+	found, err := store.ActiveBots(ctx, w.org, []grn.GRN{bot, own})
+	require.NoError(t, err)
+	assert.Equal(t, []grn.GRN{bot}, found)
+
+	t0 := time.Now().UTC().Truncate(time.Microsecond)
+	pc := func(revision int64, at time.Time, all bool, bots ...presence.PCBot) int64 {
+		t.Helper()
+		held, err := store.ReportPC(ctx, presence.PCReport{
+			Session: "desk", Owner: w.owner, Revision: revision, Changed: len(bots) > 0, Bots: bots, All: all,
+		}, at)
+		require.NoError(t, err)
+		return held
+	}
+	of := func(g grn.GRN, o grn.GRN, status presence.Status) presence.PCBot {
+		return presence.PCBot{Bot: g, Org: o, Doing: presence.Doing{Status: status}}
+	}
+	listed := func(at time.Time) map[string]presence.Status {
+		t.Helper()
+		entries, err := store.Entries(ctx, w.org, at)
+		require.NoError(t, err)
+		got := map[string]presence.Status{}
+		for _, e := range entries {
+			got[e.Who] = e.Status
+		}
+		return got
+	}
+
+	assert.Zero(t, pc(4, t0, false), "a runner that only says it is there has no revision")
+	assert.Equal(t, int64(5), pc(5, t0, true,
+		of(bot, w.org, presence.AtWork), of(second, w.org, presence.Online), of(own, grn.GRN{}, presence.AtWork)))
+	told("a first report")
+	assert.Equal(t, map[string]presence.Status{bot.String(): presence.AtWork, second.String(): presence.Online},
+		listed(t0), "a person's own bot is in no organization's list")
+	held, err := store.OwnBots(ctx, []grn.GRN{own}, t0)
+	require.NoError(t, err)
+	assert.Equal(t, presence.AtWork, held[own])
+
+	assert.Equal(t, int64(5), pc(9, t0, false, of(bot, w.org, presence.Online)), "a gap is not kept")
+	assert.Equal(t, presence.AtWork, listed(t0)[bot.String()])
+	assert.Equal(t, int64(6), pc(6, t0, false, of(bot, w.org, presence.Online)))
+	told("a change")
+	assert.Equal(t, presence.Online, listed(t0)[bot.String()])
+
+	// A PC that is quitting ends every state at once.
+	assert.Equal(t, int64(7), pc(7, t0, true))
+	told("a PC quitting")
+	assert.Equal(t, map[string]presence.Status{bot.String(): presence.Offline, second.String(): presence.Offline}, listed(t0))
+	held, err = store.OwnBots(ctx, []grn.GRN{own}, t0)
+	require.NoError(t, err)
+	assert.Equal(t, presence.Offline, held[own])
+
 }

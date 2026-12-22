@@ -53,6 +53,12 @@ SET isolation = @isolation,
 WHERE grn = @grn AND state IN ('requested', 'active')
 RETURNING grn;
 
+-- name: SetRegisteredBotAI :one
+UPDATE registered_bots
+SET engine = @engine, company = sqlc.narg('company'), model = sqlc.narg('model'), ai_told_at = now()
+WHERE grn = @grn AND state IN ('requested', 'active')
+RETURNING grn;
+
 -- name: LockBotPages :exec
 -- LockPages in internal/org for the organization of a bot: what is
 -- shared with it goes as it ends, under this lock.

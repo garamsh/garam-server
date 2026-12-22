@@ -50,7 +50,7 @@ func newAvailabilityFixture(t *testing.T) availabilityFixture {
 	_, _, err := s.Declare(context.Background(), place, "rev", object(t, "reviewer"))
 	require.NoError(t, err)
 	wakes := bot.NewWakes()
-	go botpg.ListenAvailability(t.Context(), s, wakes, func(error, time.Duration) {})
+	go func() { _ = botpg.ListenAvailability(t.Context(), s, wakes) }()
 	return availabilityFixture{
 		pool: p, store: s, place: place, bot: bot.BotGRN(place.Organization, "rev"),
 		svc: bot.NewAvailabilityService(s, apppg.New(p), bot.AvailabilityConfig{Wakes: wakes, Recheck: time.Hour}),

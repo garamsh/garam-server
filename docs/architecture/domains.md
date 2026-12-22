@@ -358,6 +358,7 @@ go list -f '{{$i:=.ImportPath}}{{range .Imports}}{{if eq . "'"$pkg"'"}}{{$i}}{{e
 | `lib/grn` | 9 — every domain | earns its place |
 | `platform/internal/pgxerr` | 9 — `org` `user` `authz` `bot` `operator` `authn` `message` `audit` `machine` | earns its place |
 | `platform/internal/pgxtype` | 9 — `org` `user` `authz` `bot` `operator` `authn` `message` `audit` `machine` | earns its place |
+| `platform/internal/pglisten` | 3 — `bot` `document` `presence`, and `watch`, which is not one | earns its place |
 | `platform/internal/listfilter` | 5 — `org` `bot` `audit` `authz` `user` | earns its place; ADR-0052 placed it before the count did |
 | `platform/internal/wire` | 1 — `authz` | permitted by the wire-format carve-out, not by the count |
 | `platform/internal/keyfile` | 1 — `message` | under the threshold; belongs with the domain that owns it |

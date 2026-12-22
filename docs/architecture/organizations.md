@@ -664,12 +664,13 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 - What runs a participant is a runner, and a status is what a runner
   last said while it is heard
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
-  A runner is a member's session in the organization or one bot's
-  process. What it said counts for 90 seconds after it was last heard,
+  A runner is a member's session in the organization, a device's
+  session with its PC's bots or one bot's process. What it said counts for 90 seconds after it was last heard,
   read against garam's clock, so it ends with no write; where several
   runners speak of one participant the strongest word holds, so closing
   one browser leaves another's. Every change is kept, and the same word
-  within ten seconds writes nothing. A runner not heard for 30 days is
+  within ten seconds from a runner of one participant writes nothing. A
+  runner not heard for 30 days is
   deleted when a runner is made: its owner's all, and a few of anyone's.
   A cluster's bot that is moved to a new epoch or lineage stops being
   `working` there and then, and is `online` until it says otherwise.
@@ -684,7 +685,32 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   fence ([ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)),
   one bot to a report
   ([ADR-0396](./adr/0396-a-cluster-bots-status-is-reported-for-one-bot-at-a-time.md)),
-  and may say `working`, which `listPresence` answers as `online`.
+  and may say `working`, with the page in hand.
+- A PC tells all its bots in one request, `reportMyRunner`, counted by a
+  revision: garam keeps the changes that follow the revision it holds,
+  keeps all of them where the PC sends all, and answers the revision it
+  holds. A bot the person may not report for is named and the rest is
+  kept: a personal bot is their own, and on a registered one they hold
+  `iam:presence.report` in its organization and `iam:bot.pc-host` on it.
+  A personal bot's status is on `listPersonalBots` and in no
+  organization's list.
+- An entry is left out where the reader may not read who it is of:
+  `iam:org.member-list` for a person, `iam:bot.read` for a bot.
+  `working` is told to who asks with `states=working`, and `online` in
+  its place to the rest. The page in hand and its title are told only to
+  who holds `iam:document.read` on it, and never one in the trash or in
+  the bots' memory.
+- `streamPresence` sends the list once and then what changes, gathered
+  for one second, a lease that ends included, with a comment line every
+  30 seconds. What the reader may read is asked again each minute. A
+  change is announced by `pg_notify` naming the organization alone, and
+  a process follows an organization while a stream of it is open; a
+  member who left, a bot that was deleted and a registration that ended
+  are announced too. A caller holds at most 8 streams of a process for
+  one organization and 64 for all, and one whose event is not written within ten seconds is closed. A page's title is read once
+  for all who watch and held for 30 seconds, while who may read the page
+  is asked of each. A process hears every channel over one database
+  connection outside its pool (`platform/internal/pglisten`).
 - Every member reads the organization's presence and the work items of
   any of its participants; nothing of another organization is listed,
   and a participant who left is not.
@@ -711,14 +737,6 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 - `iam:presence.read`, `iam:presence.report`, `iam:work.read`,
   `iam:work.give` and `iam:work.update` decide; owners, administrators
   and members hold all five.
-- **Decided, not built: a status is told as it changes**
-  ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
-  A PC reports all its bots in one request. `working` is told to who
-  asks for it, with the page in hand, which only who may read the page
-  is told. An organization is told what a bot does in its own workspace,
-  and not what it does for its owner. `streamPresence` sends the list
-  once and then the changes. A bot is shown to who may read it, and a
-  personal bot to its owner alone.
 
 ### The Store and orders
 

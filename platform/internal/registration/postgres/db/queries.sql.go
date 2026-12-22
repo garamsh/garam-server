@@ -149,7 +149,7 @@ func (q *Queries) GetMailOfBot(ctx context.Context, arg GetMailOfBotParams) (Get
 }
 
 const getRegisteredBot = `-- name: GetRegisteredBot :one
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.grn = $1
 `
@@ -176,6 +176,10 @@ func (q *Queries) GetRegisteredBot(ctx context.Context, grn string) (GetRegister
 		&i.RegisteredBot.PlaceChangedAt,
 		&i.RegisteredBot.EndedAt,
 		&i.RegisteredBot.TraceFullAt,
+		&i.RegisteredBot.Engine,
+		&i.RegisteredBot.Company,
+		&i.RegisteredBot.Model,
+		&i.RegisteredBot.AiToldAt,
 		&i.OwnerName,
 	)
 	return i, err
@@ -247,7 +251,7 @@ func (q *Queries) InsertRegisteredBot(ctx context.Context, arg InsertRegisteredB
 }
 
 const listActiveRegisteredBots = `-- name: ListActiveRegisteredBots :many
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1 AND b.state = 'active'
 ORDER BY b.created_at, b.grn
@@ -287,6 +291,10 @@ func (q *Queries) ListActiveRegisteredBots(ctx context.Context, arg ListActiveRe
 			&i.RegisteredBot.PlaceChangedAt,
 			&i.RegisteredBot.EndedAt,
 			&i.RegisteredBot.TraceFullAt,
+			&i.RegisteredBot.Engine,
+			&i.RegisteredBot.Company,
+			&i.RegisteredBot.Model,
+			&i.RegisteredBot.AiToldAt,
 			&i.OwnerName,
 		); err != nil {
 			return nil, err
@@ -469,7 +477,7 @@ func (q *Queries) ListRegisteredBotReplies(ctx context.Context, arg ListRegister
 }
 
 const listRegisteredBots = `-- name: ListRegisteredBots :many
-SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, u.nickname AS owner_name
+SELECT b.grn, b.org_grn, b.owner_grn, b.name, b.state, b.isolation, b.soul, b.soul_version, b.created_at, b.decided_at, b.place_changed_at, b.ended_at, b.trace_full_at, b.engine, b.company, b.model, b.ai_told_at, u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1
 ORDER BY b.created_at DESC, b.grn
@@ -509,6 +517,10 @@ func (q *Queries) ListRegisteredBots(ctx context.Context, arg ListRegisteredBots
 			&i.RegisteredBot.PlaceChangedAt,
 			&i.RegisteredBot.EndedAt,
 			&i.RegisteredBot.TraceFullAt,
+			&i.RegisteredBot.Engine,
+			&i.RegisteredBot.Company,
+			&i.RegisteredBot.Model,
+			&i.RegisteredBot.AiToldAt,
 			&i.OwnerName,
 		); err != nil {
 			return nil, err
@@ -796,6 +808,32 @@ func (q *Queries) SendRegisteredBotMail(ctx context.Context, arg SendRegisteredB
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const setRegisteredBotAI = `-- name: SetRegisteredBotAI :one
+UPDATE registered_bots
+SET engine = $1, company = $2, model = $3, ai_told_at = now()
+WHERE grn = $4 AND state IN ('requested', 'active')
+RETURNING grn
+`
+
+type SetRegisteredBotAIParams struct {
+	Engine  pgtype.Text
+	Company pgtype.Text
+	Model   pgtype.Text
+	Grn     string
+}
+
+func (q *Queries) SetRegisteredBotAI(ctx context.Context, arg SetRegisteredBotAIParams) (string, error) {
+	row := q.db.QueryRow(ctx, setRegisteredBotAI,
+		arg.Engine,
+		arg.Company,
+		arg.Model,
+		arg.Grn,
+	)
+	var grn string
+	err := row.Scan(&grn)
+	return grn, err
 }
 
 const setRegisteredBotIsolation = `-- name: SetRegisteredBotIsolation :one

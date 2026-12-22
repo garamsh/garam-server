@@ -1,6 +1,7 @@
 package bot_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -87,4 +88,36 @@ func TestCheckBotRoutes_ABotByAKeyNamesARouteItsPlaceReportedForItsHarnessAndMod
 	person := grn.New("user-alice", app.InstanceType, "5f60710a1b2c3d4e")
 	assert.NoError(t, bot.CheckBotRoutes(person, nil, aBotReaching(`{"harness":"claude-code","auth":"apiKey"}`), true),
 		"a person's bot runs on its owner's PC, not on a route")
+}
+
+// TestDeclaredAI holds that a declared bot's AI is read from its
+// declaration: the company of the first model route a key names, else
+// of an engine that calls one provider alone, else none.
+func TestDeclaredAI(t *testing.T) {
+	report := &bot.Report{Routes: []connection.Route{
+		{Name: "gpt", LLM: &connection.RouteLLM{Provider: "openai"}},
+	}}
+	for name, c := range map[string]struct {
+		object string
+		want   bot.AI
+	}{
+		"an engine of one provider": {
+			`{"spec":{"agent":{"harness":"claude-code"}}}`,
+			bot.AI{Engine: "claude-code", Company: "Anthropic"},
+		},
+		"the route a key names": {
+			`{"spec":{"agent":{"harness":"opencode","auth":"apiKey","accounts":["gpt"],"model":"m1"}}}`,
+			bot.AI{Engine: "opencode", Company: "OpenAI", Model: "m1"},
+		},
+		"a route the cluster does not report": {
+			`{"spec":{"agent":{"harness":"opencode","auth":"apiKey","accounts":["gone"]}}}`,
+			bot.AI{Engine: "opencode"},
+		},
+	} {
+		got, ok := bot.DeclaredAI(json.RawMessage(c.object), report)
+		require.True(t, ok, name)
+		assert.Equal(t, c.want, got, name)
+	}
+	_, ok := bot.DeclaredAI(json.RawMessage(`{"spec":{}}`), nil)
+	assert.False(t, ok, "a declaration that names no engine says nothing")
 }

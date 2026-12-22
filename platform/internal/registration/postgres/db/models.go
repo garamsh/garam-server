@@ -22,6 +22,10 @@ type RegisteredBot struct {
 	PlaceChangedAt pgtype.Timestamptz
 	EndedAt        pgtype.Timestamptz
 	TraceFullAt    pgtype.Timestamptz
+	Engine         pgtype.Text
+	Company        pgtype.Text
+	Model          pgtype.Text
+	AiToldAt       pgtype.Timestamptz
 }
 
 type RegisteredBotAccessTrace struct {
