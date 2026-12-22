@@ -8,8 +8,8 @@ The server's side of garam ADR-0393, which holds what the owner decided:
 switches for what a bot may do to other bots, off at first, done without
 asking where on, and never past what the bot and its owner hold. This
 record decides how garam keeps a switch, which action and resource each
-reaches, and where each limit is judged. It carries the findings of a
-security review of its first draft.
+reaches, and where each limit is judged. It carries the findings of two
+security reviews.
 
 ## Contents
 - Context
@@ -49,8 +49,15 @@ security review of its first draft.
   the bot's place, whose process, workspace and model calls go on.
 - **What a bot may reach is in many tables.** Its declaration holds its
   tools and secrets; an allow list, a role link, a team, a project, a
-  lead and a page's share are each their own. A person writes each with
-  no lock in common with the others.
+  lead and a page's share are each their own. Members, teams, page
+  shares and a declaration's end are written under one lock of the
+  organization, taken before any row (`LockPages` in
+  `platform/internal/org/postgres/queries.sql`). A declaration's
+  writing, a connection's allow list and a team's roles are not.
+- **What an organization writes in the policy service is in another
+  database**, which the service alone opens: role links, permits and
+  forbids. No lock of the platform's reaches it. The platform is the
+  only one that calls for such a write.
 
 ## Decision
 
@@ -107,18 +114,45 @@ security review of its first draft.
    - `changeOrgBot` takes the same four. The engine, its configuration
      files, the workspace, its plugins and its screens are no bot's to
      change.
-5. **A write by a bot is judged in one transaction, under a lock that
-   every write giving a bot something takes too.** The lock is the
-   organization's, `pg_advisory_xact_lock` on a key of its own. A bot's
-   act takes it alone. A trigger takes it shared, before a statement
-   touches a row, on each table that holds what a bot may reach:
-   declarations, allow lists, role links, members of teams and projects,
-   leads, page shares and the switches. So a person's write waits for a
-   bot's act to end and not for another person's, and no path can leave
-   it out. The policy service is asked before the lock is taken, so none
-   is held over a call. The act reads the rest under it, builds the next
-   generation from the one it read there, and writes. In this order, the
-   first that fails answering:
+5. **A write by a bot is judged in one transaction, under the
+   organization's one lock, which every write giving a bot something
+   takes too.** It is the lock there is, `LockPages`: exclusive, the
+   first thing its transaction does, before any row. No second lock is
+   added, so there is one order and nothing to take in a circle.
+   - **Each write takes it in its own code, and no trigger does it
+     instead.** A trigger for a statement does not know the
+     organization. One for a row runs with the row held, and waits in a
+     circle with an act that has the lock and wants that row.
+   - **These come to take it:** a declaration's every write, before the
+     instance's row; a connection, its allow list and its end; a team's
+     and a project's roles; what a team is given; a bot's switches; and
+     its row of `bot_switch_offs`. Members, the members of teams and
+     projects, page shares and their listings, moves, a tombstone and
+     the end of a registration take it now.
+   - **What the policy service holds is fenced by a count.** Before the
+     platform asks it for a write of a role link, a permit or a forbid,
+     it opens a row of `org_policy_writes` under the lock. After the
+     answer it closes the row and adds one to the organization's count,
+     under the lock again. A row whose answer never came is open until
+     the call's deadline and a margin have passed, and then counts as a
+     write made.
+   - **The policy service is asked before the lock is taken**, so none
+     is held over a call: decision 3's question, and what the
+     organization wrote there that names the target. The act notes the
+     count first. Under the lock, where the count moved or a write is
+     open, it lets go and asks again, three times at most, and is then
+     refused `bot.busy`. A revert is held so now (ADR-0380 decision 4).
+   - **Two tests hold the rule.** In the test database each table of the
+     list has a trigger that takes nothing and fails a write whose
+     transaction does not hold the lock, and taking the lock fails where
+     the transaction already has a row; every integration test runs
+     under both. Another reads the schema and fails on a table with a
+     column for a bot or a principal that is in neither the list nor a
+     list of those that give nothing, with the reason.
+
+   The act reads the rest under the lock, builds the next generation
+   from the one it read there, and writes. In this order, the first that
+   fails answering:
    1. The bot is not the target: `bot.manage_self`. A registered bot is
       not either: `bot.not_declared`.
    2. The bot's row of the switch stands: `bot.switch_off`, with the
@@ -140,9 +174,11 @@ security review of its first draft.
       - **Not compared:** a role link beside the one every bot has, a
         team, a project, a lead, a page shared with it, a plugin, a
         screen target, a file of its engine's configuration, and a
-        permit or listing the organization wrote that names it. A page
-        shared alone by a task this bot gave it is no such page. A
-        target with any is refused, whatever the bot has.
+        permit the organization wrote that names it. A target with any
+        is refused, whatever the bot has. One page is no such page: that
+        of a task, shared alone, which this bot made, whose assignee is
+        still the target by this bot's giving, which is not done, and
+        which this bot may read now.
    5. What is given is among what the giver holds, compared the same
       way: `bot.gives_more`. A bot of a PC has no declaration, so it
       gives connections alone.
@@ -154,19 +190,40 @@ security review of its first draft.
    for the target, which answers `bot.target_manages`. Steps 1, 2, 3, 5
    and 6 stand.
 
-   A person's whole write of a declaration names the generation it was
-   read at, and one that moved is refused `declaration.changed`, so that
-   it does not undo a bot's act it never saw. A client of before that
-   names none is taken as now.
+   **A person's whole write of a declaration names the generation it was
+   read at**, and one that moved is refused `declaration.changed`, so
+   that it does not undo a bot's act it never saw. **A declaration a bot
+   has made or changed once takes no write that names none**:
+   `declaration.generation_needed`, from then on, whoever changed it
+   since. Else a client of before would give back a secret that was
+   taken. The mark is the declaration's own, `bot_changed_at`, and
+   nothing clears it. A client of before goes on writing those no bot
+   has touched.
 6. **A person who turns a switch on holds `iam:bot.permit` on the bot
    and every action the switch's acts ask, `iam:bot.place` among them.**
    A person who turns on the last one holds, on the organization, every
-   action of this table, `iam:bot.place` and `iam:org.update`, which
-   between them are what giving any bot anything takes. A bot sets one
-   by decision 5. A person may set the switches of a bot declared on a
-   cluster and of a registered bot; a bot, those of a declared one
-   alone, since an organization changes no member's bot (garam ADR-0309
-   decision 4).
+   action of this table, `iam:bot.place`, `iam:org.update` and
+   `iam:policy.attach`. **That is not all that giving a bot anything
+   takes.** A role link is written only by who holds that role, and a
+   page's share asks `document.manage` on that page, which a page shared
+   only to those listed may give to neither an owner nor an
+   administrator. So the bot can come to use, through a target, a page
+   the person who turned the switch on may not open, and the screen says
+   that it can. A bot sets one by decision 5. A person may set the
+   switches of a bot declared on a cluster and of a registered bot; a
+   bot, those of a declared one alone, since an organization changes no
+   member's bot (garam ADR-0309 decision 4).
+
+   **A person who turns on "Change permissions" or the last one for a
+   bot that a bot has changed is shown it first.** The target check of
+   decision 5 reads the moment alone: a bot could write its words into
+   this one, and wait for a person to give it the switch. So where
+   `bot_changed_at` is later than the last time a person confirmed it,
+   or no person has, `setBotManageSwitches` is refused
+   `bot.changed_by_bot` with who changed what and when and the
+   generation that stands. It is taken when it names that generation,
+   which is kept as confirmed. The screen shows the changes and the role
+   and instructions as they are now.
 
    **Turning one off asks `iam:bot.permit` alone**, and is done when the
    row is gone. A `forbid` on any other action cannot hold a switch on,
@@ -201,12 +258,18 @@ security review of its first draft.
    under `iam:bot.rename`, the lists and the profile show it, and the
    connector is told it beside the declaration, for what garam tells a
    bot of itself.
-10. **A stop is one state, written in one transaction in two places: the
-    row of `bot_switch_offs` and a word in the Bot's declaration.** The
-    row is read by the exchange and garam's own routes, as it is now, so
-    they refuse at once. The word is what the place applies: it ends the
-    bot's process, its workspace and so its turns and its calls of a
-    model, and it holds until it is taken away.
+10. **A stop is garam's own state, the row of `bot_switch_offs`, and a
+    word garam writes into what the place is given.** The row is read by
+    the exchange and garam's own routes, as it is now, so they refuse at
+    once. The word is what the place applies: it ends the bot's process,
+    its workspace and so its turns and its calls of a model, and it
+    holds until it is taken away.
+    - **No writer of a declaration says it.** garam sets the word from
+      the row in every generation it stores, in the transaction that
+      writes either, and a body that has it, or has it not, changes
+      nothing. So a client of before that writes a declaration whole
+      neither starts a stopped bot nor stops one. `workspaceStart` is
+      refused `bot.stopped` while the row stands.
     - The word is interface 1's to add, with its conformance and a
       release (garamsh/garam#3246). garam-server#138's button and garam
       #3226's are this operation, `stopOrgBot` and `startOrgBot`, and
@@ -236,15 +299,47 @@ security review of its first draft.
       ([ADR-0364](./0364-a-chat-turn-left-unanswered-is-answered-with-a-notice-turns-are-handed-out-in-commit-order-and-the-sender-is-rechecked-at-delivery.md)).
       The refusal is `bot.chat_manages`.
     - **A task** is asked where one is given, by every way one is, and
-      again where the bot's tasks are listed or read. One whose giver
-      may not is listed as held, with no text of it. The refusal is
+      again where the bot's tasks are listed or read. The refusal is
       `bot.task_manages`.
+    - **A task's page is asked for whoever wrote it since.**
+      `cowork_task_editors` keeps, for a page with an assignee, each
+      principal who changed it and the last version they did, in the
+      transaction of the change: its title, text, values and files, a
+      move's note and a question's answer. `cowork_tasks` keeps the
+      version last confirmed, by whom and when. Giving the task confirms
+      the version it is given at. Where the bot lists or reads the task,
+      everybody who changed it after that version is asked for as its
+      giver is, but the bot itself. Another bot is never one who may,
+      and neither is a writer with no name, on a public link.
+    - **One who may not holds the task for that bot.** It is listed as
+      held, with no text of it, and the page is refused `bot.task_held`
+      on every route by which that bot reads or writes it, search and an
+      export among them, since a page read otherwise is the same words.
+      A person who may confirms it with `confirmCoworkTask`, naming the
+      version they read, and is refused where the page moved since. The
+      screen shows them what changed after the last one. Whoever gave it
+      gets a notice of Cowork, and no bot is woken.
+    - A task from before this table has no version confirmed and is held
+      until one is. What is written is the version that was judged, so a
+      change made meanwhile is not in it. What the bot had read before a
+      change is what was confirmed, and it goes on with that.
+    - A comment is material and holds nothing, and so is a page under
+      the task's or linked from it.
     - **The first switch turned on** closes the conversations the bot
       has: turns not handed out are refused, and what is written next
       begins a conversation of a new identifier, for which the bot's
       process holds nothing. What was said stays readable to people.
-    - Mail and Cowork are not asked. They reach the bot as material, and
-      no route reads a grant or an approval from one.
+      **It reaches an engine whose adapter keeps a home**, release 0.9.0
+      of interface 2 and later: Claude Code, Codex and OpenCode there
+      run every turn as a conversation of its own already (`HOME-2`). An
+      adapter of before runs every turn in one conversation until its
+      session ends, whatever garam calls it. The place reports which it
+      is, with the stop's word. Where it is of before, or not reported,
+      turning the first switch on says that what was said before stays
+      in the bot's conversation until it is stopped and started, which
+      ends the session.
+    - Mail and the rest of Cowork are not asked. They reach the bot as
+      material, and no route reads a grant or an approval from one.
 12. **The exchange signs the actions of the switches for garam's own
     audience**: `iam:bot.create`, `iam:bot.configure`, `iam:bot.rename`,
     `iam:bot.switch`, `iam:bot.give`, `iam:bot.permit`,
@@ -266,6 +361,12 @@ security review of its first draft.
     what it holds: the tools, secrets, services and hosts of its
     declaration, its switches, and its rows in allow lists, role links,
     teams, projects, leads and page shares.
+    - `trashed_at` is garam's own column beside the declaration, as the
+      stop is, and while it stands every write of the declaration is
+      refused `bot.trashed`, one of a client of before among them. So
+      nothing taken out is put back, and the bot is not started, but by
+      `restoreOrgBot`. Emptying it sets the mark of decision 5, so a
+      write after it names a generation.
     - The declaration stays live, so its object, its name and its
       identifier are taken for the seven days, and the connector does
       not see a bot that is gone.
@@ -292,6 +393,20 @@ security review of its first draft.
   and a mistake in it opens what this limit closes.
 - **A lock only bots take.** A person could give the target a secret
   between a bot's check and its write.
+- **A lock of its own, shared by people's writes and taken by
+  triggers.** It was the first draft's. Declarations and pages take the
+  organization's lock and then rows, so a trigger that waits for a
+  second lock with those held, while a bot's act holds it and waits for
+  the first, never ends.
+- **Holding the lock over the policy service's write.** Chats and pages
+  of the whole organization would wait on another service's answer, and
+  a caller that died would let go of it with the write still on its way.
+- **The stop and the trash in the declaration alone.** A client that
+  writes a declaration whole, from before the words were there, takes
+  them out without knowing.
+- **Asking who may change a task's page at each change.** Typing in a
+  page is a write each moment, and a right that is taken away later
+  would go unread.
 - **The switches over `iam:bot.place` with a condition on what
   changed.** The policy text would hold the switch's meaning, an access
   report would name one action for them all, and a person's permit of
@@ -325,15 +440,22 @@ security review of its first draft.
   `iam:bot.switch`; a forbid goes on working (decision 10).
 - A guardrail an organization writes on any of these actions narrows
   every switch at once, and its access report names the permits.
-- Changes to an organization's bots by bots run one after another.
-  Thirty an hour for a line keeps that short.
+- Changes to an organization's bots by bots, and every write of the list
+  in decision 5, run one after another in one organization, with its
+  chat posts and page moves. Each is short, and thirty an hour for a
+  line bounds the bots'.
+- A script that writes declarations without a generation stops working
+  on a bot once a bot has changed it, and is told why.
+- A member who edits the page of a manager bot's task stops the bot on
+  that task until somebody confirms it.
 - An organization that turns a switch on for a bot its members chat with
   ends those chats, and the tasks they give it, until it is off.
 - A manager bot is refused any bot that is in a team or has a page
   shared with it, but for the page of a task it gave itself, unless its
   last switch is on.
 - A bot's own memory, files and pages keep what others said before its
-  first switch, and garam cannot sort them.
+  first switch, and garam cannot sort them. The worktrees of its earlier
+  tasks are among them.
 - The bots of an operator, which have no declaration, are no target.
 
 ## Signs the decision was wrong
@@ -344,3 +466,6 @@ security review of its first draft.
 - `bot.target_holds_more` is most of what a manager bot is answered.
 - Members ask why a bot stopped answering them, and the refusal does not
   tell them.
+- `bot.busy` is answered often, which would say policies are written
+  more than the count bears.
+- People confirm held tasks without reading what changed.

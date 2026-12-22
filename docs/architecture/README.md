@@ -3003,9 +3003,11 @@ ADRs:
   — garam's side of garam ADR-0393: each of a bot's switches is a row
   and a permit under the reserved prefix `manage-`; each act is an
   operation of its own that a bot may call, asked of the owner and the
-  bot; what a bot gives and whom it changes is judged under one lock
-  every write that gives a bot something takes; five actions join `Iam`;
-  a stop is a word its place applies too; every change of a bot is
-  recorded; a chat with a bot that manages, and a task given to it, ask
-  for the same rights; a deleted bot is kept seven days; amends 0368
+  bot; what a bot gives and whom it changes is judged under the
+  organization's one lock, taken before any row by every write that
+  gives a bot something, with a count for what the policy service keeps;
+  five actions join `Iam`; a stop is garam's own and a word its place
+  applies; every change of a bot is recorded; a chat with a bot that
+  manages, a task given to it and a change of that task's page ask for
+  the same rights; a deleted bot is kept seven days; amends 0368
   decision 3 and 0382 decision 2; accepted, not built

@@ -64,11 +64,16 @@ connector is `garamsh/garam-bot-operator`'s interface
   operation a person or a bot calls; a bot writes no declaration whole.
   A bot is refused itself, a bot that holds what it does not unless a
   switch of its own allows it, and anything it does not hold, read under
-  one lock every write that gives a bot something takes. A stop is a row
-  the exchange reads and a word the place applies. A bot made by a bot
-  is the organization's, copies its maker's place and engine and none of
-  its tools, and keeps `made_by`. Thirty changes an hour count for a
-  line of bots. Until it is built no bot changes another.
+  the organization's one lock, which every write that gives a bot
+  something takes first; what the policy service keeps is fenced by a
+  count beside it. A stop is a row garam keeps and a word it writes into
+  the declaration itself, so no client's write of one starts a bot. A
+  declaration a bot has changed takes no write that names no generation.
+  A task whose page somebody without the right has changed is held for a
+  bot that manages until somebody with it confirms it. A bot made by a
+  bot is the organization's, copies its maker's place and engine and
+  none of its tools, and keeps `made_by`. Thirty changes an hour count
+  for a line of bots. Until it is built no bot changes another.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours, keeps no limit and no plan, and flags no
