@@ -324,8 +324,8 @@ func optionalGRN(g *grn.GRN) pgtype.Text {
 }
 
 // holdManager refuses o's manager unless it is registered and serves no
-// manager itself, and refuses o if a control service names it as its
-// manager (ADR-0124).
+// manager itself (ADR-0124). o is newly registered under an identifier
+// no operator has had, so no control service names it (ADR-0398).
 func holdManager(ctx context.Context, q *db.Queries, o *operator.Operator) error {
 	serves, err := q.HoldOperatorManager(ctx, o.Manager.String())
 	if err != nil {
@@ -333,13 +333,6 @@ func holdManager(ctx context.Context, q *db.Queries, o *operator.Operator) error
 	}
 	if serves.Valid {
 		return operator.ErrManagerIsControlService
-	}
-	managed, err := q.OperatorIsManager(ctx, optionalGRN(&o.GRN))
-	if err != nil {
-		return pgxerr.Classify(err, "read operator managers", nil, nil)
-	}
-	if managed {
-		return operator.ErrIdentityIsManager
 	}
 	return nil
 }

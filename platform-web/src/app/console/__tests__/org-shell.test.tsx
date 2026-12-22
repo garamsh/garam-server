@@ -43,9 +43,7 @@ function RoleProbe() {
 
 function chatsText(chats: ShellChats | null | undefined): string {
   if (!chats) return "Chats: none (-, next -)";
-  const rows = chats.rows
-    .map((row) => `${row.name}/${row.unread}/${row.last}`)
-    .join("; ");
+  const rows = chats.rows.map((row) => `${row.name}/${row.unread}`).join("; ");
   return `Chats: ${rows || "empty"} (${chats.unread}, next ${chats.next ?? "-"})`;
 }
 
@@ -329,9 +327,7 @@ describe("the chats the shell reads", () => {
     await renderRead();
 
     expect(
-      screen.getByText(
-        `Chats: Engineers/2/ship it; helper/0/${"x".repeat(80)} (7, next cursor-2)`,
-      ),
+      screen.getByText("Chats: Engineers/2; helper/0 (7, next cursor-2)"),
     ).toBeInTheDocument();
   });
 
@@ -379,8 +375,6 @@ describe("the chats the shell reads", () => {
 
     await renderRead();
 
-    expect(
-      screen.getByText("Chats: helper/1/null (1, next -)"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Chats: helper/1 (1, next -)")).toBeInTheDocument();
   });
 });

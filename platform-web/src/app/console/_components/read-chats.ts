@@ -11,7 +11,6 @@ import {
   lookupRegisteredBots,
 } from "@/features/orgs";
 
-import { plainText } from "@/components/markdown";
 import { logReadFailure } from "@/lib/log-read-failure";
 
 import { chatNames } from "./chat-names";
@@ -36,9 +35,6 @@ type ChatPage = Extract<
   { status: "ok" }
 >["data"];
 
-/** The longest last-message preview the column and the dock carry. */
-const PREVIEW = 80;
-
 /** A page of conversations as the lists of chats draw it. */
 export function shellChats(
   page: ChatPage,
@@ -50,7 +46,6 @@ export function shellChats(
       group: c.group,
       name: nameOf(c.with),
       unread: c.unread,
-      last: c.last ? plainText(c.last.body).slice(0, PREVIEW) : null,
       at: c.last?.sentAt ?? null,
     })),
     next: page.nextPageToken ?? null,

@@ -26,7 +26,8 @@ func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionPolicyAttach); err != nil {
+	c, err := s.authorizedCaller(r, orgGRN(orgSlug), orgGRN(orgSlug), u, org.ActionPolicyAttach)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -63,7 +64,7 @@ func (s *Server) PutGroupGrant(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	out, err := s.groupWithGrants(r.Context(), gr)
+	out, err := s.groupWithGrants(r, c, gr)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -220,15 +221,6 @@ func (s *Server) memberOf(ctx context.Context, orgGRN, member grn.GRN) error {
 // is the two GRNs (ADR-0363 decision 3).
 func teamLinkMark(group, resource grn.GRN) policyfeed.Entity {
 	return policyfeed.Entity{Type: policyfeed.TeamLinkType, ID: group.String() + " " + resource.String()}
-}
-
-// groupWithGrants renders a group with the grants it holds.
-func (s *Server) groupWithGrants(ctx context.Context, g *org.Group) (apigen.Group, error) {
-	grants, err := s.orgs.ListGroupGrants(ctx, g.GRN)
-	if err != nil {
-		return apigen.Group{}, err
-	}
-	return groupToAPI(g, grants), nil
 }
 
 func grantToAPI(g *org.GroupGrant) apigen.GroupGrant {

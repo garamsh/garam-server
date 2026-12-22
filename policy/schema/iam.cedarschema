@@ -20,7 +20,9 @@ namespace Iam {
   entity OrgMembers;
 
   // Containment is the fixed, shallow hierarchy: organization, then
-  // team and project, then channel. No team sits in a team.
+  // team and project, then channel. A team may stand under another in
+  // the platform, which is not told here: a team gives nothing to those
+  // beneath it (ADR-0394 decision 17).
   @grn("org") @caller("platform")
   entity Org { org: Org, members: OrgMembers };
   @grn("group") @caller("platform")

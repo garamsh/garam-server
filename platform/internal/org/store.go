@@ -19,7 +19,10 @@ type Patch struct {
 // GroupPatch holds Group partial-update fields. Nil entries are
 // unchanged.
 type GroupPatch struct {
-	Name     *string
+	Name *string
+	// Parent moves the Group under the one it names, or to the top where
+	// it is zero.
+	Parent   *grn.GRN
 	Roles    []string
 	Policies []string
 }
@@ -50,14 +53,27 @@ type Store interface {
 	CountOrgContents(ctx context.Context, g grn.GRN) (Contents, error)
 
 	// Group
+
+	// CreateGroup stores g, under its Parent where it has one, which
+	// GroupPlace.Check may refuse.
 	CreateGroup(ctx context.Context, g *Group) error
 	GetGroup(ctx context.Context, g grn.GRN) (*Group, error)
 	ListGroups(ctx context.Context, orgGRN grn.GRN, f listfilter.Filter) ([]*Group, error)
 	// SearchGroups answers every group of the org whose name or
 	// identifier holds n, case aside, ordered by GRN.
 	SearchGroups(ctx context.Context, orgGRN grn.GRN, n listfilter.Needle) ([]*Group, error)
+	// UpdateGroup applies p in one transaction. A move takes what stands
+	// under the Group along and is refused as GroupPlace.Check says.
 	UpdateGroup(ctx context.Context, g grn.GRN, p GroupPatch) (*Group, error)
+	// DeleteGroup removes the Group and puts those directly under it
+	// where it stood.
 	DeleteGroup(ctx context.Context, g grn.GRN) error
+	// GroupsAbove answers the Groups each of those named stands under,
+	// the nearest first. One at the top has no entry.
+	GroupsAbove(ctx context.Context, groups ...grn.GRN) (map[grn.GRN][]GroupRef, error)
+	// GroupsNear answers the Groups around each of those named, each kind
+	// by name. A Group that does not exist has no entry.
+	GroupsNear(ctx context.Context, groups ...grn.GRN) (map[grn.GRN]NearGroups, error)
 	AddGroupMember(ctx context.Context, groupGRN, memberGRN grn.GRN) error
 	// RemoveGroupMember returns ErrGroupMemberNotFound when the pair
 	// names no membership, which a Group that does not exist does too.

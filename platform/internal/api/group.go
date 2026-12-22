@@ -11,18 +11,20 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// CreateGroup creates a group in the org. Requires the admin role.
+// CreateGroup creates a group in the org, at the top or under another
+// the caller may change. Requires the admin role.
 func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	u, err := s.currentUser(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.authorize(r, orgGRN(orgSlug), u, org.ActionGroupCreate); err != nil {
+	c, err := s.authorizedCaller(r, orgGRN(orgSlug), orgGRN(orgSlug), u, org.ActionGroupCreate)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var body apigen.GroupCreate
+	var body groupCreate
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
@@ -36,12 +38,24 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
+	parent, err := parentGRN(body.Parent)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !parent.IsZero() {
+		if err := s.authorizeParent(r, orgSlug, u, parent); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	id, err := randomHex(8)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	gr := org.NewGroup(groupGRN(orgSlug, id), body.Name, orgGRN(orgSlug), roles...)
+	gr.Parent = parent
 	if err := s.orgs.CreateGroup(r.Context(), gr); err != nil {
 		writeError(w, err)
 		return
@@ -52,7 +66,12 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, groupToAPI(gr, nil))
+	views, err := s.groupViews(r, c, []*org.Group{gr}, nil)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, views[0])
 }
 
 // ListGroups lists the org's groups, or with member=me those the
@@ -102,11 +121,12 @@ func (s *Server) ListGroups(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
-	out := apigen.GroupPage{Groups: make([]apigen.Group, 0, len(groups)), NextPageToken: next}
-	for _, gr := range groups {
-		out.Groups = append(out.Groups, groupToAPI(gr, grants))
+	views, err := s.groupViews(r, c, groups, grants)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, groupPageView{Groups: views, NextPageToken: next})
 }
 
 // GetGroup returns a group of the org. Requires the member role.
@@ -116,7 +136,8 @@ func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen
 		writeError(w, err)
 		return
 	}
-	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupRead); err != nil {
+	c, err := s.authorizedCaller(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupRead)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -125,7 +146,7 @@ func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen
 		writeError(w, err)
 		return
 	}
-	out, err := s.groupWithGrants(r.Context(), gr)
+	out, err := s.groupWithGrants(r, c, gr)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -133,18 +154,21 @@ func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	writeJSON(w, http.StatusOK, out)
 }
 
-// UpdateGroup renames a group. Requires the admin role.
+// UpdateGroup renames a group, sets its roles or moves it, the last
+// where the caller may change the group it goes under too. Requires the
+// admin role.
 func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
 	u, err := s.currentUser(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupUpdate); err != nil {
+	c, err := s.authorizedCaller(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupUpdate)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var body apigen.GroupPatch
+	var body groupPatch
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
@@ -158,7 +182,18 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	gr, err := s.orgs.UpdateGroup(r.Context(), groupGRN(orgSlug, groupSlug), org.GroupPatch{Name: body.Name, Roles: roles})
+	parent, err := body.parentPatch()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if parent != nil && !parent.IsZero() {
+		if err := s.authorizeParent(r, orgSlug, u, *parent); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	gr, err := s.orgs.UpdateGroup(r.Context(), groupGRN(orgSlug, groupSlug), org.GroupPatch{Name: body.Name, Parent: parent, Roles: roles})
 	if err != nil {
 		writeError(w, err)
 		return
@@ -172,7 +207,7 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 			return
 		}
 	}
-	out, err := s.groupWithGrants(r.Context(), gr)
+	out, err := s.groupWithGrants(r, c, gr)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -180,7 +215,8 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 	writeJSON(w, http.StatusOK, out)
 }
 
-// DeleteGroup removes a group. Requires the admin role.
+// DeleteGroup removes a group and puts those directly under it where it
+// stood. Requires the admin role.
 func (s *Server) DeleteGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
 	u, err := s.currentUser(r)
 	if err != nil {

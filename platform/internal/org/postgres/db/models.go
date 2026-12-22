@@ -16,6 +16,7 @@ type Group struct {
 	Policies  []string
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+	ParentGrn pgtype.Text
 }
 
 type Invitation struct {

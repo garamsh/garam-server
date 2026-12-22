@@ -1227,9 +1227,11 @@ decides where each part is read.
   `iam:message.send` takes a team as its resource, and is asked of the
   bot that would receive for that team too. The contact routes ask them
   of the owner and the bot for each entry, as probes, and answer no
-  count. A team may stand under another, and the policy service is not
-  told: a role or a share given to a team reaches its own members and
-  none beneath.
+  count.
+- **A team may stand under another, and the policy service is not told**
+  (ADR-0394 decision 17). `policy_entity_state` answers no parent team,
+  so a role or a share given to a team reaches its own members and none
+  beneath.
 - **Decided, not built: a personal bot under an errand**
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
   The policy service holds no entity for a personal bot and goes on

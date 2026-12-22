@@ -15,12 +15,13 @@ import (
 // removing it stops the operator rather than tidying a list (ADR-0070).
 type Store interface {
 	// Register records the operator, or ErrOperatorAlreadyRegistered
-	// when the organization already has one under that GRN. It answers
+	// when the organization has ever registered one under that GRN
+	// (ADR-0398). It answers
 	// the operator as stored, read in the same transaction.
 	Register(ctx context.Context, o *Operator) (*Operator, error)
 	// RegisterPair records a manager and its control service, whose
 	// Manager names it, in one transaction, and answers the manager as
-	// stored (ADR-0124). Either GRN already registered is
+	// stored (ADR-0124). Either GRN ever registered is
 	// ErrOperatorAlreadyRegistered, and the control service is refused
 	// as Register refuses it; a refusal records neither.
 	RegisterPair(ctx context.Context, manager, control *Operator) (*Operator, error)

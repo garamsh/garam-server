@@ -50,12 +50,15 @@ jobs:
       site-digest: ${{ steps.push.outputs.site-digest }}
       policy-digest: ${{ steps.push.outputs.policy-digest }}
     steps:
+      # The whole history, for the tags `--marks` reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - run: tooling/record-runner-image.sh
 
-      # ADR-0157: until launch a release is `v0.1.0-dev.N`,
-      # `v0.1.0-rc.N` or `v0.1.0`, and the image tag is that tag
-      # without the `v` (ADR-0039). The trigger admits every `v*`,
+      # ADR-0397: a release is `v0.1.N`, `v0.1.N-dev.M` or
+      # `v0.1.N-rc.M`, and the image tag is that tag without the `v`
+      # (ADR-0039). The trigger admits every `v*`,
       # and the repositories are IMMUTABLE, so any other tag is
       # refused by tooling/release-version.sh rather than published
       # under a name nothing can take back. The same script says how
@@ -292,9 +295,9 @@ jobs:
       # instead of discovering it.
       #
       # `prerelease` and `make_latest` are inputs of this action's
-      # v3.0.4 (its action.yml): a `-dev.N` or `-rc.N` release is a
-      # pre-release and not latest, and `v0.1.0` is the first one
-      # marked latest (ADR-0157). Both values come from
+      # v3.0.4 (its action.yml): a `-dev.M` or `-rc.M` release is a
+      # pre-release and not latest, and the highest `v0.1.N` is latest
+      # (ADR-0397). Both values come from
       # tooling/release-version.sh. The action states that a
       # pre-release cannot be set as latest.
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6

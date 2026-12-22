@@ -35,6 +35,14 @@ var (
 	// ErrGroupManagesPage is a team that is the one to manage a page
 	// shared only to those listed (ADR-0373): it is refused as the page
 	// is when the list is written without one, cowork.no_manager.
+	// ErrGroupParentNotFound, ErrGroupParentBeneath and ErrGroupTooDeep
+	// refuse a place under another team (ADR-0394 decision 15).
+	ErrGroupParentNotFound = errorx.NewWithCode(errorx.KindInvalidArgument, "group.parent_not_found",
+		"the organization has no such team to put it under", nil)
+	ErrGroupParentBeneath = errorx.NewWithCode(errorx.KindInvalidArgument, "group.parent_beneath",
+		"a team goes neither under itself nor under a team beneath it", nil)
+	ErrGroupTooDeep = errorx.NewWithCode(errorx.KindInvalidArgument, "group.too_deep",
+		"teams stand under one another five levels deep at most", nil)
 	ErrGroupManagesPage = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.no_manager",
 		"a team that is the one to manage a page shared only to those listed is deleted after another person or team is made to manage it", nil)
 	ErrGroupNotFound         = errorx.New(errorx.KindNotFound, "group not found")
