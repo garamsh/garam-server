@@ -3067,7 +3067,10 @@ ADRs:
   organization's list is read one organization at a time and says how
   each went, `listMyChats` new; an errand is one row for a task whose
   assignee has a personal bot of theirs do it, read on every request,
-  asked as the person under `iam:document.errand` too, held by one
-  device for one run and ended in the transaction that ends it; adds to
-  0368, 0374 and 0381; supersedes 0278 and 0280 in part and 0354's
+  asked as the person under `iam:document.errand` too, served only while
+  it is `working`, held by one device for one run and ended in the
+  transaction that ends it; a page is read by itself only where every
+  reader of the task may read it, and a write is made only where its
+  readers may read all that was read; one switch turns errands off; adds
+  to 0368, 0374 and 0381; supersedes 0278 and 0280 in part and 0354's
   menu; accepted, not built

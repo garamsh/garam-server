@@ -580,10 +580,13 @@ page nothing narrows, and that what a page says is sealed
 An errand is a row beside the task: the person stays the assignee, and
 their personal bot reads and writes that task and the pages under it
 until the task is finished, given on or taken back. It is asked as the
-person, never past the row, and each move and change it makes holds the
-bot, its owner and the errand. Its question is its owner's turn and no
-move. The lists of every organization, `listMyChats` added to them, are
-read one organization at a time and say which could not be read.
+person, never past the row, and only while it is `working`. What the
+readers of the task may not all read, it reads by its owner's press
+alone, and nothing is written to readers who may not read what it read.
+Each move and change it makes holds the bot, its owner and the errand.
+Its question is its owner's turn and no move. The lists of every
+organization, `listMyChats` added to them, are read one organization at
+a time and say which could not be read.
 
 ### Presence and work
 
@@ -629,12 +632,15 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   `iam:work.give` and `iam:work.update` decide; owners, administrators
   and members hold all five.
 - **Decided, not built: a status is told when it changes and ends by
-  itself** ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
+  itself**
+  ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
   What runs a participant holds a lease of 90 seconds: a PC for all its
   bots in one request, a browser, a cluster bot's process. `working` is
   added, with the page in hand, which only who may read the page is
-  told. `streamPresence` sends the list once and then the changes. A bot
-  is shown to who may read it, and a personal bot to its owner alone.
+  told. An organization is told what a bot does in its own workspace,
+  and not what it does for its owner. `streamPresence` sends the list
+  once and then the changes. A bot is shown to who may read it, and a
+  personal bot to its owner alone.
 
 ### The Store and orders
 

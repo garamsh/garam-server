@@ -1237,7 +1237,10 @@ decides where each part is read.
   page, and is held to the errand's row, its pages and a closed list of
   routes, read on each request. `role-owner`, `role-admin` and
   `role-member` hold `iam:document.errand`, which an organization
-  forbids to keep its pages from members' own bots.
+  forbids to keep its pages from members' own bots, or turns off whole
+  with the switch `errands`. A page is read under it only where every
+  reader of the task's page may read it or the owner let it, and a write
+  only where its readers may read every page the conversation has read.
 - **Decided, not built: what lets a bot manage other bots**
   ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
   Each of a bot's switches is a permit for that bot alone under the

@@ -62,6 +62,10 @@ own do it.
      `iam:bot.pc-host`. One that fails is named in the answer and the
      rest is kept. A page in hand is kept only where it is of that bot's
      organization.
+   - **A PC says of a registered bot what it does in that organization's
+     workspace, and nothing of what it does for its owner.** The entry
+     names the organization, and a personal bot's entry names none and
+     is shown to its owner alone (decision 5).
    - The browser's `reportPresence` stays. The route for one registered
      bot stays for the installed desktops, as a runner of one.
    - `MinChangeGap` goes. Every change is kept, and it is the telling
@@ -92,7 +96,8 @@ own do it.
      `iam:document.read` on it. Its title is read with it. Anybody else
      learns that the bot works.
    - A personal bot's status is on `listPersonalBots`, for its owner,
-     and in no organization's list.
+     and in no organization's list. An errand's `working` is that
+     errand's and is read on its task (decision 9).
    - What a person is doing is the tasks of theirs that are `doing` and
      that the reader may read. Nobody reports it.
 
@@ -145,7 +150,8 @@ own do it.
 
 9. **An errand is a row, and one at most is live on a task.**
    `cowork_errands` holds an ID, the organization, the page, the owner,
-   the bot and its name, a state, the device that holds it, how many
+   the bot, its name and its face as they were when it was picked, a
+   state and since when, the PC and the device that hold it, how many
    runs it had, and when and why it ended. Its question and answer are
    sealed under the page's key.
 
@@ -156,6 +162,12 @@ own do it.
    | `asking` | the bot asked its owner | the owner's turn |
    | `stopped` | a run ended with nothing done, or 7 days passed | the owner's turn |
    | `over` | it was let go of, or the task went on | as the move left it |
+
+   - **Who may not see a status is not told one here.** The task's
+     answer carries `errand` with the bot's name and face, the owner and
+     the state. Without `iam:presence.read` on the organization the
+     state is `given` in the place of `waiting` and `working`. `since`
+     is answered to the owner alone.
 
    `lib/cowork` holds these beside the task and answers the stage from
    both, so the desktop's personal Cowork and garam cannot differ. The
@@ -169,8 +181,14 @@ own do it.
     and makes the assignee's `take` where the task was not begun. A
     bot's token is refused here, whatever its scope.
     - The same ID, or the same bot while one is live, answers the one
-      there is. Another bot takes its place only where the request names
-      the errand it replaces, and is otherwise refused with
+      there is. **An ID that was used starts nothing again**, though its
+      errand is over: it is answered with that errand as it stands. The
+      rows are kept, so an old request sent once more finds its own.
+    - `restartMyErrand` names the errand and the number of the run it
+      follows. Where that is not the last run, or it is not `stopped`,
+      the one there is is answered and nothing starts.
+    - Another bot takes its place only where the request names the
+      errand it replaces, and is otherwise refused with
       `cowork.errand_live`. A unique index on live rows decides between
       two presses.
     - A person holds 50 live errands at most.
@@ -179,6 +197,15 @@ own do it.
     `role-admin` and `role-member` hold it. An organization that does
     not want its pages sent to members' own AIs forbids it, on some
     pages or on all, and what is under way stops with the next request.
+    - **One switch in the organization's settings turns errands off**:
+      `errands`, on by default, beside the Cowork's default role and
+      changed by whoever may change that. It is read with the row on
+      every request, so turning it off stops what is under way too, and
+      no policy has to be written for it.
+    - `getCoworkTask` and the lists say whether the caller may assign
+      it: `mayErrand` is `yes`, `not_assignee`, `off` where the switch
+      is, or `forbidden` where a policy is. The button is drawn from it,
+      and a server that sends none has no errands and shows no button.
 12. **The token names the errand, and the errand is the authority.** The
     exchange for a personal bot (ADR-0372) takes `errand`, only with
     garam's own audience and only the scopes `iam:document.read` and
@@ -186,10 +213,12 @@ own do it.
     `act` the bot, bound to a key, 600 seconds at most. It carries the
     errand and the number of its run. On each request, after ADR-0374
     decision 2's checks, garam reads the row:
-    - it is live, this run is its last, the session's device holds it,
-      and `sub` is the task's assignee still;
-    - the route is one of decision 13's, and the page is the task's,
-      one beneath it, or one the owner let it read, for reading;
+    - **its state is `working`**, this run is its last, the session's
+      device holds it, the token is bound to the key that took the run,
+      and `sub` is the task's assignee still. In `waiting`, `asking`,
+      `stopped` and `over` nothing is read and nothing is written;
+    - the route is one of decision 13's, and the page is one
+      decision 14 lets it have;
     - the policy service permits the route's action and
       `iam:document.errand` **to the person**, on that page.
 
@@ -207,18 +236,76 @@ own do it.
     tokens are refused with `insufficient_scope`.
     - `iam:document.manage` is never asked for it, so it shares nothing.
       A page it makes is under the task and is reached as the task is.
-    - A page beneath the task counts by where it is at the request. One
-      moved there by somebody else is within reach only while the owner
-      may read it, as every page of the set.
-14. **The bot asks its owner by the errand and by no move.** The
+14. **A page is read by itself only where every reader of the task's
+    page may read it, and a write is made only where its readers may
+    read all that was read.** garam decides both, and the PC neither.
+    - **The set** is the task's page, the pages beneath it at the time
+      of the request, and the pages the owner let it read. Each is also
+      within the owner's own reach, as decision 12 asks.
+    - **Readers are compared as what gives them reading**: a person, a
+      guest, a team, the whole organization, the public link, on the
+      page or above it, a share of one page counted for that page. A
+      page covers another where each of the other's readers is covered:
+      a person by a team they are in, anybody of the organization by the
+      whole organization, a public link by a public link alone. So a
+      page beneath the task that is shared more narrowly than the task
+      is not read by itself, nor is any page without a public link where
+      the task has one.
+    - Where a policy of the organization's own permits or forbids
+      `iam:document.read` by anything but these, the policy service is
+      asked for each reader, 1,000 at most (`evaluationsPerCall`). Where
+      there are more, or it does not answer, the page is not covered.
+    - **What a conversation has read is kept**: `cowork_errand_reads`
+      holds the pages, by the task, the bot and the number of the
+      conversation. It is kept across errands, as the conversation on
+      the PC is.
+    - **At each write, in its transaction, the readers of the page
+      written to must be covered by every page read**, as all of them
+      stand then. A move and a comment are read by the readers of the
+      task's page, and a page beneath it by its own. A share and an
+      errand's write take the same lock on the page, so one is after the
+      other. A page that was read and has since been deleted or narrowed
+      covers fewer, and is asked about.
+    - A page the owner let it read covers, beside its own readers, those
+      the owner was shown at the press. So what is copied from it is
+      written with no second question until somebody new can read the
+      task.
+    - **A write that fails this is refused** with
+      `cowork.errand_readers` and the errand is `asking`. This covers
+      what only the owner could read when it was read and others are
+      about to. The owner is shown the new readers and the titles of the
+      pages, and lets those readers have it, or starts over with a new
+      conversation, whose list is empty. What the owner let is kept with
+      the conversation and holds for the readers shown and nobody else.
+    - `takeMyErrand` asks the same question of the task's page before a
+      run and, where it fails, answers `fresh`: the PC begins a new
+      conversation, and garam gives it the next number.
+    - Somebody who joins a team that already read the task is a reader
+      who was there. What was written before a page was shared further
+      goes with the page, as anybody's words do.
+    - garam cannot see that the PC kept no copy of the old conversation.
+      The PC is the owner's, who could read all of it.
+15. **The bot asks its owner by the errand and by no move.** The
     question is ADR-0377's, with its buttons, its `by` is the bot, and
     the assignee alone answers. The errand is `asking` and the task is
     the owner's turn, with `next` untouched. The answer is one record,
     and the errand is `waiting` for its PC again.
     - One button of garam's own lets it read a page the question names.
-      The owner must be able to read the page. It is a row of
-      `cowork_errand_pages` and ends with the errand.
-15. **Whatever ends an errand ends it in the transaction that did it.**
+      It shows the page's title and who would come to read what is
+      copied from it: the readers of the task who are not the page's.
+      The owner must be able to read the page. It gives that page alone
+      and none beneath it, for reading, is a row of
+      `cowork_errand_pages`, and ends with the errand.
+    - The title, and the readers of decision 14's question, are answered
+      to the owner. Whoever else reads the task is told that the bot
+      asked its owner to let it read a page.
+    - A bot's question is a write, and decision 14 is asked of it first.
+    - The PC asks by the same row when it holds a write that copies the
+      bot's instructions or a skill (garam ADR-0398 decision 11). It
+      sends the skill's name and the length and not the words, they are
+      answered to the owner alone, and the owner's press lets that one
+      write go.
+16. **Whatever ends an errand ends it in the transaction that did it.**
     A move by anybody that leaves the task with another assignee or
     done, `releaseTaskFromMyBot`, a bot switched off or deleted, a
     membership suspended or ended, the device's session revoked, and the
@@ -228,31 +315,57 @@ own do it.
     - The locks are taken in the order the page's writes take them, so
       a write of the bot and the end of its errand are one after the
       other.
-16. **One device holds an errand.** `takeMyErrand` sets the device and
-    adds one to the run, where the row is `waiting` and the bot's record
-    names that PC. A second device is refused. A PC that comes back
-    after another run began holds an old number and writes nothing.
-    - A PC whose lease ended keeps the errand. After 10 minutes without
-      its runner a `working` errand is read as `stopped`, by the clock
-      as a status is, and only the owner's press starts another run.
-      garam starts none.
+17. **One device holds an errand.** `takeMyErrand` sets the device and
+    the key of the run's tokens and adds one to the run, where the row
+    is `waiting` and the bot's record names that PC. A second device is
+    refused. A PC that comes back after another run began holds an old
+    number and writes nothing.
+    - **The 7 days are read here.** An errand that has been `waiting`
+      for 7 days is not taken: it is `stopped`, and is read as that
+      everywhere from that moment by the clock. They count from when it
+      last began to wait. An answer, a page let read and a new start
+      each begin them again, each being the owner's press. The bot's own
+      question does not end by the clock.
+    - A PC whose lease ended keeps the errand for 10 minutes. After them
+      a `working` errand is read as `stopped`, by the clock as a status
+      is, and only the owner's press starts another run. garam starts
+      none.
+    - **A PC that wakes up does not bring it back.** `reportMyRunner`,
+      before it renews a lease that ended more than 10 minutes ago, and
+      a request under an errand, before it is served, write `stopped`
+      where the clock already says so. Were the lease only renewed, the
+      errand would read as `working` again and its old token would
+      write.
+    - **A copy of a PC's whole disk is that PC to garam**: it has the
+      session, its key and the PC's ID, and can take an errand that
+      waits. It cannot write in a run it did not take, since the run is
+      bound to a key that is held in memory and never stored (garam
+      ADR-0374 decision 2). Revoking the session ends both.
     - A PC hears of errands in the answer to its `reportMyRunner`, which
       says when `listMyErrands` has something new. A pick on a phone
       reaches a PC that is on within 30 seconds.
-17. **A personal bot's record names its PC**, by the ID the PC drew
-    (garam ADR-0398 decision 14): `personal_bots.pc`, given at
+18. **A personal bot's record names its PC**, by the ID the PC drew
+    (garam ADR-0398 decision 15): `personal_bots.pc`, given at
     `declarePersonalBot` and answered to its owner alone. A record
     without one takes it from the first PC that declares its name.
-18. **What was done says who did it and for whom.** A move, a change of
+    - **`deletePersonalBot` of a record that names a PC is refused with
+      `bot.other_pc`** unless the request names that PC, and so is a
+      declaration that would bind it. A desktop of before finds the
+      record by its name and names no PC, so it no longer deletes
+      another PC's. It then cannot declare its own bot of that name, and
+      says so until it is updated. The owner's own deletion in My bots
+      names the PC it read.
+19. **What was done says who did it and for whom.** A move, a change of
     a page and a comment made under an errand hold the bot as their
     writer, the owner beside it and the errand's ID. A reader of the
-    page is answered the bot's name as it was then, and its owner. The
-    name is read from the errand's row, since a personal bot is in no
-    organization's list, and stays when the bot is deleted.
+    page is answered the bot's name and face as they were then, and its
+    owner. They are read from the errand's row, since a personal bot is
+    in no organization's list, and stay when the bot is deleted.
     - The audit keeps an errand's making, its takings, its end with the
-      reason, each page its owner let it read, and refused uses, with
-      the owner and the device. No title and no word is in it.
-19. **An organization's own bot does not take part.** A seat's or a
+      reason, each page its owner let it read, each time its owner let
+      new readers have what was read, and refused uses, with the owner
+      and the device. No title and no word is in it.
+20. **An organization's own bot does not take part.** A seat's or a
     cluster's bot is an assignee as it is now. No errand is made for it.
 
 ## What there is and what is new
@@ -263,9 +376,9 @@ own do it.
 | Streams | `internal/watch`, `StreamCoworkLive`, `pg_notify` | one for an organization's status |
 | Permission | `iam:presence.read`, `iam:presence.report`, `visible` in batches | asked of each entry |
 | Every organization | four lists under `/v1/me` | `orgs`, reading each alone, `listMyChats` |
-| Tasks | `lib/cowork`, `cowork_tasks`, sealed moves and questions | `cowork_errands`, `cowork_errand_pages` |
+| Tasks | `lib/cowork`, `cowork_tasks`, sealed moves and questions | `cowork_errands`, `cowork_errand_pages`, `cowork_errand_reads` |
 | Token | ADR-0372's exchange, ADR-0374's checks, the switch, the session | `errand`, its check |
-| Policy | `document.read`, `document.write` | `document.errand` |
+| Policy | `document.read`, `document.write` | `document.errand`, the organization's switch |
 | Record | `personal_bots`, versions, audit | the PC, the owner beside a writer |
 
 No migration number is taken here. Each is taken when its change is
@@ -282,6 +395,18 @@ written, after `dev` and the open pull requests are read.
   permit for each errand.** The feed is a moment behind, and a right
   that is taken back would hold until it caught up. The row is read in
   the request.
+- **Reading whatever the owner may read under the task.** The owner may
+  read a page the task's other readers may not, and the result is theirs
+  to read.
+- **Checking the readers when a page is read and never again.** A task
+  is shared further while the bot works, and what only the owner could
+  read is then written to more.
+- **Stopping the errand at every new share.** Most new readers may read
+  all that was read.
+- **A list of every reader by name.** A public link has none, and an
+  organization of thousands would be counted at each write.
+- **A policy as the only way to turn errands off.** Whoever wants them
+  off would have to write one.
 - **A share of the page with the bot.** It outlives the errand, shows in
   the page's list of who reads it, and is not bound to a run.
 - **A token that lives as long as the task.** Then taking it back needs
@@ -299,12 +424,13 @@ written, after `dev` and the open pull requests are read.
 
 - A status is at most 90 seconds wrong, on the side of a bot that
   stopped, and about 3 seconds behind for one that started.
-- Two new things are in the way of every request of a bot on an errand:
-  a row, and a second policy question.
+- Three new things are in the way of a bot's request on an errand: a
+  row, a second policy question and, for a write, the readers of what it
+  has read.
 - The list of every organization costs a policy call for each and not
   one for all. A person is in few.
-- An organization sees the name of a member's personal bot, on what that
-  bot wrote there.
+- An organization sees the name and the face of a member's personal bot,
+  on what that bot wrote there.
 - What a bot read is on a member's PC. garam can stop the next read and
   not take back the last.
 - The forbid on `iam:document.errand` stops garam's own way. It does not
@@ -321,4 +447,5 @@ written, after `dev` and the open pull requests are read.
   its ordinary pace.
 - One organization's failure still delays another's rows.
 - Owners let bots read pages by habit, a dozen on a task.
+- Most writes are refused for their readers.
 - An errand's check is the slowest part of a bot's request.
