@@ -41,7 +41,8 @@ func TestCoworkTasks_AnOriginIsHeldForWhoCouldReadIt(t *testing.T) {
 	execSQL(t, w.w.pool, `INSERT INTO org_mail_recipients (mail_id, user_grn, sent_at) VALUES ($1, $2, now())`, letter, w.bob)
 	other := w.make(t, "Other", "", "x\n").ID
 	line := insert(`INSERT INTO cowork_room_messages (room_id, sender_grn, body) VALUES ($1, $2, 'x')`, w.page.ID, w.ada)
-	comment := insert(`INSERT INTO cowork_comments (node_id, author_grn, body) VALUES ($1, $2, 'x')`, w.page.ID, w.ada)
+	comment := insert(`WITH new AS (SELECT gen_random_uuid() AS id)
+		INSERT INTO cowork_comments (id, node_id, thread_id, author_grn, body) SELECT id, $1, id, $2, 'x' FROM new`, w.page.ID, w.ada)
 
 	for _, c := range []struct {
 		from  cowork.Origin
@@ -81,6 +82,11 @@ func TestCoworkTasks_AnOriginIsHeldForWhoCouldReadIt(t *testing.T) {
 			assert.False(t, has(w.ada, moved), "on another page: %s", moved)
 		}
 	}
+	// A deleted first comment stands empty over its replies.
+	execSQL(t, w.w.pool, `UPDATE cowork_comments SET deleted = true, body = '' WHERE id = $1`, comment)
+	gone, err := w.store.HoldsOrigin(ctx, w.w.org, w.ada, cowork.Origin{Kind: cowork.OriginComment, Page: w.page.ID, ID: comment})
+	require.NoError(t, err)
+	assert.False(t, gone, "a deleted comment")
 }
 
 // TestCoworkTasks_EveryWriteThatGivesATaskSharesItsPageAlone holds the

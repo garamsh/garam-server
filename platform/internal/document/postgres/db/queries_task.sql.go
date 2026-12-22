@@ -191,7 +191,7 @@ SELECT (
  OR $1 = 'room' AND EXISTS (
         SELECT 1 FROM cowork_room_messages rm WHERE rm.room_id = $6::uuid AND rm.id = $3::uuid)
  OR $1 = 'comment' AND EXISTS (
-        SELECT 1 FROM cowork_comments c WHERE c.node_id = $6::uuid AND c.id = $3::uuid)
+        SELECT 1 FROM cowork_comments c WHERE c.node_id = $6::uuid AND c.id = $3::uuid AND NOT c.deleted)
 )::boolean AS held
 `
 
