@@ -3126,7 +3126,10 @@ ADRs:
   organization's pages; the last opened organization is a
   cookie read against the caller's list; amends 0355; accepted
 - [0400](./adr/0400-a-declared-bot-reports-its-presence-with-its-bot-token-and-no-action-is-asked-of-it.md)
-- [0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)
   — a declared bot reports its own presence with its bot token,
   delegated or not, and no action is asked of it; supersedes in part
   ADR-0374 (decision 8); accepted
+- [0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)
+  — a batch of questions reads and composes an organization's policies
+  once, keeps nothing past the request, and is decided several
+  questions at a time, answered in the order asked; accepted

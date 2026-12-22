@@ -235,13 +235,14 @@ impl<P: PolicySource> PolicySource for OnePass<'_, P> {
             sender.cloned(),
             Engine::holds_no_permit(principal),
         );
-        let cell = self.composed.cell(key);
-        if let Some(held) = cell.get() {
-            return Ok(Arc::clone(held));
-        }
-        let own = Read::held(&self.active, self.source, org).await?;
-        let from = Read::held(&self.active, self.source, sender).await?;
-        let composed = assemble(engine, principal, own, sender, from)?;
-        Ok(Arc::clone(cell.get_or_init(|| async { composed }).await))
+        self.composed
+            .cell(key)
+            .get_or_try_init(|| async {
+                let own = Read::held(&self.active, self.source, org).await?;
+                let from = Read::held(&self.active, self.source, sender).await?;
+                assemble(engine, principal, own, sender, from)
+            })
+            .await
+            .cloned()
     }
 }

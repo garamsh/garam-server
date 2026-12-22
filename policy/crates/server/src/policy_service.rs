@@ -1,4 +1,5 @@
 use std::str::FromStr;
+use std::sync::Arc;
 
 use cedar_policy::{EntityId, EntityTypeName, EntityUid};
 use decision::{
@@ -7,6 +8,7 @@ use decision::{
 };
 use futures_util::stream::{self, StreamExt, TryStreamExt};
 use serde_json::json;
+use tokio::sync::Semaphore;
 use tonic::{Request, Response, Status};
 
 use crate::caller::{Principal, Refusal};
@@ -20,10 +22,13 @@ use crate::status::{ServiceError, to_status};
 /// The most evaluations one request holds: a page, not a table.
 const MAX_EVALUATIONS: usize = 1000;
 
-/// How many of one batch's questions are read and decided at once. Each
-/// holds a connection while it reads, so this stays well under the pool
-/// that every other caller shares.
+/// How many of one batch's questions are read and decided at once.
 const QUESTIONS_AT_ONCE: usize = 4;
+
+/// How many questions of all batches together are read and decided at
+/// once. Each holds a connection while it reads, so this leaves some of
+/// the pool to the calls that are no batch.
+const BATCHED_QUESTIONS_AT_ONCE: usize = 8;
 /// The most changes one request holds.
 const MAX_CHANGES: usize = 1000;
 /// The one kind of actor a question names (ADR-0362 decision 6).
@@ -43,6 +48,7 @@ pub struct Service<P, E> {
     pub(crate) store: Option<grant::PolicyStore>,
     pub(crate) recorder: Option<audit::Recorder>,
     pub(crate) actor_issuer: Option<String>,
+    batched: Arc<Semaphore>,
 }
 
 impl<P, E> Service<P, E> {
@@ -132,6 +138,7 @@ impl<P, E> Service<P, E> {
             store: None,
             recorder: None,
             actor_issuer: None,
+            batched: Arc::new(Semaphore::new(BATCHED_QUESTIONS_AT_ONCE)),
         }
     }
 
@@ -395,6 +402,8 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         principal: &Principal,
         question: Question<'_>,
     ) -> Result<proto::EvaluateResponse, ServiceError> {
+        // Never closed, so this waits for a permit and does not fail.
+        let _permit = self.batched.acquire().await.ok();
         match self.answer(policies, principal, question).await {
             Err(error) if error.is_the_questions() => {
                 tracing::info!(error = ?error, "refused an entry of a batch");

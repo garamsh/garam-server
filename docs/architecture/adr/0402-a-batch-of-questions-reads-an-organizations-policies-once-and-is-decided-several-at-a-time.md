@@ -19,14 +19,17 @@ serves no decision older than a write it answered.
    once for each pair of resource and sender organization and each of
    the two principal compositions. Nothing is kept past the request. A
    read that fails is not kept.
-2. A batch's questions are read and decided several at a time, and
+2. A batch's questions are read and decided several at a time, under a
+   bound all batches share that leaves connections to other calls, and
    answered in the order asked. The first fault of the whole call in
    that order is the one it answers.
 3. Entities are read for each question, as before.
 
 A write answered before a request is sent is read by it. One answered
 while a batch is being decided may reach some of its answers and not
-others: by the policies, only those of an organization not yet read.
+others. A question asked after it reads the entities the write left and
+may still be decided by the policies the batch read before it: old
+policies with new entities, for as long as the batch runs.
 
 ## Consequences
 
