@@ -401,6 +401,18 @@ func (q *Queries) CountRoomMembers(ctx context.Context, roomID pgtype.UUID) (int
 	return members, err
 }
 
+const coworkDefaultRole = `-- name: CoworkDefaultRole :one
+SELECT cowork_default_role FROM orgs WHERE grn = $1
+`
+
+// The role every member of an organization holds on its pages.
+func (q *Queries) CoworkDefaultRole(ctx context.Context, orgGrn string) (string, error) {
+	row := q.db.QueryRow(ctx, coworkDefaultRole, orgGrn)
+	var cowork_default_role string
+	err := row.Scan(&cowork_default_role)
+	return cowork_default_role, err
+}
+
 const coworkUsage = `-- name: CoworkUsage :one
 SELECT coalesce(sum(b.bytes), 0)::bigint AS bytes FROM cowork_page_bytes b WHERE b.org_grn = $1
 `
@@ -4527,6 +4539,47 @@ func (q *Queries) ShareRecipients(ctx context.Context, arg ShareRecipientsParams
 	for rows.Next() {
 		var i ShareRecipientsRow
 		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sharesReaching = `-- name: SharesReaching :many
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT s.recipient_grn, s.role FROM up JOIN cowork_shares s ON s.node_id = up.id AND NOT s.page_only
+`
+
+type SharesReachingParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type SharesReachingRow struct {
+	RecipientGrn string
+	Role         string
+}
+
+// The shares of a page and of the pages above it that give what is under
+// each: one of a page alone reaches nothing below.
+func (q *Queries) SharesReaching(ctx context.Context, arg SharesReachingParams) ([]SharesReachingRow, error) {
+	rows, err := q.db.Query(ctx, sharesReaching, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharesReachingRow
+	for rows.Next() {
+		var i SharesReachingRow
+		if err := rows.Scan(&i.RecipientGrn, &i.Role); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

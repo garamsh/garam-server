@@ -227,6 +227,9 @@ type NodeMove struct {
 	// the ones it is under where it goes. Where they are others by the
 	// time it moves, the move refuses with ErrSubtreeChanged.
 	Left, Joined []string
+	// Manages is whether the caller manages the page, without which the
+	// move refuses with ErrMoveGains where it raises anybody's role.
+	Manages bool
 }
 
 // NodeRestore is what the caller of a restore was asked about: whether

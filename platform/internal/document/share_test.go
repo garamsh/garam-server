@@ -53,6 +53,36 @@ func TestCopySource_IsChecked(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// TestRaises_ComparesEachRecipientWithWhatReachedThem holds a move's
+// shares against each other: a role above the one the same recipient had,
+// and above what every member has, raises somebody.
+func TestRaises_ComparesEachRecipientWithWhatReachedThem(t *testing.T) {
+	const cy, eng, bot = "grn:root/iam/user/cy", "grn:acme/iam/group/eng", "grn:acme/iam/bot/runner"
+	of := func(who string, role document.ShareRole) document.ShareDraft {
+		return document.ShareDraft{Recipient: who, Role: role}
+	}
+	for name, tc := range map[string]struct {
+		held, joins []document.ShareDraft
+		everyone    document.ShareRole
+		want        bool
+	}{
+		"nothing is shared there":         {held: []document.ShareDraft{of(cy, "edit")}, everyone: "view"},
+		"no more than everyone has":       {joins: []document.ShareDraft{of(cy, "view"), of(eng, "comment")}, everyone: "comment"},
+		"more than everyone has":          {joins: []document.ShareDraft{of(cy, "comment")}, everyone: "view", want: true},
+		"the same as it had":              {held: []document.ShareDraft{of(cy, "manage")}, joins: []document.ShareDraft{of(cy, "manage")}, everyone: "view"},
+		"the highest it had counts":       {held: []document.ShareDraft{of(cy, "edit"), of(cy, "view")}, joins: []document.ShareDraft{of(cy, "edit")}, everyone: "view"},
+		"more than it had":                {held: []document.ShareDraft{of(cy, "edit")}, joins: []document.ShareDraft{of(cy, "manage")}, everyone: "view", want: true},
+		"another had it":                  {held: []document.ShareDraft{of(cy, "edit")}, joins: []document.ShareDraft{of(eng, "edit")}, everyone: "view", want: true},
+		"one of several is raised":        {held: []document.ShareDraft{of(cy, "edit")}, joins: []document.ShareDraft{of(cy, "edit"), of(eng, "manage")}, everyone: "edit", want: true},
+		"a bot has not what everyone has": {joins: []document.ShareDraft{of(bot, "view")}, everyone: "edit", want: true},
+		"a bot that had it":               {held: []document.ShareDraft{of(bot, "edit")}, joins: []document.ShareDraft{of(bot, "edit")}, everyone: "view"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, document.Raises(tc.held, tc.joins, tc.everyone))
+		})
+	}
+}
+
 func TestNewToken_IsLongAndUnique(t *testing.T) {
 	a, err := document.NewToken()
 	require.NoError(t, err)

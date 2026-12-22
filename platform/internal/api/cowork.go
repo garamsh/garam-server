@@ -312,9 +312,10 @@ func sameSet(a, b []string) bool {
 // restricted pages are above the page opens it to those the old ones
 // shut out, or shuts out those the new ones do, which is the page's
 // to decide: it asks for document.manage on the page and not for
-// document.write (ADR-0373). So does one that would give the caller more
-// on the page than they hold. It answers the restrictions it asked
-// about, which the move holds to in its own transaction.
+// document.write (ADR-0373). So does one that would raise anybody's role:
+// the caller's own is asked here, and everybody's is told by the shares
+// in the move's own transaction, which holds to what this answers, the
+// restrictions it asked about and whether the caller manages the page.
 func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeMove) (document.NodeMove, error) {
 	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
 		return m, err
@@ -332,17 +333,18 @@ func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeM
 	if m.Parent == n.Parent {
 		return m, nil
 	}
-	return m, s.mayGain(r, c, n, m.Parent)
+	if m.Manages, err = s.manages(r, c, id); err != nil || m.Manages {
+		return m, err
+	}
+	return m, s.mayGain(r, c, id, m.Parent)
 }
 
-// mayGain refuses a move of n under to that would raise the caller's own
-// role on it or on a page under it (ADR-0373). Every share, default and
-// role that reaches the page with what is under it is a permit on it, so
-// whoever moves it, who writes it so, can gain only manage, from the page
-// it goes under. A page shared only to those listed, and what is under
-// it, gives what its list does wherever it stands, and at the top nothing
-// is given that is not given everywhere.
-func (s *Server) mayGain(r *http.Request, c *caller, n document.Node, to string) error {
+// mayGain refuses a move of the page id under to that would let the
+// caller, who does not manage it, manage it there. The policy service is
+// asked, since a permit an organization wrote itself is no share. A page
+// shared only to those listed gives what its list does wherever it
+// stands, and at the top nothing is given that is not given everywhere.
+func (s *Server) mayGain(r *http.Request, c *caller, id, to string) error {
 	if to == "" {
 		return nil
 	}
@@ -350,15 +352,11 @@ func (s *Server) mayGain(r *http.Request, c *caller, n document.Node, to string)
 	if err != nil || !gains {
 		return err
 	}
-	listed, err := s.cowork.ListedAbove(r.Context(), c.org, n.ID)
-	if err != nil || slices.Contains(listed, n.ID) {
+	listed, err := s.cowork.ListedAbove(r.Context(), c.org, id)
+	if err != nil || slices.Contains(listed, id) {
 		return err
 	}
-	held, err := s.manages(r, c, n.ID)
-	if err == nil && !held {
-		err = document.ErrMoveGains
-	}
-	return err
+	return document.ErrMoveGains
 }
 
 // mayReach asks for document.manage on the page id where the restricted
