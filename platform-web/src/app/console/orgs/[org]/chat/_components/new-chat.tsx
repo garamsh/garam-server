@@ -3,6 +3,7 @@
 import { Button } from "@garam/design/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -10,11 +11,11 @@ import {
 import { Input } from "@garam/design/ui/input";
 import { SearchIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { ChatCandidate } from "../../../../_components/chat-names";
 import { ChatMark } from "../../../../_components/chat-rows";
-import { chatHref, orgHref } from "../../../../_components/navigation";
+import { chatHref } from "../../../../_components/navigation";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 /**
@@ -25,10 +26,13 @@ import { useTranslator } from "@/lib/messages/locale-context";
 export function NewChat({
   org,
   candidates,
+  back,
 }: {
   org: string;
   /** The bots a chat can be started with. */
   candidates: readonly ChatCandidate[];
+  /** The page under the dialog, where leaving it goes. */
+  back: string;
 }) {
   const t = useTranslator();
   const router = useRouter();
@@ -41,10 +45,29 @@ export function NewChat({
   );
   // One the search hides is not chosen, so Enter starts nothing unseen.
   const chosen = found.find((one) => one.grn === picked);
-  const close = () => router.push(orgHref(org, "chat"));
+  const input = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLElement>(null);
+  // Replaced, so that going back does not open the dialog again.
+  const close = () => router.replace(back);
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
+        showCloseButton={false}
+        // The dialog has no trigger of its own to give the focus back
+        // to: what opened it is whatever holds the focus as it opens,
+        // which `autoFocus` on the field would take first.
+        onOpenAutoFocus={(event) => {
+          opener.current = document.activeElement as HTMLElement | null;
+          // With nobody to search there is no field, and the dialog
+          // focuses its own first button.
+          if (!input.current) return;
+          event.preventDefault();
+          input.current.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          opener.current?.focus();
+        }}
         className="gap-0 rounded-2xl p-0 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:max-w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none sm:max-w-120"
         // An Escape that cancels an input method's composition is the
         // input method's.
@@ -57,10 +80,21 @@ export function NewChat({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (chosen) router.push(chatHref(org, chosen.grn));
+            if (chosen) router.replace(chatHref(org, chosen.grn));
           }}
           className="flex min-w-0 flex-col"
         >
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("chat.close")}
+              className="absolute top-2 right-2 max-md:size-11"
+            >
+              <XIcon aria-hidden />
+            </Button>
+          </DialogClose>
           <DialogTitle className="pt-4 pr-12 pl-5 text-lg font-name">
             {t("chat.new")}
           </DialogTitle>
@@ -79,7 +113,7 @@ export function NewChat({
                       className="pointer-events-none absolute top-1/2 left-2.5 size-3.75 -translate-y-1/2 text-muted-foreground"
                     />
                     <Input
-                      autoFocus
+                      ref={input}
                       placeholder={t("chat.nameBot")}
                       className="h-9 pl-8 font-normal max-md:h-11"
                       value={query}
@@ -103,7 +137,7 @@ export function NewChat({
                     {t("chat.noMatch")}
                   </p>
                 )}
-                <fieldset className="max-h-72 overflow-y-auto rounded-lg border p-1">
+                <fieldset className="max-h-72 min-w-0 overflow-y-auto rounded-lg border p-1">
                   <legend className="sr-only">{t("chat.newTo")}</legend>
                   {found.map((one) => (
                     <label

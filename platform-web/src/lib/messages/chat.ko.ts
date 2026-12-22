@@ -14,6 +14,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.nameBot": "봇 이름",
   "chat.unpick": "{name} 빼기",
   "chat.noMatch": "맞는 봇이 없습니다.",
+  "chat.close": "닫기",
   "chat.cancel": "취소",
   "chat.start": "채팅 시작",
   "chat.newAbout": "채팅을 시작할 봇을 고릅니다.",

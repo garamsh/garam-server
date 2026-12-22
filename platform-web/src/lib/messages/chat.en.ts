@@ -12,6 +12,7 @@ export const chatEn = {
   "chat.nameBot": "Name of a bot",
   "chat.unpick": "Remove {name}",
   "chat.noMatch": "No bot matches.",
+  "chat.close": "Close",
   "chat.cancel": "Cancel",
   "chat.start": "Start chat",
   "chat.newAbout": "Choose a bot to start a chat with.",

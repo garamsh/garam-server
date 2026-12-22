@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OPEN_PALETTE } from "@/app/console/_components/command-palette";
 import ChatPage from "@/app/console/orgs/[org]/chat/page";
@@ -18,6 +18,7 @@ import { problem } from "@/testing/mocks/problem";
 import { answerTasks } from "@/testing/mocks/cowork-tasks";
 
 const push = vi.hoisted(() => vi.fn());
+const replace = vi.hoisted(() => vi.fn());
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
@@ -31,7 +32,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  useRouter: () => ({ push, refresh: () => {} }),
+  useRouter: () => ({ push, replace, refresh: () => {} }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -122,6 +123,9 @@ function answerClusterBots(bots: JsonBodyType[]) {
   );
 }
 
+// What a test leaves written is kept in the browser for that chat.
+afterEach(() => localStorage.clear());
+
 describe("the organization's Chat", () => {
   it("tells a first visitor where to begin", async () => {
     language.value = "en";
@@ -206,7 +210,7 @@ describe("the organization's Chat", () => {
 
   it("offers a new chat only with who the caller has not talked to", async () => {
     withOne();
-    push.mockClear();
+    replace.mockClear();
     await render(undefined, { new: "1" });
 
     const dialog = screen.getByRole("dialog", { name: "New chat" });
@@ -217,7 +221,7 @@ describe("the organization's Chat", () => {
       within(dialog).getByRole("radio", { name: /Fresh bot/ }),
     );
     await userEvent.click(start);
-    expect(push).toHaveBeenCalledWith(
+    expect(replace).toHaveBeenCalledWith(
       `/console/orgs/acme/chat?with=${encodeURIComponent("grn:acme/iam/registered-bot/fresh")}`,
     );
   });
@@ -242,11 +246,35 @@ describe("the organization's Chat", () => {
 
   it("goes back to the chat as the new one is given up", async () => {
     withOne();
-    push.mockClear();
+    replace.mockClear();
     await render(undefined, { new: "1" });
 
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(push).toHaveBeenCalledWith("/console/orgs/acme/chat");
+    expect(replace).toHaveBeenCalledWith("/console/orgs/acme/chat");
+  });
+
+  it("lists the bots in the pane, over no dialog, where there is no chat yet", async () => {
+    answer({ conversations: [], unread: 0 });
+    await render(undefined, { new: "1" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "New chat" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the new chat over the chat that is open, and goes back to it", async () => {
+    answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
+    replace.mockClear();
+    await render(BOT, { new: "1" });
+
+    const dialog = screen.getByRole("dialog", { name: "New chat" });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Close" }),
+    );
+    expect(replace).toHaveBeenCalledWith(
+      `/console/orgs/acme/chat?with=${encodeURIComponent(BOT)}`,
+    );
   });
 
   it("opens the palette from the phone's search field", async () => {

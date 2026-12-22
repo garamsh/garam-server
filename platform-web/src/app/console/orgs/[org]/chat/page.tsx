@@ -34,7 +34,7 @@ import { ChatList } from "../../../_components/chat-list";
 import { chatNames } from "../../../_components/chat-names";
 import { CandidateRow, type ReadAt } from "../../../_components/chat-rows";
 import { EmptyState } from "../../../_components/empty-state";
-import { orgHref } from "../../../_components/navigation";
+import { chatHref, orgHref } from "../../../_components/navigation";
 import { shellChats } from "../../../_components/read-chats";
 import { RefusedRead } from "../../../_components/refused-read";
 import { SearchButton } from "../../../_components/search-button";
@@ -159,9 +159,9 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const listed =
     chats.status === "ok" ? chats.data : { conversations: [], unread: 0 };
   const conversations = listed.conversations;
+  const candidates = startable(me, new Set(conversations.map((c) => c.with)));
 
   if (open === undefined || thread === undefined) {
-    const candidates = startable(me, new Set(conversations.map((c) => c.with)));
     const newChat = orgHref(org, "chat?new=1");
     if (candidates.length === 0 && conversations.length === 0) {
       // Nothing to open and nobody to start one with: one line, and
@@ -183,9 +183,11 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       );
     }
     const dialog = query.new !== undefined && (
-      <NewChat org={org} candidates={candidates} />
+      <NewChat org={org} candidates={candidates} back={orgHref(org, "chat")} />
     );
-    if (query.new === undefined && conversations.length === 0) {
+    // With no chat at all there is nothing for a dialog to lie over, so
+    // the pane lists the bots however the page was asked for.
+    if (conversations.length === 0) {
       return whole(
         <Pane t={t}>
           <section
@@ -313,6 +315,9 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
         read={read}
         t={t}
       />
+      {query.new !== undefined && (
+        <NewChat org={org} candidates={candidates} back={chatHref(org, open)} />
+      )}
     </Pane>
   );
   const missed =
@@ -431,7 +436,13 @@ function Thread({
       ...(token ? { page: token } : {}),
     })}`;
   const composer = (
-    <Composer org={org} to={grn} placeholder={t("chat.messageTo", { name })} />
+    <Composer
+      key={grn}
+      org={org}
+      me={me}
+      to={grn}
+      placeholder={t("chat.messageTo", { name })}
+    />
   );
   if (page.status !== "ok") {
     const down = page.status === "unreachable";

@@ -48,6 +48,7 @@ import { CoworkColumn } from "./cowork/tree-column";
 import { useShellCowork } from "./cowork/report";
 import { IntentLink } from "./intent-link";
 import {
+  chatHref,
   isUnknownOrg,
   orgHref,
   parseConsolePath,
@@ -271,7 +272,8 @@ function EntryNode({
 }) {
   const t = useTranslator();
   const shell = useOrgShell();
-  const inChat = useSearchParams().has("with");
+  const openChat = useSearchParams().get("with");
+  const inChat = openChat !== null;
   const sublist = useSublist(entry, hidden);
   // The entry that holds the page on screen is the one unfolded.
   const open = entryOf(segment)?.id === entry.id;
@@ -319,7 +321,13 @@ function EntryNode({
         </IntentLink>
         {action && (
           <IntentLink
-            href={orgHref(org, action.segment)}
+            // Over the chat that is open, where leaving the dialog
+            // goes back to it.
+            href={
+              sublist === "chat" && openChat !== null
+                ? `${chatHref(org, openChat)}&new=1`
+                : orgHref(org, action.segment)
+            }
             onClick={onNavigate}
             aria-label={t(action.label)}
             title={t(action.label)}

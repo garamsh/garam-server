@@ -1,19 +1,37 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Composer } from "@/app/console/orgs/[org]/chat/_components/composer";
 
-const actions = vi.hoisted(() => ({ postChatMessage: vi.fn() }));
+const actions = vi.hoisted(() => {
+  const kept = new Map<string, string>();
+  return {
+    postChatMessage: vi.fn(),
+    kept,
+    replyStore: {
+      readReply: async (key: string) => kept.get(key) ?? "",
+      keepReply: async (key: string, text: string) => void kept.set(key, text),
+      dropReply: async (key: string) => void kept.delete(key),
+    },
+  };
+});
 vi.mock("@/features/orgs/actions", () => actions);
 
 beforeEach(() => {
+  actions.kept.clear();
   actions.postChatMessage.mockReset();
   actions.postChatMessage.mockResolvedValue({ status: "done" });
 });
 
-function draw() {
-  render(<Composer org="acme" to="grn:x" placeholder="Message Loa" />);
+function draw(to = "grn:x") {
+  render(<Composer org="acme" me="grn:me" to={to} placeholder="Message Loa" />);
   return screen.getByRole("textbox", { name: "Message Loa" });
 }
 
@@ -52,6 +70,20 @@ describe("the composer", () => {
       "Couldn't send.",
     );
     expect(box).toHaveValue("keep me");
+  });
+
+  it("keeps what is written for its own chat, until it is sent", async () => {
+    const first = draw();
+    await userEvent.type(first, "half");
+    cleanup();
+
+    expect(draw("grn:other")).toHaveValue("");
+    cleanup();
+
+    const back = draw();
+    await waitFor(() => expect(back).toHaveValue("half"));
+    await userEvent.type(back, "{Enter}");
+    await waitFor(() => expect(actions.kept.size).toBe(0));
   });
 
   it("offers no sending of nothing", async () => {
