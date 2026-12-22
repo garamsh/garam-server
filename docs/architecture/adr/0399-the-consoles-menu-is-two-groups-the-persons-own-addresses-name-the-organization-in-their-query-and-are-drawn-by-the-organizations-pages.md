@@ -31,8 +31,9 @@ stand.
    a member, whom the server refuses the teams page.
 2. **The person's own pages have addresses that name no organization:**
    `/console/chat`, `/console/inbox`, `/console/bots`,
-   `/console/documents`. Chat and Inbox still show one organization's and
-   name it in `?org=`; `/console/chat` with none goes to the chosen one.
+   `/console/documents`. Chat and Inbox list every organization's and
+   name in `?org=` the one whose page is drawn; `/console/chat` with none
+   goes to the chosen one.
 3. **The proxy keeps every old address working, and the server's
    rewrites draw the new ones.**
    `/console/orgs/{org}/chat` and `…/mail` redirect to the new address
@@ -72,7 +73,7 @@ stand.
 - An address of the upper group is drawn by a page whose file path says
   otherwise, which `next.config.ts` is the one place to read.
 - Teams is Bots and People until the team screens replace them.
-- Chat and Inbox show one organization's until the screens of every
-  organization are built.
+- Chat and Inbox are drawn by the organization's pages: what they list is
+  every organization's, and what is opened from it is one's.
 - My bots lists and does not make: a bot of one's own is made in the
   desktop program.

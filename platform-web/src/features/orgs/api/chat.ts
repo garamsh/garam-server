@@ -3,6 +3,7 @@ import { z } from "zod";
 import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
+import { everyOrgPath, type OrgRead } from "./every-org";
 import { orgPath, refusableRead, type RefusableRead } from "./orgs";
 
 /** One thing a member or bot said, to another or to a group (ADR-0274). */
@@ -10,6 +11,26 @@ export type ChatMessage = components["schemas"]["ChatMessage"];
 /** A chat the caller takes part in, with its last message and unread count. */
 export type Conversation = components["schemas"]["Conversation"];
 export type ChatList = components["schemas"]["ChatList"];
+/*
+ * The contract's `MyChat` and `MyChatList` (garam ADR-0398), declared
+ * here: the SDK that carries them also requires fields of a team that
+ * garam does not send yet.
+ */
+export type { OrgRead };
+/** A chat of the caller's, with the organization it is in. */
+export type MyChat = Conversation & {
+  org: string;
+  orgName: string;
+  withName?: string;
+  teams: { grn: string; name: string }[];
+  moreTeams: number;
+};
+export type MyChatList = {
+  conversations: MyChat[];
+  unread: number;
+  orgs?: OrgRead[];
+  nextPageToken?: string;
+};
 /** A page of one conversation, with the token of the older page. */
 export type ChatMessages = components["schemas"]["ChatMessageList"];
 /** A bot the organization declared on a cluster, which the caller may chat with. */
@@ -42,6 +63,52 @@ const ChatListParser = parserFor<ChatList>()(
     unread: z.number(),
   }),
 );
+
+const MyChatListParser = parserFor<MyChatList>()(
+  z.object({
+    conversations: z.array(
+      z.object({
+        org: z.string(),
+        orgName: z.string(),
+        with: z.string(),
+        withName: z.string().optional(),
+        group: z.boolean(),
+        last: ChatMessageParser.optional(),
+        unread: z.number(),
+        teams: z.array(z.object({ grn: z.string(), name: z.string() })),
+        moreTeams: z.number(),
+      }),
+    ),
+    unread: z.number(),
+    orgs: z
+      .array(
+        z.object({
+          org: z.string(),
+          name: z.string(),
+          state: z.enum(["read", "slow", "unavailable"]),
+        }),
+      )
+      .optional(),
+    nextPageToken: z.string().optional(),
+  }),
+);
+
+/**
+ * The caller's conversations in every organization, the latest first
+ * (`listMyChats`), or those of `only`, which tries again one that was
+ * slow or could not be read.
+ */
+export async function lookupMyChats(
+  pageToken?: string,
+  only?: string,
+): Promise<RefusableRead<MyChatList>> {
+  return refusableRead(
+    garamFetchAuthenticated(
+      everyOrgPath("/me/chats", pageToken, only),
+      MyChatListParser,
+    ),
+  );
+}
 
 const ChatMessageListParser = parserFor<ChatMessages>()(
   z.object({
