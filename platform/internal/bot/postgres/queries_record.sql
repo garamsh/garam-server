@@ -104,6 +104,9 @@ WHERE bots.grn = sqlc.arg('grn')
       WHERE a.bot_grn = bots.grn AND a.epoch = sqlc.arg('epoch')
   );
 
+-- name: PlacedBotOrg :one
+SELECT org_grn FROM placed_bots WHERE grn = sqlc.arg('grn');
+
 -- SearchBotsByOrg answers the org's bots whose name matches
 -- pattern, or whose GRN matches id_pattern, case aside, ordered by GRN.
 -- id_pattern is a LIKE pattern over the whole GRN that lib/grn builds,

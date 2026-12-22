@@ -14,6 +14,10 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// anyAction asks no scope of a delegated token: the route takes what
+// the bot says of itself and nothing its owner's permissions decide.
+const anyAction = ""
+
 // acceptDelegated answers the bot's token a request presents as DPoP
 // where the issuer accepts it at this route (ADR-0374 decisions 1 and
 // 2): the proof, the token and the three switches, read now. A token
@@ -30,7 +34,7 @@ func (s *Server) acceptDelegated(w http.ResponseWriter, r *http.Request, token, 
 		return identity.Accepted{}, false
 	}
 	accepted, err := s.issuer.AcceptDelegation(r.Context(), r, s.origin+r.URL.EscapedPath(), token)
-	if err == nil {
+	if err == nil && action != anyAction {
 		err = identity.RequireScope(accepted.Scope, action)
 	}
 	if err != nil {
