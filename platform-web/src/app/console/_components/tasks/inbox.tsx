@@ -9,7 +9,7 @@ import {
   TabsTrigger,
 } from "@garam/design/ui/tabs";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LocalTime } from "@/components/local-time";
 import {
@@ -26,6 +26,9 @@ import { usePolled } from "./use-polled";
 
 /** How often the lists are read again. */
 export const INBOX_MS = 10_000;
+
+// Below this width the list and the open task take each other's place.
+const narrow = () => !window.matchMedia("(min-width: 768px)").matches;
 
 const taskKey = (task: Task) => `${task.org}/${task.page}`;
 
@@ -56,7 +59,11 @@ function useDone(pages: number) {
     }
     return { tasks, more: token !== undefined };
   }, [pages]);
-  return usePolled(pages > 0 ? read : null, INBOX_MS);
+  const polled = usePolled(pages > 0 ? read : null, INBOX_MS);
+  // The rows there stay while a longer list is on its way.
+  const [kept, setKept] = useState(polled.data);
+  if (polled.data && polled.data !== kept) setKept(polled.data);
+  return { data: polled.data ?? kept, failure: polled.failure };
 }
 
 /**
@@ -79,6 +86,16 @@ export function Inbox({
   const open = usePolled(readOpen, INBOX_MS);
   const notices = useNotices(INBOX_MS);
   const [selected, setSelected] = useState<Task>();
+  const [hidden, setHidden] = useState(false);
+  // The row to return the focus to, once the list is in sight again.
+  const [back, setBack] = useState<string>();
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (back === undefined) return;
+    [...(list.current?.querySelectorAll<HTMLElement>("[data-task]") ?? [])]
+      .find((row) => row.dataset.task === back)
+      ?.focus();
+  }, [back]);
   const yours = open.data?.counts.yours ?? 0;
   const unread = notices.data?.unread ?? 0;
 
@@ -96,12 +113,19 @@ export function Inbox({
       </TabsList>
       <TabsContent value="tasks">
         <div className="grid min-w-0 gap-6 md:grid-cols-2">
-          <div className={selected ? "hidden min-w-0 md:block" : "min-w-0"}>
+          <div
+            ref={list}
+            className={selected ? "hidden min-w-0 md:block" : "min-w-0"}
+          >
             <TaskList
               open={open.data}
               failed={!!open.failure}
               selected={selected && taskKey(selected)}
-              select={setSelected}
+              select={(task) => {
+                setHidden(narrow());
+                setBack(undefined);
+                setSelected(task);
+              }}
             />
           </div>
           <div className={selected ? "min-w-0" : "hidden min-w-0 md:block"}>
@@ -111,7 +135,10 @@ export function Inbox({
                   variant="ghost"
                   size="sm"
                   className="self-start md:hidden"
-                  onClick={() => setSelected(undefined)}
+                  onClick={() => {
+                    setBack(taskKey(selected));
+                    setSelected(undefined);
+                  }}
                 >
                   {t("tasks.back")}
                 </Button>
@@ -121,6 +148,7 @@ export function Inbox({
                   page={selected.page}
                   seen={selected}
                   person={person}
+                  takeFocus={hidden}
                 />
               </div>
             ) : (
@@ -275,6 +303,7 @@ function TaskRow({
   return (
     <button
       type="button"
+      data-task={taskKey(task)}
       aria-current={current ? "true" : undefined}
       onClick={select}
       className="flex w-full min-w-0 flex-col gap-1 rounded-md px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-accent"

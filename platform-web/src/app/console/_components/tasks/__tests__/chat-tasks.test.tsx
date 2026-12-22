@@ -9,6 +9,7 @@ import { forgetKept, keepCard, TASK_CHANGED } from "@/features/orgs/actions";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { answerTasks, bob, coworkTask, ME } from "@/testing/mocks/cowork-tasks";
 import { API_URL } from "@/testing/mocks/handlers";
+import { coworkPage } from "@/testing/mocks/cowork";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
@@ -218,5 +219,42 @@ describe("a task made from a chat", () => {
     drawn.rerender(chat());
     await new Promise((resolve) => setTimeout(resolve, 300));
     await waitFor(() => expect(reads()).toBe(then));
+  });
+
+  const unassigned = () =>
+    server.use(
+      http.get(`${API_URL}/v1/orgs/:org/cowork/pages/:page/task`, () =>
+        problem(400, "invalid_request", "no task", { reason: "cowork.task" }),
+      ),
+    );
+  const changed = () => window.dispatchEvent(new Event(TASK_CHANGED));
+
+  it("closes its window and shows no stage once the page is no task", async () => {
+    answerTasks([made]);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/cowork/pages/p-made`, () =>
+        HttpResponse.json(coworkPage({ id: "p-made", title: made.title })),
+      ),
+    );
+    keepCard(ME, "acme", "m1", "p-made");
+    const push = vi.spyOn(router, "push");
+    render(chat());
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Your turn/ }),
+    );
+    await screen.findByRole("button", { name: "Open as page" });
+    unassigned();
+    changed();
+    const card = await screen.findByRole("button", {
+      name: "This is not a task any more.",
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Open as page" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Your turn")).not.toBeInTheDocument();
+    await userEvent.click(card);
+    expect(push).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-made");
   });
 });

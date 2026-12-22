@@ -36,7 +36,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { useCoworkEnv } from "../cowork/env";
 import { useWebTasks } from "./task-env";
-import { isGone } from "./task-pane";
+import { readTask } from "./task-pane";
 import { usePolled } from "./use-polled";
 
 /** How often a card in sight is read again. */
@@ -295,19 +295,13 @@ function TaskCard({ page }: { page: string }) {
   const [open, setOpen] = useState<HTMLElement>();
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const visible = useVisible(button);
-  // No title is shown of one the person may no longer open. A read that
-  // failed otherwise leaves what was read before.
-  const read = useCallback(async (): Promise<Task | "shut"> => {
-    try {
-      return await port!.getTask(page);
-    } catch (error) {
-      if (isGone(error)) return "shut";
-      throw error;
-    }
-  }, [port, page]);
+  // No title or stage is shown of one the person may no longer open or
+  // that is a task no more. A read that failed otherwise leaves what
+  // was read before.
+  const read = useCallback(() => readTask(port!, page), [port, page]);
   const found = usePolled(visible && port ? read : null, CARD_MS);
   // What was read stays while the card is out of sight.
-  const [seen, setSeen] = useState<Task | "shut">();
+  const [seen, setSeen] = useState<Task | "shut" | "plain">();
   if (found.data && found.data !== seen) setSeen(found.data);
   // The window reads the task again whenever this changes identity.
   const { refresh } = found;
@@ -318,7 +312,10 @@ function TaskCard({ page }: { page: string }) {
         ref={setButton}
         variant="outline"
         className="h-auto max-w-full justify-start gap-2 py-2"
-        onClick={(event) => setOpen(event.currentTarget)}
+        onClick={(event) => {
+          if (seen === "plain") port?.openTask(page);
+          else setOpen(event.currentTarget);
+        }}
       >
         <SquareCheckIcon aria-hidden />
         {typeof seen === "object" ? (
@@ -333,14 +330,15 @@ function TaskCard({ page }: { page: string }) {
         ) : (
           <span className="truncate">
             {seen
-              ? t("cowork.task.task.shut")
+              ? t(seen === "plain" ? "tasks.notTask" : "cowork.task.task.shut")
               : found.failure
                 ? t("cowork.task.task.unread")
                 : "…"}
           </span>
         )}
       </Button>
-      {open && (
+      {/* Its window closes as the page stops being a task. */}
+      {open && seen !== "plain" && (
         <TaskWindow
           page={page}
           opener={{ element: open }}

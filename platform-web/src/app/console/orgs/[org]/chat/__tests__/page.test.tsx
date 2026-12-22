@@ -12,6 +12,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
+import { answerTasks } from "@/testing/mocks/cowork-tasks";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -284,6 +285,19 @@ describe("the organization's Chat", () => {
     ).toBeInTheDocument();
     expect(
       within(thread).getByRole("button", { name: "Send" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers to make a task from a message where the server holds tasks", async () => {
+    answerTasks([]);
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
+    );
+    await render(BOT);
+
+    expect(
+      await screen.findByRole("button", { name: "Message actions" }),
     ).toBeInTheDocument();
   });
 

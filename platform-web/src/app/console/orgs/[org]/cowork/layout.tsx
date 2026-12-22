@@ -5,7 +5,6 @@ import {
   lookupCoworkRootPages,
   lookupCoworkTeams,
 } from "@/features/orgs";
-import { tasksServed } from "@/features/orgs/actions";
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
@@ -38,16 +37,15 @@ export default async function CoworkLayout({
   params: Promise<{ org: string }>;
 }) {
   const { org } = await params;
-  const [tree, pins, roots, people, teams, permissions, timeZone, tasks] =
+  const [tree, pins, roots, people, teams, permissions, timeZone] =
     await Promise.all([
-      lookupCoworkPageTree(org),
+      lookupCoworkPageTree(org, { withoutTasks: true }),
       lookupCoworkPinnedPages(org),
       lookupCoworkRootPages(org),
       lookupCoworkPeople(org),
       lookupCoworkTeams(org),
       checkPermissions(org, { write: { action: "iam:document.write" } }),
       readTimeZone(),
-      tasksServed(),
     ]);
   const memory =
     roots.status === "ok"
@@ -64,7 +62,6 @@ export default async function CoworkLayout({
           people={people}
           teams={teams}
           timeZone={timeZone}
-          tasks={tasks}
           mayWrite={permissions.get("write") !== "denied"}
         />
       )}

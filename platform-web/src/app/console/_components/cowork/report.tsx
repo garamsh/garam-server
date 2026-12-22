@@ -20,8 +20,6 @@ export type ShellCowork = {
   teams: CoworkTeam[];
   timeZone: string;
   mayWrite: boolean;
-  /** Whether the server holds tasks, which the tree then leaves out. */
-  tasks?: boolean;
 };
 
 // The store the organization's shell uses (org-shell.tsx): the list

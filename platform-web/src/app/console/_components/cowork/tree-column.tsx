@@ -18,7 +18,6 @@ import { parseConsolePath } from "../navigation";
 import { useOwnAccess } from "./access";
 import { useCoworkEnv } from "./env";
 import { coworkHref } from "./links";
-import { withoutTasks } from "../tasks/without-tasks";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
 
@@ -72,8 +71,8 @@ function Rows({
     for (const [id, access] of Object.entries(own)) {
       if (read[id]) read[id] = { ...read[id], ...access };
     }
-    return shell.tasks ? withoutTasks(read) : read;
-  }, [shell.tree, shell.tasks, timeZone, own]);
+    return read;
+  }, [shell.tree, timeZone, own]);
   const roles = useMemo(
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
     [shell.tree],

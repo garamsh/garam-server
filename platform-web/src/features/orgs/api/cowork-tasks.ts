@@ -62,6 +62,17 @@ export const TASK_CHANGED = "garam:task-changed";
 export const telling = <T>(work: Promise<T>): Promise<T> =>
   work.finally(() => window.dispatchEvent(new Event(TASK_CHANGED)));
 
+// A page nobody is assigned to is refused 400 `cowork.task`. It is
+// handed on as not found, which the shared window stops drawing a task
+// for, and keeps its code, which the shared lines tell it by.
+const asTask = <T>(work: Promise<T>) =>
+  work.catch((error: unknown) => {
+    if (error instanceof TaskError && error.code === "cowork.task") {
+      throw new TaskError(error.message, 404, error.code);
+    }
+    throw error;
+  });
+
 const tasked = async (work: ReturnType<typeof writes.createTask>) =>
   taskModel(await answered(work));
 
@@ -69,9 +80,9 @@ export function createTaskPort(org: string): Omit<TaskPort, "openTask"> {
   return {
     listPageTasks: async (page) =>
       (await answered(reads.listPageTasks(org, page))).tasks.map(taskModel),
-    getTask: (page) => tasked(reads.getTask(org, page)),
+    getTask: (page) => asTask(tasked(reads.getTask(org, page))),
     listQuestions: async (page) =>
-      (await answered(reads.listQuestions(org, page))).questions.map(
+      (await asTask(answered(reads.listQuestions(org, page)))).questions.map(
         questionModel,
       ),
     createTask: (made: NewTask) =>

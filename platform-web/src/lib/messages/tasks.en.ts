@@ -67,6 +67,8 @@ export const tasksEn = {
   "tasks.to": "Given to {name}",
   "tasks.openInCowork": "Open in Cowork",
   "tasks.reopen": "Reopen",
+  "tasks.finish": "Mark done",
+  "tasks.notTask": "This is not a task any more.",
   "tasks.later": "Later",
   "tasks.resume": "Bring back",
   "tasks.more": "Show more",

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TASK_CHANGED } from "@/features/orgs/actions";
 import { LocaleProvider } from "@/lib/messages/locale-context";
@@ -26,7 +26,18 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/console/orgs/acme/mail",
 }));
 
-beforeEach(() => localStorage.clear());
+// Which of the two layouts the window is wide enough for.
+let wide = true;
+beforeEach(() => {
+  localStorage.clear();
+  wide = true;
+  vi.stubGlobal("matchMedia", () => ({
+    matches: wide,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
 
 const draw = (node: React.ReactNode) =>
   render(<LocaleProvider locale="en">{node}</LocaleProvider>);
@@ -210,6 +221,151 @@ describe("the Inbox", () => {
     );
   });
 
+  const moving = `${API_URL}/v1/orgs/:org/cowork/pages/:page/task/moves`;
+  const doable = () =>
+    answerTasks([
+      coworkTask({
+        page: "p-review",
+        title: "Review the plan",
+        moves: ["take", "wait", "progress", "return", "finish"],
+      }),
+    ]);
+
+  it("marks a task done where the server offers that, and no other move", async () => {
+    const state = doable();
+    const moves: unknown[] = [];
+    server.use(
+      http.post(moving, async ({ request }) => {
+        moves.push(await request.json());
+        return HttpResponse.json(state.tasks[0]);
+      }),
+    );
+    inbox();
+    await userEvent.click(await screen.findByText("Review the plan"));
+    for (const name of [/take/i, /wait/i, /progress/i, /return/i, "Reopen"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Mark done" }),
+    );
+    await waitFor(() =>
+      expect(moves).toEqual([{ move: "finish", over: "p-review-1" }]),
+    );
+  });
+
+  it("reads the task again where it was moved under the person", async () => {
+    const state = doable();
+    server.use(
+      http.post(moving, () => {
+        state.tasks[0] = {
+          ...state.tasks[0]!,
+          stage: "waiting",
+          moves: [],
+        };
+        return problem(409, "conflict", "moved", {
+          reason: "cowork.task_moved",
+        });
+      }),
+    );
+    inbox();
+    await userEvent.click(await screen.findByText("Review the plan"));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Mark done" }),
+    );
+    expect(
+      await screen.findByText("The task changed. Read it again."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Mark done" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("says a page nobody is assigned to is no task, and asks nothing", async () => {
+    const state = answerTasks(tasks(), { "p-review": [question] });
+    inbox();
+    await userEvent.click(await screen.findByText("Review the plan"));
+    await screen.findByRole("button", { name: "Yes" });
+    state.tasks = state.tasks.filter((t) => t.page !== "p-review");
+    server.use(
+      http.get(`${API_URL}/v1/orgs/:org/cowork/pages/:page/task`, () =>
+        problem(400, "invalid_request", "no task", { reason: "cowork.task" }),
+      ),
+    );
+    again();
+    expect(
+      await screen.findByText("This is not a task any more."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Yes" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Ship it?")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open in Cowork" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/cowork/p-review");
+  });
+
+  it("reads the questions again as the person comes back after a failed read", async () => {
+    answerTasks(tasks(), { "p-review": [question] });
+    let failed = false;
+    server.use(
+      http.get(`${API_URL}/v1/orgs/:org/cowork/pages/:page/questions`, () => {
+        if (failed) return HttpResponse.json({ questions: [question] });
+        failed = true;
+        return problem(500, "internal", "down");
+      }),
+    );
+    inbox();
+    await userEvent.click(await screen.findByText("Review the plan"));
+    await screen.findByText("It did not work.");
+    window.dispatchEvent(new Event("focus"));
+    expect(await screen.findByText("Ship it?")).toBeInTheDocument();
+  });
+
+  it("moves the focus with the list and the task where they take turns", async () => {
+    wide = false;
+    answerTasks(tasks());
+    inbox();
+    await userEvent.click(await screen.findByText("Review the plan"));
+    expect(
+      await screen.findByRole("heading", { name: "Review the plan" }),
+    ).toHaveFocus();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Back to the list" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Review the plan/ }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("keeps the done ones there while more are read", async () => {
+    const done = (page: string, title: string) =>
+      coworkTask({ page, title, stage: "done", status: "done", moves: [] });
+    const state = answerTasks([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks/done`, async ({ request }) => {
+        const token = new URL(request.url).searchParams.get("pageToken");
+        if (token) await delay("infinite");
+        return HttpResponse.json({
+          tasks: [done("p-new", "Newest")],
+          counts: { yours: 0, delivered: 0, doing: 0, waiting: 0, done: 2 },
+          nextPageToken: "older",
+        });
+      }),
+    );
+    inbox();
+    await screen.findByText("No tasks for you.");
+    await userEvent.click(screen.getByRole("button", { name: /Done/ }));
+    await screen.findByText("Newest");
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await settle();
+    expect(screen.getByText("Newest")).toBeInTheDocument();
+    expect(state.asked).toContain("GET /v1/me/cowork/tasks");
+  });
+
   it("shows the answer that stands where one comes too late", async () => {
     const state = answerTasks(tasks(), { "p-review": [question] });
     server.use(
@@ -226,6 +382,11 @@ describe("the Inbox", () => {
               },
             },
           ];
+          // As garam answers the task of an answered question.
+          state.tasks[0] = {
+            ...state.tasks[0]!,
+            answered: state.questions["p-review"][0],
+          };
           return problem(409, "conflict", "answered", {
             reason: "cowork.answered",
           });
@@ -277,9 +438,9 @@ describe("the menu's number", () => {
   it("is the count of the person's turn", async () => {
     answerTasks(tasks());
     draw(<YoursBadge />);
-    expect(await screen.findByLabelText("1 waiting for you")).toHaveTextContent(
-      "1",
-    );
+    expect(await screen.findByText("1 waiting for you")).toBeInTheDocument();
+    // The number seen is hidden from readers, who are told the words.
+    expect(screen.getByText("1")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("is not drawn where the server holds no tasks", async () => {

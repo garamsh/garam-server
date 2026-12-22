@@ -173,7 +173,14 @@ export function createCoworkPort(
 
     async listPages(parent, options) {
       return keepList(
-        taken(await api.listPages(org, parent, options?.trashed ?? false)),
+        taken(
+          await api.listPages(
+            org,
+            parent,
+            options?.trashed ?? false,
+            options?.withoutTasks,
+          ),
+        ),
       );
     },
     getPage: read,

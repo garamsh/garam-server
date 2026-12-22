@@ -32,11 +32,9 @@ export function YoursBadge() {
     failure.status === 404;
   if (!data || gone) return null;
   return (
-    <span
-      aria-label={t("tasks.yoursCount", { count: data })}
-      className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums"
-    >
-      {data}
+    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
+      <span aria-hidden>{data}</span>
+      <span className="sr-only">{t("tasks.yoursCount", { count: data })}</span>
     </span>
   );
 }

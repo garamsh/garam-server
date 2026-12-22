@@ -239,14 +239,18 @@ that answers 404 to the person's task list serves no tasks: the console
 then draws no tabs, no number, no task line, window or message action.
 The Inbox lists tasks under the stage the server answers for each and
 opens one beside its line; the number on the menu is the server's count
-of the person's turn. A chat message makes a task whose origin is that
-message and draws it as a card. An unsent draft, reply and the chat's
-cards are kept in the browser under the signed-in person, shown to
-nobody else and dropped at sign-out; a card names only the organization
-and the page, and reads the task each time, so it says nothing of one
-its reader may no longer open. The lists, an open task and a card in
-sight are read again while shown, and a failed read keeps what was read
-before.
+of the person's turn. The Inbox's pane offers Mark done and Reopen where
+the server offers that move; the other moves are the page's state's and
+the bots' tools'. The page tree and the top pages are asked for without
+tasks and a page picker leaves them out, while search, pins, backlinks
+and the trash hold them. A page nobody is assigned to any more is said
+to be no task. A chat message makes a task whose origin is that message
+and draws it as a card. An unsent draft, reply and the chat's cards are
+kept in the browser under the signed-in person, shown to nobody else and
+dropped at sign-out; a card names only the organization and the page,
+and reads the task each time, so it says nothing of one its reader may
+no longer open. The lists, an open task and a card in sight are read
+again while shown, and a failed read keeps what was read before.
 
 A list is left out of the menu and the palette where the server
 denies the caller every one of its reads. The organization's layout

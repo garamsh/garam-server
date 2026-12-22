@@ -66,6 +66,8 @@ export const tasksKo = {
   "tasks.to": "담당 {name}",
   "tasks.openInCowork": "Cowork에서 열기",
   "tasks.reopen": "다시 열기",
+  "tasks.finish": "완료",
+  "tasks.notTask": "이제 태스크가 아닙니다.",
   "tasks.later": "나중에",
   "tasks.resume": "다시 보기",
   "tasks.more": "더 보기",

@@ -164,11 +164,13 @@ export async function listPages(
   org: string,
   parent: string | null,
   trashed: boolean,
+  withoutTasks = false,
 ) {
   return reply(() => {
     const query = new URLSearchParams();
     if (parent !== null) query.set("parent", Id.parse(parent));
     if (trashed) query.set("trashed", "true");
+    if (withoutTasks) query.set("withoutTasks", "true");
     const said = query.toString();
     return everyPage(`${cowork(org)}/pages${said ? `?${said}` : ""}`);
   });
