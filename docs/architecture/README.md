@@ -2197,6 +2197,7 @@ ADRs:
   mail reaches an active registration only and the owner cannot read
   its mailbox from garam.sh; ending keeps the record and its mail;
   amends 0225 decisions 1, 3 and 7 and 0249 decisions 1, 2 and 4;
+  amended by 0388 (bots mail bots);
   accepted, built in part: the platform model and routes (#2501
   part 1)
 - [0252](./adr/0252-the-desktop-places-a-personal-bot-on-the-default-cluster-through-the-me-route-and-says-what-a-cluster-cannot-host.md)
@@ -2998,7 +2999,8 @@ ADRs:
   identifier, compared whole, with no app's deployment and no service
   in its declaration; its scope is a list that holds
   `iam:message.send` alone, and every other check of the exchange
-  stands; amends 0362 decision 4; its list added to by 0392; accepted
+  stands; amends 0362 decision 4; its list added to by 0388 and 0392;
+  accepted
 - [0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
   — a conversation on a Cowork page is held to the Yjs IDs of the first
   and last character of its words, and on a copy to offsets every write
@@ -3032,6 +3034,13 @@ ADRs:
   — Clusters, Apps and App connections are one Connectors screen in two
   groups, services and bot clusters; a cluster is listed once, the
   console says "connector" and old addresses lead on; amends ADR-0354;
+  accepted
+- [0388](./adr/0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)
+  — a bot, registered or declared on a cluster, mails another bot of
+  its organization by the registered bot's mail routes under
+  `iam:message.send`, which starts no task, and an answer to a bot is
+  mail for it; a cluster's exchange signs `iam:document.comment` too;
+  builds garam's 0389; amends 0251 decision 8 and 0382 decision 2;
   accepted
 - [0391](./adr/0391-a-final-release-is-the-last-candidates-images-under-a-second-tag.md)
   — a final release at its newest candidate's commit copies the

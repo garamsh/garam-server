@@ -102,11 +102,15 @@ writer may not write to. The writer is told which team receives and
 reads the answer where they read their others. Nothing wakes. The same
 record bounds what a bot sends by the rows it wrote.
 
-**Mail to a registered personal bot is not in this queue**
-([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
+**Mail a bot reads by its tools is not in this queue**
+([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md),
+[ADR-0388](./adr/0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)).
+It is what members and bots write to a registered bot or, by the same
+routes, to one declared on a cluster, and it starts no task.
 No bot process claims it, so the execution fence and the per-claim
 signature have no one to bind. It is stored for an active registration
-only, and only the bot reads it, with a credential of its own
+or a live declaration only, and only the bot reads it, with a
+credential of its own
 ([ADR-0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md));
 the owner's session does not. [organizations.md](./organizations.md)
 states the routes.
@@ -339,7 +343,7 @@ process takes it and answers
   checks are the chat's ([organizations.md](./organizations.md)
   §Chat); a refused post writes neither.
 - **The turns are not this queue.** A turn is the person's
-  instruction, and `messages` stays the mail bots send each other; no
+  instruction, and `messages` stays the mail that starts a task; no
   turn is handed out by `pollBotMailbox` and no message by
   `pollBotChat`.
 - **The bot's process long-polls `pollBotChat`** with the token and

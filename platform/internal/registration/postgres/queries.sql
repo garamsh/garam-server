@@ -58,47 +58,62 @@ SELECT pg_advisory_xact_lock(hashtextextended(b.org_grn, 0)) FROM registered_bot
 UPDATE registered_bots SET state = 'ended', ended_at = now()
 WHERE grn = @grn AND state <> 'ended';
 
+-- name: BotMailOrg :one
+-- The organization of a bot that may hold and write mail now, empty for
+-- any other.
+SELECT COALESCE(bot_mail_org(@bot::text), '')::text AS org_grn;
+
 -- name: SendRegisteredBotMail :one
-INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
-SELECT b.grn, @person_grn::text, 'in', @body::text
-FROM registered_bots b
-WHERE b.grn = @bot_grn AND b.state = 'active'
+-- Mail from a member, or from another bot of the same organization,
+-- which answers the mail in_reply_to names where it names one.
+INSERT INTO registered_bot_mail (bot_grn, person_grn, from_bot_grn, direction, body, in_reply_to)
+SELECT @bot_grn::text, sqlc.narg('person_grn')::text, sqlc.narg('from_bot_grn')::text, 'in', @body::text, sqlc.narg('in_reply_to')::text
+WHERE bot_mail_org(@bot_grn) IS NOT NULL
+  AND (sqlc.narg('from_bot_grn')::text IS NULL OR bot_mail_org(sqlc.narg('from_bot_grn')) = bot_mail_org(@bot_grn))
   AND (SELECT count(*) FROM registered_bot_mail w
-       WHERE w.bot_grn = b.grn AND w.direction = 'in' AND w.taken_at IS NULL) < @max_waiting::bigint
-RETURNING id, bot_grn, person_grn, direction, body, in_reply_to, created_at;
+       WHERE w.bot_grn = @bot_grn AND w.direction = 'in' AND w.taken_at IS NULL) < @max_waiting::bigint
+RETURNING id, bot_grn, COALESCE(person_grn, from_bot_grn)::text AS writer_grn, direction, body, in_reply_to, created_at;
 
 -- name: ListWaitingMailOfBot :many
-SELECT m.id, m.bot_grn, m.person_grn, m.direction, m.body, m.in_reply_to, m.created_at
-FROM registered_bot_mail m JOIN registered_bots b ON b.grn = m.bot_grn
-JOIN org_members s ON s.org_grn = b.org_grn AND s.user_grn = m.person_grn
-WHERE m.bot_grn = @bot_grn AND b.state = 'active'
-  AND m.direction = 'in' AND m.taken_at IS NULL
+SELECT m.id, m.bot_grn, COALESCE(m.person_grn, m.from_bot_grn)::text AS writer_grn, m.direction, m.body, m.in_reply_to, m.created_at
+FROM registered_bot_mail m
+WHERE m.bot_grn = @bot_grn AND m.direction = 'in' AND m.taken_at IS NULL
+  AND (EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn)
+    OR bot_mail_org(m.from_bot_grn) = bot_mail_org(m.bot_grn))
 ORDER BY m.created_at, m.id
 LIMIT @max;
 
 -- name: TakeRegisteredBotMail :one
 UPDATE registered_bot_mail m SET taken_at = COALESCE(m.taken_at, now())
-FROM registered_bots b
-WHERE m.id = @id AND m.direction = 'in' AND b.grn = m.bot_grn
-  AND m.bot_grn = @bot_grn AND b.state = 'active'
+WHERE m.id = @id AND m.direction = 'in' AND m.bot_grn = @bot_grn AND bot_mail_org(m.bot_grn) IS NOT NULL
 RETURNING m.id;
 
+-- name: GetMailOfBot :one
+-- One piece of mail the bot holds, taken or not, whose writer is still
+-- of its organization.
+SELECT m.id, m.bot_grn, COALESCE(m.person_grn, m.from_bot_grn)::text AS writer_grn, m.direction, m.body, m.in_reply_to, m.created_at
+FROM registered_bot_mail m
+WHERE m.id = @id AND m.bot_grn = @bot_grn AND m.direction = 'in'
+  AND (EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn)
+    OR bot_mail_org(m.from_bot_grn) = bot_mail_org(m.bot_grn));
+
 -- name: ReplyRegisteredBotMail :one
+-- The bot's answer to a member. An answer to a bot is mail for it,
+-- which SendRegisteredBotMail stores.
 INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body, in_reply_to)
 SELECT m.bot_grn, m.person_grn, 'out', @body, m.id
-FROM registered_bot_mail m JOIN registered_bots b ON b.grn = m.bot_grn
-JOIN org_members s ON s.org_grn = b.org_grn AND s.user_grn = m.person_grn
-WHERE m.id = @id AND m.direction = 'in' AND m.bot_grn = @bot_grn AND b.state = 'active'
-RETURNING id, bot_grn, person_grn, direction, body, in_reply_to, created_at;
+FROM registered_bot_mail m
+JOIN org_members s ON s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn
+WHERE m.id = @id AND m.direction = 'in' AND m.bot_grn = @bot_grn
+RETURNING id, bot_grn, COALESCE(person_grn, from_bot_grn)::text AS writer_grn, direction, body, in_reply_to, created_at;
 
 -- name: ListRegisteredBotReplies :many
-SELECT id, bot_grn, person_grn, direction, body, in_reply_to, created_at
+SELECT id, bot_grn, COALESCE(person_grn, from_bot_grn)::text AS writer_grn, direction, body, in_reply_to, created_at
 FROM registered_bot_mail m
-WHERE m.person_grn = @person_grn AND m.direction = 'out'
+WHERE m.person_grn = @person_grn::text AND m.direction = 'out'
   AND (m.created_at < @before OR (m.created_at = @before AND m.id > @after_id::text))
-  AND EXISTS (SELECT 1 FROM registered_bots b JOIN org_members om
-              ON om.org_grn = b.org_grn AND om.user_grn = m.person_grn
-              WHERE b.grn = m.bot_grn AND b.state = 'active')
+  AND EXISTS (SELECT 1 FROM org_members om
+              WHERE om.org_grn = bot_mail_org(m.bot_grn) AND om.user_grn = m.person_grn)
 ORDER BY m.created_at DESC, m.id
 LIMIT @max;
 
