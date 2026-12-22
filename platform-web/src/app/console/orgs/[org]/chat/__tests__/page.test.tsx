@@ -744,7 +744,7 @@ describe("the organization's Chat", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  describe("with the caller's last message unanswered", () => {
+  describe("with a message of the caller's unanswered", () => {
     const asked = (sentAt: string, to = CLUSTER_BOT) => ({
       messages: [{ ...message("1", ALICE, to, "are you there"), sentAt }],
       canPost: true,
