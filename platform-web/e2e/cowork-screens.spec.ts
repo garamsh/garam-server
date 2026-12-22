@@ -31,6 +31,27 @@ test("deletes a page for good from the trash, on a narrow screen", async ({
   await expect(page.getByText("Trash is empty")).toBeVisible();
 });
 
+test("keeps a title typed slowly, its spaces with it", async ({
+  page,
+  signedIn,
+}) => {
+  const made = await makePage(signedIn, { title: "Launch plan" });
+  await page.goto(`/console/orgs/${signedIn.orgSlug}/cowork/${made.id}`);
+  await expectHydrated(page);
+  const title = page.getByRole("textbox", { name: "Title" });
+
+  await title.click();
+  await page.keyboard.press("End");
+  // Slow enough for each letter to be answered before the next.
+  await page.keyboard.type(" for us", { delay: 300 });
+
+  await expect(title).toHaveText("Launch plan for us");
+  await expect
+    .poll(async () => (await readPage(signedIn, made.id)).title)
+    .toBe("Launch plan for us");
+  await expect(page.getByRole("status").first()).toHaveText("Saved");
+});
+
 test("marks a to-do done", async ({ page, signedIn }) => {
   const todo = await makePage(signedIn, {
     title: "Send the notes",
@@ -38,11 +59,9 @@ test("marks a to-do done", async ({ page, signedIn }) => {
   });
   await page.goto(`/console/orgs/${signedIn.orgSlug}/cowork/${todo.id}`);
   await expectHydrated(page);
-  const done = page.getByRole("button", { name: "Mark done" });
+  await page.getByRole("button", { name: "Doing" }).click();
+  await page.getByRole("menuitem", { name: "Done" }).click();
 
-  await done.click();
-
-  await expect(done).toHaveCount(0);
   await expect
     .poll(async () => (await readPage(signedIn, todo.id)).properties?.status)
     .toBe("done");

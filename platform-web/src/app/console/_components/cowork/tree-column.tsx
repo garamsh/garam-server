@@ -62,11 +62,7 @@ function Rows({
   const router = useRouter();
   const location = parseConsolePath(usePathname());
   const current = location.kind === "org" ? (location.item ?? null) : null;
-  const port = usePort(
-    shell.people.find((p) => p.you)?.id ?? "",
-    org,
-    timeZone,
-  );
+  const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
   const own = useOwnAccess(port, shell.tree);
   const pages = useMemo(() => {
     const read = readTree(shell.tree, timeZone);

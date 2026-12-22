@@ -12,7 +12,7 @@ import { server } from "@/testing/setup";
 const PORTS = `${API_URL}/v1/orgs/acme/bots/rev/workspaces/main/ports`;
 
 /** What the test VNC server saw of its clients. */
-type Seen = { connections: number; pointer: number };
+type Seen = { connections: number; pointer: number; closed: number };
 
 /**
  * A VNC server that speaks RFB 3.8 over a WebSocket, as websockify
@@ -20,7 +20,7 @@ type Seen = { connections: number; pointer: number };
  * first update the client asks.
  */
 async function vncServer(reject: boolean) {
-  const seen: Seen = { connections: 0, pointer: 0 };
+  const seen: Seen = { connections: 0, pointer: 0, closed: 0 };
   const wss = new WebSocketServer({
     port: 0,
     host: "127.0.0.1",
@@ -29,6 +29,9 @@ async function vncServer(reject: boolean) {
   });
   wss.on("connection", (socket) => {
     seen.connections += 1;
+    socket.on("close", () => {
+      seen.closed += 1;
+    });
     let step = 0;
     socket.send(Buffer.from("RFB 003.008\n"));
     socket.on("message", (data: Buffer) => {
@@ -176,6 +179,26 @@ describe("bot screen", () => {
     await screen.findByRole("button", { name: "Watch only" });
     await user.pointer({ target: canvas, keys: "[MouseLeft]" });
     await waitFor(() => expect(vnc.seen.pointer).toBeGreaterThan(0));
+  });
+
+  it("hears nothing more of the socket once the person has left", async () => {
+    vnc = await vncServer(false);
+    fakeCanvas();
+    routes(vnc.port, "ok");
+    const { unmount } = render(
+      <BotScreen org="acme" bot="rev" workspaces={["main"]} />,
+    );
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "View screen" }));
+    await screen.findByRole("button", { name: "Operate" });
+
+    unmount();
+    // A state set now is one set after the page is gone: React reads
+    // `window` for it, and the run fails on the error.
+    vi.stubGlobal("window", undefined);
+    await vi.waitFor(() => expect(vnc.seen.closed).toBe(1));
+    await new Promise((done) => setTimeout(done, 50));
   });
 
   it("says the connection is refused where the preview host refuses the socket", async () => {

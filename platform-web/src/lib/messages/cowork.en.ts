@@ -16,7 +16,6 @@ export const coworkEn = {
     "Makes an empty canvas at the top level and opens it.",
   "cowork.newRoom": "New chat room",
   "cowork.newRoomSaid": "Makes a chat room at the top level and opens it.",
-  "cowork.markDone": "Mark done",
   "cowork.restored": "Restored “{name}”",
   "cowork.openRestored": "Open",
   "cowork.purge": "Delete for good",
@@ -135,7 +134,6 @@ export const coworkEn = {
   "cowork.prop.when": "When",
   "cowork.builtin": "This property is on every page and cannot be changed.",
   "cowork.trashed": "Moved “{name}” to the trash",
-  "cowork.askInChat": "Ask a bot in Chat.",
   "cowork.template.top":
     "A top page has no parent to hold its properties or template.",
   "cowork.template.saved": "Saved as a template",

@@ -17,16 +17,14 @@ export function KindActions({
   org,
   user,
   after,
-  timeZone,
 }: {
   org: string;
   user: string;
   after?: string;
-  timeZone: string;
 }) {
   const t = useTranslator();
   const router = useRouter();
-  const port = usePort(user, org, timeZone);
+  const port = usePort(user, org);
   const make = async (kind: "canvas" | "chat_room") => {
     try {
       const made = await port.createOfKind(kind, after);

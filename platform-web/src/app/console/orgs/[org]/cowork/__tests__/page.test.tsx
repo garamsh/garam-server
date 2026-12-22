@@ -253,16 +253,22 @@ describe("the palette's new kinds", () => {
   });
 });
 
-describe("a to-do's done button", () => {
-  const todo = (status?: string) =>
-    coworkPage({
-      id: "p-plan",
-      title: "Launch plan",
-      properties: status === undefined ? {} : { status },
-    });
-  const done = () => screen.queryByRole("button", { name: "Mark done" });
+/** Opens the page's ⋯ and answers the item called `name`. */
+async function more(name: string) {
+  const menu = await screen.findByRole("button", { name: "More" });
+  fireEvent.keyDown(menu, { key: "Enter" });
+  await screen.findByRole("menuitem", { name: /^Markdown/ });
+  return screen.queryByRole("menuitem", { name: new RegExp(`^${name}`) });
+}
 
-  it("writes done over the version read, then goes", async () => {
+describe("a to-do", () => {
+  it("is done from its status row, over the version read, and not from its ⋯", async () => {
+    const todo = (status: string) =>
+      coworkPage({
+        id: "p-plan",
+        title: "Launch plan",
+        properties: { status },
+      });
     const sent: unknown[] = [];
     answer([todo("doing")]);
     server.use(
@@ -273,22 +279,16 @@ describe("a to-do's done button", () => {
     );
     await open("p-plan");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
+    expect(await more("Mark done")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
-    await waitFor(() => expect(done()).toBeNull());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Doing" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Done" }));
+
+    await screen.findByRole("button", { name: "Done" });
     expect(sent).toEqual([{ version: 1, properties: { status: "done" } }]);
-  });
-
-  it.each([
-    ["a page with no status", undefined, "edit"],
-    ["a to-do already done", "done", "edit"],
-    ["a caller who may only view", "doing", "view"],
-  ] as const)("is not on %s", async (_, status, role) => {
-    answer([{ ...todo(status), access: { role, own: false } }]);
-    await open("p-plan");
-
-    await screen.findByRole("textbox", { name: "Title" });
-    expect(done()).toBeNull();
   });
 });
 
@@ -323,24 +323,12 @@ describe("a page on the shared screens", () => {
     await open("p-plan");
 
     expect(await screen.findByText("Ship it on Monday")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Unpin" })).toBeNull();
+    expect(await more("(Pin|Unpin)")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /^Export/ })).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveAttribute(
       "aria-readonly",
       "true",
-    );
-  });
-
-  it("takes the person to Chat to ask a bot", async () => {
-    answer([coworkPage({ id: "p-plan", title: "Launch plan" })]);
-    await open("p-plan");
-
-    await userEvent
-      .setup()
-      .click(await screen.findByRole("button", { name: "Ask a bot" }));
-
-    await waitFor(() =>
-      expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/chat"),
     );
   });
 

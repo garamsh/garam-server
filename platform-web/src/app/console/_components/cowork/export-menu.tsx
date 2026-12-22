@@ -5,6 +5,12 @@ import { useState } from "react";
 
 import { Button } from "@garam/design/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@garam/design/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -40,8 +46,76 @@ async function printPdf(href: string) {
 }
 
 /**
- * The page's ⋯ menu of mockup 14 screen 09: Export to Markdown, PDF or
- * HTML. `href` is the export route, which takes `?format=`.
+ * A page's export to Markdown, PDF or HTML, from its ⋯ menu. `href` is
+ * the export route, which takes `?format=`.
+ */
+export function ExportDialog({
+  href,
+  open,
+  close,
+}: {
+  href: string;
+  open: boolean;
+  close: () => void;
+}) {
+  const t = useTranslator();
+  const [failed, setFailed] = useState(false);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(on) => {
+        if (on) return;
+        setFailed(false);
+        close();
+      }}
+    >
+      <DialogContent
+        className="max-w-md gap-3"
+        onCloseAutoFocus={(e) => {
+          // The menu item that opened it is gone by now.
+          e.preventDefault();
+          document.querySelector<HTMLElement>("[data-page-more]")?.focus();
+        }}
+      >
+        <DialogTitle>{t("cowork.export")}</DialogTitle>
+        <DialogDescription className="sr-only">
+          {t("cowork.export")}
+        </DialogDescription>
+        <div className="flex flex-col items-start gap-1">
+          <Button variant="ghost" asChild>
+            <a href={`${href}?format=markdown`} download onClick={close}>
+              {t("cowork.export.markdown")}
+            </a>
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setFailed(false);
+              printPdf(href).then(close, () => setFailed(true));
+            }}
+          >
+            {t("cowork.export.pdf")}
+          </Button>
+          <Button variant="ghost" asChild>
+            <a href={`${href}?format=html`} download onClick={close}>
+              {t("cowork.export.html")}
+            </a>
+          </Button>
+        </div>
+        {failed && (
+          <p role="alert" className="text-sm text-destructive">
+            {t("cowork.export.failed")}
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The export of a page shared with the reader, whose screen has no ⋯
+ * menu: Markdown, PDF or HTML. `href` is the export route, which takes
+ * `?format=`.
  */
 export function ExportMenu({ href }: { href: string }) {
   const t = useTranslator();

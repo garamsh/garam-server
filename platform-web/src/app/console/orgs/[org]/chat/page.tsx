@@ -1,7 +1,6 @@
 import { MessagesSquare } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
 
 import { Markdown } from "@/components/markdown";
 import { getSession } from "@/features/auth";
@@ -19,8 +18,11 @@ import {
   tasksServed,
   type ChatMessages,
   type CoworkPerson,
+  type RefusableRead,
 } from "@/features/orgs";
+import { GaramApiError, GaramUnreachableError } from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
+import { logReadFailure } from "@/lib/log-read-failure";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
@@ -39,7 +41,11 @@ import { ChatTasks } from "../../../_components/tasks/chat-tasks";
 import { ANSWER_MS } from "./_components/answer-wait";
 import { Composer } from "./_components/composer";
 import { KeepFresh } from "./_components/keep-fresh";
-import { KeepThread, type Drawn } from "./_components/keep-thread";
+import {
+  ConnectionLost,
+  KeepThread,
+  type Drawn,
+} from "./_components/keep-thread";
 import { MarkRead } from "./_components/mark-read";
 import { openBot, type OpenBot } from "./_components/open-bot-profile";
 import { ThreadFrame } from "./_components/thread-frame";
@@ -74,28 +80,33 @@ type Translate = ReturnType<typeof translator>;
  * screen, shows the list itself (ADR-0276).
  * Opening a conversation marks it read. A read the server refused or
  * never answered is said, never shown as an empty chat. A conversation
- * is read again while it is open, so one already on show outlives a
- * read that failed (`KeepThread`).
+ * is read again while it is open, so one already on show outlives an
+ * outage (`KeepThread`).
  */
 export default async function ChatPage({ params, searchParams }: Params) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
   if (query.with === undefined) return (await drawChat(org, query)).page;
-  const { page, ...read } = await drawChat(org, query).catch(
-    (error: unknown) => {
-      // A redirect or a missing organization is an answer.
-      unstable_rethrow(error);
-      console.error(error);
-      const failure = Promise.reject<never>(error);
-      // Read in the browser, and only where nothing is on show.
-      failure.catch(() => {});
-      return { page: null, drawn: "failed" as const, latest: "", failure };
-    },
-  );
+  const { page, ...read } = await drawChat(org, query);
   return (
-    <KeepThread key={query.with} {...read}>
+    <KeepThread key={query.with} view={query.page ?? ""} {...read}>
       {page}
     </KeepThread>
   );
+}
+
+/** The session, a server error told as the outage it is. */
+async function sessionOrOutage(): ReturnType<typeof getSession> {
+  return (await getSession().catch(nullInOutage)) ?? { status: "unreachable" };
+}
+
+/** Null for a server that failed or never answered; throws the rest. */
+function nullInOutage(error: unknown): null {
+  const outage =
+    error instanceof GaramUnreachableError ||
+    (error instanceof GaramApiError && error.status >= 500);
+  if (!outage) throw error;
+  logReadFailure(error);
+  return null;
 }
 
 async function drawChat(org: string, query: Query): Promise<Drawing> {
@@ -111,7 +122,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       lookupRegisteredBots(org),
       lookupChatBots(org),
       lookupGroups(org),
-      getSession(),
+      sessionOrOutage(),
       open
         ? lookupChatMessages(org, open, query.page)
         : Promise.resolve(undefined),
@@ -133,16 +144,13 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   // An open conversation is drawn without the list, which is not on it.
   if (
     chats.status === "forbidden" ||
-    (chats.status === "unreachable" && thread?.status !== "ok")
+    (chats.status === "unreachable" && open === undefined)
   ) {
-    return {
-      ...whole(
-        <Pane t={t} title={t("chat.title")}>
-          <Failed status={chats.status} t={t} />
-        </Pane>,
-      ),
-      drawn: chats.status === "unreachable" ? "failed" : "whole",
-    };
+    return whole(
+      <Pane t={t} title={t("chat.title")}>
+        <Failed status={chats.status} t={t} />
+      </Pane>,
+    );
   }
   const me = session.status === "signed-in" ? session.user.grn : null;
   const listed =
@@ -233,7 +241,11 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     checkPermissions(org, { post: { action: "iam:chat.post" } }),
     // Who a task made from a message may be given to, where the server
     // holds tasks.
-    tasksServed().then((served) => (served ? lookupCoworkPeople(org) : null)),
+    tasksServed().then((served) =>
+      served && session.status === "signed-in"
+        ? lookupCoworkPeople(org).catch(nullInOutage)
+        : null,
+    ),
   ]);
   const frame = {
     org,
@@ -242,23 +254,15 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     caption: kind === "team" ? t("chat.group") : null,
     profile: bot?.profile ?? null,
   };
-  if (thread.status !== "ok") {
-    return {
-      ...whole(
-        <Pane t={t} thread>
-          <ThreadFrame key={open} {...frame}>
-            <Failed status={thread.status} t={t} />
-          </ThreadFrame>
-        </Pane>,
-      ),
-      drawn: thread.status === "unreachable" ? "failed" : "whole",
-    };
-  }
+  // Without the session nobody's words are known to be the reader's.
+  const page: RefusableRead<ChatMessages> =
+    session.status === "unreachable" ? session : thread;
   // The caller's last word, where the bot has not answered it.
-  const last = thread.data.messages.at(-1);
+  const last = page.status === "ok" ? page.data.messages.at(-1) : undefined;
   const asked =
     kind === "agent" &&
-    thread.data.canPost &&
+    page.status === "ok" &&
+    page.data.canPost &&
     !query.page &&
     last?.sender === me
       ? last
@@ -271,7 +275,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     asked !== undefined && declared !== undefined
       ? await lacksModel(org, declared.instance, slugFromGrn(open))
       : false;
-  const page = (
+  const drawing = (
     <Pane t={t} thread>
       <Thread
         asked={asked}
@@ -282,7 +286,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
         // The open conversation may be on another page of the list; an
         // unread count that is not known is asked to be marked.
         unread={conversations.find((c) => c.with === open)?.unread ?? 1}
-        page={thread.data}
+        page={page}
         pageToken={query.page}
         mayPost={permissions.get("post") !== "denied"}
         // The bot's own page, where the organization's records hold it.
@@ -299,15 +303,14 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       />
     </Pane>
   );
-  // Without the session nobody's words are known to be the reader's.
-  const failed = session.status === "unreachable";
   const missed =
     [chats, members, agents, bots, chatBots, groups].some(
       (list) => list.status === "unreachable",
     ) || bot?.read === false;
   return {
-    page,
-    drawn: failed ? "failed" : missed ? "partial" : "whole",
+    page: drawing,
+    drawn:
+      page.status === "unreachable" ? "failed" : missed ? "partial" : "whole",
     latest: last?.id ?? "",
   };
 }
@@ -393,7 +396,7 @@ function Thread({
   /** Whether the bot is declared with no way to a model. */
   noModel: boolean;
   unread: number;
-  page: ChatMessages;
+  page: RefusableRead<ChatMessages>;
   /** The token this page was read with, for a way back to the latest. */
   pageToken: string | undefined;
   /** Whether the caller's own `iam:chat.post` is not denied. */
@@ -407,14 +410,59 @@ function Thread({
   t: Translate;
 }) {
   const { org, grn, name } = frame;
-  const messages = page.messages;
-  const last = messages.at(-1);
   const thread = (token?: string) =>
     `${orgHref(org, "chat")}?${new URLSearchParams({
       with: grn,
       ...(token ? { page: token } : {}),
     })}`;
-  const canPost = withBot && page.canPost && mayPost;
+  const composer = (
+    <Composer org={org} to={grn} placeholder={t("chat.messageTo", { name })} />
+  );
+  if (page.status !== "ok") {
+    const down = page.status === "unreachable";
+    return (
+      <ThreadFrame
+        key={grn}
+        {...frame}
+        // An older page that was not read keeps what is being written.
+        foot={
+          down &&
+          pageToken &&
+          withBot &&
+          mayPost && (
+            <>
+              {/* Its place beside read messages, so it is not remounted. */}
+              {null}
+              {composer}
+            </>
+          )
+        }
+      >
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Failed status={page.status} t={t} />
+          {pageToken && (
+            <p className="text-center">
+              <Button asChild variant="ghost" size="sm">
+                <Link href={thread()}>{t("chat.latest")}</Link>
+              </Button>
+            </p>
+          )}
+        </div>
+        {down && (
+          <KeepFresh
+            org={org}
+            withGrn={grn}
+            latest={null}
+            waited={null}
+            awaiting={false}
+          />
+        )}
+      </ThreadFrame>
+    );
+  }
+  const { messages, nextPageToken } = page.data;
+  const last = messages.at(-1);
+  const canPost = withBot && page.data.canPost && mayPost;
 
   const working = bot?.answers === true && !noModel;
   const waited = asked ? Date.parse(read.now) - Date.parse(asked.sentAt) : null;
@@ -439,21 +487,20 @@ function Thread({
       key={grn}
       {...frame}
       foot={
-        canPost ? (
-          <Composer
-            org={org}
-            to={grn}
-            placeholder={t("chat.messageTo", { name })}
-          />
-        ) : (
-          <p className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-            {!withBot
-              ? t("chat.botsOnly")
-              : page.canPost
-                ? t("chat.readOnly")
-                : t("chat.closed", { name })}
-          </p>
-        )
+        <>
+          <ConnectionLost />
+          {canPost ? (
+            composer
+          ) : (
+            <p className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+              {!withBot
+                ? t("chat.botsOnly")
+                : page.data.canPost
+                  ? t("chat.readOnly")
+                  : t("chat.closed", { name })}
+            </p>
+          )}
+        </>
       }
     >
       <ThreadScroll
@@ -461,9 +508,9 @@ function Thread({
         latest={last?.id ?? ""}
         mine={last !== undefined && last.sender === me}
       >
-        {page.nextPageToken && (
+        {nextPageToken && (
           <Button asChild variant="ghost" size="sm" className="self-center">
-            <Link href={thread(page.nextPageToken)}>{t("chat.older")}</Link>
+            <Link href={thread(nextPageToken)}>{t("chat.older")}</Link>
           </Button>
         )}
         {messages.length === 0 ? (

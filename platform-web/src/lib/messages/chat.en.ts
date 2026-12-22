@@ -24,6 +24,7 @@ export const chatEn = {
   "chat.moreChats": "More chats",
   "chat.listUnavailable": "Couldn't read the chats.",
   "chat.moreFailed": "Couldn't read more chats.",
+  "chat.lost": "Not connected",
   "chat.today": "Today",
   "chat.yesterday": "Yesterday",
   "chat.back": "Back to the chats",

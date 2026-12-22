@@ -1,5 +1,5 @@
 import { expectHydrated } from "./axe";
-import { makePage, readSharing, shareOnly } from "./cowork";
+import { makePage, mayRead, readSharing, shareOnly } from "./cowork";
 import { expect, holdSession, test } from "./fixtures";
 import { seedMember } from "./seed";
 
@@ -48,6 +48,9 @@ test("a page taken from its reader closes, and what they had not kept is theirs 
       (await readSharing(signedIn, made.id)).shares.map((s) => s.recipient),
     )
     .not.toContain(member.userGrn);
+  // The list drops them a moment before their reads are refused, and the
+  // stopped clock lets the reader's page read once.
+  await expect.poll(() => mayRead(member, signedIn, made.id)).toBe(false);
 
   await title.click();
   await reader.keyboard.press("End");
