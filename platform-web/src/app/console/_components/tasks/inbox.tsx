@@ -1,6 +1,21 @@
 "use client";
 
+import {
+  InboxDoneLabel,
+  inboxDone,
+  InboxGroupHeading,
+  InboxHeading,
+  InboxInitial,
+  inboxRow,
+  InboxRowBody,
+  InboxRule,
+  inboxSegment,
+  inboxSegments,
+  inboxSegmentTab,
+} from "@garam/design/components/inbox";
+import { BotAvatar } from "@garam/design/components/bot-avatar";
 import type { Task } from "@garam/design/cowork/port/model.ts";
+import { StageIcon } from "@garam/design/cowork/task/stage.tsx";
 import { Button } from "@garam/design/ui/button";
 import {
   Tabs,
@@ -8,21 +23,22 @@ import {
   TabsList,
   TabsTrigger,
 } from "@garam/design/ui/tabs";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { LocalTime } from "@/components/local-time";
 import {
   answered,
   listMyDoneTasks,
   listMyTasks,
   taskModel,
 } from "@/features/orgs/actions";
-import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 import { Notices, useNotices } from "./notices";
+import { partyOf } from "./party";
+import { RowsLoading } from "./rows-loading";
 import { TaskPane } from "./task-pane";
 import { usePolled } from "./use-polled";
+import { When } from "./when";
 
 /** How often the lists are read again. */
 export const INBOX_MS = 10_000;
@@ -100,83 +116,99 @@ export function Inbox({
   const unread = notices.data?.unread ?? 0;
 
   return (
-    <Tabs value={tab} onValueChange={setTab}>
-      <TabsList aria-label={t("tasks.tabs")}>
-        <TabsTrigger value="tasks">
-          {t("tasks.tasks")}
-          {yours > 0 && <span>{yours}</span>}
-        </TabsTrigger>
-        <TabsTrigger value="notices">
-          {t("tasks.notifications")}
-          {unread > 0 && <span>{unread}</span>}
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="tasks">
-        <div className="grid min-w-0 gap-6 md:grid-cols-2">
-          <div
-            ref={list}
-            className={selected ? "hidden min-w-0 md:block" : "min-w-0"}
-          >
-            <TaskList
-              open={open.data}
-              failed={!!open.failure}
-              selected={selected && taskKey(selected)}
-              select={(task) => {
-                setHidden(narrow());
-                setBack(undefined);
-                setSelected(task);
-              }}
-            />
-          </div>
-          <div className={selected ? "min-w-0" : "hidden min-w-0 md:block"}>
-            {selected ? (
-              <div className="flex flex-col gap-4">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="self-start md:hidden"
-                  onClick={() => {
-                    setBack(taskKey(selected));
-                    setSelected(undefined);
-                  }}
-                >
-                  {t("tasks.back")}
-                </Button>
-                <TaskPane
-                  key={taskKey(selected)}
-                  org={selected.org}
-                  page={selected.page}
-                  seen={selected}
-                  person={person}
-                  takeFocus={hidden}
-                />
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t("tasks.choose")}
-              </p>
-            )}
-          </div>
-        </div>
-      </TabsContent>
-      <TabsContent value="notices">
-        <div className="flex flex-col gap-6">
+    <div
+      data-fill
+      className="flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0 md:h-dvh"
+    >
+      <Tabs
+        value={tab}
+        onValueChange={setTab}
+        className={`w-full shrink-0 gap-0 overflow-y-auto border-r px-2 md:w-105 ${selected ? "hidden md:flex" : ""}`}
+        ref={list}
+      >
+        <InboxHeading title={t("tasks.title")}>
+          <TabsList aria-label={t("tasks.tabs")} className={inboxSegments}>
+            <TabsTrigger
+              value="tasks"
+              className={`${inboxSegment} ${inboxSegmentTab}`}
+            >
+              {t("tasks.tasks")}
+              {yours > 0 && <span>{yours}</span>}
+            </TabsTrigger>
+            <TabsTrigger
+              value="notices"
+              className={`${inboxSegment} ${inboxSegmentTab}`}
+            >
+              {t("tasks.notifications")}
+              {unread > 0 && <span>{unread}</span>}
+            </TabsTrigger>
+          </TabsList>
+        </InboxHeading>
+        <TabsContent value="tasks" className="pb-2">
+          <TaskList
+            person={person}
+            open={open.data}
+            failed={!!open.failure}
+            selected={selected && taskKey(selected)}
+            select={(task) => {
+              setHidden(narrow());
+              setBack(undefined);
+              setSelected(task);
+            }}
+          />
+        </TabsContent>
+        <TabsContent value="notices" className="pb-4">
           <Notices notices={notices} />
-          {children}
-        </div>
-      </TabsContent>
-    </Tabs>
+          <InboxRule />
+          <div className="px-3">{children}</div>
+        </TabsContent>
+      </Tabs>
+      <section
+        aria-label={t("tasks.opened")}
+        className={`min-h-0 min-w-0 flex-1 flex-col ${selected ? "flex" : "hidden md:flex"}`}
+      >
+        {tab !== "tasks" ? null : selected ? (
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="m-2 self-start md:hidden touch:h-11"
+              onClick={() => {
+                setBack(taskKey(selected));
+                setSelected(undefined);
+              }}
+            >
+              {t("tasks.back")}
+            </Button>
+            <TaskPane
+              key={taskKey(selected)}
+              org={selected.org}
+              page={selected.page}
+              seen={selected}
+              person={person}
+              takeFocus={hidden}
+            />
+          </>
+        ) : (
+          <p className="px-8 py-9 text-sm text-muted-foreground">
+            {t("tasks.choose")}
+          </p>
+        )}
+      </section>
+    </div>
   );
 }
 
 // The open tasks under the stage each is at, in the order the server
 // answers them, and the done ones folded at the end.
 function TaskList({
+  person,
   open,
   failed,
   selected,
   select,
 }: {
+  person: string;
   open?: Awaited<ReturnType<typeof readOpen>>;
   failed: boolean;
   selected?: string;
@@ -186,12 +218,13 @@ function TaskList({
   const [donePages, setDonePages] = useState(0);
   const done = useDone(donePages);
 
-  const row = (task: Task, at: number | undefined, state: string) => (
+  const row = (task: Task, at: number | undefined, reason?: string) => (
     <li key={taskKey(task)}>
       <TaskRow
         task={task}
+        person={person}
         at={at}
-        state={state}
+        reason={reason}
         current={selected === taskKey(task)}
         select={() => select(task)}
       />
@@ -200,58 +233,74 @@ function TaskList({
 
   const stages = [...new Set((open?.tasks ?? []).map((one) => one.stage))];
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="flex min-w-0 flex-col">
       {failed && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
           {t("tasks.unread")}
         </p>
       )}
+      {!open && !failed && <RowsLoading />}
       {open?.tasks.length === 0 && (
-        <p role="note" className="text-sm text-muted-foreground">
+        <p role="note" className="px-3 py-2 text-sm text-muted-foreground">
           {t("tasks.noTasks")}
         </p>
       )}
-      {stages.map((stage) => {
+      {stages.map((stage, index) => {
         const of = (open?.tasks ?? []).filter((one) => one.stage === stage);
         const word = t(`cowork.task.stage.${stage}`);
         return (
-          <section key={stage}>
-            <h2 className="flex gap-2 px-3 py-1 text-xs font-semibold text-muted-foreground">
-              <span>{word}</span>
-              <span>{of.length}</span>
-            </h2>
+          <section key={stage} className="flex flex-col">
+            {index > 0 && <InboxRule />}
+            <InboxGroupHeading
+              icon={<StageIcon stage={stage} />}
+              label={word}
+              count={of.length}
+              yours={stage === "yours"}
+            />
             <ul aria-label={word} className="flex flex-col">
-              {of.map((one) =>
-                row(one, one.last.id ? one.last.at : undefined, word),
-              )}
+              {of.map((one) => {
+                const reason = reasonOf(one);
+                return row(
+                  one,
+                  one.last.id ? one.last.at : undefined,
+                  reason && t(reason),
+                );
+              })}
             </ul>
           </section>
         );
       })}
-      <Button
-        variant="ghost"
-        size="sm"
+      {stages.length > 0 && <InboxRule />}
+      <button
+        type="button"
         aria-expanded={donePages > 0}
         onClick={() => setDonePages(donePages > 0 ? 0 : 1)}
-        className="justify-start text-muted-foreground"
+        className={inboxDone}
       >
-        {donePages > 0 ? (
-          <ChevronDownIcon aria-hidden />
-        ) : (
-          <ChevronRightIcon aria-hidden />
-        )}
-        {t("cowork.task.stage.done")}
-        {!!open?.counts.done && <span>{open.counts.done}</span>}
-      </Button>
+        <InboxDoneLabel
+          label={t("cowork.task.stage.done")}
+          action={
+            donePages > 0
+              ? t("tasks.hideDone")
+              : open?.counts.done
+                ? t("tasks.showDone", { count: open.counts.done })
+                : undefined
+          }
+        />
+      </button>
       {donePages > 0 && (
         <>
           {!!done.failure && (
-            <p role="status" className="text-sm text-muted-foreground">
+            <p
+              role="status"
+              className="px-3 py-2 text-sm text-muted-foreground"
+            >
               {t("tasks.unread")}
             </p>
           )}
+          {!done.data && !done.failure && <RowsLoading />}
           {done.data?.tasks.length === 0 && (
-            <p role="note" className="text-sm text-muted-foreground">
+            <p role="note" className="px-3 py-2 text-sm text-muted-foreground">
               {t("tasks.noDone")}
             </p>
           )}
@@ -263,7 +312,7 @@ function TaskList({
               const answer = one.answered?.answer;
               const words =
                 answer && ("label" in answer ? answer.label : answer.words);
-              return row(one, one.doneAt, words || t("cowork.task.stage.done"));
+              return row(one, one.doneAt, words);
             })}
           </ul>
           {done.data?.more && (
@@ -271,7 +320,7 @@ function TaskList({
               variant="ghost"
               size="sm"
               onClick={() => setDonePages(donePages + 1)}
-              className="self-start"
+              className="self-start touch:h-11"
             >
               {t("tasks.more")}
             </Button>
@@ -282,43 +331,60 @@ function TaskList({
   );
 }
 
+// Why a row asks for a look, where what the list is told says it.
+function reasonOf({ stage, questions, last }: Task) {
+  if (stage === "doing") return "tasks.row.working" as const;
+  if (stage !== "yours") return undefined;
+  if (questions > 0) return "tasks.row.decide" as const;
+  if (last.move === "return") return "tasks.row.check" as const;
+  if (last.move === "assign") return "tasks.row.new" as const;
+  return undefined;
+}
+
 function TaskRow({
   task,
+  person,
   at,
-  state,
+  reason,
   current,
   select,
 }: {
   task: Task;
+  person: string;
   at?: number;
-  state: string;
+  reason?: string;
   current: boolean;
   select: () => void;
 }) {
   const t = useTranslator();
-  const locale = useLocale();
-  // Who it waits for, and otherwise who asked for it.
-  const who =
-    task.stage === "waiting" ? (task.next ?? task.assignee) : task.requestedBy;
+  const who = partyOf(task, person);
+  // The person's own name is never said to them.
+  const self = who.id === person;
+  const name = self
+    ? t("cowork.task.task.myself")
+    : who.name || t("tasks.unknownSender");
   return (
     <button
       type="button"
       data-task={taskKey(task)}
       aria-current={current ? "true" : undefined}
       onClick={select}
-      className="flex w-full min-w-0 flex-col gap-1 rounded-md px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-accent"
+      className={inboxRow}
     >
-      <span className="max-w-full font-medium wrap-anywhere">
-        {task.title || t("tasks.untitled")}
-      </span>
-      <span className="flex max-w-full flex-wrap gap-x-2 text-xs text-muted-foreground wrap-anywhere">
-        <span>{who.name || t("tasks.unknownSender")}</span>
-        <span>{task.orgName || task.org}</span>
-        <span>{state}</span>
-        {at !== undefined && (
-          <LocalTime value={new Date(at).toISOString()} locale={locale} />
-        )}
-      </span>
+      <InboxRowBody
+        avatar={
+          who.bot ? (
+            <BotAvatar botId={who.id} size={36} className="shrink-0" />
+          ) : (
+            <InboxInitial name={name} />
+          )
+        }
+        title={task.title || t("tasks.untitled")}
+        time={at !== undefined && <When value={new Date(at).toISOString()} />}
+        sender={self ? undefined : name}
+        organization={task.orgName || task.org}
+        reason={reason}
+      />
     </button>
   );
 }
