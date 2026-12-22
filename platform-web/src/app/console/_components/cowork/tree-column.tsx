@@ -17,7 +17,7 @@ import { IntentLink } from "../intent-link";
 import { parseConsolePath } from "../navigation";
 import { useOwnAccess } from "./access";
 import { useCoworkEnv } from "./env";
-import { coworkHref } from "./links";
+import { coworkHref, TYPE_ICON } from "./links";
 import { usePort } from "./ports";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
@@ -77,6 +77,10 @@ function Rows({
   }, [shell.tree, timeZone, own]);
   const roles = useMemo(
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
+    [shell.tree],
+  );
+  const kinds = useMemo(
+    () => new Map(shell.tree.map((p) => [p.id, p.kind])),
     [shell.tree],
   );
   const run = async (work: () => Promise<unknown>) => {
@@ -147,6 +151,7 @@ function Rows({
           owner: shell.people.find((p) => p.owner)?.id ?? "",
           orgDefault: "edit",
         }}
+        iconOf={(page) => TYPE_ICON[kinds.get(page.id) ?? "page"]}
         onOpen={open}
         onNewPage={(parent) => void create(parent)}
         onMove={(to) => void move(to)}
