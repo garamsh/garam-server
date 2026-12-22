@@ -298,6 +298,15 @@ const (
 	envCAKeyFile                 envName = "GARAM_CA_KEY_FILE"
 	envCoworkDevKeyFile          envName = "GARAM_COWORK_DEV_KEY_FILE"
 	envCoworkSealing             envName = "GARAM_COWORK_SEALING"
+	envCoworkS3Endpoint          envName = "GARAM_COWORK_S3_ENDPOINT"
+	envCoworkS3Region            envName = "GARAM_COWORK_S3_REGION"
+	envCoworkS3Bucket            envName = "GARAM_COWORK_S3_BUCKET"
+	envCoworkS3Prefix            envName = "GARAM_COWORK_S3_PREFIX"
+	envCoworkS3AccessKeyFile     envName = "GARAM_COWORK_S3_ACCESS_KEY_FILE"
+	envCoworkS3SecretKeyFile     envName = "GARAM_COWORK_S3_SECRET_KEY_FILE"
+	envCoworkFileLimit           envName = "GARAM_COWORK_FILE_LIMIT"
+	envCoworkFilesLimit          envName = "GARAM_COWORK_FILES_LIMIT"
+	envCoworkFileKeep            envName = "GARAM_COWORK_FILE_KEEP"
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
@@ -390,9 +399,10 @@ const requestReadTimeout = 30 * time.Second
 // largest body a specification admits is a message submission's 65536
 // characters (ADR-0034), which weighs 768 KiB where a caller spends
 // twelve bytes on each as an escaped surrogate pair; this is the next
-// power of two above that. Two bodies are bounded otherwise: an
+// power of two above that. Some bodies are bounded otherwise: an
 // instance's report at REP-6's 4 MiB (boundedBodies), and a file of the
-// Cowork or of an order at its own 8 MiB (boundedAPIBodies).
+// Cowork or of an order at its own 8 MiB and a part of a Cowork file at
+// its own size (boundedAPIBodies).
 const maxRequestBody = 1 << 20
 
 // instanceRegistrationLimit reads how many instance registrations one

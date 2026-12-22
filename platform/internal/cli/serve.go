@@ -49,6 +49,7 @@ import (
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/pluginregistry"
 )
@@ -114,6 +115,17 @@ func serveAPI(cmd *cobra.Command) error {
 	keys, err := coworkKeys()
 	if err != nil {
 		return err
+	}
+
+	// Cowork files are kept in a store of their own (ADR-0385). One that
+	// is down does not hold the start back, since every other page is
+	// served without it.
+	files, err := coworkFileSettings()
+	if err != nil {
+		return err
+	}
+	if files.Store != nil {
+		go reachCoworkFileStore(ctx, obs.logger, files.Store)
 	}
 
 	ttl, err := time.ParseDuration(envOr(envSessionTTL, "168h"))
@@ -201,7 +213,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	documents := documentpg.New(pool, yjsEngine, keys)
+	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
+		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
+	})
+	go documents.ClearFiles(ctx, coworkFilesClearedEvery)
 	unsealed, err := newUnsealedRows(obs.registry)
 	if err != nil {
 		return err
@@ -415,6 +430,8 @@ func boundedAPIBodies(next http.Handler) http.Handler {
 		"PUT /v1/orgs/{org}/cowork/nodes/{node}/file":      document.MaxFileBytes,
 		"POST /v1/store/files":                             product.MaxFileBytes,
 		"POST /v1/orgs/{org}/product-orders/{order}/files": product.MaxFileBytes,
+		// A byte past a part, which the route refuses in its own words.
+		"PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}": cowork.PieceSize + 1,
 	}
 	files := http.NewServeMux()
 	for pattern := range limits {

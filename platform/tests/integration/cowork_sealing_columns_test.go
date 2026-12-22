@@ -19,11 +19,12 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
-// sealedInPlace are the columns of 000185, 000187 and 000188 that hold
+// sealedInPlace are the columns of 000185 and later that hold
 // their sealed values themselves (ADR-0379 decision 3).
 var sealedInPlace = []string{
 	"cowork_changes.note", "cowork_changes.was", "cowork_comments.place", "cowork_live_checkpoints.state", "cowork_node_versions.name",
 	"cowork_task_moves.said", "cowork_questions.said", "cowork_answers.said",
+	"cowork_blobs.file_key", "cowork_blobs.name", "cowork_blobs.media_type",
 }
 
 // readableColumns are the columns of the Cowork's tables that stay
@@ -31,6 +32,8 @@ var sealedInPlace = []string{
 // in what order, and the wrapped keys.
 var readableColumns = []string{
 	"cowork_answers.by_grn",
+	"cowork_blob_pieces.org_grn", "cowork_blob_pieces.state",
+	"cowork_blobs.org_grn", "cowork_blobs.started_by", "cowork_blobs.state",
 	"cowork_block_marks.block", "cowork_block_marks.bot_grn",
 	"cowork_bot_writes.bot_grn", "cowork_bot_writes.org_grn",
 	"cowork_changes.by_grn", "cowork_changes.cause", "cowork_changes.cause_principal",
@@ -42,6 +45,7 @@ var readableColumns = []string{
 	"cowork_nodes.author_grn", "cowork_nodes.editor_grn", "cowork_nodes.kind", "cowork_nodes.org_grn",
 	"cowork_nodes.position", "cowork_nodes.reserved",
 	"cowork_notices.bot_grn", "cowork_notices.by_grn", "cowork_notices.kind", "cowork_notices.user_grn",
+	"cowork_object_deletions.org_grn",
 	"cowork_page_bytes.org_grn", "cowork_pins.org_grn",
 	"cowork_publications.org_grn", "cowork_publications.published_by", "cowork_publications.token",
 	"cowork_questions.by_grn",

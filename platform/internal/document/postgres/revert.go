@@ -252,12 +252,25 @@ func (r *revert) content(ctx context.Context, cur document.Node, was document.No
 		return 0, err
 	}
 	next.Properties = document.KeepServer(cur.Properties, held)
+	// A version that recorded no file says nothing about it, so the page
+	// keeps the one it has (ADR-0385 decision 8).
+	other := was.FileID != "" && (cur.File == nil || cur.File.ID != was.FileID)
+	if other {
+		if next.File, err = r.q.fileInfo(ctx, r.org, was.FileID); err != nil {
+			return 0, err
+		}
+	}
 	same, err := sameContent(cur, next)
 	if err != nil || same {
 		return 0, err
 	}
 	if err := r.may(cur.ID); err != nil {
 		return 0, err
+	}
+	if other {
+		if err := r.q.putFile(ctx, mustID(cur.ID), mustID(was.FileID)); err != nil {
+			return 0, err
+		}
 	}
 	return cur.Version + 1, r.store.putBack(ctx, r.q, r.org, cur, &next, write{
 		kind: kindRevert, why: r.why, status: true, loses: func(id string) bool { return r.may(id) == nil },

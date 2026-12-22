@@ -184,6 +184,26 @@ api:
     providers: providers.json
     key: connection-kek.hex
     clientSecrets: []
+  # Where Cowork files are kept (ADR-0385): an S3-compatible store,
+  # addressed by path. Set endpoint, region, bucket, prefix and
+  # credentials.secretName, or none of them; with none no new file is
+  # taken. The bucket is private and garam makes none. credentials names
+  # the Secret and its keys holding the access key and the secret key.
+  # fileLimit and filesLimit are bytes, of one file and of an
+  # organization's files, and keep is how long a deleted file's objects
+  # stay; empty takes 500 MiB, 10 GiB and 168h.
+  coworkFiles:
+    endpoint: ""
+    region: ""
+    bucket: ""
+    prefix: ""
+    credentials:
+      secretName: ""
+      accessKeyKey: access-key
+      secretKeyKey: secret-key
+    fileLimit: ""
+    filesLimit: ""
+    keep: ""
   # Delivers the policy feed to the policy service (ADR-0140), which is
   # a required part of every deployment (ADR-0146), so the rest are
   # required and the render refuses a partial setting. None of these

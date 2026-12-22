@@ -107,6 +107,32 @@ func (s tellingCowork) NameVersion(_ context.Context, _ grn.GRN, _, _ string, ve
 		Properties: document.Properties{"note": json.RawMessage(`"` + kept + `"`)}, Sheet: &cowork.Sheet{Template: kept}}, nil
 }
 
+// The upload the store answers is of the four bytes the test sends, and
+// its page has another file since.
+func (s tellingCowork) StartUpload(context.Context, grn.GRN, string, document.UploadDraft) (document.Upload, error) {
+	return document.Upload{ID: anyUpload, Size: 4, New: true}, nil
+}
+
+func (s tellingCowork) Upload(ctx context.Context, org grn.GRN, by, _ string) (document.Upload, error) {
+	return s.StartUpload(ctx, org, by, document.UploadDraft{})
+}
+
+func (s tellingCowork) PutUploadPart(context.Context, grn.GRN, string, string, int, []byte) error {
+	return nil
+}
+
+func (s tellingCowork) FinishUpload(context.Context, grn.GRN, string, string) (document.Node, error) {
+	n := s.told(document.Node{ID: liveID, Version: 2})
+	n.File = &document.FileInfo{ID: liveID, Name: kept, MediaType: kept}
+	return n, nil
+}
+
+func (s tellingCowork) CancelUpload(context.Context, grn.GRN, string, string) error { return nil }
+
+func (s tellingCowork) HoldPiece(document.Way, grn.GRN, string, string) (func(), error) {
+	return func() {}, nil
+}
+
 // tellingLive is a page whose live state says kept.
 type tellingLive struct{ *liveStub }
 
@@ -159,6 +185,11 @@ var coworkWrites = map[string]coworkWrite{
 	"changeCoworkMemoryPage": {body: `{"version":1,"body":"Sent"}`},
 	"changeCoworkMemory":     {body: `{"version":1,"body":"Sent"}`},
 	"forgetCoworkMemory":     {body: ``},
+	// A file gives no page to anybody.
+	"startCoworkUpload":   {body: `{"name":"Sent","size":4}`},
+	"putCoworkUploadPart": {body: `Sent`},
+	"finishCoworkUpload":  {body: ``},
+	"cancelCoworkUpload":  {body: ``},
 }
 
 // TestCoworkWrites_EveryOneADelegatedTokenMakes calls every operation of
@@ -185,7 +216,7 @@ func TestCoworkWrites_EveryOneADelegatedTokenMakes(t *testing.T) {
 		return d, store
 	}
 	d, _ := setup(t)
-	known := map[string]string{"org": d.f.slug, "bot": d.slug, "page": liveID, "node": liveID, "question": anyQuestion, "Garam-Contract-Version": operator.ContractVersion}
+	known := map[string]string{"org": d.f.slug, "bot": d.slug, "page": liveID, "node": liveID, "question": anyQuestion, "upload": anyUpload, "part": "0", "Garam-Contract-Version": operator.ContractVersion}
 	unbuilt := unbuiltOperations(t)
 	met := 0
 	for _, op := range spectest.Operations(t, garamapi.OpenAPI, known) {
@@ -234,7 +265,10 @@ func TestCoworkWrites_EveryOneADelegatedTokenMakes(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), kept, "control: a token that may read is told")
 }
 
-const anyQuestion = "0e5f6a10-0000-4000-8000-00000000000f"
+const (
+	anyQuestion = "0e5f6a10-0000-4000-8000-00000000000f"
+	anyUpload   = "0e5f6a10-0000-4000-8000-00000000000e"
+)
 
 // TestCoworkWrites_AWriterIsToldWhatItSentAndWhatToWriteOver holds what
 // is left in such an answer.
