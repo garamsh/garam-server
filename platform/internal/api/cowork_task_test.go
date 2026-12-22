@@ -731,11 +731,9 @@ func TestCoworkQuestions_AreTextForABotAndAnExportAndNothingForThePublic(t *test
 		assert.Contains(t, rec.Body.String(), asked, format)
 	}
 
-	rec := f.do(t, "GET", "/v1/published/"+made.Page, "", nil)
+	rec := f.do(t, "GET", "/v1/published/"+made.Page, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	public := decodeBody[apigen.CoworkPublishedPage](t, rec).Html
-	assert.Contains(t, public, "one")
-	assert.NotContains(t, public, "question")
+	assert.Equal(t, "<p>one</p>\n", decodeBody[apigen.CoworkPublishedPage](t, rec).Html, "not the empty line it would be drawn as")
 }
 
 // Published answers a page whose link is its ID.
