@@ -271,7 +271,8 @@ type KeptReport struct {
 }
 
 // Report keeps r as caller's report in place of the one kept, with only
-// what names a declaration placed on caller (REP-5, REP-8). A record deleted meanwhile is operator.ErrClientInvalid.
+// what names a declaration placed on caller (REP-5, REP-8). A record
+// deleted meanwhile is operator.ErrClientInvalid.
 func (s *service) Report(ctx context.Context, caller grn.GRN, r Report) error {
 	if !app.IsInstanceGRN(caller) {
 		return operator.ErrClientInvalid
