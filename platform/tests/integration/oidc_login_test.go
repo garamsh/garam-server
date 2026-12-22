@@ -89,7 +89,7 @@ func newOIDCStack(t *testing.T) *oidcStack {
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)))
 	require.NoError(t, err)
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
-		sessions, nil, nil, nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)),
+		sessions, nil, authnpg.NewPasswordCredentialStore(p), nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour}).WithIdentity(issuer)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError})
 	listener.Config.Handler = http.StripPrefix("/api", handler)
