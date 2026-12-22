@@ -100,7 +100,7 @@ const TakeBackParser = parserFor<Schemas["CoworkPageTakeBackAnswer"]>()(
 );
 
 // How long one call waits. The browser sends Server Actions one at a
-// time, so a call that never answered would hold every save behind it.
+// time, so a write that never answered would hold every save behind it.
 const CALL_LIMIT_MS = 15_000;
 
 function called<T>(

@@ -1,6 +1,6 @@
 "use client";
 
-import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
+import { CoworkProvider, useEnv } from "@garam/design/cowork/env/env.tsx";
 import {
   PageTree,
   type TreeMove,
@@ -15,7 +15,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { IntentLink } from "../intent-link";
 import { parseConsolePath } from "../navigation";
-import { useOwnAccess } from "./access";
+import { moveReaches } from "./access";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
 import { usePort } from "./ports";
@@ -63,14 +63,16 @@ function Rows({
   const location = parseConsolePath(usePathname());
   const current = location.kind === "org" ? (location.item ?? null) : null;
   const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
-  const own = useOwnAccess(port, shell.tree);
+  const { people, teams } = useEnv();
+  // A row is marked where its page holds access of its own, which the
+  // tree says: no share list is read to draw it.
   const pages = useMemo(() => {
     const read = readTree(shell.tree, timeZone);
-    for (const [id, access] of Object.entries(own)) {
-      if (read[id]) read[id] = { ...read[id], ...access };
+    for (const { id, access } of shell.tree) {
+      if (access.own && read[id]) read[id] = { ...read[id], share: [] };
     }
     return read;
-  }, [shell.tree, timeZone, own]);
+  }, [shell.tree, timeZone]);
   const roles = useMemo(
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
     [shell.tree],
@@ -101,16 +103,30 @@ function Rows({
       open(made.id);
     });
 
-  const move = ({ id, parent, before, changesAccess }: TreeMove) =>
+  const rules = {
+    owner: shell.people.find((p) => p.owner)?.id ?? "",
+    orgDefault: "edit" as const,
+  };
+
+  const move = ({ id, parent, before }: TreeMove) =>
     run(async () => {
       const was = pages[id]?.parent ?? null;
       const siblings = childrenOf(was);
       const after = siblings[siblings.findIndex((p) => p.id === id) - 1]?.id;
       const rest = childrenOf(parent).filter((p) => p.id !== id);
       const at = before ? rest.findIndex((p) => p.id === before) : rest.length;
+      const reaches = moveReaches(
+        port,
+        shell.tree,
+        pages,
+        id,
+        parent,
+        { ...rules, teams },
+        people.map((p) => p.id),
+      );
       await port.movePage(id, parent, rest[at - 1]?.id);
       // Said after the move, with the way back.
-      if (changesAccess) {
+      if (await reaches) {
         notify(t("cowork.w.moveChangesAccess"), {
           label: t("cowork.moveBack"),
           run: () => void run(() => port.movePage(id, was, after)),
@@ -143,10 +159,7 @@ function Rows({
         pages={pages}
         current={current}
         roleOn={(page) => roles.get(page.id) ?? "view"}
-        rules={{
-          owner: shell.people.find((p) => p.owner)?.id ?? "",
-          orgDefault: "edit",
-        }}
+        rules={rules}
         iconOf={(page) => TYPE_ICON[kinds.get(page.id) ?? "page"]}
         onOpen={open}
         onNewPage={(parent) => void create(parent)}

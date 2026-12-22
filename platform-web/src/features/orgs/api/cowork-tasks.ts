@@ -11,10 +11,13 @@ import {
 
 import { questionModel, TASK_WAIT, taskModel } from "./cowork-task-model";
 import type { TaskReply } from "./cowork-task-reply";
-import * as reads from "./cowork-tasks-reads";
-import * as writes from "./cowork-tasks-writes";
+import * as reads from "./cowork-reads";
+import { ordering } from "./cowork-order";
+import * as actions from "./cowork-tasks-writes";
 import { replyStore } from "./cowork-unsent";
 import * as kept from "./task-storage";
+
+const writes = ordering(actions);
 
 /** A refusal of a task call, or no answer to it: status 0. */
 export class TaskError extends Error {
@@ -30,7 +33,8 @@ export class TaskError extends Error {
 
 /**
  * What a task call answered, or a status 0 refusal once it has waited
- * too long: Server Actions queue, so one may not have started yet.
+ * too long: a write is a Server Action, and those queue, so one may not
+ * have started yet.
  */
 export function answered<T>(work: Promise<TaskReply<T>>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -74,7 +78,7 @@ const asTask = <T>(work: Promise<T>) =>
     throw error;
   });
 
-const tasked = async (work: ReturnType<typeof writes.createTask>) =>
+const tasked = async (work: ReturnType<typeof actions.createTask>) =>
   taskModel(await answered(work));
 
 export function createTaskPort(org: string): Omit<TaskPort, "openTask"> {

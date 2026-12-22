@@ -1,8 +1,8 @@
 "use server";
 
 // The reads of tasks and notices (ADR-0377). Those a screen asks again
-// and again are Server Actions that answer a refusal rather than throw
-// it, so what is already drawn can stay.
+// and again are asked over GET (`cowork-read-table.ts`) and answer a
+// refusal rather than throw it, so what is already drawn can stay.
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { z } from "zod";
 
