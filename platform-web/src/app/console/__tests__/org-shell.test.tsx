@@ -254,11 +254,10 @@ describe("what the shell reads", () => {
 
     expect([...asked].sort()).toEqual([
       "GET /v1/me",
+      "GET /v1/me/chats",
       "GET /v1/orgs",
       "GET /v1/orgs/acme/bots",
-      "GET /v1/orgs/acme/chat",
       "GET /v1/orgs/acme/chat/bots",
-      "GET /v1/orgs/acme/groups",
       "GET /v1/orgs/acme/members",
       "GET /v1/orgs/acme/registered-bots",
       "POST /v1/orgs/acme/permission-checks",
@@ -269,31 +268,29 @@ describe("what the shell reads", () => {
 const ENG = "grn:acme/iam/group/eng";
 const BOT = "grn:acme/iam/registered-bot/helper";
 
-/** The chat of the caller, as the API answers its first page. */
+/** The chats of the caller, as the API answers their first page. */
 function answerChats(
-  chats: Record<string, unknown> | "denied",
+  chats:
+    | { conversations: object[]; unread: number; nextPageToken?: string }
+    | "denied",
   seen: string[] = [],
 ) {
   server.use(
-    http.get(`${API_URL}/v1/orgs/acme/chat`, ({ request }) => {
+    http.get(`${API_URL}/v1/me/chats`, ({ request }) => {
       seen.push(new URL(request.url).search);
       return chats === "denied"
         ? problem(403, "permission_denied", "no")
-        : HttpResponse.json(chats as Record<string, unknown>);
+        : HttpResponse.json({
+            ...chats,
+            conversations: chats.conversations.map((c) => ({
+              org: "acme",
+              orgName: "Acme",
+              teams: [],
+              moreTeams: 0,
+              ...c,
+            })),
+          });
     }),
-    http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
-      HttpResponse.json({
-        groups: [
-          {
-            grn: ENG,
-            orgGrn: "grn:root/iam/org/acme",
-            name: "Engineers",
-            roles: [],
-            grants: [],
-          },
-        ],
-      }),
-    ),
     http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({ bots: [] }),
     ),
@@ -319,6 +316,7 @@ describe("the chats the shell reads", () => {
       conversations: [
         {
           with: ENG,
+          withName: "Engineers",
           group: true,
           unread: 2,
           last: { ...sent, recipient: ENG, toGroup: true, body: "ship it" },
@@ -360,23 +358,16 @@ describe("the chats the shell reads", () => {
 
   it("are none, not a failed page, when the API does not answer", async () => {
     answerChats({ conversations: [], unread: 0 });
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
-    );
+    server.use(http.get(`${API_URL}/v1/me/chats`, () => HttpResponse.error()));
     await renderRead();
     expect(screen.getByText("Chats: none (-, next -)")).toBeInTheDocument();
   });
 
-  it("keep their names where a list of names was refused: the GRN's last segment", async () => {
+  it("name one the organization has no name for by the GRN's last segment", async () => {
     answerChats({
       conversations: [{ with: BOT, group: false, unread: 1 }],
       unread: 1,
     });
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
-        HttpResponse.json({ message: "no" }, { status: 403 }),
-      ),
-    );
 
     await renderRead();
 

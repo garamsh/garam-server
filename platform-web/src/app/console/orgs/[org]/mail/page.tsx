@@ -4,7 +4,7 @@ import { LocalTime } from "@/components/local-time";
 import Link from "next/link";
 
 import { getSession } from "@/features/auth";
-import { lookupMyOrgMail, slugFromGrn } from "@/features/orgs";
+import { lookupMyOrgMail } from "@/features/orgs";
 import { tasksServed } from "@/features/orgs/actions";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -26,8 +26,8 @@ type Params = {
 };
 
 /**
- * The mail an administrator sent to every member of the organization
- * (ADR-0282), newest first. Any member reads their own; it asks for no
+ * The mail administrators sent to every member of each organization of
+ * the reader (ADR-0282), newest first. Any member reads their own; it asks for no
  * permission and takes no reply. A list garam did not answer is said,
  * never shown as empty.
  */
@@ -81,8 +81,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     );
   }
 
-  const mail = read.data.mail.filter((one) => slugFromGrn(one.org) === org);
-  // A page may have more behind it, in this organization or another.
+  const mail = read.data.mail;
   const olderHref = read.data.nextPageToken
     ? orgHref(
         org,

@@ -58,7 +58,7 @@ export async function OrgShellRead({
       ),
     )
     .map((entry) => entry.segment);
-  const chats = hidden.includes("chat") ? null : await readChats(slug, members);
+  const chats = hidden.includes("chat") ? null : await readChats(slug);
 
   const missed =
     orgs?.status !== "ok" ||

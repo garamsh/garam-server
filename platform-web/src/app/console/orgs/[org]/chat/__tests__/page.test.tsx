@@ -55,7 +55,28 @@ const message = (
   sentAt: "2026-12-13T09:00:00Z",
 });
 
+const NAMES: Record<string, string> = {
+  "grn:acme/iam/group/eng": "Engineering",
+  "grn:acme/iam/registered-bot/live": "Live bot",
+};
+
 const denied = () => problem(403, "permission_denied", "no");
+
+/** `listMyChats` over what one organization's chat holds. */
+const mine = (chat: JsonBodyType) => {
+  const read = chat as { conversations: { with: string }[] };
+  return HttpResponse.json({
+    ...read,
+    conversations: read.conversations.map((c) => ({
+      org: "acme",
+      orgName: "Acme",
+      withName: NAMES[c.with],
+      teams: [],
+      moreTeams: 0,
+      ...c,
+    })),
+  });
+};
 
 /** The chat reads of one organization; the registered bots are none. */
 function answer(
@@ -69,6 +90,9 @@ function answer(
       seen.push(new URL(request.url));
       return chat === "denied" ? denied() : HttpResponse.json(chat);
     }),
+    http.get(`${API_URL}/v1/me/chats`, () =>
+      chat === "denied" ? denied() : mine(chat),
+    ),
     http.get(`${API_URL}/v1/orgs/acme/chat/messages`, ({ request }) =>
       (seen.push(new URL(request.url)), thread) === "denied"
         ? denied()
@@ -411,7 +435,7 @@ describe("the organization's Chat", () => {
 
   it("says an unanswered read as unreachable", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/me/chats`, () => HttpResponse.error()),
       http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({ bots: [] }),
       ),
@@ -1172,7 +1196,7 @@ describe("the organization's Chat", () => {
         http.get(`${API_URL}/v1/orgs/acme/chat/messages`, () =>
           HttpResponse.error(),
         ),
-        http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
+        http.get(`${API_URL}/v1/me/chats`, () => HttpResponse.error()),
       );
       await redraw("41");
 

@@ -10,10 +10,16 @@ import type { OrgRole } from "./org-role";
 
 /** One chat of the caller as the list column and the dock draw it (ADR-0276). */
 export type ShellChat = {
+  /** The identifier and name of the organization the chat is in. */
+  org: string;
+  orgName: string;
+  /** Up to three of the other one's teams there, and how many more. */
+  teams: readonly string[];
+  moreTeams: number;
   /** The GRN of the other participant, or of the group. */
   with: string;
   group: boolean;
-  /** The name the organization's lists gave it, else the GRN's last segment. */
+  /** The name the organization has for it, else the GRN's last segment. */
   name: string;
   unread: number;
   /** When the last message was said. */
@@ -29,6 +35,13 @@ export type ShellChats = {
   rows: readonly ShellChat[];
   next: string | null;
   unread: number;
+  /** What the times are read against: the moment and zone of the read. */
+  read: { now: string; timeZone: string };
+  /**
+   * The organizations whose chats this page is without, each with the
+   * token it was asked with, which reads them again.
+   */
+  missed: readonly { org: string; name: string; token: string | null }[];
   /**
    * Whether the organization has a bot to start a chat with; false
    * leaves New chat out of the column. Left out where it was not read.

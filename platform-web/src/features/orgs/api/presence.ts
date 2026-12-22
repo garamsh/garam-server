@@ -23,6 +23,43 @@ const PresenceListParser = parserFor<PresenceList>()(
   }),
 );
 
+/** A status as a face draws it: a bot at work is said as that. */
+export type FaceStatus = PresenceStatus | "working";
+
+// The pinned SDK's entry has no `working` yet; the contract's has.
+type Statuses = { entries: { who: string; status: FaceStatus }[] };
+
+const StatusesParser = parserFor<Statuses>()(
+  z.object({
+    entries: z.array(
+      z.object({
+        who: z.string(),
+        status: z.enum(["online", "away", "offline", "working"]),
+      }),
+    ),
+  }),
+);
+
+/**
+ * `lookupPresence` asking also who is at work (`states=working`), which
+ * a garam that does not serve it answers as `online`.
+ */
+export async function lookupStatuses(
+  org: string,
+): Promise<RefusableRead<ReadonlyMap<string, FaceStatus>>> {
+  const read = await refusableRead(
+    garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/presence?states=working`,
+      StatusesParser,
+    ),
+  );
+  if (read.status !== "ok") return read;
+  return {
+    status: "ok",
+    data: new Map(read.data.entries.map((e) => [e.who, e.status])),
+  };
+}
+
 const WorkItemListParser = parserFor<components["schemas"]["WorkItemList"]>()(
   z.object({
     items: z.array(

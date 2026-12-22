@@ -9,7 +9,7 @@ import {
   lookupAgents,
   lookupChatBots,
   lookupChatMessages,
-  lookupChats,
+  lookupMyChats,
   lookupCoworkPeople,
   lookupGroups,
   lookupOrgMembers,
@@ -119,7 +119,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
 
   const [chats, members, agents, bots, chatBots, groups, session, thread] =
     await Promise.all([
-      lookupChats(org),
+      lookupMyChats(),
       lookupOrgMembers(org),
       lookupAgents(org),
       lookupRegisteredBots(org),
@@ -158,12 +158,13 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const me = session.status === "signed-in" ? session.user.grn : null;
   const listed =
     chats.status === "ok" ? chats.data : { conversations: [], unread: 0 };
-  const conversations = listed.conversations;
+  const conversations = listed.conversations.filter((c) => c.org === org);
   const candidates = startable(me, new Set(conversations.map((c) => c.with)));
 
+  const listedChats = shellChats(listed, timeZone);
   if (open === undefined || thread === undefined) {
     const newChat = orgHref(org, "chat?new=1");
-    if (candidates.length === 0 && conversations.length === 0) {
+    if (candidates.length === 0 && listed.conversations.length === 0) {
       // Nothing to open and nobody to start one with: one line, and
       // where a bot is made.
       return whole(
@@ -187,7 +188,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     );
     // With no chat at all there is nothing for a dialog to lie over, so
     // the pane lists the bots however the page was asked for.
-    if (conversations.length === 0) {
+    if (listed.conversations.length === 0) {
       return whole(
         <Pane t={t}>
           <section
@@ -210,11 +211,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           <div className="pt-2">
             <SearchButton />
           </div>
-          <ChatList
-            org={org}
-            chats={shellChats(listed, nameOf)}
-            preview={read}
-          />
+          <ChatList org={org} chats={listedChats} preview />
         </div>
         <div className="flex flex-1 flex-col max-md:hidden">
           <EmptyState
@@ -259,6 +256,8 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     name: nameOf(open),
     caption: kind === "team" ? t("chat.group") : null,
     profile: bot?.profile ?? null,
+    // Where the chat is on the first page, whose it is comes with it.
+    whose: listedChats.rows.find((c) => c.org === org && c.with === open),
   };
   // Without the session nobody's words are known to be the reader's.
   const page: RefusableRead<ChatMessages> =

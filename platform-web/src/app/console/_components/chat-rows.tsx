@@ -3,9 +3,12 @@
 import { MessagesSquare } from "lucide-react";
 
 import { MemberMark } from "@/components/member-mark";
+import type { FaceStatus } from "@/features/orgs";
 import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
+import { StatusFace } from "@garam/design/components/status-mark";
 import { UnreadDot } from "@garam/design/components/unread-dot";
+import { orgColor } from "@garam/design/lib/org-color";
 import { cn } from "@garam/design/lib/utils";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
@@ -40,88 +43,178 @@ export function ChatMark({
   );
 }
 
-/** One chat in the menu: its face, its name and what is unread. */
+/** The face of a chat's other end with how they stand, where known. */
+export function ChatFace({
+  grn,
+  name,
+  size,
+  status,
+}: {
+  grn: string;
+  name: string;
+  size: 32 | 36 | 44;
+  status?: FaceStatus;
+}) {
+  const t = useTranslator();
+  const face = <ChatMark grn={grn} name={name} size={size} />;
+  const kind = chatKind(grn);
+  if (kind === "team" || !status) return face;
+  const shown = kind === "agent" ? status : personStatus(status);
+  return (
+    <StatusFace
+      {...(kind === "agent"
+        ? { kind: "bot", status: shown }
+        : { kind: "person", status: personStatus(status) })}
+      size={size}
+      label={t(STATUS_WORD[shown])}
+    >
+      {face}
+    </StatusFace>
+  );
+}
+
+const personStatus = (status: FaceStatus) =>
+  status === "working" ? "online" : status;
+
+const STATUS_WORD = {
+  online: "people.presence.online",
+  away: "people.presence.away",
+  offline: "people.presence.offline",
+  working: "chat.working",
+} as const;
+
+/** Whose a chat is: the organization's mark, name and the other's teams. */
+export function ChatWhose({
+  chat,
+}: {
+  chat: Pick<ShellChat, "org" | "orgName" | "teams" | "moreTeams">;
+}) {
+  const t = useTranslator();
+  const [first, ...others] = chat.teams;
+  const more = others.length + chat.moreTeams;
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+      <OrgMark id={chat.org} name={chat.orgName} />
+      <span className="truncate">
+        {[chat.orgName, first, more > 0 && t("chat.moreTeams", { count: more })]
+          .filter(Boolean)
+          .join(" ")}
+      </span>
+    </span>
+  );
+}
+
+/** An organization's tinted first letter (ADR-0398). */
+export function OrgMark({ id, name }: { id: string; name: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-3.5 shrink-0 items-center justify-center rounded-sm text-badge font-semibold uppercase",
+        orgColor(id),
+      )}
+    >
+      {[...name][0]}
+    </span>
+  );
+}
+
+/** What a list draws its times against. */
+export type ReadAt = { now: string; timeZone: string };
+
+/** When a chat's last message was said: the time today, else the day. */
+function When({ at, read }: { at: string; read: ReadAt }) {
+  const t = useTranslator();
+  const locale = useLocale();
+  const timeZone = useTimeZone(read.timeZone);
+  return (
+    <time
+      dateTime={at}
+      suppressHydrationWarning
+      className="shrink-0 text-caption font-normal text-muted-foreground"
+    >
+      {dayOf(at, timeZone) === dayOf(read.now, timeZone)
+        ? clockOf(at, timeZone)
+        : dayName(at, { now: read.now, timeZone, locale, t })}
+    </time>
+  );
+}
+
+/**
+ * One chat in the menu: the face with its status, the name, when it was
+ * last said and whose it is.
+ */
 export function ChatRow({
-  org,
   chat,
   current,
+  status,
+  read,
   onNavigate,
 }: {
-  org: string;
   chat: ShellChat;
   /** Whether the chat is the one on screen. */
   current?: boolean;
+  status?: FaceStatus;
+  read: ReadAt;
   onNavigate?: () => void;
 }) {
   const t = useTranslator();
   return (
     <li>
       <IntentLink
-        href={chatHref(org, chat.with)}
+        href={chatHref(chat.org, chat.with)}
         onClick={onNavigate}
         aria-current={current ? "page" : undefined}
-        className="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground max-md:h-11"
+        className="flex h-12 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none [--status-surface:var(--sidebar)] hover:bg-sidebar-accent hover:[--status-surface:var(--sidebar-accent)] focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[--status-surface:var(--sidebar-accent)] max-md:h-14"
       >
-        <ChatMark grn={chat.with} name={chat.name} size={22} />
-        <span className="min-w-0 flex-1 truncate">{chat.name}</span>
-        {!current && chat.unread > 0 && (
-          <UnreadDot label={t("chat.unread", { count: chat.unread })} />
-        )}
+        <ChatFace grn={chat.with} name={chat.name} size={32} status={status} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">{chat.name}</span>
+            {!current && chat.unread > 0 && (
+              <UnreadDot label={t("chat.unread", { count: chat.unread })} />
+            )}
+            {chat.at && <When at={chat.at} read={read} />}
+          </span>
+          <ChatWhose chat={chat} />
+        </span>
       </IntentLink>
     </li>
   );
 }
 
-/** What a list on the page draws its times against. */
-export type ReadAt = { now: string; timeZone: string };
-
-/**
- * One chat in the page's own list, which a phone shows in place of the
- * menu's: its name and when its last message was said.
- */
+/** One chat in the page's own list, which a phone shows for the menu's. */
 export function ChatPreviewRow({
-  org,
   chat,
+  status,
   read,
 }: {
-  org: string;
   chat: ShellChat;
+  status?: FaceStatus;
   read: ReadAt;
 }) {
   const t = useTranslator();
-  const locale = useLocale();
-  const timeZone = useTimeZone(read.timeZone);
-  const when =
-    chat.at === null
-      ? null
-      : dayOf(chat.at, timeZone) === dayOf(read.now, timeZone)
-        ? clockOf(chat.at, timeZone)
-        : dayName(chat.at, { now: read.now, timeZone, locale, t });
   return (
     <li>
       <IntentLink
-        href={chatHref(org, chat.with)}
-        className="flex h-16 min-w-0 items-center gap-3 px-4 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        href={chatHref(chat.org, chat.with)}
+        className="flex h-16 min-w-0 items-center gap-3 px-4 outline-none hover:bg-accent hover:[--status-surface:var(--accent)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
       >
-        <ChatMark grn={chat.with} name={chat.name} size={44} />
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate font-semibold">
-            {chat.name}
+        <ChatFace grn={chat.with} name={chat.name} size={44} status={status} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-semibold">
+              {chat.name}
+            </span>
+            {chat.unread > 0 && (
+              <UnreadDot
+                label={t("chat.unread", { count: chat.unread })}
+                className="size-2"
+              />
+            )}
+            {chat.at && <When at={chat.at} read={read} />}
           </span>
-          {chat.unread > 0 && (
-            <UnreadDot
-              label={t("chat.unread", { count: chat.unread })}
-              className="size-2"
-            />
-          )}
-          {when && chat.at && (
-            <time
-              dateTime={chat.at}
-              className="shrink-0 text-caption text-muted-foreground"
-            >
-              {when}
-            </time>
-          )}
+          <ChatWhose chat={chat} />
         </span>
       </IntentLink>
     </li>
