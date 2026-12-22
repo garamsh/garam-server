@@ -1,20 +1,26 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ReportShellCowork } from "@/app/console/_components/cowork/report";
 import { ReportOrgShell } from "@/app/console/_components/org-shell";
 import {
   ShellSidebar,
   ShellSidebarFallback,
   ShellTopBar,
 } from "@/app/console/_components/shell-sidebar";
+import { coworkPage } from "@/testing/mocks/cowork";
 import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
+import { API_URL } from "@/testing/mocks/handlers";
+import { server } from "@/testing/setup";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import type { OrgRole } from "@/app/console/_components/org-role";
 import type { ShellChats } from "@/app/console/_components/org-shell";
 
 const path = vi.hoisted(() => ({ current: "/console/orgs/acme", search: "" }));
 const more = vi.hoisted(() => ({ moreChats: vi.fn() }));
+const bots = vi.hoisted(() => ({ shellBots: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => path.current,
@@ -22,7 +28,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(path.search),
 }));
 vi.mock("@/app/console/_components/load-more-chats", () => more);
+vi.mock("@/app/console/_components/read-shell-bots", () => bots);
 vi.mock("@/features/auth/actions", () => ({ logOut: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/set-locale", () => ({ setLocale: vi.fn() }));
 
 const orgs = [
@@ -73,6 +81,8 @@ beforeEach(() => {
   path.current = "/console/orgs/acme";
   path.search = "";
   more.moreChats.mockReset();
+  bots.shellBots.mockReset();
+  bots.shellBots.mockResolvedValue(null);
 });
 
 describe("the sidebar's top and foot", () => {
@@ -641,7 +651,7 @@ describe("the sidebar under Chat", () => {
     );
 
     expect(screen.queryByRole("navigation", { name: "Chat list" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Bots" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "All bots" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -702,11 +712,198 @@ describe("the menu's Chat row", () => {
   });
 });
 
+describe("the menu's Bots and People rows", () => {
+  const ALICE = { grn: "grn:root/iam/user/alice", nickname: "Alice" };
+
+  function shell(role: OrgRole, may: { createBot: boolean; invite: boolean }) {
+    return (
+      <LocaleProvider locale="en">
+        <ReportOrgShell
+          org="acme"
+          name="Acme"
+          user={ALICE}
+          role={role}
+          hidden={[]}
+          people={12}
+          may={may}
+        />
+        <ShellSidebar orgs={orgs} nickname="Alice" />
+        <ShellTopBar orgs={orgs} nickname="Alice" />
+      </LocaleProvider>
+    );
+  }
+  const all = { createBot: true, invite: true };
+
+  it("lists the whole list, then each bot with its state, the open one marked", async () => {
+    bots.shellBots.mockResolvedValue([
+      { identifier: "loa", name: "Loa", tone: "ok", state: "Working" },
+      { identifier: "bo", name: "Bo", tone: "neutral", state: "Stopped" },
+    ]);
+    path.current = "/console/orgs/acme/agents";
+    path.search = "bot=loa";
+    render(shell("member", all));
+
+    const list = screen.getByRole("list", { name: "Bots" });
+    const loa = await within(list).findByRole("link", { name: /Loa/ });
+    expect(loa).toHaveAttribute("href", "/console/orgs/acme/agents?bot=loa");
+    expect(loa).toHaveAttribute("aria-current", "page");
+    expect(loa).toHaveAccessibleName(/Working/);
+    const whole = within(list).getByRole("link", { name: /All bots/ });
+    expect(whole).toHaveTextContent("2");
+    expect(whole).not.toHaveAttribute("aria-current");
+    expect(within(list).getByRole("link", { name: /Bo/ })).toHaveAccessibleName(
+      /Stopped/,
+    );
+  });
+
+  it("keeps the way to the whole list where the bots cannot be read", async () => {
+    bots.shellBots.mockRejectedValue(new Error("unreachable"));
+    path.current = "/console/orgs/acme/agents";
+    render(shell("member", all));
+
+    const list = screen.getByRole("list", { name: "Bots" });
+    await waitFor(() => expect(bots.shellBots).toHaveBeenCalledWith("acme"));
+    expect(within(list).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("offers New bot only to whoever may create one", () => {
+    path.current = "/console/orgs/acme/agents";
+    const view = render(shell("member", { createBot: false, invite: false }));
+    expect(screen.queryByRole("link", { name: "New bot" })).toBeNull();
+
+    view.rerender(shell("member", all));
+    expect(screen.getByRole("link", { name: "New bot" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/agents/new",
+    );
+  });
+
+  it("holds everyone and the caller's own membership under People", () => {
+    path.current = "/console/orgs/acme/people";
+    render(shell("member", all));
+
+    const list = screen.getByRole("list", { name: "People" });
+    const members = within(list).getByRole("link", { name: /Members/ });
+    expect(members).toHaveAttribute("href", "/console/orgs/acme/people");
+    expect(members).toHaveAttribute("aria-current", "page");
+    expect(members).toHaveTextContent("12");
+    expect(
+      within(list).getByRole("link", { name: "Your membership" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/people/alice");
+  });
+
+  it.each([
+    ["admin", true, true],
+    ["admin", false, false],
+    ["member", true, false],
+  ] as const)(
+    "offers Invite to an %s the server lets invite (%s)",
+    (role, invite, offered) => {
+      path.current = "/console/orgs/acme/people";
+      render(shell(role, { createBot: true, invite }));
+
+      const link = screen.queryByRole("link", { name: "Invite" });
+      if (offered) {
+        expect(link).toHaveAttribute(
+          "href",
+          "/console/orgs/acme/members?invite",
+        );
+      } else {
+        expect(link).toBeNull();
+      }
+    },
+  );
+
+  it("is the rows alone in the phone's sheet", async () => {
+    path.current = "/console/orgs/acme/agents";
+    render(shell("member", all));
+
+    await userEvent.click(screen.getByRole("button", { name: "Sidebar" }));
+    const sheet = await screen.findByRole("dialog", { name: "Sidebar" });
+    expect(within(sheet).getByRole("link", { name: "Bots" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(sheet).queryByRole("list", { name: "Bots" })).toBeNull();
+  });
+});
+
+describe("the menu's Cowork row", () => {
+  function cowork(mayWrite: boolean) {
+    return (
+      <LocaleProvider locale="en">
+        <ReportOrgShell
+          org="acme"
+          name="Acme"
+          user={null}
+          role="member"
+          hidden={[]}
+        />
+        <ReportShellCowork
+          org="acme"
+          tree={[coworkPage({ id: "p-plan", title: "Plan" })]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite={mayWrite}
+        />
+        <ShellSidebar orgs={orgs} nickname="sauce" />
+      </LocaleProvider>
+    );
+  }
+  const row = () =>
+    within(screen.getByRole("list", { name: "Menu" })).getByRole("link", {
+      name: "Cowork",
+    });
+
+  it("is not marked while a page of its tree is", async () => {
+    path.current = "/console/orgs/acme/cowork/p-plan";
+    const view = render(cowork(true));
+    expect(await screen.findByRole("treeitem", { name: /Plan/ })).toBeVisible();
+    expect(row()).not.toHaveAttribute("aria-current");
+
+    path.current = "/console/orgs/acme/cowork";
+    view.rerender(cowork(true));
+    expect(row()).toHaveAttribute("aria-current", "page");
+  });
+
+  it("makes a page from its +, after the last one", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`${API_URL}/v1/orgs/acme/cowork/pages`, async (request) => {
+        sent.push(await request.request.json());
+        return HttpResponse.json(coworkPage({ id: "p-new", title: "" }));
+      }),
+    );
+    path.current = "/console/orgs/acme/cowork";
+    render(cowork(true));
+
+    await screen.findByRole("treeitem", { name: /Plan/ });
+    await userEvent.click(screen.getByTitle("New page"));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ after: "p-plan" });
+  });
+
+  it("keeps the trash under ⋯, and no + for whoever may not write", async () => {
+    path.current = "/console/orgs/acme/cowork";
+    render(cowork(false));
+    expect(screen.queryByTitle("New page")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+
+    expect(
+      await screen.findByRole("menuitem", { name: "Trash" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/cowork/trash");
+  });
+});
+
 describe("the sidebar's frame while it is read", () => {
   it("holds the top bar's height on a narrow screen, so the page does not move when the bar arrives", () => {
     const { container } = render(<ShellSidebarFallback />);
     const [bar, frame] = Array.from(container.children);
-    expect(bar).toHaveClass("h-12", "md:hidden");
+    expect(bar).toHaveClass("h-(--spacing-topbar)", "md:hidden");
     expect(frame).toHaveClass("hidden", "md:flex");
   });
 });

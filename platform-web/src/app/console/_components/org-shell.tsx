@@ -51,6 +51,10 @@ export type OrgShell = {
   hidden: readonly string[];
   /** Null where the chats were not read or the server denied them. */
   chats?: ShellChats | null;
+  /** How many people the organization has; left out where not read. */
+  people?: number;
+  /** What the menu's buttons offer: only what the server allows. */
+  may?: { createBot: boolean; invite: boolean };
 };
 
 // The organization's layout reads these; the list column and the palette
@@ -97,6 +101,8 @@ export function ReportOrgShell({
             role: shell.role ?? last.role,
             hidden: shell.hidden.length > 0 ? shell.hidden : last.hidden,
             chats: shell.chats ?? last.chats,
+            people: shell.people ?? last.people,
+            may: shell.may ?? last.may,
           }
         : shell;
     kept.current = next;
@@ -113,6 +119,8 @@ export function ReportOrgShell({
     shell.role,
     shell.hidden,
     shell.chats,
+    shell.people,
+    shell.may,
   ]);
   return null;
 }

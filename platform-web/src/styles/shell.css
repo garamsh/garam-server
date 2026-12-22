@@ -1,0 +1,8 @@
+/*
+ * The console's top bar is 52 pixels (ADR-0389), where the design
+ * package holds 48. A pane that fills the window below it reads the
+ * same value.
+ */
+:root {
+  --spacing-topbar: 3.25rem;
+}

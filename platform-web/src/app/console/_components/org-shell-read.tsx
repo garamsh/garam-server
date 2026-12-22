@@ -7,6 +7,10 @@ import { CONSOLE_SECTIONS } from "./navigation";
 import { ReportOrgShell } from "./org-shell";
 import { readChats, settle } from "./read-chats";
 
+/** The keys of the two checks the menu's own buttons ask. */
+const CREATE_BOT = "create bot";
+const INVITE = "invite";
+
 /**
  * Reads what the shell above the organization's pages needs and
  * reports it: the organization's name and the caller, the caller's
@@ -32,7 +36,16 @@ export async function OrgShellRead({ org }: { org: Promise<string> }) {
     settle(listConsoleOrgs()),
     settle(getSession()),
     settle(lookupOrgMembers(slug)),
-    settle(checkPermissions(slug, Object.fromEntries(checks))),
+    settle(
+      checkPermissions(
+        slug,
+        Object.fromEntries<{ action: string }>([
+          ...checks,
+          [CREATE_BOT, { action: "iam:bot.create" }],
+          [INVITE, { action: "iam:org.invite" }],
+        ]),
+      ),
+    ),
   ]);
 
   const name =
@@ -70,6 +83,15 @@ export async function OrgShellRead({ org }: { org: Promise<string> }) {
       role={me?.role ?? null}
       hidden={hidden}
       chats={chats}
+      people={members?.status === "ok" ? members.data.length : undefined}
+      may={
+        may
+          ? {
+              createBot: may.get(CREATE_BOT) !== "denied",
+              invite: may.get(INVITE) !== "denied",
+            }
+          : undefined
+      }
     />
   );
 }

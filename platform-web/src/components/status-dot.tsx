@@ -15,15 +15,19 @@ const DOT: Record<StatusTone, string> = {
 /**
  * A status as a dot and a label. The label carries the meaning, so the
  * status reads the same without colour; the dot is decoration.
+ * `compact` keeps the label for assistive technology alone, for a row
+ * that already says whose dot it is.
  */
 export function StatusDot({
   tone,
   label,
   className,
+  compact = false,
 }: {
   tone: StatusTone;
   label: string;
   className?: string;
+  compact?: boolean;
 }) {
   return (
     <span
@@ -37,7 +41,7 @@ export function StatusDot({
         aria-hidden
         className={cn("size-2 shrink-0 rounded-full", DOT[tone])}
       />
-      {label}
+      {compact ? <span className="sr-only">{label}</span> : label}
     </span>
   );
 }

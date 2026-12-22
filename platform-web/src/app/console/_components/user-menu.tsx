@@ -12,6 +12,7 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { cn } from "@garam/design/lib/utils";
 import { Avatar, AvatarFallback } from "@garam/design/ui/avatar";
 import {
   DropdownMenu,
@@ -166,9 +167,9 @@ export function AppSettingsMenu() {
               <button
                 type="button"
                 aria-label={t("shell.settings")}
-                className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none max-md:size-11 transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+                className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none max-md:size-11 transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
               >
-                <Settings className="size-4" />
+                <Settings className="size-4.25" />
               </button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
@@ -235,8 +236,13 @@ export function UserMenu({
               : "rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           }
         >
-          <Avatar className={withName ? "size-6" : "size-8"}>
-            <AvatarFallback className="overflow-hidden text-caption leading-none whitespace-nowrap">
+          <Avatar className={withName ? "size-6.5" : "size-8"}>
+            <AvatarFallback
+              className={cn(
+                "overflow-hidden text-caption leading-none whitespace-nowrap",
+                withName && "border bg-background font-[650] text-foreground",
+              )}
+            >
               {nickname ? initials(nickname) : <UserRound className="size-4" />}
             </AvatarFallback>
           </Avatar>

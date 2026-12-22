@@ -41,7 +41,7 @@ export function OrgTile({
         size === "lg"
           ? "size-9 rounded-xl text-sm"
           : size === "md"
-            ? "size-6"
+            ? "size-6 rounded-lg font-bold"
             : "size-5",
         name && current
           ? "bg-sidebar-primary text-sidebar-primary-foreground"

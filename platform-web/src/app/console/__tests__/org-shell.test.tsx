@@ -55,6 +55,10 @@ function ShellProbe() {
     <>
       <p>Name: {shell?.name ?? "none"}</p>
       <p>Hidden: {shell?.hidden.join(", ") || "none"}</p>
+      <p>
+        Menu: {shell?.people ?? "-"} people, new bot{" "}
+        {String(shell?.may?.createBot)}, invite {String(shell?.may?.invite)}
+      </p>
       <p>{chatsText(shell?.chats)}</p>
     </>
   );
@@ -381,6 +385,22 @@ describe("the chats the shell reads", () => {
 
     expect(
       screen.getByText("Chats: helper/1/null (1, next -)"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("what the menu's own rows are told", () => {
+  it("hands over the member count and what the server allows", async () => {
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:bot.create" ? "deny" : "allow",
+      ),
+    );
+
+    await renderRead();
+
+    expect(
+      screen.getByText("Menu: 1 people, new bot false, invite true"),
     ).toBeInTheDocument();
   });
 });

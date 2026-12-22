@@ -82,7 +82,7 @@ export function ChatList({
 
   return (
     <nav aria-label={t("chat.list")} className="flex flex-col">
-      <ul className="flex flex-col gap-px">
+      <ul className="flex flex-col">
         {rows.map((chat) =>
           preview ? (
             <ChatPreviewRow

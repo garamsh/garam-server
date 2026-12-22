@@ -1,8 +1,8 @@
 import {
   Bot,
   Inbox,
-  LayoutGrid,
-  MessagesSquare,
+  NotebookText,
+  BotMessageSquare,
   Package,
   Settings,
   Users,
@@ -59,7 +59,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
   {
     id: "chat",
     label: "shell.menu.chat",
-    icon: MessagesSquare,
+    icon: BotMessageSquare,
     home: "chat",
     items: [{ label: "shell.chat.chat", segment: "chat" }],
     action: { label: "chat.new", segment: "chat?new=1" },
@@ -74,7 +74,7 @@ export const SHELL_MENU: readonly ShellEntry[] = [
   {
     id: "cowork",
     label: "shell.menu.cowork",
-    icon: LayoutGrid,
+    icon: NotebookText,
     home: "cowork",
     items: [{ label: "shell.cowork.cowork", segment: "cowork" }],
   },

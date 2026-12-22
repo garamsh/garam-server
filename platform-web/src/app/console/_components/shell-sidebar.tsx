@@ -10,7 +10,10 @@ import {
   Receipt,
   Search,
   Store,
+  User,
+  UserPlus,
   UserRound,
+  Users,
 } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -44,14 +47,17 @@ import {
   SheetTrigger,
 } from "@garam/design/ui/sheet";
 import { useLast } from "@/hooks/use-last";
+import { slugFromGrn } from "@/lib/grn";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
 import { UnreadDot } from "./chat-rows";
 import { YoursBadge } from "./tasks/yours-badge";
+import { BotsFold } from "./bots-fold";
 import { OPEN_PALETTE, openPalette } from "./command-palette";
 import { CoworkColumn } from "./cowork/tree-column";
 import { useShellCowork } from "./cowork/report";
+import { CoworkEntryActions } from "./cowork/entry-actions";
 import { IntentLink } from "./intent-link";
 import {
   isUnknownOrg,
@@ -60,7 +66,7 @@ import {
   type ConsoleOrg,
 } from "./navigation";
 import type { OrgRole } from "./org-role";
-import { useOrgShell } from "./org-shell";
+import { useOrgShell, type OrgShell } from "./org-shell";
 import { OrgTile } from "./org-tile";
 import { PresenceBeat } from "./presence-beat";
 import {
@@ -72,6 +78,7 @@ import {
   type ShellEntry,
   type ShellItem,
 } from "./shell-menu";
+import { SIDEBAR_ACTION, SIDEBAR_ROW } from "./sidebar-row";
 import { AppSettingsMenu, UserMenu } from "./user-menu";
 
 type Props = {
@@ -82,14 +89,13 @@ type Props = {
 /** Called when a link of the sidebar is followed, to close its sheet. */
 type Navigate = { onNavigate?: () => void };
 
-/**
- * One row of the sidebar. The page on screen is marked by the one row
- * that leads to it (`aria-current`), in the accent colour.
- */
-const ROW =
-  "flex h-8 max-md:h-11 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent active:bg-sidebar-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground has-data-[pending=true]:bg-sidebar-accent has-data-[pending=true]:font-medium has-data-[pending=true]:text-sidebar-accent-foreground";
+/** An entry's row: wider inside than the rows under it, its icon larger. */
+const ENTRY_ROW = cn(
+  SIDEBAR_ROW,
+  "gap-2.5 pr-1.5 pl-2.5 aria-[current=page]:font-semibold has-data-[pending=true]:font-semibold",
+);
 
-const ICON = "size-4 shrink-0 text-muted-foreground";
+const ICON = "size-4.5 shrink-0";
 
 /** "⌘" on a Mac and "Ctrl" elsewhere, read once the page runs. */
 function useModifier(): string {
@@ -130,13 +136,13 @@ function OrgSwitcher({ orgs, onNavigate }: Props & Navigate) {
       : (current?.name ?? active ?? t("shell.spaces"));
 
   return (
-    <div className="flex items-center gap-1 px-2 pt-3 pb-2">
+    <div className="flex h-13 shrink-0 items-center gap-1 pr-3 pl-2 max-md:h-auto max-md:py-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             aria-label={t("shell.switchOrg", { name })}
-            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left max-md:h-11 outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left max-md:h-11 outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
           >
             {location.kind === "store" ? (
               <span className="flex size-6 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
@@ -202,7 +208,7 @@ function SearchButton() {
   const t = useTranslator();
   const modifier = useModifier();
   return (
-    <div className="px-2 pb-2">
+    <div className="px-2 pb-2.5">
       <button
         type="button"
         onClick={openPalette}
@@ -250,14 +256,14 @@ function ItemRow({
           href={itemHref(org, item)}
           onClick={onNavigate}
           aria-current={current === item.segment ? "page" : undefined}
-          className={ROW}
+          className={SIDEBAR_ROW}
           style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
         >
           <span className="truncate">{t(item.label)}</span>
         </IntentLink>
       )}
       {children.length > 0 && (
-        <ul className="flex flex-col gap-px">
+        <ul className="flex flex-col">
           {children.map((child) => (
             <ItemRow
               key={child.segment}
@@ -279,6 +285,8 @@ function ItemRow({
 function useSublist(entry: ShellEntry, hidden: ReadonlySet<string>) {
   const cowork = useShellCowork();
   if (entry.id === "chat") return "chat" as const;
+  if (entry.id === "bots") return "bots" as const;
+  if (entry.id === "people") return "people" as const;
   // Cowork's tree is the Cowork route's to read; elsewhere Cowork is
   // one page.
   if (entry.id === "cowork") return cowork ? ("cowork" as const) : null;
@@ -296,35 +304,42 @@ function EntryNode({
   org,
   segment,
   hidden,
+  drawer,
   onNavigate,
 }: {
   entry: ShellEntry;
   org: string;
   segment: string;
   hidden: ReadonlySet<string>;
+  /** In the phone's sheet, where a list the page holds is not repeated. */
+  drawer: boolean;
   onNavigate?: () => void;
 }) {
   const t = useTranslator();
   const shell = useOrgShell();
   const inChat = useSearchParams().has("with");
-  const sublist = useSublist(entry, hidden);
+  const found = useSublist(entry, hidden);
+  const sublist =
+    drawer && (found === "chat" || found === "bots" || found === "people")
+      ? null
+      : found;
   // The entry that holds the page on screen is the one unfolded.
   const open = entryOf(segment)?.id === entry.id;
   const unfolded = open && sublist !== null;
-  // A chat on screen is marked on its own row under Chat.
+  // Cowork's row holds its own buttons and no chevron.
+  const tree = sublist === "cowork";
+  const item = useCurrentItem();
+  // A chat or a page on screen is marked on its own row below, and
+  // Bots and People are marked by their rows under them.
   const current =
     open &&
     (sublist === null || segment === entry.home) &&
-    !(sublist === "chat" && inChat);
+    sublist !== "bots" &&
+    sublist !== "people" &&
+    !(sublist === "chat" && inChat) &&
+    !(tree && item !== undefined && item !== "trash");
   const label = t(entry.label);
-  const action =
-    unfolded &&
-    sublist === "chat" &&
-    entry.action &&
-    !hidden.has(entry.action.segment) &&
-    shell?.chats?.bots !== false
-      ? entry.action
-      : undefined;
+  const action = unfolded ? actionOf(entry, hidden, shell) : undefined;
 
   return (
     <li>
@@ -334,13 +349,13 @@ function EntryNode({
           onClick={onNavigate}
           aria-current={current ? "page" : undefined}
           className={cn(
-            ROW,
-            open && "font-medium text-sidebar-accent-foreground",
+            ENTRY_ROW,
+            open && "font-semibold text-sidebar-accent-foreground",
             unfolded && "pr-8",
-            action && "pr-15 max-md:pr-20",
+            (action || (unfolded && tree)) && "pr-14 max-md:pr-22",
           )}
         >
-          <entry.icon aria-hidden className={ICON} />
+          <entry.icon aria-hidden strokeWidth={1.5} className={ICON} />
           <span className="flex-1 truncate">{label}</span>
           {entry.id === "chat" && !unfolded && (
             // The count over every conversation, not the first page's;
@@ -355,26 +370,33 @@ function EntryNode({
             onClick={onNavigate}
             aria-label={t(action.label)}
             title={t(action.label)}
-            className="absolute top-1 right-8 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:top-0 max-md:size-11"
+            className={cn(SIDEBAR_ACTION, "right-8")}
           >
-            <Plus aria-hidden className="size-4" />
+            <action.icon aria-hidden className="size-3.75" />
           </IntentLink>
         )}
-        {unfolded && (
-          <ChevronDown
+        {unfolded && tree && <CoworkEntryActions onNavigate={onNavigate} />}
+        {unfolded && !tree && (
+          <span
             aria-hidden
-            className="pointer-events-none absolute top-2 right-2 size-4 text-muted-foreground max-md:top-3.5"
-          />
+            className="pointer-events-none absolute top-1 right-1.5 flex size-6 items-center justify-center text-muted-foreground max-md:top-2.5"
+          >
+            <ChevronDown className="size-3.75" />
+          </span>
         )}
       </div>
       {unfolded && (
         <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
           {sublist === "chat" ? (
             <ChatList org={org} chats={shell?.chats} onNavigate={onNavigate} />
+          ) : sublist === "bots" ? (
+            <BotsFold org={org} label={label} />
+          ) : sublist === "people" ? (
+            <PeopleFold org={org} label={label} />
           ) : sublist === "cowork" ? (
             <CoworkColumn onNavigate={onNavigate} />
           ) : (
-            <ul aria-label={label} className="flex flex-col gap-px">
+            <ul aria-label={label} className="flex flex-col">
               {sublist
                 .flatMap((item) =>
                   // The entry's own row leads to its first page; what
@@ -404,12 +426,87 @@ function EntryNode({
   );
 }
 
+/** The entry of the section on screen that is open, where one is. */
+function useCurrentItem(): string | undefined {
+  const location = parseConsolePath(usePathname());
+  return location.kind === "org" ? location.item : undefined;
+}
+
+/**
+ * The button an unfolded entry's row holds: New chat, New bot or Invite,
+ * each only where the caller may do it.
+ */
+function actionOf(
+  entry: ShellEntry,
+  hidden: ReadonlySet<string>,
+  shell: OrgShell | undefined,
+) {
+  if (entry.id === "people") {
+    return shell?.may?.invite && mayAdminister(shell.role)
+      ? {
+          label: "shell.people.invite" as const,
+          segment: "members?invite",
+          icon: UserPlus,
+        }
+      : undefined;
+  }
+  const { action } = entry;
+  if (!action || hidden.has(action.segment.split("?")[0])) return undefined;
+  if (entry.id === "chat" && shell?.chats?.bots === false) return undefined;
+  if (entry.id === "bots" && !shell?.may?.createBot) return undefined;
+  return { ...action, icon: Plus };
+}
+
+/** The two pages People holds: everyone, and the caller's own. */
+function PeopleFold({ org, label }: { org: string; label: string }) {
+  const t = useTranslator();
+  const location = parseConsolePath(usePathname());
+  const shell = useOrgShell();
+  const item = location.kind === "org" ? location.item : undefined;
+  const me = shell?.user ? slugFromGrn(shell.user.grn) : null;
+  return (
+    <ul aria-label={label} className="flex flex-col">
+      <li>
+        <IntentLink
+          href={orgHref(org, "people")}
+          aria-current={item === undefined ? "page" : undefined}
+          className={SIDEBAR_ROW}
+        >
+          <Users aria-hidden className="size-4 shrink-0" />
+          <span className="flex-1 truncate">{t("shell.people.members")}</span>
+          {shell?.people !== undefined && (
+            <span className="text-caption font-normal text-muted-foreground tabular-nums">
+              {shell.people}
+            </span>
+          )}
+        </IntentLink>
+      </li>
+      {me && (
+        <li>
+          <IntentLink
+            href={orgHref(org, `people/${me}`)}
+            aria-current={item === me ? "page" : undefined}
+            className={SIDEBAR_ROW}
+          >
+            <User aria-hidden className="size-4 shrink-0" />
+            <span className="truncate">{t("shell.people.membership")}</span>
+          </IntentLink>
+        </li>
+      )}
+    </ul>
+  );
+}
+
 /**
  * An organization's menu as one tree (ADR-0355): each entry opens its
  * page, and the one the page on screen is inside is unfolded in place,
  * and no other.
  */
-function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
+function OrgMenu({
+  orgs,
+  drawer = false,
+  onNavigate,
+}: Props & Navigate & { drawer?: boolean }) {
   const t = useTranslator();
   const location = parseConsolePath(usePathname());
   const shell = useOrgShell();
@@ -420,15 +517,16 @@ function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
   const entries = SHELL_MENU.filter((entry) => visible(entry, role, hidden));
 
   return (
-    <ul aria-label={t("shell.menu")} className="flex flex-col gap-px">
+    <ul aria-label={t("shell.menu")} className="flex flex-col">
       {entries.map((entry) => (
         <Fragment key={entry.id}>
-          {entry.apart && <li aria-hidden className="mx-2 my-2 border-t" />}
+          {entry.apart && <li aria-hidden className="mx-2.5 my-2 border-t" />}
           <EntryNode
             entry={entry}
             org={location.org}
             segment={location.section.segment}
             hidden={hidden}
+            drawer={drawer}
             onNavigate={onNavigate}
           />
         </Fragment>
@@ -444,15 +542,15 @@ function StoreMenu({ onNavigate }: Navigate) {
   if (location.kind !== "store") return null;
   const browsing = location.page === "browse" || location.page === "product";
   return (
-    <ul aria-label={t("store.title")} className="flex flex-col gap-px">
+    <ul aria-label={t("store.title")} className="flex flex-col">
       <li>
         <IntentLink
           href="/console/store"
           onClick={onNavigate}
           aria-current={browsing ? "page" : undefined}
-          className={ROW}
+          className={ENTRY_ROW}
         >
-          <Package aria-hidden className={ICON} />
+          <Package aria-hidden strokeWidth={1.5} className={ICON} />
           {t("store.browse")}
         </IntentLink>
       </li>
@@ -461,9 +559,9 @@ function StoreMenu({ onNavigate }: Navigate) {
           href="/console/store/orders"
           onClick={onNavigate}
           aria-current={!browsing ? "page" : undefined}
-          className={ROW}
+          className={ENTRY_ROW}
         >
-          <Receipt aria-hidden className={ICON} />
+          <Receipt aria-hidden strokeWidth={1.5} className={ICON} />
           {t("store.yourOrders")}
         </IntentLink>
       </li>
@@ -476,7 +574,7 @@ function Foot({ nickname, onNavigate }: Props & Navigate) {
   const t = useTranslator();
   const location = parseConsolePath(usePathname());
   return (
-    <div className="flex items-center gap-1 border-t px-2 py-2">
+    <div className="flex h-13 shrink-0 items-center gap-2 border-t pr-2.5 pl-2 max-md:h-auto max-md:py-1">
       <div className="relative min-w-0 flex-1">
         <UserMenu nickname={nickname} withName />
         {location.kind === "org" && <PresenceBeat org={location.org} />}
@@ -488,7 +586,7 @@ function Foot({ nickname, onNavigate }: Props & Navigate) {
               asChild
               variant="ghost"
               size="icon-sm"
-              className="max-md:size-11"
+              className="max-md:size-11 [&_svg:not([class*='size-'])]:size-4.25"
             >
               <IntentLink
                 href="/console/store"
@@ -507,7 +605,7 @@ function Foot({ nickname, onNavigate }: Props & Navigate) {
   );
 }
 
-function SidebarContent(props: Props & Navigate) {
+function SidebarContent(props: Props & Navigate & { drawer?: boolean }) {
   const t = useTranslator();
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -515,7 +613,7 @@ function SidebarContent(props: Props & Navigate) {
       <SearchButton />
       <nav
         aria-label={t("shell.main")}
-        className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-4"
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-4"
       >
         <OrgMenu {...props} />
         <StoreMenu onNavigate={props.onNavigate} />
@@ -543,7 +641,7 @@ export function ShellSidebar(read: Props) {
   return (
     <aside
       aria-label={t("shell.sidebar")}
-      className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex"
+      className="sticky top-0 hidden h-svh w-65 shrink-0 flex-col border-r bg-sidebar md:flex"
     >
       <SidebarContent {...props} />
     </aside>
@@ -584,7 +682,7 @@ export function ShellTopBar(read: Props) {
         ? t("store.title")
         : "garam";
   return (
-    <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur group-has-[[data-thread]]/console:hidden md:hidden">
+    <div className="sticky top-0 z-30 flex h-(--spacing-topbar) shrink-0 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur group-has-[[data-thread]]/console:hidden md:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button
@@ -607,16 +705,18 @@ export function ShellTopBar(read: Props) {
             toPalette.current = false;
             event.preventDefault();
           }}
-          className="w-72 gap-0 bg-sidebar p-0"
+          className="w-75 gap-0 bg-sidebar p-0"
         >
           <SheetTitle className="sr-only">{t("shell.sidebar")}</SheetTitle>
           <SheetDescription className="sr-only">
             {t("shell.sidebar")}
           </SheetDescription>
-          <SidebarContent {...props} onNavigate={() => setOpen(false)} />
+          <SidebarContent {...props} drawer onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
-      <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-base font-[650]">
+        {name}
+      </span>
       {chatOf && shell?.chats?.bots !== false && (
         <Button asChild variant="ghost" size="icon" className="size-11">
           <IntentLink
@@ -633,7 +733,7 @@ export function ShellTopBar(read: Props) {
 
 /**
  * The sidebar's frame while the organizations and the session are read.
- * On a narrow screen it holds the top bar's 48 pixels, so the page does
+ * On a narrow screen it holds the top bar's 52 pixels, so the page does
  * not move down when the bar arrives.
  */
 export function ShellSidebarFallback() {
@@ -641,11 +741,11 @@ export function ShellSidebarFallback() {
     <>
       <div
         aria-hidden
-        className="sticky top-0 h-12 shrink-0 border-b bg-background md:hidden"
+        className="sticky top-0 h-(--spacing-topbar) shrink-0 border-b bg-background md:hidden"
       />
       <div
         aria-hidden
-        className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar md:flex"
+        className="sticky top-0 hidden h-svh w-65 shrink-0 flex-col border-r bg-sidebar md:flex"
       >
         <div className="flex items-center gap-2 px-4 pt-4 pb-3">
           <span className="size-6 animate-pulse rounded-md bg-sidebar-accent" />

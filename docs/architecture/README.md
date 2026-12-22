@@ -2766,8 +2766,8 @@ ADRs:
   and the account, the Store and the app's settings at its foot; pages
   are set at a normal density, and Home shows counts and its bots as
   cards; supersedes 0260 in part, amends 0272 and 0354; accepted
-  (garam#3189); what Home shows amended by 0358, and what is unfolded by
-  0384
+  (garam#3189); what Home shows amended by 0358, what is unfolded by
+  0384, and its width and marks by 0389
 - [0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
   — every Cowork node is a page under a parent, any depth; a parent
   defines its children's properties beside seven built-in ones, and a
@@ -2994,11 +2994,15 @@ ADRs:
   the foot and its messages alone scrolling, opens on the latest and is
   read again while on show; a bot is drawn by its face; a message with
   no answer says why where the server tells, and can be sent again;
-  amends 0276 and 0355; accepted
+  amends 0276 and 0355; accepted; what a phone unfolds amended by 0389
 - [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;
   supersedes part of 0188; accepted
+- [0389](./adr/0389-the-menu-is-260-wide-its-bots-and-people-rows-unfold-a-phones-drawer-lists-entries-alone-and-unread-chats-are-a-dot.md)
+  — the menu is 260 pixels wide, its Bots and People rows unfold, a
+  phone's drawer lists the entries alone, the Cowork row carries a + and
+  the trash, and an unread chat is a dot; amends 0355 and 0384; accepted
 - [0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
   — garam's side of garam ADR-0393: each of a bot's switches is a row
   and a permit under the reserved prefix `manage-`; each act is an

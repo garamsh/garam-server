@@ -1,6 +1,7 @@
 # ADR 0384: Only the menu's current entry is unfolded, and a chat is a pane whose messages alone scroll, with a face on every bot and the reason no answer came
 
-> Status: accepted
+> Status: accepted; amended by
+> [ADR-0389](./0389-the-menu-is-260-wide-its-bots-and-people-rows-unfold-a-phones-drawer-lists-entries-alone-and-unread-chats-are-a-dot.md) (what a phone unfolds)
 > Date: 2026-12-22
 
 The owner chose mockup C of the Chat review and asked for a console that

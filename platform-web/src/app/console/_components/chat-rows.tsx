@@ -10,6 +10,7 @@ import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { chatKind } from "./chat-kind";
 import { IntentLink } from "./intent-link";
+import { SIDEBAR_ROW } from "./sidebar-row";
 import { chatHref } from "./navigation";
 import type { ShellChat } from "./org-shell";
 
@@ -58,7 +59,7 @@ export function ChatRow({
         href={chatHref(org, chat.with)}
         onClick={onNavigate}
         aria-current={current ? "page" : undefined}
-        className="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground max-md:h-11"
+        className={SIDEBAR_ROW}
       >
         <ChatMark grn={chat.with} name={chat.name} size={22} />
         <span className="min-w-0 flex-1 truncate">{chat.name}</span>
