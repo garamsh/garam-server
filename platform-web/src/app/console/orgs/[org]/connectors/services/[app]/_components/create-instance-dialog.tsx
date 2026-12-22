@@ -53,14 +53,16 @@ export function CreateInstanceDialog({
   label = "apps.create.trigger",
   lead,
   nameOnly = false,
+  defaultOpen = false,
 }: {
   org: string;
   installation: string;
   label?: MessageKey;
   lead?: MessageKey;
   nameOnly?: boolean;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const hydrated = useHydrated();
   const t = useTranslator();
 

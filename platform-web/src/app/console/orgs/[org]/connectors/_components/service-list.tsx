@@ -15,8 +15,11 @@ import {
 } from "../services/_components/install-dialog";
 import { ConnectDialog, ConnectionDetails, Reconnect } from "./connections";
 
-/** One connector the organization may install, and whether it did. */
-export type ServiceApp = InstallableApp & { installed: boolean };
+/**
+ * One connector the organization may install, and whether it did;
+ * absent where that was not read.
+ */
+export type ServiceApp = InstallableApp & { installed: boolean | undefined };
 
 const LINK = "underline-offset-4 hover:underline focus-visible:underline";
 
@@ -30,7 +33,8 @@ const LINK = "underline-offset-4 hover:underline focus-visible:underline";
  * `connections` is absent where garam did not answer them, and no
  * service is then offered to connect, since one may be connected
  * already. `canWrite` and `canInstall` are false only where the server
- * denied the action (ADR-0103).
+ * denied the action (ADR-0103). A connector not known to be installed
+ * or not carries neither a state nor an install.
  */
 export function ServiceList({
   org,
@@ -107,7 +111,7 @@ export function ServiceList({
           }
           line={app.description || t("apps.noDescription")}
           end={
-            app.installed ? (
+            app.installed === undefined ? null : app.installed ? (
               <StatusDot tone="ok" label={t("apps.installed")} />
             ) : canInstall ? (
               <InstallDialog org={org} app={app} projects={projects} />

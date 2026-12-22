@@ -60,11 +60,11 @@ function recordInstalls() {
   return bodies;
 }
 
-async function open(app = deployHelper) {
+async function open(app = deployHelper, next?: "register") {
   const user = userEvent.setup();
   render(
     <Navigation>
-      <InstallDialog org="acme" app={app} projects={PROJECTS} />
+      <InstallDialog org="acme" app={app} projects={PROJECTS} next={next} />
     </Navigation>,
   );
   await user.click(
@@ -127,6 +127,22 @@ describe("install dialog", () => {
       ),
     ).toBeInTheDocument();
     expect(installs).toEqual([{ app: "deploy-helper" }]);
+  });
+
+  // Registering a cluster installs its program on the way.
+  it("goes on to registering where the install was asked for that", async () => {
+    recordInstalls();
+    const { user, dialog } = await open(botConnector, "register");
+
+    await user.click(
+      dialog.getByRole("button", { name: "Install Bot connector" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "NEXT_REDIRECT:/console/orgs/acme/connectors?register#bot-clusters",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("installs over the projects chosen, and only once one is chosen", async () => {

@@ -46,17 +46,21 @@ const install = refuseUnsent(installApp, "shared.unsentApp");
  * (ADR-0192 decision 4): the actions it requests, each of which becomes
  * a permit the owner writes by installing, and the scope those permits
  * cover. Nothing is written until the button that names the act is
- * pressed, and installing sends the page of the installation.
+ * pressed, and installing sends the page of the installation, or, with
+ * `next`, back to the screen with the dialog that registers a cluster
+ * open.
  */
 export function InstallDialog({
   org,
   app,
   projects,
   label,
+  next,
 }: {
   org: string;
   app: InstallableApp;
   projects: { grn: string; name: string }[];
+  next?: "register";
   /**
    * Names the trigger where a page calls the install something else, as
    * the clusters group calls installing the connector program
@@ -92,6 +96,7 @@ export function InstallDialog({
           org={org}
           app={app}
           projects={projects}
+          next={next}
           onCancel={() => setOpen(false)}
         />
       </DialogContent>
@@ -103,11 +108,13 @@ function InstallForm({
   org,
   app,
   projects,
+  next,
   onCancel,
 }: {
   org: string;
   app: InstallableApp;
   projects: { grn: string; name: string }[];
+  next: "register" | undefined;
   onCancel: () => void;
 }) {
   const [state, formAction, pending] = useActionState(install, initialState);
@@ -129,6 +136,7 @@ function InstallForm({
       </DialogHeader>
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="app" value={app.slug} />
+      {next && <input type="hidden" name="next" value={next} />}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         <dt className="text-muted-foreground">{t("apps.install.app")}</dt>
         <dd className="font-mono">{app.slug}</dd>

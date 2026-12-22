@@ -78,13 +78,15 @@ export async function ServiceGroup({
   const t = translator(locale);
   const ended = resultOf(result);
 
-  const installed = new Set(
+  // Absent where garam did not answer them.
+  const installed =
     installations.status === "ok"
-      ? installations.data.map((installation) =>
-          slugFromGrn(installation.appGrn),
+      ? new Set(
+          installations.data.map((installation) =>
+            slugFromGrn(installation.appGrn),
+          ),
         )
-      : [],
-  );
+      : undefined;
   const services =
     apps.status === "ok" && installations.status !== "unreachable"
       ? apps.data.filter((app) => app.slug !== CONNECTOR)
@@ -134,7 +136,7 @@ export async function ServiceGroup({
           bots={bots.status === "ok" ? bots.data : undefined}
           apps={services.map((app) => ({
             ...app,
-            installed: installed.has(app.slug),
+            installed: installed?.has(app.slug),
           }))}
           appsHref={orgHref(org, "connectors/services")}
           projects={

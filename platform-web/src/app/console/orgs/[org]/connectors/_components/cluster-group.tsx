@@ -139,7 +139,8 @@ async function appPlaces(org: string): Promise<{
  *
  * An organization's bots run on a cluster it registered (garam
  * ADR-0325): **Register a bot cluster** creates the connector program's
- * new instance, installing the program first where it is not, and where
+ * new instance, installing the program first where it is not and coming
+ * back with `?register`, which opens the registration, and where
  * none is registered the group says the bots have nowhere to run.
  *
  * Connecting a cluster starts by registering, which is
@@ -153,9 +154,11 @@ async function appPlaces(org: string): Promise<{
 export async function ClusterGroup({
   org,
   connect,
+  register,
 }: {
   org: string;
   connect: string | undefined;
+  register?: string;
 }) {
   const t = translator(await readLocale());
   const [
@@ -210,6 +213,7 @@ export async function ClusterGroup({
           label="places.register"
           lead="places.lead"
           nameOnly
+          defaultOpen={register !== undefined}
         />
       )}
       {apps.install && permissions.get("install") !== "denied" && (
@@ -222,6 +226,7 @@ export async function ClusterGroup({
               : []
           }
           label="places.register"
+          next="register"
         />
       )}
       {connect !== undefined && permissions.get("register") !== "denied" && (

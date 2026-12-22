@@ -136,6 +136,21 @@ describe("the services group's connectors", () => {
     ).toBeInTheDocument();
   });
 
+  // Whether it is installed is not known, so neither is offered or said.
+  it("offers no install where the installations were not read", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+
+    await renderPage();
+
+    const row = within(rowOf("Deploy helper"));
+    expect(row.queryByRole("button")).not.toBeInTheDocument();
+    expect(row.queryByText("Not installed")).not.toBeInTheDocument();
+  });
+
   it("offers installing when the server cannot decide", async () => {
     server.use(answerPermissionChecks(() => "unknown"));
 

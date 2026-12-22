@@ -148,4 +148,15 @@ describe("the bot clusters group's instances", () => {
 
     expect(screen.queryByText("No bot cluster yet")).not.toBeInTheDocument();
   });
+
+  it("opens registering when the address asks for it, as after the install", async () => {
+    await renderServerComponent(
+      ClusterGroup({ org: "acme", connect: undefined, register: "" }),
+      { wrapper: TooltipProvider },
+    );
+
+    expect(
+      screen.getByRole("dialog", { name: "Register a bot cluster" }),
+    ).toBeInTheDocument();
+  });
 });
