@@ -199,13 +199,15 @@ describe("sharing a page", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers the organization's teams by name, and no organization role", async () => {
+  it("offers the organization's teams by name, and no organization role to change", async () => {
     answer();
     const sent = writes();
     const user = await open();
 
     await user.click(shareButton());
-    expect(screen.queryByText(en["cowork.w.share.org"])).toBeNull();
+    // The organization's line is words: nothing there opens.
+    const everyone = screen.getByText(en["cowork.w.share.org"]).closest("li")!;
+    expect(everyone.querySelector("button")).toBeNull();
     await add(user, "Engineering");
 
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -216,9 +218,13 @@ describe("sharing a page", () => {
 });
 
 describe("saving a page", () => {
-  it.each([403, 404, 409])(
+  it.each([
+    [403, en["cowork.w.save.denied"]],
+    [404, en["cowork.w.save.failed"]],
+    [409, en["cowork.w.save.stale"]],
+  ])(
     "says a write refused with %i was not kept, and keeps what was typed",
-    async (status) => {
+    async (status, words) => {
       answer();
       server.use(
         http.patch(`${BASE}/pages/p-plan`, () =>
@@ -232,7 +238,7 @@ describe("saving a page", () => {
       fireEvent.input(title);
 
       expect(
-        await screen.findByText(en["cowork.w.save.failed"], undefined, {
+        await screen.findByText(words, undefined, {
           timeout: 4000,
         }),
       ).toBeInTheDocument();

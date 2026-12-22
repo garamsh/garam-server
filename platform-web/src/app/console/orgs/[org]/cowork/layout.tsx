@@ -9,6 +9,7 @@ import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
 import { ReportShellCowork } from "../../../_components/cowork/report";
+import { CoworkPorts } from "../../../_components/cowork/ports";
 import { Toasts } from "../../../_components/cowork/toasts";
 
 /**
@@ -53,7 +54,7 @@ export default async function CoworkLayout({
           mayWrite={permissions.get("write") !== "denied"}
         />
       )}
-      {children}
+      <CoworkPorts>{children}</CoworkPorts>
       <Toasts />
     </>
   );

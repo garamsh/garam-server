@@ -1,3 +1,4 @@
+import { toMarkdown } from "@garam/design/cowork/editor/markdown.ts";
 import type {
   Block,
   Grant,
@@ -7,14 +8,19 @@ import type {
   Version,
   ViewType,
 } from "@garam/design/cowork/port/model.ts";
-import type { CoworkPort } from "@garam/design/cowork/port/port.ts";
+import type {
+  CoworkPort,
+  Days,
+  Named,
+} from "@garam/design/cowork/port/port.ts";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { type Body, readBody, writeBody } from "./cowork-body";
+import { keepStarts, readBody } from "./cowork-body";
 import {
   inOrder,
   readPage,
   readVersion,
+  wireTime,
   type WirePage,
   type WireSheet,
   writeValue,
@@ -84,7 +90,8 @@ export function createCoworkPort(
   org: string,
   { timeZone }: { timeZone: string },
 ): WebCoworkPort {
-  const bodies = new Map<string, Body>();
+  const bodies = new Map<string, Block[]>();
+  const reading = new Map<string, Promise<Page>>();
   const pages = new Map<string, WirePage>();
   const versions = new Map<string, Map<number, number>>();
 
@@ -94,7 +101,7 @@ export function createCoworkPort(
     // A list leaves the body out: what was read of it stays.
     let body = bodies.get(wire.id);
     if (wire.body !== undefined) {
-      body = readBody(wire.body, body, wire.editor);
+      body = readBody(wire.body, body, wire.editor, titleOf);
       bodies.set(wire.id, body);
     }
     pages.set(wire.id, {
@@ -107,9 +114,18 @@ export function createCoworkPort(
   const keepList = (found: WirePage[]) =>
     inOrder(found).map(([wire, at]) => keep(wire, at));
 
-  const read = async (id: string) => keep(taken(await api.getPage(org, id)));
+  const read = (id: string) => {
+    const found = api
+      .getPage(org, id)
+      .then((reply) => keep(taken(reply)))
+      .finally(() => reading.delete(id));
+    reading.set(id, found);
+    return found;
+  };
+  // A read under way is waited for, so what is asked beside it is
+  // answered from that read and not from an earlier one.
   const current = async (id: string) => {
-    if (!pages.has(id)) await read(id);
+    if (reading.has(id) || !pages.has(id)) await (reading.get(id) ?? read(id));
     return pages.get(id)!;
   };
 
@@ -127,10 +143,10 @@ export function createCoworkPort(
     versions.set(id, new Map(found.map((v) => [Date.parse(v.at), v.version])));
     // The oldest first, so that a line keeps its ID from one version to
     // the next and on to the page as it stands.
-    let body: Body | undefined;
+    let body: Block[] | undefined;
     const read: Version[] = [];
     for (const v of [...found].reverse()) {
-      body = readBody(v.body ?? "", body, v.editor);
+      body = readBody(v.body ?? "", body, v.editor, titleOf);
       read.push(readVersion(v, body, timeZone));
     }
     return read.reverse();
@@ -156,17 +172,16 @@ export function createCoworkPort(
       );
     },
     async changePage(id, change, version) {
-      const written =
-        change.blocks && writeBody(change.blocks, bodies.get(id), titleOf);
+      const written = change.blocks && keepStarts(change.blocks, titleOf);
       const made = taken(
         await api.changePage(org, id, {
           version,
           ...(change.title !== undefined && { title: change.title }),
-          ...(written && { body: written.markdown }),
+          ...(written && { body: toMarkdown(written, titleOf) }),
         }),
       );
       // The person's lines are now the ones held, under their IDs.
-      if (written) bodies.set(id, written.body);
+      if (written) bodies.set(id, written);
       return keep(made);
     },
     async setPageValues(id, values: Record<string, Value | null>) {
@@ -191,7 +206,7 @@ export function createCoworkPort(
       const wire = await current(id);
       const body =
         wire.kind === "page"
-          ? writeBody(blocks, bodies.get(id), titleOf).markdown
+          ? toMarkdown(keepStarts(blocks, titleOf), titleOf)
           : wire.kind === "canvas"
             ? wire.body
             : undefined;
@@ -247,25 +262,35 @@ export function createCoworkPort(
       };
     },
 
-    async queryView(id, layout: ViewType) {
+    async queryView(id, layout: ViewType, days?: Days) {
       const view = (await current(id)).sheet.views.find(
         (v) => v.layout === layout,
       );
-      if (!view) {
+      // A calendar is asked for the days it shows; until it has told
+      // them, every page inside is listed.
+      if (!view || (layout === "calendar" && !days)) {
         return keepList(taken(await api.listPages(org, id, false)));
       }
-      const day = 24 * 60 * 60 * 1000;
       const rows = taken(
         await api.queryView(org, id, view.id, {
           timeZone,
-          // A calendar is asked for a span of at most 92 days.
-          ...(layout === "calendar" && {
-            from: new Date(Date.now() - 31 * day).toISOString(),
-            to: new Date(Date.now() + 60 * day).toISOString(),
-          }),
+          ...(layout === "calendar" &&
+            days && {
+              from: wireTime(`${days.from}T00:00`, timeZone),
+              to: wireTime(`${days.to}T23:59`, timeZone),
+            }),
         }),
       );
       return rows.map((wire, at) => keep(wire, at));
+    },
+
+    async findPages(query): Promise<Named[]> {
+      if (!query.trim()) return [];
+      const found = taken(await api.searchPages(org, query.trim()));
+      return found.slice(0, 8).map((wire) => {
+        const where = wire.parent && titleOf(wire.parent);
+        return { id: wire.id, name: wire.title, ...(where && { where }) };
+      });
     },
 
     async roleOn(id): Promise<Role | null> {

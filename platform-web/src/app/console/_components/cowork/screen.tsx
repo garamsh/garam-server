@@ -8,8 +8,10 @@ import {
   toMarkdown,
 } from "@garam/design/cowork/editor/markdown.ts";
 import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
+import { useShownView } from "@garam/design/cowork/collection/use-shown-view.ts";
 import { History } from "@garam/design/cowork/history/history.tsx";
 import { useVersions } from "@garam/design/cowork/history/use-versions.ts";
+import { LeaveDialog } from "@garam/design/cowork/page/leave-dialog.tsx";
 import { PageView } from "@garam/design/cowork/page/page-view.tsx";
 import { usePage } from "@garam/design/cowork/page/use-page.ts";
 import { Palette } from "@garam/design/cowork/palette/palette.tsx";
@@ -22,6 +24,8 @@ import type {
   Version,
   ViewType,
 } from "@garam/design/cowork/port/model.ts";
+import type { Days } from "@garam/design/cowork/port/port.ts";
+import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
 import { Download, Pin, PinOff } from "lucide-react";
@@ -31,7 +35,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CopyField } from "@/components/copy-field";
 import {
-  createCoworkPort,
   isBuiltin,
   pinCoworkNode,
   readProps,
@@ -59,6 +62,7 @@ import { Comments } from "./comments";
 import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportMenu } from "./export-menu";
 import { createItemWrites } from "./item-writes";
+import { usePort } from "./ports";
 import { coworkHref, TYPE_ICON } from "./links";
 import { notify } from "./toasts";
 
@@ -124,10 +128,19 @@ const said = (error: unknown) =>
  * export, the public link's address, the comments and what links it.
  */
 export function CoworkScreen(props: CoworkScreenProps) {
-  const env = useCoworkEnv(props.people, props.teams);
+  const { org, timeZone, tree } = props;
+  const port = usePort(org, timeZone);
+  const page = useMemo(
+    () => ({
+      findPages: port.findPages,
+      titleOf: (id: string) => tree.find((w) => w.id === id)?.title,
+    }),
+    [port, tree],
+  );
+  const env = useCoworkEnv(props.people, props.teams, page);
   return (
     <CoworkProvider env={env}>
-      <Screen {...props} viewer={env.viewer} />
+      <Screen {...props} port={port} viewer={env.viewer} />
     </CoworkProvider>
   );
 }
@@ -143,17 +156,14 @@ function Screen({
   sharing,
   backlinks,
   pinned,
+  port,
   viewer,
-}: CoworkScreenProps & { viewer: string }) {
+}: CoworkScreenProps & { port: WebCoworkPort; viewer: string }) {
   const t = useTranslator();
   const router = useRouter();
   const formatWords = useFormatWords();
   const hydrated = useHydrated();
   const id = opened.id;
-  const port = useMemo(
-    () => createCoworkPort(org, { timeZone }),
-    [org, timeZone],
-  );
   const writes = useMemo(() => createItemWrites(port), [port]);
   const live = usePage(port, id);
   const tree = useMemo(() => readTree(wires, timeZone), [wires, timeZone]);
@@ -163,7 +173,7 @@ function Screen({
   const [tick, setTick] = useState(0);
   const reload = () => setTick((n) => n + 1);
   const [items, setItems] = useState<Page[]>([]);
-  const [listOnly, setListOnly] = useState(false);
+  const [days, setDays] = useState<Days>();
   const [columns, setColumns] = useState<string[]>();
   const [chat, setChat] = useState(false);
   const [history, setHistory] = useState(false);
@@ -194,7 +204,6 @@ function Screen({
   const current: Page | null = live.page && {
     ...live.page,
     order: tree[id]?.order ?? 0,
-    view: listOnly ? "list" : live.page.view,
     columns,
     ...sharingWrites.access,
     publicLink: Boolean(sharing?.publication),
@@ -203,11 +212,11 @@ function Screen({
   const gathers =
     current !== null &&
     (current.collection || wires.some((w) => w.parent === id));
-  const view = current?.view;
+  const { view, showView } = useShownView(current);
   useEffect(() => {
     if (!gathers || !view) return;
     let going = true;
-    port.queryView(id, view).then(
+    port.queryView(id, view, days).then(
       (found) => {
         if (!going) return;
         // A title still on its way stays over the one just read.
@@ -226,7 +235,7 @@ function Screen({
       going = false;
     };
     // `wires` changes where a write anywhere in the tree was kept.
-  }, [port, writes, id, view, gathers, tick, wires]);
+  }, [port, writes, id, view, days, gathers, tick, wires]);
 
   if (live.fault) return <Refusal>{live.fault.message}</Refusal>;
   if (!current) {
@@ -289,7 +298,8 @@ function Screen({
   };
 
   const titleOf = (of: string) => pages[of]?.title || t("cowork.w.untitled");
-  const go = (to: string) => router.push(coworkHref(org, to));
+  const go = (to: string) =>
+    void live.leave(() => router.push(coworkHref(org, to)));
   const childrenOfPage = (of: string | null) =>
     Object.values(pages)
       .filter((p) => p.parent === of && !p.trashed)
@@ -305,8 +315,11 @@ function Screen({
     });
 
   const setView = (of: ViewType) => {
-    setListOnly(of === "list");
-    if (of === "list") return;
+    // A sheet keeps no list view: a page with no view opens as one.
+    if (of === "list") {
+      notify(t("cowork.noListDefault"));
+      return;
+    }
     void onSheet(id, (s) => withView(s, of, t(`cowork.w.view.${of}`)));
   };
 
@@ -484,7 +497,7 @@ function Screen({
         actions={{
           go,
           setBlocks: live.setBlocks,
-          setView,
+          setView: showView,
           createPage: (title) => createIn(id, title),
           pickPage: (done) => setPicking({ done }),
           focusTitle: () => titleRef.current?.focus(),
@@ -550,6 +563,7 @@ function Screen({
           value={`${window.location.origin}${publicLink}`}
         />
       )}
+      <LeaveDialog leaving={live.leaving} />
       <PageView
         page={shown}
         pages={pages}
@@ -592,7 +606,7 @@ function Screen({
             }
             live.setBlocks(blocks);
           },
-          setView,
+          showView,
           setValue: (prop, value) => setValue(id, prop, value),
           handTo: (bot) => setValue(id, "assignee", bot),
           addOption: (prop, option) => addOption(parent, prop, option),
@@ -632,6 +646,7 @@ function Screen({
         inside={(readOnly) => (
           <Collection
             page={collected}
+            view={view}
             items={items}
             counts={Object.fromEntries(
               items.map((x) => [
@@ -650,18 +665,26 @@ function Screen({
                 }
                 return made;
               },
+              showView,
               setView,
+              showDays: (shownDays) =>
+                setDays((was) =>
+                  was?.from === shownDays.from && was.to === shownDays.to
+                    ? was
+                    : shownDays,
+                ),
               setTitle: (of, title) => {
                 const item = items.find((x) => x.id === of);
                 if (!item) return;
                 setItems((all) =>
                   all.map((x) => (x.id === of ? { ...x, title } : x)),
                 );
-                void writes.title(of, title, item.version).then(
+                return writes.title(of, title, item.version).then(
                   () => reload(),
                   (error: unknown) => {
                     notify(said(error));
                     reload();
+                    throw error;
                   },
                 );
               },
@@ -675,12 +698,13 @@ function Screen({
                   await port.movePage(of, id, rest[at - 1]?.id);
                   reload();
                 }),
-              moveProp: (prop, index) =>
+              moveProp: (prop, before) =>
                 changeProp(id, prop, (s) => {
                   const moved = s.properties.find((p) => p.id === prop);
                   if (!moved) return s;
                   const rest = s.properties.filter((p) => p.id !== prop);
-                  rest.splice(index, 0, moved);
+                  const at = rest.findIndex((p) => p.id === before);
+                  rest.splice(at < 0 ? rest.length : at, 0, moved);
                   return { ...s, properties: rest };
                 }),
               addProp: (prop, kind) => addProp(id, prop, kind),
@@ -761,6 +785,7 @@ function Screen({
         versions={versions.versions}
         hasChildren={childrenOfPage(id).length > 0}
         actions={versions.actions}
+        readOnly={!canEdit(role)}
       />
       {versions.fault && <Refusal>{versions.fault.message}</Refusal>}
       {picking && (
@@ -775,7 +800,9 @@ function Screen({
             setPicking(undefined);
           }}
           make={(title) => void run(() => createIn(id, title))}
-          restore={(of) => void run(() => port.restorePage(of))}
+          {...(canEdit(role) && {
+            restore: (of: string) => void run(() => port.restorePage(of)),
+          })}
           commands={[]}
         />
       )}

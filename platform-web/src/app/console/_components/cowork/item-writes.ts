@@ -10,7 +10,7 @@ import type { WebCoworkPort } from "@/features/orgs/actions";
 export function createItemWrites(port: WebCoworkPort) {
   const tails = new Map<string, Promise<unknown>>();
   // The title typed and not yet kept.
-  const titles = new Map<string, string>();
+  const titles = new Map<string, { title: string; kept: Promise<void> }>();
 
   function after<T>(id: string, work: () => Promise<T>): Promise<T> {
     const next = (tails.get(id) ?? Promise.resolve()).then(work);
@@ -22,23 +22,27 @@ export function createItemWrites(port: WebCoworkPort) {
   }
 
   return {
-    pendingTitle: (id: string) => titles.get(id),
+    pendingTitle: (id: string) => titles.get(id)?.title,
 
     /** What is typed while a title waits its turn takes its place. */
     title(id: string, title: string, version: number): Promise<void> {
-      const waiting = titles.has(id);
-      titles.set(id, title);
-      if (waiting) return Promise.resolve();
-      return after(id, async () => {
+      const waiting = titles.get(id);
+      if (waiting) {
+        waiting.title = title;
+        return waiting.kept;
+      }
+      const next = { title, kept: Promise.resolve() };
+      titles.set(id, next);
+      next.kept = after(id, async () => {
         // Typing from here on queues the write after this one.
-        const sent = titles.get(id)!;
         titles.delete(id);
         await port.changePage(
           id,
-          { title: sent },
+          { title: next.title },
           port.wire(id)?.version ?? version,
         );
       });
+      return next.kept;
     },
 
     values: (id: string, values: Record<string, Value | null>) =>

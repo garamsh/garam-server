@@ -2,6 +2,7 @@
 
 import type { CoworkEnv } from "@garam/design/cowork/env/env.tsx";
 import type { Word } from "@garam/design/cowork/env/words.ts";
+import type { CoworkPort } from "@garam/design/cowork/port/port.ts";
 import type { FormatWord } from "@garam/design/cowork/editor/format-bubble.tsx";
 import { useMemo } from "react";
 
@@ -17,6 +18,7 @@ import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 export function useCoworkEnv(
   people: readonly CoworkPerson[],
   teams: CoworkTeam[],
+  page?: Pick<CoworkEnv, "titleOf"> & Pick<CoworkPort, "findPages">,
 ): CoworkEnv {
   const translate = useTranslator();
   const lang = useLocale();
@@ -32,10 +34,23 @@ export function useCoworkEnv(
         bot,
       })),
       teams,
+      ...(page && {
+        titleOf: page.titleOf,
+        find: {
+          findPages: page.findPages,
+          findPeople: async (query: string) =>
+            people
+              .map(({ id, name }) => ({ id, name: name || id }))
+              .filter((p) =>
+                p.name.toLowerCase().includes(query.trim().toLowerCase()),
+              )
+              .slice(0, 8),
+        },
+      }),
       // A page's body is markdown, which keeps neither.
       omit: ["canvas", "file"],
     }),
-    [translate, lang, people, teams],
+    [translate, lang, people, teams, page],
   );
 }
 

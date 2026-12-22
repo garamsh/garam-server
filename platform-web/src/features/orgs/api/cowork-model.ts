@@ -1,4 +1,5 @@
 import type {
+  Block,
   Kind,
   Page,
   PropDef,
@@ -8,9 +9,6 @@ import type {
   ViewType,
 } from "@garam/design/cowork/port/model.ts";
 import type { components } from "@garam/platform-sdk-ts/api";
-
-import type { Body } from "./cowork-body";
-import { blocksOf } from "./cowork-body";
 
 type Schemas = components["schemas"];
 export type WirePage = Schemas["CoworkPage"];
@@ -44,7 +42,7 @@ function localTime(value: string, timeZone: string): string {
 }
 
 /** A time the person wrote in their zone, as an RFC 3339 instant. */
-function wireTime(value: string, timeZone: string): string {
+export function wireTime(value: string, timeZone: string): string {
   if (!LOCAL.test(value)) return value;
   const asUtc = Date.parse(`${value}:00Z`);
   const offset = (at: number) => Date.parse(`${parts(at, timeZone)}:00Z`) - at;
@@ -57,10 +55,7 @@ function wireTime(value: string, timeZone: string): string {
 const isSpan = (v: unknown): v is Span =>
   typeof v === "object" && v !== null && "start" in v;
 
-/**
- * The values the screens draw. A list of people has no kind there, so
- * it stays on the server and is not shown.
- */
+/** The values the screens draw. */
 export function readValues(
   wire: Record<string, unknown>,
   timeZone: string,
@@ -73,6 +68,8 @@ export function readValues(
       typeof value === "boolean"
     ) {
       out[id] = value;
+    } else if (Array.isArray(value)) {
+      out[id] = value.filter((v): v is string => typeof v === "string");
     } else if (isSpan(value)) {
       out[id] = {
         start: localTime(value.start, timeZone),
@@ -91,15 +88,27 @@ export function writeValue(value: Value | null, timeZone: string): unknown {
   };
 }
 
+const KINDS: ReadonlySet<string> = new Set<Kind>([
+  "text",
+  "number",
+  "checkbox",
+  "date",
+  "person",
+  "people",
+  "status",
+  "select",
+  "relation",
+]);
+
 export function readProps(sheet: WireSheet): PropDef[] {
   return sheet.properties.flatMap((p) =>
-    p.kind === "people" || p.kind === "relation" || !p.id
+    !p.id
       ? []
       : [
           {
             id: p.id,
             name: p.name,
-            kind: p.kind satisfies Kind,
+            kind: KINDS.has(p.kind) ? (p.kind as Kind) : "unknown",
             ...(p.options && {
               options: p.options.map((o) => ({ id: o.id, name: o.name })),
             }),
@@ -114,7 +123,7 @@ export function readProps(sheet: WireSheet): PropDef[] {
  */
 export function readPage(
   wire: WirePage,
-  body: Body | undefined,
+  body: Block[] | undefined,
   order: number,
   timeZone: string,
 ): Page {
@@ -125,7 +134,7 @@ export function readPage(
     version: wire.version,
     parent: wire.parent ?? null,
     title: wire.title,
-    blocks: body ? blocksOf(body) : [],
+    blocks: body ?? [],
     values: readValues(wire.properties, timeZone),
     valueBy: {},
     sheet: readProps(wire.sheet),
@@ -150,7 +159,7 @@ export function inOrder(pages: WirePage[]): [WirePage, number][] {
 
 export function readVersion(
   wire: WireVersion,
-  body: Body,
+  body: Block[],
   timeZone: string,
 ): Version {
   return {
@@ -159,7 +168,7 @@ export function readVersion(
     authors: wire.authors,
     tag: wire.name,
     title: wire.title,
-    blocks: blocksOf(body),
+    blocks: body,
     values: readValues(wire.properties, timeZone),
   };
 }

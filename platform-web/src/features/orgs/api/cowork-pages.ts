@@ -448,3 +448,14 @@ export async function getSharing(org: string, id: string) {
     ),
   );
 }
+
+/** The pages whose title or body holds the words, the best first. */
+export async function searchPages(org: string, words: string) {
+  return reply(async () => {
+    const found = await garamFetchAuthenticated(
+      `${cowork(org)}/page-search?q=${encodeURIComponent(words)}`,
+      PageListParser,
+    );
+    return found.pages;
+  });
+}

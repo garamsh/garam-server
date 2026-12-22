@@ -1,62 +1,41 @@
+import { toMarkdown } from "@garam/design/cowork/editor/markdown.ts";
 import { describe, expect, it } from "vitest";
 
-import { blocksOf, readBody, writeBody } from "@/features/orgs/api/cowork-body";
+import { keepStarts, readBody } from "@/features/orgs/api/cowork-body";
 
 const by = "grn:root/iam/user/alice";
 const untitled = () => "";
+const read = (markdown: string) => readBody(markdown, undefined, by, untitled);
+const written = (blocks: ReturnType<typeof read>) =>
+  toMarkdown(keepStarts(blocks, untitled), untitled);
 
 describe("a page's markdown as the editor's lines", () => {
-  it("keeps every line's id across a read where another line changed", () => {
-    const first = readBody("# Plan\n\nalpha\nbeta", undefined, by);
-    const next = readBody("# Plan\n\nalpha, edited\nbeta\ngamma", first, by);
+  it("keeps every line's id where a line is put in above it", () => {
+    const first = read("# Plan\nalpha\nbeta");
 
-    const [a, b] = [blocksOf(first), blocksOf(next)];
-    expect(b.map((block) => block.text)).toEqual([
-      "Plan",
-      "",
-      "alpha, edited",
-      "beta",
-      "gamma",
-    ]);
-    expect(b.slice(0, 4).map((block) => block.id)).toEqual(
-      a.map((block) => block.id),
+    const next = readBody("# Plan\nnew\nalpha\nbeta", first, by, untitled);
+
+    expect(next.map((b) => b.text)).toEqual(["Plan", "new", "alpha", "beta"]);
+    expect([next[0]!.id, next[2]!.id, next[3]!.id]).toEqual(
+      first.map((b) => b.id),
     );
-    expect(a.map((block) => block.id)).not.toContain(b[4]!.id);
+    expect(first.map((b) => b.id)).not.toContain(next[1]!.id);
   });
 
-  it("writes an untouched line as it was read and carries a bot's comment", () => {
-    const source = "* starred bullet\n<!-- bot note -->\nlast";
-    const held = readBody(source, undefined, by);
-
-    expect(writeBody(blocksOf(held), held, untitled).markdown).toBe(source);
-  });
-
-  it("renumbers a numbered run a line was taken out of", () => {
-    const held = readBody("1. one\n2. two\n3. three", undefined, by);
-    const [first, , third] = blocksOf(held);
-
-    expect(writeBody([first!, third!], held, untitled).markdown).toBe(
-      "1. one\n2. three",
-    );
-  });
-});
-
-describe("what a write keeps beside the lines", () => {
   it("keeps a bot's comment where the line under it is deleted", () => {
-    const held = readBody("one\n<!-- bot note -->\ntwo\nthree", undefined, by);
-    const [one, , three] = blocksOf(held);
+    const [one, note, , three] = read("one\n<!-- bot note -->\ntwo\nthree");
 
-    expect(writeBody([one!, three!], held, untitled).markdown).toBe(
+    expect(written([one!, note!, three!])).toBe(
       "one\n<!-- bot note -->\nthree",
     );
   });
 
   it("keeps a numbered run starting where it started", () => {
-    const held = readBody("3. one\n4. two\n5. three", undefined, by);
-    const [first, , third] = blocksOf(held);
+    const [first, second, third] = read("3. one\n4. two\n5. three");
 
-    expect(writeBody([first!, third!], held, untitled).markdown).toBe(
-      "3. one\n4. three",
+    expect(written([first!, third!])).toBe("3. one\n4. three");
+    expect(written([{ ...first!, text: "edited" }, second!, third!])).toBe(
+      "3. edited\n4. two\n5. three",
     );
   });
 });

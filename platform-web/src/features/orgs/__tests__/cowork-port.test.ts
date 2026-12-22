@@ -401,3 +401,56 @@ describe("a table view garam keeps with no filter", () => {
     });
   });
 });
+
+describe("a calendar", () => {
+  const view = {
+    id: "v",
+    name: "Calendar",
+    layout: "calendar",
+    filter: [],
+    sort: [],
+    dateBy: "when",
+  };
+  const withCalendar = http.get(PAGE, () =>
+    HttpResponse.json({
+      ...page(),
+      sheet: { properties: [], views: [view] },
+    }),
+  );
+
+  it("asks for the days it shows, whole in the person's zone", async () => {
+    server.use(withCalendar);
+    const sent = route("post", `${PAGE}/views/v/query`, () =>
+      HttpResponse.json({ pages: [] }),
+    );
+
+    await port().queryView("p1", "calendar", {
+      from: "2027-02-28",
+      to: "2027-04-10",
+    });
+
+    expect(sent[0]!.body).toMatchObject({
+      from: "2027-02-27T15:00:00Z",
+      to: "2027-04-10T14:59:00Z",
+    });
+  });
+});
+
+describe("what # offers", () => {
+  it("is the pages the server finds for the words", async () => {
+    server.use(
+      http.get(`${BASE}/page-search`, ({ request }) =>
+        HttpResponse.json({
+          pages:
+            new URL(request.url).searchParams.get("q") === "pla"
+              ? [page()]
+              : [],
+        }),
+      ),
+    );
+
+    expect(await port().findPages!("pla")).toEqual([
+      { id: "p1", name: "Plan" },
+    ]);
+  });
+});
