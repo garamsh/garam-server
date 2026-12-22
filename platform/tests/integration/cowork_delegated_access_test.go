@@ -251,6 +251,7 @@ func TestDocumentAccess_OnARestrictedPageTheListIsTheMostAPersonHolds(t *testing
 			{"recipient": w.user("ada").String(), "role": "manage"},
 			{"recipient": w.user("bob").String(), "role": "view"},
 			{"recipient": w.user("cy").String(), "role": "comment"},
+			{"recipient": w.user("oli").String(), "role": "edit"},
 			{"recipient": w.eng.String(), "role": "view"},
 			{"recipient": bot, "role": "view"},
 		},
@@ -269,8 +270,16 @@ func TestDocumentAccess_OnARestrictedPageTheListIsTheMostAPersonHolds(t *testing
 		status, _ = w.as(who, http.MethodPut, nodes+"/"+id+"/sharing", map[string]any{"shares": []map[string]any{}})
 		assert.Equal(t, http.StatusForbidden, status, "%s changes who it is shared with", who)
 	}
-	assert.Equal(t, http.StatusOK, w.comment("cy", id), "a comment role comments")
+	assert.Equal(t, http.StatusCreated, w.comment("cy", id), "a comment role comments")
 	assert.Equal(t, http.StatusForbidden, w.comment("bob", id), "a view role does not")
+
+	// oli owns the organization, and the list gives them edit.
+	status, page := w.as("oli", http.MethodGet, pages+"/"+id, nil)
+	require.Equal(t, http.StatusOK, status, page)
+	access, _ := page["access"].(map[string]any)
+	assert.Equal(t, "edit", access["role"], "an owner's role adds nothing to the list")
+	status, _ = w.as("oli", http.MethodPut, nodes+"/"+id+"/sharing", map[string]any{"shares": []map[string]any{}})
+	assert.Equal(t, http.StatusForbidden, status, "an owner the list gives edit changes who it is shared with")
 
 	base := "/v1/orgs/acme/registered-bots/" + slug + "/cowork"
 	const write, comment = "iam:document.write", "iam:document.comment"
@@ -282,17 +291,21 @@ func TestDocumentAccess_OnARestrictedPageTheListIsTheMostAPersonHolds(t *testing
 		"under":          {http.MethodPatch, pages + "/" + underID, map[string]any{"version": versionOf(under), "title": "By the bot"}},
 		"shared":         {http.MethodPatch, base + "/shared/" + shared, map[string]any{"version": versionOf(secret), "body": "By the bot"}},
 		"comment shared": {http.MethodPost, base + "/shared/" + shared + "/comments", map[string]any{"body": "noted"}},
-		"sharing":        {http.MethodPut, nodes + "/" + id + "/sharing", map[string]any{"shares": []map[string]any{}}},
 	} {
 		status, out := w.asBot(call.method, call.path, call.body, write, comment)
 		assert.Equal(t, http.StatusForbidden, status, "a bot the list gives view, acting for a manager, on %s: %s", name, out)
 	}
 
+	// Who a page is shared with is a person's to change: the route takes
+	// no bot's token, whatever its scope.
+	status, denied := w.asBot(http.MethodPut, nodes+"/"+id+"/sharing", map[string]any{"shares": []map[string]any{}}, write, "iam:document.manage")
+	assert.Equal(t, http.StatusUnauthorized, status, denied)
+
 	open := w.page("Open", "page")
 	w.shareWith(open["id"].(string), w.user("bob"), "view")
 	assert.Equal(t, http.StatusOK, w.edit("bob", open), "not restricted, the default role above the share holds")
-	status, page := w.as("bob", http.MethodGet, pages+"/"+open["id"].(string), nil)
+	status, page = w.as("bob", http.MethodGet, pages+"/"+open["id"].(string), nil)
 	require.Equal(t, http.StatusOK, status, page)
-	access, _ := page["access"].(map[string]any)
+	access, _ = page["access"].(map[string]any)
 	assert.Equal(t, "edit", access["role"], "and access.role says what is done")
 }

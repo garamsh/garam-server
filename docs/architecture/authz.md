@@ -331,7 +331,9 @@ true of the platform.
   `Iam::Listing`, a bot's home, which is a forbid `unless` the principal
   is the bot or its owner, and the organization's default role, which
   is a permit for its members. A member's role holds `document.read`
-  alone. No page that is listed only is left without a user or a team
+  alone. On a page listed only and what is under it neither the default
+  role nor a role on the organization grants anything, so the role its
+  list gives is the most a principal holds there. No page that is listed only is left without a user or a team
   holding `document.manage` (`cowork.no_manager`). Not built: the owner
   sharing a bot's home with the organization does not narrow the home's
   forbid to its memory page, because no field of the share API says it;

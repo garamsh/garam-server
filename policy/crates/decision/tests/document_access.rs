@@ -184,12 +184,30 @@ fn only_those_listed_forbids_everyone_not_in_the_listing_even_an_owner() {
             resource in Iam::Document::"grn:acme/iam/document/secret"
         ) unless { principal in Iam::Listing::"grn:acme/iam/listing/secret" };"#,
     );
+    let share = |id: &str, who: Named| {
+        policy(
+            id,
+            &format!(
+                r#"permit (
+                    principal == Iam::User::"{}",
+                    action in [Iam::Action::"document.read"],
+                    resource in Iam::Document::"grn:acme/iam/document/secret"
+                );"#,
+                who.1
+            ),
+        )
+    };
+    let shares = [
+        listed,
+        share("doc-share-view-1", LEE),
+        share("doc-share-view-2", KIM),
+    ];
     let links = [
         link(Role::Owner, RoleScope::Organization, PEER, ACME),
         link(Role::Member, RoleScope::Organization, LEE, ACME),
         link(Role::Member, RoleScope::Organization, KIM, ACME),
     ];
-    let policies = world.compose(&links, &[listed]);
+    let policies = world.compose(&links, &shares);
 
     assert!(
         allowed(&world, &policies, LEE, READ, SECRET),
@@ -337,5 +355,41 @@ fn on_a_page_listed_only_the_list_is_the_most_a_person_holds() {
     assert!(
         allowed(&world, &policies, LEE, WRITE, PLAN),
         "a page not listed only keeps the default role"
+    );
+}
+
+#[test]
+fn on_a_page_listed_only_no_role_of_the_organization_adds_to_the_list() {
+    let world = world();
+    let view = policy(
+        "doc-share-view-1",
+        r#"permit (
+            principal == Iam::User::"grn:acme/iam/user/lee",
+            action in [Iam::Action::"document.read"],
+            resource in Iam::Document::"grn:acme/iam/document/secret"
+        );"#,
+    );
+    let listed = policy(
+        "doc-listed-1",
+        r#"forbid (principal, action, resource in Iam::Document::"grn:acme/iam/document/secret")
+            unless { principal in Iam::Listing::"grn:acme/iam/listing/secret" };"#,
+    );
+    let shared = [view, listed];
+    for role in [Role::Owner, Role::Admin, Role::Member, Role::Worker] {
+        let links = [link(role, RoleScope::Organization, LEE, ACME)];
+        let policies = world.compose(&links, &shared);
+        assert!(allowed(&world, &policies, LEE, READ, SECRET), "{role:?}");
+        for action in [COMMENT, WRITE, MANAGE] {
+            assert!(
+                !allowed(&world, &policies, LEE, action, SECRET),
+                "{role:?} {action}"
+            );
+        }
+    }
+    let owner = [link(Role::Owner, RoleScope::Organization, LEE, ACME)];
+    let policies = world.compose(&owner, &shared);
+    assert!(
+        allowed(&world, &policies, LEE, MANAGE, PLAN),
+        "a page not listed only is the owner's by their role"
     );
 }

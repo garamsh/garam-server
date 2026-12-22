@@ -62,12 +62,22 @@ say.
      action on the page and what is under it `unless` the principal is
      `in` the page's `Iam::Listing`.
    - `doc-home-<hash>` for a bot's home, a forbid on the home and what
-     is under it `unless` the principal is the bot or its owner. The
-     text changes with the owner, so the platform creates it, and on
-     `AlreadyExists` appends a version and activates it.
+     is under it `unless` the principal is the bot or its owner, who
+     are the same for as long as the home is there.
    - `doc-default-<role>-<hash>` for the organization's default role,
      one permit for the members of the organization on the
-     organization. View, comment and edit are the roles it takes.
+     organization. View, comment and edit are the roles it takes. It
+     passes over a page shared "only to those listed", which is `in`
+     the organization's members, and what is under one, so the list is
+     the most a person holds there.
+   - The four organization role templates pass over such a page the
+     same way, so an owner's, an administrator's or a bot's worker role
+     adds nothing to what the list gives there: an owner listed with
+     edit does not manage it, and a bot listed with view does not write
+     it, acting for a manager or not.
+   - Each identifier has one text. A write sent again finds it
+     (`AlreadyExists`) and activates it, and appends no version, which
+     the service takes from no caller without a writer.
 3. **The feed.** The marks are the entity types `Iam::Document` and
    `Iam::Listing` and a new `Iam::DocumentAccess` whose ids are
    `share <page> <principal>`, `restrict <page>` and `default <org>`.
@@ -167,8 +177,9 @@ say.
      is switched off, its owner suspended or the device gone.
    - A subtree that is trashed or purged is deleted over the set of
      restricted pages the caller was asked about, read again in the
-     delete's own transaction; a different set refuses the delete,
-     409 `cowork.subtree_changed`. A purge asks `document.manage` on
+     delete's own transaction once every page of it is locked, so none
+     is restricted or moved in meanwhile; a different set refuses the
+     delete, 409 `cowork.subtree_changed`. A purge asks `document.manage` on
      the restricted pages under it, a trash `document.write`.
    - A to-do made through the deprecated node route is planned, and
      accountable to its assignee, else to its maker, as it was before
