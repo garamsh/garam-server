@@ -90,6 +90,7 @@ func TestCoworkAccess_AMoveReadsWhoItRaisesOnceNobodyCanShare(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, at.Parent, "nothing moved")
 
+	execSQL(t, f.pool, `UPDATE orgs SET cowork_default_role = 'view' WHERE grn = $1`, f.org.String())
 	execSQL(t, f.pool, `UPDATE cowork_shares SET role = 'edit', page_only = true WHERE recipient_grn = $1`, cy)
 	require.NoError(t, move(false), "a share of the page alone gives nothing under it")
 	_, err = f.store.MoveNode(ctx, f.org, f.owner, page.ID, document.NodeMove{})
