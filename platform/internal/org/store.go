@@ -150,6 +150,9 @@ type Store interface {
 	// one.
 	TransferOwnership(ctx context.Context, orgGRN, from, to grn.GRN) error
 	ListOrgsByMember(ctx context.Context, userGRN grn.GRN, f listfilter.Filter) ([]*Organization, error)
+	// ListActiveOrgsByMember answers every Organization the user is a
+	// member of and not suspended in, in one read, by GRN.
+	ListActiveOrgsByMember(ctx context.Context, userGRN grn.GRN) ([]*Organization, error)
 
 	// Invitation — pending until accepted, single-use.
 	CreateInvitation(ctx context.Context, inv *Invitation) error

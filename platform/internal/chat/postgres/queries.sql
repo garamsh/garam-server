@@ -106,7 +106,7 @@ FROM convs c
 LEFT JOIN org_messages l ON l.seq = c.last_seq AND l.org_grn = @org_grn
 LEFT JOIN org_chat_reads r ON r.org_grn = @org_grn AND r.reader_grn = @me AND r.conversation = c.with_grn
 WHERE c.last_seq < @cursor_seq::bigint
-   OR (c.last_seq = @cursor_seq::bigint AND c.with_grn > @cursor_with::text)
+   OR (c.last_seq = @cursor_seq::bigint AND @cursor_with::text <> '' AND c.with_grn > @cursor_with::text)
 ORDER BY c.last_seq DESC, c.with_grn
 LIMIT @max;
 
@@ -260,3 +260,18 @@ WHERE t.completed_at IS NULL
   )
 ORDER BY t.message_seq
 LIMIT @max;
+
+-- name: PartyNames :many
+-- The names the organization shows for those a conversation is with: a
+-- member, a bot or a group.
+SELECT w.grn::text AS grn,
+       coalesce((SELECT p.name FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = w.grn AND p.name <> '' LIMIT 1),
+                (SELECT g.name FROM groups g WHERE g.org_grn = @org_grn::text AND g.grn = w.grn),
+                '')::text AS name
+FROM unnest(@grns::text[]) AS w(grn);
+
+-- name: PartyTeams :many
+SELECT m.member_grn, g.grn, g.name
+FROM group_members m JOIN groups g ON g.grn = m.group_grn
+WHERE g.org_grn = @org_grn::text AND m.member_grn = ANY(@grns::text[])
+ORDER BY g.name, g.grn;

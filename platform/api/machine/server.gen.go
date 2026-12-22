@@ -798,8 +798,8 @@ type BotEnrollmentReplacement struct {
 
 // BotPresenceReport One bot's account of whether it is here, at the epoch its assignment is on.
 type BotPresenceReport struct {
-	// Epoch The epoch the reporter believes the assignment is on, as in `RuntimeStateReport`.
-	Epoch int `json:"epoch"`
+	// Epoch The epoch the reporter believes the assignment is on, as in `RuntimeStateReport`. Required of a report under `machineToken` or `machineBearer`, and not read under `botDPoP`.
+	Epoch *int `json:"epoch,omitempty"`
 
 	// Page The ID of the Cowork page it is working on, with `working` alone. It is kept only where it is a page of the bot's organization, and told only to who may read it.
 	Page *string `json:"page,omitempty"`

@@ -652,9 +652,37 @@ person, never past the row, and only while it is `working`. What the
 readers of the task may not all read, it reads by its owner's press
 alone, and nothing is written to readers who may not read what it read.
 Each move and change it makes holds the bot, its owner and the errand.
-Its question is its owner's turn and no move. The lists of every
-organization, `listMyChats` added to them, are read one organization at
-a time and say which could not be read.
+Its question is its owner's turn and no move.
+
+### A person's lists of every organization
+
+The caller's tasks, done tasks, notices, organization mail and chats
+(`listMyChats`) are each read one organization at a time, eight side by
+side, each within two seconds, with its own policy questions, keys and
+limits ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+decision 7, `platform/internal/api/every_org.go`). The list as a whole
+has five seconds. The process reads one part fewer at once than its
+database pool has connections, so lists leave one for everything else;
+waiting for a turn counts against the list's time and not the part's.
+
+- `orgs` says of each organization the caller is an active member of
+  whether it was `read`, was `slow` or was `unavailable`. One that was
+  not read, a panic in its reading included, keeps nothing of the others
+  back, and a list fails where none was.
+- The mail from organizations the caller is not an active member of and
+  the notices of copies are of no organization. They are left out the
+  same way, and `outsideOrgs` says how they went. A copy whose name does
+  not open is answered without it.
+- `org` reads one of them alone, within ten seconds. Any other is
+  answered as one that is not there.
+- The next-page token holds where each organization's part ended, so one
+  that was not read for a page is neither skipped nor told twice when it
+  is read again. A page with no more in any other part answers no token:
+  the token it was asked with, sent with `org`, reads that one again.
+- A conversation of `listMyChats` is of one organization and says
+  nothing of another. It names up to three of the other one's teams on
+  which the caller holds `iam:group.read`, and counts the rest of those;
+  a team they may not read is neither named nor counted.
 
 ### Presence and work
 
@@ -724,9 +752,9 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   and not copied (`iam:event.read`). An administrator mails every member
   the organization has at that moment (`iam:mail.send`): a subject of up
   to 200 characters and a message of up to 32 KiB of text, kept in the
-  platform with one delivery for each member and no outbound email. A
-  member who joins later does not read it, one who leaves keeps what they
-  were sent, and a member reads their own mail from every organization
+  platform with one delivery for each member who is not suspended and no
+  outbound email. A member who joins later does not read it, one who
+  leaves or is suspended keeps what they were sent, and a member reads their own mail from every organization
   without a permission, beside what Cowork pages tell them, in the
   desktop Inbox and in the console's Mail screen
 ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the

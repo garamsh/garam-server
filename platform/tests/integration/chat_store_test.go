@@ -160,6 +160,36 @@ func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 	assert.Equal(t, grnOf("group", "ops").String(), bobs[1].With)
 }
 
+// TestChatStore_PartiesAreNamedAsTheOrganizationNamesThem holds that
+// whom a conversation is with is named, with their teams, by the
+// organization asked and no other.
+func TestChatStore_PartiesAreNamedAsTheOrganizationNamesThem(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatparties")
+	store := chatpg.New(w.pool)
+	bot, group, stranger := grnOf("bot", "reviewer").String(), grnOf("group", "release").String(), grnOf("user", "stranger").String()
+
+	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Reviewer', 'active', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), w.owner.String())
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'release', now(), now()), ($3, $2, 'alpha', now(), now())`, group, w.org.String(), grnOf("group", "alpha").String())
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $3), ($2, $3)`, group, grnOf("group", "alpha").String(), bot)
+	require.NoError(t, err)
+
+	with := []string{bot, group, stranger}
+	got, err := store.Parties(ctx, w.org, with)
+	require.NoError(t, err)
+	assert.Equal(t, chat.Party{Name: "Reviewer", Teams: []chat.Team{{GRN: grnOf("group", "alpha").String(), Name: "alpha"}, {GRN: group, Name: "release"}}}, got[bot], "teams by name")
+	assert.Equal(t, chat.Party{Name: "release"}, got[group], "a group has no teams")
+	assert.Empty(t, got[stranger].Name)
+
+	elsewhere, err := store.Parties(ctx, grnOf("org", "someone-else"), with)
+	require.NoError(t, err)
+	for _, party := range elsewhere {
+		assert.Equal(t, chat.Party{}, party)
+	}
+}
+
 // TestChatStore_AConversationOutlivesTheParticipantWhoLeft holds that a
 // bot or member who is no longer a participant leaves the conversation
 // readable to the other, which is how the store tells the API to read
@@ -299,6 +329,50 @@ func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
 	assert.Equal(t, bob, order[len(order)-1], "bob wrote first, so its chat is the last")
 	_, err = store.Conversations(ctx, w.org, ada, listfilter.Page{Size: chat.PageSize, After: listfilter.Cursor{Key: "nonsense", ID: bob}})
 	assert.ErrorIs(t, err, listfilter.ErrToken)
+}
+
+// TestChatStore_APlaceWithoutWhomItIsWithFollowsTheSameOrder holds the
+// place a list of every organization sends, which leaves out whom a
+// conversation that was written in is with and keeps it for one that was
+// not: those share a place, and one of them may be the last of a page.
+func TestChatStore_APlaceWithoutWhomItIsWithFollowsTheSameOrder(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatplace")
+	store := chatpg.New(w.pool)
+	ada := w.owner.String()
+	for _, name := range []string{"quiet-a", "quiet-b"} {
+		group := grnOf("group", name).String()
+		_, err := w.pool.Exec(ctx, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, $3, now(), now())`, group, w.org.String(), name)
+		require.NoError(t, err)
+		_, err = w.pool.Exec(ctx, `INSERT INTO group_members (group_grn, member_grn, joined_at) VALUES ($1, $2, now())`, group, ada)
+		require.NoError(t, err)
+	}
+	for i := range 3 {
+		_, err := store.Post(ctx, w.org, grnOf("bot", fmt.Sprintf("peer%d", i)).String(), false, chat.Draft{To: ada, Body: "hi"})
+		require.NoError(t, err)
+	}
+
+	// A page of each size ends at each of the five in turn.
+	for size := 1; size <= 5; size++ {
+		var seen []string
+		at := listfilter.Page{Size: size}
+		for {
+			page, err := store.Conversations(ctx, w.org, ada, at)
+			require.NoError(t, err)
+			for _, c := range page.Conversations {
+				require.NotContains(t, seen, c.With, "size %d", size)
+				seen = append(seen, c.With)
+			}
+			if page.Next == nil {
+				break
+			}
+			at.After = page.Conversations[len(page.Conversations)-1].Place
+			if at.After.Key != "0" {
+				at.After.ID = ""
+			}
+		}
+		assert.Len(t, seen, 5, "size %d", size)
+	}
 }
 
 // firstChatPage is the first page of either chat list at its bound.

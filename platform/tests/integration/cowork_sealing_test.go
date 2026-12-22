@@ -893,6 +893,29 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 	assert.JSONEq(t, read, w.everything(w.store))
 }
 
+// TestCoworkSealing_ACopysNameThatDoesNotOpenLeavesItsNotice holds
+// that one copy's name costs its notice the name and the list nothing.
+func TestCoworkSealing_ACopysNameThatDoesNotOpenLeavesItsNotice(t *testing.T) {
+	ctx := context.Background()
+	w := newSealedWorld(t, "copyname")
+	ada := w.owner
+	execSQL(t, w.pool, `INSERT INTO cowork_notices (copy_id, comment_id, user_grn, by_grn, kind)
+		SELECT m.copy_id, m.id, $1, $2, 'mentioned' FROM cowork_comments m
+		JOIN cowork_copies c ON c.id = m.copy_id WHERE c.owner_grn = $1 LIMIT 1`, ada.String(), w.sender.String())
+	ask := document.NoticeQuery{Who: ada, OwnCopies: true, Max: 10}
+	told, err := w.store.Notices(ctx, ask)
+	require.NoError(t, err)
+	require.Len(t, told, 1)
+	require.Contains(t, told[0].Title, secret+" copy")
+
+	execSQL(t, w.pool, `UPDATE cowork_copies SET name_sealed = name_sealed || '\x00' WHERE owner_grn = $1`, ada.String())
+
+	told, err = w.store.Notices(ctx, ask)
+	require.NoError(t, err)
+	require.Len(t, told, 1)
+	assert.Empty(t, told[0].Title)
+}
+
 // TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed takes the
 // migration back over a sealed page, which it refuses, and over the
 // same page unsealed, which the release before reads.

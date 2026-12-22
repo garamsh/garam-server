@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // TestOrgEventStore_EventsAndMailHoldAgainstTheSchema holds ADR-0282
@@ -60,14 +61,25 @@ func TestOrgEventStore_EventsAndMailHoldAgainstTheSchema(t *testing.T) {
 	late := grnOf("user", "orgevent-late")
 	require.NoError(t, w.users.Create(ctx, user.New(late, "Late")))
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, late, org.RoleMember)))
-	got, err := store.MailOf(ctx, late, listfilter.Filter{Limit: 100})
+	got, err := store.MailOf(ctx, late, orgevent.From{}, listfilter.Filter{Limit: 100})
 	require.NoError(t, err)
 	assert.Empty(t, got, "a member who joins later reads nothing sent before")
-	mine, err := store.MailOf(ctx, w.sender, listfilter.Filter{Limit: 100})
+	mine, err := store.MailOf(ctx, w.sender, orgevent.From{}, listfilter.Filter{Limit: 100})
 	require.NoError(t, err)
 	require.Len(t, mine, 1)
 	assert.Equal(t, "Nothing ships on Friday.", mine[0].Body)
 	assert.Equal(t, "orgevent", mine[0].OrgName)
+
+	_, err = w.orgs.SuspendMember(ctx, w.org, late, org.RoleMember)
+	require.NoError(t, err)
+	after, err := store.SendMail(ctx, w.org, w.owner, "Later", "Not for the suspended.")
+	require.NoError(t, err)
+	assert.Equal(t, 2, after.Recipients, "a suspended member is sent nothing")
+	got, err = store.MailOf(ctx, late, orgevent.From{}, listfilter.Filter{Limit: 100})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	_, err = w.pool.Exec(ctx, `DELETE FROM org_mail WHERE id = $1`, after.ID)
+	require.NoError(t, err)
 
 	// Mails of one instant fall on one page or the next, none twice.
 	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
@@ -80,7 +92,9 @@ func TestOrgEventStore_EventsAndMailHoldAgainstTheSchema(t *testing.T) {
 		require.NoError(t, err)
 	}
 	var subjects []string
-	for _, m := range pagesOf(t, 1, func(f listfilter.Filter) ([]orgevent.Mail, error) { return store.MailOf(ctx, w.sender, f) },
+	for _, m := range pagesOf(t, 1, func(f listfilter.Filter) ([]orgevent.Mail, error) {
+		return store.MailOf(ctx, w.sender, orgevent.From{}, f)
+	},
 		func(m orgevent.Mail) listfilter.Cursor { return listfilter.At(m.SentAt, m.ID) }) {
 		subjects = append(subjects, m.Subject)
 	}
@@ -95,7 +109,27 @@ func TestOrgEventStore_EventsAndMailHoldAgainstTheSchema(t *testing.T) {
 		assert.NotEqual(t, orgevent.MailSent, e.Kind, "another organization sees none of this one's mail")
 		assert.NotEqual(t, orgevent.BotRegistered, e.Kind)
 	}
-	theirs, err := store.MailOf(ctx, other.owner, listfilter.Filter{Limit: 100})
+	theirs, err := store.MailOf(ctx, other.owner, orgevent.From{}, listfilter.Filter{Limit: 100})
 	require.NoError(t, err)
 	assert.Empty(t, theirs)
+
+	second := grnOf("org", "orgsecond")
+	require.NoError(t, other.orgs.CreateOrg(ctx, org.NewOrganization(second, "orgsecond")))
+	require.NoError(t, other.orgs.AddMember(ctx, org.NewMembership(second, other.owner, org.RoleMember)))
+	for _, of := range []struct{ org, sender grn.GRN }{{other.org, other.owner}, {second, other.owner}} {
+		_, err = store.SendMail(ctx, of.org, of.sender, "To "+of.org.Identifier, "body")
+		require.NoError(t, err)
+	}
+	of := func(from orgevent.From) []string {
+		mail, err := store.MailOf(ctx, other.owner, from, listfilter.Filter{Limit: 100})
+		require.NoError(t, err)
+		out := []string{}
+		for _, m := range mail {
+			out = append(out, m.Subject)
+		}
+		return out
+	}
+	assert.Equal(t, []string{"To " + second.Identifier}, of(orgevent.From{Org: second}), "one organization's alone")
+	assert.Equal(t, []string{"To " + second.Identifier}, of(orgevent.From{Except: []grn.GRN{other.org}}), "every one but those named")
+	assert.Len(t, of(orgevent.From{}), 2)
 }
