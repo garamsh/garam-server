@@ -112,6 +112,28 @@ describe("writing a page", () => {
     expect(written.blocks[0]!.id).toBe(read.blocks[0]!.id);
   });
 
+  it("keeps a space typed after the title on the screen and sends no write of it", async () => {
+    server.use(http.get(PAGE, () => HttpResponse.json(page())));
+    let title = "";
+    const sent = route("patch", PAGE, () =>
+      HttpResponse.json(page({ version: 2, title })),
+    );
+    const door = port();
+    const read = await door.getPage("p1");
+
+    const spaced = await door.changePage("p1", { title: "Plan " }, 1);
+    expect(sent).toEqual([]);
+    expect(spaced).toMatchObject({ title: "Plan ", version: read.version });
+    expect((await door.getPage("p1")).title).toBe("Plan ");
+
+    title = "Plan two";
+    const worded = await door.changePage("p1", { title: "Plan two " }, 1);
+    expect(sent.map(({ body }) => body)).toEqual([
+      { version: 1, title: "Plan two " },
+    ]);
+    expect(worded).toMatchObject({ title: "Plan two ", version: 2 });
+  });
+
   it("says why a write was refused", async () => {
     server.use(http.get(PAGE, () => HttpResponse.json(page())));
     route("patch", PAGE, () => problem(403, "permission_denied", "no"));
