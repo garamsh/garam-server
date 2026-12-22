@@ -185,7 +185,9 @@ own do it.
     garam checks that the caller is the assignee, that the bot is their
     personal bot and is on, and that the task is open, writes the row,
     and makes the assignee's `take` where the task was not begun. A
-    bot's token is refused here, whatever its scope.
+    bot's token is refused here, whatever its scope. The assignee is one
+    who may write the page, asked whether a `take` is made or not, since
+    the bot writes it for them; `restartMyErrand` asks the same.
     - The same ID, or the same bot while one is live, answers the one
       there is. **An ID that was used starts nothing again**, though its
       errand is over: it is answered with that errand as it stands. The

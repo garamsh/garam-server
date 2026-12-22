@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
@@ -54,12 +56,20 @@ func (s *Store) ListOrgs(ctx context.Context, f listfilter.Filter) ([]*org.Organ
 	return orgs, nil
 }
 
+func flag(v *bool) pgtype.Bool {
+	if v == nil {
+		return pgtype.Bool{}
+	}
+	return pgtype.Bool{Bool: *v, Valid: true}
+}
+
 // UpdateOrg applies a Patch and returns the updated Organization.
 func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Organization, error) {
 	row, err := s.q.UpdateOrg(ctx, db.UpdateOrgParams{
 		Grn:               g.String(),
 		Name:              text(p.Name),
 		CoworkDefaultRole: text(p.CoworkDefaultRole),
+		Errands:           flag(p.Errands),
 		UpdatedAt:         pgxtype.Timestamptz(time.Now().UTC()),
 	})
 	if err != nil {
@@ -109,6 +119,6 @@ func rowToOrg(row db.Org) (*org.Organization, error) {
 	}
 	return &org.Organization{
 		GRN: g, Name: row.Name, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
-		CoworkDefaultRole: row.CoworkDefaultRole,
+		CoworkDefaultRole: row.CoworkDefaultRole, Errands: row.Errands,
 	}, nil
 }

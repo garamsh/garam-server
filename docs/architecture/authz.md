@@ -340,7 +340,9 @@ true of the platform.
 - **A Cowork page is an `Iam::Document`, and every page route asks the
   policy service on the page.** `document.read`, `document.comment`,
   `document.write` and `document.manage` apply to a page as to the
-  organization. The platform feeds each page, and writes as policies
+  organization, and `document.errand`, which owners, administrators and
+  members hold, is asked of a person who has a bot of their own do a task
+  on it. The platform feeds each page, and writes as policies
   with no writer, under the reserved prefix `doc-`: a share, which is a
   permit naming a person, a bot or an `Iam::Team`, "only those listed",
   which is a forbid `unless` the principal is in the page's
