@@ -1,0 +1,57 @@
+name: setup
+description: >-
+  The toolchains a module's checks run on, with the caches cache.yml
+  writes on `dev` read back and none written.
+
+# Both toolchains are set up for every module: the setup costs less than
+# a second list of which needs which. Rust is the runner's own rustup,
+# which reads policy/rust-toolchain.toml.
+
+inputs:
+  module:
+    description: The module's folder, from the repository root.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: platform/go.mod
+        cache: false
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+        key: go-${{ hashFiles('**/go.sum') }}
+        restore-keys: go-
+    - if: inputs.module == 'policy'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          policy/target
+        key: cargo-${{ hashFiles('policy/Cargo.lock', 'policy/**/Cargo.toml', 'policy/rust-toolchain.toml') }}
+        restore-keys: cargo-
+    - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+      with:
+        package-json-file: package.json
+        install: false
+        node-version-file: false
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: platform-web/.nvmrc
+        package-manager-cache: false
+    # setup-node's own pnpm cache saves as well, one for each pull
+    # request that moves the lockfile.
+    - id: store
+      if: hashFiles(format('{0}/package.json', inputs.module)) != ''
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >>"$GITHUB_OUTPUT"
+    - if: steps.store.outputs.path != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-

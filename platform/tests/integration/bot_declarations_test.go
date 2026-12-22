@@ -71,6 +71,8 @@ func TestBotDeclarations_AFullSetThenTheLogAfterIt(t *testing.T) {
 	assert.True(t, empty.Full)
 	assert.Empty(t, empty.Changes)
 	assert.Equal(t, "c.0", empty.Cursor, "a record that wrote nothing starts at 0")
+	assert.NotEmpty(t, empty.Place.Organization, "DECL-20: the organization is named")
+	assert.NotEmpty(t, empty.Place.Cluster, "DECL-20: the record is named")
 
 	for _, id := range []string{"a", "b", "c"} {
 		_, created, err := s.Declare(ctx, g, id, object(t, "bot-"+id))

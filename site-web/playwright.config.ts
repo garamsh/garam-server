@@ -10,6 +10,24 @@ const CONSOLE_URL =
 const served = new URL(BASE_URL);
 const consoleApp = new URL(CONSOLE_URL);
 
+/**
+ * How an app is served: by the image `variable` names, on this host's
+ * network, or, where it names none, built from this tree by `command`.
+ * The image is told what the command is, through the same names.
+ */
+function serve(variable: string, command: string, env: Record<string, string>) {
+  const image = process.env[variable];
+  const names = ["GARAM_API_URL", ...Object.keys(env)];
+  return {
+    command: image
+      ? `docker run --rm --network host ${names.map((name) => `-e ${name}`).join(" ")} ${image}`
+      : command,
+    env,
+    // A signal the docker client passes on, so the container goes too.
+    gracefulShutdown: { signal: "SIGTERM" as const, timeout: 10_000 },
+  };
+}
+
 /** The port a URL is served on, its scheme's where it names none. */
 function portOf(url: URL): string {
   return url.port || (url.protocol === "https:" ? "443" : "80");
@@ -60,12 +78,11 @@ export default defineConfig({
   // Node does not resolve those names the way a browser does.
   webServer: [
     {
-      command: "pnpm build && pnpm start",
-      env: {
+      ...serve("GARAM_E2E_SITE_IMAGE", "pnpm build && pnpm start", {
         HOSTNAME: "127.0.0.1",
         PORT: portOf(served),
         GARAM_CONSOLE_URL: CONSOLE_URL,
-      },
+      }),
       url: `http://127.0.0.1:${portOf(served)}/healthz`,
       // The subject is what this tree builds. `url` is answered by
       // anything listening on the port, so reusing took a stale server
@@ -74,14 +91,16 @@ export default defineConfig({
       timeout: 180_000,
     },
     {
-      command:
+      ...serve(
+        "GARAM_E2E_CONSOLE_IMAGE",
         "pnpm --dir ../platform-web build && pnpm --dir ../platform-web start",
-      env: {
-        HOSTNAME: "127.0.0.1",
-        PORT: portOf(consoleApp),
-        GARAM_SITE_URL: BASE_URL,
-        GARAM_CONSOLE_URL: CONSOLE_URL,
-      },
+        {
+          HOSTNAME: "127.0.0.1",
+          PORT: portOf(consoleApp),
+          GARAM_SITE_URL: BASE_URL,
+          GARAM_CONSOLE_URL: CONSOLE_URL,
+        },
+      ),
       url: `http://127.0.0.1:${portOf(consoleApp)}/healthz`,
       reuseExistingServer: false,
       timeout: 180_000,

@@ -134,6 +134,37 @@ function registry(answer: () => BotPluginsData) {
 }
 
 describe("bot plugins", () => {
+  it("says what a plugin is, and that garam's tools are always on", () => {
+    render(
+      <BotPlugins
+        org="acme"
+        bot="rev"
+        initial={declared()}
+        catalog={catalog}
+        garamTools
+      />,
+    );
+
+    expect(screen.getByText(/such as Python or Go/)).toBeInTheDocument();
+    expect(
+      screen.getByText("garam tools: always on for every bot."),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing of garam's tools where the cluster does not give them", () => {
+    render(
+      <BotPlugins
+        org="acme"
+        bot="rev"
+        initial={declared()}
+        catalog={catalog}
+        garamTools={false}
+      />,
+    );
+
+    expect(screen.queryByText(/garam tools/)).not.toBeInTheDocument();
+  });
+
   it("shows a baked plugin as included, with no switch", () => {
     render(
       <BotPlugins
@@ -141,6 +172,7 @@ describe("bot plugins", () => {
         bot="rev"
         initial={declared()}
         catalog={catalog}
+        garamTools={false}
       />,
     );
     const docker = screen.getByText("docker").closest("li")!;
@@ -161,6 +193,7 @@ describe("bot plugins", () => {
             "garam cannot tell which release of interface 1 the cluster's definitions carry",
         })}
         catalog={catalog}
+        garamTools={false}
       />,
     );
     expect(
@@ -198,6 +231,7 @@ describe("bot plugins", () => {
         bot="rev"
         initial={declared()}
         catalog={catalog}
+        garamTools={false}
       />,
     );
 
@@ -239,6 +273,7 @@ describe("bot plugins", () => {
         bot="rev"
         initial={declared()}
         catalog={catalog}
+        garamTools={false}
       />,
     );
 
@@ -272,6 +307,7 @@ describe("bot plugins", () => {
         bot="rev"
         initial={declared()}
         catalog={catalog}
+        garamTools={false}
       />,
     );
 
@@ -299,7 +335,13 @@ describe("bot plugins", () => {
       restartRequired: true,
     });
     render(
-      <BotPlugins org="acme" bot="rev" initial={waiting} catalog={catalog} />,
+      <BotPlugins
+        org="acme"
+        bot="rev"
+        initial={waiting}
+        catalog={catalog}
+        garamTools
+      />,
     );
 
     expect(screen.getByText(/needs a short restart/)).toBeInTheDocument();

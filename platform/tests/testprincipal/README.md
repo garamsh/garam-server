@@ -90,7 +90,7 @@ in them. The operator's push and pin targets (ADR-0093) are retired;
 publishing the image again takes a new decision.
 
 It still builds from a checkout, and CI checks it
-(`.github/workflows/images.yml`): `make test-image` builds it from
+(`.github/workflows/ci.yml`): `make test-image` builds it from
 `platform/tests/testprincipal/Dockerfile`, and `make test-image-e2e`
 checks its paths, the linking and the label.
 

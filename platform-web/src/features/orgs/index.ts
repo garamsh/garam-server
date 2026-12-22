@@ -24,6 +24,7 @@ export {
   listInstanceKeys,
   lookupApps,
   lookupInstallations,
+  connectorServesHub,
   lookupInstanceContact,
   lookupInstanceReport,
   lookupPlaceReport,
