@@ -1,5 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
+
 import { LocalTime } from "@/components/local-time";
 import type { CoworkPageKind } from "@/features/orgs";
 import {
@@ -10,9 +13,12 @@ import {
 import { useHydrated } from "@/hooks/use-hydrated";
 import type { Locale } from "@/lib/locale";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { isUnsent } from "@/lib/unsent-action";
 import { Button } from "@garam/design/ui/button";
 
 import { ActionDialog } from "../action-dialog";
+import { coworkHref } from "./links";
+import { notify } from "./toasts";
 
 /** A page in the trash, as its row says it. */
 export type TrashRow = {
@@ -22,24 +28,24 @@ export type TrashRow = {
   /** Where it was trashed from, as words. */
   from: string;
   changedAt: string;
+  canRestore: boolean;
+  canPurge: boolean;
 };
 
 const idle: RegistrationState = { status: "idle" };
 const done = (state: { status: string }) => state.status === "done";
 
 /**
- * What is in the trash, with Restore and Delete for good for a caller
- * who may write.
+ * What is in the trash, each row with the acts the caller may do on its
+ * page.
  */
 export function TrashList({
   org,
   rows,
-  mayWrite,
   locale,
 }: {
   org: string;
   rows: readonly TrashRow[];
-  mayWrite: boolean;
   locale: Locale;
 }) {
   const hydrated = useHydrated();
@@ -57,7 +63,7 @@ export function TrashList({
             <th className="px-4 py-2 font-medium">
               {t("cowork.column.changed")}
             </th>
-            {mayWrite && <th className="px-4 py-2" />}
+            <th className="px-4 py-2" />
           </tr>
         </thead>
         <tbody>
@@ -69,36 +75,10 @@ export function TrashList({
               <td className="px-4 py-3">
                 <LocalTime value={row.changedAt} locale={locale} />
               </td>
-              {mayWrite && (
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
-                    <ActionDialog
-                      trigger={
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!hydrated}
-                        >
-                          {t("cowork.w.restore")}
-                        </Button>
-                      }
-                      title={t("cowork.w.restore")}
-                      description={
-                        <p>
-                          {t("cowork.restoreSaid", {
-                            name: row.title,
-                            path: row.from,
-                          })}
-                        </p>
-                      }
-                      action={restoreCoworkNode}
-                      initialState={idle}
-                      fields={{ org, id: row.id }}
-                      confirmLabel={t("cowork.w.restore")}
-                      dismissLabel={t("cowork.dismiss")}
-                      pendingLabel={t("cowork.pending")}
-                      done={done}
-                    />
+              <td className="px-4 py-3">
+                <div className="flex justify-end gap-2">
+                  {row.canRestore && <Restore org={org} row={row} />}
+                  {row.canPurge && (
                     <ActionDialog
                       trigger={
                         <Button
@@ -122,13 +102,50 @@ export function TrashList({
                       destructive
                       done={done}
                     />
-                  </div>
-                </td>
-              )}
+                  )}
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Brings a page back at once, then says where it can be opened. */
+function Restore({ org, row }: { org: string; row: TrashRow }) {
+  const t = useTranslator();
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const [pending, start] = useTransition();
+  const restore = () =>
+    start(async () => {
+      const fields = new FormData();
+      fields.set("org", org);
+      fields.set("id", row.id);
+      try {
+        const next = await restoreCoworkNode(idle, fields);
+        if (next.status === "error") notify(next.message);
+        else {
+          notify(t("cowork.restored", { name: row.title }), {
+            label: t("cowork.openRestored"),
+            run: () => router.push(coworkHref(org, row.id)),
+          });
+        }
+      } catch (error) {
+        if (!isUnsent(error)) throw error;
+        notify(t("shared.unsent"));
+      }
+    });
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={!hydrated || pending}
+      onClick={restore}
+    >
+      {t("cowork.w.restore")}
+    </Button>
   );
 }

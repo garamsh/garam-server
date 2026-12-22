@@ -1,6 +1,7 @@
 import { Trash2 } from "lucide-react";
 import type { Metadata } from "next";
 
+import { getSession } from "@/features/auth";
 import {
   lookupCoworkPage,
   lookupCoworkPageTree,
@@ -8,7 +9,6 @@ import {
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
-import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { TrashList } from "../../../../_components/cowork/trash-list";
@@ -23,8 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * The organization's trash: each page with where it was trashed from,
- * to restore or, for its author or a document manager, to delete for
- * good. The platform refuses anyone else.
+ * to restore where the caller may edit the page, and to delete for good
+ * where they may also manage it or made it, as the platform decides.
  */
 export default async function CoworkTrash({
   params,
@@ -34,10 +34,10 @@ export default async function CoworkTrash({
   const { org } = await params;
   const locale = await readLocale();
   const t = translator(locale);
-  const [trash, tree, permissions] = await Promise.all([
+  const [trash, tree, session] = await Promise.all([
     lookupCoworkTrash(org),
     lookupCoworkPageTree(org),
-    checkPermissions(org, { write: { action: "iam:document.write" } }),
+    getSession(),
   ]);
   const header = <PageHeader title={t("cowork.w.trash")} />;
   if (trash.status !== "ok") {
@@ -53,27 +53,35 @@ export default async function CoworkTrash({
     );
   }
   const pages = trash.data.pages;
+  const me = session.status === "signed-in" ? session.user.grn : "";
 
-  const titles = new Map(
-    tree.status === "ok"
-      ? tree.data.pages.map((page) => [page.id, page.title])
-      : [],
-  );
-  // The tree leaves out the bots' memory, so a page trashed from there
-  // has its parent read on its own.
-  const missing = [
-    ...new Set(
+  const titles = new Map<string, string>();
+  // Without the tree the places are left unsaid, rather than every
+  // parent read one by one.
+  if (tree.status === "ok") {
+    for (const page of tree.data.pages) titles.set(page.id, page.title);
+    // The tree leaves out the bots' memory, so a page trashed from
+    // there has its parent read on its own.
+    const missing = new Set(
       pages.flatMap((p) =>
         p.parent !== undefined && !titles.has(p.parent) ? [p.parent] : [],
       ),
-    ),
-  ];
-  await Promise.all(
-    missing.map(async (id) => {
-      const found = await lookupCoworkPage(org, id);
-      if (found.status === "ok") titles.set(id, found.data.title);
-    }),
-  );
+    );
+    await Promise.all(
+      [...missing].map(async (id) => {
+        const found = await lookupCoworkPage(org, id);
+        if (found.status === "ok") titles.set(id, found.data.title);
+      }),
+    );
+  }
+  const untitled = t("cowork.w.untitled");
+  // A parent that could not be read is left blank, which a parent
+  // with no title is not.
+  const from = (parent: string | undefined) => {
+    if (parent === undefined) return t("cowork.top");
+    const title = titles.get(parent);
+    return title === undefined ? "" : title || untitled;
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -84,17 +92,19 @@ export default async function CoworkTrash({
         <TrashList
           org={org}
           locale={locale}
-          mayWrite={permissions.get("write") !== "denied"}
-          rows={pages.map((page) => ({
-            id: page.id,
-            kind: page.kind,
-            title: page.title || t("cowork.w.untitled"),
-            from:
-              page.parent === undefined
-                ? t("cowork.top")
-                : titles.get(page.parent) || t("cowork.w.untitled"),
-            changedAt: page.changedAt,
-          }))}
+          rows={pages.map((page) => {
+            const { role } = page.access;
+            const edits = role === "edit" || role === "manage";
+            return {
+              id: page.id,
+              kind: page.kind,
+              title: page.title || untitled,
+              from: from(page.parent),
+              changedAt: page.changedAt,
+              canRestore: edits,
+              canPurge: edits && (role === "manage" || page.author === me),
+            };
+          })}
         />
       )}
     </div>
