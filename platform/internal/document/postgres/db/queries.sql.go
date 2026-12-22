@@ -1020,38 +1020,6 @@ func (q *Queries) InsertCopy(ctx context.Context, arg InsertCopyParams) error {
 	return err
 }
 
-const insertCopyComment = `-- name: InsertCopyComment :one
-INSERT INTO cowork_comments (id, copy_id, author_grn, body, key_version, body_sealed)
-VALUES ($1, $2, $3, '', $4, $5)
-RETURNING id, created_at
-`
-
-type InsertCopyCommentParams struct {
-	ID         pgtype.UUID
-	CopyID     pgtype.UUID
-	AuthorGrn  string
-	KeyVersion int32
-	BodySealed []byte
-}
-
-type InsertCopyCommentRow struct {
-	ID        pgtype.UUID
-	CreatedAt pgtype.Timestamptz
-}
-
-func (q *Queries) InsertCopyComment(ctx context.Context, arg InsertCopyCommentParams) (InsertCopyCommentRow, error) {
-	row := q.db.QueryRow(ctx, insertCopyComment,
-		arg.ID,
-		arg.CopyID,
-		arg.AuthorGrn,
-		arg.KeyVersion,
-		arg.BodySealed,
-	)
-	var i InsertCopyCommentRow
-	err := row.Scan(&i.ID, &i.CreatedAt)
-	return i, err
-}
-
 const insertLiveCheckpoint = `-- name: InsertLiveCheckpoint :exec
 INSERT INTO cowork_live_checkpoints (node_id, revision, state, key_version)
 SELECT $1, $2, $3, $4
@@ -1232,38 +1200,6 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertN
 	)
 	var i InsertNodeRow
 	err := row.Scan(&i.ID, &i.CreatedAt, &i.ChangedAt)
-	return i, err
-}
-
-const insertNodeComment = `-- name: InsertNodeComment :one
-INSERT INTO cowork_comments (id, node_id, author_grn, body, key_version, body_sealed)
-VALUES ($1, $2, $3, '', $4, $5)
-RETURNING id, created_at
-`
-
-type InsertNodeCommentParams struct {
-	ID         pgtype.UUID
-	NodeID     pgtype.UUID
-	AuthorGrn  string
-	KeyVersion int32
-	BodySealed []byte
-}
-
-type InsertNodeCommentRow struct {
-	ID        pgtype.UUID
-	CreatedAt pgtype.Timestamptz
-}
-
-func (q *Queries) InsertNodeComment(ctx context.Context, arg InsertNodeCommentParams) (InsertNodeCommentRow, error) {
-	row := q.db.QueryRow(ctx, insertNodeComment,
-		arg.ID,
-		arg.NodeID,
-		arg.AuthorGrn,
-		arg.KeyVersion,
-		arg.BodySealed,
-	)
-	var i InsertNodeCommentRow
-	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
 }
 
@@ -1685,61 +1621,6 @@ func (q *Queries) ListCopies(ctx context.Context, ownerGrn string) ([]ListCopies
 	return items, nil
 }
 
-const listCopyComments = `-- name: ListCopyComments :many
-SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       k.body, k.body_sealed, k.key_version, k.created_at
-FROM cowork_comments k
-LEFT JOIN users u ON u.grn = k.author_grn
-LEFT JOIN registered_bots b ON b.grn = k.author_grn
-WHERE k.copy_id = $1
-ORDER BY k.seq DESC LIMIT $2
-`
-
-type ListCopyCommentsParams struct {
-	CopyID pgtype.UUID
-	Max    int32
-}
-
-type ListCopyCommentsRow struct {
-	ID         pgtype.UUID
-	AuthorGrn  string
-	Name       string
-	Bot        bool
-	Body       string
-	BodySealed []byte
-	KeyVersion int32
-	CreatedAt  pgtype.Timestamptz
-}
-
-func (q *Queries) ListCopyComments(ctx context.Context, arg ListCopyCommentsParams) ([]ListCopyCommentsRow, error) {
-	rows, err := q.db.Query(ctx, listCopyComments, arg.CopyID, arg.Max)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListCopyCommentsRow
-	for rows.Next() {
-		var i ListCopyCommentsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.AuthorGrn,
-			&i.Name,
-			&i.Bot,
-			&i.Body,
-			&i.BodySealed,
-			&i.KeyVersion,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listCopyShares = `-- name: ListCopyShares :many
 SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
        s.role, s.shared_by, s.shared_at, s.page_only
@@ -1942,62 +1823,6 @@ func (q *Queries) ListMemoryPages(ctx context.Context, arg ListMemoryPagesParams
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listNodeComments = `-- name: ListNodeComments :many
-SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       k.body, k.body_sealed, k.key_version, k.created_at
-FROM cowork_comments k
-LEFT JOIN users u ON u.grn = k.author_grn
-LEFT JOIN registered_bots b ON b.grn = k.author_grn
-WHERE k.node_id = $1
-ORDER BY k.seq DESC LIMIT $2
-`
-
-type ListNodeCommentsParams struct {
-	NodeID pgtype.UUID
-	Max    int32
-}
-
-type ListNodeCommentsRow struct {
-	ID         pgtype.UUID
-	AuthorGrn  string
-	Name       string
-	Bot        bool
-	Body       string
-	BodySealed []byte
-	KeyVersion int32
-	CreatedAt  pgtype.Timestamptz
-}
-
-// The latest comments on a node, newest first; the store turns them.
-func (q *Queries) ListNodeComments(ctx context.Context, arg ListNodeCommentsParams) ([]ListNodeCommentsRow, error) {
-	rows, err := q.db.Query(ctx, listNodeComments, arg.NodeID, arg.Max)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListNodeCommentsRow
-	for rows.Next() {
-		var i ListNodeCommentsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.AuthorGrn,
-			&i.Name,
-			&i.Bot,
-			&i.Body,
-			&i.BodySealed,
-			&i.KeyVersion,
-			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -4115,12 +3940,12 @@ func (q *Queries) ReadChildProperties(ctx context.Context, arg ReadChildProperti
 const refreshCopySize = `-- name: RefreshCopySize :one
 UPDATE cowork_copies
 SET size = coalesce(octet_length(name_sealed), octet_length(name)) + coalesce(octet_length(body_sealed), octet_length(body))
-         + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body))) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
+         + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body)) + coalesce(octet_length(k.place), 0)) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
 WHERE cowork_copies.id = $1
 RETURNING size
 `
 
-// A copy's size: its name, body and comments.
+// A copy's size: its name, body and comments with their places.
 func (q *Queries) RefreshCopySize(ctx context.Context, id pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, refreshCopySize, id)
 	var size int64

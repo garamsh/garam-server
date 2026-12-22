@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -126,8 +127,47 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 			return err
 		},
 		"comment": func() error {
-			_, err := l.store.CommentNode(ctx, l.w.org, bob, one(all), "noted")
+			on := onPage(l.w.org, one(all))
+			begun, err := l.store.Comment(ctx, on, bob, document.CommentDraft{Body: "noted [@Ada](person:" + ada + ")"},
+				document.CommentTelling{Readers: map[string]bool{ada: true}})
+			if err != nil {
+				return err
+			}
+			_, err = l.store.Comment(ctx, on, bob, document.CommentDraft{Body: "so it is", Thread: begun.ID}, document.CommentTelling{})
 			return err
+		},
+		"list of the comments": func() error {
+			_, err := l.store.Comments(ctx, onPage(l.w.org, one(all)), openThreads)
+			return err
+		},
+		"comment on words": func() error {
+			id := one(all)
+			n, err := l.store.Node(ctx, l.w.org, id)
+			if err != nil || n.Body == "" {
+				return err
+			}
+			words := strings.SplitN(n.Body, "\n", 2)[0]
+			_, err = l.store.Comment(ctx, onPage(l.w.org, id), bob, onWords("these", words), document.CommentTelling{})
+			return err
+		},
+		"change of a comment": func() error {
+			return l.onComment(ctx, one(all), func(on document.CommentsOn, id string) error {
+				body := []string{"noted again", "noted again [@Ada](person:" + ada + ")"}[rand.IntN(2)]
+				_, err := l.store.ChangeComment(ctx, on, bob, id, document.CommentChange{Body: &body}, document.CommentTelling{Readers: map[string]bool{ada: true}})
+				return err
+			})
+		},
+		"resolve": func() error {
+			return l.onComment(ctx, one(all), func(on document.CommentsOn, id string) error {
+				resolved := rand.IntN(2) == 0
+				_, err := l.store.ChangeComment(ctx, on, ada, id, document.CommentChange{Resolved: &resolved}, document.CommentTelling{})
+				return err
+			})
+		},
+		"delete of a comment": func() error {
+			return l.onComment(ctx, one(all), func(on document.CommentsOn, id string) error {
+				return l.store.DeleteComment(ctx, on, ada, id, true)
+			})
 		},
 		"make": func() error {
 			_, err := l.store.CreateNode(ctx, l.w.org, bob, document.NodeDraft{Title: "New", Kind: document.NodePage, Parent: one(upper)})
@@ -179,11 +219,14 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 			return err
 		},
 	}
-	// What moves pages waits a little, so a revert that asked who may
+	// Comments, which are quick, wait a little so they do not hold every
+	// page always. What moves pages waits, so a revert that asked who may
 	// change them is not always too late, and most pages are out of the
 	// trash.
 	paced := map[string]time.Duration{"trash": 200 * time.Millisecond, "restore": 20 * time.Millisecond, "move": 100 * time.Millisecond, "make": 100 * time.Millisecond,
-		"share": 200 * time.Millisecond, "publish": 50 * time.Millisecond}
+		"share": 200 * time.Millisecond, "publish": 50 * time.Millisecond,
+		"comment": 30 * time.Millisecond, "comment on words": 30 * time.Millisecond, "list of the comments": 30 * time.Millisecond,
+		"change of a comment": 30 * time.Millisecond, "resolve": 30 * time.Millisecond, "delete of a comment": 30 * time.Millisecond}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	done, refused := map[string]int{}, map[string]int{}
@@ -203,7 +246,7 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 					// Another got there first, which each refuses by name.
 					if k := errorx.KindOf(err); !assert.Contains(t, []errorx.Kind{
 						errorx.KindAborted, errorx.KindFailedPrecondition, errorx.KindInvalidArgument,
-						errorx.KindNotFound, errorx.KindAlreadyExists, errorx.KindPermissionDenied,
+						errorx.KindNotFound, errorx.KindAlreadyExists, errorx.KindPermissionDenied, errorx.KindResourceExhausted,
 					}, k, "%s: %v", name, err) {
 						return
 					}

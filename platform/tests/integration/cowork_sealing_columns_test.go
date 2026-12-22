@@ -19,10 +19,10 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
-// sealedInPlace are the columns of 000185 and 000187, which hold their
-// sealed values themselves (ADR-0379 decision 3).
+// sealedInPlace are the columns of 000185, 000187 and 000188 that hold
+// their sealed values themselves (ADR-0379 decision 3).
 var sealedInPlace = []string{
-	"cowork_changes.note", "cowork_changes.was", "cowork_live_checkpoints.state", "cowork_node_versions.name",
+	"cowork_changes.note", "cowork_changes.was", "cowork_comments.place", "cowork_live_checkpoints.state", "cowork_node_versions.name",
 	"cowork_task_moves.said", "cowork_questions.said", "cowork_answers.said",
 }
 
@@ -34,7 +34,7 @@ var readableColumns = []string{
 	"cowork_block_marks.block", "cowork_block_marks.bot_grn",
 	"cowork_bot_writes.bot_grn", "cowork_bot_writes.org_grn",
 	"cowork_changes.by_grn", "cowork_changes.cause", "cowork_changes.cause_principal",
-	"cowork_comments.author_grn",
+	"cowork_comments.author_grn", "cowork_comments.resolved_by",
 	"cowork_copies.editor_grn", "cowork_copies.owner_grn", "cowork_copies.source",
 	"cowork_live_updates.editor_grn",
 	"cowork_meetings.note_taker", "cowork_meetings.started_by",

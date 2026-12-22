@@ -508,7 +508,7 @@ page nothing narrows, and that what a page says is sealed
   active bots of the sharer's organizations, each to comment (the
   default) or to edit; an organization's page is also published at a
   public link (`/v1/published/{token}`, drawn in the console at
-  `/p/{token}`) until unpublished, and comments sit beside it. A
+  `/p/{token}`) until unpublished. A
   personal page is shared through a copy the person's PC keeps here
   while it is shared, counted against their limit (100 MiB for now)
   and deleted with the last share; recipients read, comment on and
@@ -517,6 +517,15 @@ page nothing narrows, and that what a page says is sealed
   sanitized HTML; a PDF is the HTML printed
   ([ADR-0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md),
   `platform/migrations/000129_cowork_sharing.up.sql`).
+- What is said about a page or a shared copy is conversations: a first
+  comment, on words of the page or on the page as a whole, with one
+  level of replies, open or resolved. The words are found again after
+  every edit, and where they are gone their quote stays. A comment
+  tells whom it mentions and a reply everyone else who wrote in the
+  conversation, people and bots, each only where they may read the
+  page; it mails nobody and wakes no bot
+  ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md),
+  `platform/migrations/000188_cowork_comments.up.sql`).
 
 ### Presence and work
 

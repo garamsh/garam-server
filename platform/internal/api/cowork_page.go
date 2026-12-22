@@ -32,10 +32,12 @@ var documentActions = map[cowork.Action]string{
 }
 
 // pageFacts is what a page is shown with beside itself: what the caller
-// may do with it and the sheet of the page above it, nil for none.
+// may do with it, the sheet of the page above it, nil for none, and the
+// state of its comments.
 type pageFacts struct {
 	access apigen.CoworkPageAccess
 	parent *cowork.Sheet
+	said   document.CommentsState
 }
 
 // accessOf is what the caller may do with each page: the policy
@@ -99,9 +101,13 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 	if err != nil {
 		return nil, err
 	}
+	said, err := s.cowork.CommentsStates(r.Context(), c.org, ids)
+	if err != nil {
+		return nil, err
+	}
 	for _, n := range nodes {
 		a := out[n.ID]
-		a.access.Own, a.parent = own[n.ID], sheets[n.Parent]
+		a.access.Own, a.parent, a.said = own[n.ID], sheets[n.Parent], said[n.ID]
 		out[n.ID] = a
 	}
 	return out, nil
@@ -191,6 +197,7 @@ func pageToAPI(n document.Node, a pageFacts, withBody bool) apigen.CoworkPage {
 		Id: n.ID, Parent: optional(n.Parent), Position: n.Position, Title: n.Title, Kind: apigen.CoworkPageKind(n.Kind),
 		Properties: propertyValues(document.Shown(a.parent, n.Properties)), Sheet: sheetToAPI(n.SheetOf()), Access: a.access, TrashedAt: n.TrashedAt,
 		Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size, CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt,
+		CommentsState: commentsStateToAPI(a.said),
 	}
 	if n.Reserved != "" {
 		r := apigen.CoworkPageReserved(n.Reserved)

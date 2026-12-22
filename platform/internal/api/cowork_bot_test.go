@@ -42,6 +42,7 @@ type botCowork struct {
 	moved    int
 	grants   []document.Grant
 	reaches  []string
+	said     map[string]document.CommentsState
 }
 
 func (s *botCowork) MemoryOf(_ context.Context, _ grn.GRN, id string) (string, string, error) {
@@ -132,6 +133,10 @@ func (s *botCowork) Notices(_ context.Context, q document.NoticeQuery) ([]docume
 func (s *botCowork) ReadNotices(_ context.Context, who grn.GRN, read document.NoticesRead) error {
 	s.readBy, s.read = append(s.readBy, who), append(s.read, read)
 	return nil
+}
+
+func (s *botCowork) CommentsStates(context.Context, grn.GRN, []string) (map[string]document.CommentsState, error) {
+	return s.said, nil
 }
 
 func newBotCowork() *botCowork {

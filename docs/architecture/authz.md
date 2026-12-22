@@ -331,7 +331,11 @@ true of the platform.
   `Iam::Listing` of a role that carries the action, a bot's home, which is a forbid `unless` the principal
   is the bot or its owner, and the organization's default role, which
   is a permit for its members. A member's role holds `document.read`
-  alone. The role a principal holds on a page does not exceed the role
+  alone. Commenting, changing one's own comment and resolving ask
+  `document.comment`, and deleting another's asks `document.manage`; a
+  bot whose comment newly mentions someone also needs `message.send`
+  ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)).
+  The role a principal holds on a page does not exceed the role
   given them by the list of the page, or of any page above it, that is
   listed only, whether a share of a page above or below, the default role
   or a role on the organization gives more. A page that is listed only

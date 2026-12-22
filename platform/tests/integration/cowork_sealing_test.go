@@ -149,7 +149,7 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	w.file = file.ID
 	_, err = w.store.PutFile(ctx, w.org, ada, file.ID, 0, []byte(secret+" bytes"))
 	require.NoError(t, err)
-	_, err = w.store.CommentNode(ctx, w.org, bob, page.ID, secret+" comment")
+	_, err = w.store.Comment(ctx, onPage(w.org, page.ID), bob, onWords(secret+" comment", secret+" body"), document.CommentTelling{})
 	require.NoError(t, err)
 	room, err := w.store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: secret + " room", Kind: document.NodeChatRoom})
 	require.NoError(t, err)
@@ -163,7 +163,7 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 
 	_, err = w.store.PutCopy(ctx, ada, "n-1", document.CopyWrite{Name: secret + " copy", Body: secret + " diary"})
 	require.NoError(t, err)
-	_, err = w.store.CommentCopy(ctx, ada, "n-1", secret+" reply")
+	_, err = w.store.Comment(ctx, onCopy(ada, "n-1"), ada, onWords(secret+" reply", secret+" diary"), document.CommentTelling{})
 	require.NoError(t, err)
 	return w
 }
@@ -211,7 +211,7 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	keep("file", string(data), err)
 	live, err := store.JoinLive(ctx, w.org, w.page)
 	keep("live", live, err)
-	comments, err := store.NodeComments(ctx, w.org, w.page)
+	comments, err := store.Comments(ctx, onPage(w.org, w.page), openThreads)
 	keep("comments", comments, err)
 	messages, err := store.RoomMessages(ctx, w.org, w.room, listfilter.Page{Size: document.RoomMessagesPerPage})
 	keep("messages", messages, err)
@@ -386,7 +386,7 @@ func TestCoworkSealing_PlaintextRowsAreSealedOnceByEveryProcessTogether(t *testi
 	// More rows than two batches take, in the state the sealing finds
 	// them on its first day: no key yet.
 	for i := range 230 {
-		_, err := w.store.CommentNode(ctx, w.org, w.owner.String(), w.page, fmt.Sprintf("%s %d", secret, i))
+		_, err := say(ctx, w.store, w.org, w.owner.String(), w.page, fmt.Sprintf("%s %d", secret, i))
 		require.NoError(t, err)
 	}
 	before := w.everything(w.store)
@@ -515,7 +515,7 @@ func TestCoworkSealing_ARotatedKeySealsEveryRowAgainAndIsThenDeleted(t *testing.
 		assert.EqualValues(t, 2, version)
 	}
 	assert.JSONEq(t, before, w.everything(w.store), "the rows read under the version they name")
-	_, err = w.store.CommentNode(ctx, w.org, w.owner.String(), w.child, secret)
+	_, err = say(ctx, w.store, w.org, w.owner.String(), w.child, secret)
 	require.NoError(t, err)
 	assert.Equal(t, 1, underVersion(t, w.pool, "cowork_comments", 2), "a write takes the new version")
 
@@ -638,7 +638,7 @@ func TestCoworkSealing_WithoutItsRootKeyNothingIsWrittenInPlaintext(t *testing.T
 			_, err := closed.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: secret})
 			return err
 		},
-		"comment": func() error { _, err := closed.CommentNode(ctx, w.org, ada, w.page, secret); return err },
+		"comment": func() error { _, err := say(ctx, closed, w.org, ada, w.page, secret); return err },
 		"post":    func() error { _, err := closed.PostRoomMessage(ctx, w.org, w.room, ada, secret, true); return err },
 		"put a file": func() error {
 			_, err := closed.PutFile(ctx, w.org, ada, w.file, 0, []byte(secret))
@@ -888,7 +888,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
 		VALUES ($1, $2, 'Written before', 'as it was', 'page', $3, $3, 0, 'a')`, old, acme.String(), ada)
 	execSQL(t, p, `INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, 'text/plain', 'kept')`, old)
-	require.NoError(t, m.Migrate(186))
+	require.NoError(t, m.Migrate(188), "the store is that of the last migration")
 
 	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	page, err := store.Node(ctx, acme, old)
@@ -897,12 +897,13 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	require.NoError(t, store.Seal(ctx))
 	require.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE title <> '' OR body <> ''`), "it is sealed")
 
-	err = m.Steps(-1)
+	err = m.Migrate(185)
 	require.Error(t, err, "the way back stops while a row is sealed")
 	assert.Contains(t, err.Error(), "garam cowork unseal")
 	require.NoError(t, m.Force(186))
+	require.NoError(t, m.Migrate(188), "back to the server that unseals")
 	require.NoError(t, store.Unseal(ctx))
-	require.NoError(t, m.Steps(-1))
+	require.NoError(t, m.Migrate(185))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes n JOIN cowork_files f ON f.node_id = n.id
 		WHERE n.title = 'Written before' AND n.body = 'as it was' AND f.media_type = 'text/plain' AND f.data = 'kept'`),
 		"the release before reads the page as it was")

@@ -68,6 +68,12 @@ type LiveDoc interface {
 	Text() (string, error)
 	// Breaks answers the ID of each line break of the text, in order.
 	Breaks() ([]string, error)
+	// IDs answers the ID of the character at each offset of the text.
+	IDs(offsets []int) ([]string, error)
+	// Offsets answers where characters stand now, in pairs: the first of
+	// a pair by the offset before it and the second by the one after. A
+	// deleted one answers where it stood, and an unknown one -1.
+	Offsets(ends []string) ([]int, error)
 	// Edit applies delta in one step and answers the update it made.
 	Edit(delta []Op) ([]byte, error)
 	// Close releases the content.

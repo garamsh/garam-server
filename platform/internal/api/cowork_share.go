@@ -42,18 +42,6 @@ func recipientsToAPI(in []document.Recipient) []apigen.CoworkRecipient {
 	return out
 }
 
-func commentToAPI(c document.Comment) apigen.CoworkComment {
-	return apigen.CoworkComment{Id: c.ID, Author: c.Author, Name: c.Name, Bot: c.Bot, Body: c.Body, At: c.At}
-}
-
-func commentsToAPI(in []document.Comment) []apigen.CoworkComment {
-	out := make([]apigen.CoworkComment, 0, len(in))
-	for _, c := range in {
-		out = append(out, commentToAPI(c))
-	}
-	return out
-}
-
 func publicationToAPI(p document.Publication) apigen.CoworkPublication {
 	return apigen.CoworkPublication{Token: p.Token, By: p.By, At: p.At}
 }
@@ -71,6 +59,7 @@ func copyToAPI(c document.Copy, withBody bool) apigen.CoworkCopy {
 	out := apigen.CoworkCopy{
 		Id: c.ID, Source: c.Source, Name: c.Name, Version: c.Version, Editor: c.Editor, Size: c.Size,
 		ChangedAt: c.ChangedAt, SyncedAt: c.SyncedAt, Shares: sharesToAPI(c.Shares), Comments: commentsToAPI(c.Comments),
+		CommentsState: commentsStateToAPI(c.Said),
 	}
 	if withBody {
 		body := c.Body
@@ -85,7 +74,7 @@ func sharedPageToAPI(p document.SharedPage, role document.ShareRole, withBody bo
 	out := apigen.CoworkSharedPage{
 		Share: p.Share, Kind: apigen.CoworkSharedPageKind(p.Kind), Owner: p.Owner, OwnerName: p.OwnerName, Name: p.Name,
 		Version: p.Version, Role: apigen.CoworkShareRole(role), ChangedAt: p.ChangedAt, SharedAt: p.SharedAt,
-		Comments: commentsToAPI(p.Comments),
+		Comments: commentsToAPI(p.Comments), CommentsState: commentsStateToAPI(p.Said),
 	}
 	if p.Org != "" {
 		o, name := p.Org, p.OrgName
@@ -210,41 +199,6 @@ func (s *Server) UnpublishCoworkNode(w http.ResponseWriter, r *http.Request, org
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ListCoworkComments answers the comments on a page.
-func (s *Server) ListCoworkComments(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, _ apigen.ListCoworkCommentsParams) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	out, err := s.cowork.NodeComments(r.Context(), c.org, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, apigen.CoworkCommentList{Comments: commentsToAPI(out)})
-}
-
-// CommentCoworkNode comments on a page as the member.
-func (s *Server) CommentCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentComment, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var body apigen.CoworkCommentDraft
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, err)
-		return
-	}
-	out, err := s.cowork.CommentNode(r.Context(), c.org, c.user.GRN.String(), id, body.Body)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, commentToAPI(out))
-}
-
 // ExportCoworkNode sends a page as a file.
 func (s *Server) ExportCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, params apigen.ExportCoworkNodeParams) {
 	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
@@ -353,19 +307,13 @@ func (s *Server) PutCoworkCopy(w http.ResponseWriter, r *http.Request, source ap
 }
 
 // DeleteCoworkCopy stops sharing a personal page.
-// This server answers no revision of a copy's comments, so one that is
-// named is not known to be the latest, and nothing is deleted.
 func (s *Server) DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, source apigen.CoworkCopySource, params apigen.DeleteCoworkCopyParams) {
 	me, err := s.me(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if params.CommentsRevision != nil {
-		writeError(w, document.ErrCopyComments)
-		return
-	}
-	if err := s.cowork.DeleteCopy(r.Context(), me, source); err != nil {
+	if err := s.cowork.DeleteCopy(r.Context(), me, source, params.CommentsRevision); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -390,26 +338,6 @@ func (s *Server) SetCoworkCopyShares(w http.ResponseWriter, r *http.Request, sou
 		return
 	}
 	writeJSON(w, http.StatusOK, copyToAPI(c, true))
-}
-
-// CommentCoworkCopy comments on a shared personal page as its owner.
-func (s *Server) CommentCoworkCopy(w http.ResponseWriter, r *http.Request, source apigen.CoworkCopySource) {
-	me, err := s.me(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var body apigen.CoworkCommentDraft
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, err)
-		return
-	}
-	c, err := s.cowork.CommentCopy(r.Context(), me, source, body.Body)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, commentToAPI(c))
 }
 
 // ListCoworkRecipients answers who the caller may share a personal page
@@ -588,28 +516,6 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient 
 	s.writeSharedPage(w, r, recipient, p)
 }
 
-func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient sharee, share string) {
-	var body apigen.CoworkCommentDraft
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, err)
-		return
-	}
-	cur, err := s.cowork.SharedPage(r.Context(), recipient.id(), share)
-	if err == nil {
-		err = s.mayOnShared(r, recipient, cur, org.ActionDocumentComment)
-	}
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	c, err := s.cowork.CommentShared(r.Context(), recipient.id(), share, body.Body)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, commentToAPI(c))
-}
-
 // ListCoworkSharedWithMe answers the pages shared with the caller.
 func (s *Server) ListCoworkSharedWithMe(w http.ResponseWriter, r *http.Request) {
 	me, err := s.sharee(r)
@@ -638,16 +544,6 @@ func (s *Server) ChangeCoworkSharedPage(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	s.changeShared(w, r, me, share)
-}
-
-// CommentCoworkSharedPage comments on a page shared with the caller.
-func (s *Server) CommentCoworkSharedPage(w http.ResponseWriter, r *http.Request, share apigen.CoworkShareID) {
-	me, err := s.sharee(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	s.commentShared(w, r, me, share)
 }
 
 // ExportCoworkSharedPage sends a page shared with the caller as a file.
@@ -709,14 +605,4 @@ func (s *Server) ChangeBotCoworkSharedPage(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.changeShared(w, r, me, share)
-}
-
-// CommentBotCoworkSharedPage comments on a page shared with the bot.
-func (s *Server) CommentBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, share apigen.CoworkShareID) {
-	me, err := s.sharingBot(r, orgSlug, bot, org.ActionDocumentWrite)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	s.commentShared(w, r, me, share)
 }
