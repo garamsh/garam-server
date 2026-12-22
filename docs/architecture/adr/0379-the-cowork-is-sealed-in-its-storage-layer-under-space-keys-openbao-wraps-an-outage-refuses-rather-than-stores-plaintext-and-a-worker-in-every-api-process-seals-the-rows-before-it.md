@@ -5,7 +5,9 @@
 > in part (decision 11 below), and
 > [ADR-0178](./0178-every-workload-runs-two-replicas-spread-across-nodes-and-the-database-stays-the-coordinator.md)
 > in part (its item 5 and version-skew rule, for one upgrade; decision
-> 12 below)
+> 12 below); superseded in part by
+> [ADR-0385](./0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
+> (decisions 3 and 6, for a file's bytes)
 > Date: 2026-12-22
 
 Drafted by the worker building S4 of the Cowork pages plan. ADR-0356

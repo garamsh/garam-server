@@ -120,7 +120,7 @@ codehub-e2e:
 TEST_IMAGE_REPOSITORY ?= garam-test
 
 test-image:
-	tooling/image-test.sh '$(TEST_IMAGE_REPOSITORY)'
+	IMAGE_BUILD_CACHE='$(IMAGE_BUILD_CACHE)' tooling/image-test.sh '$(TEST_IMAGE_REPOSITORY)'
 
 test-image-e2e: test-image
 	platform/tests/image/test-image.sh '$(TEST_IMAGE_REPOSITORY):$(shell git rev-parse HEAD)'

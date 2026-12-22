@@ -168,21 +168,72 @@ func (s *Server) ListBotRegistrations(w http.ResponseWriter, r *http.Request, or
 	writeJSON(w, http.StatusOK, registeredBotsToAPI(bots))
 }
 
-// GetBotRegistration answers one registration with its SOUL to a holder
-// of iam:bot.register on its bot, which its owner is. To anyone else it
-// is not found.
+// reasonUpdateNeeded is the reason of an answer this version of the app
+// cannot act on.
+const reasonUpdateNeeded = "app.update_needed"
+
+// goneRegistration is the 410 of GetBotRegistration.
+type goneRegistration struct {
+	apigen.Error
+	// RegistrationState is `ended` for a caller who may read the ended
+	// registration, and absent for everyone else.
+	RegistrationState string `json:"registration_state,omitempty"`
+}
+
+// GetBotRegistration answers a requested or active registration with its
+// SOUL to a holder of iam:bot.register on its bot. Where there is none to
+// answer, because it is missing, the policy refuses the caller or it
+// ended, the answer is 410, never a 404 or the state `ended`: the desktop
+// of 0.1.0 deletes its bot on either. The 410s differ only in
+// registration_state, so none tells a refused caller that a registration
+// is there.
 func (s *Server) GetBotRegistration(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	c, err := s.registrationCall(r, orgSlug)
 	if err != nil {
-		writeError(w, err)
+		writeRegistrationReadError(w, err)
 		return
 	}
 	b, err := s.registrationOn(r, c, bot, org.ActionBotRegister)
 	if err != nil {
-		writeError(w, err)
+		writeRegistrationReadError(w, err)
+		return
+	}
+	if b.State == registration.StateEnded {
+		writeRegistrationGone(w, registration.StateEnded)
 		return
 	}
 	writeJSON(w, http.StatusOK, registeredBotToAPI(*b, true))
+}
+
+// writeRegistrationReadError answers err as every route does, except
+// that not found is the 410 that says no state.
+func writeRegistrationReadError(w http.ResponseWriter, err error) {
+	if !errorx.IsKind(err, errorx.KindNotFound) {
+		writeError(w, err)
+		return
+	}
+	if recorder, ok := w.(causeRecorder); ok {
+		recorder.RecordCause(err)
+	}
+	writeRegistrationGone(w, "")
+}
+
+func writeRegistrationGone(w http.ResponseWriter, state registration.State) {
+	detail := "there is no registration this app can read; update the app"
+	reason := reasonUpdateNeeded
+	body := goneRegistration{Error: apigen.Error{
+		Type:   problemType,
+		Title:  http.StatusText(http.StatusGone),
+		Status: http.StatusGone,
+		Detail: &detail,
+		Kind:   errorx.KindFailedPrecondition.String(),
+		Reason: &reason,
+	}, RegistrationState: string(state)}
+	if pather, ok := w.(requestPather); ok {
+		instance := pather.RequestPath()
+		body.Instance = &instance
+	}
+	writeProblem(w, http.StatusGone, body)
 }
 
 // ReviseBotSoul replaces the SOUL of a requested registration, for a

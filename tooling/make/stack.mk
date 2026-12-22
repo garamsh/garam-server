@@ -12,12 +12,14 @@ STACK_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 TEST_DB_NAME ?= garam_test$(shell git rev-parse --git-dir | sed -n 's|.*/worktrees/|_|p')
 export TEST_DB_NAME
 
-# IMAGE_BUILD_CACHE=gha has `backend-up` and `image-build` read and
-# write their layers in the GitHub Actions cache, which only a CI run
-# holds (#1519). Empty, the default, builds as before.
+# IMAGE_BUILD_CACHE=gha has `backend-up` and the image builds read their
+# layers from the GitHub Actions cache, which only a CI run holds
+# (#1519); gha-write has the image builds write them there as well,
+# which the run on `dev` alone does (.github/workflows/cache.yml).
+# Empty, the default, builds as before.
 IMAGE_BUILD_CACHE ?=
-ifneq ($(filter-out gha,$(IMAGE_BUILD_CACHE)),)
-$(error IMAGE_BUILD_CACHE is '$(IMAGE_BUILD_CACHE)', and gha is the one cache it can name)
+ifneq ($(filter-out gha gha-write,$(IMAGE_BUILD_CACHE)),)
+$(error IMAGE_BUILD_CACHE is '$(IMAGE_BUILD_CACHE)', and gha and gha-write are what it can name)
 endif
 
 COMPOSE_LOCAL := docker compose -f $(STACK_ROOT)/deploy/local/docker-compose.yml$(if $(IMAGE_BUILD_CACHE), -f $(STACK_ROOT)/deploy/local/docker-compose.gha-cache.yml)
