@@ -5,8 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Toasts } from "@/app/console/_components/cowork/toasts";
 import { dropPorts } from "@/app/console/_components/cowork/ports";
+import { ReportShellCowork } from "@/app/console/_components/cowork/report";
+import { CoworkColumn } from "@/app/console/_components/cowork/tree-column";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
+import { LocaleProvider } from "@/lib/messages/locale-context";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 import { aliceMembership, API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
@@ -279,4 +282,45 @@ describe("saving a page", () => {
       expect(title).toHaveTextContent("Launch plan v2");
     },
   );
+});
+
+describe("the share lists a page's opening reads", () => {
+  // Nineteen more pages, each shared with someone.
+  const OTHERS = Array.from({ length: 19 }, (_, at) =>
+    coworkPage({ id: `p-${at}`, title: `Page ${at}`, position: `b${at}` }),
+  );
+
+  it("is the open page's alone, with every shared row still marked", async () => {
+    answer([PLAN, ...OTHERS]);
+    // The share lists the browser asked for, not the server's render.
+    const asked: string[] = [];
+    const count = ({ request }: { request: Request }) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/reads/cowork/getSharing") {
+        asked.push(url.searchParams.get("args") ?? "");
+      }
+    };
+    server.events.on("request:start", count);
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN, ...OTHERS]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+      </LocaleProvider>,
+    );
+
+    await open();
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(screen.getAllByTitle(en["cowork.w.shareChanged"])).toHaveLength(19);
+    expect(asked).toEqual([JSON.stringify(["acme", "p-plan"])]);
+    server.events.removeListener("request:start", count);
+  });
 });

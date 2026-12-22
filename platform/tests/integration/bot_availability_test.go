@@ -14,6 +14,7 @@ import (
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	connection "github.com/garamsh/garam/bot/api/cluster-connection/v1alpha1"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -157,6 +158,44 @@ func TestBotAvailability_OnlyTheBotsOfTheOrganizationAreAnswered(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.svc.Read(ctx, f.bot)
 	assert.ErrorIs(t, err, bot.ErrBotNotFound, "a tombstoned declaration")
+}
+
+// TestBotAvailability_AReportSentAgainRenewsItsArrivalAndCountsOnce
+// holds REP-5: a connector with nothing new sends the same observation
+// again, which keeps the bot from ReportStale, while its usage events
+// are kept once.
+func TestBotAvailability_AReportSentAgainRenewsItsArrivalAndCountsOnce(t *testing.T) {
+	ctx := context.Background()
+	f := newAvailabilityFixture(t)
+	observed := time.Now().UTC().Truncate(time.Second)
+	report := availableReport(observed, "rev", "True", "Available")
+	events := []connection.UsageEvent{modelEvent("e-1", "rev", observed, 3)}
+	send := func() {
+		require.NoError(t, f.store.KeepUsage(ctx, f.place, events))
+		require.NoError(t, f.store.KeepReport(ctx, f.place, report))
+	}
+	age := func() {
+		_, err := f.pool.Exec(ctx, `UPDATE bot_reports SET received_at = now() - $2::interval
+			WHERE instance_grn = $1`, f.place.String(), "10 minutes")
+		require.NoError(t, err)
+	}
+
+	send()
+	age()
+	stale, err := f.svc.Read(ctx, f.bot)
+	require.NoError(t, err)
+	require.Equal(t, bot.ReasonReportStale, stale.Verdict.Reason, "control: an old arrival is stale")
+
+	send()
+	fresh, err := f.svc.Read(ctx, f.bot)
+	require.NoError(t, err)
+	assert.Equal(t, bot.AvailabilityTrue, fresh.Verdict.Status)
+	assert.Equal(t, "Available", fresh.Verdict.Reason)
+
+	month, err := f.store.ModelUsage(ctx, grn.Org(f.place.Organization))
+	require.NoError(t, err)
+	require.Len(t, month.Models, 1)
+	assert.Equal(t, int64(3), month.Models[0].Requests, "the event sent twice counts once")
 }
 
 // TestBotAvailability_KeepsAnEgressLimitNoticeOnceForEachStop holds

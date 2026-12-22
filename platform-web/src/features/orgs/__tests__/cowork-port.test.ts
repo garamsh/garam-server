@@ -661,3 +661,51 @@ describe("a page that is no task", () => {
     });
   });
 });
+
+describe("reads answered out of order", () => {
+  it("keeps the newer version over an older answer that comes later", async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    let asked = () => {};
+    const listing = new Promise<void>((done) => (asked = done));
+    server.use(
+      http.get(`${BASE}/pages`, async () => {
+        asked();
+        await held;
+        return HttpResponse.json({
+          pages: [page({ version: 1, title: "Old", body: undefined })],
+        });
+      }),
+    );
+    route("get", PAGE, () =>
+      HttpResponse.json(page({ version: 2, title: "New" })),
+    );
+    const cowork = port();
+
+    const list = cowork.listPages(null);
+    await listing;
+    await cowork.getPage("p1");
+    release();
+
+    await expect(list).resolves.toMatchObject([{ title: "New" }]);
+    expect(cowork.wire("p1")?.version).toBe(2);
+  });
+
+  it("takes the same version with newer comments", async () => {
+    let revision = 0;
+    route("get", PAGE, () =>
+      HttpResponse.json(
+        page({
+          version: 2,
+          commentsState: { revision: ++revision, open: revision },
+        }),
+      ),
+    );
+    const cowork = port();
+
+    await cowork.getPage("p1");
+    await cowork.getPage("p1");
+
+    expect(cowork.wire("p1")?.commentsState?.revision).toBe(2);
+  });
+});

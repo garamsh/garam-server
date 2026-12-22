@@ -275,3 +275,4 @@ export {
   type StoreProduct,
 } from "./api/store";
 export { storeKinds, type StoreKind } from "./store-kinds";
+export { coworkRead } from "./api/cowork-read-table";

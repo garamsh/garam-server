@@ -355,7 +355,8 @@ func TestClusterFixture_DeclarationsReachTheConnectorsLongPoll(t *testing.T) {
 //   - a report is answered 204 and kept, without the outcome and the
 //     object naming another record's declaration (REP-8), and the
 //     request's time is the record's lastContactAt (REP-5);
-//   - an older report is answered 204 and changes nothing;
+//   - a report observed before the kept one is answered 204 and replaces
+//     it, since it was accepted last (REP-5);
 //   - a Secret is 400 invalid_request (REP-7), and a body over 4 MiB is
 //     413 report_too_large (REP-6), past the listener's own bound;
 //   - a declaration of a name the report shows cluster-owned is
@@ -424,7 +425,14 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, status, "%v", answered)
 	code, again := clusterFixture(t, bin, env, "latest-report", record)
 	require.Equal(t, 0, code, "%v", again)
-	assert.Equal(t, kept["report"], again["report"], "an older report changes nothing")
+	againReport, _ := again["report"].(map[string]any)
+	require.NotNil(t, againReport, "%v", again)
+	assert.Equal(t, "2026-11-24T11:59:59Z", againReport["observedAt"], "the report accepted last is kept")
+	var againObjects []string
+	for _, o := range againReport["objects"].([]any) {
+		againObjects = append(againObjects, o.(map[string]any)["name"].(string))
+	}
+	assert.Equal(t, []string{"older"}, againObjects, "with its objects and none of the one it replaced")
 
 	secret := strings.Replace(object("cluster", "token", ""), `"kind":"Bot"`, `"kind":"Secret"`, 1)
 	status, refused := c.send(http.MethodPost, reportPath, token, report("2026-11-24T12:00:01Z", secret))

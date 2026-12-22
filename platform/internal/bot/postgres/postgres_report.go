@@ -37,14 +37,13 @@ func (s *Store) PlacedDeclarationIDs(ctx context.Context, g grn.GRN, ids []strin
 	return placed, nil
 }
 
-// KeepReport replaces g's kept report with r where r was observed
-// later.
+// KeepReport replaces g's kept report with r, whenever r was observed.
 func (s *Store) KeepReport(ctx context.Context, g grn.GRN, r bot.Report) error {
 	report, err := json.Marshal(r)
 	if err != nil {
 		return errorx.Wrap(err, "encode report", errorx.KindInternal)
 	}
-	_, err = s.q.KeepReport(ctx, db.KeepReportParams{
+	err = s.q.KeepReport(ctx, db.KeepReportParams{
 		InstanceGrn: g.String(), ObservedAt: pgxtype.Timestamptz(r.ObservedAt), Report: report,
 	})
 	// A record deleted meanwhile breaks the foreign key.

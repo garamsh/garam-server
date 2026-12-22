@@ -76,9 +76,9 @@ type Service interface {
 	// trusted signers, and a change of them answers a held poll
 	// (DECL-17).
 	WatchDeclarations(ctx context.Context, caller grn.GRN, after *string, wait time.Duration) (Page, error)
-	// Report keeps r as caller's report where it was observed after
-	// the one kept, with only what names a declaration placed on caller
-	// (REP-5, REP-8). Past ReportsPerInstance it answers
+	// Report keeps r as caller's report in place of the one kept,
+	// whatever either's observedAt, with only what names a declaration
+	// placed on caller (REP-5, REP-8). Past ReportsPerInstance it answers
 	// *operator.Exceeded, and a record deleted meanwhile is
 	// operator.ErrClientInvalid.
 	Report(ctx context.Context, caller grn.GRN, r Report) error

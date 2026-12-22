@@ -265,7 +265,7 @@ func writeBody(w http.ResponseWriter, status int, contentType string, v any) {
 }
 
 // errBodyTooLarge is a request body past the bound the listener puts
-// on every body (http.MaxBytesHandler at the composition root).
+// on it (http.MaxBytesHandler at the composition root).
 // writeError answers it 413 rather than its kind's 400.
 var errBodyTooLarge = errorx.New(errorx.KindInvalidArgument, "the request body is larger than a request may carry")
 

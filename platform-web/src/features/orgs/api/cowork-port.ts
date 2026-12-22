@@ -28,11 +28,15 @@ import {
   type WireSheet,
   writeValue,
 } from "./cowork-model";
-import * as api from "./cowork-pages";
+import { ordering } from "./cowork-order";
+import * as actions from "./cowork-pages";
+import * as reads from "./cowork-reads";
 import { createTaskPort } from "./cowork-tasks";
 import { inTime } from "./cowork-wait";
 
 type Schemas = components["schemas"];
+
+const writes = ordering(actions);
 
 /** A refusal or an outage, in the sentence the person reads. */
 export class CoworkError extends Error {
@@ -45,7 +49,7 @@ export class CoworkError extends Error {
   }
 }
 
-function taken<T>(reply: api.Reply<T>): T {
+function taken<T>(reply: actions.Reply<T>): T {
   if (reply.ok) return reply.value;
   throw new CoworkError(reply.message, reply.status);
 }
@@ -134,7 +138,22 @@ export function createCoworkPort(
 
   const titleOf = (id: string) => pages.get(id)?.title ?? "";
 
+  // Reads can be answered out of order: an older version than the one
+  // held says nothing new. It is taken only for a body where none is
+  // held, so that the version and the body written over it agree.
+  const stale = (wire: WirePage) =>
+    wire.version < (pages.get(wire.id)?.version ?? 0) &&
+    (wire.body === undefined || bodies.has(wire.id));
+
   function keep(wire: WirePage, order = 0): Page {
+    if (stale(wire)) {
+      return readPage(
+        pages.get(wire.id)!,
+        bodies.get(wire.id),
+        order,
+        timeZone,
+      );
+    }
     // A list leaves the body out: what was read of it stays.
     let body = bodies.get(wire.id);
     if (wire.body !== undefined) {
@@ -169,7 +188,7 @@ export function createCoworkPort(
   const whole = (wire: WirePage) => keep({ ...wire, body: wire.body ?? "" });
 
   const read = (id: string) => {
-    const found = api
+    const found = reads
       .getPage(org, id)
       .then((reply) => {
         if (!reply.ok && gone(reply.status)) forget(id);
@@ -196,7 +215,7 @@ export function createCoworkPort(
   }
 
   async function listVersions(id: string): Promise<Version[]> {
-    const found = taken(await api.listVersions(org, id));
+    const found = taken(await reads.listVersions(org, id));
     versions.set(id, new Map(found.map((v) => [Date.parse(v.at), v.version])));
     // The oldest first, so that a line keeps its ID from one version to
     // the next and on to the page as it stands.
@@ -212,7 +231,7 @@ export function createCoworkPort(
   function sharingOf(id: string) {
     const kept = shared.get(id);
     if (kept && Date.now() - kept.at < SHARING_KEPT_MS) return kept.found;
-    const found = api.getSharing(org, id).then(taken);
+    const found = reads.getSharing(org, id).then(taken);
     shared.set(id, { at: Date.now(), found });
     // A read that failed is asked again.
     found.catch(() => shared.delete(id));
@@ -227,11 +246,11 @@ export function createCoworkPort(
     grants: Grant[],
     listedOnly?: boolean,
   ) {
-    const { shares } = taken(await api.getSharing(org, id));
+    const { shares } = taken(await reads.getSharing(org, id));
     const held = new Map(shares.map((s) => [s.recipient, s.pageOnly]));
     shared.delete(id);
     taken(
-      await api.setPageShares(org, id, {
+      await writes.setPageShares(org, id, {
         shares: grants.map(({ who, role }) => ({
           recipient: who,
           role,
@@ -251,7 +270,7 @@ export function createCoworkPort(
     async listPages(parent, options) {
       return keepList(
         taken(
-          await api.listPages(
+          await reads.listPages(
             org,
             parent,
             options?.trashed ?? false,
@@ -264,7 +283,7 @@ export function createCoworkPort(
     async createPage(parent, after) {
       return keep(
         taken(
-          await api.createPage(org, {
+          await writes.createPage(org, {
             ...(parent !== null && { parent }),
             ...(after !== undefined && { after }),
           }),
@@ -274,7 +293,7 @@ export function createCoworkPort(
     async createOfKind(kind, after) {
       return keep(
         taken(
-          await api.createPage(org, {
+          await writes.createPage(org, {
             kind,
             ...(after !== undefined && { after }),
           }),
@@ -294,7 +313,7 @@ export function createCoworkPort(
       const made = kept
         ? held
         : taken(
-            await api.changePage(org, id, {
+            await writes.changePage(org, id, {
               version,
               ...(change.title !== undefined && { title: change.title }),
               ...(body !== undefined && { body }),
@@ -313,7 +332,7 @@ export function createCoworkPort(
         ]),
       );
       const send = async (version: number) =>
-        api.setPageProperties(org, id, { version, properties });
+        writes.setPageProperties(org, id, { version, properties });
       let made = await send((await current(id)).version);
       // A value names its own property, so it is written again over a
       // page another write moved on.
@@ -332,7 +351,7 @@ export function createCoworkPort(
             ? wire.body
             : undefined;
       const made = taken(
-        await api.createPage(org, {
+        await writes.createPage(org, {
           ...(wire.parent !== undefined && { parent: wire.parent }),
           after: id,
           kind: wire.kind,
@@ -342,20 +361,20 @@ export function createCoworkPort(
       );
       if (wire.kind !== "file" || !wire.file) return keep(made);
       return keep(
-        taken(await api.copyPageFile(org, id, made.id, made.version)),
+        taken(await writes.copyPageFile(org, id, made.id, made.version)),
       );
     },
     async trashPage(id) {
-      keep(taken(await api.trashPage(org, id)));
+      keep(taken(await writes.trashPage(org, id)));
     },
     async restorePage(id) {
-      keep(taken(await api.restorePage(org, id)));
+      keep(taken(await writes.restorePage(org, id)));
     },
     async movePage(id, parent, after) {
       shared.clear();
       keep(
         taken(
-          await api.movePage(org, id, {
+          await writes.movePage(org, id, {
             ...(parent !== null && { parent }),
             ...(after !== undefined && { after }),
           }),
@@ -369,7 +388,9 @@ export function createCoworkPort(
       const timer = setInterval(async () => {
         if (reading) return;
         reading = true;
-        const reply = await inTime(api.getPage(org, id)).catch(() => undefined);
+        const reply = await inTime(reads.getPage(org, id)).catch(
+          () => undefined,
+        );
         reading = false;
         if (closed || !reply) return;
         if (!reply.ok) {
@@ -400,10 +421,10 @@ export function createCoworkPort(
       // A calendar is asked for the days it shows; until it has told
       // them, every page inside is listed.
       if (!view || (layout === "calendar" && !days)) {
-        return keepList(taken(await api.listPages(org, id, false)));
+        return keepList(taken(await reads.listPages(org, id, false)));
       }
       const rows = taken(
-        await api.queryView(org, id, view.id, {
+        await reads.queryView(org, id, view.id, {
           timeZone,
           ...(layout === "calendar" &&
             days && {
@@ -417,7 +438,7 @@ export function createCoworkPort(
 
     async findPages(query): Promise<Named[]> {
       if (!query.trim()) return [];
-      const found = taken(await api.searchPages(org, query.trim()));
+      const found = taken(await actions.searchPages(org, query.trim()));
       return found.slice(0, 8).map((wire) => {
         const where = wire.parent && titleOf(wire.parent);
         return { id: wire.id, name: wire.title, ...(where && { where }) };
@@ -435,7 +456,7 @@ export function createCoworkPort(
     sharing: sharingOf,
     setSharing: writeShares,
     async publish(id, on) {
-      taken(await api.publishPage(org, id, on));
+      taken(await writes.publishPage(org, id, on));
     },
 
     async changeSheet(id, change) {
@@ -444,7 +465,7 @@ export function createCoworkPort(
       return told(
         keep(
           taken(
-            await api.changeSheet(org, id, {
+            await writes.changeSheet(org, id, {
               version: page.version,
               sheet: change(wire.sheet),
             }),
@@ -455,11 +476,13 @@ export function createCoworkPort(
 
     listVersions,
     async nameVersion(id, at, name) {
-      taken(await api.nameVersion(org, id, await versionNumber(id, at), name));
+      taken(
+        await writes.nameVersion(org, id, await versionNumber(id, at), name),
+      );
     },
     async revertPage(id, at, options) {
       taken(
-        await api.revertPage(org, id, {
+        await writes.revertPage(org, id, {
           version: await versionNumber(id, at),
           ...(options?.tree && { under: true }),
         }),
@@ -468,7 +491,7 @@ export function createCoworkPort(
     },
     async takeBackChanges(id, who, since) {
       taken(
-        await api.takeBackPageChanges(org, id, {
+        await writes.takeBackPageChanges(org, id, {
           principal: who,
           since: await versionNumber(id, since),
         }),
@@ -477,10 +500,10 @@ export function createCoworkPort(
     },
 
     async listBlocks(id) {
-      return taken(await api.listPageBlocks(org, id));
+      return taken(await reads.listPageBlocks(org, id));
     },
     async editPage(id, edit) {
-      return taken(await api.editPage(org, id, edit));
+      return taken(await writes.editPage(org, id, edit));
     },
   };
   return port;

@@ -43,6 +43,7 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
+	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -417,18 +418,32 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(handler, serviceAPI)))
 }
 
-// boundedAPIBodies bounds each request's body before a decoder allocates
-// for it: a Cowork file sent whole and a part of one at a byte past what
-// their routes take, which they refuse in their own words, and every
-// other at maxRequestBody.
+// boundedAPIBodies bounds each request's body before a decoder
+// allocates for it: a file, of the Cowork or of an order, at what its
+// routes take, which they answer 413 past, and every other at
+// maxRequestBody. The mux is asked for its match and never serves,
+// since serving would set the request's Pattern ahead of the router and
+// the traces would name it.
 func boundedAPIBodies(next http.Handler) http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("/", http.MaxBytesHandler(next, maxRequestBody))
-	whole := http.MaxBytesHandler(next, document.MaxFileBytes+1)
-	mux.Handle("PUT /v1/orgs/{org}/cowork/pages/{page}/file", whole)
-	mux.Handle("PUT /v1/orgs/{org}/cowork/nodes/{node}/file", whole)
-	mux.Handle("PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}", http.MaxBytesHandler(next, cowork.PieceSize+1))
-	return mux
+	limits := map[string]int64{
+		"PUT /v1/orgs/{org}/cowork/pages/{page}/file":      document.MaxFileBytes,
+		"PUT /v1/orgs/{org}/cowork/nodes/{node}/file":      document.MaxFileBytes,
+		"POST /v1/store/files":                             product.MaxFileBytes,
+		"POST /v1/orgs/{org}/product-orders/{order}/files": product.MaxFileBytes,
+		// A byte past a part, which the route refuses in its own words.
+		"PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}": cowork.PieceSize + 1,
+	}
+	files := http.NewServeMux()
+	for pattern := range limits {
+		files.Handle(pattern, next)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit := int64(maxRequestBody)
+		if _, pattern := files.Handler(r); pattern != "" {
+			limit = limits[pattern]
+		}
+		http.MaxBytesHandler(next, limit).ServeHTTP(w, r)
+	})
 }
 
 // envBool reads a boolean environment variable, taking the fallback

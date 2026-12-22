@@ -814,18 +814,23 @@ describe("the organization's Chat", () => {
     });
 
     it.each([
-      ["whose setup its cluster applied", [{ outcome: "applied" }]],
-      ["its cluster has not reported", []],
+      [
+        "whose setup its cluster applied",
+        "NotReported",
+        [{ outcome: "applied" }],
+      ],
+      ["its cluster has not reported", "NotReported", []],
+      ["whose cluster's report has gone stale", "ReportStale", []],
     ])(
-      "waits at a message just sent for a bot %s, which reports no Available",
-      async (_, outcomes) => {
+      "waits at a message just sent for a bot %s",
+      async (_, reason, outcomes) => {
         answer(none, asked(NOW()));
         answerBot("True", { harness: "claude-code", paidKeys: true });
         const id = "decl-0123456789abcdef";
         const place = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c`;
         server.use(
           http.get(`${API_URL}/v1/orgs/acme/bots/${id}/availability`, () =>
-            HttpResponse.json({ status: "Unknown", reason: "NotReported" }),
+            HttpResponse.json({ status: "Unknown", reason }),
           ),
           http.get(
             `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,

@@ -51,7 +51,7 @@ import type { CoworkPerson, CoworkSharing, CoworkTeam } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { accessOf, type OwnAccess, useOwnAccess } from "./access";
+import { accessOf, holderOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
 import { ClosedPage } from "./closed-page";
@@ -263,8 +263,18 @@ function Screen({
 
   const versions = useVersions(port, id, history, notify, live.adopt);
 
-  const own = useOwnAccess(port, wires);
   const sharingWrites = useSharingWrites(port, id, sharing, viewer, notify);
+  // A page with no access of its own takes it from one above, whose
+  // grants the share window draws.
+  const inherits =
+    !sharingWrites.access.share && !sharingWrites.access.restricted;
+  const own = useOwnAccess(
+    port,
+    inherits
+      ? holderOf(wires, live.page ? live.page.parent : opened.parent)
+      : undefined,
+    wires,
+  );
 
   const { view, picked, showView } = useShownView(live.page);
   const current: Page | null = live.page && {

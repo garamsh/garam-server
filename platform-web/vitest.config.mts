@@ -7,6 +7,9 @@ import { defineConfig } from "vitest/config";
 // Node, where `document` and `window` are undefined, so one that starts
 // reaching the DOM fails with a ReferenceError until it is listed here.
 const domTs = [
+  "src/features/orgs/__tests__/cowork-comments.test.ts",
+  "src/features/orgs/__tests__/cowork-port.test.ts",
+  "src/features/orgs/__tests__/cowork-reads.test.ts",
   "src/hooks/__tests__/use-mobile.test.ts",
   "src/lib/__tests__/theme.test.ts",
   "src/lib/__tests__/unsent-action.test.ts",

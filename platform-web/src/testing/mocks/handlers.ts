@@ -773,6 +773,14 @@ function refusedBody(body: z.infer<typeof PolicyWrite>["body"]) {
 export const COWORK_PLAN_ID = "c0ffee00-0000-4000-8000-00000000plan";
 
 export const handlers = [
+  // The console's own reads of Cowork, answered by its route. It is
+  // loaded when first asked, since it reads the client under test.
+  http.get("*/reads/cowork/:name", async ({ request, params }) => {
+    const { GET } = await import("@/app/reads/cowork/[name]/route");
+    return GET(request, {
+      params: Promise.resolve({ name: String(params.name) }),
+    });
+  }),
   // A server that holds no tasks, until a test says one does.
   http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
     problem(404, "not_found", "no such route"),
