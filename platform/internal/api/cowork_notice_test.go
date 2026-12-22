@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -78,7 +79,27 @@ func TestListMyCoworkNotices_AnswersOnlyThePagesStillReadAndCountsThem(t *testin
 
 	store.notices = nil
 	rec = f.do(t, "GET", "/me/cowork/notices", "", f.member)
-	assert.JSONEq(t, `{"notices":[],"unread":0}`, rec.Body.String())
+	assert.JSONEq(t, `{"notices":[],"unread":0,"outsideOrgs":"read","orgs":[{"org":"`+f.slug+`","name":"acme","state":"read"}]}`, rec.Body.String())
+}
+
+// TestListMyCoworkNotices_CopiesThatFailLeaveTheOrganizationsNotices
+// holds that the copies, which are of no organization, cost the list
+// only themselves.
+func TestListMyCoworkNotices_CopiesThatFailLeaveTheOrganizationsNotices(t *testing.T) {
+	f, store, bot, _ := newBotCoworkFixture(t)
+	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
+	tellAll(f, store, bot.Grn)
+	f.probe = readsAllBut(f, noticeSecret)
+	store.copiesErr = errors.New("down")
+
+	rec := f.do(t, "GET", "/me/cowork/notices", "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.CoworkNoticeList](t, rec)
+	require.Len(t, got.Notices, 2)
+	assert.Equal(t, "n3", got.Notices[0].Id)
+	assert.Equal(t, "n1", got.Notices[1].Id)
+	require.NotNil(t, got.OutsideOrgs)
+	assert.Equal(t, apigen.OrgReadUnavailable, *got.OutsideOrgs)
 }
 
 // TestReadMyCoworkNotices_TakesNamesOrAnEndAndNotBoth holds the two

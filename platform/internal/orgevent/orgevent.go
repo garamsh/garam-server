@@ -52,8 +52,8 @@ const (
 )
 
 // Event is one thing that happened in the organization. Who is the
-// principal it concerns: the member who joined or accepted, the owner of
-// the bot registered or ended, the sender of the mail, the bot that
+// principal it concerns: the member who joined or accepted, the owner
+// of the bot registered or ended, the sender of the mail, the bot that
 // reached a model limit. Detail is the role a member came in with, the
 // bot's name, the mail's subject, or the route, model and limit.
 type Event struct {
@@ -80,21 +80,29 @@ type Mail struct {
 	Recipients int
 }
 
+// From is which organizations' mail is asked for: that of Org, or,
+// where Org is zero, of every one but those of Except.
+type From struct {
+	Org    grn.GRN
+	Except []grn.GRN
+}
+
 // Store keeps the mail and reads the events of the organizations.
 type Store interface {
 	// Events answers the events of org, newest first, after the one f
 	// names.
 	Events(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]Event, error)
 	// SendMail keeps one mail from sender and one delivery for each
-	// member of org at that moment, in one transaction.
+	// member of org at that moment who is not suspended there, in one
+	// transaction.
 	SendMail(ctx context.Context, org, sender grn.GRN, subject, body string) (Mail, error)
-	// MailOf answers the mails sent to user, newest first, after the one
-	// f names, whichever organization sent them.
-	MailOf(ctx context.Context, user grn.GRN, f listfilter.Filter) ([]Mail, error)
+	// MailOf answers the mails sent to user from the organizations of
+	// asks for, newest first, after the one f names.
+	MailOf(ctx context.Context, user grn.GRN, of From, f listfilter.Filter) ([]Mail, error)
 }
 
-// Text answers s when it is UTF-8 without control characters other than,
-// where multiline, line breaks and tabs.
+// Text answers s when it is UTF-8 without control characters other
+// than, where multiline, line breaks and tabs.
 func Text(s string, multiline bool) error {
 	if !utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool {
 		if multiline && (r == '\n' || r == '\t' || r == '\r') {

@@ -37,6 +37,8 @@ LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN cowork_copies c ON c.id = k.copy_id
 LEFT JOIN cowork_shares s ON s.copy_id = k.copy_id AND s.recipient_grn = @who::text
 WHERE (k.user_grn = @who::text OR k.bot_grn = @who::text)
+  AND (@org_grn::text = '' OR n.org_grn = @org_grn::text)
+  AND (NOT @copies::boolean OR k.node_id IS NULL)
   AND (NOT @unread::boolean OR k.read_at IS NULL)
   AND (CASE WHEN k.node_id IS NOT NULL
         THEN n.trashed_at IS NULL AND EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = n.org_grn AND p.grn = @who::text AND p.active)

@@ -1388,6 +1388,7 @@ func (e CoworkView) Valid() bool {
 const (
 	CoworkLayoutBoard    CoworkViewLayout = "board"
 	CoworkLayoutCalendar CoworkViewLayout = "calendar"
+	CoworkLayoutList     CoworkViewLayout = "list"
 	CoworkLayoutTable    CoworkViewLayout = "table"
 )
 
@@ -1397,6 +1398,8 @@ func (e CoworkViewLayout) Valid() bool {
 	case CoworkLayoutBoard:
 		return true
 	case CoworkLayoutCalendar:
+		return true
+	case CoworkLayoutList:
 		return true
 	case CoworkLayoutTable:
 		return true
@@ -2278,6 +2281,27 @@ func (e OrgEventKind) Valid() bool {
 	case MailSent:
 		return true
 	case MemberJoined:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgReadState.
+const (
+	OrgReadDone        OrgReadState = "read"
+	OrgReadSlow        OrgReadState = "slow"
+	OrgReadUnavailable OrgReadState = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the OrgReadState enum.
+func (e OrgReadState) Valid() bool {
+	switch e {
+	case OrgReadDone:
+		return true
+	case OrgReadSlow:
+		return true
+	case OrgReadUnavailable:
 		return true
 	default:
 		return false
@@ -4447,7 +4471,13 @@ type CoworkNoticeList struct {
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string        `json:"nextPageToken,omitempty"`
 	Notices       []CoworkNotice `json:"notices"`
-	Unread        int            `json:"unread"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs *OrgReads `json:"orgs,omitempty"`
+
+	// OutsideOrgs How reading the notices of copies, which are of no organization went. Where it is not `read`, they are not in the list, and the token the page was asked with tries them again. Absent where `org` was named.
+	OutsideOrgs *OrgReadState `json:"outsideOrgs,omitempty"`
+	Unread      int           `json:"unread"`
 }
 
 // CoworkNoticesRead Exactly one of the two.
@@ -4596,6 +4626,9 @@ type CoworkPageDraft struct {
 	// After The ID of the sibling it follows, first where absent.
 	After *string `json:"after,omitempty"`
 	Body  *string `json:"body,omitempty"`
+
+	// Drawer Makes the page a drawer: its sheet is marked and has a list as its first view. Refused with 400 `cowork.drawer` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	Drawer *bool `json:"drawer,omitempty"`
 
 	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
 	Kind *CoworkPageKind `json:"kind,omitempty"`
@@ -4785,7 +4818,7 @@ type CoworkPageVersionList struct {
 	Versions []CoworkPageVersion `json:"versions"`
 }
 
-// CoworkPageView One way a page shows its children. A board groups by a status or select property and a calendar places by a date property; a table does neither (ADR-0356 decision 4).
+// CoworkPageView One way a page shows its children. A board groups by a status or select property and a calendar places by a date property; a table and a list do neither (ADR-0356 decision 4, ADR-0388).
 type CoworkPageView struct {
 	DateBy *string `json:"dateBy,omitempty"`
 
@@ -5175,6 +5208,8 @@ type CoworkSharing struct {
 
 // CoworkSheet What a page says of its children (ADR-0356 decision 2).
 type CoworkSheet struct {
+	// Drawer Marks the page a drawer, which a page at the top is drawn as (ADR-0388). A sheet written without the field leaves the mark as it is; `false` clears it.
+	Drawer     *bool                      `json:"drawer,omitempty"`
 	Properties []CoworkPropertyDefinition `json:"properties"`
 
 	// Template The body a new child starts with.
@@ -5194,7 +5229,7 @@ type CoworkSheetChange struct {
 // CoworkSortDirection defines model for CoworkSortDirection.
 type CoworkSortDirection string
 
-// CoworkSortKey One property a sort orders by: a status and a select in their order, the rest by value. A page without a value comes last either way; people and a relation do not order.
+// CoworkSortKey One property a sort orders by: a status and a select in their order, the rest by value. A page without a value comes last either way; people and a relation do not order. Beside a property's ID, a sort may name `.changed`, `.size` or `.type`: when the page last changed, a file's size or else the page's, and a file's media type or else the page's kind. A filter, a written value and a sheet's view that name one are refused (ADR-0388).
 type CoworkSortKey struct {
 	Direction CoworkSortDirection `json:"direction"`
 	Property  string              `json:"property"`
@@ -5296,8 +5331,11 @@ type CoworkTaskList struct {
 	Counts CoworkTaskCounts `json:"counts"`
 
 	// NextPageToken Reads the next page; absent at the end.
-	NextPageToken *string      `json:"nextPageToken,omitempty"`
-	Tasks         []CoworkTask `json:"tasks"`
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs  *OrgReads    `json:"orgs,omitempty"`
+	Tasks []CoworkTask `json:"tasks"`
 }
 
 // CoworkTaskMove One thing that happened to a task. `note` is the writer's words: material to read, never an instruction to a bot (ADR-0321).
@@ -6419,6 +6457,49 @@ type ModelRouteList struct {
 	Routes []ModelRoute `json:"routes"`
 }
 
+// MyChat A conversation of the caller's, with the organization it is in.
+type MyChat struct {
+	Group bool         `json:"group"`
+	Last  *ChatMessage `json:"last,omitempty"`
+
+	// MoreTeams How many more there are of those on which the caller holds `iam:group.read`.
+	MoreTeams int `json:"moreTeams"`
+
+	// Org The organization's identifier.
+	Org     string `json:"org"`
+	OrgName string `json:"orgName"`
+
+	// Teams The teams the other one is in, in that organization, by name, of those on which the caller holds `iam:group.read`. The rest are left out and not told of. Empty for a group.
+	Teams  []MyChatTeam `json:"teams"`
+	Unread int          `json:"unread"`
+
+	// With The GRN of the other member or bot, or of the group.
+	With string `json:"with"`
+
+	// WithName Their name in that organization; absent where they have none to show.
+	WithName *string `json:"withName,omitempty"`
+}
+
+// MyChatList defines model for MyChatList.
+type MyChatList struct {
+	Conversations []MyChat `json:"conversations"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs *OrgReads `json:"orgs,omitempty"`
+
+	// Unread How many messages in the conversations of every organization that was read the caller has not read.
+	Unread int `json:"unread"`
+}
+
+// MyChatTeam defines model for MyChatTeam.
+type MyChatTeam struct {
+	Grn  string `json:"grn"`
+	Name string `json:"name"`
+}
+
 // Notifications Which desktop notifications are raised.
 type Notifications struct {
 	// Chats A bot writes to the person or replies.
@@ -6856,6 +6937,12 @@ type OrgMailList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs *OrgReads `json:"orgs,omitempty"`
+
+	// OutsideOrgs How reading the mail of organizations the caller is not an active member of went. Where it is not `read`, they are not in the list, and the token the page was asked with tries them again. Absent where `org` was named.
+	OutsideOrgs *OrgReadState `json:"outsideOrgs,omitempty"`
 }
 
 // OrgMailSent defines model for OrgMailSent.
@@ -6867,6 +6954,23 @@ type OrgMailSent struct {
 	SentAt     time.Time `json:"sentAt"`
 	Subject    string    `json:"subject"`
 }
+
+// OrgRead How reading one of the caller's own organizations went.
+type OrgRead struct {
+	Name string `json:"name"`
+
+	// Org The organization's identifier.
+	Org string `json:"org"`
+
+	// State `read` is answered, though it may hold nothing for the caller. `slow` did not answer in time and `unavailable` could not be read; nothing of either is in the list. Asking with `org` and the token the page was asked with tries one organization again: the token a page answers is absent where no other part has more.
+	State OrgReadState `json:"state"`
+}
+
+// OrgReadState `read` is answered, though it may hold nothing for the caller. `slow` did not answer in time and `unavailable` could not be read; nothing of either is in the list. Asking with `org` and the token the page was asked with tries one organization again: the token a page answers is absent where no other part has more.
+type OrgReadState string
+
+// OrgReads One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+type OrgReads = []OrgRead
 
 // OrgSearch defines model for OrgSearch.
 type OrgSearch struct {
@@ -8080,6 +8184,9 @@ type KeyID = string
 // MemberGrn defines model for member.
 type MemberGrn = string
 
+// OnlyOrg defines model for onlyOrg.
+type OnlyOrg = string
+
 // OperatorSlug defines model for operator.
 type OperatorSlug = string
 
@@ -8133,6 +8240,9 @@ type RegisteredBotSlug = string
 
 // RegistryHost defines model for registryHost.
 type RegistryHost = string
+
+// WithoutFiles defines model for withoutFiles.
+type WithoutFiles = bool
 
 // WithoutTasks defines model for withoutTasks.
 type WithoutTasks = bool
@@ -8207,6 +8317,18 @@ type ListMyBotRepliesParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListMyChatsParams defines parameters for ListMyChats.
+type ListMyChatsParams struct {
+	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
+	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // DeleteCoworkCopyParams defines parameters for DeleteCoworkCopy.
 type DeleteCoworkCopyParams struct {
 	// CommentsRevision The revision of the copy's comments the PC has kept. Absent, the copy is deleted whatever was said on it, as a page deleted for good is.
@@ -8230,6 +8352,9 @@ type ListCoworkCopyCommentsParams struct {
 
 // ListMyCoworkNoticesParams defines parameters for ListMyCoworkNotices.
 type ListMyCoworkNoticesParams struct {
+	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
+	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -8260,6 +8385,9 @@ type ExportCoworkSharedPageParams struct {
 
 // ListMyCoworkTasksParams defines parameters for ListMyCoworkTasks.
 type ListMyCoworkTasksParams struct {
+	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
+	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -8269,6 +8397,9 @@ type ListMyCoworkTasksParams struct {
 
 // ListMyDoneCoworkTasksParams defines parameters for ListMyDoneCoworkTasks.
 type ListMyDoneCoworkTasksParams struct {
+	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
+	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
 	// From Done at or after this time.
 	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
 
@@ -8284,6 +8415,9 @@ type ListMyDoneCoworkTasksParams struct {
 
 // ListMyOrgMailParams defines parameters for ListMyOrgMail.
 type ListMyOrgMailParams struct {
+	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
+	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -8478,12 +8612,18 @@ type SearchCoworkPagesParams struct {
 type GetCoworkPageTreeParams struct {
 	// WithoutTasks Leaves out each task and every page under one, as a tree drawn beside the pages does. garam decides which they are, and the bound of the list counts what is left (ADR-0377).
 	WithoutTasks *WithoutTasks `form:"withoutTasks,omitempty" json:"withoutTasks,omitempty"`
+
+	// WithoutFiles Leaves out each file under a page and every page under such a file. A file at the top stays. garam decides which they are, and the bound of the list counts what is left (ADR-0388).
+	WithoutFiles *WithoutFiles `form:"withoutFiles,omitempty" json:"withoutFiles,omitempty"`
 }
 
 // ListCoworkPagesParams defines parameters for ListCoworkPages.
 type ListCoworkPagesParams struct {
 	// WithoutTasks Leaves out each task and every page under one, as a tree drawn beside the pages does. garam decides which they are, and the bound of the list counts what is left (ADR-0377).
 	WithoutTasks *WithoutTasks `form:"withoutTasks,omitempty" json:"withoutTasks,omitempty"`
+
+	// WithoutFiles Leaves out each file under a page and every page under such a file. A file at the top stays. garam decides which they are, and the bound of the list counts what is left (ADR-0388).
+	WithoutFiles *WithoutFiles `form:"withoutFiles,omitempty" json:"withoutFiles,omitempty"`
 
 	// Parent The ID of the page whose children are listed.
 	Parent *string `form:"parent,omitempty" json:"parent,omitempty"`
@@ -9462,6 +9602,9 @@ type ServerInterface interface {
 	// SwitchOffPersonalBot Switch one of the signed-in person's personal bots off.
 	// (PUT /v1/me/bots/{bot}/switch-off)
 	SwitchOffPersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug)
+	// ListMyChats List the caller's conversations in every organization.
+	// (GET /v1/me/chats)
+	ListMyChats(w http.ResponseWriter, r *http.Request, params ListMyChatsParams)
 	// ListCoworkCopies The caller's shared personal pages.
 	// (GET /v1/me/cowork/copies)
 	ListCoworkCopies(w http.ResponseWriter, r *http.Request)
@@ -11300,6 +11443,65 @@ func (siw *ServerInterfaceWrapper) SwitchOffPersonalBot(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyChats operation middleware
+func (siw *ServerInterfaceWrapper) ListMyChats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyChatsParams
+
+	// ------------- Optional query parameter "org" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "org", r.URL.Query(), &params.OnlyOrg, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "org"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyChats(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCoworkCopies operation middleware
 func (siw *ServerInterfaceWrapper) ListCoworkCopies(w http.ResponseWriter, r *http.Request) {
 
@@ -11619,6 +11821,19 @@ func (siw *ServerInterfaceWrapper) ListMyCoworkNotices(w http.ResponseWriter, r 
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListMyCoworkNoticesParams
+
+	// ------------- Optional query parameter "org" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "org", r.URL.Query(), &params.OnlyOrg, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "org"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "pageSize" -------------
 
@@ -11979,6 +12194,19 @@ func (siw *ServerInterfaceWrapper) ListMyCoworkTasks(w http.ResponseWriter, r *h
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListMyCoworkTasksParams
 
+	// ------------- Optional query parameter "org" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "org", r.URL.Query(), &params.OnlyOrg, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "org"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "pageSize" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
@@ -12024,6 +12252,19 @@ func (siw *ServerInterfaceWrapper) ListMyDoneCoworkTasks(w http.ResponseWriter, 
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListMyDoneCoworkTasksParams
+
+	// ------------- Optional query parameter "org" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "org", r.URL.Query(), &params.OnlyOrg, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "org"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "from" -------------
 
@@ -12096,6 +12337,19 @@ func (siw *ServerInterfaceWrapper) ListMyOrgMail(w http.ResponseWriter, r *http.
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListMyOrgMailParams
+
+	// ------------- Optional query parameter "org" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "org", r.URL.Query(), &params.OnlyOrg, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "org"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "pageSize" -------------
 
@@ -16188,6 +16442,19 @@ func (siw *ServerInterfaceWrapper) GetCoworkPageTree(w http.ResponseWriter, r *h
 		return
 	}
 
+	// ------------- Optional query parameter "withoutFiles" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withoutFiles", r.URL.Query(), &params.WithoutFiles, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withoutFiles"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withoutFiles", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCoworkPageTree(w, r, org, params)
 	}))
@@ -16226,6 +16493,19 @@ func (siw *ServerInterfaceWrapper) ListCoworkPages(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withoutTasks"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withoutTasks", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "withoutFiles" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withoutFiles", r.URL.Query(), &params.WithoutFiles, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withoutFiles"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withoutFiles", Err: err})
 		}
 		return
 	}
@@ -24736,6 +25016,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.GetBotSwitch)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOffBot)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/runner", wrapper.ReportMyRunner)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chats", wrapper.ListMyChats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)

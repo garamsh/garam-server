@@ -28,6 +28,10 @@ type NoticeQuery struct {
 	Max   int
 	// Unread leaves out those Who has read.
 	Unread bool
+	// Org keeps those of one organization's pages, and OwnCopies those
+	// of a personal page, which is of none. Neither set asks for all.
+	Org       grn.GRN
+	OwnCopies bool
 }
 
 // NoticesRead names the notices to mark read: each of IDs, or every one

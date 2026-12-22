@@ -30,8 +30,13 @@ type botCowork struct {
 	edited         []document.PageEdit
 	answer         document.EditAnswer
 	notices        []document.Notice
-	readBy         []grn.GRN
-	read           []document.NoticesRead
+	copiesErr      error // fails the notices of copies
+	// inOrg, where set, is the organization of each page, so the store
+	// answers one organization's alone; downIn fails every read of one.
+	inOrg  map[string]grn.GRN
+	downIn map[grn.GRN]error
+	readBy []grn.GRN
+	read   []document.NoticesRead
 	// versions are those of every page, under the pages a revert or a
 	// take-back may change, and moved how often who may change them
 	// changes before one is made.
@@ -129,8 +134,17 @@ func (s *botCowork) EditBlocks(_ context.Context, _ grn.GRN, _, _, reach string,
 
 // Notices answers the notices the test keeps, the latest first.
 func (s *botCowork) Notices(_ context.Context, q document.NoticeQuery) ([]document.Notice, error) {
+	if q.OwnCopies && s.copiesErr != nil {
+		return nil, s.copiesErr
+	}
+	if err := s.downIn[q.Org]; err != nil {
+		return nil, err
+	}
 	out := []document.Notice{}
 	for _, n := range s.notices {
+		if !q.Org.IsZero() && n.Org != q.Org || q.OwnCopies && !n.Org.IsZero() {
+			continue
+		}
 		if (q.After.ID == "" || n.At.Before(q.After.At)) && !(q.Unread && n.Read) && len(out) < q.Max {
 			out = append(out, n)
 		}

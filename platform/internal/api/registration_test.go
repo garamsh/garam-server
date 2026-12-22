@@ -380,6 +380,8 @@ type registrationFixture struct {
 	// fault, when set, is what the service answers in place of a
 	// decision.
 	fault error
+	// faultOn fails the questions asked of one resource alone.
+	faultOn map[grn.GRN]error
 }
 
 func newRegistrationFixture(t *testing.T) *registrationFixture {
@@ -405,6 +407,9 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 	f.answers(func(q policydecision.Question) (bool, error) {
 		if r.fault != nil {
 			return false, r.fault
+		}
+		if err := r.faultOn[q.Resource]; err != nil {
+			return false, err
 		}
 		if q.Probe && r.probe != nil {
 			return r.probe(q), nil

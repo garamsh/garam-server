@@ -41,17 +41,21 @@ LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN cowork_copies c ON c.id = k.copy_id
 LEFT JOIN cowork_shares s ON s.copy_id = k.copy_id AND s.recipient_grn = $1::text
 WHERE (k.user_grn = $1::text OR k.bot_grn = $1::text)
-  AND (NOT $2::boolean OR k.read_at IS NULL)
+  AND ($2::text = '' OR n.org_grn = $2::text)
+  AND (NOT $3::boolean OR k.node_id IS NULL)
+  AND (NOT $4::boolean OR k.read_at IS NULL)
   AND (CASE WHEN k.node_id IS NOT NULL
         THEN n.trashed_at IS NULL AND EXISTS (SELECT 1 FROM cowork_parties p WHERE p.org_grn = n.org_grn AND p.grn = $1::text AND p.active)
         ELSE c.owner_grn = $1::text OR s.id IS NOT NULL AND cowork_shares_an_org(c.owner_grn, $1::text) END)
-  AND ($3::text = '' OR k.at < $4 OR (k.at = $4 AND k.id::text < $3::text))
+  AND ($5::text = '' OR k.at < $6 OR (k.at = $6 AND k.id::text < $5::text))
 ORDER BY k.at DESC, k.id::text DESC
-LIMIT $5
+LIMIT $7
 `
 
 type ListNoticesParams struct {
 	Who      string
+	OrgGrn   string
+	Copies   bool
 	Unread   bool
 	BeforeID string
 	Before   pgtype.Timestamptz
@@ -84,6 +88,8 @@ type ListNoticesRow struct {
 func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]ListNoticesRow, error) {
 	rows, err := q.db.Query(ctx, listNotices,
 		arg.Who,
+		arg.OrgGrn,
+		arg.Copies,
 		arg.Unread,
 		arg.BeforeID,
 		arg.Before,

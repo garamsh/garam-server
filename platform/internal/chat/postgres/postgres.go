@@ -178,7 +178,10 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p lis
 	})
 	page.Conversations = make([]chat.Conversation, 0, len(rows))
 	for _, r := range rows {
-		c := chat.Conversation{With: r.WithGrn, IsGroup: r.IsGroup, Unread: int(r.Unread)}
+		c := chat.Conversation{
+			With: r.WithGrn, IsGroup: r.IsGroup, Unread: int(r.Unread),
+			Place: listfilter.Cursor{Key: strconv.FormatInt(r.LastSeq, 10), ID: r.WithGrn},
+		}
 		if r.LastID.Valid {
 			c.Last = &chat.Message{
 				ID: uuid.UUID(r.LastID.Bytes).String(), Sender: r.LastSender, Recipient: r.LastRecipient,
@@ -188,6 +191,28 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p lis
 		page.Conversations = append(page.Conversations, c)
 	}
 	return page, nil
+}
+
+// Parties implements chat.Store.
+func (s *Store) Parties(ctx context.Context, org grn.GRN, with []string) (map[string]chat.Party, error) {
+	names, err := s.q.PartyNames(ctx, db.PartyNamesParams{OrgGrn: org.String(), Grns: with})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "name conversations", nil, nil)
+	}
+	teams, err := s.q.PartyTeams(ctx, db.PartyTeamsParams{OrgGrn: org.String(), Grns: with})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list teams of conversations", nil, nil)
+	}
+	out := make(map[string]chat.Party, len(names))
+	for _, n := range names {
+		out[n.Grn] = chat.Party{Name: n.Name}
+	}
+	for _, t := range teams {
+		p := out[t.MemberGrn]
+		p.Teams = append(p.Teams, chat.Team{GRN: t.Grn, Name: t.Name})
+		out[t.MemberGrn] = p
+	}
+	return out, nil
 }
 
 // Messages implements chat.Store.

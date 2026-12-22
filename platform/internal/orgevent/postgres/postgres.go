@@ -77,12 +77,20 @@ func (s *Store) SendMail(ctx context.Context, org, sender grn.GRN, subject, body
 }
 
 // MailOf implements orgevent.Store.
-func (s *Store) MailOf(ctx context.Context, user grn.GRN, f listfilter.Filter) ([]orgevent.Mail, error) {
+func (s *Store) MailOf(ctx context.Context, user grn.GRN, of orgevent.From, f listfilter.Filter) ([]orgevent.Mail, error) {
 	before, err := pgxtype.BeforeTime(f.After)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListMyOrgMail(ctx, db.ListMyOrgMailParams{UserGrn: user.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
+	in := ""
+	if !of.Org.IsZero() {
+		in = of.Org.String()
+	}
+	except := make([]string, 0, len(of.Except))
+	for _, o := range of.Except {
+		except = append(except, o.String())
+	}
+	rows, err := s.q.ListMyOrgMail(ctx, db.ListMyOrgMailParams{UserGrn: user.String(), OrgGrn: in, Skip: except, Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list mail", nil, nil)
 	}

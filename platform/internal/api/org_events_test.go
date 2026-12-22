@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"testing"
@@ -27,6 +28,11 @@ type memoryOrgEvents struct {
 	orgs   *memoryOrgs
 	events []orgevent.Event
 	mail   []orgevent.Mail
+	// outside, where set, answers in place of the mail of organizations
+	// the reader is not an active member of.
+	outside func(context.Context) error
+	// downIn fails the mail of one organization.
+	downIn map[grn.GRN]error
 }
 
 // memoryOrgs is the members the fake sends to.
@@ -80,10 +86,21 @@ func (m *memoryOrgEvents) SendMail(_ context.Context, o, sender grn.GRN, subject
 	return k, nil
 }
 
-func (m *memoryOrgEvents) MailOf(_ context.Context, user grn.GRN, f listfilter.Filter) ([]orgevent.Mail, error) {
+func (m *memoryOrgEvents) MailOf(ctx context.Context, user grn.GRN, of orgevent.From, f listfilter.Filter) ([]orgevent.Mail, error) {
+	if of.Org.IsZero() && m.outside != nil {
+		if err := m.outside(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if err := m.downIn[of.Org]; err != nil {
+		return nil, err
+	}
 	var out []orgevent.Mail
 	for i := len(m.mail) - 1; i >= 0; i-- {
 		k := m.mail[i]
+		if !of.Org.IsZero() && k.Org != of.Org || slices.Contains(of.Except, k.Org) {
+			continue
+		}
 		for _, u := range m.orgs.members[k.Org] {
 			if u == user && olderThan(k.SentAt, k.ID, f.After) && len(out) < f.Limit {
 				out = append(out, k)

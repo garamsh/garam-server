@@ -55,7 +55,7 @@ RETURNING id, org_grn, sender_grn, subject, body, sent_at;
 WITH reached AS (
     INSERT INTO org_mail_recipients (mail_id, user_grn, sent_at)
     SELECT @mail_id::uuid, m.user_grn, @sent_at::timestamptz
-    FROM org_members m WHERE m.org_grn = @org_grn
+    FROM org_members m WHERE m.org_grn = @org_grn AND m.suspended_at IS NULL
     RETURNING 1
 )
 SELECT count(*) FROM reached;
@@ -68,6 +68,8 @@ JOIN org_mail k ON k.id = r.mail_id
 JOIN orgs o ON o.grn = k.org_grn
 LEFT JOIN users u ON u.grn = k.sender_grn
 WHERE r.user_grn = @user_grn
+  AND (@org_grn::text = '' OR k.org_grn = @org_grn::text)
+  AND NOT (k.org_grn = ANY(@skip::text[]))
   AND (r.sent_at < @before OR (r.sent_at = @before AND k.id::text < @before_id::text))
 ORDER BY r.sent_at DESC, k.id DESC
 LIMIT @max;

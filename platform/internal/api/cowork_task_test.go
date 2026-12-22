@@ -234,6 +234,9 @@ func (s *botCowork) Tasks(_ context.Context, org grn.GRN, _ string, ids []string
 }
 
 func (s *botCowork) Named(_ context.Context, q document.TaskQuery) ([]document.NamedTask, error) {
+	if err := s.downIn[q.Org]; err != nil {
+		return nil, err
+	}
 	out := []document.NamedTask{}
 	for id, n := range s.nodes {
 		t := document.TaskOf(n)
@@ -242,7 +245,13 @@ func (s *botCowork) Named(_ context.Context, q document.TaskQuery) ([]document.N
 			!q.From.IsZero() && at.Before(q.From) || !q.To.IsZero() && !at.Before(q.To) || q.After.ID != "" && !at.Before(q.After.At) {
 			continue
 		}
-		out = append(out, document.NamedTask{Org: s.org, Page: id, DoneAt: at})
+		in := s.org
+		if s.inOrg != nil {
+			if in = s.inOrg[id]; in != q.Org {
+				continue
+			}
+		}
+		out = append(out, document.NamedTask{Org: in, Page: id, DoneAt: at})
 	}
 	slices.SortFunc(out, func(a, b document.NamedTask) int { return b.DoneAt.Compare(a.DoneAt) })
 	if q.Max > 0 {
@@ -660,7 +669,7 @@ func TestListMyCoworkTasks_AnswersTheInboxInItsOrderAndCountsAllOfIt(t *testing.
 	assert.Equal(t, []string{done}, pages(ended))
 	assert.Equal(t, apigen.CoworkTaskCounts{Done: 1}, ended.Counts)
 	past := f.do(t, "GET", "/me/cowork/tasks/done?to=2020-01-01T00:00:00Z", "", f.reader)
-	assert.JSONEq(t, `{"tasks":[],"counts":{"yours":0,"delivered":0,"doing":0,"waiting":0,"done":0}}`, past.Body.String())
+	assert.JSONEq(t, `{"tasks":[],"counts":{"yours":0,"delivered":0,"doing":0,"waiting":0,"done":0},"orgs":[{"org":"`+f.slug+`","name":"acme","state":"read"}]}`, past.Body.String())
 	assert.Equal(t, http.StatusBadRequest, f.do(t, "GET", "/me/cowork/tasks/done?from=2026-01-02T00:00:00Z&to=2026-01-01T00:00:00Z", "", f.reader).Code)
 }
 

@@ -415,6 +415,12 @@ WHERE m.user_grn = sqlc.arg('user_grn') AND o.grn > sqlc.arg('after_grn')
 ORDER BY o.grn
 LIMIT sqlc.narg('row_limit');
 
+-- name: ListActiveOrgsByMember :many
+SELECT o.* FROM orgs o
+JOIN org_members m ON m.org_grn = o.grn
+WHERE m.user_grn = sqlc.arg('user_grn') AND m.suspended_at IS NULL
+ORDER BY o.grn;
+
 -- name: CreateInvitation :exec
 WITH pruned AS (
     DELETE FROM invitations WHERE expires_at <= now() AND accepted_at IS NULL

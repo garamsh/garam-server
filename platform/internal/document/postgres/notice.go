@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -42,8 +43,12 @@ func takeBackNotices(ctx context.Context, q *queries, comment pgtype.UUID, whom 
 // Notices implements document.NoticeStore.
 func (s *Store) Notices(ctx context.Context, ask document.NoticeQuery) ([]document.Notice, error) {
 	q := s.reads()
+	of := ""
+	if !ask.Org.IsZero() {
+		of = ask.Org.String()
+	}
 	rows, err := q.ListNotices(ctx, db.ListNoticesParams{
-		Who: ask.Who.String(), Unread: ask.Unread,
+		Who: ask.Who.String(), Unread: ask.Unread, OrgGrn: of, Copies: ask.OwnCopies,
 		BeforeID: ask.After.ID, Before: pgtype.Timestamptz{Time: ask.After.At, Valid: true}, Max: int32(ask.Max),
 	})
 	if err != nil {
@@ -66,6 +71,13 @@ func (s *Store) Notices(ctx context.Context, ask document.NoticeQuery) ([]docume
 				n.Page, n.Share = r.CopySource, ""
 			}
 			n.Title, err = q.copyName(ctx, r.CopyOwner, r.CopyID, r.KeyVersion, r.Title, r.TitleSealed)
+			// A copy's name is under its owner's key. One that does not
+			// open costs that notice its name and the list nothing.
+			if err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "a notice is answered without its copy's name",
+					slog.String("copy", uuidString(r.CopyID)), slog.String("error", err.Error()))
+				n.Title, err = "", nil
+			}
 		}
 		if err != nil {
 			return nil, err
