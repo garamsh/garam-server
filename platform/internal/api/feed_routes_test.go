@@ -232,7 +232,9 @@ var feedClassification = map[string]string{
 // TestFeedClassification_NamesEveryOperationThatWrites holds that the
 // table above and the specs agree: a written operation the table does
 // not name is a route nobody has decided, and an entry naming no
-// operation is a decision about a route that is gone.
+// operation is a decision about a route that is gone. An operation the
+// generated server leaves out has no route, and is decided by the change
+// that builds it.
 func TestFeedClassification_NamesEveryOperationThatWrites(t *testing.T) {
 	written := map[string]string{}
 	clusterConnection, err := os.ReadFile(filepath.Join(pinnedModuleDir(t, "github.com/garamsh/garam/bot/api"),
@@ -258,6 +260,9 @@ func TestFeedClassification_NamesEveryOperationThatWrites(t *testing.T) {
 			}
 		}
 	}
+	for _, id := range unbuiltOperations(t) {
+		delete(written, id)
+	}
 	var undecided, gone []string
 	for id, route := range written {
 		if _, ok := feedClassification[id]; !ok {
@@ -273,6 +278,21 @@ func TestFeedClassification_NamesEveryOperationThatWrites(t *testing.T) {
 	sort.Strings(gone)
 	assert.Empty(t, undecided, "decide whether each waits for the policy service (ADR-0165)")
 	assert.Empty(t, gone, "these name no written operation")
+}
+
+// unbuiltOperations are the operations of openapi.yaml the generated
+// server leaves out (api/oapi-codegen.yaml).
+func unbuiltOperations(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "oapi-codegen.yaml"))
+	require.NoError(t, err)
+	var config struct {
+		Output struct {
+			Exclude []string `yaml:"exclude-operation-ids"`
+		} `yaml:"output-options"`
+	}
+	require.NoError(t, yaml.Unmarshal(raw, &config))
+	return config.Output.Exclude
 }
 
 // pinnedModuleDir answers the folder of the module this module's go.mod

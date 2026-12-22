@@ -16,6 +16,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -317,7 +318,7 @@ func (s *service) placedServices(ctx context.Context, device, bot grn.GRN) ([]de
 // garamActions are the actions a cluster's bot may be signed a token
 // for at garam's own routes (ADR-0382 decision 2). Each is listed by
 // name: another iam action is refused until it is added here.
-var garamActions = []string{message.ActionSend}
+var garamActions = []string{message.ActionSend, document.ActionRead, document.ActionWrite}
 
 // garamActionsOf answers scope's names, each one of garamActions, or
 // ErrScopeRefused where scope names none or anything else.

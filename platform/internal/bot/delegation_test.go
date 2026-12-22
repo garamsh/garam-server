@@ -543,9 +543,33 @@ func TestMintDelegation_SignsATokenForGaramsOwnRoutes(t *testing.T) {
 	assert.Len(t, f.issuer.issued, 1)
 }
 
+// TestMintDelegation_SignsGaramsActionsAsAskedAndNoMore holds that a
+// listed action is signed for the placed bot acting for its own
+// organization, with the names asked for and none beside them.
+func TestMintDelegation_SignsGaramsActionsAsAskedAndNoMore(t *testing.T) {
+	for _, scope := range [][]string{
+		{"iam:document.read"},
+		{"iam:document.write"},
+		{"iam:document.write", "iam:message.send"},
+	} {
+		t.Run(strings.Join(scope, " "), func(t *testing.T) {
+			f := newClusterFixture(t)
+			ex := f.garamExchange(t)
+			ex.Scope = strings.Join(scope, " ")
+			_, err := f.svc.MintDelegation(context.Background(), ex)
+			require.NoError(t, err)
+			require.Len(t, f.issuer.issued, 1)
+			issued := f.issuer.issued[0]
+			assert.Equal(t, scope, issued.Scope)
+			assert.Equal(t, grn.Org(self.Organization), issued.Owner)
+			assert.Equal(t, bot.BotGRN(self.Organization, delegationBotID), issued.Bot)
+		})
+	}
+}
+
 // TestMintDelegation_RefusesForGaramsOwnRoutes holds each refusal to
 // garamExchange as its control: every check but the deployment's binds
-// garam's own audience, and only the listed action is a scope of it.
+// garam's own audience, and only a listed action is a scope of it.
 func TestMintDelegation_RefusesForGaramsOwnRoutes(t *testing.T) {
 	other, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
@@ -569,6 +593,9 @@ func TestMintDelegation_RefusesForGaramsOwnRoutes(t *testing.T) {
 		{"another iam action beside the listed one", scoped("iam:message.send iam:bot.chat"), bot.ErrScopeRefused},
 		{"another service's action beside the listed one", scoped("iam:message.send codehub:repo.read"), bot.ErrScopeRefused},
 		{"a longer name", scoped("iam:message.send.all"), bot.ErrScopeRefused},
+		{"managing documents", scoped("iam:document.manage"), bot.ErrScopeRefused},
+		{"managing documents beside the listed ones", scoped("iam:document.read iam:document.manage"), bot.ErrScopeRefused},
+		{"every document action", scoped("iam:document.*"), bot.ErrScopeRefused},
 		{"every iam action", scoped("iam:*"), bot.ErrScopeRefused},
 		{"garam's audience with a slash", named(garamAudience + "/"), bot.ErrServiceAudienceRefused},
 		{"garam's audience in another case", named("https://GARAM.test/api"), bot.ErrServiceAudienceRefused},
