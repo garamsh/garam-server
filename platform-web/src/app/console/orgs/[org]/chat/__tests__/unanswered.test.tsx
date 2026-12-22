@@ -35,16 +35,17 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("a message with no answer", () => {
-  it("shows a working bot at it, and after five minutes says no answer came", () => {
+  it("shows a working bot at it, and after five minutes says there is none yet", () => {
     vi.useFakeTimers({ now: new Date(SENT) });
     draw();
     expect(screen.getByRole("status")).toHaveTextContent("Waiting for Loa");
 
     act(() => vi.advanceTimersByTime(5 * 60_000 - 1));
-    expect(screen.queryByText("No answer came.")).toBeNull();
+    expect(screen.queryByText("No answer yet.")).toBeNull();
     act(() => vi.advanceTimersByTime(1));
 
-    expect(screen.getByText("No answer came.")).toBeVisible();
+    expect(screen.getByText("No answer yet.")).toBeVisible();
+    expect(screen.queryByText("No answer came.")).toBeNull();
     expect(screen.queryByText("Waiting for Loa")).toBeNull();
   });
 
@@ -52,7 +53,7 @@ describe("a message with no answer", () => {
     draw({ working: false });
 
     expect(screen.queryByText("Waiting for Loa")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent(/^No answer came\./);
+    expect(screen.getByRole("status")).toHaveTextContent(/^No answer yet\./);
   });
 
   it("gives the reason it was handed and leads to the settings", () => {
@@ -63,7 +64,7 @@ describe("a message with no answer", () => {
     });
 
     expect(
-      screen.getByText("No answer came. This bot has no model set."),
+      screen.getByText("No answer yet. This bot has no model set."),
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "Bot settings" })).toHaveAttribute(
       "href",
@@ -111,6 +112,11 @@ describe("a message with no answer", () => {
     expect(screen.queryByRole("status")).toBeNull();
     act(() => vi.advanceTimersByTime(5 * 60_000));
 
-    expect(screen.getByText("No answer came.")).toBeVisible();
+    expect(screen.getByText("No answer yet.")).toBeVisible();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(
+      screen.queryByRole("button"),
+      "a queued message is not sent twice",
+    ).toBeNull();
   });
 });

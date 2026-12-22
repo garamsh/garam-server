@@ -259,19 +259,25 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const page: RefusableRead<ChatMessages> =
     session.status === "unreachable" ? session : thread;
   const last = page.status === "ok" ? page.data.messages.at(-1) : undefined;
+  const declared =
+    chatBots.status === "ok"
+      ? chatBots.data.find((candidate) => candidate.grn === open)
+      : undefined;
   // Where each of the caller's messages the bot has not answered stands.
   const marks =
     kind === "agent" && page.status === "ok" && me !== null
-      ? outcomes(page.data.messages, me, open, !query.page)
+      ? outcomes(
+          page.data.messages,
+          me,
+          open,
+          !query.page,
+          declared !== undefined,
+        )
       : new Map<string, Outcome>();
   // The newest of those an answer may still come to.
   const asked =
     page.status === "ok"
       ? page.data.messages.findLast((m) => marks.get(m.id) === "waiting")
-      : undefined;
-  const declared =
-    chatBots.status === "ok"
-      ? chatBots.data.find((candidate) => candidate.grn === open)
       : undefined;
   const noModel =
     asked !== undefined && declared !== undefined
@@ -474,12 +480,13 @@ function Thread({
   const waited = asked ? Date.parse(read.now) - Date.parse(asked.sentAt) : null;
 
   // What stands under a message with no answer. The reason and the way to
-  // the settings are of the bot as it is now, so what was lost before has
-  // neither.
+  // the settings are of the bot as it is now, so they stand once, at the
+  // newest message still waited for.
   const unanswered = (message: ChatMessages["messages"][number]) => {
     const mark = marks.get(message.id);
     if (mark === undefined) return null;
     const lost = mark === "lost";
+    const newest = message.id === asked?.id;
     return (
       <Unanswered
         org={org}
@@ -491,11 +498,11 @@ function Thread({
         now={read.now}
         working={working}
         lost={lost}
-        quiet={message.id !== asked?.id}
+        quiet={!newest}
         reason={
-          lost ? null : noModel ? t("chat.noModel") : (bot?.trouble ?? null)
+          !newest ? null : noModel ? t("chat.noModel") : (bot?.trouble ?? null)
         }
-        settingsHref={!lost && noModel ? settingsHref : null}
+        settingsHref={newest && noModel ? settingsHref : null}
         // A message of an older page stays as it is when sent again.
         mayPost={canPost && !pageToken}
       />

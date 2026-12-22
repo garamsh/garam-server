@@ -19,9 +19,11 @@ const idle: RegistrationState = { status: "idle" };
 /**
  * What stands under a message of the reader's the bot has not answered.
  * A bot known to be working or starting is waited for, for five minutes;
- * after that, where it is not, or where no answer is coming, it is said
- * that none came, why where the server told, and the message can be sent
- * again, as one that answers this one so this one's mark goes.
+ * after that, or where it is not, it is said that there is no answer yet,
+ * and why where the server told; where no answer is coming, that none
+ * came. The message can then be sent again, as one that answers this one
+ * so this one's mark goes. Of the messages still waited for only the
+ * newest offers that, since the others may be queued behind it.
  */
 export function Unanswered({
   org,
@@ -50,7 +52,7 @@ export function Unanswered({
   working: boolean;
   /** Whether no answer is coming, however lately it was sent. */
   lost?: boolean;
-  /** Whether a later message already shows the bot being waited for. */
+  /** Whether a later message is still waited for too. */
   quiet?: boolean;
   reason: string | null;
   /** The bot's own page, where its settings are what would mend it. */
@@ -87,12 +89,12 @@ export function Unanswered({
   }
   return (
     <li
-      // What was long lost is read in its place, not announced.
-      role={lost ? undefined : "status"}
+      // Only the newest still waited for is announced.
+      role={lost || quiet ? undefined : "status"}
       className="-mt-3 flex flex-col items-end gap-1 text-right text-xs text-muted-foreground"
     >
       <p>
-        {t("chat.noAnswer")} {reason}
+        {t(lost ? "chat.noneCame" : "chat.noAnswer")} {reason}
       </p>
       <div className="flex flex-wrap justify-end gap-1">
         {settingsHref && (
@@ -100,7 +102,7 @@ export function Unanswered({
             <Link href={settingsHref}>{t("chat.botSettings")}</Link>
           </Button>
         )}
-        {mayPost && (
+        {mayPost && (lost || !quiet) && (
           <form action={send}>
             <input type="hidden" name="org" value={org} />
             <input type="hidden" name="to" value={to} />

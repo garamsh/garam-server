@@ -22,7 +22,8 @@ const [notice] = [...NOTICES];
 const read = (
   messages: ReturnType<typeof message>[],
   latestPage = true,
-): [string, string][] => [...outcomes(messages, ME, BOT, latestPage)];
+  cluster = true,
+): [string, string][] => [...outcomes(messages, ME, BOT, latestPage, cluster)];
 
 describe("where the reader's messages stand", () => {
   it("keeps the mark on earlier messages a later one's answer passed by", () => {
@@ -32,9 +33,22 @@ describe("where the reader's messages stand", () => {
     ]);
   });
 
-  it("takes an answer that names no message as answering all before it", () => {
-    expect(read([mine("1"), mine("2"), reply("3"), mine("4")])).toEqual([
-      ["4", "waiting"],
+  it("takes another bot's answer naming no message as answering all before it", () => {
+    expect(
+      read([mine("1"), mine("2"), reply("3"), mine("4")], true, false),
+    ).toEqual([["4", "waiting"]]);
+  });
+
+  it("takes nothing a cluster bot says naming no message as an answer", () => {
+    expect(read([mine("1"), reply("2"), mine("3")])).toEqual([
+      ["1", "waiting"],
+      ["3", "waiting"],
+    ]);
+  });
+
+  it("waits for a message another bot answered out of order", () => {
+    expect(read([mine("1"), mine("2"), reply("3", "2")], true, false)).toEqual([
+      ["1", "waiting"],
     ]);
   });
 
