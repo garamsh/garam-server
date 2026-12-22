@@ -185,10 +185,20 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	// Pages' and canvases' Yjs state runs on one engine in the process
+	// (ADR-0338).
+	yjsEngine, err := yjs.New()
+	if err != nil {
+		return err
+	}
+	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
+		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
+	})
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
-			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)))...)
+			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)),
+			identity.WithErrands(documents))...)
 	if err != nil {
 		return err
 	}
@@ -200,15 +210,6 @@ func serveAPI(cmd *cobra.Command) error {
 	// A change of a bot's availability, written by the machine process,
 	// wakes the polls this one holds (ADR-0197).
 	availabilityWakes := bot.NewWakes()
-	// Pages' and canvases' Yjs state runs on one engine in the process
-	// (ADR-0338).
-	yjsEngine, err := yjs.New()
-	if err != nil {
-		return err
-	}
-	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
-		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
-	})
 	go documents.ClearFiles(ctx, coworkFilesClearedEvery)
 	unsealed, err := newUnsealedRows(obs.registry)
 	if err != nil {

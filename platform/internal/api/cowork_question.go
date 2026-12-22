@@ -41,7 +41,7 @@ func (s *Server) asText(ctx context.Context, org grn.GRN, page, body string) (st
 // asRead is a page's body as who reads it: a bot reads its questions as
 // text, and a person's client draws them.
 func (s *Server) asRead(ctx context.Context, who *user.User, org grn.GRN, page, body string) (string, error) {
-	if !isRegisteredBot(who) {
+	if who.Errand == nil && !isRegisteredBot(who) {
 		return body, nil
 	}
 	return s.asText(ctx, org, page, body)

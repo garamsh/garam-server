@@ -350,6 +350,11 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 	if err := target.Validate(); err != nil {
 		return nil, err
 	}
+	if u.Errand != nil {
+		// An errand is for its pages, which mayAsked decides, and for
+		// nothing else of the organization.
+		return nil, identity.ErrInsufficientScope
+	}
 	c, err := s.callerIn(r, orgGRN, u)
 	if err != nil {
 		return nil, err
@@ -492,6 +497,9 @@ func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*calle
 		// routes alone, whichever organization its owner is in
 		// (ADR-0374 decision 2).
 		return nil, errorx.New(errorx.KindPermissionDenied, "not a member of this org")
+	}
+	if u.Errand != nil && u.Errand.Org != orgGRN {
+		return nil, identity.ErrInsufficientScope
 	}
 	if isRegisteredBot(u) {
 		// A registered bot belongs to the one organization that holds

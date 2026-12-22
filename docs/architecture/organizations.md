@@ -656,9 +656,24 @@ finished, the page in the trash or deleted, the bot switched off or
 deleted and the member suspended or gone each end it in the transaction
 that did it, the last three by a trigger; the row stays, with no foreign
 key. `cowork_errand_events` is its audit, in no word of the task
-(`platform/migrations/000198_cowork_errands.up.sql`). No bot can take
-one yet, so no task answers `mayErrand` and no organization `errands`,
-which is what a screen offers it by.
+(`platform/migrations/000198_cowork_errands.up.sql`). An errand on a page
+its owner may read no more is ended when it is next touched, and its
+owner takes one back without reading the page.
+
+**A run of an errand**
+([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+decisions 12, 13, 16 and 17). The PC the bot's record names takes an
+errand that waits, in its session, and names a key. The run has the next
+number, and a token for it is exchanged only for that session, that key
+and that bot. Each request with the token is read against the row
+(`HearErrand`), counts as a word of the key, and is refused unless its
+route is in `errandRoutes`, one closed list, its page is the errand's and
+the owner may do what the route does. A run not heard for 10 minutes is
+`stopped`, the end of its session ends the errand, and no later word
+brings either back. **So far a run reads the task's own page, its moves,
+questions and comments, and writes nothing.** No task answers
+`mayErrand` and no organization `errands`, which is what a screen offers
+an errand by.
 
 **Decided, not built: what the bot does on an errand**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).

@@ -47,7 +47,7 @@ func (s *Server) personalSession(r *http.Request) (signedIn, error) {
 	if err != nil {
 		return signedIn{}, err
 	}
-	if g := current.user.GRN; g.Organization != grn.RootOwner || g.ServiceType != user.ServiceType {
+	if g := current.user.GRN; !current.user.InPerson() || g.Organization != grn.RootOwner || g.ServiceType != user.ServiceType {
 		return signedIn{}, errNotAPerson
 	}
 	return current, nil

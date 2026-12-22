@@ -274,7 +274,7 @@ func TestCoworkErrands_OneThatWaitedAWeekIsStoppedUntilItsOwnerPresses(t *testin
 	now := w.task(page).Errand
 	assert.Equal(t, cowork.ErrandWaiting, now.State)
 	assert.True(t, now.Since.After(since), "the 7 days begin again")
-	assert.Equal(t, []string{"waiting", "stopped", "waiting"}, w.events(e.ID), "the audit has the stop and the press")
+	assert.Equal(t, []string{"waiting", "stopped waited", "waiting"}, w.events(e.ID), "the audit has the stop and the press")
 }
 
 // TestCoworkErrands_ABegunTaskIsPickedForByItsAssigneeAlone holds the
