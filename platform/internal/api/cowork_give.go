@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -164,10 +165,15 @@ func (s *Server) ownerOf(r *http.Request, c *caller) (grn.GRN, error) {
 // listedFor is who a task that goes under no page is shared with, and
 // nobody else: whoever made it as manage, a bot's owner for a bot, since
 // a bot manages nothing, and the bot and whoever it is given to as edit.
+// A bot its organization runs makes one only under a page.
 func (s *Server) listedFor(r *http.Request, c *caller, to string) ([]document.ShareDraft, error) {
 	owner, err := s.ownerOf(r, c)
 	if err != nil {
 		return nil, err
+	}
+	if owner.ServiceType != user.ServiceType {
+		// A bot the organization runs has no person to manage the page.
+		return nil, document.ErrNoManager
 	}
 	out := []document.ShareDraft{{Recipient: owner.String(), Role: document.RoleManage}}
 	add := func(who grn.GRN) {

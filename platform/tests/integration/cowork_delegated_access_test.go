@@ -74,12 +74,12 @@ func (noPersonalBots) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, erro
 func (w *accessWorld) asBot(method, path string, body any, scope ...string) (int, string) {
 	w.t.Helper()
 	return w.asDelegated(identity.Delegation{
-		Owner: w.user("ada"), Bot: w.bot.GRN, Scope: scope, ClientID: "grn:acme/iam/instance/one", SessionID: "sid-desk",
+		Owner: w.user("ada"), Bot: w.bot.GRN, ClientID: "grn:acme/iam/instance/one", SessionID: "sid-desk", Scope: scope,
 	}, method, path, body)
 }
 
-// asDelegated sends one call under a token issued as d says, with a
-// proof of its key, and answers the status and the body.
+// asDelegated sends one call by the token of a delegation to garam's
+// own routes, proved by a key made for it.
 func (w *accessWorld) asDelegated(d identity.Delegation, method, path string, body any) (int, string) {
 	w.t.Helper()
 	key := dpoptest.NewKey(w.t)

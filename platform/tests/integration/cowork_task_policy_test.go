@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/identity"
 )
 
 const tasks = "/v1/orgs/acme/cowork/tasks"
@@ -165,4 +168,66 @@ func TestDocumentAccess_ABotAnswersNothingAskedOfItsOwner(t *testing.T) {
 	assert.Equal(t, "cowork.task_party", reason(refusal))
 	status, out = w.as("ada", http.MethodPost, path, map[string]any{"button": 0})
 	assert.Equal(t, http.StatusOK, status, "control: %v", out)
+}
+
+// TestDocumentAccess_AClustersBotReadsAndWorksItsOwnTasks holds a bot
+// declared on a cluster to its own Inbox: by the token of its
+// organization it lists the tasks given to it and moves them, and is
+// told of no other bot's.
+func TestDocumentAccess_AClustersBotReadsAndWorksItsOwnTasks(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	place := registrationWorld{pool: w.pool, org: orgRootGRN("acme")}
+	cluster := instancesOf(t, w.pool, installConnector(t, place), 1)[0]
+	runner, other := declareClusterBot(t, place, cluster, "runner"), declareClusterBot(t, place, cluster, "other")
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
+		"the service holds the bots")
+	as := func(method, path string, body any, scope ...string) (int, map[string]any) {
+		t.Helper()
+		status, raw := w.asDelegated(identity.Delegation{Owner: place.org, Bot: runner, ClientID: cluster.String(), Scope: scope}, method, path, body)
+		out := map[string]any{}
+		require.NoError(t, json.Unmarshal([]byte(raw), &out), raw)
+		return status, out
+	}
+	const read, write, send = "iam:document.read", "iam:document.write", "iam:message.send"
+	list := func(bot string) string { return "/v1/orgs/acme/registered-bots/" + bot + "/cowork/tasks" }
+
+	mine, theirs := w.page("Mine", "page")["id"].(string), w.page("Theirs", "page")["id"].(string)
+	for id, bot := range map[string]string{mine: runner.String(), theirs: other.String()} {
+		w.listOnly(id)
+		status, out := w.assign("ada", id, bot)
+		require.Equal(t, http.StatusOK, status, out)
+	}
+	status, out := as(http.MethodGet, list("runner"), nil, read)
+	require.Equal(t, http.StatusOK, status, out)
+	require.Len(t, out["tasks"], 1)
+	task := out["tasks"].([]any)[0].(map[string]any)
+	assert.Equal(t, mine, task["page"])
+	assert.Equal(t, "yours", task["stage"])
+	status, out = as(http.MethodGet, list("other"), nil, read)
+	assert.Equal(t, http.StatusNotFound, status, "another bot's list: %v", out)
+	assert.False(t, mentions(out, "Theirs"), "%v", out)
+	status, out = as(http.MethodGet, list("runner"), nil, send)
+	assert.Equal(t, http.StatusForbidden, status, "a token for messages alone: %v", out)
+
+	status, out = as(http.MethodPost, pages+"/"+mine+"/task/moves",
+		map[string]any{"move": "take", "over": task["last"].(map[string]any)["id"]}, write)
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, "doing", out["status"])
+	status, _ = as(http.MethodGet, pages+"/"+theirs+"/task", nil, read)
+	assert.Equal(t, http.StatusNotFound, status)
+
+	// It gives a task under a page it may write. It has no person to
+	// give one for, or to manage one that goes under no page.
+	give := map[string]any{"title": "Look at it", "assignee": w.user("ada").String()}
+	status, out = as(http.MethodPost, tasks, give, write, send)
+	require.Equal(t, http.StatusBadRequest, status, out)
+	assert.Equal(t, "cowork.no_manager", reason(out))
+	give["parent"] = mine
+	status, out = as(http.MethodPost, tasks, give, write, send)
+	require.Equal(t, http.StatusCreated, status, out)
+	give["forOwner"] = true
+	status, out = as(http.MethodPost, tasks, give, write, send)
+	require.Equal(t, http.StatusBadRequest, status, out)
+	assert.Equal(t, "cowork.for_owner", reason(out))
 }
