@@ -4,9 +4,9 @@ import { MessageSquare, Monitor, Server, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { BotLookAvatar } from "@/components/bot-look-avatar";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { Button } from "@garam/design/ui/button";
 
 /**
@@ -32,14 +32,6 @@ export type BotProfile = {
   /** Its own page, where it has one. */
   settingsHref: string | null;
 };
-
-/**
- * The character a bot is drawn as: the one its name picks, as the desktop
- * draws it, so a bot is the same character wherever it is listed.
- */
-export function BotLookAvatar({ name, size }: { name: string; size: number }) {
-  return <BotAvatar botId={name} size={size} />;
-}
 
 /** Where a bot runs in words: its kind, and the cluster's name. */
 export function placeText(
@@ -120,14 +112,17 @@ export function BotProfilePanel({
     <>
       {/* Where the screen is wide enough the panel stands beside the
           list, which keeps its room; narrower, it covers it. */}
-      <div aria-hidden className="hidden w-80 shrink-0 xl:block" />
+      <div
+        aria-hidden
+        className="hidden w-80 shrink-0 in-[[data-fill]]:w-90 xl:block"
+      />
       <aside
         ref={panel}
         tabIndex={-1}
         aria-label={`${t("botProfile.title")}: ${profile.name}`}
         className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l bg-background shadow-xl outline-none sm:w-90 xl:shadow-none"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between border-b pr-2 pl-5 text-sm font-semibold">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b in-[[data-fill]]:h-16 pr-2 pl-5 text-sm font-semibold">
           {t("botProfile.title")}
           <Button
             type="button"

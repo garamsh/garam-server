@@ -202,6 +202,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
           org={org}
           installation={CONNECTOR}
           label="places.register"
+          lead="places.lead"
           nameOnly
         />
       ) : (
@@ -230,7 +231,11 @@ export default async function PlacesPage({ params, searchParams }: Params) {
 
   if (organization.status === "unreachable") {
     return (
-      <ListPage title={title} primaryAction={actions}>
+      <ListPage
+        title={title}
+        description={t("places.lead")}
+        primaryAction={actions}
+      >
         <ApiUnreachable subject={t("places.subject")} />
       </ListPage>
     );
@@ -332,6 +337,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
   return (
     <ListPage
       title={title}
+      description={t("places.lead")}
 
       count={complete ? places.length : undefined}
       primaryAction={actions}
@@ -344,11 +350,7 @@ export default async function PlacesPage({ params, searchParams }: Params) {
         ) : null,
       )}
       {/* Only a whole list says none is registered. */}
-      {none && (
-        <Banner tone="info" title={t("places.none.title")}>
-          {t("places.none.body")}
-        </Banner>
-      )}
+      {none && <Banner tone="info" title={t("places.none.title")} />}
       {/* An empty table beside an unread list would claim there is none. */}
       {(places.length > 0 || (complete && !none)) && (
         <PlaceTable

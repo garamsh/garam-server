@@ -119,7 +119,7 @@ function ObjectMark({
         <MemberMark
           kind={kind === "bot" ? "agent" : kind}
           name={object.name}
-          className="size-5"
+          size={20}
         />
       );
   }

@@ -112,6 +112,28 @@ describe("writing a page", () => {
     expect(written.blocks[0]!.id).toBe(read.blocks[0]!.id);
   });
 
+  it("keeps a space typed after the title on the screen and sends no write of it", async () => {
+    server.use(http.get(PAGE, () => HttpResponse.json(page())));
+    let title = "";
+    const sent = route("patch", PAGE, () =>
+      HttpResponse.json(page({ version: 2, title })),
+    );
+    const door = port();
+    const read = await door.getPage("p1");
+
+    const spaced = await door.changePage("p1", { title: "Plan " }, 1);
+    expect(sent).toEqual([]);
+    expect(spaced).toMatchObject({ title: "Plan ", version: read.version });
+    expect((await door.getPage("p1")).title).toBe("Plan ");
+
+    title = "Plan two";
+    const worded = await door.changePage("p1", { title: "Plan two " }, 1);
+    expect(sent.map(({ body }) => body)).toEqual([
+      { version: 1, title: "Plan two " },
+    ]);
+    expect(worded).toMatchObject({ title: "Plan two ", version: 2 });
+  });
+
   it("says why a write was refused", async () => {
     server.use(http.get(PAGE, () => HttpResponse.json(page())));
     route("patch", PAGE, () => problem(403, "permission_denied", "no"));
@@ -637,5 +659,53 @@ describe("a page that is no task", () => {
       status: 404,
       code: "cowork.task",
     });
+  });
+});
+
+describe("reads answered out of order", () => {
+  it("keeps the newer version over an older answer that comes later", async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    let asked = () => {};
+    const listing = new Promise<void>((done) => (asked = done));
+    server.use(
+      http.get(`${BASE}/pages`, async () => {
+        asked();
+        await held;
+        return HttpResponse.json({
+          pages: [page({ version: 1, title: "Old", body: undefined })],
+        });
+      }),
+    );
+    route("get", PAGE, () =>
+      HttpResponse.json(page({ version: 2, title: "New" })),
+    );
+    const cowork = port();
+
+    const list = cowork.listPages(null);
+    await listing;
+    await cowork.getPage("p1");
+    release();
+
+    await expect(list).resolves.toMatchObject([{ title: "New" }]);
+    expect(cowork.wire("p1")?.version).toBe(2);
+  });
+
+  it("takes the same version with newer comments", async () => {
+    let revision = 0;
+    route("get", PAGE, () =>
+      HttpResponse.json(
+        page({
+          version: 2,
+          commentsState: { revision: ++revision, open: revision },
+        }),
+      ),
+    );
+    const cowork = port();
+
+    await cowork.getPage("p1");
+    await cowork.getPage("p1");
+
+    expect(cowork.wire("p1")?.commentsState?.revision).toBe(2);
   });
 });

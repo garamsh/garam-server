@@ -42,8 +42,16 @@ export function BotScreen({
   const stage = useRef<HTMLDivElement>(null);
   const client = useRef<RFBClient | null>(null);
 
-  // The socket ends with the view, whichever way the person leaves.
-  useEffect(() => () => client.current?.disconnect(), []);
+  // The socket ends with the view, whichever way the person leaves. It
+  // closes a moment later, and a client no longer held says nothing here.
+  useEffect(
+    () => () => {
+      const held = client.current;
+      client.current = null;
+      held?.disconnect();
+    },
+    [],
+  );
 
   function refused(result: PortRefusal) {
     if (result.reason === "unreachable") {
@@ -105,8 +113,12 @@ export function BotScreen({
     }
     rfb.viewOnly = true;
     rfb.scaleViewport = true;
-    rfb.addEventListener("connect", () => setPhase("watching"));
+    client.current = rfb;
+    rfb.addEventListener("connect", () => {
+      if (client.current === rfb) setPhase("watching");
+    });
     rfb.addEventListener("disconnect", (event) => {
+      if (client.current !== rfb) return;
       client.current = null;
       setPhase((was) => {
         // Ended before it was up: the preview host refused the socket.
@@ -117,7 +129,6 @@ export function BotScreen({
         return "idle";
       });
     });
-    client.current = rfb;
   }
 
   function operate() {

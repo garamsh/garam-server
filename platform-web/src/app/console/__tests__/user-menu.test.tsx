@@ -69,7 +69,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
     localStorage.setItem("garam.unsent.draft.task-1", "{}");
-    const held = portFor("alice", "acme", "UTC");
+    const held = portFor("alice", "acme");
 
     await user.click(screen.getByRole("button", { name: "Your account" }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
@@ -78,7 +78,7 @@ describe("user menu", () => {
     // What was written of a task leaves with the person.
     expect(localStorage.getItem("garam.unsent.draft.task-1")).toBeNull();
     // So does the port holding what the server had not kept.
-    expect(portFor("alice", "acme", "UTC")).not.toBe(held);
+    expect(portFor("alice", "acme")).not.toBe(held);
   });
 
   it("drops the comments written and not sent as the person signs out", async () => {

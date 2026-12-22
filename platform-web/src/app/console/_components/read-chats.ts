@@ -11,21 +11,52 @@ import {
   lookupRegisteredBots,
 } from "@/features/orgs";
 
+import { plainText } from "@/components/markdown";
+import { logReadFailure } from "@/lib/log-read-failure";
+
 import { chatNames } from "./chat-names";
 import type { ShellChats } from "./org-shell";
 
-/** What a read answered, or null where it failed in any way. */
+/**
+ * What a read answered, or null where it failed in any way, which is
+ * logged: nothing on the page says it.
+ */
 export async function settle<T>(read: Promise<T>): Promise<T | null> {
   try {
     return await read;
   } catch (error) {
     if (isRedirectError(error)) throw error;
+    logReadFailure(error);
     return null;
   }
 }
 
+type ChatPage = Extract<
+  Awaited<ReturnType<typeof lookupChats>>,
+  { status: "ok" }
+>["data"];
+
 /** The longest last-message preview the column and the dock carry. */
 const PREVIEW = 80;
+
+/** A page of conversations as the lists of chats draw it. */
+export function shellChats(
+  page: ChatPage,
+  nameOf: (grn: string) => string,
+): ShellChats {
+  return {
+    rows: page.conversations.map((c) => ({
+      with: c.with,
+      group: c.group,
+      name: nameOf(c.with),
+      unread: c.unread,
+      last: c.last ? plainText(c.last.body).slice(0, PREVIEW) : null,
+      at: c.last?.sentAt ?? null,
+    })),
+    next: page.nextPageToken ?? null,
+    unread: page.unread,
+  };
+}
 
 /**
  * The caller's first page of conversations with their names (ADR-0276),
@@ -55,15 +86,7 @@ export async function readChats(
     groups: groups ?? unavailable,
   });
   return {
-    rows: chats.data.conversations.map((c) => ({
-      with: c.with,
-      group: c.group,
-      name: nameOf(c.with),
-      unread: c.unread,
-      last: c.last ? c.last.body.slice(0, PREVIEW) : null,
-    })),
-    next: chats.data.nextPageToken ?? null,
-    unread: chats.data.unread,
+    ...shellChats(chats.data, nameOf),
     // A read that failed claims no bot is missing.
     bots: [agents, bots, chatBots].some(
       (list) => list?.status !== "ok" || list.data.length > 0,

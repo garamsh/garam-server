@@ -181,7 +181,7 @@ describe("command palette", () => {
 
     await user.clear(screen.getByRole("combobox"));
     await user.type(screen.getByRole("combobox"), "kubernetes");
-    expect(screen.getByRole("option", { name: "Clusters" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Bot clusters" })).toBeVisible();
   });
 
   it("matches what was typed as written, not scattered letters", async () => {

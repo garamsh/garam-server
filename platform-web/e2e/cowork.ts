@@ -41,6 +41,19 @@ type Sharing = {
 export const readPage = (seed: Seed, id: string) =>
   call<Page>(seed, "GET", `/pages/${id}`);
 
+/** Whether a member may read a page of the seeded organization now. */
+export async function mayRead(
+  member: { sessionToken: string },
+  seed: Seed,
+  id: string,
+): Promise<boolean> {
+  const answer = await fetch(
+    `${process.env.GARAM_API_URL}/v1/orgs/${seed.orgSlug}/cowork/pages/${id}`,
+    { headers: { cookie: `garam_session=${member.sessionToken}` } },
+  );
+  return answer.ok;
+}
+
 export const readSharing = (seed: Seed, id: string) =>
   call<Sharing>(seed, "GET", `/nodes/${id}/sharing`);
 

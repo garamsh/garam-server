@@ -8,6 +8,7 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import {
   API_URL,
+  botConnectorInstallation,
   answerPermissionChecks,
   reportedAgent,
 } from "@/testing/mocks/handlers";
@@ -180,6 +181,108 @@ describe("agents", () => {
       `/console/orgs/acme/chat?with=${encodeURIComponent(CLUSTER_BOT)}`,
     );
     expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
+  });
+
+  it("leads from a declared bot's row menu and profile to its page's settings", async () => {
+    const user = userEvent.setup();
+    answerClusterBot("Unknown", "NotReported");
+    await renderAgents();
+    const href = "/console/orgs/acme/agents/decl-0123456789abcdef?tab=settings";
+
+    const row = openerOf("Researcher").closest("tr") as HTMLElement;
+    await user.click(
+      within(row).getByRole("button", { name: "Actions for Researcher" }),
+    );
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute(
+      "href",
+      href,
+    );
+    await user.keyboard("{Escape}");
+
+    await user.click(openerOf("Researcher"));
+    expect(
+      within(screen.getByRole("complementary")).getByRole("link", {
+        name: "Settings",
+      }),
+    ).toHaveAttribute("href", href);
+  });
+
+  it("says a refused setup on the list and profile, reading each cluster's report once", async () => {
+    const user = userEvent.setup();
+    const instance = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c`;
+    const bots = [
+      { id: "decl-0123456789abcdef", name: "Researcher" },
+      { id: "decl-fedcba9876543210", name: "Writer" },
+    ];
+    let reports = 0;
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+        HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        HttpResponse.json({
+          bots: bots.map((bot) => ({
+            grn: `grn:acme/iam/bot/${bot.id}`,
+            name: bot.name,
+            namespace: "research",
+            instance: "grn:acme/iam/instance/i-1a2b3c",
+            instanceName: "Lab cluster",
+          })),
+        }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/bots/:bot/availability`, () =>
+        HttpResponse.json({ status: "Unknown", reason: "NotReported" }),
+      ),
+      http.get(`${instance}/report`, () => {
+        reports += 1;
+        return HttpResponse.json({
+          lastContactAt: "2026-12-17T00:00:00Z",
+          report: {
+            declarations: bots.map((bot) => ({
+              id: bot.id,
+              generation: 2,
+              outcome: "conflict",
+              message: "the ownership marker is malformed",
+            })),
+          },
+        });
+      }),
+      http.get(`${instance}/declarations`, () =>
+        HttpResponse.json({
+          declarations: bots.map((bot) => ({
+            id: bot.id,
+            instance: "grn:acme/iam/instance/i-1a2b3c",
+            generation: 2,
+            object: { kind: "Bot", metadata: { name: bot.name } },
+            createdAt: "2026-12-17T00:00:00Z",
+            updatedAt: "2026-12-17T00:00:00Z",
+          })),
+        }),
+      ),
+    );
+    await renderAgents();
+
+    for (const { name } of bots) {
+      const row = openerOf(name).closest("tr") as HTMLElement;
+      expect(row).toHaveTextContent("Setup failed");
+    }
+    expect(reports).toBe(1);
+    await user.click(openerOf("Researcher"));
+    expect(screen.getByRole("complementary")).toHaveTextContent(
+      "Lab cluster could not set up this bot.",
+    );
+    expect(screen.queryByText(/ownership marker/)).toBeNull();
+  });
+
+  it("offers no Settings in the row menu of a bot only reported", async () => {
+    const user = userEvent.setup();
+    await renderAgents();
+
+    await user.click(
+      screen.getByRole("button", { name: "Actions for 1c3d5e7f90a2b4c6" }),
+    );
+    expect(screen.getByRole("menu")).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Settings" })).toBeNull();
   });
 
   it("gives each row one tab stop for the profile, and the row menu is the other", async () => {

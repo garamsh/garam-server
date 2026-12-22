@@ -53,8 +53,17 @@ export async function OrgShellRead({ org }: { org: Promise<string> }) {
     .map((entry) => entry.segment);
   const chats = hidden.includes("chat") ? null : await readChats(slug, members);
 
+  const missed =
+    orgs?.status !== "ok" ||
+    session?.status !== "signed-in" ||
+    members === null ||
+    members.status === "unreachable" ||
+    may === null ||
+    (chats === null && !hidden.includes("chat"));
+
   return (
     <ReportOrgShell
+      missed={missed}
       org={slug}
       name={name ?? null}
       user={user && { grn: user.grn, nickname: user.nickname }}

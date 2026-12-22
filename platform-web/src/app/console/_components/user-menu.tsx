@@ -41,6 +41,7 @@ import { dropUnsent } from "@/features/orgs/actions";
 import { useTheme } from "@/hooks/use-theme";
 import { LOCALES, LOCALE_SYSTEM, isLocale } from "@/lib/locale";
 import { readLocaleChoice } from "@/lib/locale-client";
+import { initials } from "@/lib/initials";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { setLocale } from "@/lib/set-locale";
 import { parseThemePreference } from "@garam/design/lib/theme";
@@ -165,7 +166,7 @@ export function AppSettingsMenu() {
               <button
                 type="button"
                 aria-label={t("shell.settings")}
-                className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+                className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none max-md:size-11 transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
               >
                 <Settings className="size-4" />
               </button>
@@ -230,17 +231,13 @@ export function UserMenu({
           title={nickname ?? t("shell.account")}
           className={
             withName
-              ? "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-sm outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
+              ? "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-1.5 max-md:h-11 text-left text-sm outline-none transition-colors duration-150 hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
               : "rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           }
         >
           <Avatar className={withName ? "size-6" : "size-8"}>
-            <AvatarFallback className="text-xs">
-              {nickname ? (
-                nickname.slice(0, 2).toUpperCase()
-              ) : (
-                <UserRound className="size-4" />
-              )}
+            <AvatarFallback className="overflow-hidden text-caption leading-none whitespace-nowrap">
+              {nickname ? initials(nickname) : <UserRound className="size-4" />}
             </AvatarFallback>
           </Avatar>
           {withName && nickname && (

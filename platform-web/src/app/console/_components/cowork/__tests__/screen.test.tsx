@@ -47,6 +47,9 @@ const page = (over: Parameters<typeof coworkPage>[0]) =>
 
 const TOP = page({ id: "p-top", title: "Plans" });
 
+/** Draws the page `open` opened again, as the server does in a zone. */
+let redraw: (timeZone: string) => void;
+
 function open(id: string, pages: ReturnType<typeof coworkPage>[]) {
   answerCowork(pages);
   server.use(
@@ -57,7 +60,7 @@ function open(id: string, pages: ReturnType<typeof coworkPage>[]) {
     ),
   );
   const wires = pages as unknown as WirePage[];
-  render(
+  const drawn = (timeZone: string) => (
     <LocaleProvider locale="en">
       <CoworkScreen
         org="acme"
@@ -65,7 +68,7 @@ function open(id: string, pages: ReturnType<typeof coworkPage>[]) {
         tree={wires}
         people={[{ id: BOB, name: "Bob", bot: false, you: true, owner: false }]}
         teams={[]}
-        timeZone="Asia/Seoul"
+        timeZone={timeZone}
         mayWrite
         commentsServed={false}
         sharing={null}
@@ -73,8 +76,10 @@ function open(id: string, pages: ReturnType<typeof coworkPage>[]) {
         pinned={false}
         tasks={false}
       />
-    </LocaleProvider>,
+    </LocaleProvider>
   );
+  const { rerender } = render(drawn("UTC"));
+  redraw = (timeZone) => rerender(drawn(timeZone));
   return screen.findByRole("textbox", { name: en["cowork.w.title"] });
 }
 
@@ -87,6 +92,64 @@ beforeEach(() => {
   // jsdom lays nothing out, so a range has no box of its own.
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+});
+
+describe("a page drawn again in the browser's time zone", () => {
+  it("stays open as it was, with what was being written on it", async () => {
+    await open("p-top", [
+      page({ id: "p-top", title: "Plans", body: "Ship it" }),
+    ]);
+    const line = screen.getByRole("textbox", { name: en["cowork.w.block.p"] });
+    let read = 0;
+    server.use(
+      http.get(`${BASE}/pages/p-top`, () => {
+        read += 1;
+        return HttpResponse.json(TOP);
+      }),
+    );
+
+    redraw("Asia/Seoul");
+    await new Promise((done) => setTimeout(done, 200));
+
+    expect(read).toBe(0);
+    expect(line).toBeInTheDocument();
+  });
+});
+
+describe("the ⋯ of a page", () => {
+  const menu = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
+
+  it("holds the pin and the export, which the page has no buttons for", async () => {
+    await open("p-top", [TOP]);
+    const user = userEvent.setup();
+    expect(screen.queryByRole("button", { name: en["cowork.pin"] })).toBeNull();
+
+    await menu(user);
+    expect(
+      screen.getByRole("menuitem", {
+        name: new RegExp(`^${en["cowork.pin"]}`),
+      }),
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole("menuitem", {
+        name: new RegExp(`^${en["cowork.export"]}`),
+      }),
+    );
+
+    expect(
+      await screen.findByRole("link", { name: en["cowork.export.markdown"] }),
+    ).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/cowork/p-top/export?format=markdown",
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: en["cowork.w.more"] }),
+      ).toHaveFocus(),
+    );
+  });
 });
 
 describe("a page with nothing inside", () => {

@@ -9,7 +9,10 @@ export const orgBotsEn = {
     "Register a model route and its key on the cluster first. The bot reaches its model through them, so it isn't made without one.",
   "orgBots.noKeyForEngine":
     "No model route of this cluster is for {harness}. Pick the other engine, or register a route for it on the cluster.",
-  "orgBots.place": "Cluster",
+  "orgBots.place": "Runs on",
+  "orgBots.placeOnly": "Runs on: {place}",
+  "orgBots.placeUnconnected": "{place} (never connected)",
+  "orgBots.advancedSection": "Advanced",
   "orgBots.namespace": "Namespace",
   "orgBots.namespaceHint": "The namespace on that cluster the bot runs in.",
   "orgBots.name": "Name",

@@ -202,18 +202,25 @@ describe("the menu", () => {
     expect(entries()).not.toContain("Admin");
   });
 
-  it("offers no fold where an entry holds one page, nor on Admin, which is always open", () => {
-    renderSidebar("admin");
+  it("unfolds the entry that holds the page and no other", () => {
+    path.current = "/console/orgs/acme/agents";
+    const view = renderSidebar("admin");
+    expect(screen.queryByRole("list", { name: "Admin" })).toBeNull();
 
-    expect(screen.queryByRole("button", { name: "Open Inbox" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open Bots" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open People" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open Admin" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Close Admin" })).toBeNull();
+    path.current = "/console/orgs/acme/teams";
+    view.rerender(sidebar("admin"));
     expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
+
+    path.current = "/console/orgs/acme/agents";
+    view.rerender(sidebar("admin"));
+    expect(
+      screen.queryByRole("list", { name: "Admin" }),
+      "nothing stays unfolded behind",
+    ).toBeNull();
   });
 
   it("lists Admin in one level under four headings", () => {
+    path.current = "/console/orgs/acme/overview";
     renderSidebar("admin");
 
     const admin = screen.getByRole("list", { name: "Admin" });
@@ -226,7 +233,7 @@ describe("the menu", () => {
       "Teams",
       "Permissions",
       "Access log",
-      "Clusters",
+      "Bot clusters",
       "Apps",
       "Settings",
     ]);
@@ -248,64 +255,22 @@ describe("the menu", () => {
     );
   });
 
-  it("unfolds an entry in place and folds it again", async () => {
-    const user = userEvent.setup();
-    renderSidebar("admin");
-    const fold = screen.getByRole("button", { name: "Open Chat" });
-    expect(fold).toHaveAttribute("aria-expanded", "false");
-
-    await user.click(fold);
-
-    const opened = screen.getByRole("button", { name: "Close Chat" });
-    expect(opened).toHaveAttribute("aria-expanded", "true");
-
-    await user.click(opened);
-    expect(screen.getByRole("button", { name: "Open Chat" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-  });
-
   it("opens the entry the page on screen is inside, and marks the page", () => {
     path.current = "/console/orgs/acme/clusters";
     renderSidebar("owner");
 
     expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Clusters" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Bot clusters" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-  });
-
-  it("never folds the entry that holds the page on screen", () => {
-    path.current = "/console/orgs/acme/members";
-    renderSidebar("owner");
-
-    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Members" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  });
-
-  it("keeps what the caller unfolded for each organization apart", async () => {
-    const user = userEvent.setup();
-    const view = renderSidebar("owner");
-    await user.click(screen.getByRole("button", { name: "Open Chat" }));
-    expect(screen.getByRole("button", { name: "Close Chat" })).toBeVisible();
-
-    path.current = "/console/orgs/beta";
-    view.rerender(sidebar("owner"));
-    expect(screen.queryByRole("button", { name: "Close Chat" })).toBeNull();
-
-    path.current = "/console/orgs/acme";
-    view.rerender(sidebar("owner"));
-    expect(screen.getByRole("button", { name: "Close Chat" })).toBeVisible();
   });
 
   it("leaves out a list the server denies the caller", () => {
+    path.current = "/console/orgs/acme/overview";
     renderSidebar("admin", ["audit"]);
 
+    expect(screen.getByRole("link", { name: "Apps" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Access log" })).toBeNull();
   });
 
@@ -314,8 +279,6 @@ describe("the menu", () => {
     renderSidebar("member");
 
     screen.getByRole("link", { name: "Chat" }).focus();
-    await user.tab();
-    expect(screen.getByRole("button", { name: "Open Chat" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: "Inbox" })).toHaveFocus();
     await user.tab();
@@ -401,17 +364,23 @@ const OPS = "grn:acme/iam/registered-bot/ops";
 
 const chats: ShellChats = {
   rows: [
-    { with: ENG, group: true, name: "eng", unread: 3, last: "ship it" },
-    { with: MINA, group: false, name: "Mina", unread: 0, last: "ok" },
-    { with: OPS, group: false, name: "Ops", unread: 1, last: null },
+    {
+      with: ENG,
+      group: true,
+      name: "eng",
+      unread: 3,
+      last: "ship it",
+      at: null,
+    },
+    { with: MINA, group: false, name: "Mina", unread: 0, last: "ok", at: null },
+    { with: OPS, group: false, name: "Ops", unread: 1, last: null, at: null },
   ],
   next: null,
   unread: 4,
 };
 
-function renderChat(shellChats: ShellChats | null | undefined = chats) {
-  path.current = "/console/orgs/acme/chat";
-  return render(
+function chatSidebar(shellChats: ShellChats | null | undefined) {
+  return (
     <LocaleProvider locale="en">
       <ReportOrgShell
         org="acme"
@@ -422,19 +391,26 @@ function renderChat(shellChats: ShellChats | null | undefined = chats) {
         chats={shellChats}
       />
       <ShellSidebar orgs={orgs} nickname="sauce" />
-    </LocaleProvider>,
+    </LocaleProvider>
   );
 }
 
+function renderChat(shellChats: ShellChats | null | undefined = chats) {
+  path.current = "/console/orgs/acme/chat";
+  return render(chatSidebar(shellChats));
+}
+
 describe("the sidebar under Chat", () => {
-  it("lists the teams and the direct chats with their unread counts", () => {
+  it("lists every chat in one list, in the server's order, with its unread count", () => {
     renderChat();
 
     const list = screen.getByRole("navigation", { name: "Chat list" });
-    const groups = within(list).getByRole("heading", { name: "Groups" });
-    const direct = within(list).getByRole("heading", { name: "Direct" });
-    expect(groups).toBeInTheDocument();
-    expect(direct).toBeInTheDocument();
+    expect(within(list).queryByRole("heading")).toBeNull();
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")?.split("with=")[1]),
+    ).toEqual([ENG, MINA, OPS].map(encodeURIComponent));
     const eng = within(list).getByRole("link", { name: /eng/ });
     expect(eng).toHaveAttribute(
       "href",
@@ -465,7 +441,7 @@ describe("the sidebar under Chat", () => {
     );
   });
 
-  it("opens a new chat from the first row under it", () => {
+  it("starts a new chat from the + on Chat's row", () => {
     renderChat();
 
     expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
@@ -474,7 +450,7 @@ describe("the sidebar under Chat", () => {
     );
   });
 
-  it("holds only New chat when there is no chat yet, the page saying the rest", () => {
+  it("keeps the + when there is no chat yet, the page saying the rest", () => {
     renderChat({ rows: [], next: null, unread: 0 });
 
     expect(screen.getByRole("link", { name: "New chat" })).toBeVisible();
@@ -496,7 +472,16 @@ describe("the sidebar under Chat", () => {
 
   it("reads the next page by its cursor and adds it below", async () => {
     more.moreChats.mockResolvedValue({
-      rows: [{ with: OPS, group: false, name: "Late", unread: 0, last: null }],
+      rows: [
+        {
+          with: "grn:acme/iam/registered-bot/late",
+          group: false,
+          name: "Late",
+          unread: 0,
+          last: null,
+          at: null,
+        },
+      ],
       next: null,
       unread: 4,
     });
@@ -513,6 +498,121 @@ describe("the sidebar under Chat", () => {
       screen.queryByRole("button", { name: "More chats" }),
       "the last page has no more",
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the added chats through a new read of the first page, each once", async () => {
+    const LATE = "grn:acme/iam/registered-bot/late";
+    more.moreChats.mockResolvedValue({
+      rows: [
+        {
+          with: LATE,
+          group: false,
+          name: "Late",
+          unread: 2,
+          last: null,
+          at: null,
+        },
+        {
+          with: "grn:x",
+          group: false,
+          name: "Last",
+          unread: 0,
+          last: null,
+          at: null,
+        },
+      ],
+      next: "cursor-3",
+      unread: 6,
+    });
+    const view = renderChat({ ...chats, next: "cursor-2" });
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    await screen.findByRole("link", { name: /Late/ });
+
+    // Late has the newest word now, and pushes Ops off the first page.
+    const first = {
+      with: LATE,
+      group: false,
+      name: "Late",
+      unread: 3,
+      last: null,
+      at: null,
+    };
+    view.rerender(
+      chatSidebar({
+        rows: [first, ...chats.rows.slice(0, 2)],
+        next: "cursor-2b",
+        unread: 7,
+      }),
+    );
+
+    const list = screen.getByRole("navigation", { name: "Chat list" });
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "Late33 unread",
+      "eng33 unread",
+      "MIMina",
+      "Ops11 unread",
+      "Last",
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    expect(more.moreChats).toHaveBeenLastCalledWith("acme", "cursor-3");
+  });
+
+  it("counts an added chat read once it is opened", async () => {
+    const LATE = "grn:acme/iam/registered-bot/late";
+    more.moreChats.mockResolvedValue({
+      rows: [
+        {
+          with: LATE,
+          group: false,
+          name: "Late",
+          unread: 2,
+          last: null,
+          at: null,
+        },
+      ],
+      next: null,
+      unread: 6,
+    });
+    const view = renderChat({ ...chats, next: "cursor-2" });
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    expect(await screen.findByText("2 unread")).toBeInTheDocument();
+
+    path.search = "with=" + encodeURIComponent(LATE);
+    view.rerender(chatSidebar({ ...chats }));
+    path.search = "";
+    view.rerender(chatSidebar({ ...chats }));
+
+    expect(screen.queryByText("2 unread")).toBeNull();
+  });
+
+  it("keeps the menu, the names and the chats through a redraw that could not read them", () => {
+    const view = renderChat();
+    view.rerender(
+      <LocaleProvider locale="en">
+        <ReportOrgShell
+          missed
+          org="acme"
+          name={null}
+          user={null}
+          role={null}
+          hidden={[]}
+          chats={null}
+        />
+        <ShellSidebar orgs={null} nickname={null} />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByRole("link", { name: /eng/ })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Acme, switch organization" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Your account" }),
+    ).toHaveTextContent("sauce");
   });
 
   it("keeps what it has and says so when the next page cannot be read", async () => {
@@ -546,10 +646,7 @@ describe("the sidebar under Chat", () => {
       </LocaleProvider>,
     );
 
-    expect(screen.getByRole("button", { name: "Open Chat" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    expect(screen.queryByRole("navigation", { name: "Chat list" })).toBeNull();
     expect(screen.getByRole("link", { name: "Bots" })).toHaveAttribute(
       "aria-current",
       "page",

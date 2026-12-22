@@ -390,8 +390,9 @@ const requestReadTimeout = 30 * time.Second
 // largest body a specification admits is a message submission's 65536
 // characters (ADR-0034), which weighs 768 KiB where a caller spends
 // twelve bytes on each as an escaped surrogate pair; this is the next
-// power of two above that. An instance's report is the one body bounded
-// otherwise, at REP-6's 4 MiB (boundedBodies).
+// power of two above that. Two bodies are bounded otherwise: an
+// instance's report at REP-6's 4 MiB (boundedBodies), and a file of the
+// Cowork or of an order at its own 8 MiB (boundedAPIBodies).
 const maxRequestBody = 1 << 20
 
 // instanceRegistrationLimit reads how many instance registrations one

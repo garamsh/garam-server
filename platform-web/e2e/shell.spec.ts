@@ -13,18 +13,32 @@ test.describe("console shell", () => {
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
     // The sidebar still names the organization the page is inside and
-    // holds the part of the menu the page belongs to unfolded: its list
-    // is on screen, and it offers no button to fold it, since the entry
-    // that holds the page is always unfolded.
+    // holds the part of the menu the page belongs to unfolded.
     await expect(
       page.getByRole("button", {
         name: `${signedIn.orgName}, switch organization`,
       }),
     ).toBeVisible();
     await expect(page.getByRole("list", { name: "Admin" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Close Admin" })).toHaveCount(
-      0,
+  });
+
+  test("unfolds Admin inside Admin alone, and holds the composer's pane to the window", async ({
+    page,
+    signedIn,
+  }) => {
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
+    await expect(page.getByRole("list", { name: "Admin" })).toBeVisible();
+
+    await page
+      .getByRole("list", { name: "Menu" })
+      .getByRole("link", { name: /^Chat/ })
+      .click();
+    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/chat`);
+    await expect(page.getByRole("list", { name: "Admin" })).toHaveCount(0);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
     );
+    expect(overflow, "the page itself does not scroll").toBeLessThanOrEqual(0);
   });
 
   test("offers no sections inside an organization the caller does not hold", async ({

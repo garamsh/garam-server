@@ -25,13 +25,14 @@ export {
   lookupInstallations,
   lookupInstanceContact,
   lookupInstanceReport,
-  lookupWorkspaceClasses,
+  lookupPlaceReport,
   lookupInstances,
   type App,
   type DeclarationOutcome,
   type Installation,
   type Instance,
   type InstanceKey,
+  type RunningCondition,
 } from "./api/apps";
 export {
   readBotModelUsage,
@@ -39,7 +40,12 @@ export {
   type BotModelUsageMonth,
 } from "./api/bot-model-usage";
 export { listModelRoutes, type ModelRoute } from "./api/model-routes";
-export { readBotDeclaration, type BotDeclaration } from "./api/declaration";
+export {
+  lacksModel,
+  readBotDeclaration,
+  readDeclarationOn,
+  type BotDeclaration,
+} from "./api/declaration";
 export {
   listConnectionProviders,
   listConnections,
@@ -228,6 +234,7 @@ export {
   type CoworkPerson,
   type CoworkTeam,
 } from "./api/cowork";
+export { tasksServed } from "./api/cowork-tasks-reads";
 export {
   getPublishedPage,
   lookupCoworkSharing,
@@ -268,3 +275,4 @@ export {
   type StoreProduct,
 } from "./api/store";
 export { storeKinds, type StoreKind } from "./store-kinds";
+export { coworkRead } from "./api/cowork-read-table";

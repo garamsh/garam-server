@@ -9,41 +9,39 @@ import {
 import { useEffect, useMemo } from "react";
 
 import { createCoworkPort, type WebCoworkPort } from "@/features/orgs/actions";
+import { browserTimeZone, DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 
 /**
  * One port for each person and organization for as long as the tab
  * runs. The shared screens leave an edit the server would not keep with
  * the port it was written on, so a port that left with the Cowork route
  * would lose it without a word.
+ *
+ * It reads times in the browser's own zone and not in the one the page
+ * was drawn in, which is UTC until the browser has said its own: a port
+ * for each would open the page a second time a moment after it is shown,
+ * and what was typed or opened in between would be gone.
  */
 const ports = new Map<string, { user: string; port: WebCoworkPort }>();
 let signedIn: string | null = null;
 
 /** The person's port for the organization. */
-export function portFor(
-  user: string,
-  org: string,
-  timeZone: string,
-): WebCoworkPort {
+export function portFor(user: string, org: string): WebCoworkPort {
   // A server render answers many people and keeps nothing between them.
   if (typeof window === "undefined") {
-    return createCoworkPort(org, { timeZone });
+    return createCoworkPort(org, { timeZone: DEFAULT_TIME_ZONE });
   }
-  const key = JSON.stringify([user, org, timeZone]);
+  const key = JSON.stringify([user, org]);
   const found = ports.get(key) ?? {
     user,
-    port: createCoworkPort(org, { timeZone }),
+    port: createCoworkPort(org, { timeZone: browserTimeZone() }),
   };
   ports.set(key, found);
   return found.port;
 }
 
-export function usePort(
-  user: string,
-  org: string,
-  timeZone: string,
-): WebCoworkPort {
-  return useMemo(() => portFor(user, org, timeZone), [user, org, timeZone]);
+export function usePort(user: string, org: string): WebCoworkPort {
+  return useMemo(() => portFor(user, org), [user, org]);
 }
 
 /**
@@ -52,7 +50,7 @@ export function usePort(
  */
 export function strandedPort(org: string, id: string): WebCoworkPort | null {
   for (const [key, { port }] of ports) {
-    const [, of] = JSON.parse(key) as [string, string, string];
+    const [, of] = JSON.parse(key) as [string, string];
     if (of !== org) continue;
     lose(port, id);
     if (stranded(port).some((one) => one.id === id)) return port;

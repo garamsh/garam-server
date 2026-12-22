@@ -18,7 +18,7 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "nav.groups": "팀",
   "nav.settings": "설정",
   "nav.connections": "앱 연결",
-  "nav.places": "클러스터",
+  "nav.places": "봇 클러스터",
   "nav.apps": "앱",
   "nav.permissions": "권한",
   "nav.audit": "접근 기록",

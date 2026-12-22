@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { parseConsolePath } from "./navigation";
 import type { OrgRole } from "./org-role";
@@ -14,8 +14,10 @@ export type ShellChat = {
   /** The name the organization's lists gave it, else the GRN's last segment. */
   name: string;
   unread: number;
-  /** The body of the last message, where there is one. */
+  /** The words of the last message, where there is one. */
   last: string | null;
+  /** When the last message was said. */
+  at: string | null;
 };
 
 /**
@@ -76,14 +78,34 @@ function subscribe(listener: () => void): () => void {
  * Reports what the shell needs from `org` while mounted; renders
  * nothing. It writes from an effect, so the store is only ever written
  * in a browser and no request on the server sees another's answers.
+ * Where a read was `missed`, a part that came back empty stays as it was
+ * last reported, so an outage does not empty the menu.
  */
-export function ReportOrgShell(shell: OrgShell) {
+export function ReportOrgShell({
+  missed = false,
+  ...shell
+}: OrgShell & { missed?: boolean }) {
+  const kept = useRef<OrgShell | null>(null);
   useEffect(() => {
-    report(shell);
+    const last = kept.current;
+    const next =
+      missed && last?.org === shell.org
+        ? {
+            org: shell.org,
+            name: shell.name ?? last.name,
+            user: shell.user ?? last.user,
+            role: shell.role ?? last.role,
+            hidden: shell.hidden.length > 0 ? shell.hidden : last.hidden,
+            chats: shell.chats ?? last.chats,
+          }
+        : shell;
+    kept.current = next;
+    report(next);
     return () => report(null);
     // The props arrive as one serialized object per render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    missed,
     shell.org,
     shell.name,
     shell.user?.grn,

@@ -17,7 +17,8 @@ import { UndoToasts } from "./_components/undo-toast";
  * sits behind `<Suspense>` — the uncached `/me` and `/orgs` reads —
  * because awaiting one at this level would block the whole segment and
  * no route's `loading.tsx` could stream (stack-nextjs.md §App Router
- * file conventions).
+ * file conventions). A page that marks itself `data-fill` takes the
+ * whole pane, with no margin and no widest line.
  */
 export default function ConsoleLayout({
   children,
@@ -25,7 +26,7 @@ export default function ConsoleLayout({
   return (
     <TooltipProvider delayDuration={300}>
       <UndoToasts>
-        <div className="flex min-h-svh flex-col md:flex-row">
+        <div className="group/console flex min-h-svh flex-col md:flex-row">
           <SkipLink />
           <Suspense fallback={<ShellSidebarFallback />}>
             <ConsoleShell />
@@ -37,7 +38,7 @@ export default function ConsoleLayout({
             <main
               id="main"
               tabIndex={-1}
-              className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 focus:outline-none"
+              className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 focus:outline-none"
             >
               {children}
             </main>

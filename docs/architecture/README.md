@@ -1711,12 +1711,13 @@ ADRs:
   action to its list; decision 1 superseded by 0192's `iam:bot.place`
 - [0188](./adr/0188-garam-keeps-a-connected-clusters-latest-report-as-untrusted-display-data-and-its-last-contact-from-its-token.md)
   — a connected cluster's latest report is kept, one per record,
-  replaced only by one observed later, with what names a declaration
+  the one accepted last since 0386, with what names a declaration
   not placed on the record dropped and every spec, status and message
   kept as display data; `lastContactAt` is written as the cluster's
   token resolves, at most once a second; a report is bounded at 4 MiB
   and 120 a minute; a declaration of a name the report shows
-  cluster-owned is refused 409; accepted, built (#2050)
+  cluster-owned is refused 409; accepted, built (#2050); superseded in
+  part by 0386
 - [0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
   — a bot garam declares is `grn:<org>/iam/bot/<declaration id>`,
   sharing that identifier space with the bot records ADR-0179
@@ -2766,7 +2767,8 @@ ADRs:
   and the account, the Store and the app's settings at its foot; pages
   are set at a normal density, and Home shows counts and its bots as
   cards; supersedes 0260 in part, amends 0272 and 0354; accepted
-  (garam#3189); what Home shows amended by 0358
+  (garam#3189); what Home shows amended by 0358, and what is unfolded by
+  0384
 - [0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
   — every Cowork node is a page under a parent, any depth; a parent
   defines its children's properties beside seven built-in ones, and a
@@ -2979,7 +2981,7 @@ ADRs:
   identifier, compared whole, with no app's deployment and no service
   in its declaration; its scope is a list that holds
   `iam:message.send` alone, and every other check of the exchange
-  stands; amends 0362 decision 4; accepted
+  stands; amends 0362 decision 4; its list added to by 0392; accepted
 - [0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
   — a conversation on a Cowork page is held to the Yjs IDs of the first
   and last character of its words, and on a copy to offsets every write
@@ -2987,6 +2989,13 @@ ADRs:
   with its body; the store says whom a comment tells and nobody asked
   about, and the API asks the policy service and writes again; a bot's
   mention asks `iam:message.send`; builds garam's ADR-0379; accepted
+- [0384](./adr/0384-only-the-menus-current-entry-is-unfolded-and-a-chat-is-a-pane-whose-messages-alone-scroll-with-a-face-on-every-bot-and-the-reason-no-answer-came.md)
+  — only the menu's entry that holds the page is unfolded, and its Chat
+  row starts a chat; a conversation fills the pane with its composer at
+  the foot and its messages alone scrolling, opens on the latest and is
+  read again while on show; a bot is drawn by its face; a message with
+  no answer says why where the server tells, and can be sent again;
+  amends 0276 and 0355; accepted
 - [0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
   — a Cowork file is sealed in pieces of 4 MiB, each bound to its place,
   under a key of its own that the page's key seals, and kept in an
@@ -2998,3 +3007,19 @@ ADRs:
   `cowork_files` move one at a time and are read from either place;
   pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
   accepted, not built
+- [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
+  — the report kept of a connected cluster is the one accepted last,
+  whatever its `observedAt`, so one sent again renews its arrival;
+  supersedes part of 0188; accepted
+- [0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
+  — garam's side of garam ADR-0393: each of a bot's switches is a row
+  and a permit under the reserved prefix `manage-`; each act is an
+  operation of its own that a bot may call, asked of the owner and the
+  bot; what a bot gives and whom it changes is judged under the
+  organization's one lock, taken before any row by every write that
+  gives a bot something, with a count for what the policy service keeps;
+  five actions join `Iam`; a stop is garam's own and a word its place
+  applies; every change of a bot is recorded; a chat with a bot that
+  manages, a task given to it and a change of that task's page ask for
+  the same rights; a deleted bot is kept seven days; amends 0368
+  decision 3 and 0382 decision 2; accepted, not built
