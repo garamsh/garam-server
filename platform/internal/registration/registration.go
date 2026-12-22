@@ -236,6 +236,10 @@ type OrgAccess struct {
 	BotName string
 }
 
+// IdentifierPrefix begins the identifier of every bot garam registers,
+// and of no other bot.
+const IdentifierPrefix = "reg-"
+
 // NewBotGRN is the GRN garam gives a bot it registers in org.
 func NewBotGRN(org grn.GRN, identifier string) grn.GRN {
 	return grn.New(org.Identifier, ServiceType, identifier)

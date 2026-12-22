@@ -6,6 +6,10 @@ SELECT (count(*) FILTER (WHERE state <> 'ended'))::int AS open, count(*)::int AS
 FROM registered_bots
 WHERE org_grn = @org_grn AND owner_grn = @owner_grn;
 
+-- name: IdentifierTaken :one
+-- Whether a bot has or had the identifier (migration 000190).
+SELECT EXISTS (SELECT 1 FROM bot_identifiers WHERE grn = @grn)::boolean AS taken;
+
 -- name: InsertRegisteredBot :exec
 INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
 VALUES (@grn, @org_grn, @owner_grn, @name, 'requested', @isolation, @soul, 1);

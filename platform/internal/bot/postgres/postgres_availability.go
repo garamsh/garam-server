@@ -28,7 +28,7 @@ var _ bot.AvailabilityStore = (*Store)(nil)
 // BotPlace answers the instance the live Bot declaration of bot is
 // placed on.
 func (s *Store) BotPlace(ctx context.Context, botGRN grn.GRN) (grn.GRN, error) {
-	place, err := s.q.GetBotPlace(ctx, botGRN.Identifier)
+	place, err := s.q.GetBotPlace(ctx, botGRN.String())
 	if errors.Is(err, pgx.ErrNoRows) || botGRN != bot.BotGRN(botGRN.Organization, botGRN.Identifier) {
 		return grn.GRN{}, bot.ErrBotNotFound
 	}
@@ -116,7 +116,7 @@ func garamUnknown(kept db.GetAvailabilityKeptRow) bool {
 
 // Availability reads what was last judged of g.
 func (s *Store) Availability(ctx context.Context, g grn.GRN) (bot.Availability, error) {
-	row, err := s.q.GetAvailability(ctx, g.Identifier)
+	row, err := s.q.GetAvailability(ctx, g.String())
 	if errors.Is(err, pgx.ErrNoRows) || g != bot.BotGRN(g.Organization, g.Identifier) {
 		return bot.Availability{}, bot.ErrBotNotFound
 	}

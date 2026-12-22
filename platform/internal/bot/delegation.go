@@ -107,11 +107,9 @@ type botAssertion struct {
 // declaration places the bot on the instance; the audience is a
 // deployment of a service that declaration names, or garam's own; and
 // each scope is an action of that service, or at garam's own one of
-// garamActions (ADR-0382). The owner is the bot's as the issuer reads
-// it: the member who registered a registered bot while they are still
-// a member, and the organization for its declared bot. A refusal read
-// before the bot names the organization as the owner. The token is
-// bound to the assertion's key. Past BotTokensPerInstance it answers
+// garamActions (ADR-0382). The owner is the organization, whose
+// declared bot it is, and never a person. The token is bound to the
+// assertion's key. Past BotTokensPerInstance it answers
 // *operator.Exceeded.
 func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (Delegated, error) {
 	out := Delegated{Audience: ex.Audience}
@@ -157,7 +155,7 @@ func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (De
 	if err != nil {
 		return out, err
 	}
-	if out.Owner, err = s.cfg.Delegations.OwnerOf(ctx, bot); err != nil {
+	if out.Owner, err = s.cfg.Delegations.DeclaredOwner(ctx, device, bot); err != nil {
 		out.Owner = organization
 		return out, err
 	}

@@ -225,7 +225,7 @@ func TestBotTokens_ADeclarationIDNamingABotRecordIsRefused(t *testing.T) {
 	require.NoError(t, err)
 
 	_, _, err = s.Declare(ctx, g, "mira", object(t, "mira"))
-	assert.ErrorIs(t, err, bot.ErrDeclarationIDHeldByBot)
+	assert.ErrorIs(t, err, bot.ErrDeclarationTaken)
 	_, err = s.GetDeclaration(ctx, g, "mira")
 	assert.ErrorIs(t, err, bot.ErrDeclarationNotFound, "the refused declaration wrote nothing")
 

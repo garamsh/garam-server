@@ -165,7 +165,9 @@ connector is `garamsh/garam-bot-operator`'s interface
   garam draws is `decl-` and sixteen hex digits. A tombstoned
   declaration's identifier is refused 409, as is one placed on another
   instance, and `bot_declaration_ids` keeps each one after its
-  instance and its organization are gone.
+  instance and its organization are gone. It names no other bot of the
+  organization either ([bot-records.md](./bot-records.md) §A bot garam
+  declares).
 - **Each instance keeps a log of its changes, at positions drawn while
   the write holds the instance's row**, so they commit in order. The
   long poll is `watchDeclarations` on the machine listener:

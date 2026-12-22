@@ -156,7 +156,7 @@ func TestAcceptDelegation_RefusesWhatIsNotTheBotsTokenForThisRoute(t *testing.T)
 func TestAcceptDelegation_AnOwnerThatChangedIsRefused(t *testing.T) {
 	a := newAcceptor(t)
 	token := a.token(t, desktopDelegation(ada, regBot), issuerName)
-	moved := identity.WithBotOwners(registrations{
+	moved := withBots(registrations{
 		regBot: {GRN: regBot, Organization: acme, Owner: ben, State: registration.StateActive},
 	}, members{acme: {ada, ben}}, adasRecords())
 	_, err := a.issuer(t, liveSessions(), devices{}, moved).

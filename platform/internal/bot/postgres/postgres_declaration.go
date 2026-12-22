@@ -3,9 +3,11 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.opentelemetry.io/otel/propagation"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -22,6 +25,17 @@ import (
 // announces its record on, when its transaction commits; queries.sql's
 // NotifyDeclarations names it too.
 const DeclarationChannel = "garam_bot_declarations"
+
+// identifierDeclared is the kind of a declared bot's identifier in
+// bot_identifiers.
+const identifierDeclared = "declared"
+
+// identifierHeld reports whether err is a write refused because another
+// bot of the organization has or had the identifier.
+func identifierHeld(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.ConstraintName == "bot_identifiers_pkey"
+}
 
 // Compile-time check that Store keeps declarations.
 var _ bot.DeclarationStore = (*Store)(nil)
@@ -36,25 +50,31 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 	err := s.inTx(ctx, g, app.ErrInstanceNotFound, func(q *db.Queries, now time.Time) error {
 		generation := int64(1)
 		current, err := q.GetDeclarationForWrite(ctx, id)
+		own := err == nil && current.InstanceGrn == g.String()
 		switch {
-		case err == nil && current.InstanceGrn != g.String():
+		case !own && (err == nil || errors.Is(err, pgx.ErrNoRows)) && strings.HasPrefix(id, registration.IdentifierPrefix):
+			return bot.ErrDeclarationIDReserved
+		case err == nil && !own:
 			return bot.ErrDeclarationTaken
 		case err == nil && current.Tombstoned:
 			return bot.ErrDeclarationTombstoned
 		case err == nil:
+			// One identifier names one bot of the organization, and a
+			// declaration may be stored under another's.
+			kind, err := q.GetBotIdentifierKind(ctx, bot.BotGRN(g.Organization, id).String())
+			if err != nil {
+				return pgxerr.Classify(err, "read bot identifier", nil, nil)
+			}
+			if kind != identifierDeclared {
+				return bot.ErrDeclarationTaken
+			}
 			generation = current.Generation + 1
 		case errors.Is(err, pgx.ErrNoRows):
 			// An identifier no declaration holds was placed on a record
-			// since deleted, or is new. It may still name a bot
-			// record of the organization, whose identifier space a
-			// declared bot shares (ADR-0189 decision 1).
-			held, err := q.BotRecordExists(ctx, bot.BotGRN(g.Organization, id).String())
-			if err != nil {
-				return pgxerr.Classify(err, "read bot record", nil, nil)
-			}
-			if held {
-				return bot.ErrDeclarationIDHeldByBot
-			}
+			// since deleted, or is new. It may still name another bot
+			// of the organization, whose identifier space a declared
+			// bot shares (ADR-0189 decision 1); the write takes it and
+			// is refused there.
 			reserved, err := q.ReserveDeclarationID(ctx, id)
 			if err != nil {
 				return pgxerr.Classify(err, "reserve declaration id", nil, nil)
@@ -127,6 +147,9 @@ func (s *Store) write(ctx context.Context, q *db.Queries, g grn.GRN, d db.WriteD
 	}
 	d.LastSeq = seq
 	row, err := q.WriteDeclaration(ctx, d)
+	if identifierHeld(err) {
+		return db.BotDeclaration{}, bot.ErrDeclarationTaken
+	}
 	if err != nil {
 		return db.BotDeclaration{}, pgxerr.Classify(err, "write declaration", nil, bot.ErrDeclaredObjectTaken)
 	}
