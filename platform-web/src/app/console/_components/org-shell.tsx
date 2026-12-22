@@ -14,8 +14,6 @@ export type ShellChat = {
   /** The name the organization's lists gave it, else the GRN's last segment. */
   name: string;
   unread: number;
-  /** The words of the last message, where there is one. */
-  last: string | null;
   /** When the last message was said. */
   at: string | null;
 };

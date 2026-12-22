@@ -248,7 +248,7 @@ export {
   type WebCoworkPort,
 } from "./api/cowork-port";
 export { commentMethods } from "./api/cowork-comments";
-export { dropUnsent, holdsUnsent } from "./api/cowork-unsent";
+export { dropUnsent, holdsUnsent, replyStore } from "./api/cowork-unsent";
 export { inTime } from "./api/cowork-wait";
 export { readSharedLines } from "./api/cowork-shared-model";
 export {

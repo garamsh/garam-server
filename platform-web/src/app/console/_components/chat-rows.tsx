@@ -5,6 +5,7 @@ import { MessagesSquare } from "lucide-react";
 import { MemberMark } from "@/components/member-mark";
 import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
+import { UnreadDot } from "@garam/design/components/unread-dot";
 import { cn } from "@garam/design/lib/utils";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
@@ -52,6 +53,7 @@ export function ChatRow({
   current?: boolean;
   onNavigate?: () => void;
 }) {
+  const t = useTranslator();
   return (
     <li>
       <IntentLink
@@ -62,7 +64,9 @@ export function ChatRow({
       >
         <ChatMark grn={chat.with} name={chat.name} size={22} />
         <span className="min-w-0 flex-1 truncate">{chat.name}</span>
-        <UnreadBadge count={chat.unread} />
+        {!current && chat.unread > 0 && (
+          <UnreadDot label={t("chat.unread", { count: chat.unread })} />
+        )}
       </IntentLink>
     </li>
   );
@@ -73,7 +77,7 @@ export type ReadAt = { now: string; timeZone: string };
 
 /**
  * One chat in the page's own list, which a phone shows in place of the
- * menu's: its last message under its name and when it was said.
+ * menu's: its name and when its last message was said.
  */
 export function ChatPreviewRow({
   org,
@@ -100,26 +104,24 @@ export function ChatPreviewRow({
         className="flex h-16 min-w-0 items-center gap-3 px-4 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
       >
         <ChatMark grn={chat.with} name={chat.name} size={44} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-baseline gap-2">
-            <span className="min-w-0 flex-1 truncate font-semibold">
-              {chat.name}
-            </span>
-            {when && chat.at && (
-              <time
-                dateTime={chat.at}
-                className="shrink-0 text-caption text-muted-foreground"
-              >
-                {when}
-              </time>
-            )}
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-semibold">
+            {chat.name}
           </span>
-          <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">
-              {chat.last}
-            </span>
-            <UnreadBadge count={chat.unread} />
-          </span>
+          {chat.unread > 0 && (
+            <UnreadDot
+              label={t("chat.unread", { count: chat.unread })}
+              className="size-2"
+            />
+          )}
+          {when && chat.at && (
+            <time
+              dateTime={chat.at}
+              className="shrink-0 text-caption text-muted-foreground"
+            >
+              {when}
+            </time>
+          )}
         </span>
       </IntentLink>
     </li>
@@ -153,17 +155,5 @@ export function CandidateRow({
         )}
       </IntentLink>
     </li>
-  );
-}
-
-/** How many messages wait unread, said as a badge; nothing at zero. */
-export function UnreadBadge({ count }: { count: number }) {
-  const t = useTranslator();
-  if (count <= 0) return null;
-  return (
-    <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
-      <span aria-hidden>{count}</span>
-      <span className="sr-only">{t("chat.unread", { count })}</span>
-    </span>
   );
 }

@@ -12,7 +12,14 @@ vi.mock("@/features/orgs/actions", () => ({
 }));
 
 function typed() {
-  render(<Composer org="acme" to="grn:acme/iam/bot/rex" placeholder="Write" />);
+  render(
+    <Composer
+      org="acme"
+      me={null}
+      to="grn:acme/iam/bot/rex"
+      placeholder="Write"
+    />,
+  );
   return screen.getByRole("textbox");
 }
 
