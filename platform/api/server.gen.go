@@ -9727,7 +9727,7 @@ type ServerInterface interface {
 	// StartCoworkUpload Start sending a file in parts. Requires `iam:document.write` on the page the file goes to.
 	// (POST /v1/orgs/{org}/cowork/uploads)
 	StartCoworkUpload(w http.ResponseWriter, r *http.Request, org Org)
-	// CancelCoworkUpload Give an upload up. Requires `iam:document.write` on the page the file goes to.
+	// CancelCoworkUpload Give an upload up.
 	// (DELETE /v1/orgs/{org}/cowork/uploads/{upload})
 	CancelCoworkUpload(w http.ResponseWriter, r *http.Request, org Org, coworkUploadID CoworkUploadID)
 	// GetCoworkUpload Read an upload and the parts it holds. Requires `iam:document.write` on the page the file goes to.
