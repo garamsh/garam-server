@@ -72,7 +72,12 @@ func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Org
 // Groups, Projects, Memberships, and Invitations.
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete org", org.ErrOrgNotFound,
-		func(q *db.Queries) (int64, error) { return q.DeleteOrg(ctx, g.String()) })
+		func(q *db.Queries) (int64, error) {
+			if err := q.LockPages(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			return q.DeleteOrg(ctx, g.String())
+		})
 }
 
 // CountOrgContents counts the Groups, Projects, Memberships and

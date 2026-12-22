@@ -15,7 +15,8 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// changeMembers runs fn in a transaction that holds the org row's lock,
+// changeMembers runs fn in a transaction that holds the lock on the org's
+// pages (LockPages), taken before any row, and the org row's lock,
 // so two changes to one org's members line up and the owner count fn
 // reads cannot move under it (ADR-0241 item 4). A missing org is
 // ErrMemberNotFound, as it is for the pair the caller named. The marks
@@ -26,6 +27,9 @@ func (s *Store) changeMembers(ctx context.Context, op string, orgGRN grn.GRN, fn
 		return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := db.New(tx).LockPages(ctx, orgGRN.String()); err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
 	var locked string
 	if err := tx.QueryRow(ctx, `SELECT grn FROM orgs WHERE grn = $1 FOR UPDATE`, orgGRN.String()).Scan(&locked); err != nil {
 		return pgxerr.Classify(err, op, org.ErrMemberNotFound, nil)

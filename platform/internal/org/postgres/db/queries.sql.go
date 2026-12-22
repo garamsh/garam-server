@@ -1090,12 +1090,35 @@ const lockGroupPages = `-- name: LockGroupPages :exec
 SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = $1::text
 `
 
+// LockPages of the organization a group is in.
+func (q *Queries) LockGroupPages(ctx context.Context, groupGrn string) error {
+	_, err := q.db.Exec(ctx, lockGroupPages, groupGrn)
+	return err
+}
+
+const lockPages = `-- name: LockPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
 // Takes the lock under which an organization's pages move, are
 // restricted and are listed, so a person who leaves the organization, a
 // list that changes and a team deleted together see one another's
-// managers.
-func (q *Queries) LockGroupPages(ctx context.Context, groupGrn string) error {
-	_, err := q.db.Exec(ctx, lockGroupPages, groupGrn)
+// managers. A transaction takes it before any row: a list that changes
+// holds it while it marks the people, bots and teams on the list for the
+// policy feed, so one that had marked them first and then asked for the
+// lock would wait for it in a circle.
+func (q *Queries) LockPages(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockPages, orgGrn)
+	return err
+}
+
+const lockProjectPages = `-- name: LockProjectPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = $1::text
+`
+
+// LockPages of the organization a project is in.
+func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error {
+	_, err := q.db.Exec(ctx, lockProjectPages, projectGrn)
 	return err
 }
 

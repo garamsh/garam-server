@@ -108,12 +108,14 @@ func (s *Store) AddProjectMember(ctx context.Context, projectGRN, memberGRN grn.
 	if err := org.CheckMemberOrg(projectGRN, memberGRN); err != nil {
 		return err
 	}
-	n, err := s.q.AddProjectMember(ctx, db.AddProjectMemberParams{
-		ProjectGrn: projectGRN.String(),
-		MemberGrn:  memberGRN.String(),
+	n, err := s.changeMembership(ctx, "add project member", func(q *db.Queries) (int64, error) {
+		if err := q.LockProjectPages(ctx, projectGRN.String()); err != nil {
+			return 0, err
+		}
+		return q.AddProjectMember(ctx, db.AddProjectMemberParams{ProjectGrn: projectGRN.String(), MemberGrn: memberGRN.String()})
 	})
 	if err != nil {
-		return pgxerr.Classify(err, "add project member", nil, nil)
+		return err
 	}
 	if n == 0 {
 		return org.ErrRegistrationNotActive
@@ -124,11 +126,17 @@ func (s *Store) AddProjectMember(ctx context.Context, projectGRN, memberGRN grn.
 // RemoveProjectMember removes a member from the Project, or returns
 // ErrProjectMemberNotFound.
 func (s *Store) RemoveProjectMember(ctx context.Context, projectGRN, memberGRN grn.GRN) error {
-	n, err := s.q.RemoveProjectMember(ctx, db.RemoveProjectMemberParams{
-		ProjectGrn: projectGRN.String(),
-		MemberGrn:  memberGRN.String(),
+	const op = "remove project member"
+	n, err := s.changeMembership(ctx, op, func(q *db.Queries) (int64, error) {
+		if err := q.LockProjectPages(ctx, projectGRN.String()); err != nil {
+			return 0, err
+		}
+		return q.RemoveProjectMember(ctx, db.RemoveProjectMemberParams{ProjectGrn: projectGRN.String(), MemberGrn: memberGRN.String()})
 	})
-	return classifyRows(n, err, "remove project member", org.ErrProjectMemberNotFound)
+	if err != nil {
+		return err
+	}
+	return classifyRows(n, nil, op, org.ErrProjectMemberNotFound)
 }
 
 // ListProjectMembers returns the GRNs of the Project's members.

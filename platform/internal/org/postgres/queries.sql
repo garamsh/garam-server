@@ -78,12 +78,23 @@ UPDATE groups SET
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
 
--- name: LockGroupPages :exec
+-- name: LockPages :exec
 -- Takes the lock under which an organization's pages move, are
 -- restricted and are listed, so a person who leaves the organization, a
 -- list that changes and a team deleted together see one another's
--- managers.
+-- managers. A transaction takes it before any row: a list that changes
+-- holds it while it marks the people, bots and teams on the list for the
+-- policy feed, so one that had marked them first and then asked for the
+-- lock would wait for it in a circle.
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
+
+-- name: LockGroupPages :exec
+-- LockPages of the organization a group is in.
 SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = @group_grn::text;
+
+-- name: LockProjectPages :exec
+-- LockPages of the organization a project is in.
+SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = @project_grn::text;
 
 -- name: UnmanagedPages :many
 -- The pages of the group's organization that are shared only to those

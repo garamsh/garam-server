@@ -12,6 +12,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -155,4 +156,124 @@ func TestCoworkAccess_ADeleteTakesOnlyTheSubtreeItWasAskedAbout(t *testing.T) {
 	require.NoError(t, f.store.PurgeNode(ctx, f.org, f.owner, top.ID, true, checked))
 	_, err = f.store.Node(ctx, f.org, low.ID)
 	assert.ErrorIs(t, err, document.ErrUnknownNode)
+}
+
+const (
+	raceProject = "grn:acme/iam/project/race"
+	raceBot     = "grn:acme/iam/bot/reg-race"
+)
+
+// raceMember puts raceOther and the bot they own in the organization, a
+// team and a project of it, where they are not.
+func (f *accessFeed) raceMember() {
+	f.t.Helper()
+	execSQL(f.t, f.pool, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'kim', now(), now()) ON CONFLICT DO NOTHING`, raceOther)
+	execSQL(f.t, f.pool, `INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ($1, $2, 'member', now())
+		ON CONFLICT (org_grn, user_grn) DO UPDATE SET suspended_at = NULL`, outboxOrg, raceOther)
+	execSQL(f.t, f.pool, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+		VALUES ($1, $2, $3, 'race', 'active', 'on_this_pc', 'Makes.', 1) ON CONFLICT DO NOTHING`, raceBot, outboxOrg, raceOther)
+	execSQL(f.t, f.pool, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'race', now(), now()) ON CONFLICT DO NOTHING`, raceTeam, outboxOrg)
+	execSQL(f.t, f.pool, `INSERT INTO projects (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'race', now(), now()) ON CONFLICT DO NOTHING`, raceProject, outboxOrg)
+	for _, member := range []string{raceOther, raceBot} {
+		execSQL(f.t, f.pool, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2) ON CONFLICT DO NOTHING`, raceTeam, member)
+		execSQL(f.t, f.pool, `INSERT INTO project_members (project_grn, member_grn) VALUES ($1, $2) ON CONFLICT DO NOTHING`, raceProject, member)
+	}
+}
+
+// memberChanges is every way a member, a team or a project changes that
+// marks people and their bots for the policy feed, as a page's list does.
+func (f *accessFeed) memberChanges() map[string]func(ctx context.Context) error {
+	f.t.Helper()
+	named := func(raw string) grn.GRN {
+		g, err := grn.Parse(raw)
+		require.NoError(f.t, err)
+		return g
+	}
+	who, team, project := named(raceOther), named(raceTeam), named(raceProject)
+	orgs := orgpg.New(f.pool)
+	return map[string]func(ctx context.Context) error{
+		"out of the organization": func(ctx context.Context) error { return orgs.RemoveMember(ctx, f.org, who, "") },
+		"suspended": func(ctx context.Context) error {
+			_, err := orgs.SuspendMember(ctx, f.org, who, "")
+			return err
+		},
+		"deleted":           func(ctx context.Context) error { return userpg.New(f.pool).Delete(ctx, who) },
+		"out of a team":     func(ctx context.Context) error { return orgs.RemoveGroupMember(ctx, team, who) },
+		"into a team":       func(ctx context.Context) error { return orgs.AddGroupMember(ctx, team, who) },
+		"out of a project":  func(ctx context.Context) error { return orgs.RemoveProjectMember(ctx, project, who) },
+		"into a project":    func(ctx context.Context) error { return orgs.AddProjectMember(ctx, project, who) },
+		"the team deleted":  func(ctx context.Context) error { return orgs.DeleteGroup(ctx, team) },
+		"the whole deleted": func(ctx context.Context) error { return orgs.DeleteOrg(ctx, f.org) },
+	}
+}
+
+// TestCoworkAccess_AMemberChangeTakesThePagesLockBeforeARow holds the
+// order that keeps a change of a member and a page's list out of a
+// deadlock: while a list holds the lock on the pages, the change waits
+// with no row of the policy feed taken, so the list marks whom it names.
+func TestCoworkAccess_AMemberChangeTakesThePagesLockBeforeARow(t *testing.T) {
+	for name := range (&accessFeed{t: t}).memberChanges() {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newAccessFeed(t)
+			execSQL(t, f.pool, `UPDATE org_members SET role = 'owner' WHERE user_grn = $1`, f.owner)
+			f.raceMember()
+			switch name {
+			case "into a team":
+				execSQL(t, f.pool, `DELETE FROM group_members WHERE member_grn = $1`, raceOther)
+			case "into a project":
+				execSQL(t, f.pool, `DELETE FROM project_members WHERE member_grn = $1`, raceOther)
+			}
+			held, err := f.pool.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = held.Rollback(ctx) }()
+			_, err = held.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, f.org.String())
+			require.NoError(t, err)
+			done := make(chan error, 1)
+			go func() { done <- f.memberChanges()[name](ctx) }()
+			f.waiting()
+			_, err = held.Exec(ctx, `SELECT policy_outbox_mark(t, i) FROM (VALUES ('Iam::Bot', $1::text), ('Iam::User', $2),
+				('Iam::Team', $3), ('Iam::Org', $4)) v (t, i)`, raceBot, raceOther, raceTeam, outboxOrg)
+			require.NoError(t, err, "the list marks whom it names")
+			require.NoError(t, held.Commit(ctx))
+			require.NoError(t, <-done)
+		})
+	}
+}
+
+// TestCoworkAccess_AMemberChangeAndAShareDoNotWaitForEachOther runs the
+// two at once through their stores, many times over, as they meet by
+// chance: neither is refused for a deadlock.
+func TestCoworkAccess_AMemberChangeAndAShareDoNotWaitForEachOther(t *testing.T) {
+	const rounds = 40
+	for name := range (&accessFeed{t: t}).memberChanges() {
+		if name == "into a team" || name == "into a project" || name == "the whole deleted" {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newAccessFeed(t)
+			change := f.memberChanges()[name]
+			execSQL(t, f.pool, `UPDATE org_members SET role = 'owner' WHERE user_grn = $1`, f.owner)
+			page := f.page("Plans", "")
+			shares := []document.ShareDraft{
+				{Recipient: f.owner, Role: document.RoleManage}, {Recipient: raceBot, Role: document.RoleView},
+				{Recipient: raceTeam, Role: document.RoleView}, {Recipient: raceOther, Role: document.RoleView},
+			}
+			for range rounds {
+				f.raceMember()
+				var changed, shared error
+				var both sync.WaitGroup
+				both.Go(func() { changed = change(ctx) })
+				both.Go(func() { _, shared = f.store.SetShares(ctx, f.org, f.owner, page.ID, shares, nil) })
+				both.Wait()
+				require.NoError(t, changed)
+				if shared != nil {
+					require.ErrorIs(t, shared, document.ErrRecipient, "who is gone by then is nobody to share with")
+				}
+				_, err := f.store.SetShares(ctx, f.org, f.owner, page.ID, shares[:1], nil)
+				require.NoError(t, err)
+			}
+		})
+	}
 }
