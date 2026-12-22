@@ -39,8 +39,8 @@ type ownOrg struct {
 	name string
 }
 
-// ownOrgs answers the organizations who is an active member of, by name,
-// or the one only names. Any other is not there.
+// ownOrgs answers the organizations who is an active member of, by
+// name, or the one only names. Any other is not there.
 func (s *Server) ownOrgs(ctx context.Context, who grn.GRN, only *string) ([]ownOrg, error) {
 	held, err := s.orgs.ListOrgsByMember(ctx, who, listfilter.Filter{})
 	if err != nil {
@@ -146,9 +146,9 @@ func (p places) after(part string) listfilter.Cursor {
 }
 
 // mergeParts takes a page of size from the heads of parts, each in its
-// own order and holding one entry more than a page where it has as much,
-// by the order before gives. It answers the token of the next page, nil
-// where no part has more.
+// own order and holding one entry more than a page where it has as
+// much, by the order before gives. It answers the token of the next
+// page, nil where no part has more.
 func mergeParts[T any](parts map[string][]T, size int, at places, before func(a, b T) int, cursor func(T) listfilter.Cursor) ([]T, *string) {
 	keys := slices.Sorted(maps.Keys(parts))
 	taken := map[string]int{}

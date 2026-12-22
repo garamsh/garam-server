@@ -87,8 +87,8 @@ func (s *Server) doneIn(r *http.Request, t taskReader, q document.TaskQuery, max
 }
 
 // countDone is how many done tasks of the reader's q asks for, up to
-// max. The index holds whose Inbox a task is in and when it was done, so
-// they are counted by it and none is opened.
+// max. The index holds whose Inbox a task is in and when it was done,
+// so they are counted by it and none is opened.
 func (s *Server) countDone(r *http.Request, t taskReader, q document.TaskQuery, max int) (int, error) {
 	q.Who, q.Org, q.Done, q.Max = t.who.GRN, t.org, true, document.MaxDoneTasks
 	n := 0
@@ -234,7 +234,8 @@ func (s *Server) doneList(r *http.Request, t taskReader, q document.TaskQuery, p
 	return out, err
 }
 
-// listedTask is a task of one organization's part of a list of them all.
+// listedTask is a task of one organization's part of a list of them
+// all.
 type listedTask struct {
 	page document.TaskPage
 	task apigen.CoworkTask
@@ -245,8 +246,8 @@ type taskPart struct {
 	counts apigen.CoworkTaskCounts
 }
 
-// everyTasks answers a page of the caller's tasks of every organization,
-// each read by after.
+// everyTasks answers a page of the caller's tasks of every
+// organization, each read by after.
 func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, p listfilter.Page,
 	after func(*http.Request, taskReader, listfilter.Cursor) ([]document.TaskPage, apigen.CoworkTaskCounts, error),
 	check func(listfilter.Cursor) error, before func(a, b document.TaskPage) int, cursor func(document.TaskPage) listfilter.Cursor,
@@ -315,7 +316,8 @@ func (s *Server) writeTasks(w http.ResponseWriter, out apigen.CoworkTaskList, er
 	writeJSON(w, http.StatusOK, out)
 }
 
-// ListMyCoworkTasks lists the caller's open tasks in every organization.
+// ListMyCoworkTasks lists the caller's open tasks in every
+// organization.
 func (s *Server) ListMyCoworkTasks(w http.ResponseWriter, r *http.Request, params apigen.ListMyCoworkTasksParams) {
 	who, err := s.inboxPerson(r)
 	if err != nil {

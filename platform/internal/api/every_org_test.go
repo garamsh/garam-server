@@ -110,9 +110,9 @@ func TestListMyChats_FailsWhereNoOrganizationWasRead(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
 }
 
-// TestListMyChats_PagesLoseAndRepeatNothingAcrossAFailure holds that the
-// token keeps each organization's own place, so one that fails between
-// two pages goes on from where it was once it answers again.
+// TestListMyChats_PagesLoseAndRepeatNothingAcrossAFailure holds that
+// the token keeps each organization's own place, so one that fails
+// between two pages goes on from where it was once it answers again.
 func TestListMyChats_PagesLoseAndRepeatNothingAcrossAFailure(t *testing.T) {
 	f := newEveryOrgFixture(t)
 	for _, o := range []grn.GRN{f.acme, f.beta} {
