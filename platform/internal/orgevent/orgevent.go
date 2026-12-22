@@ -93,7 +93,8 @@ type Store interface {
 	// names.
 	Events(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]Event, error)
 	// SendMail keeps one mail from sender and one delivery for each
-	// member of org at that moment, in one transaction.
+	// member of org at that moment who is not suspended there, in one
+	// transaction.
 	SendMail(ctx context.Context, org, sender grn.GRN, subject, body string) (Mail, error)
 	// MailOf answers the mails sent to user from the organizations of
 	// asks for, newest first, after the one f names.

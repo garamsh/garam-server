@@ -70,6 +70,17 @@ func TestOrgEventStore_EventsAndMailHoldAgainstTheSchema(t *testing.T) {
 	assert.Equal(t, "Nothing ships on Friday.", mine[0].Body)
 	assert.Equal(t, "orgevent", mine[0].OrgName)
 
+	_, err = w.orgs.SuspendMember(ctx, w.org, late, org.RoleMember)
+	require.NoError(t, err)
+	after, err := store.SendMail(ctx, w.org, w.owner, "Later", "Not for the suspended.")
+	require.NoError(t, err)
+	assert.Equal(t, 2, after.Recipients, "a suspended member is sent nothing")
+	got, err = store.MailOf(ctx, late, orgevent.From{}, listfilter.Filter{Limit: 100})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	_, err = w.pool.Exec(ctx, `DELETE FROM org_mail WHERE id = $1`, after.ID)
+	require.NoError(t, err)
+
 	// Mails of one instant fall on one page or the next, none twice.
 	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 	for _, subject := range []string{"one", "two", "three"} {

@@ -752,9 +752,9 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   and not copied (`iam:event.read`). An administrator mails every member
   the organization has at that moment (`iam:mail.send`): a subject of up
   to 200 characters and a message of up to 32 KiB of text, kept in the
-  platform with one delivery for each member and no outbound email. A
-  member who joins later does not read it, one who leaves keeps what they
-  were sent, and a member reads their own mail from every organization
+  platform with one delivery for each member who is not suspended and no
+  outbound email. A member who joins later does not read it, one who
+  leaves or is suspended keeps what they were sent, and a member reads their own mail from every organization
   without a permission, beside what Cowork pages tell them, in the
   desktop Inbox and in the console's Mail screen
 ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the

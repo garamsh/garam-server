@@ -47,7 +47,7 @@ const insertOrgMailRecipients = `-- name: InsertOrgMailRecipients :one
 WITH reached AS (
     INSERT INTO org_mail_recipients (mail_id, user_grn, sent_at)
     SELECT $1::uuid, m.user_grn, $2::timestamptz
-    FROM org_members m WHERE m.org_grn = $3
+    FROM org_members m WHERE m.org_grn = $3 AND m.suspended_at IS NULL
     RETURNING 1
 )
 SELECT count(*) FROM reached

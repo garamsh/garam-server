@@ -55,7 +55,7 @@ RETURNING id, org_grn, sender_grn, subject, body, sent_at;
 WITH reached AS (
     INSERT INTO org_mail_recipients (mail_id, user_grn, sent_at)
     SELECT @mail_id::uuid, m.user_grn, @sent_at::timestamptz
-    FROM org_members m WHERE m.org_grn = @org_grn
+    FROM org_members m WHERE m.org_grn = @org_grn AND m.suspended_at IS NULL
     RETURNING 1
 )
 SELECT count(*) FROM reached;
