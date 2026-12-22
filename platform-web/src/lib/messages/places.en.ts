@@ -1,16 +1,17 @@
 // The words of the places screens: the list, a cluster's page, its
 // keys and the connect wizards, in English. Merged into `en` in en.ts.
 export const placesEn = {
-  "places.pageTitle": "Clusters — garam",
+  "places.pageTitle": "Bot clusters — garam",
   "places.subject": "this organization's clusters",
   "places.clustersSubject": "this organization's clusters",
   "places.appsSubject": "this organization's app clusters",
-  "places.register": "Register a cluster",
-  "places.none.title": "No cluster yet",
-  "places.none.body": "Bots run on a cluster you register.",
+  "places.register": "Register a bot cluster",
+  "places.lead":
+    "The Kubernetes clusters your organization's bots run on. You don't need one for bots on a PC.",
+  "places.none.title": "No bot cluster yet",
   "places.table": "Clusters",
   "places.search": "Search clusters",
-  "places.empty": "No clusters yet",
+  "places.empty": "No bot clusters yet",
   "places.col.place": "Cluster",
   "places.col.kind": "Kind",
   "places.col.status": "Status",

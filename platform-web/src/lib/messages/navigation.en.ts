@@ -16,7 +16,7 @@ export const navigationEn = {
   "nav.groups": "Teams",
   "nav.settings": "Settings",
   "nav.connections": "App connections",
-  "nav.places": "Clusters",
+  "nav.places": "Bot clusters",
   "nav.apps": "Apps",
   "nav.permissions": "Permissions",
   "nav.audit": "Access log",

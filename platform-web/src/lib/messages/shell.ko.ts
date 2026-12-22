@@ -41,7 +41,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.admin.teams": "팀",
   "shell.admin.projects": "프로젝트",
   "shell.admin.permissions": "권한",
-  "shell.admin.clusters": "클러스터",
+  "shell.admin.clusters": "봇 클러스터",
   "shell.admin.apps": "앱",
   "shell.admin.connections": "앱 연결",
   "shell.admin.audit": "접근 기록",

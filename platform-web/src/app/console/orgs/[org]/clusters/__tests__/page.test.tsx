@@ -52,8 +52,8 @@ describe("the clusters list's clusters", () => {
     const { container } = await renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Clusters/ }),
-    ).toHaveTextContent("Clusters1");
+      screen.getByRole("heading", { level: 1, name: /Bot clusters/ }),
+    ).toHaveTextContent("Bot clusters1");
     expect(
       screen.getByRole("link", { name: "Field cluster one" }),
     ).toHaveAttribute("href", "/console/orgs/acme/clusters/field-one");
@@ -120,8 +120,8 @@ describe("the clusters list's clusters", () => {
     await renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Clusters/ }),
-    ).toHaveTextContent("Clusters1");
+      screen.getByRole("heading", { level: 1, name: /Bot clusters/ }),
+    ).toHaveTextContent("Bot clusters1");
     const [, row] = screen.getAllByRole("row");
     expect(
       within(row).getByRole("link", { name: "Field cluster one" }),
@@ -140,7 +140,7 @@ describe("the clusters list's clusters", () => {
     await renderPage();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /Clusters/ }),
+      screen.getByRole("heading", { level: 1, name: /Bot clusters/ }),
     ).toHaveTextContent("Clusters2");
     // The one is not connected; the other is a control service nothing
     // pairs with it.
@@ -209,7 +209,7 @@ describe("the clusters list's clusters", () => {
   it("offers one way to add a cluster, and no second Connect button", async () => {
     await renderPage();
 
-    expect(screen.getAllByText("Register a cluster")).toHaveLength(1);
+    expect(screen.getAllByText("Register a bot cluster")).toHaveLength(1);
     expect(
       screen.queryByRole("button", { name: "Connect a cluster" }),
     ).not.toBeInTheDocument();
@@ -240,7 +240,7 @@ describe("the clusters list's clusters", () => {
 
     await renderPage();
 
-    expect(screen.getByText("Register a cluster")).toBeInTheDocument();
+    expect(screen.getByText("Register a bot cluster")).toBeInTheDocument();
   });
 
   it("opens the connect dialog when the address asks for it", async () => {
@@ -261,8 +261,8 @@ describe("the clusters list's clusters", () => {
     await renderPage();
 
     // The banner says it once; no empty list under it says it again.
-    expect(screen.getByText("No cluster yet")).toBeInTheDocument();
-    expect(screen.queryByText("No clusters yet")).not.toBeInTheDocument();
+    expect(screen.getByText("No bot cluster yet")).toBeInTheDocument();
+    expect(screen.queryByText("No bot clusters yet")).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
@@ -278,7 +278,7 @@ describe("the clusters list's clusters", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "You can't view this organization's clusters",
     );
-    expect(screen.queryByText("No clusters yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No bot clusters yet")).not.toBeInTheDocument();
   });
 
   it("says the API is unreachable rather than reporting no operators", async () => {
@@ -289,7 +289,7 @@ describe("the clusters list's clusters", () => {
     await renderPage();
 
     expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the API");
-    expect(screen.queryByText("No clusters yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No bot clusters yet")).not.toBeInTheDocument();
   });
 
   it("lists the plugin registries with a form to set a credential, folded under Advanced", async () => {

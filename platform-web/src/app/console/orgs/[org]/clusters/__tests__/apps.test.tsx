@@ -71,8 +71,8 @@ describe("the clusters list's apps", () => {
       screen.getByText("You can't view this organization's app clusters"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 1, name: /Clusters/ }),
-    ).toHaveTextContent(/^Clusters$/);
+      screen.getByRole("heading", { level: 1, name: /Bot clusters/ }),
+    ).toHaveTextContent(/^Bot clusters$/);
   });
 
   it("registers a cluster by its name alone where the connector is installed", async () => {
@@ -80,10 +80,12 @@ describe("the clusters list's apps", () => {
     await renderPlaces();
 
     await user.click(
-      screen.getByRole("button", { name: "Register a cluster" }),
+      screen.getByRole("button", { name: "Register a bot cluster" }),
     );
 
-    const dialog = screen.getByRole("dialog", { name: "Register a cluster" });
+    const dialog = screen.getByRole("dialog", {
+      name: "Register a bot cluster",
+    });
     expect(within(dialog).getAllByRole("textbox")).toHaveLength(1);
     expect(within(dialog).getByRole("textbox", { name: "Name" })).toBeVisible();
   });
@@ -98,7 +100,7 @@ describe("the clusters list's apps", () => {
     await renderPlaces();
 
     expect(
-      screen.getByRole("link", { name: "Register a cluster" }),
+      screen.getByRole("link", { name: "Register a bot cluster" }),
     ).toHaveAttribute("href", "/console/orgs/acme/apps");
   });
 
@@ -115,7 +117,7 @@ describe("the clusters list's apps", () => {
 
     await renderPlaces();
 
-    expect(screen.getByText("No cluster yet")).toBeInTheDocument();
+    expect(screen.getByText("No bot cluster yet")).toBeInTheDocument();
   });
 
   it("says nothing of a missing cluster where one is registered", async () => {
@@ -127,7 +129,7 @@ describe("the clusters list's apps", () => {
 
     await renderPlaces();
 
-    expect(screen.queryByText("No cluster yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No bot cluster yet")).not.toBeInTheDocument();
   });
 
   it("says nothing of a missing cluster where the list was not read", async () => {
@@ -143,6 +145,6 @@ describe("the clusters list's apps", () => {
 
     await renderPlaces();
 
-    expect(screen.queryByText("No cluster yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No bot cluster yet")).not.toBeInTheDocument();
   });
 });

@@ -226,7 +226,7 @@ describe("the menu", () => {
       "Teams",
       "Permissions",
       "Access log",
-      "Clusters",
+      "Bot clusters",
       "Apps",
       "Settings",
     ]);
@@ -271,7 +271,7 @@ describe("the menu", () => {
     renderSidebar("owner");
 
     expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Clusters" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Bot clusters" })).toHaveAttribute(
       "aria-current",
       "page",
     );
