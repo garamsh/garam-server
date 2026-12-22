@@ -3104,6 +3104,10 @@ ADRs:
   readers may read all that was read; one switch turns errands off; adds
   to 0368, 0374 and 0381; supersedes 0278 and 0280 in part and 0354's
   menu; accepted, not built
+- [0396](./adr/0396-a-cluster-bots-status-is-reported-for-one-bot-at-a-time.md)
+  — a cluster bot's status report is of one bot, under its own
+  credential and epoch; supersedes in part ADR-0395 (decision 3);
+  accepted
 - [0397](./adr/0397-after-launch-a-release-is-v0-1-n-and-only-the-highest-is-latest.md)
   — a release is `v0.1.N`, before it `v0.1.N-dev.M` or `v0.1.N-rc.M`,
   and every other tag is refused; only the highest `v0.1.N` is latest;

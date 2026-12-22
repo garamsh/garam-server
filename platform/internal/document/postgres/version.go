@@ -421,7 +421,7 @@ func (s *Store) versionAt(ctx context.Context, q *queries, org grn.GRN, cur docu
 	own := changes[made-1]
 	out := document.NodeVersion{
 		Version: v, Kind: kindEdit, Title: fields.Title, Parent: kept.Parent, Body: kept.Body, Properties: fields.Properties,
-		Sheet: fields.Sheet, Editor: own.By, Authors: []string{own.By}, At: own.At,
+		Sheet: fields.Sheet, FileID: kept.FileID, Editor: own.By, Authors: []string{own.By}, At: own.At,
 	}
 	if !revised {
 		return out, nil
@@ -777,7 +777,7 @@ func withValue(p document.Properties, id string, from document.Properties) docum
 
 func sameContent(a, b document.Node) (bool, error) {
 	was, err := document.WasOf(document.FieldsOf(a), document.FieldsOf(b))
-	return a.Body == b.Body && was.Empty(), err
+	return a.Body == b.Body && sameFile(a.File, b.File) && was.Empty(), err
 }
 
 // takeBackBody undoes what the principal of wrote in next's body, and

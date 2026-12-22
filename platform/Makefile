@@ -84,7 +84,7 @@ GARAM_API = $(call pinned-module-dir,github.com/garamsh/garam/api)
 CLUSTER_CONNECTION_SPEC = $(call pinned-module-dir,github.com/garamsh/garam/bot/api)/cluster-connection/v1alpha1/openapi.yaml
 
 # The stack the suites below run against: postgres, the openbao
-# `integration` signs against, and the backend policy-service asks the
+# `integration` signs against, the rustfs it keeps objects in, and the backend policy-service asks the
 # policy service of.
 stack-up:
 	@$(MAKE) --no-print-directory -C ../deploy/local db-up backend-up
@@ -107,8 +107,9 @@ E2E_PKGS = $(call go-test-pkgs,./tests/e2e/...)
 E2E_TEST_FILES = $(call go-test-files,./tests/e2e/...)
 
 # integration runs the store round-trips and the services over them in
-# process, against real Postgres, and the Transit custodian against the
-# dev OpenBao (see deploy/local's db-up).
+# process, against real Postgres, the Transit custodian against the
+# dev OpenBao and the object store's port against the dev RustFS (see
+# deploy/local's db-up).
 #
 # integration-<k>of<n> runs one shard of it and leaves the names it ran
 # in SHARDS_RAN_DIR; shards-check fails unless the shards recorded
@@ -116,13 +117,15 @@ E2E_TEST_FILES = $(call go-test-files,./tests/e2e/...)
 # (tooling/ci/go-test-shard.sh). It needs no stack.
 INTEGRATION_TIMEOUT := 20m
 INTEGRATION_ENV = GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' GARAM_TEST_OPENBAO_ADDR='https://$(OPENBAO_HOST_ADDR)' \
-	GARAM_TEST_OPENBAO_CONTAINER='$(OPENBAO_CONTAINER)'
+	GARAM_TEST_OPENBAO_CONTAINER='$(OPENBAO_CONTAINER)' \
+	GARAM_TEST_S3_ENDPOINT='http://$(RUSTFS_HOST_ADDR)'
 
 define integration-needs
-	@echo 'integration: $(words $(INTEGRATION_PKGS)) packages, $(words $(INTEGRATION_TEST_FILES)) test files, against $(TEST_DB_NAME) and the openbao at $(OPENBAO_HOST_ADDR)'
+	@echo 'integration: $(words $(INTEGRATION_PKGS)) packages, $(words $(INTEGRATION_TEST_FILES)) test files, against $(TEST_DB_NAME), the openbao at $(OPENBAO_HOST_ADDR) and the rustfs at $(RUSTFS_HOST_ADDR)'
 	@test -n '$(INTEGRATION_PKGS)' || { echo 'integration: nothing to run — no package under ./tests/integration/... holds a test file'; exit 1; }
 	@test -n '$(TEST_DATABASE_URL)' || { echo "integration: no postgres published on this host — run make -C platform stack-up" >&2; exit 1; }
 	@test -n '$(OPENBAO_HOST_ADDR)' && test -n '$(OPENBAO_CONTAINER)' || { echo "integration: no openbao published on this host — run make -C platform stack-up" >&2; exit 1; }
+	@test -n '$(RUSTFS_HOST_ADDR)' || { echo "integration: no rustfs published on this host — run make -C platform stack-up" >&2; exit 1; }
 endef
 
 integration:

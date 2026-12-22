@@ -97,9 +97,9 @@ func (s *botService) ReportRuntimeState(_ context.Context, caller, botGRN grn.GR
 	return s.err
 }
 
-func (s *botService) ReportPresence(_ context.Context, caller, botGRN grn.GRN, epoch int, status presence.Status, _ bot.Fencing) error {
+func (s *botService) ReportPresence(_ context.Context, caller, botGRN grn.GRN, epoch int, doing presence.Doing, _ bot.Fencing) error {
 	s.presence = append(s.presence, stateReport{
-		call: call{operator: caller, subject: botGRN}, epoch: epoch, state: string(status)})
+		call: call{operator: caller, subject: botGRN}, epoch: epoch, state: string(doing.Status)})
 	return s.err
 }
 

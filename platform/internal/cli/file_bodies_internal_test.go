@@ -73,6 +73,10 @@ func (s *keptFiles) PutFile(_ context.Context, _ grn.GRN, _, id string, _ int, d
 	return document.Node{ID: id, Title: "report.pdf", Kind: document.NodeFile}, nil
 }
 
+func (*keptFiles) HoldPiece(document.Way, grn.GRN, string, string) (func(), error) {
+	return func() {}, nil
+}
+
 func (*keptFiles) Trail(context.Context, grn.GRN, string) ([]string, error) {
 	return []string{"report.pdf"}, nil
 }
@@ -142,16 +146,18 @@ func TestAPIHandler_TakesAFileOfUpTo8MiB(t *testing.T) {
 		return resp.StatusCode, problem.Detail
 	}
 
-	const orderTooLarge = "a file is at most 8 MiB"
+	// A Cowork file and an order's are each refused in their route's words.
+	const fileTooLarge = "a file is at most 8 MiB"
+	const coworkTooLarge = "a file is at most 8388608 bytes"
 	tests := []struct {
 		name, method, path string
 		status             int
 		refusal            string
 	}{
-		{"cowork page", http.MethodPut, base + "/pages/" + id + "/file?version=1", http.StatusOK, tooLarge},
-		{"cowork node", http.MethodPut, base + "/nodes/" + id + "/file", http.StatusOK, tooLarge},
-		{"order document", http.MethodPost, "/v1/store/files?name=a.txt", http.StatusCreated, orderTooLarge},
-		{"order result", http.MethodPost, "/v1/orgs/acme/product-orders/" + id + "/files?name=a.txt", http.StatusCreated, orderTooLarge},
+		{"cowork page", http.MethodPut, base + "/pages/" + id + "/file?version=1", http.StatusOK, coworkTooLarge},
+		{"cowork node", http.MethodPut, base + "/nodes/" + id + "/file", http.StatusOK, coworkTooLarge},
+		{"order document", http.MethodPost, "/v1/store/files?name=a.txt", http.StatusCreated, fileTooLarge},
+		{"order result", http.MethodPost, "/v1/orgs/acme/product-orders/" + id + "/files?name=a.txt", http.StatusCreated, fileTooLarge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

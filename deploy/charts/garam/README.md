@@ -584,6 +584,15 @@ whoever owns those systems. So is Sign in with Apple's key, a Secret
 holding the team's `.p8` file under `api.apple.privateKey.key`
 (`AuthKey.p8` by default), named by `api.apple.privateKey.secretName`
 and produced by whoever holds the Apple developer account.
+The Cowork file store's Secret, named by
+`api.coworkFiles.credentials.secretName`, holds the store's access key
+under `credentials.accessKeyKey` (`access-key` by default) and its
+secret key under `credentials.secretKeyKey` (`secret-key`), produced by
+whoever owns the store. The credential is limited to putting, getting,
+deleting and listing objects under `api.coworkFiles.prefix` of the
+bucket. `api.coworkFiles.endpoint`, `region`, `bucket`, `prefix` and the
+Secret are set together or not at all, and the render refuses a part of
+them (ADR-0385).
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`
@@ -1110,13 +1119,15 @@ covered and fails when a count is zero:
   `api.recreate`, for `Recreate` on the api and on nothing else.
 - `chart-owner-files` — the render of `ci/full-values.yaml`, which
   names the signing key's Secret for api and machine alike, Sign in
-  with Apple's key and the plugin registry credential key for api, and
-  the app connections' files and live channel SVID for both, read for
+  with Apple's key, the plugin registry credential key and the Cowork
+  file store's credential for api, and the app connections' files and
+  live channel SVID for both, read for
   how a Secret's files reach the process as files it owns, in each of
-  the ten copies the chart makes: the machine listener's key material
+  the eleven copies the chart makes: the machine listener's key material
   and the policy service's pair, installed 0600, the signing key, the
   app connections' files and the SVID of api and machine, and the Apple
-  key and the registry credential key of api, installed 0400. Each is made by an init container
+  key, the registry credential key and the file store's credential of
+  api, installed 0400. Each is made by an init container
   that sets no `runAsUser` of its own, so the file is owned by the
   pod's account, in a pod that names a non-root `runAsUser` and an
   `fsGroup`, onto a memory-backed directory the process mounts
@@ -1208,7 +1219,7 @@ what each is complete over is recorded here rather than inferred.
   whether a drain is refused, is not read, and a Node count the cluster
   lacks passes it.
 - `chart-owner-files` is complete over **the mode, owner and directory
-  of the ten copies, and the group and directory of the two OpenBao
+  of the eleven copies, and the group and directory of the two OpenBao
   identities**, as the render states them:
   the mode is what the copy's command installs and the owner is the
   account the copy runs as. It reads no running pod, so a runtime that

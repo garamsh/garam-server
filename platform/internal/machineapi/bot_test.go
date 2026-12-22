@@ -92,6 +92,11 @@ func TestServer_ReportsBotPresenceFromTheBotItself(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, status, body)
 	assert.Equal(t, []stateReport{{call: call{operator: held, subject: held}, epoch: 3, state: "online"}}, bots.presence)
 
+	status, body = send(t, self, http.MethodPut, route, `{"epoch":3,"status":"working"}`)
+	require.Equal(t, http.StatusNoContent, status, body)
+	require.Len(t, bots.presence, 2)
+	assert.Equal(t, "working", bots.presence[1].state, "a cluster's bot says it is at work")
+
 	for name, payload := range map[string]string{
 		"a status the domain does not name": `{"epoch":3,"status":"busy"}`,
 		"a body that is not an object":      `"online"`,
@@ -101,7 +106,7 @@ func TestServer_ReportsBotPresenceFromTheBotItself(t *testing.T) {
 			assert.Equal(t, http.StatusBadRequest, status, body)
 		})
 	}
-	assert.Len(t, bots.presence, 1, "a report the surface could not parse reached the service")
+	assert.Len(t, bots.presence, 2, "a report the surface could not parse reached the service")
 
 	bots.err = bot.ErrStaleEpoch
 	status, _ = send(t, self, http.MethodPut, route, `{"epoch":1,"status":"away"}`)

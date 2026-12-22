@@ -2,8 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -250,9 +248,7 @@ func (s *Server) legacyNode(r *http.Request, c *caller, n document.Node, parent 
 		body := n.Body
 		out.Body = &body
 	}
-	if n.File != nil {
-		out.File = &apigen.CoworkFile{MediaType: n.File.MediaType, Bytes: n.File.Bytes}
-	}
+	out.File = coworkFileToAPI(n.File)
 	return out
 }
 
@@ -913,16 +909,12 @@ func (s *Server) PutCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, document.MaxFileBytes+1))
+	data, release, err := s.readFile(w, r, c)
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeError(w, errBodyTooLarge)
-			return
-		}
-		writeError(w, errorx.Wrap(err, "request body", errorx.KindInvalidArgument))
+		writeError(w, err)
 		return
 	}
+	defer release()
 	n, err := s.cowork.PutFile(r.Context(), c.org, c.user.GRN.String(), id, 0, data)
 	if err != nil {
 		writeError(w, err)

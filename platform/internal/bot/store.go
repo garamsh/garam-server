@@ -50,10 +50,10 @@ type Store interface {
 	// fence admits first (ADR-0080).
 	ReportRuntimeState(ctx context.Context, botGRN grn.GRN, epoch int, state RuntimeState, fence Fencing) (*Bot, error)
 	// ReportPresence records that the bot assigned at epoch is
-	// status, into the organization's presence, or ErrStaleEpoch, in one
+	// doing, into the organization's presence, or ErrStaleEpoch, in one
 	// transaction the execution fence admits first (ADR-0280). A report
 	// the write floor turns away is accepted and changes nothing.
-	ReportPresence(ctx context.Context, botGRN grn.GRN, epoch int, status presence.Status, fence Fencing) error
+	ReportPresence(ctx context.Context, botGRN grn.GRN, epoch int, doing presence.Doing, fence Fencing) error
 	// CountByOrg counts the organization's bots, which deleting the
 	// organization removes with it. An
 	// organization that does not exist holds none, so the zero

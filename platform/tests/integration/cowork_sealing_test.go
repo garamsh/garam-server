@@ -29,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -48,7 +49,13 @@ const secret = "zqsecretqz"
 var sealedTables = []string{
 	"cowork_nodes", "cowork_node_versions", "cowork_files", "cowork_live_states", "cowork_live_updates",
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
-	"cowork_task_moves", "cowork_questions", "cowork_answers",
+	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_blobs",
+}
+
+// plainTables are those of sealedTables whose rows an unsealing writes
+// back: a file in the store is never in plaintext.
+func plainTables() []string {
+	return slices.DeleteFunc(slices.Clone(sealedTables), func(table string) bool { return table == "cowork_blobs" })
 }
 
 // sealedWorld is an organization holding a row in every sealed table.
@@ -59,7 +66,11 @@ type sealedWorld struct {
 	page, child string
 	task        string
 	file, room  string
-	keeper      grn.GRN
+	// sent is a page whose file is in files, and file one whose file an
+	// earlier server kept in the database.
+	sent   string
+	files  documentpg.Files
+	keeper grn.GRN
 }
 
 func newSealedWorld(t *testing.T, name string) sealedWorld {
@@ -67,7 +78,8 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	ctx := context.Background()
 	w := sealedWorld{registrationWorld: newRegistrationWorld(t, name), t: t}
 	engine := yjsEngine(t)
-	w.store = documentpg.New(w.pool, engine, spaceKeys(t))
+	w.files = filesIn(memory.New())
+	w.store = documentpg.New(w.pool, engine, spaceKeys(t)).WithFiles(w.files)
 	w.keeper = registration.NewBotGRN(w.org, "keeper")
 	ada, bob := w.owner.String(), w.sender.String()
 	loa := grnOf("bot", name+"-loa").String()
@@ -150,8 +162,9 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	file, err := w.store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: secret + ".txt", Kind: document.NodeFile})
 	require.NoError(t, err)
 	w.file = file.ID
-	_, err = w.store.PutFile(ctx, w.org, ada, file.ID, 0, []byte(secret+" bytes"))
-	require.NoError(t, err)
+	execSQL(t, w.pool, `INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, 'text/plain', $2)`, file.ID, []byte(secret+" bytes"))
+	require.NoError(t, w.store.Seal(ctx))
+	w.sent = uploadFile(t, w.store, w.org, ada, document.UploadDraft{Name: secret + " sent.txt"}, []byte(secret+" sent bytes")).ID
 	_, err = w.store.Comment(ctx, onPage(w.org, page.ID), bob, onWords(secret+" comment", secret+" body"), document.CommentTelling{})
 	require.NoError(t, err)
 	room, err := w.store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: secret + " room", Kind: document.NodeChatRoom})
@@ -210,8 +223,11 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	child, err := store.Node(ctx, w.org, w.child)
 	child.Size = 0
 	keep("child", child, err)
-	_, data, err := store.File(ctx, w.org, w.file)
-	keep("file", string(data), err)
+	store.WithFiles(w.files)
+	keep("file", string(fileBytes(w.t, store, w.org, w.file)), nil)
+	if w.sent != "" {
+		keep("sent", string(fileBytes(w.t, store, w.org, w.sent)), nil)
+	}
 	live, err := store.JoinLive(ctx, w.org, w.page)
 	keep("live", live, err)
 	comments, err := store.Comments(ctx, onPage(w.org, w.page), openThreads)
@@ -289,7 +305,7 @@ func TestCoworkSealing_NoTableHoldsWhatAPageSays(t *testing.T) {
 		assert.Contains(t, before, secret+said, "the store opens what it sealed")
 	}
 	require.NoError(t, w.store.Unseal(context.Background()))
-	assert.ElementsMatch(t, sealedTables, found(t, w.pool, secret), "the search finds what is in plaintext")
+	assert.ElementsMatch(t, plainTables(), found(t, w.pool, secret), "the search finds what is in plaintext")
 	assert.Positive(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_nodes WHERE links <> '{}'`))
 	assert.JSONEq(t, before, w.everything(w.store), "a row in plaintext reads as it did sealed")
 }
@@ -387,7 +403,12 @@ func TestCoworkSealing_PlaintextRowsAreSealedOnceByEveryProcessTogether(t *testi
 	ctx := context.Background()
 	w := newSealedWorld(t, "sealfill")
 	// More rows than two batches take, in the state the sealing finds
-	// them on its first day: no key yet.
+	// them on its first day: no key yet, which a file in the store has
+	// from its start.
+	_, err := w.store.TrashNode(ctx, w.org, w.owner.String(), w.sent, nil)
+	require.NoError(t, err)
+	require.NoError(t, w.store.PurgeNode(ctx, w.org, w.owner.String(), w.sent, true, nil))
+	w.sent = ""
 	for i := range 230 {
 		_, err := say(ctx, w.store, w.org, w.owner.String(), w.page, fmt.Sprintf("%s %d", secret, i))
 		require.NoError(t, err)
@@ -644,7 +665,7 @@ func TestCoworkSealing_WithoutItsRootKeyNothingIsWrittenInPlaintext(t *testing.T
 		"comment": func() error { _, err := say(ctx, closed, w.org, ada, w.page, secret); return err },
 		"post":    func() error { _, err := closed.PostRoomMessage(ctx, w.org, w.room, ada, secret, true); return err },
 		"put a file": func() error {
-			_, err := closed.PutFile(ctx, w.org, ada, w.file, 0, []byte(secret))
+			_, err := closed.WithFiles(w.files).PutFile(ctx, w.org, ada, w.file, 0, []byte(secret))
 			return err
 		},
 		"copy": func() error {
@@ -838,7 +859,7 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 
 	out, err := run("status")
 	require.NoError(t, err)
-	for _, table := range sealedTables {
+	for _, table := range plainTables() {
 		assert.Contains(t, out, table+": 0 rows in plaintext\n")
 	}
 	assert.Contains(t, out, w.org.String()+": version 1 seals new writes\n")
@@ -865,8 +886,8 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 
 	out, err = run("unseal")
 	require.NoError(t, err)
-	assert.Equal(t, "every cowork row is in plaintext\n", out)
-	for _, table := range sealedTables {
+	assert.Equal(t, "every cowork row but those of files in the store is in plaintext\n", out)
+	for _, table := range plainTables() {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table+` WHERE key_version > 0`), table)
 	}
 	assert.JSONEq(t, read, w.everything(w.store))
@@ -891,7 +912,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
 		VALUES ($1, $2, 'Written before', 'as it was', 'page', $3, $3, 0, 'a')`, old, acme.String(), ada)
 	execSQL(t, p, `INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, 'text/plain', 'kept')`, old)
-	require.NoError(t, m.Migrate(188), "the store is that of the last migration")
+	require.NoError(t, m.Migrate(194), "the store is that of the last migration")
 
 	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	page, err := store.Node(ctx, acme, old)
@@ -904,7 +925,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	require.Error(t, err, "the way back stops while a row is sealed")
 	assert.Contains(t, err.Error(), "garam cowork unseal")
 	require.NoError(t, m.Force(186))
-	require.NoError(t, m.Migrate(188), "back to the server that unseals")
+	require.NoError(t, m.Migrate(189), "back to the server that unseals")
 	require.NoError(t, store.Unseal(ctx))
 	require.NoError(t, m.Migrate(185))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes n JOIN cowork_files f ON f.node_id = n.id

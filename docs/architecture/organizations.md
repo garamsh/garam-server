@@ -531,13 +531,46 @@ page nothing narrows, and that what a page says is sealed
   refused (`cowork.live_update`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
-- A file node keeps one file of up to 8 MiB, and the Cowork holds at most
-  1 GiB per organization. Accepted and not built: files of any kind up
-  to 500 MiB, 10 GiB an organization, sealed in pieces under a key of
-  their own in an S3-compatible store, with every version's kept, a
-  deleted file's room counted for seven more days, and the files here
-  moved into it one at a time
-  ([ADR-0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)).
+- A file node keeps one file, 500 MiB at most, and an organization's
+  files take 10 GiB, both settings. Each is sealed in pieces of 4 MiB
+  under a key of its own and kept in an S3-compatible store
+  (`platform/internal/document/postgres/upload.go`; ADR-0385, and
+  garam's ADR 0387). What pages say, and the files kept in the database
+  before there was a store, take at most 1 GiB beside that. Without a
+  store no file is taken, and those in the database are read as before.
+- A file is sent as an upload of numbered parts. Its room is held from
+  the start, and a part is kept as it arrives, so one that broke off
+  goes on from `getCoworkUpload`. It lapses 24 hours after its last
+  part. The page, or its version, is made when the upload finishes. A
+  person or a bot has 20 open at once in an organization, and a bot's
+  whole upload is one of its writes. Who sends is asked about at every
+  part. Their unfinished uploads reserve a quarter of the organization's
+  room at most, or one file alone past it. Whoever started an upload
+  cancels it without the page, and so does an owner or an admin.
+- A process holds 16 pieces at once for what is sent and 16 for what is
+  taken: 4 of each for a person or a bot, a bot's counting against its
+  owner too, and half for an organization, past which it answers 429. A
+  piece has a minute to cross, and the next is read once it has left. A
+  download ends a minute after it starts plus a second for every
+  256 KiB it answers, and a range takes up one cut off.
+- A file goes with the last page and version that name it. Its room is
+  back once the store has deleted its objects: seven days later, a
+  setting, or at once for an upload given up. The rows in
+  `cowork_object_deletions` are those still to delete
+  (`000194_cowork_uploads.up.sql`).
+- A file is read whole or by one range, with `If-Range` against its
+  `ETag`, by a member or a registered bot; several ranges get the whole.
+  Only the pieces a range touches are read and opened, one at a time,
+  and a process keeps the last 16 opened, for a minute. Who asks is
+  decided on every request. An answer that cannot be completed ends
+  short of its `Content-Length`, with the connection dropped.
+- `?version=` reads the file that version had, and a revert takes the
+  file back. A version that recorded no file leaves the page's file as
+  it is.
+- `garam cowork files sweep` lists the objects under the deployment's
+  prefix that no row names and are older than 7 days, and deletes them
+  only with `--delete`.
+- Not built: the move of the files in the database (ADR-0385).
 - Members with `iam:document.write` pin up to 20 nodes for the whole
   organization; a pin is no version, and a reserved node or one in the
   trash is not pinned
@@ -628,18 +661,30 @@ a time and say which could not be read.
 Members and bots show whether they are online and what each was given
 to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)).
 
-- A participant (a member, a bot or an active registered bot) reports
-  `online`, `away` or `offline`; a report holds 90 seconds, then the
-  participant is offline. A member reports for themselves and for an
-  active registered bot they hold `iam:bot.pc-host` on, which its owner
-  holds through the bot-owner role, and for no one else
+- What runs a participant is a runner, and a status is what a runner
+  last said while it is heard
+  ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
+  A runner is a member's session in the organization or one bot's
+  process. What it said counts for 90 seconds after it was last heard,
+  read against garam's clock, so it ends with no write; where several
+  runners speak of one participant the strongest word holds, so closing
+  one browser leaves another's. Every change is kept, and the same word
+  within ten seconds writes nothing. A runner not heard for 30 days is
+  deleted when a runner is made: its owner's all, and a few of anyone's.
+  A cluster's bot that is moved to a new epoch or lineage stops being
+  `working` there and then, and is `online` until it says otherwise.
+- A member reports `online`, `away` or `offline` for themselves and for
+  an active registered bot they hold `iam:bot.pc-host` on, which its
+  owner holds through the bot-owner role, and for no one else
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)). An active
   registered bot also reports itself with its own credential
   ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
   which the desktop does every 30 seconds while it runs the bot. A
-  bot reports itself on the machine listener under its execution
+  cluster bot reports itself on the machine listener under its execution
   fence ([ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)),
-  and is shown its dot as a person is.
+  one bot to a report
+  ([ADR-0396](./adr/0396-a-cluster-bots-status-is-reported-for-one-bot-at-a-time.md)),
+  and may say `working`, which `listPresence` answers as `online`.
 - Every member reads the organization's presence and the work items of
   any of its participants; nothing of another organization is listed,
   and a participant who left is not.
@@ -666,13 +711,11 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 - `iam:presence.read`, `iam:presence.report`, `iam:work.read`,
   `iam:work.give` and `iam:work.update` decide; owners, administrators
   and members hold all five.
-- **Decided, not built: a status is told when it changes and ends by
-  itself**
+- **Decided, not built: a status is told as it changes**
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
-  What runs a participant holds a lease of 90 seconds: a PC for all its
-  bots in one request, a browser, a cluster bot's process. `working` is
-  added, with the page in hand, which only who may read the page is
-  told. An organization is told what a bot does in its own workspace,
+  A PC reports all its bots in one request. `working` is told to who
+  asks for it, with the page in hand, which only who may read the page
+  is told. An organization is told what a bot does in its own workspace,
   and not what it does for its owner. `streamPresence` sends the list
   once and then the changes. A bot is shown to who may read it, and a
   personal bot to its owner alone.

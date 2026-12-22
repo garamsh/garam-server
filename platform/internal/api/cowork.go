@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"mime"
 	"net/http"
 	"slices"
 
@@ -234,28 +233,6 @@ func (s *Server) PurgeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// GetCoworkFile downloads a file node's file. Whatever type it claims,
-// it is served as opaque bytes and never rendered.
-func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	n, data, err := s.cowork.File(r.Context(), c.org, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": n.Title}))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
-}
-
 // GetCoworkUsage answers how much the organization's Cowork holds.
 func (s *Server) GetCoworkUsage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
@@ -268,7 +245,12 @@ func (s *Server) GetCoworkUsage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkUsage{Bytes: used, Limit: document.SpaceLimitBytes})
+	files, err := s.cowork.FilesUsage(r.Context(), c.org)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkUsage{Bytes: used, Limit: document.SpaceLimitBytes, Files: filesUsageToAPI(files)})
 }
 
 // PinCoworkNode pins a node.
