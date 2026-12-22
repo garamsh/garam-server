@@ -54,7 +54,7 @@ func (top topWorld) move(title, after string) {
 // listed answers the titles at the top after the memory page.
 func (top topWorld) listed() []string {
 	top.t.Helper()
-	nodes, err := top.store.Children(context.Background(), top.w.org, "", false, document.Cursor{}, 100)
+	nodes, err := top.store.Children(context.Background(), top.w.org, "", document.Without{}, document.Cursor{}, 100)
 	require.NoError(top.t, err)
 	require.Equal(top.t, document.ReservedMemory, nodes[0].Reserved, "the memory page stays first")
 	titles := []string{}
@@ -66,7 +66,7 @@ func (top topWorld) listed() []string {
 
 func (top topWorld) positions() []string {
 	top.t.Helper()
-	nodes, err := top.store.Children(context.Background(), top.w.org, "", false, document.Cursor{}, 100)
+	nodes, err := top.store.Children(context.Background(), top.w.org, "", document.Without{}, document.Cursor{}, 100)
 	require.NoError(top.t, err)
 	out := []string{}
 	for _, n := range nodes {
