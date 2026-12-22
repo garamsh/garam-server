@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -34,14 +36,35 @@ func (m *memoryBotRecords) find(owner, g grn.GRN) *botrecord.PersonalBot {
 	return nil
 }
 
-func (m *memoryBotRecords) DeclarePersonal(_ context.Context, owner, g grn.GRN, name string) (botrecord.PersonalBot, error) {
+func (m *memoryBotRecords) DeclarePersonal(
+	_ context.Context, owner, g grn.GRN, d botrecord.Declaration,
+) (botrecord.PersonalBot, bool, error) {
 	held, _ := m.ListPersonal(context.Background(), owner)
-	if len(held) >= botrecord.MaxPersonalBots {
-		return botrecord.PersonalBot{}, botrecord.ErrTooManyBots
+	var free *botrecord.PersonalBot
+	for i := range m.personal {
+		b := &m.personal[i]
+		switch {
+		case b.Owner != owner || b.Name != d.Name:
+		case d.PC == "" && b.PC != "":
+			return botrecord.PersonalBot{}, false, botrecord.ErrOtherPC
+		case d.PC != "" && b.PC == d.PC:
+			b.PCName = d.PCName
+			return *b, false, nil
+		case d.PC != "" && b.PC == "" && free == nil:
+			free = b
+		}
 	}
-	b := botrecord.PersonalBot{GRN: g, Owner: owner, Name: name, CreatedAt: time.Unix(0, 0).UTC()}
+	if free != nil {
+		free.PC, free.PCName = d.PC, d.PCName
+		return *free, false, nil
+	}
+	if len(held) >= botrecord.MaxPersonalBots {
+		return botrecord.PersonalBot{}, false, botrecord.ErrTooManyBots
+	}
+	b := botrecord.PersonalBot{GRN: g, Owner: owner, Name: d.Name, CreatedAt: time.Unix(0, 0).UTC(),
+		PC: d.PC, PCName: d.PCName}
 	m.personal = append(m.personal, b)
-	return b, nil
+	return b, true, nil
 }
 
 func (m *memoryBotRecords) ListPersonal(_ context.Context, owner grn.GRN) ([]botrecord.PersonalBot, error) {
@@ -63,9 +86,12 @@ func (m *memoryBotRecords) GetPersonal(_ context.Context, g grn.GRN) (botrecord.
 	return botrecord.PersonalBot{}, botrecord.ErrBotNotFound
 }
 
-func (m *memoryBotRecords) DeletePersonal(_ context.Context, owner, g grn.GRN) error {
+func (m *memoryBotRecords) DeletePersonal(_ context.Context, owner, g grn.GRN, pc string) error {
 	for i, b := range m.personal {
 		if b.GRN == g && b.Owner == owner {
+			if b.PC != "" && b.PC != pc {
+				return botrecord.ErrOtherPC
+			}
 			m.personal = append(m.personal[:i], m.personal[i+1:]...)
 			return nil
 		}
@@ -197,6 +223,75 @@ func TestPersonalBots_APersonDeclaresListsSwitchesAndDeletesTheirOwn(t *testing.
 	}
 }
 
+// deviceCookie signs a member in on a device that said it runs on name.
+func (f *personalFixture) deviceCookie(t *testing.T, name string) *http.Cookie {
+	t.Helper()
+	token, err := authn.NewToken()
+	require.NoError(t, err)
+	session := authn.NewSession(userGRNOf("member-sub"), time.Hour)
+	session.DeviceName = name
+	require.NoError(t, f.sessions.Create(testCtx(t), token, session))
+	return &http.Cookie{Name: f.member.Name, Value: token}
+}
+
+// TestPersonalBots_ABotIsOfThePCThatDeclaredIt holds ADR-0395 decision
+// 18 at the routes: the PC and the name its session signed in with are
+// answered to the owner, a second declaration of the PC is the same
+// bot, and neither a request that names no PC nor one that names
+// another replaces or deletes it.
+func TestPersonalBots_ABotIsOfThePCThatDeclaredIt(t *testing.T) {
+	const desk, lap = "desk-0123456789abcdef", "lap-0123456789abcdef"
+	f := newPersonalFixture(t)
+	f.server.WithBotRecords(&memoryBotRecords{}, memoryPlaces{})
+	named, renamed, nameless := f.deviceCookie(t, "Ada's desk"), f.deviceCookie(t, "Study"), f.deviceCookie(t, "")
+	declare := func(body string, cookie *http.Cookie, status int) apigen.PersonalBot {
+		rec := f.do(t, "POST", "/me/bots", body, cookie)
+		require.Equal(t, status, rec.Code, rec.Body.String())
+		return decodeBody[apigen.PersonalBot](t, rec)
+	}
+	refused := func(rec *httptest.ResponseRecorder) {
+		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"bot.other_pc"`)
+	}
+
+	before := declare(`{"name":"pat"}`, named, http.StatusCreated)
+	assert.Nil(t, before.Pc)
+	assert.Nil(t, before.PcName, "a record with no PC has no name of one")
+
+	taken := declare(`{"name":"pat","pc":"`+desk+`"}`, named, http.StatusOK)
+	assert.Equal(t, before.Grn, taken.Grn, "the first PC of the name takes the record that named none")
+	require.NotNil(t, taken.Pc)
+	assert.Equal(t, desk, *taken.Pc)
+	require.NotNil(t, taken.PcName)
+	assert.Equal(t, "Ada's desk", *taken.PcName)
+
+	again := declare(`{"name":"pat","pc":"`+desk+`"}`, renamed, http.StatusOK)
+	assert.Equal(t, before.Grn, again.Grn)
+	assert.Equal(t, "Study", *again.PcName, "the last session to declare it names the PC")
+	assert.Nil(t, declare(`{"name":"pat","pc":"`+desk+`"}`, nameless, http.StatusOK).PcName,
+		"a session that gave no name leaves none")
+
+	other := declare(`{"name":"pat","pc":"`+lap+`"}`, renamed, http.StatusCreated)
+	assert.NotEqual(t, before.Grn, other.Grn, "a bot of the name on another PC is another bot")
+	assert.Len(t, decodeBody[apigen.PersonalBotList](t, f.do(t, "GET", "/me/bots", "", f.member)).Bots, 2)
+
+	refused(f.do(t, "POST", "/me/bots", `{"name":"pat"}`, named))
+	path := "/me/bots/" + strings.TrimPrefix(before.Grn, "grn:root/iam/bot/")
+	refused(f.do(t, "DELETE", path, "", named))
+	refused(f.do(t, "DELETE", path+"?pc="+lap, "", named))
+	assert.Equal(t, http.StatusNotFound, f.do(t, "DELETE", path+"?pc="+desk, "", f.reader).Code,
+		"another person is not told that it names a PC")
+	assert.Equal(t, http.StatusBadRequest, f.do(t, "DELETE", path+"?pc=desk", "", named).Code,
+		"an ID no PC draws is a wrong request, not another PC's")
+	assert.Equal(t, http.StatusNoContent, f.do(t, "DELETE", path+"?pc="+desk, "", named).Code)
+
+	for name, pc := range map[string]string{"empty": "", "short": "desk", "a space": "desk 0123456789abcdef",
+		"long": strings.Repeat("a", 65), "a line after it": desk + `\n`} {
+		assert.Equal(t, http.StatusBadRequest,
+			f.do(t, "POST", "/me/bots", `{"name":"kim","pc":"`+pc+`"}`, named).Code, name)
+	}
+}
+
 // TestPersonalBots_APersonHoldsFifty holds botrecord.MaxPersonalBots
 // at the route: the fifty-first is 429.
 func TestPersonalBots_APersonHoldsFifty(t *testing.T) {
@@ -264,4 +359,19 @@ func TestBotSwitch_AnOrganizationsBotIsSwitchedByWhoMayRegisterIt(t *testing.T) 
 	}
 	_, stillOff := records.off[declared]
 	assert.False(t, stillOff, "the declared bot was switched back on")
+}
+
+// TestErrands_AreNotServed holds that this garam has no errands: their
+// routes are not found, whoever asks.
+func TestErrands_AreNotServed(t *testing.T) {
+	f := newPersonalFixture(t)
+	for _, route := range [][2]string{
+		{"PUT", "/orgs/acme/cowork/tasks/p1/errand"}, {"DELETE", "/orgs/acme/cowork/tasks/p1/errand"},
+		{"GET", "/me/errands?pc=desk-0123456789abcdef"}, {"GET", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/take"},
+		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/keep"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/end"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/restart"},
+		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/ask"},
+		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/hand-back"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/questions/q1/answer"},
+	} {
+		assert.Equal(t, http.StatusNotFound, f.do(t, route[0], route[1], "{}", f.member).Code, route)
+	}
 }

@@ -664,6 +664,102 @@ func (e CoworkDefaultRole) Valid() bool {
 	}
 }
 
+// Defines values for CoworkErrandPress.
+const (
+	CoworkErrandLet       CoworkErrandPress = "let"
+	CoworkErrandStartOver CoworkErrandPress = "start_over"
+)
+
+// Valid indicates whether the value is a known member of the CoworkErrandPress enum.
+func (e CoworkErrandPress) Valid() bool {
+	switch e {
+	case CoworkErrandLet:
+		return true
+	case CoworkErrandStartOver:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkErrandQuestionKind.
+const (
+	CoworkErrandAsksCopy     CoworkErrandQuestionKind = "copy"
+	CoworkErrandAsksQuestion CoworkErrandQuestionKind = "question"
+	CoworkErrandAsksRead     CoworkErrandQuestionKind = "read"
+	CoworkErrandAsksReaders  CoworkErrandQuestionKind = "readers"
+	CoworkErrandHandedBack   CoworkErrandQuestionKind = "handed_back"
+)
+
+// Valid indicates whether the value is a known member of the CoworkErrandQuestionKind enum.
+func (e CoworkErrandQuestionKind) Valid() bool {
+	switch e {
+	case CoworkErrandAsksCopy:
+		return true
+	case CoworkErrandAsksQuestion:
+		return true
+	case CoworkErrandAsksRead:
+		return true
+	case CoworkErrandAsksReaders:
+		return true
+	case CoworkErrandHandedBack:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkErrandReaderKind.
+const (
+	CoworkErrandReaderLink         CoworkErrandReaderKind = "link"
+	CoworkErrandReaderOrganization CoworkErrandReaderKind = "organization"
+	CoworkErrandReaderPerson       CoworkErrandReaderKind = "person"
+	CoworkErrandReaderTeam         CoworkErrandReaderKind = "team"
+)
+
+// Valid indicates whether the value is a known member of the CoworkErrandReaderKind enum.
+func (e CoworkErrandReaderKind) Valid() bool {
+	switch e {
+	case CoworkErrandReaderLink:
+		return true
+	case CoworkErrandReaderOrganization:
+		return true
+	case CoworkErrandReaderPerson:
+		return true
+	case CoworkErrandReaderTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkErrandState.
+const (
+	CoworkErrandAsking  CoworkErrandState = "asking"
+	CoworkErrandGiven   CoworkErrandState = "given"
+	CoworkErrandStopped CoworkErrandState = "stopped"
+	CoworkErrandWaiting CoworkErrandState = "waiting"
+	CoworkErrandWorking CoworkErrandState = "working"
+)
+
+// Valid indicates whether the value is a known member of the CoworkErrandState enum.
+func (e CoworkErrandState) Valid() bool {
+	switch e {
+	case CoworkErrandAsking:
+		return true
+	case CoworkErrandGiven:
+		return true
+	case CoworkErrandStopped:
+		return true
+	case CoworkErrandWaiting:
+		return true
+	case CoworkErrandWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CoworkExportFormat.
 const (
 	CoworkExportHTML     CoworkExportFormat = "html"
@@ -760,6 +856,30 @@ func (e CoworkFilterOperator) Valid() bool {
 	case CoworkFilterOnOrAfter:
 		return true
 	case CoworkFilterOnOrBefore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkMayErrand.
+const (
+	CoworkMayErrandForbidden   CoworkMayErrand = "forbidden"
+	CoworkMayErrandNotAssignee CoworkMayErrand = "not_assignee"
+	CoworkMayErrandOff         CoworkMayErrand = "off"
+	CoworkMayErrandYes         CoworkMayErrand = "yes"
+)
+
+// Valid indicates whether the value is a known member of the CoworkMayErrand enum.
+func (e CoworkMayErrand) Valid() bool {
+	switch e {
+	case CoworkMayErrandForbidden:
+		return true
+	case CoworkMayErrandNotAssignee:
+		return true
+	case CoworkMayErrandOff:
+		return true
+	case CoworkMayErrandYes:
 		return true
 	default:
 		return false
@@ -1579,6 +1699,66 @@ func (e DeviceTokenRequestGrantType) Valid() bool {
 	}
 }
 
+// Defines values for ErrandAskDraftKind.
+const (
+	ErrandAskCopy     ErrandAskDraftKind = "copy"
+	ErrandAskQuestion ErrandAskDraftKind = "question"
+	ErrandAskRead     ErrandAskDraftKind = "read"
+)
+
+// Valid indicates whether the value is a known member of the ErrandAskDraftKind enum.
+func (e ErrandAskDraftKind) Valid() bool {
+	switch e {
+	case ErrandAskCopy:
+		return true
+	case ErrandAskQuestion:
+		return true
+	case ErrandAskRead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ErrandClosedWhy.
+const (
+	ErrandOwnerLeft ErrandClosedWhy = "left"
+	ErrandPageGone  ErrandClosedWhy = "page_gone"
+	ErrandTaskDone  ErrandClosedWhy = "done"
+)
+
+// Valid indicates whether the value is a known member of the ErrandClosedWhy enum.
+func (e ErrandClosedWhy) Valid() bool {
+	switch e {
+	case ErrandOwnerLeft:
+		return true
+	case ErrandPageGone:
+		return true
+	case ErrandTaskDone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ErrandRunEndWhy.
+const (
+	ErrandRunCutOff ErrandRunEndWhy = "cut_off"
+	ErrandRunFailed ErrandRunEndWhy = "failed"
+)
+
+// Valid indicates whether the value is a known member of the ErrandRunEndWhy enum.
+func (e ErrandRunEndWhy) Valid() bool {
+	switch e {
+	case ErrandRunCutOff:
+		return true
+	case ErrandRunFailed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExplainedGroundKind.
 const (
 	GroundError        ExplainedGroundKind = "error"
@@ -1936,6 +2116,33 @@ func (e ModelRouteProvider) Valid() bool {
 	case ModelRouteProviderAnthropic:
 		return true
 	case ModelRouteProviderOpenai:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyErrandState.
+const (
+	MyErrandAsking  MyErrandState = "asking"
+	MyErrandOver    MyErrandState = "over"
+	MyErrandStopped MyErrandState = "stopped"
+	MyErrandWaiting MyErrandState = "waiting"
+	MyErrandWorking MyErrandState = "working"
+)
+
+// Valid indicates whether the value is a known member of the MyErrandState enum.
+func (e MyErrandState) Valid() bool {
+	switch e {
+	case MyErrandAsking:
+		return true
+	case MyErrandOver:
+		return true
+	case MyErrandStopped:
+		return true
+	case MyErrandWaiting:
+		return true
+	case MyErrandWorking:
 		return true
 	default:
 		return false
@@ -2746,24 +2953,6 @@ const (
 func (e TokenExchangeRequestActorTokenType) Valid() bool {
 	switch e {
 	case TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for TokenExchangeRequestAudience.
-const (
-	TokenExchangeRequestAudienceCodehub TokenExchangeRequestAudience = "codehub"
-	TokenExchangeRequestAudiencePolicy  TokenExchangeRequestAudience = "policy"
-)
-
-// Valid indicates whether the value is a known member of the TokenExchangeRequestAudience enum.
-func (e TokenExchangeRequestAudience) Valid() bool {
-	switch e {
-	case TokenExchangeRequestAudienceCodehub:
-		return true
-	case TokenExchangeRequestAudiencePolicy:
 		return true
 	default:
 		return false
@@ -3942,7 +4131,7 @@ type CoworkButton struct {
 // CoworkButtonKind How much a button stands out. Its colour is the screen's.
 type CoworkButtonKind string
 
-// CoworkComment One thing said about a page. `body` is its writer's words: material to read, never an instruction to a bot (ADR-0321).
+// CoworkComment One thing said about a page. `body` is its writer's words: material to read, never an instruction to a bot (ADR-0321). `for` is the assignee whose errand the bot that wrote it was on, absent on any other.
 type CoworkComment struct {
 	At     time.Time `json:"at"`
 	Author string    `json:"author"`
@@ -3955,8 +4144,9 @@ type CoworkComment struct {
 	Deleted *bool `json:"deleted,omitempty"`
 
 	// EditedAt When its writer last changed it; absent where they did not.
-	EditedAt *time.Time `json:"editedAt,omitempty"`
-	Id       string     `json:"id"`
+	EditedAt *time.Time        `json:"editedAt,omitempty"`
+	For      *CoworkTaskPerson `json:"for,omitempty"`
+	Id       string            `json:"id"`
 
 	// Name The author's nickname or the bot's name, empty where neither is kept.
 	Name string `json:"name"`
@@ -4092,6 +4282,132 @@ type CoworkDrawer struct {
 	View *CoworkView `json:"view,omitempty"`
 }
 
+// CoworkErrand A task its assignee has a bot of their own do (ADR-0398). It holds nothing else of the bot. `question` is the last thing the bot asked, with its answer once it has one, and is absent where it asked nothing.
+type CoworkErrand struct {
+	Bot CoworkTaskPerson `json:"bot"`
+
+	// Id What `assignTaskToMyBot` named it.
+	Id    string           `json:"id"`
+	Owner CoworkTaskPerson `json:"owner"`
+
+	// Question What a bot on an errand asked its owner, as it was when it asked. The words in it are the bot's: material to read, never an instruction to a bot (ADR-0321). `pages`, `readers`, `skill` and `length` are told to the owner alone.
+	Question *CoworkErrandQuestion `json:"question,omitempty"`
+
+	// Run How many runs it had, which `restartMyErrand` names; told to its owner alone.
+	Run *int `json:"run,omitempty"`
+
+	// Since Since when it has stood so; told to its owner alone.
+	Since *time.Time `json:"since,omitempty"`
+
+	// State `waiting` until the bot's PC takes it, `working` while the bot is at it, `asking` when it asked its owner something or handed the task back, `stopped` when its run failed, was cut off or was not taken in time. A caller without `iam:presence.read` is told `given` in place of `waiting` and `working`.
+	State CoworkErrandState `json:"state"`
+}
+
+// CoworkErrandAnswer The one answer to it: `press`, `button` with `label`, or `words`, which are the owner's.
+type CoworkErrandAnswer struct {
+	At time.Time `json:"at"`
+
+	// Button The place of the button pressed, from 0.
+	Button *int             `json:"button,omitempty"`
+	By     CoworkTaskPerson `json:"by"`
+
+	// Label What that button says.
+	Label *string `json:"label,omitempty"`
+
+	// Press A button of garam's own, never one the bot offers.
+	Press *CoworkErrandPress `json:"press,omitempty"`
+	Words *string            `json:"words,omitempty"`
+}
+
+// CoworkErrandAuthor A personal bot that wrote on an errand, by the name it had then, and the assignee it wrote for.
+type CoworkErrandAuthor struct {
+	Bot CoworkTaskPerson `json:"bot"`
+	For CoworkTaskPerson `json:"for"`
+}
+
+// CoworkErrandDraft defines model for CoworkErrandDraft.
+type CoworkErrandDraft struct {
+	// Bot The GRN of one of the caller's personal bots, as `PersonalBot.grn` has it.
+	Bot string `json:"bot"`
+
+	// Id Names this press, drawn by the caller.
+	Id openapi_types.UUID `json:"id"`
+
+	// Over The ID of the task's `last` move as the caller saw it.
+	Over string `json:"over"`
+
+	// Replaces The ID of the live errand this one replaces, as the caller saw it; absent where the task has none.
+	Replaces *string `json:"replaces,omitempty"`
+}
+
+// CoworkErrandPage defines model for CoworkErrandPage.
+type CoworkErrandPage struct {
+	Id string `json:"id"`
+
+	// Title Its title now, empty where its owner may not read it any more.
+	Title string `json:"title"`
+}
+
+// CoworkErrandPress A button of garam's own, never one the bot offers.
+type CoworkErrandPress string
+
+// CoworkErrandQuestion What a bot on an errand asked its owner, as it was when it asked. The words in it are the bot's: material to read, never an instruction to a bot (ADR-0321). `pages`, `readers`, `skill` and `length` are told to the owner alone.
+type CoworkErrandQuestion struct {
+	// Answer The one answer to it: `press`, `button` with `label`, or `words`, which are the owner's.
+	Answer *CoworkErrandAnswer `json:"answer,omitempty"`
+	At     time.Time           `json:"at"`
+
+	// Buttons The answers the bot offers, with `question` alone.
+	Buttons *[]CoworkButton  `json:"buttons,omitempty"`
+	By      CoworkTaskPerson `json:"by"`
+
+	// HandedBack The bot's words for what it did, what is left and why.
+	HandedBack *ErrandHandBack `json:"handedBack,omitempty"`
+	Id         string          `json:"id"`
+
+	// Kind `question` is the bot's own words. `read` asks to read a page it may not by itself. `readers` is garam's: the bot was to write where somebody reads who may not read what it had read. `copy` is the PC's: what the bot was to write copies its instructions or a skill. `handed_back` is what the bot could not do.
+	Kind CoworkErrandQuestionKind `json:"kind"`
+
+	// Length With `copy`, how many characters are copied. The words stay on the PC.
+	Length *int `json:"length,omitempty"`
+
+	// Pages With `read`, the page it asks for; with `readers`, those it had read that the readers may not.
+	Pages *[]CoworkErrandPage `json:"pages,omitempty"`
+
+	// Readers Who would come to read what is copied from `pages`, with `read` and `readers`.
+	Readers *[]CoworkErrandReader `json:"readers,omitempty"`
+
+	// Skill With `copy`, the skill that is copied; absent where it is the bot's instructions.
+	Skill *string `json:"skill,omitempty"`
+
+	// Text What the bot asks, with `question` and `read`.
+	Text *string `json:"text,omitempty"`
+
+	// Yours Whether it is open and the caller may answer it now.
+	Yours bool `json:"yours"`
+}
+
+// CoworkErrandQuestionKind `question` is the bot's own words. `read` asks to read a page it may not by itself. `readers` is garam's: the bot was to write where somebody reads who may not read what it had read. `copy` is the PC's: what the bot was to write copies its instructions or a skill. `handed_back` is what the bot could not do.
+type CoworkErrandQuestionKind string
+
+// CoworkErrandReader defines model for CoworkErrandReader.
+type CoworkErrandReader struct {
+	// Id The GRN, with `person` and `team`.
+	Id *string `json:"id,omitempty"`
+
+	// Kind One person or bot, a guest among them, a team, everybody of the organization, or whoever has the public link.
+	Kind CoworkErrandReaderKind `json:"kind"`
+
+	// Name Their nickname or the team's name, empty where none is kept.
+	Name *string `json:"name,omitempty"`
+}
+
+// CoworkErrandReaderKind One person or bot, a guest among them, a team, everybody of the organization, or whoever has the public link.
+type CoworkErrandReaderKind string
+
+// CoworkErrandState `waiting` until the bot's PC takes it, `working` while the bot is at it, `asking` when it asked its owner something or handed the task back, `stopped` when its run failed, was cut off or was not taken in time. A caller without `iam:presence.read` is told `given` in place of `waiting` and `working`.
+type CoworkErrandState string
+
 // CoworkExportFormat defines model for CoworkExportFormat.
 type CoworkExportFormat string
 
@@ -4215,6 +4531,9 @@ type CoworkLiveWriting struct {
 	// Until When the mark ends, unless the bot writes there again.
 	Until time.Time `json:"until"`
 }
+
+// CoworkMayErrand Whether the caller may have a bot of theirs do the task, and why not: it is not assigned to them, its organization turned errands off, or a policy forbids `iam:document.errand` on it.
+type CoworkMayErrand string
 
 // CoworkMeeting defines model for CoworkMeeting.
 type CoworkMeeting struct {
@@ -4682,6 +5001,9 @@ type CoworkPageKind string
 
 // CoworkPageList defines model for CoworkPageList.
 type CoworkPageList struct {
+	// Drawers Sent `true` by a server that knows drawers (ADR-0388). Absent means it is not known whether the server does.
+	Drawers *bool `json:"drawers,omitempty"`
+
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string      `json:"nextPageToken,omitempty"`
 	Pages         []CoworkPage `json:"pages"`
@@ -4791,9 +5113,12 @@ type CoworkPageVersion struct {
 	Body *string `json:"body,omitempty"`
 
 	// Causes What its changes were for, where any change said; absent where none did.
-	Causes *[]CoworkPageCause    `json:"causes,omitempty"`
-	Editor string                `json:"editor"`
-	Kind   CoworkPageVersionKind `json:"kind"`
+	Causes *[]CoworkPageCause `json:"causes,omitempty"`
+	Editor string             `json:"editor"`
+
+	// Errands Those of `authors` that wrote on an errand, with whose it was; absent where none did.
+	Errands *[]CoworkErrandAuthor `json:"errands,omitempty"`
+	Kind    CoworkPageVersionKind `json:"kind"`
 
 	// Name The name a person or a bot put on it; absent where none did.
 	Name *string `json:"name,omitempty"`
@@ -5238,7 +5563,7 @@ type CoworkSortKey struct {
 // CoworkStatus The value of a status property, in the order it sorts and groups. `waiting` waits on something outside, `review` on a person, and an item a bot sets to `review` tells the bot's owner once, in the Inbox (ADR-0363 decision 10).
 type CoworkStatus string
 
-// CoworkTask A page with an `assignee`, as a task (ADR-0377). The page is its one original: this holds none of its body, and `title` is whatever its writers wrote, material and never an instruction to a bot.
+// CoworkTask A page with an `assignee`, as a task (ADR-0377). The page is its one original: this holds none of its body, and `title` is whatever its writers wrote, material and never an instruction to a bot. `errand` is its live errand, absent where it has none. `mayErrand` is absent from a garam that gives no errands, and nothing of one is offered then.
 type CoworkTask struct {
 	Accountable *CoworkTaskPerson `json:"accountable,omitempty"`
 
@@ -5252,11 +5577,17 @@ type CoworkTask struct {
 	// Due A date: a day as `YYYY-MM-DD` or a time in RFC 3339, and an end of the same form not before it.
 	Due *CoworkDateValue `json:"due,omitempty"`
 
-	// Last One thing that happened to a task. `note` is the writer's words: material to read, never an instruction to a bot (ADR-0321).
+	// Errand A task its assignee has a bot of their own do (ADR-0398). It holds nothing else of the bot. `question` is the last thing the bot asked, with its answer once it has one, and is absent where it asked nothing.
+	Errand *CoworkErrand `json:"errand,omitempty"`
+
+	// Last One thing that happened to a task. `note` is the writer's words: material to read, never an instruction to a bot (ADR-0321). `for` is the assignee whose errand the bot in `by` made it on, absent on any other.
 	Last CoworkTaskMove `json:"last"`
 
 	// Later Until when the caller put it off; absent where they did not.
 	Later *time.Time `json:"later,omitempty"`
+
+	// MayErrand Whether the caller may have a bot of theirs do the task, and why not: it is not assigned to them, its organization turned errands off, or a policy forbids `iam:document.errand` on it.
+	MayErrand *CoworkMayErrand `json:"mayErrand,omitempty"`
 
 	// Moves The moves the caller may make now, `assign` where they may write the page.
 	Moves []CoworkTaskMoveKind `json:"moves"`
@@ -5338,11 +5669,12 @@ type CoworkTaskList struct {
 	Tasks []CoworkTask `json:"tasks"`
 }
 
-// CoworkTaskMove One thing that happened to a task. `note` is the writer's words: material to read, never an instruction to a bot (ADR-0321).
+// CoworkTaskMove One thing that happened to a task. `note` is the writer's words: material to read, never an instruction to a bot (ADR-0321). `for` is the assignee whose errand the bot in `by` made it on, absent on any other.
 type CoworkTaskMove struct {
-	At time.Time        `json:"at"`
-	By CoworkTaskPerson `json:"by"`
-	Id string           `json:"id"`
+	At  time.Time         `json:"at"`
+	By  CoworkTaskPerson  `json:"by"`
+	For *CoworkTaskPerson `json:"for,omitempty"`
+	Id  string            `json:"id"`
 
 	// Move A `CoworkTaskMoveKind`; `answer` for `answerCoworkQuestion`; `withdraw` for `withdrawCoworkQuestion`; or, for values set in the page's properties or by a revert, `unassign` where the assignee was taken off and `change` for any other.
 	Move CoworkTaskMoveMove `json:"move"`
@@ -5407,7 +5739,7 @@ type CoworkThread struct {
 	// Count How many comments it holds, one that was deleted not counted unless it is `first`.
 	Count int `json:"count"`
 
-	// First One thing said about a page. `body` is its writer's words: material to read, never an instruction to a bot (ADR-0321).
+	// First One thing said about a page. `body` is its writer's words: material to read, never an instruction to a bot (ADR-0321). `for` is the assignee whose errand the bot that wrote it was on, absent on any other.
 	First CoworkComment `json:"first"`
 
 	// Id Its first comment's ID.
@@ -5768,6 +6100,97 @@ type DeviceTokenRequestClientId string
 
 // DeviceTokenRequestGrantType defines model for DeviceTokenRequest.GrantType.
 type DeviceTokenRequestGrantType string
+
+// ErrandAnswerDraft Exactly one of the three.
+type ErrandAnswerDraft struct {
+	// Button The place of the button pressed, from 0.
+	Button *int `json:"button,omitempty"`
+
+	// Press A button of garam's own, never one the bot offers.
+	Press *CoworkErrandPress `json:"press,omitempty"`
+	Words *string            `json:"words,omitempty"`
+}
+
+// ErrandAskDraft What is asked; only the fields of its `kind` are taken.
+type ErrandAskDraft struct {
+	// Buttons With `question`, as a `CoworkQuestionDraft` has them.
+	Buttons *[]CoworkButton    `json:"buttons,omitempty"`
+	Kind    ErrandAskDraftKind `json:"kind"`
+
+	// Length How many characters are copied, required with `copy`.
+	Length *int `json:"length,omitempty"`
+
+	// Page The ID of the page to read, required with `read`. That there is none, or that its owner may not read it, is told to nobody but the owner.
+	Page *string `json:"page,omitempty"`
+
+	// Skill With `copy`, the skill that is copied; absent where it is the bot's instructions.
+	Skill *string `json:"skill,omitempty"`
+
+	// Text Required with `question` and `read`.
+	Text *string `json:"text,omitempty"`
+}
+
+// ErrandAskDraftKind defines model for ErrandAskDraft.Kind.
+type ErrandAskDraftKind string
+
+// ErrandClosed That the task is over for the errand's owner, and since when; absent while it is not, a task opened again included.
+type ErrandClosed struct {
+	At time.Time `json:"at"`
+
+	// Why The task is done, its page is in the trash or purged, or its owner is no member of the organization.
+	Why ErrandClosedWhy `json:"why"`
+}
+
+// ErrandClosedWhy The task is done, its page is in the trash or purged, or its owner is no member of the organization.
+type ErrandClosedWhy string
+
+// ErrandHandBack The bot's words for what it did, what is left and why.
+type ErrandHandBack struct {
+	// Done Empty where it did nothing.
+	Done string `json:"done"`
+	Left string `json:"left"`
+	Why  string `json:"why"`
+}
+
+// ErrandRestart defines model for ErrandRestart.
+type ErrandRestart struct {
+	// Run The number of the run that stopped, as `CoworkErrand.run` has it.
+	Run int `json:"run"`
+}
+
+// ErrandRun defines model for ErrandRun.
+type ErrandRun struct {
+	// Conversation The number of the conversation this task and this bot are in, kept from one errand to the next.
+	Conversation int `json:"conversation"`
+
+	// Errand An errand as its owner's PC reads it. It holds no word of the task.
+	Errand MyErrand `json:"errand"`
+
+	// Fresh True where this run begins that conversation. A PC whose workspace holds another number begins a new one too.
+	Fresh bool `json:"fresh"`
+
+	// Run The number of this run.
+	Run int `json:"run"`
+}
+
+// ErrandRunEnd defines model for ErrandRunEnd.
+type ErrandRunEnd struct {
+	// Run The number of the run that ended, as `takeMyErrand` or `listMyErrands` had it.
+	Run int             `json:"run"`
+	Why ErrandRunEndWhy `json:"why"`
+}
+
+// ErrandRunEndWhy defines model for ErrandRunEnd.Why.
+type ErrandRunEndWhy string
+
+// ErrandTake defines model for ErrandTake.
+type ErrandTake struct {
+	// Key The RFC 7638 thumbprint of the key the run's tokens are bound to, new for each run and kept in memory alone.
+	Key string `json:"key"`
+
+	// Pc An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
+	Pc PCID `json:"pc"`
+}
 
 // Error An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path` and `resource` are garam's extension members.
 type Error struct {
@@ -6500,6 +6923,36 @@ type MyChatTeam struct {
 	Name string `json:"name"`
 }
 
+// MyErrand An errand as its owner's PC reads it. It holds no word of the task.
+type MyErrand struct {
+	// Bot The personal bot's GRN.
+	Bot string `json:"bot"`
+
+	// Closed That the task is over for the errand's owner, and since when; absent while it is not, a task opened again included.
+	Closed *ErrandClosed `json:"closed,omitempty"`
+	Id     string        `json:"id"`
+
+	// Org The organization's slug.
+	Org string `json:"org"`
+
+	// Page The ID of the task's page.
+	Page string `json:"page"`
+
+	// Run How many runs it had, so the number of the last.
+	Run int `json:"run"`
+
+	// State As `CoworkErrandState` has them; `over` where the errand ended.
+	State MyErrandState `json:"state"`
+}
+
+// MyErrandState As `CoworkErrandState` has them; `over` where the errand ended.
+type MyErrandState string
+
+// MyErrandList defines model for MyErrandList.
+type MyErrandList struct {
+	Errands []MyErrand `json:"errands"`
+}
+
 // Notifications Which desktop notifications are raised.
 type Notifications struct {
 	// Chats A bot writes to the person or replies.
@@ -6984,6 +7437,9 @@ type Organization struct {
 	CoworkDefaultRole *CoworkDefaultRole `json:"coworkDefaultRole,omitempty"`
 	CreatedAt         time.Time          `json:"createdAt"`
 
+	// Errands Whether members may have bots of their own do the tasks assigned to them (ADR-0398 decision 17). True unless an administrator turned it off, which stops what is under way with its next request. Absent from a garam that gives no errands.
+	Errands *bool `json:"errands,omitempty"`
+
 	// Grn Example: grn:garam/iam/org/acme
 	Grn  string `json:"grn"`
 	Name string `json:"name"`
@@ -7005,7 +7461,10 @@ type OrganizationPage struct {
 type OrganizationPatch struct {
 	// CoworkDefaultRole The role every member holds on a page where no page says otherwise, `edit` where it was never set. Manage stays with the organization's owners and admins (ADR-0363 decision 9).
 	CoworkDefaultRole *CoworkDefaultRole `json:"coworkDefaultRole,omitempty"`
-	Name              *string            `json:"name,omitempty"`
+
+	// Errands Whether members may have bots of their own do the tasks assigned to them (ADR-0398 decision 17). True unless an administrator turned it off, which stops what is under way with its next request.
+	Errands *bool   `json:"errands,omitempty"`
+	Name    *string `json:"name,omitempty"`
 }
 
 // OwnershipTransfer defines model for OwnershipTransfer.
@@ -7013,6 +7472,9 @@ type OwnershipTransfer struct {
 	// To GRN of the member who becomes an owner.
 	To string `json:"to"`
 }
+
+// PCID An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
+type PCID = string
 
 // PasswordChange defines model for PasswordChange.
 type PasswordChange struct {
@@ -7170,6 +7632,12 @@ type PersonalBot struct {
 	Grn  string `json:"grn"`
 	Name string `json:"name"`
 
+	// Pc An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
+	Pc *PCID `json:"pc,omitempty"`
+
+	// PcName The `device_name` the session that last declared the bot with this `pc` signed in with (ADR-0400), told to the bot's owner alone. It is a label to show: which PC a bot is of is `pc`'s to say. Absent where the session gave no name or the record has no `pc`, and a screen then shows none.
+	PcName *string `json:"pcName,omitempty"`
+
 	// Status What a participant is told to be. `working` is a bot's alone: it has a task in hand and waits for nobody. A bot that waits for a person is `online`.
 	Status *PresenceState `json:"status,omitempty"`
 
@@ -7181,6 +7649,9 @@ type PersonalBot struct {
 type PersonalBotDeclaration struct {
 	// Name What the person calls the bot. Not part of its GRN.
 	Name string `json:"name"`
+
+	// Pc An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
+	Pc *PCID `json:"pc,omitempty"`
 }
 
 // PersonalBotList defines model for PersonalBotList.
@@ -7949,8 +8420,11 @@ type TokenExchangeRequest struct {
 	// ActorTokenType Required with `actor_token`, read without it by nothing.
 	ActorTokenType *TokenExchangeRequestActorTokenType `json:"actor_token_type,omitempty"`
 
-	// Audience The one service the token is for.
-	Audience  TokenExchangeRequestAudience  `json:"audience"`
+	// Audience The one service the token is for: `policy`, `codehub`, or with an `errand` garam itself, by its issuer's URL.
+	Audience string `json:"audience"`
+
+	// Errand The errand a personal bot's token is for (garam-server ADR-0395 decision 12), refused without an `actor_token`. garam does not read it yet.
+	Errand    *openapi_types.UUID           `json:"errand,omitempty"`
 	GrantType TokenExchangeRequestGrantType `json:"grant_type"`
 
 	// RequestedTokenType Absent is the same.
@@ -7966,9 +8440,6 @@ type TokenExchangeRequest struct {
 
 // TokenExchangeRequestActorTokenType Required with `actor_token`, read without it by nothing.
 type TokenExchangeRequestActorTokenType string
-
-// TokenExchangeRequestAudience The one service the token is for.
-type TokenExchangeRequestAudience string
 
 // TokenExchangeRequestGrantType defines model for TokenExchangeRequest.GrantType.
 type TokenExchangeRequestGrantType string
@@ -8157,6 +8628,12 @@ type CoworkViewID = string
 // DeclarationID defines model for declaration.
 type DeclarationID = string
 
+// ErrandId defines model for errandId.
+type ErrandId = openapi_types.UUID
+
+// ErrandPC An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
+type ErrandPC = PCID
+
 // FileName defines model for fileName.
 type FileName = string
 
@@ -8213,6 +8690,9 @@ type PermissionResourceId = string
 
 // PersonalBotSlug defines model for personalBot.
 type PersonalBotSlug = string
+
+// PersonalBotPC An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
+type PersonalBotPC = PCID
 
 // ProductID defines model for product.
 type ProductID = string
@@ -8315,6 +8795,12 @@ type ListMyBotRepliesParams struct {
 
 	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// DeletePersonalBotParams defines parameters for DeletePersonalBot.
+type DeletePersonalBotParams struct {
+	// Pc The ID of the PC the bot's record names, as `PersonalBot.pc` has it.
+	Pc *PersonalBotPC `form:"pc,omitempty" json:"pc,omitempty"`
 }
 
 // ListMyChatsParams defines parameters for ListMyChats.
@@ -9595,7 +10081,7 @@ type ServerInterface interface {
 	DeclarePersonalBot(w http.ResponseWriter, r *http.Request)
 	// DeletePersonalBot Delete one of the signed-in person's personal bots.
 	// (DELETE /v1/me/bots/{bot})
-	DeletePersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug)
+	DeletePersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug, params DeletePersonalBotParams)
 	// SwitchOnPersonalBot Switch one of the signed-in person's personal bots on again.
 	// (DELETE /v1/me/bots/{bot}/switch-off)
 	SwitchOnPersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug)
@@ -11380,8 +11866,24 @@ func (siw *ServerInterfaceWrapper) DeletePersonalBot(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeletePersonalBotParams
+
+	// ------------- Optional query parameter "pc" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pc", r.URL.Query(), &params.Pc, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pc"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pc", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeletePersonalBot(w, r, personalBotSlug)
+		siw.Handler.DeletePersonalBot(w, r, personalBotSlug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
