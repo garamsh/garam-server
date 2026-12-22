@@ -220,9 +220,13 @@ export {
   telling,
 } from "./api/cowork-tasks";
 export {
+  commentsServedOn,
   listMyDoneTasks,
   listMyNotices,
   listMyTasks,
+  readSharedPage,
+} from "./api/cowork-reads";
+export {
   markNoticesRead,
   tasksServed,
   type NoticeList,
@@ -244,7 +248,6 @@ export {
   type WebCoworkPort,
 } from "./api/cowork-port";
 export { commentMethods } from "./api/cowork-comments";
-export { commentsServedOn, readSharedPage } from "./api/cowork-comment-actions";
 export { dropUnsent } from "./api/cowork-unsent";
 export { inTime } from "./api/cowork-wait";
 export { readSharedLines } from "./api/cowork-shared-model";

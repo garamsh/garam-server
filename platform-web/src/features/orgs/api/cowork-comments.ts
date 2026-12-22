@@ -6,13 +6,17 @@ import type {
 import type { CommentPort } from "@garam/design/cowork/port/port.ts";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import * as api from "./cowork-comment-actions";
+import * as actions from "./cowork-comment-actions";
 import type { CommentReply, CommentTarget } from "./cowork-comment-actions";
+import { ordering } from "./cowork-order";
+import { readComments } from "./cowork-reads";
 import { sendOnce } from "./cowork-sends";
 import { replyStore } from "./cowork-unsent";
 import { inTime } from "./cowork-wait";
 
 type Schemas = components["schemas"];
+
+const api = ordering(actions);
 
 /** A refused comment call, with garam's own name for why. */
 export class CommentError extends Error {
@@ -98,7 +102,7 @@ async function readSaid(
   let after: string | undefined;
   do {
     const reply = await inTime(
-      api.readComments(target, page, { thread, after }),
+      readComments(target, page, { thread, after }),
     ).catch(() => undefined);
     if (!reply?.ok) return undefined;
     const list = reply.value;
@@ -162,7 +166,7 @@ export function commentMethods(
 ): Omit<CommentPort, "openComment"> {
   return {
     async listComments(page, options = {}) {
-      const list = await taken(api.readComments(target, page, options));
+      const list = await taken(readComments(target, page, options));
       return readList(list);
     },
     async addComment(page, draft) {
