@@ -47,8 +47,15 @@ counted, deleted and moved out of the database.
    - An object's name is the prefix and a random ID, new for every
      write and never written twice. It names no organization or page.
    - Postgres keeps, for each file, its page, exact size, sealed key,
-     sealed type and state, and for each piece its number and object
-     ID. The name is the page's title, sealed already.
+     sealed name, sealed type and state, and for each piece its number
+     and object ID.
+   - **A file has a name of its own**: the one given when its upload
+     starts, sealed beside its key and type. It picks among the text
+     formats and is what a download is saved as. A page's title changes
+     to the new file's name only where it equals the old file's name. A
+     file kept without a name, in the database or by a request that
+     names none, is downloaded under its page's title, and replacing it
+     leaves the title.
 2. **Without a store, no new file is taken.** An upload is refused with
    `cowork.files_unconfigured` and `getCoworkUsage` says so, so a client
    offers none. Files already in the database stay readable. The rest of
@@ -75,6 +82,7 @@ counted, deleted and moved out of the database.
    - **A piece is bound to its place.** It is AES-256-GCM with a random
      nonce, and the additional data names the file, the file's exact
      size, the piece's number, the count of pieces and the object's ID.
+     Pieces are numbered from 0, and an empty file has none.
      A piece moved, repeated, left out, taken from an earlier try or
      from another file does not open. The size is fixed when the upload
      starts, so the count is known before the first piece.
