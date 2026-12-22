@@ -3,6 +3,11 @@
 import { useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
+import {
+  ModelPicker,
+  type ModelPickerWords,
+} from "@garam/design/components/model-picker";
+import { engineModels, preferredModel } from "@garam/design/lib/models";
 import { Input } from "@garam/design/ui/input";
 import type { ModelRoute } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -32,8 +37,6 @@ export function useEngine(
   routes: ModelRoute[] | null,
   instance: string,
   declared: EngineDeclared = {},
-  /** The model offered first where nothing is declared yet. */
-  preferred?: string,
 ) {
   const [harness, setHarness] = useState(declared.harness ?? HARNESSES[0].id);
   const [auth, setAuth] = useState<Auth>(declared.auth ?? "apiKey");
@@ -45,20 +48,51 @@ export function useEngine(
   const route = picked.instance === instance ? picked.route : "";
   const here = routesOn(routes ?? [], instance);
   const usable = usableRoutes(routes ?? [], instance, harness);
+  const chosen = usable.find((r) => r.name === route) ?? usable[0];
+  const known = routes !== null;
+  const routed = auth === "apiKey";
+
+  // Models follow the route with a key, and the engine without one.
+  const listed = routed ? (chosen?.allowedModels ?? []) : engineModels(harness);
+  const models =
+    routed || listed.length === 0 || !declared.model
+      ? listed
+      : [...new Set([...listed, declared.model])];
+  const down = routed && chosen?.ready.status === "False";
+  // A model picked for one list says nothing of another's.
+  const list = `${instance}/${harness}/${auth}/${routed ? chosen?.name : ""}`;
+  const [pickedModel, setPickedModel] = useState<{
+    list: string;
+    model: string;
+  }>();
+  const kept =
+    declared.model && (!routed || models.includes(declared.model))
+      ? declared.model
+      : undefined;
+  const model =
+    pickedModel?.list === list
+      ? pickedModel.model
+      : (kept ?? (routed && !down ? preferredModel(models) : ""));
+
   return {
     harness,
     setHarness,
     auth,
     setAuth,
     setRoute: (name: string) => setPicked({ instance, route: name }),
+    setModel: (next: string) => setPickedModel({ list, model: next }),
     instance,
-    preferred,
     declared,
-    known: routes !== null,
+    known,
     here,
     usable,
-    routed: auth === "apiKey",
-    chosen: usable.find((r) => r.name === route) ?? usable[0],
+    routed,
+    chosen,
+    models,
+    model,
+    down,
+    /** No model can be named, so garam would refuse the bot. */
+    blocked: routed && known && model === "",
   };
 }
 
@@ -94,20 +128,29 @@ export function EngineFields({
   const t = useTranslator();
   const hydrated = useHydrated();
   const { harness, auth, declared, routed, usable, chosen } = engine;
-  const { instance, preferred } = engine;
+  const { instance, models, model, down } = engine;
   const trouble = chosen ? routeTrouble(chosen.ready) : null;
   const ids: string[] = HARNESSES.map((h) => h.id);
   const harnesses =
     declared.harness === undefined || ids.includes(declared.harness)
       ? ids
       : [...ids, declared.harness];
-  // The declared model stays where the chosen route allows it.
-  const model =
-    routed && chosen
-      ? declared.model && chosen.allowedModels.includes(declared.model)
-        ? declared.model
-        : defaultModel(chosen.allowedModels, preferred)
-      : (declared.model ?? "");
+  // A list is offered where a route names it or garam knows the engine's.
+  const listed = routed ? chosen !== undefined : models.length > 0;
+  const words: ModelPickerWords = {
+    choose: t("orgBots.modelChoose"),
+    search: t("orgBots.modelSearch"),
+    none: t("orgBots.modelNone"),
+    recommended: t("orgBots.modelRecommended"),
+    other: t("orgBots.modelOther"),
+    gone: (name) => t("orgBots.modelGone", { model: name }),
+  };
+  const unavailable =
+    down && trouble !== null
+      ? Object.fromEntries(
+          models.map((id) => [id, t(trouble.key, trouble.values)]),
+        )
+      : undefined;
 
   return (
     <>
@@ -156,7 +199,17 @@ export function EngineFields({
           </label>
         ))}
       </fieldset>
-      {routed && usable.length > 0 && (
+      {routed && usable.length === 1 && (
+        <>
+          <input type="hidden" name="account" value={chosen?.name} />
+          {trouble !== null && (
+            <span role="status" className="text-warn">
+              {t(trouble.key, trouble.values)}
+            </span>
+          )}
+        </>
+      )}
+      {routed && usable.length > 1 && (
         <div className="flex flex-col gap-1">
           <label htmlFor="org-bot-route">{t("orgBots.route")}</label>
           <select
@@ -184,42 +237,43 @@ export function EngineFields({
           )}
         </div>
       )}
-      <FormField
-        label={t("orgBots.model")}
-        hint={
-          routed && chosen ? t("orgBots.modelHint") : t("orgBots.modelHintAny")
-        }
-      >
-        {(control) => (
-          <Input
-            {...control}
-            key={`${instance}/${routed && chosen ? chosen.name : ""}`}
-            name="model"
-            list={routed && chosen ? "org-bot-models" : undefined}
-            defaultValue={model}
-            required={routed}
-            autoComplete="off"
-            disabled={!hydrated}
-          />
-        )}
-      </FormField>
-      {routed && chosen && (
-        <datalist id="org-bot-models">
-          {chosen.allowedModels.map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
+      {listed ? (
+        <FormField label={t("orgBots.model")}>
+          {(control) => (
+            <ModelPicker
+              {...control}
+              name="model"
+              models={models}
+              unavailable={unavailable}
+              value={model}
+              onChange={engine.setModel}
+              was={routed ? declared.model : undefined}
+              unset={routed ? undefined : t("orgBots.modelEngine")}
+              words={words}
+              disabled={!hydrated}
+            />
+          )}
+        </FormField>
+      ) : (
+        (!routed || !engine.known) && (
+          <FormField
+            label={t("orgBots.model")}
+            hint={t("orgBots.modelHintAny")}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                key={`${instance}/${harness}`}
+                name="model"
+                defaultValue={declared.model ?? ""}
+                required={routed}
+                autoComplete="off"
+                disabled={!hydrated}
+              />
+            )}
+          </FormField>
+        )
       )}
     </>
   );
-}
-
-/**
- * The model a route starts on: the preferred one, else another Sonnet,
- * else the route's first. Nothing is preferred for a declared bot.
- */
-function defaultModel(allowed: string[], preferred?: string) {
-  if (preferred === undefined) return allowed[0];
-  if (allowed.includes(preferred)) return preferred;
-  return allowed.find((name) => name.includes("sonnet")) ?? allowed[0];
 }

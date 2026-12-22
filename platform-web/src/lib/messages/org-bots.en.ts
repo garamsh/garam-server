@@ -6,7 +6,9 @@ export const orgBotsEn = {
   // (console.refusal.reason.no_model_route), so the notice before the
   // form and the refusal after it read the same.
   "orgBots.noModelRoute":
-    "Register a model route and its key on the cluster first. The bot reaches its model through them, so it isn't made without one.",
+    "This cluster has no model a bot can use, so no bot can be made.",
+  "orgBots.modelSetup": "How to add a model",
+  "orgBots.modelAsk": "Ask an administrator to add a model.",
   "orgBots.noKeyForEngine":
     "No model route of this cluster is for {harness}. Pick the other engine, or register a route for it on the cluster.",
   "orgBots.place": "Runs on",
@@ -23,7 +25,14 @@ export const orgBotsEn = {
   "orgBots.harness": "Engine",
   "orgBots.engineSection": "Engine and model",
   "orgBots.model": "Model",
-  "orgBots.modelHint": "One the model route allows.",
+  "orgBots.modelChoose": "Choose a model",
+  "orgBots.modelSearch": "Search models",
+  "orgBots.modelNone": "No model found.",
+  "orgBots.modelRecommended": "Recommended",
+  "orgBots.modelOther": "Other",
+  "orgBots.modelEngine": "The engine's own default",
+  "orgBots.modelGone":
+    "{model} can no longer be used. Choose another and save.",
   "orgBots.modelHintAny": "Empty is the engine's own default.",
   "orgBots.route": "Model route",
   "orgBots.workspaceClass": "Workspace class",

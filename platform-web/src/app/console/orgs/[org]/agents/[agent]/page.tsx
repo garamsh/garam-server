@@ -8,6 +8,7 @@ import {
   getOrg,
   hostedFor,
   listHostedOperators,
+  CONNECTOR,
   listModelRoutes,
   lookupAgentEvents,
   lookupAgents,
@@ -289,6 +290,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
               bot={agent}
               declaration={settings.declaration}
               routes={settings.routes}
+              canManage={settings.canManage}
             />
           ) : settings.unread === "forbidden" ? (
             <RefusedRead subject={t("agentPage.settingsSubject")} />
@@ -491,7 +493,11 @@ export default async function AgentPage({ params, searchParams }: Params) {
 }
 
 type Settings =
-  | { declaration: BotDeclaration; routes: ModelRoute[] | null }
+  | {
+      declaration: BotDeclaration;
+      routes: ModelRoute[] | null;
+      canManage: boolean;
+    }
   | { unread: "forbidden" | "unreachable" };
 
 /**
@@ -525,6 +531,10 @@ async function readSettings(
         action: "iam:bot.place",
         resource: { type: "instance", id: instance },
       },
+      manage: {
+        action: "iam:instance.register",
+        resource: { type: "installation", id: CONNECTOR },
+      },
     }),
     listModelRoutes(org),
   ]);
@@ -533,6 +543,7 @@ async function readSettings(
   return {
     declaration,
     routes: routes.status === "ok" ? routes.data : null,
+    canManage: permissions.get("manage") !== "denied",
   };
 }
 

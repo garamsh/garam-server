@@ -13,7 +13,7 @@ import type { BotPlace, ModelRoute } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { RouteSteps } from "../../../../../_components/route-steps";
+import { ModelHelp } from "../../../../../_components/model-help";
 import {
   EngineFields,
   RouteInput,
@@ -29,9 +29,6 @@ const SELECT = "h-8 rounded-md border bg-background px-2";
  * that one, or none: the class garam-dev and the operator's guide name.
  */
 const DEFAULT_CLASS = "standard";
-
-/** The model a new bot starts on where its cluster's route allows it. */
-const DEFAULT_MODEL = "claude-sonnet-5-6";
 
 /**
  * Declares a Bot of the organization on one of its places (garam-bot
@@ -58,6 +55,7 @@ export function DeclareBotForm({
   classes,
   namespaces,
   unconnected,
+  canManage,
 }: {
   org: string;
   places: BotPlace[];
@@ -80,6 +78,8 @@ export function DeclareBotForm({
    * route is typed, and garam's refusal says what is missing.
    */
   routes: ModelRoute[] | null;
+  /** Whether this person registers clusters, so may add a model. */
+  canManage: boolean;
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(declareBot, idle);
@@ -100,10 +100,8 @@ export function DeclareBotForm({
       : p.name;
   // A place's routes are those its own cluster reported, so a bot never
   // names another cluster's, or another organization's.
-  const engine = useEngine(routes, place.instance, {}, DEFAULT_MODEL);
-  const { harness, known, here, usable, routed } = engine;
-  // garam refuses a key-auth Bot with no model route for its engine.
-  const blocked = routed && known && usable.length === 0;
+  const engine = useEngine(routes, place.instance);
+  const { harness, known, here, usable, routed, down, blocked } = engine;
   const noRoute =
     (routed && known && here.length === 0) || state.status === "noModelRoute";
 
@@ -114,12 +112,15 @@ export function DeclareBotForm({
       <input type="hidden" name="instance" value={place.instance} />
       {noRoute && (
         <Banner tone="warn" title={t("orgBots.noModelRoute")}>
-          <RouteSteps t={t} />
+          <ModelHelp canManage={canManage} />
         </Banner>
       )}
       {routed && here.length > 0 && usable.length === 0 && (
-        <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })} />
+        <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })}>
+          <ModelHelp canManage={canManage} />
+        </Banner>
       )}
+      {down && blocked && <ModelHelp canManage={canManage} />}
       <FormField
         label={t("orgBots.name")}
         hint={t("orgBots.nameHint")}

@@ -15,6 +15,7 @@ import {
   RouteInput,
   useEngine,
 } from "../../_components/engine-fields";
+import { ModelHelp } from "../../../../../_components/model-help";
 
 const idle: EditBotState = { status: "idle" };
 
@@ -30,20 +31,22 @@ export function BotSettings({
   bot,
   declaration,
   routes,
+  canManage,
 }: {
   org: string;
   bot: string;
   declaration: BotDeclaration;
   /** The organization's model routes, or null where they could not be read. */
   routes: ModelRoute[] | null;
+  /** Whether this person registers clusters, so may add a model. */
+  canManage: boolean;
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(editBot, idle);
   const hydrated = useHydrated();
   const { installation, instance, generation } = declaration;
   const engine = useEngine(routes, instance, declaration);
-  const { harness, known, usable, routed, chosen } = engine;
-  const blocked = routed && known && usable.length === 0;
+  const { harness, known, usable, routed, chosen, down, blocked } = engine;
   // The accounts after the first are not edited here, and go back as
   // they were, save those the engine chosen now cannot use: nobody
   // could remove them from this form. Where the routes are unknown, a
@@ -69,9 +72,12 @@ export function BotSettings({
       <input type="hidden" name="installation" value={installation} />
       <input type="hidden" name="instance" value={instance} />
       <input type="hidden" name="generation" value={generation} />
-      {blocked && (
-        <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })} />
+      {routed && known && usable.length === 0 && (
+        <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })}>
+          <ModelHelp canManage={canManage} />
+        </Banner>
       )}
+      {down && blocked && <ModelHelp canManage={canManage} />}
       <EngineFields engine={engine} />
       {routed && !known && (
         <RouteInput defaultValue={declaration.accounts?.[0]} />
