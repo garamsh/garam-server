@@ -60,11 +60,12 @@ func BotWord(org, bot grn.GRN, d Doing) Word {
 }
 
 // PCReport is what a PC says of its bots in one request (ADR-0395
-// decision 2). Revision counts the PC's changes. Where Changed, it is the
-// count they make it, and Bots, those of them the PC may report for, are
-// kept where garam holds the one before it. With All they are every bot of the PC and always kept, and a bot
-// garam had of it that is not among them is offline. With neither the PC
-// says that it is still there.
+// decision 2). Revision counts the PC's changes. Where Changed, it is
+// the count they make it, and Bots, those of them the PC may report
+// for, are kept where garam holds the one before it. With All they are
+// every bot of the PC and always kept, and a bot garam had of it that
+// is not among them is offline. With neither the PC says that it is
+// still there.
 type PCReport struct {
 	Session  string
 	Owner    grn.GRN

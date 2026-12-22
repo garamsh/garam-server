@@ -52,11 +52,11 @@ func NewBoard(store Store, changes Changes, gather time.Duration) *Board {
 	return &Board{store: store, changes: changes, gather: gather, rooms: map[grn.GRN]*room{}}
 }
 
-// Watch answers a channel of every participant's status, the present one
-// first and then after each change, until stop is called. A watcher that
-// is slow misses those between and is given the latest. The channel is
-// closed where the statuses can no longer be read, so nobody shows an
-// old one.
+// Watch answers a channel of every participant's status, the present
+// one first and then after each change, until stop is called. A watcher
+// that is slow misses those between and is given the latest. The
+// channel is closed where the statuses can no longer be read, so nobody
+// shows an old one.
 func (b *Board) Watch(org grn.GRN) (entries <-chan []Entry, stop func()) {
 	viewer := make(chan []Entry, 1)
 	b.mu.Lock()
@@ -90,8 +90,8 @@ func (b *Board) close(org grn.GRN, at *room) {
 	}
 }
 
-// run reads org and tells its viewers, whenever something was said of it
-// and when a status ends by itself.
+// run reads org and tells its viewers, whenever something was said of
+// it and when a status ends by itself.
 func (b *Board) run(ctx context.Context, org grn.GRN, at *room) {
 	changed, stop := b.changes.Follow(org)
 	defer stop()

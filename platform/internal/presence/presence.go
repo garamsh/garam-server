@@ -115,8 +115,8 @@ type Draft struct {
 }
 
 // Store keeps the organizations' presence and work. Every read and
-// write is of one organization, and one organization's participant never
-// reaches another's.
+// write is of one organization, and one organization's participant
+// never reaches another's.
 type Store interface {
 	// Participant answers whether who is a member, a bot or an active
 	// registered bot of the organization.

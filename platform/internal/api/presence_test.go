@@ -27,8 +27,8 @@ import (
 
 // memoryPresence holds what the Postgres store holds, in the same
 // terms: a participant, an active registered bot, a report and a work
-// item belong to one organization. The store's own contract against Postgres is
-// held by the integration suite.
+// item belong to one organization. The store's own contract against
+// Postgres is held by the integration suite.
 type memoryPresence struct {
 	participants map[grn.GRN]map[string]bool
 	activeBots   map[grn.GRN]map[string]bool
@@ -451,7 +451,8 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 	f.store.participants[o][bot.Grn] = true
 	f.store.activeBots[o][bot.Grn] = true
 
-	// A second active bot of the same organization, with its own credential.
+	// A second active bot of the same organization, with its own
+	// credential.
 	other := f.request(t, strings.Replace(offerBody, "Reviewer", "Auditor", 1))
 	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(other, "/approval"), `{"soulVersion":1}`, f.admin).Code)
 	rec := f.do(t, "POST", f.botPath(other, "/credential"), "", f.member)
@@ -474,7 +475,8 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 		f.bearerDo(t, "PUT", "/orgs/"+elsewhere+"/registered-bots/"+slug+"/presence", body, token).Code)
 	assert.Empty(t, f.store.said[orgGRNOf(elsewhere)])
 
-	// No credential, an empty one, a wrong scheme and one that is not a bot's.
+	// No credential, an empty one, a wrong scheme and one that is not a
+	// bot's.
 	for name, header := range map[string]string{
 		"none": "", "empty bearer": "Bearer ", "basic": "Basic " + token, "not a bot credential": "Bearer not-a-credential",
 	} {
@@ -584,7 +586,8 @@ func TestRunner_APCKeepsTheBotsItMayReportAndNamesTheRest(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PUT", "/me/runner", `{"revision":1}`).Code)
 }
 
-// toldChanges is the feed of a test: it marks its one follower when told.
+// toldChanges is the feed of a test: it marks its one follower when
+// told.
 type toldChanges chan struct{}
 
 func (c toldChanges) Follow(grn.GRN) (<-chan struct{}, func()) { return c, func() {} }
