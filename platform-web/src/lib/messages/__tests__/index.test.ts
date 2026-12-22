@@ -34,6 +34,8 @@ const SAME = new Set([
   "cowork.export.markdown",
   "cowork.export.pdf",
   "cowork.export.html",
+  // Only the two slots and the mark between them.
+  "cowork.w.editedBy",
 ]);
 
 describe("the message catalogue", () => {

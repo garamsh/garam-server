@@ -54,12 +54,14 @@ export function CanvasEditor({
   version,
   pages: opened,
   onClose,
+  onSaved,
 }: {
   org: string;
   id: string;
   version: number;
   pages: readonly CanvasPage[];
   onClose: () => void;
+  onSaved: () => Promise<void>;
 }) {
   const t = useTranslator();
   const locale = useLocale();
@@ -128,8 +130,12 @@ export function CanvasEditor({
       form.set("version", String(version));
       form.set("body", encodeCanvas(pages));
       const state = await changeCoworkBody({ status: "idle" }, form);
-      if (state.status === "done") onClose();
-      else if (state.status === "error") setRefused(state.message);
+      if (state.status === "done") {
+        // What was saved is read before the editor closes, so the drawing
+        // behind it is never the one before.
+        await onSaved();
+        onClose();
+      } else if (state.status === "error") setRefused(state.message);
     });
 
   return (
@@ -234,12 +240,14 @@ export function CanvasSection({
   id,
   version,
   content,
+  onSaved,
   children,
 }: {
   org: string;
   id: string;
   version: number;
   content: string;
+  onSaved: () => Promise<void>;
   children: React.ReactNode;
 }) {
   const t = useTranslator();
@@ -254,6 +262,7 @@ export function CanvasSection({
         version={version}
         pages={editing}
         onClose={() => setEditing(undefined)}
+        onSaved={onSaved}
       />
     );
   }
