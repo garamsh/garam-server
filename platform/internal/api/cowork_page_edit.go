@@ -1,10 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -70,7 +70,8 @@ const grantTries = 3
 // granted runs do with the pages a revert or a take-back of the page id
 // may change that the policy service lets the caller write, each asked
 // on its own. do refuses a page that is not among them, and is run
-// again where their restrictions changed since they were asked about.
+// again where their restrictions changed since they were asked about, and
+// with whom the pages are shared for the tasks it gives back.
 func (s *Server) granted(r *http.Request, c *caller, id, reach string, under bool, do func(document.Grant) error) error {
 	var err error
 	for range grantTries {
@@ -86,7 +87,15 @@ func (s *Server) granted(r *http.Request, c *caller, id, reach string, under boo
 		for _, id := range may {
 			g.Pages[id] = true
 		}
-		if err = do(g); !errors.Is(err, document.ErrGrant) {
+		err = do(g)
+		var unasked *document.UnaskedError
+		if errors.As(err, &unasked) {
+			if g.Tasks, err = s.givingBack(r, c, unasked.To); err != nil {
+				return err
+			}
+			err = do(g)
+		}
+		if !errors.Is(err, document.ErrGrant) {
 			return err
 		}
 	}
@@ -198,12 +207,21 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkPageEdit
+	// An edit writes blocks alone, and one that names a value a task's
+	// moves write is refused as any other write of it is.
+	var body struct {
+		apigen.CoworkPageEdit
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	edit, err := s.pageEdit(r, c, body)
+	if err := document.CheckNamed(body.Properties); err != nil {
+		writeError(w, err)
+		return
+	}
+	edit, err := s.pageEdit(r, c, body.CoworkPageEdit)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -245,24 +263,7 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	if in.home == "" {
-		s.wakeEdited(r, c, before, edit)
-	}
 	writeJSON(w, http.StatusOK, apigen.CoworkPageEditAnswer{Outcome: apigen.CoworkPageEditApplied, Version: &answer.Version})
-}
-
-// wakeEdited wakes the bots an edit newly mentions: those its own texts
-// name and the page did not, whatever was written beside it.
-func (s *Server) wakeEdited(r *http.Request, c *caller, before document.Node, edit document.PageEdit) {
-	var texts []string
-	for _, b := range edit.Blocks {
-		if b.Text != nil {
-			texts = append(texts, *b.Text)
-		}
-	}
-	after := before
-	after.Body, after.Editor = strings.Join(texts, "\n"), c.user.GRN.String()
-	s.wakeCowork(r.Context(), c, after, document.Wakes(&before, after))
 }
 
 // RevertCoworkPage takes a page, or it and the pages under it, back to
@@ -289,11 +290,16 @@ func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		to.At = *body.At
 	}
 	var reverted []document.Reverted
+	ctx, raised := s.recording(r.Context())
 	if err := s.granted(r, c, id, in.home, to.Under, func(g document.Grant) (err error) {
 		to.Grant = g
-		reverted, err = s.cowork.Revert(r.Context(), c.org, c.user.GRN.String(), id, in.home, to)
+		reverted, err = s.cowork.Revert(ctx, c.org, c.user.GRN.String(), id, in.home, to)
 		return err
 	}); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -323,12 +329,17 @@ func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Reques
 	}
 	var version int
 	var kept []string
+	ctx, raised := s.recording(r.Context())
 	if err := s.granted(r, c, id, in.home, false, func(g document.Grant) (err error) {
-		version, kept, err = s.cowork.TakeBack(r.Context(), c.org, c.user.GRN.String(), id, in.home, document.TakeBack{
+		version, kept, err = s.cowork.TakeBack(ctx, c.org, c.user.GRN.String(), id, in.home, document.TakeBack{
 			Principal: body.Principal, Since: body.Since, Note: chatQuery(body.Note), Grant: g,
 		})
 		return err
 	}); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -352,6 +363,9 @@ func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	v, err := s.cowork.NameVersion(r.Context(), c.org, id, in.home, version, body.Name)
+	if err == nil && !tells(c.user) {
+		v = document.NodeVersion{Version: v.Version, Kind: v.Kind, Name: body.Name, Authors: []string{}}
+	}
 	if err == nil {
 		err = s.hideCauses(r, c, []document.NodeVersion{v})
 	}

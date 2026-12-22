@@ -12,8 +12,8 @@ import (
 
 // TestCowork_APartOfARequestNotBuiltIsRefusedAndNeverPassedOver holds
 // that a request that names what garam's description has and this server
-// does not is answered 501 before anything is written: a share meant for
-// one page alone would otherwise open the pages under it.
+// does not is answered 501 before anything is written: a comment meant
+// for a conversation would otherwise stand outside it.
 func TestCowork_APartOfARequestNotBuiltIsRefusedAndNeverPassedOver(t *testing.T) {
 	f, store, _, _ := newBotCoworkFixture(t)
 	store.nodes[liveID] = document.Node{ID: liveID, Title: "Plan", Kind: document.NodePage, Version: 1}
@@ -21,10 +21,7 @@ func TestCowork_APartOfARequestNotBuiltIsRefusedAndNeverPassedOver(t *testing.T)
 		f.allowed[permission{userGRNOf("member-sub"), action}] = true
 	}
 	node := f.path("/cowork/nodes/" + liveID)
-	share := `{"shares":[{"recipient":"grn:acme/iam/user/bob","pageOnly":true}]}`
 	for name, c := range map[string]struct{ method, path, body string }{
-		"a share of the page alone":        {"PUT", node + "/sharing", share},
-		"a copy's share of the page alone": {"PUT", "/v1/me/cowork/copies/n1/shares", share},
 		"a reply":                          {"POST", node + "/comments", `{"body":"x","thread":"c1"}`},
 		"a comment on words":               {"POST", node + "/comments", `{"body":"x","place":{"quote":"words"}}`},
 		"a reply on a copy":                {"POST", "/v1/me/cowork/copies/n1/comments", `{"body":"x","thread":"c1"}`},

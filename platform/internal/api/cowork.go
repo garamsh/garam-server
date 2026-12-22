@@ -40,7 +40,14 @@ func (s *Server) coworkBotCall(r *http.Request, orgSlug apigen.Org, action strin
 	return s.coworkAs(r, orgSlug, action, s.actor)
 }
 
-func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {
+// coworkMaker is who a route that makes a page acts for, a registered
+// bot too. What they may do is asked where the page goes (mayUnder), and
+// nothing before it: a bot's token for writing names no other action.
+func (s *Server) coworkMaker(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+	return s.coworkIn(r, orgSlug, s.actor)
+}
+
+func (s *Server) coworkIn(r *http.Request, orgSlug apigen.Org, who func(*http.Request) (*user.User, error)) (*caller, error) {
 	if s.cowork == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
@@ -48,7 +55,11 @@ func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, wh
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	return s.callerIn(r, orgGRN(orgSlug), u)
+}
+
+func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, who)
 	if err != nil {
 		return nil, err
 	}
@@ -103,14 +114,7 @@ func (s *Server) admitBot(ctx context.Context, c *caller) error {
 }
 
 func (s *Server) coworkOn(r *http.Request, orgSlug apigen.Org, action, id string, who func(*http.Request) (*user.User, error)) (*caller, error) {
-	if s.cowork == nil {
-		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
-	}
-	u, err := who(r)
-	if err != nil {
-		return nil, err
-	}
-	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	c, err := s.coworkIn(r, orgSlug, who)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +127,34 @@ func (s *Server) coworkOn(r *http.Request, orgSlug apigen.Org, action, id string
 // (denial), so the answer does not tell a caller a page they may not
 // read exists.
 func (s *Server) mayOn(r *http.Request, c *caller, id, action string) error {
+	return s.mayAsked(r, c, id, action, nil)
+}
+
+// mayOnWhole is mayOn of the page id together with what is under it: a
+// share of the page alone lets nobody move it, delete it, bring it back
+// or put a page under it (ADR-0381 decision 5). Whoever holds the action
+// on the page alone is told so, since they read the page as one they may
+// edit.
+func (s *Server) mayOnWhole(r *http.Request, c *caller, id, action string) error {
+	refused := s.mayAsked(r, c, id, action, policydecision.WholePage())
+	if errorx.KindOf(refused) != errorx.KindPermissionDenied {
+		return refused
+	}
+	page, err := documentGRN(c.org, id)
+	if err != nil {
+		return err
+	}
+	alone, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, page, action)
+	switch {
+	case err != nil:
+		return err
+	case alone:
+		return document.ErrPageOnly
+	}
+	return refused
+}
+
+func (s *Server) mayAsked(r *http.Request, c *caller, id, action string, context map[string]string) error {
 	target, err := documentGRN(c.org, id)
 	if err != nil {
 		return err
@@ -134,11 +166,11 @@ func (s *Server) mayOn(r *http.Request, c *caller, id, action string) error {
 			return err
 		}
 	}
-	allowed, err := s.allows(r, c, target, action)
+	d, err := s.asksIn(r, c, target, action, context)
 	if err != nil {
 		return err
 	}
-	if !allowed {
+	if !d.Allowed {
 		return s.denial(r, c, c.org, target, action)
 	}
 	return nil
@@ -150,7 +182,7 @@ func (s *Server) mayUnder(r *http.Request, c *caller, parent, action string) err
 	if parent == "" {
 		return s.authorize(r, c.org, c.user, action)
 	}
-	return s.mayOn(r, c, parent, action)
+	return s.mayOnWhole(r, c, parent, action)
 }
 
 // mayAsBot refuses unless the registered bot held holds action on the
@@ -280,10 +312,11 @@ func sameSet(a, b []string) bool {
 // restricted pages are above the page opens it to those the old ones
 // shut out, or shuts out those the new ones do, which is the page's
 // to decide: it asks for document.manage on the page and not for
-// document.write (ADR-0373). It answers the restrictions it asked about,
-// which the move holds to in its own transaction.
+// document.write (ADR-0373). So does one that would give the caller more
+// on the page than they hold. It answers the restrictions it asked
+// about, which the move holds to in its own transaction.
 func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeMove) (document.NodeMove, error) {
-	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
+	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
 		return m, err
 	}
 	if err := s.mayUnder(r, c, m.Parent, org.ActionDocumentWrite); err != nil {
@@ -293,8 +326,39 @@ func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeM
 	if err != nil {
 		return m, err
 	}
-	m.Left, m.Joined, err = s.mayReach(r, c, id, n.Parent, m.Parent)
-	return m, err
+	if m.Left, m.Joined, err = s.mayReach(r, c, id, n.Parent, m.Parent); err != nil {
+		return m, err
+	}
+	if m.Parent == n.Parent {
+		return m, nil
+	}
+	return m, s.mayGain(r, c, n, m.Parent)
+}
+
+// mayGain refuses a move of n under to that would raise the caller's own
+// role on it or on a page under it (ADR-0373). Every share, default and
+// role that reaches the page with what is under it is a permit on it, so
+// whoever moves it, who writes it so, can gain only manage, from the page
+// it goes under. A page shared only to those listed, and what is under
+// it, gives what its list does wherever it stands, and at the top nothing
+// is given that is not given everywhere.
+func (s *Server) mayGain(r *http.Request, c *caller, n document.Node, to string) error {
+	if to == "" {
+		return nil
+	}
+	gains, err := s.manages(r, c, to)
+	if err != nil || !gains {
+		return err
+	}
+	listed, err := s.cowork.ListedAbove(r.Context(), c.org, n.ID)
+	if err != nil || slices.Contains(listed, n.ID) {
+		return err
+	}
+	held, err := s.manages(r, c, n.ID)
+	if err == nil && !held {
+		err = document.ErrMoveGains
+	}
+	return err
 }
 
 // mayReach asks for document.manage on the page id where the restricted
@@ -320,7 +384,7 @@ func (s *Server) mayReach(r *http.Request, c *caller, id, from, to string) (was,
 // holds to in its own transaction.
 func (s *Server) mayRestore(r *http.Request, c *caller, id string) (document.NodeRestore, error) {
 	var asked document.NodeRestore
-	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
+	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
 		return asked, err
 	}
 	n, err := s.cowork.Node(r.Context(), c.org, id)
@@ -342,19 +406,24 @@ func (s *Server) mayRestore(r *http.Request, c *caller, id string) (document.Nod
 	return asked, err
 }
 
-// mayDeleteUnder refuses unless the caller holds action on every page
-// shared only to those listed, the page id itself and what is under it: a
-// subtree that goes to
-// the trash or is purged takes them with it, and a page the caller may
-// not write, or for a purge manage, is not theirs to delete. The answer
-// names no title. It answers the set it asked about, which the delete
-// holds to in its own transaction, and refuses where that is another.
+// mayDeleteUnder refuses unless the caller may write the page id with
+// what is under it, and holds action on every page there shared only to
+// those listed: a subtree that goes to the trash or is purged takes them
+// with it, and a page the caller may not write, or for a purge manage,
+// or has by a share of it alone, is not theirs to delete. Who purges a
+// page they wrote needs no more on it than to write it; the purge itself
+// holds to that. The answer names no title. It answers the set it asked
+// about, which the delete holds to in its own transaction, and refuses
+// where that is another.
 func (s *Server) mayDeleteUnder(r *http.Request, c *caller, id, action string) ([]string, error) {
+	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
+		return nil, err
+	}
 	listed, err := s.cowork.ListedUnder(r.Context(), c.org, id)
 	if err != nil || len(listed) == 0 {
 		return nil, err
 	}
-	kept, err := visible(s, r, c, action, listed, func(id string) grn.GRN { return docOf(c.org, id) })
+	kept, err := visibleIn(s, r, c, action, policydecision.WholePage(), listed, func(id string) grn.GRN { return docOf(c.org, id) })
 	if err != nil {
 		return nil, err
 	}

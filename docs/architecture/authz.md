@@ -340,7 +340,21 @@ true of the platform.
   alone. The role a principal holds on a page does not exceed the role
   given them by the list of the page, or of any page above it, that is
   listed only, whether a share of a page above or below, the default role
-  or a role on the organization gives more. A page that is listed only
+  or a role on the organization gives more. A share can be of the page
+  alone (`pageOnly`): its permit names the page by `==`, its principals
+  are in listings of their own that pass on that page and not under it,
+  and it gives no `manage` and counts for none. It answers for what the
+  page says and its values: moving, deleting or restoring the page and
+  putting one under it ask with `reach` in the context, which it does
+  not answer (`cowork.page_only`). A move that would give the mover
+  `manage` on the page needs `manage` on it already
+  (`cowork.move_gains`). Giving a task makes one
+  for an assignee, and for the owner of an assigned bot, where the
+  service denies them the page, and asks `document.manage` of the giver
+  first
+  ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)).
+  A bot an organization runs is shared a page as a registered one is,
+  never to manage it, and its shares go with it. A page that is listed only
   keeps a member who holds `document.manage` under that rule through a
   change of its own list, a move and a team's deletion, which are refused
   otherwise (`cowork.no_manager`). It has none while a list above it holds

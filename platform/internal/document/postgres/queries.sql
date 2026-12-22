@@ -66,7 +66,13 @@ ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING;
 -- name: ListPageChildren :many
 -- The children of a page, or of the top where parent is null, outside
 -- the trash, by position; (after_position, after_id) is the last one
--- the page before ended at.
+-- the page before ended at. without_tasks leaves out each task, and
+-- everything where the parent is one or is under one.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE @without_tasks::boolean AND c.id = sqlc.narg('parent')::uuid
+    UNION ALL
+    SELECT a.id, a.parent_id FROM up JOIN cowork_nodes a ON a.id = up.parent_id
+)
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
@@ -75,6 +81,8 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = @org_grn AND n.parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid AND n.trashed_at IS NULL
   AND (n.position, n.id) > (@after_position::text, @after_id::uuid)
+  AND NOT (@without_tasks::boolean AND EXISTS (
+      SELECT 1 FROM cowork_tasks t WHERE t.node_id = n.id OR t.node_id IN (SELECT up.id FROM up)))
 ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
 
@@ -135,7 +143,8 @@ SELECT id, reserved, title, title_sealed, key_version FROM up ORDER BY depth;
 
 -- name: ListedAncestorShares :many
 -- The principals on the list of each page above a page that is shared only
--- to those listed: one row for each, the ancestor's ID beside it. Who is in
+-- to those listed: one row for each, the ancestor's ID beside it. Whom the
+-- ancestor alone is shared with is not on it for what is under it. Who is in
 -- a team on the list is on it, a registered bot where its owner is in the
 -- team too, as the policy feed says it (policy_entity_state).
 WITH RECURSIVE up AS (
@@ -146,11 +155,11 @@ WITH RECURSIVE up AS (
 )
 SELECT u.id AS ancestor, coalesce(s.recipient_grn, '')::text AS recipient_grn
 FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
-LEFT JOIN cowork_shares s ON s.node_id = u.id
+LEFT JOIN cowork_shares s ON s.node_id = u.id AND NOT s.page_only
 UNION
 SELECT u.id, m.member_grn
 FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
-JOIN cowork_shares s ON s.node_id = u.id
+JOIN cowork_shares s ON s.node_id = u.id AND NOT s.page_only
 JOIN group_members m ON m.group_grn = s.recipient_grn
 LEFT JOIN registered_bots b ON b.grn = m.member_grn
 WHERE b.grn IS NULL
@@ -302,7 +311,7 @@ WITH RECURSIVE up AS (
     SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
 SELECT coalesce(md5(string_agg(concat_ws(' ', n.id, coalesce(n.parent_id::text, '-'), n.listed_only,
-           (SELECT string_agg(s.recipient_grn || '=' || s.role, ',' ORDER BY s.recipient_grn) FROM cowork_shares s WHERE s.node_id = n.id)),
+           (SELECT string_agg(s.recipient_grn || '=' || s.role || CASE WHEN s.page_only THEN '=page' ELSE '' END, ',' ORDER BY s.recipient_grn, s.page_only) FROM cowork_shares s WHERE s.node_id = n.id)),
            ';' ORDER BY n.id)), '')::text AS stamp
 FROM cowork_nodes n WHERE n.org_grn = @org_grn AND (n.id = ANY(@ids::uuid[]) OR n.id IN (SELECT id FROM up));
 
@@ -532,11 +541,13 @@ SELECT coalesce(sum(b.bytes), 0)::bigint AS bytes FROM cowork_page_bytes b WHERE
 -- name: ListPageTree :many
 -- Every page outside the trash and the bots' memory, with the memory
 -- page itself, without bodies, parents before the pages under them by
--- position.
-WITH RECURSIVE mem AS (
-    SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = @org_grn AND m.reserved = 'memory'
-    UNION ALL
-    SELECT c.id FROM cowork_nodes c JOIN mem ON c.parent_id = mem.id
+-- position. without_tasks leaves out each task and what is under it.
+WITH RECURSIVE out_of_it AS (
+    (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = @org_grn AND m.reserved = 'memory'
+     UNION ALL
+     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE @without_tasks::boolean AND c.org_grn = @org_grn)
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
 )
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
@@ -544,7 +555,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
        coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM out_of_it)
 ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
 
@@ -699,38 +710,32 @@ UPDATE cowork_meetings SET ended_at = now() WHERE id = @id RETURNING ended_at;
 -- what users and registered_bots keep.
 
 -- name: ListNodeShares :many
-SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, g.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       s.role, s.shared_by, s.shared_at
+SELECT s.id, s.recipient_grn, coalesce(g.name, cowork_name(s.recipient_grn), '')::text AS name,
+       (grn_type(s.recipient_grn) = 'bot')::boolean AS bot, s.role, s.shared_by, s.shared_at, s.page_only
 FROM cowork_shares s
-LEFT JOIN users u ON u.grn = s.recipient_grn
-LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
 LEFT JOIN groups g ON g.grn = s.recipient_grn
 WHERE s.node_id = @node_id
-ORDER BY s.shared_at, s.recipient_grn;
+ORDER BY s.shared_at, s.recipient_grn, s.page_only;
 
 -- name: SharePrincipals :many
--- Who of ids a page of the organization may be shared with: a member,
--- an active registered bot or a team of it, with their name.
+-- Who of ids a page of the organization may be shared with: a member, an
+-- active bot or a team of it, with their name.
 SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
-    SELECT u.grn AS id, u.nickname AS name, false AS bot
-    FROM org_members m JOIN users u ON u.grn = m.user_grn
-    WHERE m.org_grn = @org_grn AND m.user_grn = ANY(@ids::text[])
-    UNION ALL
-    SELECT b.grn, b.name, true FROM registered_bots b
-    WHERE b.org_grn = @org_grn AND b.state = 'active' AND b.grn = ANY(@ids::text[])
+    SELECT DISTINCT a.grn AS id, a.name AS name, a.bot AS bot FROM cowork_parties a
+    WHERE a.org_grn = @org_grn AND (a.active OR NOT a.bot) AND a.grn = ANY(@ids::text[])
     UNION ALL
     SELECT g.grn, g.name, false FROM groups g
     WHERE g.org_grn = @org_grn AND g.grn = ANY(@ids::text[])
 ) p;
 
 -- name: ShareRecipients :many
--- Every member, active registered bot and team of the organization a
--- page may be shared with, the people first, then the teams, by name.
+-- Every member, active bot and team of the organization a page may be
+-- shared with, the people first, then the teams, by name.
 SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
     SELECT u.grn AS id, u.nickname AS name, false AS bot, 0 AS rank
     FROM org_members m JOIN users u ON u.grn = m.user_grn WHERE m.org_grn = @org_grn
     UNION ALL
-    SELECT b.grn, b.name, true, 2 FROM registered_bots b WHERE b.org_grn = @org_grn AND b.state = 'active'
+    SELECT DISTINCT b.grn, b.name, true, 2 FROM cowork_parties b WHERE b.org_grn = @org_grn AND b.bot AND b.active
     UNION ALL
     SELECT g.grn, g.name, false, 1 FROM groups g WHERE g.org_grn = @org_grn
 ) p
@@ -751,11 +756,12 @@ WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
   AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id));
 
 -- name: KeepNodeShares :exec
-DELETE FROM cowork_shares WHERE node_id = @node_id AND NOT (recipient_grn = ANY(@keep::text[]));
+DELETE FROM cowork_shares WHERE node_id = @node_id
+  AND NOT (recipient_grn = ANY(CASE WHEN page_only THEN @keep_page::text[] ELSE @keep::text[] END));
 
 -- name: PutNodeShare :exec
-INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES (@node_id, @recipient_grn, @role, @shared_by)
-ON CONFLICT (node_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role;
+INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by, page_only) VALUES (@node_id, @recipient_grn, @role, @shared_by, @page_only)
+ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role;
 
 -- name: GetPublication :one
 SELECT token, published_by, published_at FROM cowork_publications WHERE node_id = @node_id;
@@ -842,7 +848,7 @@ DELETE FROM cowork_copies WHERE owner_grn = @owner_grn AND source = @source;
 
 -- name: ListCopyShares :many
 SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       s.role, s.shared_by, s.shared_at
+       s.role, s.shared_by, s.shared_at, s.page_only
 FROM cowork_shares s
 LEFT JOIN users u ON u.grn = s.recipient_grn
 LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
@@ -893,7 +899,8 @@ LIMIT @max;
 -- The pages shared with a recipient, the latest shared first: a node
 -- while it is outside the trash and the recipient is still a member or
 -- an active bot of its organization, and a copy while its owner and the
--- recipient are both active in one organization.
+-- recipient are both active in one organization. Of a share of a page
+-- and one of it alone, the first is listed.
 SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node, s.node_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
@@ -906,10 +913,12 @@ LEFT JOIN cowork_copies c ON c.id = s.copy_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
 WHERE s.recipient_grn = @recipient_grn
+  AND NOT (s.page_only AND EXISTS (SELECT 1 FROM cowork_shares w
+           WHERE w.node_id = s.node_id AND w.recipient_grn = s.recipient_grn AND NOT w.page_only))
   AND (cowork_shares_an_org(c.owner_grn, s.recipient_grn) OR (
         n.trashed_at IS NULL
         AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
-          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))))
+          OR EXISTS (SELECT 1 FROM cowork_parties b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.bot AND b.active))))
 ORDER BY s.shared_at DESC, s.id
 LIMIT @max;
 
@@ -920,7 +929,7 @@ SELECT s.id, s.role, s.shared_at, s.node_id, s.copy_id, coalesce(n.org_grn, ''):
        n.parent_id,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
        coalesce(cowork_shares_an_org(c.owner_grn, s.recipient_grn) OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
-          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'), false)::boolean AS reaches
+          OR EXISTS (SELECT 1 FROM cowork_parties b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.bot AND b.active), false)::boolean AS reaches
 FROM cowork_shares s
 LEFT JOIN cowork_nodes n ON n.id = s.node_id
 LEFT JOIN cowork_copies c ON c.id = s.copy_id
@@ -1030,22 +1039,8 @@ SELECT @node_id, m.user_grn, @by_grn, @kind FROM org_members m
 WHERE m.org_grn = @org_grn AND m.user_grn <> @by_grn
   AND (m.user_grn = ANY(@whom::text[])
        OR (@owner::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = @by_grn)))
-ON CONFLICT (node_id, user_grn) DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now();
-
--- name: ListNotices :many
--- What others' changes tell a person, the latest first, of the pages
--- outside the trash of the organizations they are in.
-SELECT k.id, k.node_id, n.title, n.title_sealed, n.key_version, n.org_grn, o.name AS org_name, k.by_grn, coalesce(b.name, u.nickname, '')::text AS by_name, k.kind, k.at
-FROM cowork_notices k
-JOIN cowork_nodes n ON n.id = k.node_id
-JOIN orgs o ON o.grn = n.org_grn
-JOIN org_members m ON m.org_grn = n.org_grn AND m.user_grn = k.user_grn AND m.suspended_at IS NULL
-LEFT JOIN registered_bots b ON b.grn = k.by_grn
-LEFT JOIN users u ON u.grn = k.by_grn
-WHERE k.user_grn = @user_grn AND n.trashed_at IS NULL
-  AND (@before_id::text = '' OR k.at < @before OR (k.at = @before AND k.id::text < @before_id::text))
-ORDER BY k.at DESC, k.id::text DESC
-LIMIT @max;
+ON CONFLICT (node_id, user_grn) WHERE comment_id IS NULL
+DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now(), read_at = NULL;
 
 -- name: InsertLiveState :exec
 INSERT INTO cowork_live_states (node_id, state, revision, key_version, state_sealed) VALUES (@node_id, '', 0, @key_version, @state_sealed);

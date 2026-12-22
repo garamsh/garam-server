@@ -19,16 +19,18 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
-// sealedInPlace are the columns of 000185, which hold their sealed
-// values themselves (ADR-0379 decision 3).
+// sealedInPlace are the columns of 000185 and 000187, which hold their
+// sealed values themselves (ADR-0379 decision 3).
 var sealedInPlace = []string{
 	"cowork_changes.note", "cowork_changes.was", "cowork_live_checkpoints.state", "cowork_node_versions.name",
+	"cowork_task_moves.said", "cowork_questions.said", "cowork_answers.said",
 }
 
 // readableColumns are the columns of the Cowork's tables that stay
 // readable, none of them what a person wrote: who, which, of what kind,
 // in what order, and the wrapped keys.
 var readableColumns = []string{
+	"cowork_answers.by_grn",
 	"cowork_block_marks.block", "cowork_block_marks.bot_grn",
 	"cowork_bot_writes.bot_grn", "cowork_bot_writes.org_grn",
 	"cowork_changes.by_grn", "cowork_changes.cause", "cowork_changes.cause_principal",
@@ -39,13 +41,15 @@ var readableColumns = []string{
 	"cowork_node_versions.editor_grn", "cowork_node_versions.kind",
 	"cowork_nodes.author_grn", "cowork_nodes.editor_grn", "cowork_nodes.kind", "cowork_nodes.org_grn",
 	"cowork_nodes.position", "cowork_nodes.reserved",
-	"cowork_notices.by_grn", "cowork_notices.kind", "cowork_notices.user_grn",
+	"cowork_notices.bot_grn", "cowork_notices.by_grn", "cowork_notices.kind", "cowork_notices.user_grn",
 	"cowork_page_bytes.org_grn", "cowork_pins.org_grn",
 	"cowork_publications.org_grn", "cowork_publications.published_by", "cowork_publications.token",
+	"cowork_questions.by_grn",
 	"cowork_room_members.member_grn", "cowork_room_messages.sender_grn",
 	"cowork_runs.bot", "cowork_runs.outcome",
 	"cowork_shares.recipient_grn", "cowork_shares.role", "cowork_shares.shared_by",
 	"cowork_space_keys.org_grn", "cowork_space_keys.owner_grn", "cowork_space_keys.user_grn", "cowork_space_keys.wrapped",
+	"cowork_task_laters.user_grn", "cowork_task_moves.by_grn", "cowork_task_people.who_grn",
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
@@ -58,7 +62,8 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 	ctx := context.Background()
 	w := newSealedWorld(t, "sealcolumns")
 	rows, err := w.pool.Query(ctx, `SELECT table_name || '.' || column_name FROM information_schema.columns
-		WHERE table_schema = 'public' AND table_name LIKE 'cowork\_%'
+			JOIN information_schema.tables USING (table_schema, table_name)
+		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND table_name LIKE 'cowork\_%'
 		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`)
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])

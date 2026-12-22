@@ -2963,7 +2963,16 @@ ADRs:
   line named by its line break's Yjs ID, and a rewritten body keeps the
   lines the shared editor's rule keeps; a bot edits blocks under a
   three-minute mark, at most 60 writes a minute; a notice holds no title
-  and is checked when read; builds 0356 decision 13; accepted
+  and is checked when read; builds 0356 decision 13; superseded in part
+  by ADR-0381 (where a notice is read, and what it is of); accepted
+- [0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)
+  — a move, a question and an answer of a task are sealed beside its
+  page; an index names the principals of a task, when it moved and when
+  it was done, and no status and no role; giving a task shares its page
+  alone, by whoever may share it; a bot an organization runs is shared
+  a page and never manages one; no page change wakes a bot; the notices
+  leave `listMyOrgMail`; builds garam's 0377; supersedes 0380 decision
+  10 in part; accepted
 - [0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)
   — a cluster's bot asks a token for garam's own routes by the issuer's
   identifier, compared whole, with no app's deployment and no service

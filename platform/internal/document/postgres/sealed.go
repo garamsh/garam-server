@@ -56,6 +56,10 @@ const (
 	colWakeWho    = "cowork_wakes.who"
 	colCopyName   = "cowork_copies.name"
 	colCopyBody   = "cowork_copies.body"
+
+	colMoveSaid     = "cowork_task_moves.said"
+	colQuestionSaid = "cowork_questions.said"
+	colAnswerSaid   = "cowork_answers.said"
 )
 
 var (

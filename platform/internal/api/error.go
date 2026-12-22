@@ -127,6 +127,13 @@ const problemType = "about:blank"
 // error kind (internal/wire); errorx stays transport-agnostic and the
 // mapping is shared by every surface.
 func writeError(w http.ResponseWriter, err error) {
+	body := problemOf(w, err)
+	writeProblem(w, body.Status, body)
+}
+
+// problemOf is the body writeError answers err with. What the body
+// withholds of err is given to w to log.
+func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	status := wire.StatusOf(errorx.KindOf(err))
 	switch {
 	case errors.Is(err, errBodyTooLarge):
@@ -199,15 +206,21 @@ func writeError(w http.ResponseWriter, err error) {
 			body.Resource = &resource
 		}
 	}
+	// An error of lib's own carries a code instead, which is as much the
+	// client's to branch on: garam's pages name theirs in a reason (garam
+	// ADR-0377).
+	if code, _, coded := errorx.CodeOf(err); !ok && coded && status < http.StatusInternalServerError {
+		body.Reason = &code
+	}
 	if recorder, ok := w.(causeRecorder); ok && !disclosed {
 		recorder.RecordCause(err)
 	}
-	writeProblem(w, status, body)
+	return body
 }
 
 // writeProblem encodes a problem body as `application/problem+json`
 // (RFC 9457 §3), the media type every refusal of this listener carries.
-func writeProblem(w http.ResponseWriter, status int, body apigen.Error) {
+func writeProblem(w http.ResponseWriter, status int, body any) {
 	writeBody(w, status, "application/problem+json", body)
 }
 

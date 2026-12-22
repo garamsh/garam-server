@@ -343,9 +343,12 @@ connector is `garamsh/garam-bot-operator`'s interface
   a page by its blocks and answers `applied` or `retry`
   ([ADR-0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)).
   A body links `[name](node:<id>)` and mentions
-  `[@name](person:<GRN>)`; a write that newly mentions a registered bot,
-  or a to-do or meeting that newly names it, mails it from the writer,
-  and a meeting mails whom it names when it starts, from `cowork_wakes`
+  `[@name](person:<GRN>)`. A write that names a bot, a task given to it
+  among them, sends it no message: it reads what is its turn from
+  `listBotCoworkTasks` and what mentions it from `listBotCoworkNotices`
+  ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)).
+  A meeting, a page with a time and no assignee, mails whom it names
+  when it starts, from `cowork_wakes`
   swept every 30 seconds. The PC's side is
   [desktop-hub.md](./desktop-hub.md) §Connectors, automations and
   documents.

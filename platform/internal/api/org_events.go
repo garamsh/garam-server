@@ -1,17 +1,13 @@
 package api
 
 import (
-	"cmp"
 	"net/http"
-	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/lib/grn"
 )
 
 // WithOrgEvents gives the server the store of the organizations' events
@@ -98,8 +94,7 @@ func (s *Server) SendOrgMail(w http.ResponseWriter, r *http.Request, orgSlug api
 }
 
 // ListMyOrgMail answers the mail sent to every member that reached the
-// caller, and what others' changes to Cowork pages tell them
-// (ADR-0380).
+// caller. What Cowork tells them is ListMyCoworkNotices's.
 func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params apigen.ListMyOrgMailParams) {
 	if s.orgEvents == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "organization events are not configured"))
@@ -120,95 +115,13 @@ func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ap
 		writeError(w, err)
 		return
 	}
-	items := make([]inboxItem, 0, len(mail))
+	mail, next := listfilter.Cut(mail, p, func(m orgevent.Mail) listfilter.Cursor { return listfilter.At(m.SentAt, m.ID) })
+	out := apigen.OrgMailList{Mail: make([]apigen.OrgMail, 0, len(mail)), NextPageToken: next}
 	for _, m := range mail {
-		items = append(items, inboxItem{mail: apigen.OrgMail{
+		out.Mail = append(out.Mail, apigen.OrgMail{
 			Id: m.ID, Org: m.Org.String(), OrgName: m.OrgName, Sender: m.Sender.String(), SenderName: m.SenderName,
 			Subject: m.Subject, Body: m.Body, SentAt: m.SentAt,
-		}})
-	}
-	told, err := s.coworkNotices(r, u.GRN, p.Filter())
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	items = append(items, told...)
-	slices.SortStableFunc(items, func(a, b inboxItem) int {
-		return cmp.Or(b.mail.SentAt.Compare(a.mail.SentAt), cmp.Compare(b.mail.Id, a.mail.Id))
-	})
-	items, next := listfilter.Cut(items, p, func(i inboxItem) listfilter.Cursor { return listfilter.At(i.mail.SentAt, i.mail.Id) })
-	out := apigen.OrgMailList{Mail: make([]apigen.OrgMail, 0, len(items)), NextPageToken: next}
-	for _, i := range items {
-		if i.page != nil {
-			// The title is the page's, so the item is only for who may
-			// read it now.
-			reads, err := s.reads(r.Context(), u.GRN, *i.page)
-			if err != nil {
-				writeError(w, err)
-				return
-			}
-			if !reads {
-				continue
-			}
-		}
-		out.Mail = append(out.Mail, i.mail)
+		})
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// inboxItem is one item of a person's inbox. page is the Cowork page it
-// tells of, nil for a mail.
-type inboxItem struct {
-	mail apigen.OrgMail
-	page *grn.GRN
-}
-
-// coworkNotices answers what others' changes to Cowork pages tell the
-// person who, as items of their inbox.
-func (s *Server) coworkNotices(r *http.Request, who grn.GRN, f listfilter.Filter) ([]inboxItem, error) {
-	if s.cowork == nil {
-		return nil, nil
-	}
-	after := document.Cursor{ID: f.After.ID}
-	if !f.After.IsZero() {
-		at, err := f.After.Time()
-		if err != nil {
-			return nil, err
-		}
-		after.At = at
-	}
-	notices, err := s.cowork.Notices(r.Context(), who, after, f.Limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]inboxItem, 0, len(notices))
-	for _, n := range notices {
-		page := docOf(n.Org, n.Page)
-		subject, body := noticeText(n)
-		out = append(out, inboxItem{page: &page, mail: apigen.OrgMail{
-			Id: n.ID, Org: n.Org.String(), OrgName: n.OrgName, Sender: n.By, SenderName: n.ByName,
-			Subject: subject, Body: body, SentAt: n.At,
-		}})
-	}
-	return out, nil
-}
-
-// noticeText is what an inbox item on a Cowork page says: its subject,
-// and one line that links the page.
-func noticeText(n document.Notice) (subject, body string) {
-	title := n.Title
-	if title == "" {
-		title = "Untitled"
-	}
-	link := document.LinkTo(title, n.Page)
-	switch n.Kind {
-	case document.NoticeMentioned:
-		return "You are mentioned in " + title, n.ByName + " mentioned you in " + link + "."
-	case document.NoticeAssigned:
-		return "You are named on " + title, n.ByName + " named you on " + link + "."
-	case document.NoticeDone:
-		return title + " is done", n.ByName + " finished " + link + "."
-	default:
-		return title + " is in review", n.ByName + " put " + link + " in review."
-	}
 }

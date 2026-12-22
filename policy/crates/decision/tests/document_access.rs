@@ -55,6 +55,10 @@ fn listed(page: &str, role: &str) -> String {
 /// The fixture's directory with the pages above, each of `on` a
 /// principal, a page whose list holds it and the role it has there.
 fn listing(sub_under: Named, on: &[(Named, &str, &str)]) -> World {
+    loaded(listing_directory(sub_under, on))
+}
+
+fn listing_directory(sub_under: Named, on: &[(Named, &str, &str)]) -> Value {
     let mut directory = directory();
     let entities = directory.as_array_mut().expect("a list of entities");
     for entry in entities.iter_mut() {
@@ -69,7 +73,15 @@ fn listing(sub_under: Named, on: &[(Named, &str, &str)]) -> World {
         }
     }
     for page in ["plan", "sub", "secret"] {
-        for role in ["view", "comment", "edit", "manage"] {
+        for role in [
+            "view",
+            "comment",
+            "edit",
+            "manage",
+            "page-view",
+            "page-comment",
+            "page-edit",
+        ] {
             entities.push(json!({
                 "uid": {"type": "Iam::Listing", "id": listed(page, role)},
                 "attrs": {"org": {"__entity": reference(ACME)}},
@@ -84,6 +96,10 @@ fn listing(sub_under: Named, on: &[(Named, &str, &str)]) -> World {
         page(HOME, ACME),
         page(MEMORY, HOME),
     ]);
+    directory
+}
+
+fn loaded(directory: Value) -> World {
     let engine = decision::Engine::load().expect("the system tier loads");
     let entities = engine.entities(directory).expect("the directory conforms");
     World { engine, entities }
@@ -106,11 +122,15 @@ fn restricted(page: &str) -> cedar_policy::Policy {
   unless {{ ({view} && !(action in [Iam::Action::"document.comment", Iam::Action::"document.write", Iam::Action::"document.manage"]))
     || ({comment} && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"]))
     || ({edit} && !(action in [Iam::Action::"document.manage"]))
-    || {manage} }};"#,
+    || {manage}
+    || (resource == Iam::Document::"grn:acme/iam/document/{page}" && !(context has reach) && (({page_view} && !(action in [Iam::Action::"document.comment", Iam::Action::"document.write", Iam::Action::"document.manage"])) || ({page_comment} && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"])) || ({page_edit} && !(action in [Iam::Action::"document.manage"])))) }};"#,
             view = of("view"),
             comment = of("comment"),
             edit = of("edit"),
             manage = of("manage"),
+            page_view = of("page-view"),
+            page_comment = of("page-comment"),
+            page_edit = of("page-edit"),
         ),
     )
 }
@@ -130,6 +150,15 @@ fn shared(who: &str, page: &str, role: &str) -> cedar_policy::Policy {
             actions.join(", ")
         ),
     )
+}
+
+/// The permit of a share of a page alone (garam ADR-0377).
+fn shared_alone(who: &str, page: &str, role: &str) -> cedar_policy::Policy {
+    let text = shared(who, page, role)
+        .to_string()
+        .replace("resource in", "resource ==")
+        .replace(");", ") unless { context has reach };");
+    policy(&format!("doc-page-{role}-{page}-{}", who.len()), &text)
 }
 
 const ROLES: [&str; 4] = ["view", "comment", "edit", "manage"];
@@ -288,6 +317,107 @@ fn only_those_listed_forbids_everyone_not_in_the_listing_even_an_owner() {
         vec![Reason::Policy(PolicyId::new("doc-listed-secret"))]
     );
     assert!(allowed(&world, &policies, PEER, READ, PLAN), "beside it");
+}
+
+/// Lee is given a task on a page under `plan` that is shared only with
+/// kim, as `sub` stands with a page under it.
+#[test]
+fn a_share_of_a_page_alone_passes_its_list_and_reaches_nothing_beside_it() {
+    let below: Named = ("Iam::Document", "grn:acme/iam/document/below");
+    let world = |on: &[(Named, &str, &str)]| {
+        let mut directory = listing_directory(PLAN, on);
+        directory
+            .as_array_mut()
+            .expect("a list of entities")
+            .push(page(below, SUB));
+        loaded(directory)
+    };
+    let policies = |world: &World, more: &[cedar_policy::Policy]| {
+        world.compose(
+            &[],
+            &[&[restricted("sub"), restricted("secret")], more].concat(),
+        )
+    };
+
+    for given in ["view", "comment", "edit"] {
+        let world = world(&[
+            (KIM, "sub", "manage"),
+            (LEE, "sub", &format!("page-{given}")),
+        ]);
+        let policies = policies(&world, &[shared_alone(IS_LEE, "sub", given)]);
+        assert_eq!(role(&world, &policies, LEE, SUB), given, "the page itself");
+        for (other, place) in [
+            (below, "under it"),
+            (PLAN, "above it"),
+            (SECRET, "beside it"),
+        ] {
+            assert_eq!(role(&world, &policies, LEE, other), "", "{place}");
+        }
+    }
+
+    // A share of what is above holds no more than the list gives.
+    let world = world(&[(KIM, "sub", "manage"), (LEE, "sub", "page-view")]);
+    let policies = policies(
+        &world,
+        &[
+            shared_alone(IS_LEE, "sub", "view"),
+            shared(IS_LEE, "plan", "edit"),
+        ],
+    );
+    assert_eq!(role(&world, &policies, LEE, PLAN), "edit");
+    assert_eq!(role(&world, &policies, LEE, SUB), "view");
+    assert_eq!(role(&world, &policies, LEE, below), "");
+}
+
+/// A move and a deletion ask about the page with what is under it, which
+/// a share of the page alone does not hold and a share of both does.
+#[test]
+fn a_share_of_a_page_alone_does_not_answer_for_the_page_with_what_is_under_it() {
+    let whole = |world: &World, policies: &Policies, what: Named| {
+        world
+            .ask_in(policies, LEE, WRITE, what, json!({"reach": "under"}))
+            .outcome
+            == Outcome::Allow
+    };
+    let alone = shared_alone(IS_LEE, "sub", "edit");
+    let listed = world_on(&[(LEE, "sub", "page-edit")]);
+    for more in [vec![], vec![restricted("sub")]] {
+        let policies = listed.compose(&[], &[std::slice::from_ref(&alone), &more[..]].concat());
+        assert!(allowed(&listed, &policies, LEE, WRITE, SUB), "control");
+        assert!(!whole(&listed, &policies, SUB));
+    }
+
+    // Held by another way as well, it is.
+    let both = world_on(&[(LEE, "sub", "page-edit"), (LEE, "sub", "edit")]);
+    let policies = both.compose(
+        &[],
+        &[
+            restricted("sub"),
+            alone.clone(),
+            shared(IS_LEE, "sub", "edit"),
+        ],
+    );
+    assert!(whole(&both, &policies, SUB));
+    let above = both.compose(&[], &[alone, shared(IS_LEE, "plan", "edit")]);
+    assert!(whole(&both, &above, SUB));
+}
+
+fn world_on(on: &[(Named, &str, &str)]) -> World {
+    listing(PLAN, on)
+}
+
+/// A list above the page the task is on is not passed by its share.
+#[test]
+fn a_share_of_a_page_alone_does_not_pass_a_list_above_it() {
+    let world = listing(
+        SECRET,
+        &[(KIM, "secret", "manage"), (LEE, "sub", "page-edit")],
+    );
+    let share = shared_alone(IS_LEE, "sub", "edit");
+    let open = world.compose(&[], std::slice::from_ref(&share));
+    assert_eq!(role(&world, &open, LEE, SUB), "edit");
+    let shut = world.compose(&[], &[share, restricted("secret")]);
+    assert_eq!(role(&world, &shut, LEE, SUB), "");
 }
 
 #[test]

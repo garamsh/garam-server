@@ -388,7 +388,7 @@ func positionAt(ctx context.Context, q *queries, org grn.GRN, parent pgtype.UUID
 }
 
 // Children implements document.NodeStore.
-func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, after document.Cursor, limit int) ([]document.Node, error) {
+func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, withoutTasks bool, after document.Cursor, limit int) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "list pages", func(q *queries) error {
 		pid, err := parentID(parent, document.ErrUnknownNode)
@@ -411,7 +411,8 @@ func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, after 
 			}
 		}
 		rows, err := q.ListPageChildren(ctx, db.ListPageChildrenParams{
-			OrgGrn: org.String(), Parent: pid, AfterPosition: after.Position, AfterID: afterID, Max: int32(limit),
+			OrgGrn: org.String(), Parent: pid, WithoutTasks: withoutTasks,
+			AfterPosition: after.Position, AfterID: afterID, Max: int32(limit),
 		})
 		if err != nil {
 			return pgxerr.Classify(err, "list pages", nil, nil)
@@ -428,7 +429,7 @@ func (s *Store) AllChildren(ctx context.Context, org grn.GRN, parent string) ([]
 	var out []document.Node
 	var after document.Cursor
 	for {
-		batch, err := s.Children(ctx, org, parent, after, document.ChildrenPerPage)
+		batch, err := s.Children(ctx, org, parent, false, after, document.ChildrenPerPage)
 		if err != nil {
 			return nil, err
 		}
@@ -482,16 +483,20 @@ func (s *Store) node(ctx context.Context, org grn.GRN, id, reach string) (docume
 func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d document.NodeDraft) (document.Node, error) {
 	var made document.Node
 	err := s.tx(ctx, org, "create page", func(q *queries) error {
+		if err := holdReach(ctx, q, org, d.Parent, d.Given); err != nil {
+			return err
+		}
 		var err error
-		made, err = s.create(ctx, q, org, author, d, "")
+		made, err = s.create(ctx, q, org, author, d, "", nil)
 		return err
 	})
 	return made, err
 }
 
 // create makes a page in the transaction of q, in the bots' memory
-// only under the home page reach.
-func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author string, d document.NodeDraft, reach string) (document.Node, error) {
+// only under the home page reach. start makes it a task by a move, nil
+// where that follows from its values.
+func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author string, d document.NodeDraft, reach string, start func(document.Node) (document.Node, *document.TaskWrite, error)) (document.Node, error) {
 	in, err := above(ctx, q, org, d.Parent, reach)
 	if err != nil {
 		return document.Node{}, err
@@ -519,6 +524,15 @@ func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author stri
 		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body,
 		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
 	}
+	var task *document.TaskWrite
+	if start != nil {
+		made, task, err = start(made)
+	} else {
+		task, err = written(ctx, q, org, parent, nil, &made, true)
+	}
+	if err != nil {
+		return document.Node{}, err
+	}
 	bytes, err := weight(made)
 	if err != nil {
 		return document.Node{}, err
@@ -535,6 +549,12 @@ func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author stri
 		return document.Node{}, err
 	}
 	if err := s.record(ctx, q, org, nil, made, write{kind: kindCreate}, unrevised); err != nil {
+		return document.Node{}, err
+	}
+	if err := recordTask(ctx, q, org, made, task); err != nil {
+		return document.Node{}, err
+	}
+	if err := give(ctx, q, org, author, made, d.Given.Shares); err != nil {
 		return document.Node{}, err
 	}
 	memory, err := underMemory(ctx, q, org, row.ID)
@@ -633,8 +653,16 @@ func planWakes(ctx context.Context, q *queries, org grn.GRN, n document.Node, in
 
 // SetProperties implements document.NodeStore.
 func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage) (document.Node, error) {
+	return s.AssignPage(ctx, org, editor, id, over, patch, document.Given{})
+}
+
+// AssignPage implements document.TaskStore.
+func (s *Store) AssignPage(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage, given document.Given) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "set properties", func(q *queries) error {
+		if err := holdReach(ctx, q, org, id, given); err != nil {
+			return err
+		}
 		cur, in, err := lockUnder(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -645,7 +673,11 @@ func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id strin
 		if err := checkRoom(ctx, q, org, next.Properties); err != nil {
 			return err
 		}
-		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties}); err != nil {
+		_, status := patch[string(cowork.PropertyStatus)]
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, status: status}); err != nil {
+			return err
+		}
+		if err := give(ctx, q, org, editor, cur, given.Shares); err != nil {
 			return err
 		}
 		memory, err := underMemory(ctx, q, org, mustID(cur.ID))
@@ -669,6 +701,9 @@ func mustID(id string) pgtype.UUID {
 func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c document.LegacyChange) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "change page", func(q *queries) error {
+		if err := holdReach(ctx, q, org, id, c.Given); err != nil {
+			return err
+		}
 		if c.Sheet != nil {
 			if err := q.LockMoves(ctx, org.String()); err != nil {
 				return pgxerr.Classify(err, "lock moves", nil, nil)
@@ -701,6 +736,9 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 					return err
 				}
 				if err := s.keep(ctx, q, org, next, &set, write{kind: kindProperties}); err != nil {
+					return err
+				}
+				if err := give(ctx, q, org, editor, cur, c.Given.Shares); err != nil {
 					return err
 				}
 				next = set
@@ -1298,10 +1336,10 @@ func (s *Store) Usage(ctx context.Context, org grn.GRN) (int64, error) {
 }
 
 // Tree implements document.NodeStore.
-func (s *Store) Tree(ctx context.Context, org grn.GRN) ([]document.Node, error) {
+func (s *Store) Tree(ctx context.Context, org grn.GRN, withoutTasks bool) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "read page tree", func(q *queries) error {
-		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{OrgGrn: org.String(), Max: document.TreeNodes})
+		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{OrgGrn: org.String(), WithoutTasks: withoutTasks, Max: document.TreeNodes})
 		if err != nil {
 			return pgxerr.Classify(err, "read page tree", nil, nil)
 		}

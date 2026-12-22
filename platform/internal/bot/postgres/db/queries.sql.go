@@ -793,6 +793,18 @@ func (q *Queries) ListPlacedDeclarationIDs(ctx context.Context, arg ListPlacedDe
 	return items, nil
 }
 
+const lockInstancePages = `-- name: LockInstancePages :exec
+SELECT pg_advisory_xact_lock(hashtextextended(i.org_grn, 0)) FROM instances i WHERE i.grn = $1::text AND i.org_grn IS NOT NULL
+`
+
+// LockPages in internal/org for the organization of an instance: what is
+// shared with a bot declared on it goes with the declaration, under this
+// lock, which is taken before the instance's row.
+func (q *Queries) LockInstancePages(ctx context.Context, grn string) error {
+	_, err := q.db.Exec(ctx, lockInstancePages, grn)
+	return err
+}
+
 const notifyAvailability = `-- name: NotifyAvailability :exec
 SELECT pg_notify('garam_bot_availability', $1::text)
 `

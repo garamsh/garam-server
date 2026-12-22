@@ -48,6 +48,7 @@ const secret = "zqsecretqz"
 var sealedTables = []string{
 	"cowork_nodes", "cowork_node_versions", "cowork_files", "cowork_live_states", "cowork_live_updates",
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
+	"cowork_task_moves", "cowork_questions", "cowork_answers",
 }
 
 // sealedWorld is an organization holding a row in every sealed table.
@@ -56,6 +57,7 @@ type sealedWorld struct {
 	t           *testing.T
 	store       *documentpg.Store
 	page, child string
+	task        string
 	file, room  string
 	keeper      grn.GRN
 }
@@ -85,12 +87,15 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	child, err := w.store.CreateNode(ctx, w.org, ada, document.NodeDraft{
 		Parent: page.ID, Title: secret + " child", Properties: document.Properties{
 			"area": json.RawMessage(`"` + secret + ` value"`), "assignee": value(t, cowork.Person(loa)),
-			"when": whenOf(t, later), "attendees": attendeesOf(t, grnOf("bot", secret).String()),
+			"when": whenOf(t, later), "attendees": attendeesOf(t, loa, grnOf("bot", secret).String()),
 		},
 	})
 	require.NoError(t, err)
 	w.child = child.ID
 	_, err = w.store.RecordRun(ctx, w.org, loa, child.ID, document.Run{At: later, Outcome: document.RunFailed, Note: secret + " note"})
+	require.NoError(t, err)
+	// With nobody it is assigned to the page is a meeting, which wakes.
+	_, err = w.store.SetProperties(ctx, w.org, ada, child.ID, 0, map[string]json.RawMessage{"assignee": json.RawMessage("null")})
 	require.NoError(t, err)
 
 	joined, err := w.store.JoinLive(ctx, w.org, page.ID)
@@ -127,6 +132,20 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 		Parent: page.ID, Title: secret + " told", Properties: document.Properties{"assignee": value(t, cowork.Person(bob))},
 	})
 	require.NoError(t, err)
+
+	task, err := w.store.MakeTask(ctx, w.org, ada, document.TaskDraft{
+		Page: document.NodeDraft{Title: secret + " task"}, Assignee: bob, RequestedBy: ada, Origin: "chat:" + secret,
+		Ask: &cowork.Question{Text: secret + " question", Buttons: []cowork.Button{{Label: secret + " label", Kind: cowork.ButtonPrimary, Note: secret + " line"}}},
+	})
+	require.NoError(t, err)
+	w.task = task.ID
+	asked, err := w.store.Questions(ctx, w.org, task.ID)
+	require.NoError(t, err)
+	_, err = w.store.AnswerQuestion(ctx, w.org, bob, task.ID, asked[0].ID, nil, secret+" words")
+	require.NoError(t, err)
+	last, err := w.store.Moves(ctx, w.org, task.ID, "", 1)
+	require.NoError(t, err)
+	require.NoError(t, w.store.MoveTask(ctx, w.org, bob, task.ID, document.TaskStep{Move: cowork.MoveTake, Over: last[0].ID, Note: secret + " move"}))
 
 	file, err := w.store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: secret + ".txt", Kind: document.NodeFile})
 	require.NoError(t, err)
@@ -169,7 +188,7 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 		}
 		return pages, err
 	}
-	pages, err := plain(store.Tree(ctx, w.org))
+	pages, err := plain(store.Tree(ctx, w.org, false))
 	keep("tree", pages, err)
 	for _, p := range pages {
 		versions, err := store.Versions(ctx, w.org, p.ID, "")
@@ -184,7 +203,7 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	}
 	past, err := store.Version(ctx, w.org, w.page, "", 3)
 	keep("a version later changes joined", past, err)
-	told, err := store.Notices(ctx, w.sender, document.Cursor{}, 10)
+	told, err := store.Notices(ctx, document.NoticeQuery{Who: w.sender, Max: 10})
 	keep("notices", told, err)
 	scanned, err := plain(store.Scan(ctx, w.org, document.Cursor{}, document.ScanBatch))
 	keep("scan", scanned, err)
@@ -201,6 +220,13 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	keep("messages", messages, err)
 	room, err := store.Room(ctx, w.org, w.room)
 	keep("room", room, err)
+	tasks, err := store.Tasks(ctx, w.org, w.sender.String(), []string{w.task})
+	for i := range tasks {
+		tasks[i].Node.Size = 0
+	}
+	keep("tasks", tasks, err)
+	moves, err := store.Moves(ctx, w.org, w.task, "", 10)
+	keep("moves", moves, err)
 	memory, err := plain(store.Memory(ctx, w.org, w.keeper, ""))
 	keep("memory", memory, err)
 	mine, err := store.Copy(ctx, w.owner.String(), "n-1")
@@ -259,7 +285,7 @@ func TestCoworkSealing_NoTableHoldsWhatAPageSays(t *testing.T) {
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_nodes WHERE links <> '{}'`), "a link names a page in plaintext")
 
 	before := w.everything(w.store)
-	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told"} {
+	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move"} {
 		assert.Contains(t, before, secret+said, "the store opens what it sealed")
 	}
 	require.NoError(t, w.store.Unseal(context.Background()))
@@ -657,7 +683,7 @@ func TestCoworkSealing_AWakeWaitsForItsKeyAndABrokenOneIsDropped(t *testing.T) {
 	ctx := context.Background()
 	w := newSealedWorld(t, "sealwake")
 	execSQL(t, w.pool, `UPDATE cowork_wakes SET at = now() - interval '1 second'`)
-	require.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`), "the attendee's and the assignee's")
+	require.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`), "the two attendees'")
 	root := &watchedRoot{Root: fileRoot(t)}
 	root.down.Store(true)
 	due, err := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)).TakeWakes(ctx, 10)
@@ -865,7 +891,8 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
 		VALUES ($1, $2, 'Written before', 'as it was', 'page', $3, $3, 0, 'a')`, old, acme.String(), ada)
 	execSQL(t, p, `INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, 'text/plain', 'kept')`, old)
-	require.NoError(t, m.Migrate(186))
+	// The store keeps the tasks of 000187 beside what it seals.
+	require.NoError(t, m.Migrate(187))
 
 	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	page, err := store.Node(ctx, acme, old)
@@ -874,12 +901,14 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	require.NoError(t, store.Seal(ctx))
 	require.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE title <> '' OR body <> ''`), "it is sealed")
 
+	require.NoError(t, m.Migrate(186))
 	err = m.Steps(-1)
 	require.Error(t, err, "the way back stops while a row is sealed")
 	assert.Contains(t, err.Error(), "garam cowork unseal")
 	require.NoError(t, m.Force(186))
+	require.NoError(t, m.Migrate(187))
 	require.NoError(t, store.Unseal(ctx))
-	require.NoError(t, m.Steps(-1))
+	require.NoError(t, m.Migrate(185))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes n JOIN cowork_files f ON f.node_id = n.id
 		WHERE n.title = 'Written before' AND n.body = 'as it was' AND f.media_type = 'text/plain' AND f.data = 'kept'`),
 		"the release before reads the page as it was")

@@ -51,6 +51,14 @@ type write struct {
 	// the update is made from the two texts.
 	live   *document.LiveState
 	update []byte
+	// task is what the write does to the page's task where it is a move,
+	// and nil where that follows from the values (document.Written).
+	task *document.TaskWrite
+	// status is that the write names the page's status itself, which is
+	// kept then where it gives the task to someone else.
+	status bool
+	// back gives the page's task back to whom putBack makes its assignee.
+	back func(cur document.Node, to string) error
 	// quiet tells nobody of the change.
 	quiet bool
 	// loses is which pages under the page a new sheet may take a value
@@ -65,6 +73,11 @@ func (s *Store) keep(ctx context.Context, q *queries, org grn.GRN, cur document.
 	pid, err := nodeID(cur.ID)
 	if err != nil {
 		return err
+	}
+	if w.task == nil {
+		if w.task, err = written(ctx, q, org, pid, &cur, next, w.status); err != nil {
+			return err
+		}
 	}
 	rev := unrevised
 	if document.Live(cur.Kind) && next.Body != cur.Body {
@@ -106,7 +119,10 @@ func (s *Store) keep(ctx context.Context, q *queries, org grn.GRN, cur document.
 	if next.Size, err = refreshSize(ctx, q, pid); err != nil {
 		return err
 	}
-	return s.record(ctx, q, org, &cur, *next, w, rev)
+	if err := s.record(ctx, q, org, &cur, *next, w, rev); err != nil {
+		return err
+	}
+	return recordTask(ctx, q, org, *next, w.task)
 }
 
 // recordHeld records a change of kind the transaction already made to
@@ -263,33 +279,6 @@ func tell(ctx context.Context, q *queries, org grn.GRN, before *document.Node, n
 		}
 	}
 	return nil
-}
-
-// Notices implements document.VersionStore.
-func (s *Store) Notices(ctx context.Context, user grn.GRN, after document.Cursor, max int) ([]document.Notice, error) {
-	q := s.reads()
-	rows, err := q.ListNotices(ctx, db.ListNoticesParams{
-		UserGrn: user.String(), BeforeID: after.ID, Before: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(max),
-	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list notices", nil, nil)
-	}
-	out := make([]document.Notice, 0, len(rows))
-	for _, r := range rows {
-		org, err := grn.Parse(r.OrgGrn)
-		if err != nil {
-			return nil, errorx.Wrap(err, "stored notice", errorx.KindInternal)
-		}
-		title, err := q.nodeTitle(ctx, org, r.NodeID, r.KeyVersion, r.Title, r.TitleSealed)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, document.Notice{
-			ID: uuidString(r.ID), Page: uuidString(r.NodeID), Title: title, Org: org, OrgName: r.OrgName,
-			By: r.ByGrn, ByName: r.ByName, Kind: document.NoticeKind(r.Kind), At: r.At.Time,
-		})
-	}
-	return out, nil
 }
 
 // Versions implements document.NodeStore: newest first, without their
@@ -569,8 +558,8 @@ func lockChangeable(ctx context.Context, q *queries, org grn.GRN, id, reach stri
 }
 
 // putBack keeps next, cur with its content taken back, and what follows
-// from it: the children's values where the sheet changed, and the wakes
-// a meeting owes.
+// from it: the children's values where the sheet changed, whom its task
+// is given back to, and the wakes a meeting owes.
 func (s *Store) putBack(ctx context.Context, q *queries, org grn.GRN, cur document.Node, next *document.Node, w write) error {
 	w.quiet = true
 	next.Version = cur.Version + 1
@@ -589,6 +578,11 @@ func (s *Store) putBack(ctx context.Context, q *queries, org grn.GRN, cur docume
 	memory, err := underMemory(ctx, q, org, mustID(cur.ID))
 	if err != nil {
 		return err
+	}
+	if to := next.Assignee(); !memory && to != "" && to != cur.Assignee() {
+		if err := w.back(cur, to); err != nil {
+			return err
+		}
 	}
 	return planWakes(ctx, q, org, *next, memory)
 }
@@ -733,6 +727,11 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		} else if err != nil {
 			return err
 		}
+		held, err := keepAssignable(ctx, q, org, cur, next.Properties)
+		if err != nil {
+			return err
+		}
+		next.Properties = document.KeepServer(cur.Properties, held)
 		w := write{kind: kindTakeBack, why: document.Cause{
 			Kind: document.CauseTakeBack, Version: of.Since, Principal: of.Principal, Note: of.Note,
 		}}
@@ -749,8 +748,15 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 			return err
 		}
 		w.loses = func(id string) bool { return may(id) == nil }
+		unasked := map[string]string{}
+		w.back = func(cur document.Node, to string) error {
+			return giveBack(ctx, q, org, editor, cur, to, of.Grant, unasked)
+		}
 		version = cur.Version + 1
-		return s.putBack(ctx, q, org, cur, &next, w)
+		if err := s.putBack(ctx, q, org, cur, &next, w); err != nil {
+			return err
+		}
+		return allAsked(unasked)
 	})
 	return version, kept, err
 }

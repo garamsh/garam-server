@@ -270,7 +270,7 @@ func settleMarks(
 	for _, r := range result.DocumentSetAside {
 		key := policyfeed.Entity{Type: policyfeed.DocumentAccessType}
 		switch r.Access.Kind {
-		case policyfeed.DocumentShare:
+		case policyfeed.DocumentShare, policyfeed.DocumentPage:
 			key.ID = r.Access.Kind + " " + r.Access.Doc + " " + r.Access.Principal
 		case policyfeed.DocumentDefault:
 			key.ID = r.Access.Kind + " " + r.Access.Org
@@ -366,7 +366,7 @@ func readDocumentAccess(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyf
 		a := policyfeed.DocumentAccess{Kind: kind}
 		var query string
 		switch kind {
-		case policyfeed.DocumentShare:
+		case policyfeed.DocumentShare, policyfeed.DocumentPage:
 			a.Doc, a.Principal, _ = strings.Cut(rest, " ")
 			if a.Principal == "" {
 				return nil, errorx.New(errorx.KindInternal, "document share mark names no principal")

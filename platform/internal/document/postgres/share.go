@@ -61,6 +61,7 @@ type shareRow struct {
 	Role         string
 	SharedBy     string
 	SharedAt     pgtype.Timestamptz
+	PageOnly     bool
 }
 
 func sharesFrom(rows []shareRow) []document.Share {
@@ -68,7 +69,7 @@ func sharesFrom(rows []shareRow) []document.Share {
 	for _, r := range rows {
 		out = append(out, document.Share{
 			ID: uuidString(r.ID), Recipient: r.RecipientGrn, Name: r.Name, Bot: r.Bot,
-			Role: document.ShareRole(r.Role), By: r.SharedBy, At: r.SharedAt.Time,
+			Role: document.ShareRole(r.Role), PageOnly: r.PageOnly, By: r.SharedBy, At: r.SharedAt.Time,
 		})
 	}
 	return out
@@ -186,25 +187,33 @@ func recipientIDs(shares []document.ShareDraft) []string {
 	return ids
 }
 
+// uniq is ids sorted, each once.
+func uniq(ids []string) []string {
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
 // SetShares implements document.ShareStore. Who it is shared with are
 // the organization's members, active bots and teams. A page that is to
 // be shared only to those listed lists the sharer with manage where it
 // was not so before, and is refused where nobody it lists may manage it.
-func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, shares []document.ShareDraft, listedOnly *bool) (document.Sharing, error) {
-	shares, err := document.PageShareDrafts(shares)
-	if err != nil {
-		return document.Sharing{}, err
-	}
+func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, given []document.ShareDraft, listedOnly *bool) (document.Sharing, error) {
 	var out document.Sharing
-	given := shares
-	err = s.tx(ctx, org, "share page", func(q *queries) error {
-		shares := slices.Clone(given)
+	err := s.tx(ctx, org, "share page", func(q *queries) error {
 		// A revert or a take-back that asked who may write the page is
 		// made before this or asks again (ADR-0380).
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
 		_, pid, err := shareable(ctx, q, org, id)
+		if err != nil {
+			return err
+		}
+		held, err := nodeShares(ctx, q, pid)
+		if err != nil {
+			return err
+		}
+		shares, err := document.PageShareDrafts(given, held)
 		if err != nil {
 			return err
 		}
@@ -216,7 +225,7 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 		if listedOnly != nil {
 			listed = *listedOnly
 		}
-		if listed && !was && !slices.ContainsFunc(shares, func(d document.ShareDraft) bool { return d.Recipient == by }) {
+		if listed && !was && !slices.ContainsFunc(shares, func(d document.ShareDraft) bool { return d.Recipient == by && !d.PageOnly }) {
 			if g, err := grn.Parse(by); err == nil && g.ServiceType != "bot" {
 				shares = append(shares, document.ShareDraft{Recipient: by, Role: document.RoleManage})
 			}
@@ -227,7 +236,15 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 		if listed && !document.Managed(shares) {
 			return document.ErrNoManager
 		}
-		ids := recipientIDs(shares)
+		var whole, alone []string
+		for _, d := range shares {
+			if d.PageOnly {
+				alone = append(alone, d.Recipient)
+			} else {
+				whole = append(whole, d.Recipient)
+			}
+		}
+		ids := uniq(append(slices.Clone(whole), alone...))
 		if err := withinListedAncestors(ctx, q, org, pid, ids); err != nil {
 			return err
 		}
@@ -254,12 +271,12 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 				return pgxerr.Classify(err, "share page", nil, nil)
 			}
 		}
-		if err := q.KeepNodeShares(ctx, db.KeepNodeSharesParams{NodeID: pid, Keep: ids}); err != nil {
+		if err := q.KeepNodeShares(ctx, db.KeepNodeSharesParams{NodeID: pid, Keep: append([]string{}, whole...), KeepPage: append([]string{}, alone...)}); err != nil {
 			return pgxerr.Classify(err, "share page", nil, nil)
 		}
 		for _, d := range shares {
 			if err := q.PutNodeShare(ctx, db.PutNodeShareParams{
-				NodeID: pid, RecipientGrn: d.Recipient, Role: string(d.Role), SharedBy: by,
+				NodeID: pid, RecipientGrn: d.Recipient, Role: string(d.Role), SharedBy: by, PageOnly: d.PageOnly,
 			}); err != nil {
 				return pgxerr.Classify(err, "share page", nil, nil)
 			}

@@ -23,9 +23,13 @@ import (
 func sharesToAPI(in []document.Share) []apigen.CoworkShare {
 	out := make([]apigen.CoworkShare, 0, len(in))
 	for _, s := range in {
-		out = append(out, apigen.CoworkShare{
+		share := apigen.CoworkShare{
 			Id: s.ID, Recipient: s.Recipient, Name: s.Name, Bot: s.Bot, Role: apigen.CoworkShareRole(s.Role), By: s.By, At: s.At,
-		})
+		}
+		if s.PageOnly {
+			share.PageOnly = &s.PageOnly
+		}
+		out = append(out, share)
 	}
 	return out
 }
@@ -95,32 +99,29 @@ func sharedPageToAPI(p document.SharedPage, role document.ShareRole, withBody bo
 }
 
 // A part of a request garam's description holds and this server does not
-// build yet is refused and never passed over: a share meant for one page
-// would open those under it, a comment meant for a conversation would
-// stand outside it, and a copy's comments the owner's PC has not kept
-// would be lost.
+// build yet is refused and never passed over: a comment meant for a
+// conversation would stand outside it, and a copy's comments the owner's
+// PC has not kept would be lost.
 var (
-	errPageOnly = errorx.New(errorx.KindUnimplemented,
-		"this server does not yet share a page without the pages under it")
 	errThreads = errorx.New(errorx.KindUnimplemented,
 		"this server does not yet hold comments in conversations or on a page's words")
 	errCopyRevision = errorx.New(errorx.KindUnimplemented,
 		"this server does not yet answer the revision of a copy's comments")
 )
 
-func shareDraftsFromAPI(in []apigen.CoworkShareDraft) ([]document.ShareDraft, error) {
+func shareDraftsFromAPI(in []apigen.CoworkShareDraft) []document.ShareDraft {
 	out := make([]document.ShareDraft, 0, len(in))
 	for _, d := range in {
-		if d.PageOnly != nil && *d.PageOnly {
-			return nil, errPageOnly
+		draft := document.ShareDraft{Recipient: d.Recipient, Unsaid: d.PageOnly == nil}
+		if d.PageOnly != nil {
+			draft.PageOnly = *d.PageOnly
 		}
-		draft := document.ShareDraft{Recipient: d.Recipient}
 		if d.Role != nil {
 			draft.Role = document.ShareRole(*d.Role)
 		}
 		out = append(out, draft)
 	}
-	return out, nil
+	return out
 }
 
 // commentBody reads what a comment says.
@@ -179,13 +180,8 @@ func (s *Server) SetCoworkShares(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	drafts, err := shareDraftsFromAPI(body.Shares)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	ctx, raised := s.recording(r.Context())
-	out, err := s.cowork.SetShares(ctx, c.org, c.user.GRN.String(), id, drafts, body.ListedOnly)
+	out, err := s.cowork.SetShares(ctx, c.org, c.user.GRN.String(), id, shareDraftsFromAPI(body.Shares), body.ListedOnly)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -292,7 +288,12 @@ func (s *Server) ExportCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	writeExport(w, n.Title, n.Body, params.Format)
+	text, err := s.asText(r.Context(), c.org, n.ID, n.Body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeExport(w, n.Title, text, params.Format)
 }
 
 // GetPublishedCoworkPage answers a published page to whoever holds its
@@ -307,7 +308,7 @@ func (s *Server) GetPublishedCoworkPage(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	rendered, err := document.RenderPage(p.Body)
+	rendered, err := document.RenderPage(document.WithoutQuestions(p.Body))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -413,12 +414,7 @@ func (s *Server) SetCoworkCopyShares(w http.ResponseWriter, r *http.Request, sou
 		writeError(w, err)
 		return
 	}
-	drafts, err := shareDraftsFromAPI(body.Shares)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	c, err := s.cowork.SetCopyShares(r.Context(), me, source, drafts)
+	c, err := s.cowork.SetCopyShares(r.Context(), me, source, shareDraftsFromAPI(body.Shares))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -571,6 +567,9 @@ func (s *Server) sharedRoles(r *http.Request, recipient sharee, pages []document
 
 func (s *Server) writeSharedPage(w http.ResponseWriter, r *http.Request, recipient sharee, p document.SharedPage) {
 	roles, err := s.sharedRoles(r, recipient, []document.SharedPage{p})
+	if err == nil && p.Kind == document.SharedNode {
+		p.Body, err = s.asRead(r.Context(), recipient.who, orgGRN(p.Org), p.Node, p.Body)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -614,9 +613,16 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient 
 		writeError(w, err)
 		return
 	}
-	p, err := s.cowork.ChangeShared(r.Context(), recipient.id(), share, body.Body, body.Version)
+	p, err := s.cowork.ChangeShared(r.Context(), recipient.id(), share, *asWritten(recipient.who, &body.Body), body.Version)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if !tells(recipient.who) {
+		writeJSON(w, http.StatusOK, apigen.CoworkSharedPage{
+			Share: share, Kind: apigen.CoworkSharedPageKind(document.SharedNode), Version: p.Version, Body: &body.Body,
+			Role: apigen.CoworkShareRole(document.RoleEdit), Comments: []apigen.CoworkComment{},
+		})
 		return
 	}
 	s.writeSharedPage(w, r, recipient, p)
@@ -698,6 +704,12 @@ func (s *Server) ExportCoworkSharedPage(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if p.Kind == document.SharedNode {
+		if p.Body, err = s.asText(r.Context(), orgGRN(p.Org), p.Node, p.Body); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	writeExport(w, p.Name, p.Body, params.Format)
 }

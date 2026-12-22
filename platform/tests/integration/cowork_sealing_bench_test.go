@@ -72,7 +72,7 @@ func BenchmarkCoworkReads(b *testing.B) {
 			return 1
 		}, 1},
 		{"a list of 100", func(b *testing.B, s *documentpg.Store) int {
-			got, err := s.Children(ctx, w.org, parent, document.Cursor{}, document.ChildrenPerPage)
+			got, err := s.Children(ctx, w.org, parent, false, document.Cursor{}, document.ChildrenPerPage)
 			require.NoError(b, err)
 			return len(got)
 		}, document.ChildrenPerPage},
@@ -82,7 +82,7 @@ func BenchmarkCoworkReads(b *testing.B) {
 			return len(got)
 		}, benchPages},
 		{"the tree", func(b *testing.B, s *documentpg.Store) int {
-			got, err := s.Tree(ctx, w.org)
+			got, err := s.Tree(ctx, w.org, false)
 			require.NoError(b, err)
 			return len(got)
 		}, document.TreeNodes},

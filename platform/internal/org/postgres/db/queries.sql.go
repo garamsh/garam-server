@@ -1096,6 +1096,26 @@ func (q *Queries) LockGroupPages(ctx context.Context, groupGrn string) error {
 	return err
 }
 
+const lockPageRows = `-- name: LockPageRows :exec
+WITH RECURSIVE deep AS (
+    SELECT c.id, 0 AS depth FROM cowork_nodes c WHERE c.org_grn = $1::text AND c.parent_id IS NULL
+    UNION ALL
+    SELECT c.id, d.depth + 1 FROM deep d JOIN cowork_nodes c ON c.parent_id = d.id
+)
+SELECT 1 FROM cowork_nodes n JOIN deep d ON d.id = n.id ORDER BY d.depth, n.id FOR UPDATE OF n
+`
+
+// Every page of the organization, before the organization's own row: a
+// write that updates one page twice asks for its organization's row at
+// the second update, so a deletion that held that row while its cascade
+// waited for the page would wait in a circle. The less deep come first
+// and then by ID, the order every transaction locks pages in, and
+// LockPages holds the depths still.
+func (q *Queries) LockPageRows(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockPageRows, orgGrn)
+	return err
+}
+
 const lockPages = `-- name: LockPages :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `

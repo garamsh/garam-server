@@ -37,6 +37,12 @@ type Question struct {
 	Context map[string]string
 }
 
+// WholePage is the context of a question about a page together with
+// what is under it, as a move or a deletion of the page is: a share of
+// the page alone answers it no (ADR-0381 decision 5). The actions on a
+// document declare it.
+func WholePage() map[string]string { return map[string]string{"reach": "under"} }
+
 type probeKey struct{}
 
 // AsProbe marks ctx as one a caller decides what to show in, so a check
