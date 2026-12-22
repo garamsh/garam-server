@@ -219,6 +219,16 @@ suspended member, or of a bot whose owner is suspended, is
 `suspended`. Adding a member to a
 team that holds a grant asks `iam:policy.attach` as well.
 
+**Decided, not built: contacts**
+([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)).
+An organization's people, bots and teams are answered as one directory:
+to a caller, its teams' members and the other teams, and by search the
+rest that its policies let it see. A team gains an introduction and a
+contact, a member or a bot of it who receives the team's mail. An email
+address is never answered as a name. A member's bot is answered as its
+seat, `grn:<org>/iam/seat/<id>`, whose id is the registration's until
+seats are built and after.
+
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service
 provider answering one organization per token, a SCIM User as a

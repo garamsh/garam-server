@@ -3011,3 +3011,13 @@ ADRs:
   manages, a task given to it and a change of that task's page ask for
   the same rights; a deleted bot is kept seven days; amends 0368
   decision 3 and 0382 decision 2; accepted, not built
+- [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
+  — garam's side of garam ADR-0396: contacts are read from the rows
+  there are, matched in the platform by pairs of syllables and stems
+  with no extension, index or model, and shown only where the reads that
+  exist permit it, which `role-worker` gains; `more` is told and no
+  number; a team's mail is one table whose holder is set by one update,
+  its named contact or else the administrators receiving; what a bot
+  sends is bounded from the rows it wrote; who is gone is said only to
+  who knew them; adds to 0351 decision 1 and 0382 decision 2; accepted,
+  not built
