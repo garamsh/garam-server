@@ -19,6 +19,7 @@ repo=$scratch/repo
 mkdir -p "$repo/tooling/ci" "$repo/lib" "$repo/app" "$repo/web" "$repo/docs"
 cp tooling/ci/affected.sh "$repo/tooling/ci/"
 export AFFECTED_OWN_JOB=web
+export AFFECTED_IMAGE_GROUP=page
 cat >"$repo/tooling/ci/modules" <<'TABLE'
 # A comment, and a blank line after it.
 
@@ -40,7 +41,7 @@ printf 'package lib\n' >"$repo/lib/lib.go"
 printf 'package main\n' >"$repo/app/main.go"
 printf 'export {};\n' >"$repo/web/index.ts"
 printf '# Docs\n' >"$repo/docs/README.md"
-printf 'IMAGE_CHECK_server := a\nIMAGE_CHECK_page := b\n' >"$repo/Makefile"
+printf 'IMAGE_CHECK_server := a\nIMAGE_CHECK_page := b\nIMAGE_CHECK_test := c\n' >"$repo/Makefile"
 
 git() { command git -C "$repo" -c user.name=test -c user.email=test@invalid "$@"; }
 git init -q
@@ -75,8 +76,8 @@ rm -f "$scratch/github-output"
 change app/main.go
 has '  app: changed (app/main.go)'
 has 'affected: 1 of 4 modules'
-has 'affected: images ["server","page"]'
-printf 'ci=["app"]\nsuites=[]\nstack-suites=[]\nimages=["server","page"]\nsharded=[]\n' | cmp -s - "$scratch/github-output" \
+has 'affected: images ["server test","page"]'
+printf 'ci=["app"]\nsuites=[]\nstack-suites=[]\nimages=["server test","page"]\nsharded=[]\n' | cmp -s - "$scratch/github-output" \
 	|| fail "the output file holds other lines than app's gate and every image: $(cat "$scratch/github-output")"
 
 cases=$((cases + 1))
@@ -99,7 +100,7 @@ cat >"$scratch/want" <<'WANT'
 ci=["web"]
 suites=[]
 stack-suites=[{"module":"web","target":"part-1of2","stack":"db-up backend-up"},{"module":"web","target":"part-2of2","stack":"db-up backend-up"}]
-images=["server","page"]
+images=["server test","page"]
 sharded=["web"]
 WANT
 cmp -s "$scratch/want" "$scratch/github-output" || fail "web's own selection is wrong: $(cat "$scratch/github-output")"
@@ -143,7 +144,7 @@ has '  lib: root file go.work'
 has '  app: root file go.work'
 has '  web: root file go.work'
 has '  tooling: root file go.work'
-has 'affected: images ["server","page"]'
+has 'affected: images ["server test","page"]'
 has 'affected: 4 of 4 modules'
 
 cases=$((cases + 1))
@@ -175,7 +176,7 @@ has 'affected: 1 of 4 modules'
 cases=$((cases + 1))
 change NEW
 has '  app: NEW, which is in no module'
-has 'affected: images ["server","page"]'
+has 'affected: images ["server test","page"]'
 has 'affected: 4 of 4 modules'
 
 # The promotion into the branch releases are cut from: every module,
@@ -185,7 +186,7 @@ change docs/README.md
 (cd "$repo" && AFFECTED_EVERY='a promotion into main' tooling/ci/affected.sh HEAD~1) >"$out" 2>&1 \
 	|| fail "the script failed on AFFECTED_EVERY: $(cat "$out")"
 has '  app: a promotion into main'
-has 'affected: images ["server","page"]'
+has 'affected: images ["server test","page"]'
 has 'affected: 4 of 4 modules'
 
 # A workspace module the table leaves out fails rather than going
@@ -205,6 +206,14 @@ if (cd "$repo" && AFFECTED_OWN_JOB=gone tooling/ci/affected.sh HEAD) >"$out" 2>&
 	fail "an unlisted module was given a job of its own: $(cat "$out")"
 fi
 has 'affected: AFFECTED_OWN_JOB names gone, and tooling/ci/modules lists no such module'
+
+# An image grouped that the Makefile does not build is refused, so one
+# renamed there does not leave its group unseen.
+cases=$((cases + 1))
+if (cd "$repo" && AFFECTED_IMAGE_GROUP=gone tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
+	fail "an unlisted image was grouped: $(cat "$out")"
+fi
+has 'affected: AFFECTED_IMAGE_GROUP names gone, and the root Makefile has no IMAGE_CHECK_gone'
 
 # A module inside another's folder owns its own files, as platform/yjs
 # inside platform: a change there selects it, and the outer module only
