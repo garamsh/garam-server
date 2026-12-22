@@ -90,13 +90,24 @@ function serveDeclaration(generation = 3, declaredObject: object = object) {
   return sent;
 }
 
-function renderForm(declaration = declared) {
+const openai: ModelRoute = {
+  ...route,
+  name: "openai",
+  hosts: ["api.openai.com"],
+  provider: "openai",
+  allowedModels: ["gpt-5"],
+};
+
+function renderForm(
+  declaration = declared,
+  routes: ModelRoute[] | null = [route],
+) {
   const { container } = render(
     <BotSettings
       org="acme"
       bot={BOT}
       declaration={declaration}
-      routes={[route]}
+      routes={routes}
     />,
   );
   return within(container);
@@ -137,17 +148,61 @@ describe("editing a declared bot's settings", () => {
 
   it("keeps the accounts after the one it edits", async () => {
     const sent = serveDeclaration();
-    const form = renderForm({
-      ...declared,
-      auth: "apiKey",
-      accounts: ["anthropic", "spare"],
-    });
+    const form = renderForm(
+      {
+        ...declared,
+        auth: "apiKey",
+        accounts: ["anthropic", "spare"],
+      },
+      [route, { ...route, name: "spare" }],
+    );
 
     await userEvent.setup().click(form.getByRole("button", { name: "Save" }));
 
     await form.findByRole("status");
     expect(sent).toMatchObject([
       { object: { spec: { agent: { accounts: ["anthropic", "spare"] } } } },
+    ]);
+  });
+
+  it("drops the accounts the engine chosen now cannot use", async () => {
+    const sent = serveDeclaration();
+    const user = userEvent.setup();
+    const form = renderForm(
+      { ...declared, auth: "apiKey", accounts: ["anthropic", "spare"] },
+      [route, { ...route, name: "spare" }, openai],
+    );
+
+    await user.selectOptions(form.getByLabelText("Engine"), "codex");
+    await user.click(form.getByRole("button", { name: "Save" }));
+
+    await form.findByRole("status");
+    expect(sent).toMatchObject([
+      { object: { spec: { agent: { accounts: ["openai"] } } } },
+    ]);
+  });
+
+  it("drops the other accounts where the engine changes and the routes are unknown", async () => {
+    const sent = serveDeclaration();
+    const user = userEvent.setup();
+    const form = renderForm(
+      {
+        ...declared,
+        auth: "apiKey",
+        model: "gpt-5",
+        accounts: ["anthropic", "spare"],
+      },
+      null,
+    );
+
+    await user.selectOptions(form.getByLabelText("Engine"), "codex");
+    await user.clear(form.getByLabelText("Model route"));
+    await user.type(form.getByLabelText("Model route"), "openai");
+    await user.click(form.getByRole("button", { name: "Save" }));
+
+    await form.findByRole("status");
+    expect(sent).toMatchObject([
+      { object: { spec: { agent: { accounts: ["openai"] } } } },
     ]);
   });
 
@@ -207,6 +262,19 @@ describe("the settings tab of a bot's page", () => {
 
     expect(screen.getByRole("radio", { name: /Subscription/ })).toBeChecked();
     expect(document.body.innerHTML).not.toContain("hidden-secret");
+  });
+
+  it("is not offered for a declaration of a shape it does not know", async () => {
+    serveDeclaration(3, {
+      ...object,
+      spec: { ...object.spec, agent: { auth: "somethingNewer" } },
+    });
+    await renderPage();
+
+    expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "Edit settings" }),
+    ).not.toBeInTheDocument();
   });
 
   it("is not offered where placing the bot is denied", async () => {

@@ -45,8 +45,15 @@ export function BotSettings({
   const { harness, known, usable, routed, chosen } = engine;
   const blocked = routed && known && usable.length === 0;
   // The accounts after the first are not edited here, and go back as
-  // they were.
-  const rest = (declaration.accounts ?? []).slice(1);
+  // they were, save those the engine chosen now cannot use: nobody
+  // could remove them from this form. Where the routes are unknown, a
+  // changed engine drops them all.
+  const others = (declaration.accounts ?? []).slice(1);
+  const rest = known
+    ? others.filter((account) => usable.some((r) => r.name === account))
+    : harness === (declaration.harness ?? "claude-code")
+      ? others
+      : [];
 
   return (
     <form

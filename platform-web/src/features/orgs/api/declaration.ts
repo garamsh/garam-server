@@ -74,8 +74,10 @@ export async function readBotDeclaration(
         DeclarationParser,
       );
       if (object.kind !== "Bot") return null;
-      const { agent } = Edited.parse(object).spec;
-      return { installation, instance, generation, ...agent };
+      // A shape this console does not know is not offered to edit.
+      const edited = Edited.safeParse(object);
+      if (!edited.success) return null;
+      return { installation, instance, generation, ...edited.data.spec.agent };
     } catch (error) {
       if (!(error instanceof GaramApiError)) throw error;
       // Declared on another place, or on none.

@@ -204,9 +204,10 @@ export default async function AgentPage({ params }: Params) {
       value: "settings",
       label: t("orgBots.editTitle"),
       content: (
-        <Section
+        // The tab already shows the title, so the part is only named by it.
+        <section
+          aria-label={t("orgBots.editTitle")}
           className="rounded-xl border bg-card p-4"
-          title={t("orgBots.editTitle")}
         >
           <BotSettings
             org={org}
@@ -214,7 +215,7 @@ export default async function AgentPage({ params }: Params) {
             declaration={settings.declaration}
             routes={settings.routes}
           />
-        </Section>
+        </section>
       ),
     });
   }
