@@ -69,6 +69,9 @@ counted, deleted and moved out of the database.
      A rotation then seals those 32 bytes again and moves no object. A
      `rewrap` changes only how the space's key is wrapped, and seals no
      value of a page again.
+   - **The page's ID is decided when an upload starts** and kept on the
+     upload's row, since the page's key comes from it. A new page has
+     its ID before it exists, and its finish makes the page of that ID.
    - **A space's key stays while a file needs it.** A file's row names
      its organization and the version of the space's key it is sealed
      under, with a foreign key to `cowork_space_keys` that refuses the
