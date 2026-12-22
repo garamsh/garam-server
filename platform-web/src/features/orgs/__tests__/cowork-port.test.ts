@@ -609,8 +609,7 @@ describe("a calendar", () => {
     );
 
     await port().queryView("p1", "calendar", {
-      from: "2027-02-28",
-      to: "2027-04-10",
+      days: { from: "2027-02-28", to: "2027-04-10" },
     });
 
     expect(sent[0]!.body).toMatchObject({

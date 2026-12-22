@@ -12,33 +12,25 @@ export type PresenceList = components["schemas"]["PresenceList"];
 export type WorkItem = components["schemas"]["WorkItem"];
 export type WorkState = components["schemas"]["WorkState"];
 
-const StatusParser = z.enum(["online", "away", "offline"]);
+const StatusParser = z.enum(["online", "away", "offline", "working"]);
 const StateParser = z.enum(["working", "waiting", "done"]);
 
 const PresenceListParser = parserFor<PresenceList>()(
   z.object({
     entries: z.array(
-      z.object({ who: z.string(), status: StatusParser, seenAt: z.string() }),
+      z.object({
+        who: z.string(),
+        status: StatusParser,
+        seenAt: z.string(),
+        since: z.string().optional(),
+        work: z.object({ page: z.string(), title: z.string() }).optional(),
+      }),
     ),
   }),
 );
 
 /** A status as a face draws it: a bot at work is said as that. */
 export type FaceStatus = PresenceStatus | "working";
-
-// The pinned SDK's entry has no `working` yet; the contract's has.
-type Statuses = { entries: { who: string; status: FaceStatus }[] };
-
-const StatusesParser = parserFor<Statuses>()(
-  z.object({
-    entries: z.array(
-      z.object({
-        who: z.string(),
-        status: z.enum(["online", "away", "offline", "working"]),
-      }),
-    ),
-  }),
-);
 
 /**
  * `lookupPresence` asking also who is at work (`states=working`), which
@@ -52,7 +44,7 @@ export async function lookupStatuses(
   const read = await refusableRead(
     garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/presence?states=working`,
-      StatusesParser,
+      PresenceListParser,
       { signal },
     ),
   );
@@ -97,7 +89,13 @@ export async function lookupPresence(
   if (read.status !== "ok") return read;
   return {
     status: "ok",
-    data: new Map(read.data.entries.map((e) => [e.who, e.status])),
+    // Not asked for `working`; a dot draws it as online all the same.
+    data: new Map(
+      read.data.entries.map((e) => [
+        e.who,
+        e.status === "working" ? "online" : e.status,
+      ]),
+    ),
   };
 }
 
