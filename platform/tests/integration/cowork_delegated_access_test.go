@@ -21,6 +21,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -130,7 +131,18 @@ func TestDocumentAccess_ADelegatedTokenIsAskedAsTheBotAndItsOwnerOnEveryPath(t *
 	})
 	require.Equal(t, http.StatusCreated, todoStatus, todo)
 	secretID, todoID := secret["id"].(string), todo["id"].(string)
-	ids := []string{secretID, todoID}
+	// Hub is open to all; a page under it that links it is restricted, so
+	// Hub's views and backlinks are what would name that page.
+	hub := w.page("Hub", "page")
+	hubID := hub["id"].(string)
+	noteStatus, note := w.as("ada", http.MethodPost, pages, map[string]any{
+		"title": "Secret note", "kind": "page", "parent": hubID, "body": "See " + document.LinkTo("Hub", hubID),
+	})
+	require.Equal(t, http.StatusCreated, noteStatus, note)
+	hubStatus, hub := w.as("ada", http.MethodGet, pages+"/"+hubID, nil)
+	require.Equal(t, http.StatusOK, hubStatus, hub)
+	view := hub["sheet"].(map[string]any)["views"].([]any)[0].(map[string]any)["id"].(string)
+	ids := []string{secretID, todoID, note["id"].(string)}
 	for _, id := range ids {
 		w.shareWith(id, w.bot.GRN, "edit")
 	}
@@ -153,32 +165,36 @@ func TestDocumentAccess_ADelegatedTokenIsAskedAsTheBotAndItsOwnerOnEveryPath(t *
 		lists bool
 	}
 	read, write := "iam:document.read", "iam:document.write"
-	calls := []call{
-		{name: "page", method: http.MethodGet, path: pages + "/" + secretID, scope: []string{read}},
-		{name: "old node", method: http.MethodGet, path: nodes + "/" + secretID, scope: []string{read}},
-		{name: "change page", method: http.MethodPatch, path: pages + "/" + secretID,
-			body: map[string]any{"version": versionOf(secret), "title": "Taken"}, scope: []string{write}},
-		{name: "page list", method: http.MethodGet, path: pages, scope: []string{read}, lists: true},
-		{name: "old node list", method: http.MethodGet, path: nodes, scope: []string{read}, lists: true},
-		{name: "tree", method: http.MethodGet, path: "/v1/orgs/acme/cowork/tree", scope: []string{read}, lists: true},
-		{name: "page tree", method: http.MethodGet, path: "/v1/orgs/acme/cowork/page-tree", scope: []string{read}, lists: true},
-		{name: "search", method: http.MethodGet, path: "/v1/orgs/acme/cowork/search?q=Secret", scope: []string{read}, lists: true},
-		{name: "page search", method: http.MethodGet, path: "/v1/orgs/acme/cowork/page-search?q=Secret", scope: []string{read}, lists: true},
-		{name: "backlinks", method: http.MethodGet, path: nodes + "/" + secretID + "/backlinks", scope: []string{read}, lists: true},
-		{name: "page backlinks", method: http.MethodGet, path: pages + "/" + secretID + "/backlinks", scope: []string{read}, lists: true},
-		{name: "shared list", method: http.MethodGet, path: base + "/shared", scope: []string{read}, lists: true},
-		{name: "shared page", method: http.MethodGet, path: base + "/shared/" + shared, scope: []string{read}},
-		{name: "change shared", method: http.MethodPatch, path: base + "/shared/" + shared,
-			body: map[string]any{"version": versionOf(secret), "body": "By the bot"}, scope: []string{write}},
-		{name: "comment shared", method: http.MethodPost, path: base + "/shared/" + shared + "/comments",
-			body: map[string]any{"body": "noted"}, scope: []string{write, "iam:document.comment"}},
-		{name: "room messages", method: http.MethodGet, path: base + "/nodes/" + roomID + "/room/messages", scope: []string{read, "iam:message.send"}},
-		{name: "say in room", method: http.MethodPost, path: base + "/nodes/" + roomID + "/room/messages",
-			body: map[string]any{"body": "hello"}, scope: []string{"iam:message.send", "iam:document.comment"}},
-		{name: "run on to-do", method: http.MethodPost, path: base + "/nodes/" + todoID + "/runs",
-			body: map[string]any{"outcome": "done"}, scope: []string{write}},
-		{name: "run on page", method: http.MethodPost, path: base + "/pages/" + todoID + "/runs",
-			body: map[string]any{"outcome": "done"}, scope: []string{write}},
+	calls := func() []call {
+		return []call{
+			{name: "page", method: http.MethodGet, path: pages + "/" + secretID, scope: []string{read}},
+			{name: "old node", method: http.MethodGet, path: nodes + "/" + secretID, scope: []string{read}},
+			{name: "change page", method: http.MethodPatch, path: pages + "/" + secretID,
+				body: map[string]any{"version": versionOf(secret), "title": "Taken"}, scope: []string{write}},
+			{name: "page list", method: http.MethodGet, path: pages, scope: []string{read}, lists: true},
+			{name: "old node list", method: http.MethodGet, path: nodes, scope: []string{read}, lists: true},
+			{name: "tree", method: http.MethodGet, path: "/v1/orgs/acme/cowork/tree", scope: []string{read}, lists: true},
+			{name: "page tree", method: http.MethodGet, path: "/v1/orgs/acme/cowork/page-tree", scope: []string{read}, lists: true},
+			{name: "search", method: http.MethodGet, path: "/v1/orgs/acme/cowork/search?q=Secret", scope: []string{read}, lists: true},
+			{name: "page search", method: http.MethodGet, path: "/v1/orgs/acme/cowork/page-search?q=Secret", scope: []string{read}, lists: true},
+			{name: "backlinks", method: http.MethodGet, path: nodes + "/" + hubID + "/backlinks", scope: []string{read}, lists: true},
+			{name: "page backlinks", method: http.MethodGet, path: pages + "/" + hubID + "/backlinks", scope: []string{read}, lists: true},
+			{name: "view", method: http.MethodPost, path: pages + "/" + hubID + "/views/" + view + "/query",
+				body: map[string]any{"timeZone": "Asia/Seoul"}, scope: []string{read}, lists: true},
+			{name: "shared list", method: http.MethodGet, path: base + "/shared", scope: []string{read}, lists: true},
+			{name: "shared page", method: http.MethodGet, path: base + "/shared/" + shared, scope: []string{read}},
+			{name: "change shared", method: http.MethodPatch, path: base + "/shared/" + shared,
+				body: map[string]any{"version": versionOf(secret), "body": "By the bot"}, scope: []string{write}},
+			{name: "comment shared", method: http.MethodPost, path: base + "/shared/" + shared + "/comments",
+				body: map[string]any{"body": "noted"}, scope: []string{write, "iam:document.comment"}},
+			{name: "room messages", method: http.MethodGet, path: base + "/nodes/" + roomID + "/room/messages", scope: []string{read, "iam:message.send"}},
+			{name: "say in room", method: http.MethodPost, path: base + "/nodes/" + roomID + "/room/messages",
+				body: map[string]any{"body": "hello"}, scope: []string{"iam:message.send", "iam:document.comment"}},
+			{name: "run on to-do", method: http.MethodPost, path: base + "/nodes/" + todoID + "/runs",
+				body: map[string]any{"outcome": "done"}, scope: []string{write}},
+			{name: "run on page", method: http.MethodPost, path: base + "/pages/" + todoID + "/runs",
+				body: map[string]any{"outcome": "done"}, scope: []string{write}},
+		}
 	}
 	holds := func(out string) bool {
 		for _, id := range append([]string{roomID}, ids...) {
@@ -191,10 +207,10 @@ func TestDocumentAccess_ADelegatedTokenIsAskedAsTheBotAndItsOwnerOnEveryPath(t *
 
 	// Control: shared with the bot by the default role and its shares,
 	// every call is answered.
-	for _, c := range calls {
+	for _, c := range calls() {
 		status, out := w.asBot(c.method, c.path, c.body, c.scope...)
 		assert.Less(t, status, 300, "before the restriction, %s: %s", c.name, out)
-		if c.lists && c.name != "backlinks" && c.name != "page backlinks" {
+		if c.lists {
 			assert.True(t, holds(out), "before the restriction, %s lists the pages: %s", c.name, out)
 		}
 	}
@@ -220,7 +236,7 @@ func TestDocumentAccess_ADelegatedTokenIsAskedAsTheBotAndItsOwnerOnEveryPath(t *
 	}
 	shared = w.shareOfBot(secretID)
 
-	for _, c := range calls {
+	for _, c := range calls() {
 		status, out := w.asBot(c.method, c.path, c.body, c.scope...)
 		if c.lists && status == http.StatusOK {
 			assert.False(t, holds(out), "%s lists a page its owner may not read: %s", c.name, out)
