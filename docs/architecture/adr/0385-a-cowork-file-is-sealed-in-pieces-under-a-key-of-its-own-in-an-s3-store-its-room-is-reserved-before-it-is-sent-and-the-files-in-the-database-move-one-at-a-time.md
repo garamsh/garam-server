@@ -79,10 +79,15 @@ counted, deleted and moved out of the database.
    - The reservation is the upload's own row, written with the exact
      size while the organization's row is held, so two uploads never
      take the same room.
-   - Everything kept counts once: the files of pages, of versions and of
-     the trash, and uploads not finished. Sizes are the files' own.
-   - A refusal says the room left: `cowork.files_full` with `left`, and
-     `cowork.file_size` with the limit. Lowering a setting deletes
+   - **Whatever the store may still hold is counted**, once: the files
+     of pages, of versions and of the trash, uploads not finished at
+     their whole size, and every object waiting to be deleted, until the
+     store has confirmed it is gone. Sending and deleting over and over
+     therefore fills an organization's own room and not the disk.
+   - A refusal, `cowork.files_full`, says the room `left`, how much of
+     deleted files is `returning` and when the first of it does, so a
+     client can say that a deleted file's room comes back after seven
+     days. `cowork.file_size` says the limit. Lowering a setting deletes
      nothing.
 5. **An upload that is not finished is cleared away.** It lapses 24
    hours after its last part. Every `serve api` process clears lapsed
@@ -93,10 +98,22 @@ counted, deleted and moved out of the database.
    - A file goes when no page and no version names it: at a purge, at a
      cancelled or lapsed upload, or with its organization. Its key goes
      in that transaction, so nothing opens it from then on.
-   - The same transaction lists its objects for deletion, by a trigger,
-     so no path forgets them. The worker deletes them from the store
-     seven days later, a setting. A database restored within that time
-     finds its files. An object
+   - The same transaction lists its objects for deletion, with their
+     organization and size, by a trigger, so no path forgets them. The
+     worker deletes them from the store seven days later, a setting. A
+     database restored within that time finds its files.
+   - **What was never part of a page is not kept the seven days.** The
+     pieces of a cancelled or lapsed upload, and what a stopped move
+     stored, are due at once. No page or version names them, so a
+     restored database loses at most an upload to start again, and
+     keeping them would hold room for nothing.
+   - **A piece sent again takes the place of the one before.** The
+     earlier object is deleted before the new one is stored, and two
+     sends of one piece do not run at once. A piece therefore never
+     takes room twice, and an upload into the last of the room can still
+     be resumed. Where the deletion fails, the send is refused and tried
+     again.
+   - An object
      [already gone counts as deleted](https://docs.aws.amazon.com/AmazonS3/latest/API/API_DeleteObjects.html).
    - A piece's row is written before its object, so a process that stops
      between the two leaves a row to clear and not an object nobody
@@ -111,6 +128,23 @@ counted, deleted and moved out of the database.
    away ends with the next one. The view host of garam's ADR 0387 is
    served by `serve api` too, by its `Host`. Its addresses are kept as
    hashes in Postgres, so any process answers them.
+   - **The view host may share the console's site**, so the console's
+     cookies are closed to it by name. Read at commit
+     `d3bf0baeb78b0f514d626a8e9f6c37937d3a43d3`:
+     - the session cookie is `garam_session`, set by `setCookie` in
+       `platform/internal/api/auth.go` and by
+       `platform-web/src/app/auth/callback/route.ts`;
+     - the sign-in cookie is `garam_sign_in`, set by
+       `platform-web/src/app/auth/sign-in/route.ts`;
+     - both name no `Domain`, and are `HttpOnly` and, over TLS,
+       `Secure`. Neither has the `__Host-` prefix, so another host of
+       the site could set one of the same name.
+   - They become `__Host-garam_session` and `__Host-garam_sign_in`, the
+     second with the path `/` the prefix asks for. The old names are not
+     read beside them, which would undo it, so everyone signs in once
+     more. A deployment without TLS keeps the names without the prefix,
+     since a browser refuses it there. The language and time zone
+     cookies stay as they are: they decide words and hours alone. The view host is not set before this is served.
 8. **The files in the database move once a store is set.**
    - The upgrade reads both places and changes nothing. The operator
      sets the store after every `serve api` process is of that release,
@@ -145,6 +179,11 @@ counted, deleted and moved out of the database.
   [at least 5 MiB](https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html),
   its half-done state is in the store and not in the database, and a
   range would still need the pieces' bounds.
+- **Counting only what a page can still show.** Sending 10 GiB and
+  deleting it, again and again, would fill the disk within the seven
+  days.
+- **Deleting a purged file's objects at once.** It needs no count, and a
+  database restored from an hour ago would name files that are gone.
 - **One digest over the whole file.** A range could not be checked
   without reading it all; the bound pieces already fix order and count.
 
@@ -154,6 +193,11 @@ counted, deleted and moved out of the database.
   of it. A backup of the database without the bucket restores no file.
 - A file's bytes pass `serve api` twice, in and out, and take its
   memory a piece at a time.
+- An organization at its limit that empties its trash waits up to seven
+  days for the room.
+- The limit is an organization's. How many organizations a disk holds is
+  the deployment's to watch, and a deleted organization's objects stay
+  their seven days with nobody's room to count against.
 - Losing a file's row or its page's key loses the file, as with a page.
 - Whoever reads the store sees how many pieces there are, their sizes
   and times. Whoever can write to it can destroy a file and not alter

@@ -2991,8 +2991,10 @@ ADRs:
   — a Cowork file is sealed in pieces of 4 MiB, each bound to its place,
   under a key of its own that the page's key seals, and kept in an
   S3-compatible store; without a store no new file is taken; room is
-  reserved when an upload starts, and versions, the trash and unfinished
-  uploads count; objects go seven days after their rows; the files in
+  reserved when an upload starts, and versions, the trash, unfinished
+  uploads and deleted files count until their objects are gone, seven
+  days after their rows; the console's cookies take `__Host-`; the
+  files in
   `cowork_files` move one at a time and are read from either place;
   pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
   accepted, not built

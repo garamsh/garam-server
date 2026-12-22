@@ -839,12 +839,17 @@ of it optional:
   deleting and listing objects under it. The bucket is private, with no
   public address and no lifecycle rule that deletes. Without the store
   no new file is taken in Cowork.
-- **A backup of the bucket** beside the database's. The two hold a file
-  together: neither restores one alone.
+- **A backup of the bucket** beside the database's, since neither
+  restores a file alone. It runs after the database's backup has ended,
+  so that it holds the objects that backup names. An object is deleted
+  from the store seven days after its file, so the bucket's backup keeps
+  deleted objects at least as long as the database's backups are kept.
+  A restore of the two together is tried before files are taken.
 - **A view host**: a public name that serves nothing else, with its
   certificate, routed to `serve api` with its `Host` kept. It is not a
-  name the site, the console or the api answers at. Without it HTML and
-  SVG are shown as their source.
+  name the site, the console or the api answers at. It may be of the
+  console's site once the console's cookies carry the `__Host-` prefix,
+  and not before. Without it HTML and SVG are shown as their source.
 - **The order.** The store is set after every `serve api` process is of
   the release that reads it, since setting it starts the move of the
   files in the database.

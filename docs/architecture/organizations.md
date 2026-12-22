@@ -482,8 +482,9 @@ page nothing narrows, and that what a page says is sealed
 - A file node keeps one file of up to 8 MiB, and the Cowork holds at most
   1 GiB per organization. Accepted and not built: files of any kind up
   to 500 MiB, 10 GiB an organization, sealed in pieces under a key of
-  their own in an S3-compatible store, with every version's kept and the
-  files here moved into it one at a time
+  their own in an S3-compatible store, with every version's kept, a
+  deleted file's room counted for seven more days, and the files here
+  moved into it one at a time
   ([ADR-0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)).
 - Members with `iam:document.write` pin up to 20 nodes for the whole
   organization; a pin is no version, and a reserved node or one in the
