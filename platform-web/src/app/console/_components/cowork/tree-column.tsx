@@ -1,15 +1,13 @@
 "use client";
 
 import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
-import { Palette } from "@garam/design/cowork/palette/palette.tsx";
-import type { Page } from "@garam/design/cowork/port/model.ts";
 import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
 import { Brain, Pin, Plus, Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { readTree } from "@/features/orgs/actions";
 import { Button } from "@garam/design/ui/button";
@@ -81,9 +79,6 @@ function Rows({
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
     [shell.tree],
   );
-  // The trash is read as it is opened.
-  const [trashed, setTrashed] = useState<Page[]>();
-
   const run = async (work: () => Promise<unknown>) => {
     try {
       await work();
@@ -100,10 +95,9 @@ function Rows({
       .filter((p) => p.parent === parent)
       .sort((a, b) => a.order - b.order);
 
-  const create = (parent: string | null, title = "") =>
+  const create = (parent: string | null) =>
     run(async () => {
       const made = await port.createPage(parent, childrenOf(parent).at(-1)?.id);
-      if (title) await port.changePage(made.id, { title }, made.version);
       open(made.id);
     });
 
@@ -122,11 +116,6 @@ function Rows({
           run: () => void run(() => port.movePage(id, was, after)),
         });
       }
-    });
-
-  const openTrash = () =>
-    run(async () => {
-      setTrashed(await port.listPages(null, { trashed: true }));
     });
 
   return (
@@ -185,36 +174,16 @@ function Rows({
             {t("cowork.memory")}
           </IntentLink>
         )}
-        <button type="button" className={ROW} onClick={() => void openTrash()}>
+        <IntentLink
+          href={`${coworkHref(org)}/trash`}
+          onClick={onNavigate}
+          aria-current={current === "trash" ? "page" : undefined}
+          className={ROW}
+        >
           <Trash2 aria-hidden className="size-4" />
           {t("cowork.w.trash")}
-        </button>
+        </IntentLink>
       </div>
-      {trashed && (
-        <Palette
-          pages={Object.fromEntries(
-            [...Object.values(pages), ...trashed].map((p) => [p.id, p]),
-          )}
-          open
-          picking={false}
-          start={t("cowork.w.trash")}
-          close={() => setTrashed(undefined)}
-          go={(id) => {
-            setTrashed(undefined);
-            open(id);
-          }}
-          pick={() => {}}
-          make={(title) => void create(null, title)}
-          restore={(id) =>
-            void run(async () => {
-              await port.restorePage(id);
-              setTrashed(undefined);
-              open(id);
-            })
-          }
-          commands={[]}
-        />
-      )}
     </div>
   );
 }
