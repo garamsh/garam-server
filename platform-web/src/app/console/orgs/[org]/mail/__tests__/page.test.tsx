@@ -126,7 +126,9 @@ describe("the mail an administrator sent to every member", () => {
 
     await renderServerComponent(OrgMailPage(params));
 
-    expect(screen.getByRole("list", { name: "수신함" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "받은 편지함" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Sam")).toBeInTheDocument();
     language.value = "en";
   });
