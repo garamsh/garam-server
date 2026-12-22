@@ -46,7 +46,7 @@ export function BotSettings({
   const hydrated = useHydrated();
   const { installation, instance, generation } = declaration;
   const engine = useEngine(routes, instance, declaration);
-  const { harness, known, usable, routed, chosen, down, blocked } = engine;
+  const { harness, known, usable, routed, chosen, allDown, blocked } = engine;
   // The accounts after the first are not edited here, and go back as
   // they were, save those the engine chosen now cannot use: nobody
   // could remove them from this form. Where the routes are unknown, a
@@ -77,7 +77,11 @@ export function BotSettings({
           <ModelHelp canManage={canManage} />
         </Banner>
       )}
-      {down && blocked && <ModelHelp canManage={canManage} />}
+      {allDown && (
+        <Banner tone="warn" title={t("orgBots.noUsableModel")}>
+          <ModelHelp canManage={canManage} />
+        </Banner>
+      )}
       <EngineFields engine={engine} />
       {routed && !known && (
         <RouteInput defaultValue={declaration.accounts?.[0]} />

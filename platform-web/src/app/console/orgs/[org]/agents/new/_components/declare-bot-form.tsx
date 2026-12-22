@@ -101,7 +101,7 @@ export function DeclareBotForm({
   // A place's routes are those its own cluster reported, so a bot never
   // names another cluster's, or another organization's.
   const engine = useEngine(routes, place.instance);
-  const { harness, known, here, usable, routed, down, blocked } = engine;
+  const { harness, known, here, usable, routed, allDown, blocked } = engine;
   const noRoute =
     (routed && known && here.length === 0) || state.status === "noModelRoute";
 
@@ -120,7 +120,11 @@ export function DeclareBotForm({
           <ModelHelp canManage={canManage} />
         </Banner>
       )}
-      {down && blocked && <ModelHelp canManage={canManage} />}
+      {allDown && (
+        <Banner tone="warn" title={t("orgBots.noUsableModel")}>
+          <ModelHelp canManage={canManage} />
+        </Banner>
+      )}
       <FormField
         label={t("orgBots.name")}
         hint={t("orgBots.nameHint")}

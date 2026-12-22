@@ -7,6 +7,7 @@ export const orgBotsEn = {
   // form and the refusal after it read the same.
   "orgBots.noModelRoute":
     "This cluster has no model a bot can use, so no bot can be made.",
+  "orgBots.noUsableModel": "This cluster has no model a bot can use right now.",
   "orgBots.modelSetup": "How to add a model",
   "orgBots.modelAsk": "Ask an administrator to add a model.",
   "orgBots.noKeyForEngine":

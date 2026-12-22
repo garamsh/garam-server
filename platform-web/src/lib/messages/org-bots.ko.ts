@@ -5,6 +5,7 @@ import type { orgBotsEn } from "./org-bots.en";
 export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.noModelRoute":
     "이 클러스터에는 쓸 수 있는 모델이 없어서 봇을 만들 수 없습니다.",
+  "orgBots.noUsableModel": "이 클러스터에는 지금 쓸 수 있는 모델이 없습니다.",
   "orgBots.modelSetup": "모델 추가하는 방법",
   "orgBots.modelAsk": "관리자에게 모델을 추가해 달라고 하세요.",
   "orgBots.noKeyForEngine":
