@@ -648,7 +648,7 @@ func carryPlaces(ctx context.Context, q *queries, owner string, id pgtype.UUID, 
 }
 
 // readers answers who of whom may read c: on a page what the policy
-// service answered before, an UnaskedError where it was not asked about
+// service answered before, an UnaskedReadersError where it was not asked about
 // one, and on a copy its owner and its recipients.
 func (c *commented) readers(ctx context.Context, t document.CommentTelling, whom []string) (map[string]bool, error) {
 	if len(whom) == 0 {
@@ -672,7 +672,7 @@ func (c *commented) readers(ctx context.Context, t document.CommentTelling, whom
 		}
 	}
 	if len(unasked) > 0 {
-		return nil, &document.UnaskedError{Who: unasked}
+		return nil, &document.UnaskedReadersError{Who: unasked}
 	}
 	return t.Readers, nil
 }

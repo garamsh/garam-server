@@ -16,9 +16,10 @@ import (
 // What Cowork tells people and bots (garam ADR-0377 decision 17,
 // ADR-0379 decision 8, ADR-0381).
 
-// noticeBatch is how many notices are read at a time where a list goes
-// past those whose page is not the reader's to see.
-const noticeBatch = 500
+// maxUnread is how many of the latest unread notices a list counts. Each
+// is asked about and its page opened, so a list does not go through
+// every one that was never read.
+const maxUnread = 200
 
 // inboxPerson is who a route on the caller's own Inbox is for.
 func (s *Server) inboxPerson(r *http.Request) (*user.User, error) {
@@ -113,9 +114,9 @@ func (s *Server) told(r *http.Request, who *user.User, notices []document.Notice
 	return out, nil
 }
 
-// notices answers a page of what Cowork tells who, and how many of all
-// of it are unread. A notice of a page who may not read any more is
-// neither listed nor counted.
+// notices answers a page of what Cowork tells who, and how many of the
+// latest maxUnread that are unread they may read. A notice of a page who
+// may not read any more is neither listed nor counted.
 func (s *Server) notices(r *http.Request, who *user.User, p listfilter.Page, unread bool) (apigen.CoworkNoticeList, error) {
 	out := apigen.CoworkNoticeList{Notices: []apigen.CoworkNotice{}}
 	after := document.Cursor{ID: p.After.ID}
@@ -133,13 +134,14 @@ func (s *Server) notices(r *http.Request, who *user.User, p listfilter.Page, unr
 	if err != nil {
 		return out, err
 	}
-	err = s.eachNotice(r, document.NoticeQuery{Who: who.GRN, Unread: true, Max: noticeBatch}, who, func(ns []document.Notice) bool {
-		out.Unread += len(ns)
-		return true
-	})
+	unreads, err := s.cowork.Notices(r.Context(), document.NoticeQuery{Who: who.GRN, Unread: true, Max: maxUnread})
 	if err != nil {
 		return out, err
 	}
+	if unreads, err = s.told(r, who, unreads); err != nil {
+		return out, err
+	}
+	out.Unread = len(unreads)
 	listed, out.NextPageToken = listfilter.Cut(listed, p, func(n document.Notice) listfilter.Cursor { return listfilter.At(n.At, n.ID) })
 	for _, n := range listed {
 		out.Notices = append(out.Notices, noticeToAPI(n))

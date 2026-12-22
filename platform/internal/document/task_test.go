@@ -62,7 +62,7 @@ func TestWritten_AStatusOrAnAssigneeSetAsAValueFollowsTheRulesOfAMove(t *testing
 		t.Helper()
 		next := page("n", props)
 		next.Editor = by
-		out, w, err := document.Written(before, next)
+		out, w, err := document.Written(before, next, false)
 		require.NoError(t, err)
 		return out, w
 	}
@@ -86,6 +86,21 @@ func TestWritten_AStatusOrAnAssigneeSetAsAValueFollowsTheRulesOfAMove(t *testing
 	assert.Equal(t, "planned", value(t, taken, "status"), "one given to someone else is not begun")
 	assert.Empty(t, value(t, taken, "next"))
 	assert.Equal(t, pAda, value(t, taken, "requested_by"), "who first asked for it stays")
+
+	begun, w := write(&given, pAda, map[string]any{"assignee": pEve, "status": "doing"})
+	assert.Equal(t, "doing", value(t, begun, "status"), "a status written with a new assignee stands")
+	require.NotNil(t, w.Given)
+	assert.Equal(t, document.Moved{Kind: document.MovedChange, By: pAda, To: pEve, Status: cowork.StatusPlanned}, *w.Given, "after they were given it")
+	assert.Equal(t, document.Moved{Kind: document.MovedChange, By: pAda}, w.Move)
+	asks, _ := write(&given, pBob, map[string]any{"assignee": pEve, "status": "review"})
+	assert.Equal(t, pAda, value(t, asks, "next"))
+	same := page("n", map[string]any{"assignee": pEve, "status": "review"})
+	same.Editor = pEve
+	same, w, err := document.Written(&review, same, true)
+	require.NoError(t, err)
+	assert.Equal(t, "review", value(t, same, "status"), "and so does one named that it had")
+	assert.Equal(t, pAda, value(t, same, "next"))
+	assert.NotNil(t, w.Given)
 
 	off, w := write(&review, pAda, map[string]any{"status": "review"})
 	assert.Equal(t, document.MovedUnassign, w.Move.Kind)

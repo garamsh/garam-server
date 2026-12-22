@@ -528,7 +528,7 @@ func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author stri
 	if start != nil {
 		made, task, err = start(made)
 	} else {
-		task, err = written(ctx, q, org, parent, nil, &made)
+		task, err = written(ctx, q, org, parent, nil, &made, true)
 	}
 	if err != nil {
 		return document.Node{}, err
@@ -673,7 +673,8 @@ func (s *Store) AssignPage(ctx context.Context, org grn.GRN, editor, id string, 
 		if err := checkRoom(ctx, q, org, next.Properties); err != nil {
 			return err
 		}
-		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties}); err != nil {
+		_, status := patch[string(cowork.PropertyStatus)]
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, status: status}); err != nil {
 			return err
 		}
 		if err := give(ctx, q, org, editor, cur, given.Shares); err != nil {

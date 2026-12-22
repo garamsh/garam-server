@@ -37,7 +37,7 @@ func onWords(body, words string) document.CommentDraft {
 // toEveryone writes a comment where whoever it tells may read the page.
 func toEveryone(write func(document.CommentTelling) (document.Comment, error)) (document.Comment, error) {
 	c, err := write(document.CommentTelling{})
-	var unasked *document.UnaskedError
+	var unasked *document.UnaskedReadersError
 	if !errors.As(err, &unasked) {
 		return c, err
 	}
@@ -394,7 +394,7 @@ func TestCoworkComments_WhoeverAWriteTellsWasAskedAbout(t *testing.T) {
 	}
 	unasked := func(err error) []string {
 		t.Helper()
-		var u *document.UnaskedError
+		var u *document.UnaskedReadersError
 		require.True(t, errors.As(err, &u), "%v", err)
 		return u.Who
 	}

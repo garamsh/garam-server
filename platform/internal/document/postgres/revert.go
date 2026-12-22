@@ -30,7 +30,11 @@ type revert struct {
 	// then says of the pages looked up where they stood at the moment.
 	then map[string]place
 	// may refuses a page the caller may not change.
-	may func(id string) error
+	may   func(id string) error
+	grant document.Grant
+	// unasked is whom the revert gives tasks back to that grant does not
+	// answer for, by page.
+	unasked map[string]string
 	// read are the texts made before the pages were locked.
 	read texts
 	out  []document.Reverted
@@ -117,14 +121,14 @@ func (s *Store) Revert(ctx context.Context, org grn.GRN, editor, id, reach strin
 		return nil, err
 	}
 	r := &revert{
-		store: s, q: s.reads(), org: org, editor: editor, reach: reach, root: id, moment: to.At, read: texts{},
+		store: s, q: s.reads(), org: org, editor: editor, reach: reach, root: id, moment: to.At, grant: to.Grant, read: texts{},
 		why: document.Cause{Kind: document.CauseRevert, Version: to.Version, At: to.At, Note: to.Note},
 	}
 	if err := r.ahead(ctx, to); err != nil {
 		return nil, err
 	}
 	err = s.tx(ctx, org, "revert page", func(q *queries) error {
-		r.q, r.moment, r.out = q, to.At, nil
+		r.q, r.moment, r.out, r.unasked = q, to.At, nil, map[string]string{}
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
@@ -148,9 +152,11 @@ func (s *Store) Revert(ctx context.Context, org grn.GRN, editor, id, reach strin
 			r.out = append(r.out, document.Reverted{Page: cur.ID, Outcome: document.RevertChanged, Version: made})
 		}
 		if to.Under {
-			return r.below(ctx)
+			if err := r.below(ctx); err != nil {
+				return err
+			}
 		}
-		return nil
+		return allAsked(r.unasked)
 	})
 	if err != nil {
 		return nil, err
@@ -253,7 +259,12 @@ func (r *revert) content(ctx context.Context, cur document.Node, was document.No
 	if err := r.may(cur.ID); err != nil {
 		return 0, err
 	}
-	return cur.Version + 1, r.store.putBack(ctx, r.q, r.org, cur, &next, write{kind: kindRevert, why: r.why, loses: func(id string) bool { return r.may(id) == nil }})
+	return cur.Version + 1, r.store.putBack(ctx, r.q, r.org, cur, &next, write{
+		kind: kindRevert, why: r.why, status: true, loses: func(id string) bool { return r.may(id) == nil },
+		back: func(cur document.Node, to string) error {
+			return giveBack(ctx, r.q, r.org, r.editor, cur, to, r.grant, r.unasked)
+		},
+	})
 }
 
 // below takes back the pages under the root: one made since goes to the

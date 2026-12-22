@@ -175,6 +175,11 @@ func heldRole(role string, allowed []cowork.Role) (cowork.Role, error) {
 	return "", errorx.New(errorx.KindInternal, "document access role is none of the roles it may hold")
 }
 
+// askedWhole is a question about a page with what is under it
+// (policydecision.WholePage), which a share of the page alone does not
+// answer.
+const askedWhole = "context has reach"
+
 // sharePermit is the permit of a share: the principal, one user or bot
 // or the members of one team, may take the role's actions on the page
 // and the pages below it, or, for a share of the page alone, on it.
@@ -194,12 +199,12 @@ func sharePermit(kind, principal, doc string, role cowork.Role) (string, error) 
 	default:
 		return "", errorx.New(errorx.KindInternal, "document share principal is no user, bot or team")
 	}
-	reach := "in"
 	if kind == policyfeed.DocumentPage {
-		reach = "=="
+		return fmt.Sprintf("permit (%s, action in [%s], resource == Iam::Document::%q)\n  unless { %s };",
+			who, actionList(role), doc, askedWhole), nil
 	}
-	return fmt.Sprintf("permit (%s, action in [%s], resource %s Iam::Document::%q);",
-		who, actionList(role), reach, doc), nil
+	return fmt.Sprintf("permit (%s, action in [%s], resource in Iam::Document::%q);",
+		who, actionList(role), doc), nil
 }
 
 // actionList is the actions a role carries, as the Cedar list a permit
@@ -226,7 +231,8 @@ func actionNames(actions []cowork.Action) string {
 // decision 2). Where restricted pages nest, the forbid of each holds, so
 // the lowest of the lists is the most there is. Whom the page alone is
 // shared with is in listings of their own, which pass on the page itself
-// and on nothing under it (garam ADR-0377). The role is told by the
+// and on nothing under it, nor where it is asked about with that (garam
+// ADR-0377). The role is told by the
 // listing and not by the policy, so its text never changes.
 func listedForbid(doc grn.GRN, docGRN string) string {
 	all := cowork.RoleManage.Actions()
@@ -246,7 +252,7 @@ func listedForbid(doc grn.GRN, docGRN string) string {
 	for _, role := range pageRoles {
 		pass(role, doc.Identifier+"-page-"+string(role))
 	}
-	passes = append(whole, fmt.Sprintf("(resource == Iam::Document::%q && (%s))", docGRN, strings.Join(passes, " || ")))
+	passes = append(whole, fmt.Sprintf("(resource == Iam::Document::%q && !(%s) && (%s))", docGRN, askedWhole, strings.Join(passes, " || ")))
 	return fmt.Sprintf("forbid (principal, action, resource in Iam::Document::%q)\n  unless { %s };",
 		docGRN, strings.Join(passes, "\n    || "))
 }

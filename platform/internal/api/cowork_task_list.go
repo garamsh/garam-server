@@ -21,12 +21,11 @@ import (
 // index names the pages, the policy service says which the reader may
 // read, and only those are opened. No list changes anything.
 
-// taskReader is whose Inbox is read. inbox keeps of the tasks that name
-// them those the list is of, nil for every one.
+// taskReader is whose Inbox is read, in one organization or, where org
+// is zero, in every one.
 type taskReader struct {
-	who   *user.User
-	org   grn.GRN
-	inbox func(cowork.Task) bool
+	who *user.User
+	org grn.GRN
 }
 
 // readable answers the pages of named the reader may read.
@@ -35,7 +34,7 @@ func (s *Server) readable(r *http.Request, t taskReader, named []document.NamedT
 }
 
 // openTasks opens tasks the reader may read, in the order of named, and
-// keeps those the list is of that are done, or that are not.
+// keeps those that are done, or that are not.
 func (s *Server) openTasks(r *http.Request, t taskReader, named []document.NamedTask, done bool) ([]document.TaskPage, error) {
 	byOrg := map[grn.GRN][]string{}
 	for _, n := range named {
@@ -54,7 +53,7 @@ func (s *Server) openTasks(r *http.Request, t taskReader, named []document.Named
 	out := make([]document.TaskPage, 0, len(found))
 	for _, n := range named {
 		p, ok := found[n.Page]
-		if ok && (document.StatusOf(p.Task) == cowork.StatusDone) == done && (t.inbox == nil || t.inbox(p.Task)) {
+		if ok && (document.StatusOf(p.Task) == cowork.StatusDone) == done {
 			out = append(out, p)
 		}
 	}
@@ -88,13 +87,9 @@ func (s *Server) doneIn(r *http.Request, t taskReader, q document.TaskQuery, max
 }
 
 // countDone is how many done tasks of the reader's q asks for, up to
-// max. Every task that names a person is in their Inbox, so theirs are
-// counted by the index and nothing of them is opened.
+// max. The index holds whose Inbox a task is in and when it was done, so
+// they are counted by it and none is opened.
 func (s *Server) countDone(r *http.Request, t taskReader, q document.TaskQuery, max int) (int, error) {
-	if t.inbox != nil {
-		pages, err := s.doneIn(r, t, q, max)
-		return len(pages), err
-	}
 	q.Who, q.Org, q.Done, q.Max = t.who.GRN, t.org, true, document.MaxDoneTasks
 	n := 0
 	for {
@@ -276,10 +271,7 @@ func (s *Server) ListBotCoworkTasks(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	me := who.GRN.String()
-	t := taskReader{who: who, org: orgGRN(orgSlug), inbox: func(t cowork.Task) bool {
-		return t.Assignee == me || t.Next == me || t.RequestedBy == me
-	}}
+	t := taskReader{who: who, org: orgGRN(orgSlug)}
 	var out apigen.CoworkTaskList
 	if params.Done != nil && *params.Done {
 		out, err = s.doneList(r, t, document.TaskQuery{}, p)

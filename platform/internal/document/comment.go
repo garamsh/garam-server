@@ -192,7 +192,7 @@ type CommentsOn struct {
 type CommentTelling struct {
 	// Readers is whether each person or bot it was asked about may read
 	// the page. A write that tells one it was not asked about answers
-	// UnaskedError. A copy's readers are its owner and its recipients, and
+	// UnaskedReadersError. A copy's readers are its owner and its recipients, and
 	// nobody is asked.
 	Readers map[string]bool
 	// Refused is why the writer may not mention someone, by whom. It
@@ -200,11 +200,11 @@ type CommentTelling struct {
 	Refused map[string]error
 }
 
-// UnaskedError is a comment that would tell people or bots nobody asked
+// UnaskedReadersError is a comment that would tell people or bots nobody asked
 // the policy service about. The caller asks, and writes again.
-type UnaskedError struct{ Who []string }
+type UnaskedReadersError struct{ Who []string }
 
-func (e *UnaskedError) Error() string {
+func (e *UnaskedReadersError) Error() string {
 	return "whether " + strings.Join(e.Who, ", ") + " may read the page was not asked"
 }
 

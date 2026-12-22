@@ -412,6 +412,9 @@ func TestCoworkShares_OneOfThePageAloneStaysApart(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"bob " + string(role) + " alone"}, held, "a client that does not say leaves it so")
 	}
+	_, err = share(id, nil, bob(document.RoleManage, false, true))
+	require.ErrorIs(t, err, document.ErrRole, "nor may it manage what is under the page")
+	assert.Equal(t, 1, countRows(t, w.w.pool, `SELECT count(*) FROM cowork_shares WHERE page_only AND role = 'view'`), "what was held stands")
 	held, err = share(id, nil, bob(document.RoleView, false, false), bob(document.RoleEdit, true, false))
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"bob view", "bob edit alone"}, held)

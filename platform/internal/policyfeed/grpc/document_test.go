@@ -21,7 +21,7 @@ func TestSendDocumentAccess_TheRestrictionIsTheForbidTheDecisionsRead(t *testing
     || (principal in Iam::Listing::"grn:acme/iam/listing/secret-comment" && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"]))
     || (principal in Iam::Listing::"grn:acme/iam/listing/secret-edit" && !(action in [Iam::Action::"document.manage"]))
     || principal in Iam::Listing::"grn:acme/iam/listing/secret-manage"
-    || (resource == Iam::Document::"grn:acme/iam/document/secret" && ((principal in Iam::Listing::"grn:acme/iam/listing/secret-page-view" && !(action in [Iam::Action::"document.comment", Iam::Action::"document.write", Iam::Action::"document.manage"])) || (principal in Iam::Listing::"grn:acme/iam/listing/secret-page-comment" && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"])) || (principal in Iam::Listing::"grn:acme/iam/listing/secret-page-edit" && !(action in [Iam::Action::"document.manage"])))) };`,
+    || (resource == Iam::Document::"grn:acme/iam/document/secret" && !(context has reach) && ((principal in Iam::Listing::"grn:acme/iam/listing/secret-page-view" && !(action in [Iam::Action::"document.comment", Iam::Action::"document.write", Iam::Action::"document.manage"])) || (principal in Iam::Listing::"grn:acme/iam/listing/secret-page-comment" && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"])) || (principal in Iam::Listing::"grn:acme/iam/listing/secret-page-edit" && !(action in [Iam::Action::"document.manage"])))) };`,
 		listedForbid(grn.New("acme", "document", "secret"), page))
 }
 

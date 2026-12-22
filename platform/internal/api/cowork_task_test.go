@@ -238,7 +238,7 @@ func (s *botCowork) Named(_ context.Context, q document.TaskQuery) ([]document.N
 	for id, n := range s.nodes {
 		t := document.TaskOf(n)
 		at, done := s.doneAt[id]
-		if !slices.Contains(document.People(t), q.Who.String()) || done != q.Done ||
+		if !slices.Contains(document.InboxesOf(t), q.Who.String()) || done != q.Done ||
 			!q.From.IsZero() && at.Before(q.From) || !q.To.IsZero() && !at.Before(q.To) || q.After.ID != "" && !at.Before(q.After.At) {
 			continue
 		}
@@ -480,6 +480,53 @@ func TestCoworkTask_WhoeverMayNotOpenThePageIsGivenItAlone(t *testing.T) {
 	})
 }
 
+// TestCoworkTask_WhatGivesItBackGivesItsPageToo holds that a revert and
+// a take-back give a page to the assignee they set as any other write
+// does: to who may share it, and with a bot's token for messages.
+func TestCoworkTask_WhatGivesItBackGivesItsPageToo(t *testing.T) {
+	owner, reader := userGRNOf("member-sub"), userGRNOf("reader-sub")
+	for name, via := range map[string]struct{ path, body string }{
+		"a revert":    {"/revert", `{"version":1}`},
+		"a take-back": {"/take-back", `{"principal":"` + owner.String() + `","since":1}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDelegatedRead(t, deskSession{})
+			store := newBotCowork()
+			d.f.server.WithCowork(store)
+			store.nodes[liveID] = document.Node{ID: liveID, Title: "Plan", Kind: document.NodePage, Version: 2}
+			store.back = map[string]string{liveID: reader.String()}
+			for _, who := range []grn.GRN{owner, d.bot} {
+				for _, may := range []string{org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentManage} {
+					d.f.allowed[permission{who, may}] = true
+				}
+			}
+			d.f.probe = nil
+			path := d.f.path("/cowork/pages/" + liveID + via.path)
+			last := func() document.GivenBack { return store.grants[len(store.grants)-1].Tasks[liveID] }
+
+			rec := d.f.do(t, "POST", path, via.body, d.f.member)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.Equal(t, document.GivenBack{To: reader.String(), Given: document.Given{Reach: "reach", Shares: []document.ShareDraft{
+				{Recipient: reader.String(), Role: document.RoleEdit, PageOnly: true},
+			}}}, last())
+
+			d.f.allowed[permission{owner, org.ActionDocumentManage}] = false
+			refused(t, d.f.do(t, "POST", path, via.body, d.f.member), http.StatusForbidden, "cowork.task_unshared")
+			d.f.allowed[permission{reader, org.ActionDocumentWrite}] = true
+			rec = d.f.do(t, "POST", path, via.body, d.f.member)
+			require.Equal(t, http.StatusOK, rec.Code, "control: one who may write it is given nothing: "+rec.Body.String())
+			assert.Empty(t, last().Given.Shares)
+
+			send := func(scope ...string) *httptest.ResponseRecorder {
+				return d.send(t, "POST", path, via.body, d.issueFor(t, d.bot, scope...), d.proving)
+			}
+			refused(t, send(org.ActionDocumentWrite), http.StatusForbidden, "insufficient_scope")
+			rec = send(org.ActionDocumentWrite, message.ActionSend)
+			assert.Equal(t, http.StatusOK, rec.Code, "control: "+rec.Body.String())
+		})
+	}
+}
+
 // TestCoworkTask_AnOriginNobodyMayReadAndOneThatIsNotThereAreOneAnswer
 // holds that a task's origin tells nothing: the two answers are the
 // same, byte for byte.
@@ -642,6 +689,28 @@ func TestListMyCoworkNotices_LeavesOutAPageWhoseTurnIsTheCallers(t *testing.T) {
 	assert.Equal(t, []string{"n6", "n5", "n4", "n3", "n2", "n1"}, ids(f.member), "control: it is not this one's turn")
 }
 
+// TestListMyCoworkNotices_CountsTheLatestUnreadOnly holds that a list
+// asks about no more than the latest of what is unread, however much of
+// it there is.
+func TestListMyCoworkNotices_CountsTheLatestUnreadOnly(t *testing.T) {
+	f, store, bot, _ := newBotCoworkFixture(t)
+	acme := tellAll(f, store, bot.Grn)
+	store.notices = nil
+	unread := func(n int) int {
+		for i := len(store.notices); i < n; i++ {
+			store.notices = append(store.notices, document.Notice{
+				ID: fmt.Sprintf("u%d", i), Page: liveID, Comment: noticeSaid, Title: "Plan", Org: acme, By: bot.Grn,
+				Kind: document.NoticeReplied, At: noticeAt.Add(-time.Duration(i) * time.Minute),
+			})
+		}
+		rec := f.do(t, "GET", "/me/cowork/notices?pageSize=1", "", f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return decodeBody[apigen.CoworkNoticeList](t, rec).Unread
+	}
+	assert.Equal(t, 199, unread(199), "control")
+	assert.Equal(t, 200, unread(450))
+}
+
 // TestListBotCoworkTasks_AreTheBotsAndItsOwnersToRead holds whose a
 // bot's Inbox is, and that a task it only answers for is not in it.
 func TestListBotCoworkTasks_AreTheBotsAndItsOwnersToRead(t *testing.T) {
@@ -668,6 +737,15 @@ func TestListBotCoworkTasks_AreTheBotsAndItsOwnersToRead(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", path, "", f.reader).Code)
 	assert.JSONEq(t, `{"tasks":[],"counts":{"yours":0,"delivered":0,"doing":0,"waiting":0,"done":0}}`, f.bearerDo(t, "GET", path+"?done=true", "", token).Body.String())
+
+	done := give("Done")
+	f.task(t, "POST", "/cowork/pages/"+done+"/task/moves", `{"move":"finish","over":"`+store.last(done).ID+`"}`, f.reader, http.StatusOK)
+	store.opened = nil
+	l := decodeBody[apigen.CoworkTaskList](t, f.bearerDo(t, "GET", path, "", token))
+	assert.Equal(t, 1, l.Counts.Done)
+	assert.NotContains(t, store.opened, done, "a done task is counted beside the open ones and not opened")
+	l = decodeBody[apigen.CoworkTaskList](t, f.bearerDo(t, "GET", path+"?done=true", "", token))
+	require.Len(t, l.Tasks, 1, "control: it is on the list of the done ones")
 	assert.Empty(t, f.store.mail, "no bot is mailed of a task given to it")
 }
 

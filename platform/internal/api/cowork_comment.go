@@ -141,7 +141,7 @@ func (s *Server) tells(r *http.Request, w commenter, body string, write func(doc
 	t := document.CommentTelling{Readers: map[string]bool{}, Refused: refused}
 	for range tellRounds {
 		out, err := write(t)
-		var unasked *document.UnaskedError
+		var unasked *document.UnaskedReadersError
 		if !errors.As(err, &unasked) {
 			return out, err
 		}

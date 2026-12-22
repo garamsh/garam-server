@@ -1,6 +1,7 @@
 package document_test
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -39,6 +40,9 @@ func TestStarts_IsAMeetingsStartWhereItHoldsATime(t *testing.T) {
 	assert.False(t, ok, "a day alone is no start")
 	_, ok = document.Starts(page("p", nil))
 	assert.False(t, ok, "only a page with a time starts")
+	meeting.Properties["assignee"] = json.RawMessage(`"grn:acme/iam/bot/reviewer"`)
+	_, ok = document.Starts(meeting)
+	assert.False(t, ok, "a task is no meeting")
 }
 
 func TestLinks_AViewLinkIsKeptToo(t *testing.T) {

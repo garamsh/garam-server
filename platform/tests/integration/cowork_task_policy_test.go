@@ -217,17 +217,53 @@ func TestDocumentAccess_AClustersBotReadsAndWorksItsOwnTasks(t *testing.T) {
 	status, _ = as(http.MethodGet, pages+"/"+theirs+"/task", nil, read)
 	assert.Equal(t, http.StatusNotFound, status)
 
-	// It gives a task under a page it may write. It has no person to
-	// give one for, or to manage one that goes under no page.
+	// Its task's page is shared with it alone, so it puts nothing under
+	// it; under a page shared with what is under it, it gives a task. It
+	// has no person to give one for, or to manage one under no page.
 	give := map[string]any{"title": "Look at it", "assignee": w.user("ada").String()}
 	status, out = as(http.MethodPost, tasks, give, write, send)
 	require.Equal(t, http.StatusBadRequest, status, out)
 	assert.Equal(t, "cowork.no_manager", reason(out))
 	give["parent"] = mine
 	status, out = as(http.MethodPost, tasks, give, write, send)
+	require.Equal(t, http.StatusForbidden, status, out)
+	assert.Equal(t, "cowork.page_only", reason(out))
+	open := w.page("Open", "page")["id"].(string)
+	w.shareWith(open, runner, "edit")
+	give["parent"] = open
+	status, out = as(http.MethodPost, tasks, give, write, send)
 	require.Equal(t, http.StatusCreated, status, out)
 	give["forOwner"] = true
 	status, out = as(http.MethodPost, tasks, give, write, send)
 	require.Equal(t, http.StatusBadRequest, status, out)
 	assert.Equal(t, "cowork.for_owner", reason(out))
+}
+
+// TestDocumentAccess_ARevertGivesAPageBackOnlyAsAShareWould holds
+// that a revert which sets an assignee opens the page to them, where
+// whoever reverts may share it, and is refused where they may not.
+func TestDocumentAccess_ARevertGivesAPageBackOnlyAsAShareWould(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	id := w.page("Merger", "page")["id"].(string)
+	w.shareWith(id, w.user("bob"), "edit")
+	status, out := w.assign("ada", id, w.user("cy").String())
+	require.Equal(t, http.StatusOK, status, out)
+	_, out = w.as("ada", http.MethodGet, pages+"/"+id, nil)
+	was := out["version"]
+	status, out = w.assign("ada", id, w.user("ada").String())
+	require.Equal(t, http.StatusOK, status, out)
+	w.shareWith(id, w.user("bob"), "edit")
+	require.Equal(t, "view", w.roleOf("cy", id), "control")
+
+	back := map[string]any{"version": was}
+	status, out = w.as("bob", http.MethodPost, pages+"/"+id+"/revert", back)
+	require.Equal(t, http.StatusForbidden, status, out)
+	assert.Equal(t, "cowork.task_unshared", reason(out))
+	assert.Equal(t, "view", w.roleOf("cy", id))
+	status, out = w.as("ada", http.MethodPost, pages+"/"+id+"/revert", back)
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, "edit", w.roleOf("cy", id))
+	_, out = w.as("cy", http.MethodGet, pages+"/"+id+"/task", nil)
+	assert.Equal(t, w.user("cy").String(), out["assignee"].(map[string]any)["id"], "%v", out)
 }

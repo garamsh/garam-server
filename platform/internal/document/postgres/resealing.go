@@ -729,12 +729,16 @@ func (s *Store) Unseal(ctx context.Context) error {
 
 // RunSealing makes a pass at once and then every interval until ctx
 // ends, and hands report what is left in plaintext after each. Where
-// pass is not set it makes none and only reports.
+// pass is not set it makes none and only reports. Either way it takes
+// the tasks sealed before their index was kept into it.
 func (s *Store) RunSealing(ctx context.Context, every time.Duration, pass bool, report func(map[string]int64)) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	told := false
 	for {
+		if err := s.takeInTasks(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "the tasks sealed before their index are not all in it, and the next pass goes on", slog.String("error", err.Error()))
+		}
 		if pass {
 			if err := s.Seal(ctx); err != nil && ctx.Err() == nil {
 				slog.WarnContext(ctx, "the sealing of the cowork stopped and goes on at its next pass", slog.String("error", err.Error()))

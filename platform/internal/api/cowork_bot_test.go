@@ -39,9 +39,12 @@ type botCowork struct {
 	trash    []document.Node
 	under    []string
 	moved    int
-	grants   []document.Grant
-	reaches  []string
-	said     map[string]document.CommentsState
+	// back is whom a revert or a take-back gives a page's task to, by
+	// the page, which each asks about before it is made.
+	back    map[string]string
+	grants  []document.Grant
+	reaches []string
+	said    map[string]document.CommentsState
 	taskFake
 }
 
@@ -90,6 +93,11 @@ func (s *botCowork) take(reach string, g document.Grant) error {
 	if s.moved > 0 {
 		s.moved--
 		return document.ErrGrant
+	}
+	for page, who := range s.back {
+		if g.Tasks[page].To != who {
+			return &document.UnaskedError{To: s.back}
+		}
 	}
 	return nil
 }

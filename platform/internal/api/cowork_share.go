@@ -521,6 +521,13 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient 
 		writeError(w, err)
 		return
 	}
+	if !tells(recipient.who) {
+		writeJSON(w, http.StatusOK, apigen.CoworkSharedPage{
+			Share: share, Kind: apigen.CoworkSharedPageKind(document.SharedNode), Version: p.Version, Body: &body.Body,
+			Role: apigen.CoworkShareRole(document.RoleEdit), Comments: []apigen.CoworkComment{},
+		})
+		return
+	}
 	s.writeSharedPage(w, r, recipient, p)
 }
 

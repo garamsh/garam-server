@@ -527,8 +527,13 @@ func (s *Server) allows(r *http.Request, c *caller, target grn.GRN, action strin
 // names included. The explanation reads them, and a pair's decision is
 // the one question allows asks.
 func (s *Server) asks(r *http.Request, c *caller, target grn.GRN, action string) (policydecision.Decision, error) {
+	return s.asksIn(r, c, target, action, nil)
+}
+
+// asksIn is asks of a question that carries a context.
+func (s *Server) asksIn(r *http.Request, c *caller, target grn.GRN, action string, context map[string]string) (policydecision.Decision, error) {
 	q := partiesOf(c.user)
-	q.Action, q.Resource, q.Probe = action, askedOn(target), policydecision.IsProbe(r.Context())
+	q.Action, q.Resource, q.Probe, q.Context = action, askedOn(target), policydecision.IsProbe(r.Context()), context
 	q.WithoutPermits = actionRules[action].withoutPermits
 	return s.evaluate(r, q)
 }

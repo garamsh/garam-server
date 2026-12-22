@@ -158,7 +158,7 @@ func TestPersonalBots_APersonDeclaresListsSwitchesAndDeletesTheirOwn(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, grn.RootOwner, g.Organization)
 	assert.True(t, strings.HasPrefix(g.Identifier, "pb-"), g.Identifier)
-	assert.NotContains(t, strings.ToLower(g.Identifier), "ada", "the identifier carries nothing of the name")
+	assert.Regexp(t, `^pb-[0-9a-f]+$`, g.Identifier, "the identifier carries nothing of the name")
 	assert.Equal(t, userGRNOf("member-sub"), records.personal[0].Owner)
 	assert.Nil(t, declared.SwitchedOffAt)
 	again := decodeBody[apigen.PersonalBot](t, f.do(t, "POST", "/me/bots", `{"name":"Ada's reviewer"}`, f.member))

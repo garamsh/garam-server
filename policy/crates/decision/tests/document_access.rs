@@ -123,7 +123,7 @@ fn restricted(page: &str) -> cedar_policy::Policy {
     || ({comment} && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"]))
     || ({edit} && !(action in [Iam::Action::"document.manage"]))
     || {manage}
-    || (resource == Iam::Document::"grn:acme/iam/document/{page}" && (({page_view} && !(action in [Iam::Action::"document.comment", Iam::Action::"document.write", Iam::Action::"document.manage"])) || ({page_comment} && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"])) || ({page_edit} && !(action in [Iam::Action::"document.manage"])))) }};"#,
+    || (resource == Iam::Document::"grn:acme/iam/document/{page}" && !(context has reach) && (({page_view} && !(action in [Iam::Action::"document.comment", Iam::Action::"document.write", Iam::Action::"document.manage"])) || ({page_comment} && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"])) || ({page_edit} && !(action in [Iam::Action::"document.manage"])))) }};"#,
             view = of("view"),
             comment = of("comment"),
             edit = of("edit"),
@@ -156,7 +156,8 @@ fn shared(who: &str, page: &str, role: &str) -> cedar_policy::Policy {
 fn shared_alone(who: &str, page: &str, role: &str) -> cedar_policy::Policy {
     let text = shared(who, page, role)
         .to_string()
-        .replace("resource in", "resource ==");
+        .replace("resource in", "resource ==")
+        .replace(");", ") unless { context has reach };");
     policy(&format!("doc-page-{role}-{page}-{}", who.len()), &text)
 }
 
@@ -366,6 +367,43 @@ fn a_share_of_a_page_alone_passes_its_list_and_reaches_nothing_beside_it() {
     assert_eq!(role(&world, &policies, LEE, PLAN), "edit");
     assert_eq!(role(&world, &policies, LEE, SUB), "view");
     assert_eq!(role(&world, &policies, LEE, below), "");
+}
+
+/// A move and a deletion ask about the page with what is under it, which
+/// a share of the page alone does not hold and a share of both does.
+#[test]
+fn a_share_of_a_page_alone_does_not_answer_for_the_page_with_what_is_under_it() {
+    let whole = |world: &World, policies: &Policies, what: Named| {
+        world
+            .ask_in(policies, LEE, WRITE, what, json!({"reach": "under"}))
+            .outcome
+            == Outcome::Allow
+    };
+    let alone = shared_alone(IS_LEE, "sub", "edit");
+    let listed = world_on(&[(LEE, "sub", "page-edit")]);
+    for more in [vec![], vec![restricted("sub")]] {
+        let policies = listed.compose(&[], &[std::slice::from_ref(&alone), &more[..]].concat());
+        assert!(allowed(&listed, &policies, LEE, WRITE, SUB), "control");
+        assert!(!whole(&listed, &policies, SUB));
+    }
+
+    // Held by another way as well, it is.
+    let both = world_on(&[(LEE, "sub", "page-edit"), (LEE, "sub", "edit")]);
+    let policies = both.compose(
+        &[],
+        &[
+            restricted("sub"),
+            alone.clone(),
+            shared(IS_LEE, "sub", "edit"),
+        ],
+    );
+    assert!(whole(&both, &policies, SUB));
+    let above = both.compose(&[], &[alone, shared(IS_LEE, "plan", "edit")]);
+    assert!(whole(&both, &above, SUB));
+}
+
+fn world_on(on: &[(Named, &str, &str)]) -> World {
+    listing(PLAN, on)
 }
 
 /// A list above the page the task is on is not passed by its share.

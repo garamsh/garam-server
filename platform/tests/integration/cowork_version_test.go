@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -132,13 +133,35 @@ func (l liveWorld) grant(t *testing.T, id string, under bool) document.Grant {
 func (l liveWorld) revert(t *testing.T, who, id string, to document.Revert) ([]document.Reverted, error) {
 	t.Helper()
 	to.Grant = l.grant(t, id, to.Under)
-	return l.store.Revert(context.Background(), l.w.org, who, id, "", to)
+	out, err := l.store.Revert(context.Background(), l.w.org, who, id, "", to)
+	if backTo(&to.Grant, err) {
+		return l.store.Revert(context.Background(), l.w.org, who, id, "", to)
+	}
+	return out, err
 }
 
 func (l liveWorld) takeBack(t *testing.T, who, id string, of document.TakeBack) (int, []string, error) {
 	t.Helper()
 	of.Grant = l.grant(t, id, false)
-	return l.store.TakeBack(context.Background(), l.w.org, who, id, "", of)
+	version, kept, err := l.store.TakeBack(context.Background(), l.w.org, who, id, "", of)
+	if backTo(&of.Grant, err) {
+		return l.store.TakeBack(context.Background(), l.w.org, who, id, "", of)
+	}
+	return version, kept, err
+}
+
+// backTo answers g for the tasks err was not asked about, each to
+// somebody who writes its page already.
+func backTo(g *document.Grant, err error) bool {
+	var unasked *document.UnaskedError
+	if !errors.As(err, &unasked) {
+		return false
+	}
+	g.Tasks = map[string]document.GivenBack{}
+	for page, to := range unasked.To {
+		g.Tasks[page] = document.GivenBack{To: to}
+	}
+	return true
 }
 
 func textOf(t *testing.T, d document.LiveDoc) string {

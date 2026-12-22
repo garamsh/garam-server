@@ -205,6 +205,15 @@ func People(t cowork.Task) []string {
 	return out
 }
 
+// InboxesOf are whose Inbox the task is in: whoever it names, but for a
+// bot that only answers for it, which has nothing to do on it.
+func InboxesOf(t cowork.Task) []string {
+	return slices.DeleteFunc(People(t), func(who string) bool {
+		g, err := grn.Parse(who)
+		return err == nil && g.ServiceType == "bot" && who != t.Assignee && who != t.Next && who != t.RequestedBy
+	})
+}
+
 // with is n with the values of the task t.
 func (n Node) with(t cowork.Task) (Node, error) {
 	was := valuesOf(n)
@@ -250,9 +259,12 @@ func (n Node) with(t cowork.Task) (Node, error) {
 
 // TaskWrite is what a write of a page does to its task: from Was to
 // Now, by Move, whose kind is empty where only whom the task names
-// changed. Ask is the question the move sends.
+// changed. Ask is the question the move sends. Given is the move before
+// it, where one write gave the task to someone else and then set its
+// status.
 type TaskWrite struct {
 	Was, Now cowork.Task
+	Given    *Moved
 	Move     Moved
 	Ask      *Asked
 }
@@ -262,8 +274,10 @@ type TaskWrite struct {
 // it: a status or an assignee set so is recorded as a move, one given
 // to someone else follows the rule an assign does, a review waits on
 // whoever asked for the task, and the values a move alone writes stay
-// as before has them. before is nil for a new page.
-func Written(before *Node, next Node) (Node, *TaskWrite, error) {
+// as before has them. A status next has of its own, one that is not
+// before's or, with status set, that one too, stands after the assign.
+// before is nil for a new page.
+func Written(before *Node, next Node, status bool) (Node, *TaskWrite, error) {
 	var was cowork.Task
 	var held Properties
 	if before != nil {
@@ -291,11 +305,18 @@ func Written(before *Node, next Node) (Node, *TaskWrite, error) {
 	case was.Assignee != now.Assignee:
 		w.Move.To = now.Assignee
 		if was.Is() {
+			said := StatusOf(now)
 			from := now
-			from.Assignee = was.Assignee
+			from.Status, from.Assignee = was.Status, was.Assignee
 			var err error
 			if now, err = from.Apply(cowork.MoveAssign, next.Editor, now.Assignee); err != nil {
 				return Node{}, nil, err
+			}
+			if (status || said != StatusOf(was)) && said != StatusOf(now) {
+				given := w.Move
+				given.Status = StatusOf(now)
+				w.Given, w.Move = &given, Moved{Kind: MovedChange, By: next.Editor}
+				now.Status = said
 			}
 		} else {
 			now.RequestedBy = next.Editor
@@ -304,7 +325,7 @@ func Written(before *Node, next Node) (Node, *TaskWrite, error) {
 	switch {
 	case !now.Is() || StatusOf(now) != cowork.StatusReview:
 		now.Next = ""
-	case StatusOf(was) != cowork.StatusReview || !was.Is():
+	case StatusOf(was) != cowork.StatusReview || was.Assignee != now.Assignee:
 		now.Next = now.RequestedBy
 	}
 	w.Now = now

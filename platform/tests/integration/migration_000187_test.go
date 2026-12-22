@@ -113,6 +113,7 @@ func TestMigration000187_DownGivesTheSchemaOf000186Back(t *testing.T) {
 func TestMigration000187_DownRefusesWhatTheEarlierModelCannotHold(t *testing.T) {
 	for name, held := range map[string]string{
 		"pageonly": `INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by, page_only) VALUES ('` + mig187Plain + `', '` + mig187Bob + `', 'edit', '` + mig187Ada + `', true)`,
+		"untold":   `INSERT INTO policy_outbox (entity_type, entity_id) VALUES ('Iam::DocumentAccess', 'page grn:mig187/iam/document/` + mig187Plain + ` ` + mig187Bob + `')`,
 		"sealed":   `UPDATE cowork_task_moves SET key_version = 1, said = '\x01'::bytea || int4send(1) || convert_to(repeat('x', 40), 'UTF8')`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -121,6 +122,36 @@ func TestMigration000187_DownRefusesWhatTheEarlierModelCannotHold(t *testing.T) 
 			execSQL(t, p, held)
 			require.Error(t, m.Migrate(186), "the way down stops")
 			assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM cowork_task_moves`), "nothing was undone")
+			if name == "untold" {
+				assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM policy_outbox WHERE entity_id LIKE 'page %'`), "and the service is still to be told")
+			}
 		})
 	}
+}
+
+// TestMigration000187_LeavesASealedPageToTheSealingAndTasksWithoutWakes
+// holds what else the upgrade makes of the pages there are: one it
+// cannot read is on the list the sealing reads, a task keeps no wake and
+// a meeting does, and a bot that only answers for a task has it in no
+// Inbox.
+func TestMigration000187_LeavesASealedPageToTheSealingAndTasksWithoutWakes(t *testing.T) {
+	const sealed, bot = "c0000000-0000-0000-0000-000000000004", "grn:mig187/iam/bot/helper"
+	m, p := at186(t, "rest")
+	execSQL(t, p, `INSERT INTO cowork_space_keys (org_grn, version, wrapped) VALUES ($1, 1, '\x01')`, mig187Org)
+	const some = `'\x01'::bytea || int4send(1) || convert_to(repeat('x', 40), 'UTF8')`
+	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, kind, author_grn, editor_grn, size, position, properties, body, key_version,
+			title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
+		VALUES ($1, $2, '', 'page', $3, $3, 0, 'b', '{}', '', 1, `+some+`, `+some+`, `+some+`, `+some+`, `+some+`)`, sealed, mig187Org, mig187Ada)
+	execSQL(t, p, `UPDATE cowork_nodes SET properties = properties || jsonb_build_object('accountable', $2::text) WHERE id = $1`, mig187Task, bot)
+	for _, page := range []string{mig187Task, mig187Plain} {
+		execSQL(t, p, `INSERT INTO cowork_wakes (node_id, who, at) VALUES ($1, $2, now() + interval '1 hour')`, page, mig187Bob)
+	}
+	require.NoError(t, m.Migrate(187))
+
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_tasks_unread WHERE node_id = $1`, sealed))
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_tasks_unread`), "one it read is on no list")
+	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_wakes WHERE node_id = $1`, mig187Task))
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_wakes WHERE node_id = $1`, mig187Plain), "control: a page nobody is assigned to is a meeting still")
+	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_task_people WHERE who_grn = $1`, bot))
+	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM cowork_task_people WHERE node_id = $1`, mig187Task))
 }

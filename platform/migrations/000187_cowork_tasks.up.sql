@@ -9,6 +9,9 @@
 --       last moved and when it was done, and one row for each principal a
 --       task names. They say neither which property names whom nor the
 --       status.
+--   cowork_tasks_unread: the pages sealed before this, which only a
+--       server can read. The sealing takes those that are tasks into the
+--       index and empties it.
 --   cowork_task_laters: until when a person put a task off.
 --   cowork_notices gains the comment and the copy a notice is of, the bot
 --       it is for and when it was read.
@@ -22,8 +25,9 @@
 -- plaintext page with an assignee gets the move that gave it to them, by
 -- its author at its last change, and its rows of the index. That reads
 -- the page's values, so it reaches the pages no server has sealed: this
--- is applied with 000186, before any is. A page sealed before it is taken
--- in by its next change.
+-- is applied with 000186, before any is. One sealed before it is in
+-- cowork_tasks_unread. The wakes of a page that is a task go: a task
+-- wakes nobody.
 
 LOCK TABLE cowork_nodes, cowork_shares, cowork_notices, cowork_comments, cowork_copies IN SHARE ROW EXCLUSIVE MODE;
 
@@ -84,6 +88,12 @@ CREATE TABLE cowork_task_people (
 
 CREATE INDEX cowork_task_people_who_idx ON cowork_task_people (who_grn, moved_at DESC);
 
+CREATE TABLE cowork_tasks_unread (
+    node_id uuid PRIMARY KEY REFERENCES cowork_nodes (id) ON DELETE CASCADE
+);
+
+INSERT INTO cowork_tasks_unread (node_id) SELECT id FROM cowork_nodes WHERE key_version > 0;
+
 CREATE TABLE cowork_task_laters (
     node_id  uuid NOT NULL REFERENCES cowork_tasks (node_id) ON DELETE CASCADE,
     user_grn text NOT NULL REFERENCES users (grn) ON DELETE CASCADE,
@@ -107,7 +117,10 @@ INSERT INTO cowork_task_people (node_id, who_grn, moved_at)
 SELECT DISTINCT n.id, who, t.moved_at
 FROM cowork_tasks t JOIN cowork_nodes n ON n.id = t.node_id,
      unnest(ARRAY[n.properties ->> 'assignee', n.properties ->> 'accountable', n.author_grn]) AS who
-WHERE coalesce(who, '') <> '';
+WHERE coalesce(who, '') <> ''
+  AND (grn_type(who) IS DISTINCT FROM 'bot' OR who IN (n.properties ->> 'assignee', n.author_grn));
+
+DELETE FROM cowork_wakes w USING cowork_tasks t WHERE t.node_id = w.node_id;
 
 DO $$
 DECLARE
@@ -182,8 +195,10 @@ CREATE VIEW cowork_parties AS
 
 -- What is shared with a bot is with that bot: once it is deleted or its
 -- registration ends nothing is, and one declared again under its name
--- starts with nothing. The lock is the one a list is changed under, so
--- none is left behind by a share made meanwhile.
+-- starts with nothing. The lock is the one a list is changed under and
+-- is taken before the shares are looked for, so none is left behind by a
+-- share made meanwhile. A bot's end takes it before any row, as a
+-- member's does (LockPages in internal/org).
 CREATE FUNCTION cowork_shares_end_with_bot() RETURNS trigger
 LANGUAGE plpgsql VOLATILE AS $$
 DECLARE
@@ -197,7 +212,7 @@ BEGIN
         v_org := OLD.org_grn;
         v_bot := OLD.grn;
     END IF;
-    IF v_bot IS NULL OR NOT EXISTS (SELECT 1 FROM cowork_shares s WHERE s.recipient_grn = v_bot) THEN
+    IF v_bot IS NULL THEN
         RETURN NULL;
     END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended(v_org, 0));
@@ -208,6 +223,22 @@ BEGIN
 END
 $$;
 
+-- The bots declared on an instance go with it, by a cascade that finds
+-- no instance to read their organization from, so this is done before.
+CREATE FUNCTION cowork_shares_end_with_instance() RETURNS trigger
+LANGUAGE plpgsql VOLATILE AS $$
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended(OLD.org_grn, 0));
+    DELETE FROM cowork_shares s USING bot_declarations d
+    WHERE d.instance_grn = OLD.grn AND d.kind = 'Bot'
+      AND s.recipient_grn = 'grn:' || grn_id(OLD.org_grn) || '/iam/bot/' || d.id
+      AND NOT EXISTS (SELECT 1 FROM bots b WHERE b.grn = s.recipient_grn);
+    RETURN OLD;
+END
+$$;
+
+CREATE TRIGGER cowork_shares_end_with_instance BEFORE DELETE ON instances
+    FOR EACH ROW WHEN (OLD.org_grn IS NOT NULL) EXECUTE FUNCTION cowork_shares_end_with_instance();
 CREATE TRIGGER cowork_shares_end_with_declaration AFTER UPDATE OF tombstoned ON bot_declarations
     FOR EACH ROW WHEN (NEW.kind = 'Bot' AND NEW.tombstoned AND NOT OLD.tombstoned) EXECUTE FUNCTION cowork_shares_end_with_bot();
 CREATE TRIGGER cowork_shares_end_with_deleted_declaration AFTER DELETE ON bot_declarations

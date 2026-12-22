@@ -64,7 +64,7 @@ func (s *commentCowork) told(who, body string, t document.CommentTelling) (docum
 		}
 	}
 	if len(unasked) > 0 {
-		return document.Comment{}, &document.UnaskedError{Who: unasked}
+		return document.Comment{}, &document.UnaskedReadersError{Who: unasked}
 	}
 	s.telling = t
 	return document.Comment{ID: saidID, Thread: saidID, Author: who, Body: body}, nil
