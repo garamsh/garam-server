@@ -162,6 +162,9 @@ func TestBatcher_ALargeEditIsNotKeptOutBySmallOnes(t *testing.T) {
 		large := strings.Repeat("x", document.MaxBatchBytes+1)
 		ctx, stop := context.WithCancel(t.Context())
 		var wg sync.WaitGroup
+		// A batch outlives its callers, and the bubble's clock stops with
+		// this function: the last one is given the time to be written.
+		defer time.Sleep(2 * document.BotWriteEvery)
 		defer wg.Wait()
 		defer stop()
 		small := func(ctx context.Context) document.EditAnswer {
@@ -179,6 +182,7 @@ func TestBatcher_ALargeEditIsNotKeptOutBySmallOnes(t *testing.T) {
 		})
 		time.Sleep(5*time.Second + 50*time.Millisecond)
 
+		refused := time.Now()
 		a, err := b.Edit(ctx, org, "b", "p", "", edits(put("", large)))
 		require.NoError(t, err)
 		require.Equal(t, document.RetryFull, a.Reason)
@@ -187,6 +191,7 @@ func TestBatcher_ALargeEditIsNotKeptOutBySmallOnes(t *testing.T) {
 		a, err = b.Edit(ctx, org, "b", "p", "", edits(put("", large)))
 		require.NoError(t, err)
 		assert.True(t, a.Applied(), "the large one is written")
+		assert.Less(t, time.Since(refused), 2*document.BotWriteEvery, "by the write after the one it found no room in")
 		assert.True(t, small(ctx).Applied(), "and small ones after it")
 
 		time.Sleep(time.Second)
