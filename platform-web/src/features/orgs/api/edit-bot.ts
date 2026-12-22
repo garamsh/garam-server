@@ -7,7 +7,6 @@ import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { DeclarationParser, declarationPath } from "./declaration";
-import { withTaskTool } from "./task-tool";
 
 /**
  * What the settings form has to show: nothing yet, a form filled short
@@ -98,11 +97,7 @@ export async function editBot(
       body: JSON.stringify({
         object: {
           ...current.object,
-          spec: {
-            ...spec,
-            agent,
-            permissions: withTaskTool(spec.permissions),
-          },
+          spec: { ...spec, agent },
         },
       } satisfies components["schemas"]["DeclarationWrite"]),
     });

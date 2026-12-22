@@ -130,7 +130,6 @@ describe("declaring an organization's bot", () => {
               auth: "apiKey",
               paidKeys: true,
             },
-            permissions: { tools: [{ name: "hub" }] },
             workspaces: [
               {
                 name: "main",
@@ -179,7 +178,6 @@ describe("declaring an organization's bot", () => {
           spec: {
             persona: { role: "Pairs with a person" },
             agent: { harness: "claude-code", auth: "subscription" },
-            permissions: { tools: [{ name: "hub" }] },
             workspaces: [
               {
                 name: "main",
@@ -312,7 +310,6 @@ describe("declaring an organization's bot", () => {
               auth: "apiKey",
               paidKeys: true,
             },
-            permissions: { tools: [{ name: "hub" }] },
             workspaces: [
               {
                 name: "main",

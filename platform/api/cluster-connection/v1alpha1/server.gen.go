@@ -119,6 +119,9 @@ type DeclarationPage struct {
 	Full    *bool    `json:"full,omitempty"`
 	More    *bool    `json:"more,omitempty"`
 
+	// Place What the server calls the record's organization and the record (DECL-20, release 0.19.0). Absent from a server of 0.18.0 or earlier; a client then names neither.
+	Place *Place `json:"place,omitempty"`
+
 	// TrustPolicy The organization's trusted signers for its clusters (DECL-17, release 0.11.0). Absent where the organization keeps none; a client then changes nothing on its cluster.
 	TrustPolicy *TrustPolicySpec `json:"trustPolicy,omitempty"`
 }
@@ -164,6 +167,12 @@ type KeyRotationRequest struct {
 
 	// Proof Compact JWS, typ key-proof+jwt, signed by the successor (ROT-1).
 	Proof string `json:"proof"`
+}
+
+// Place The names a person gave the record's organization and the record. It holds no secret and no address.
+type Place struct {
+	Cluster      *string `json:"cluster,omitempty"`
+	Organization *string `json:"organization,omitempty"`
 }
 
 // PublicJwk The public half of an RSA key of at least 3072 bits. A member naming a private parameter (d, p, q, dp, dq, qi) is refused.

@@ -84,6 +84,7 @@ export function BotPlugins({
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <p className="text-muted-foreground">{t("botPlugins.description")}</p>
+      <p>{t("botPlugins.garamTools")}</p>
       {plugins.restartRequired && (
         <Banner
           tone="warn"

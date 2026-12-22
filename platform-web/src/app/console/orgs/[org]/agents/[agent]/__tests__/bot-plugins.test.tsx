@@ -134,6 +134,22 @@ function registry(answer: () => BotPluginsData) {
 }
 
 describe("bot plugins", () => {
+  it("says what a plugin is, and that garam's tools are always on", () => {
+    render(
+      <BotPlugins
+        org="acme"
+        bot="rev"
+        initial={declared()}
+        catalog={catalog}
+      />,
+    );
+
+    expect(screen.getByText(/such as Python or Go/)).toBeInTheDocument();
+    expect(
+      screen.getByText("garam tools: always on for every bot."),
+    ).toBeInTheDocument();
+  });
+
   it("shows a baked plugin as included, with no switch", () => {
     render(
       <BotPlugins

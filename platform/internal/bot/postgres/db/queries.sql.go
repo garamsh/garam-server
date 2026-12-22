@@ -282,6 +282,25 @@ func (q *Queries) GetDeclarationForWrite(ctx context.Context, id string) (BotDec
 	return i, err
 }
 
+const getDeclarationPlace = `-- name: GetDeclarationPlace :one
+SELECT left(o.name, 256)::text AS organization, left(i.name, 256)::text AS cluster
+FROM instances i JOIN orgs o ON o.grn = i.org_grn
+WHERE i.grn = $1
+`
+
+type GetDeclarationPlaceRow struct {
+	Organization string
+	Cluster      string
+}
+
+// What a person named the record and its organization (DECL-20).
+func (q *Queries) GetDeclarationPlace(ctx context.Context, grn string) (GetDeclarationPlaceRow, error) {
+	row := q.db.QueryRow(ctx, getDeclarationPlace, grn)
+	var i GetDeclarationPlaceRow
+	err := row.Scan(&i.Organization, &i.Cluster)
+	return i, err
+}
+
 const getDeclarationPosition = `-- name: GetDeclarationPosition :one
 SELECT COALESCE(h.head, 0)::bigint AS head, COALESCE(h.purged_through, -1)::bigint AS purged_through
 FROM instances c LEFT JOIN bot_declaration_heads h ON h.instance_grn = c.grn

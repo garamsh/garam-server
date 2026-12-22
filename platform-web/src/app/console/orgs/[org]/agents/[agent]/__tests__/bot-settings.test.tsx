@@ -137,10 +137,6 @@ describe("editing a declared bot's settings", () => {
           ...object,
           spec: {
             ...object.spec,
-            permissions: {
-              ...object.spec.permissions,
-              tools: [{ name: "search" }, { name: "hub" }],
-            },
             agent: {
               ...object.spec.agent,
               auth: "apiKey",
@@ -155,15 +151,12 @@ describe("editing a declared bot's settings", () => {
   });
 
   it.each([
-    ["no permissions", undefined, { tools: [{ name: "hub" }] }],
-    [
-      "the task tool already, as it was written",
-      { tools: [{ name: "hub", server: "mine" }, { name: "search" }] },
-      { tools: [{ name: "hub", server: "mine" }, { name: "search" }] },
-    ],
+    ["no permissions", undefined],
+    ["tools of its own", { tools: [{ name: "search" }] }],
+    ["the task tools an earlier form wrote", { tools: [{ name: "hub" }] }],
   ])(
-    "gives the task tools to a bot declaring %s",
-    async (_, permissions, written) => {
+    "writes back a bot declaring %s as it was, adding no tool",
+    async (_, permissions) => {
       const sent = serveDeclaration(3, {
         ...object,
         spec: { ...object.spec, permissions },
@@ -176,7 +169,7 @@ describe("editing a declared bot's settings", () => {
       expect(sent).toHaveLength(1);
       expect(
         (sent[0] as { object: typeof object }).object.spec.permissions,
-      ).toEqual(written);
+      ).toEqual(permissions);
     },
   );
 

@@ -7,7 +7,6 @@ import { GaramApiError, garamFetchAuthenticated, refusal } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { orgPath } from "./orgs";
-import { TASK_TOOL } from "./task-tool";
 
 /**
  * What the bot form has to show: nothing yet, a form filled short of
@@ -96,7 +95,6 @@ export async function declareBot(
         auth,
         ...(auth === "apiKey" ? { paidKeys: true } : {}),
       },
-      permissions: { tools: [{ name: TASK_TOOL }] },
       // The engine runs in the bot's workspace; a Bot with none runs
       // no engine and answers nothing.
       workspaces: [
