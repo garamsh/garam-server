@@ -203,6 +203,10 @@ const (
 	ActionDocumentComment = document.ActionComment
 	ActionDocumentWrite   = document.ActionWrite
 	ActionDocumentManage  = "iam:document.manage"
+	// ActionDocumentErrand is having a personal bot of one's own do a
+	// task on the page (ADR-0395 decision 11). An organization forbids
+	// it where its pages are not to reach its members' own AIs.
+	ActionDocumentErrand = "iam:document.errand"
 
 	// Reading the bots an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
@@ -303,7 +307,7 @@ var actions = []string{
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
 	ActionChatRead, ActionChatPost, ActionBotChat,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
-	ActionDocumentRead, ActionDocumentComment, ActionDocumentWrite, ActionDocumentManage, ActionOrgEventRead, ActionOrgMailSend,
+	ActionDocumentRead, ActionDocumentComment, ActionDocumentWrite, ActionDocumentManage, ActionDocumentErrand, ActionOrgEventRead, ActionOrgMailSend,
 	ActionBotWatch, ActionBotPcHost, ActionBotRename, ActionBotCreate,
 	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
@@ -382,6 +386,7 @@ var machineActions = []struct {
 	{ActionDocumentComment, false},
 	{ActionDocumentWrite, false},
 	{ActionDocumentManage, false},
+	{ActionDocumentErrand, true},
 	{ActionOrgEventRead, false},
 	{ActionOrgMailSend, false},
 	{ActionBotRename, true},

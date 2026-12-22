@@ -648,7 +648,24 @@ page nothing narrows, and that what a page says is sealed
   ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md),
   `platform/migrations/000188_cowork_comments.up.sql`).
 
-**Decided, not built: a task done by its assignee's own bot**
+**A task given to its assignee's own bot**
+([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+decisions 9 to 11 and 16). An errand is a row of `cowork_errands` beside
+the task, one live on a page and 50 for a person: which personal bot, in
+which state and since when. `iam:document.write` and
+`iam:document.errand` are asked of the assignee on the page,
+`orgs.errands` turns errands off for the organization, and a bot's token
+gives none. One that waited 7 days reads
+as `stopped`, and its owner starts it again. The task given on or
+finished, the page in the trash or deleted, the bot switched off or
+deleted and the member suspended or gone each end it in the transaction
+that did it, the last three by a trigger; the row stays, with no foreign
+key. `cowork_errand_events` is its audit, in no word of the task
+(`platform/migrations/000198_cowork_errands.up.sql`). No bot can take
+one yet, so no task answers `mayErrand` and no organization `errands`,
+which is what a screen offers it by.
+
+**Decided, not built: what the bot does on an errand**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
 An errand is a row beside the task: the person stays the assignee, and
 their personal bot reads and writes that task and the pages under it

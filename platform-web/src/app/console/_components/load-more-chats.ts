@@ -2,24 +2,33 @@
 
 import { z } from "zod";
 
-import type { ShellChats } from "./org-shell";
-import { readChats } from "./read-chats";
+import { lookupMyChats } from "@/features/orgs";
+import { readTimeZone } from "@/lib/time-zone-server";
 
-const Cursor = z.object({
-  org: z.string().min(1),
-  pageToken: z.string().min(1),
+import type { ShellChats } from "./org-shell";
+import { settle, shellChats } from "./read-chats";
+
+const Ask = z.object({
+  pageToken: z.string().min(1).nullable(),
+  only: z.string().min(1).optional(),
 });
 
 /**
- * The page of the caller's chats after the one the column holds
- * (ADR-0276), or null where the read was refused or never answered, so
+ * The page of the caller's chats at `pageToken`, or one organization's
+ * part of it, or null where the read was refused or never answered, so
  * the column keeps what it has and says nothing false.
  */
 export async function moreChats(
-  org: string,
-  pageToken: string,
+  pageToken: string | null,
+  only?: string,
 ): Promise<ShellChats | null> {
-  const parsed = Cursor.safeParse({ org, pageToken });
+  const parsed = Ask.safeParse({ pageToken, only });
   if (!parsed.success) return null;
-  return readChats(parsed.data.org, undefined, parsed.data.pageToken);
+  const timeZone = await readTimeZone();
+  const read = await settle(
+    lookupMyChats(parsed.data.pageToken ?? undefined, parsed.data.only),
+  );
+  return read?.status === "ok"
+    ? shellChats(read.data, timeZone, parsed.data.pageToken)
+    : null;
 }

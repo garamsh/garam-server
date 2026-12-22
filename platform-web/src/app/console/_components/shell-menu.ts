@@ -47,8 +47,8 @@ export type ShellEntry = {
 
 /**
  * The person's own, the same whichever organization is chosen
- * (ADR-0399): the upper group. Chat and Inbox still show one
- * organization's, the one named in their address.
+ * (ADR-0399): the upper group. Chat and Inbox list every
+ * organization's; their address names the one whose page is drawn.
  */
 export const MY_MENU: readonly ShellEntry[] = [
   {

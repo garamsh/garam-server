@@ -55,7 +55,28 @@ const message = (
   sentAt: "2026-12-13T09:00:00Z",
 });
 
+const NAMES: Record<string, string> = {
+  "grn:acme/iam/group/eng": "Engineering",
+  "grn:acme/iam/registered-bot/live": "Live bot",
+};
+
 const denied = () => problem(403, "permission_denied", "no");
+
+/** `listMyChats` over what one organization's chat holds. */
+const mine = (chat: JsonBodyType) => {
+  const read = chat as { conversations: { with: string }[] };
+  return HttpResponse.json({
+    ...read,
+    conversations: read.conversations.map((c) => ({
+      org: "acme",
+      orgName: "Acme",
+      withName: NAMES[c.with],
+      teams: [],
+      moreTeams: 0,
+      ...c,
+    })),
+  });
+};
 
 /** The chat reads of one organization; the registered bots are none. */
 function answer(
@@ -69,6 +90,11 @@ function answer(
       seen.push(new URL(request.url));
       return chat === "denied" ? denied() : HttpResponse.json(chat);
     }),
+    // The caller's list holds nothing of an organization whose chat they
+    // may not read, and is answered all the same.
+    http.get(`${API_URL}/v1/me/chats`, () =>
+      mine(chat === "denied" ? { conversations: [], unread: 0 } : chat),
+    ),
     http.get(`${API_URL}/v1/orgs/acme/chat/messages`, ({ request }) =>
       (seen.push(new URL(request.url)), thread) === "denied"
         ? denied()
@@ -82,6 +108,13 @@ function answer(
       return new HttpResponse(null, { status: 204 });
     }),
   );
+  if (chat === "denied") {
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:chat.read" ? "deny" : "allow",
+      ),
+    );
+  }
 }
 
 const render = (
@@ -142,6 +175,27 @@ describe("the organization's Chat", () => {
     expect(
       screen.getByRole("region", { name: "New chat" }),
       "where no chat is open, a new one is offered",
+    ).toBeInTheDocument();
+  });
+
+  it("draws the list, not an empty chat, while an organization is unread", async () => {
+    language.value = "en";
+    answer({ conversations: [], unread: 0 });
+    server.use(
+      http.get(`${API_URL}/v1/me/chats`, () =>
+        HttpResponse.json({
+          conversations: [],
+          unread: 0,
+          orgs: [{ org: "beta", name: "Beta", state: "slow" }],
+          nextPageToken: "beta-1",
+        }),
+      ),
+    );
+    await render();
+
+    expect(screen.getByText("Couldn't load Beta")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try again: Beta" }),
     ).toBeInTheDocument();
   });
 
@@ -411,7 +465,7 @@ describe("the organization's Chat", () => {
 
   it("says an unanswered read as unreachable", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
+      http.get(`${API_URL}/v1/me/chats`, () => HttpResponse.error()),
       http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
         HttpResponse.json({ bots: [] }),
       ),
@@ -1172,7 +1226,7 @@ describe("the organization's Chat", () => {
         http.get(`${API_URL}/v1/orgs/acme/chat/messages`, () =>
           HttpResponse.error(),
         ),
-        http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
+        http.get(`${API_URL}/v1/me/chats`, () => HttpResponse.error()),
       );
       await redraw("41");
 

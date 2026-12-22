@@ -62,6 +62,7 @@ import {
   rememberChosen,
   useConsoleLocation,
   useMenuOrg,
+  useMyChats,
   useOrgShell,
 } from "./org-shell";
 import { OrgTile } from "./org-tile";
@@ -281,6 +282,16 @@ function homeOf(entry: ShellEntry, shown: readonly ShellItem[]) {
   return (shown[0] ?? entry.items[0])?.segment ?? "";
 }
 
+/** The addresses whose pages report what the menu is drawn from. */
+const REPORTING: ReadonlySet<string> = new Set([
+  "org",
+  "orgs",
+  "bots",
+  "documents",
+  "sessions",
+  "store",
+]);
+
 /** Where an entry's row leads; `org` is null for a caller in none. */
 function entryHref(
   entry: ShellEntry,
@@ -301,17 +312,21 @@ function EntryNode({
   org,
   role,
   hidden,
+  held = false,
   onNavigate,
 }: {
   entry: ShellEntry;
   org: string | null;
   role: OrgRole | null;
   hidden: ReadonlySet<string>;
+  /** Kept out of sight while the list above it is on its way. */
+  held?: boolean;
   onNavigate?: () => void;
 }) {
   const t = useTranslator();
   const location = useConsoleLocation();
   const shell = useOrgShell(org);
+  const chats = useMyChats(org);
   const openChat = useSearchParams().get("with");
   const inChat = openChat !== null;
   const shown = shownItems(entry, role, hidden);
@@ -341,7 +356,7 @@ function EntryNode({
       : undefined;
 
   return (
-    <li>
+    <li className={held ? "invisible" : undefined}>
       <div className="relative">
         <IntentLink
           href={entryHref(entry, org, shown)}
@@ -396,7 +411,7 @@ function EntryNode({
       {unfolded && (
         <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
           {sublist === "chat" ? (
-            <ChatList org={org} chats={shell?.chats} onNavigate={onNavigate} />
+            <ChatList org={org} chats={chats} onNavigate={onNavigate} />
           ) : sublist === "cowork" ? (
             <CoworkColumn onNavigate={onNavigate} />
           ) : (
@@ -446,6 +461,18 @@ function MenuTree({ orgs, chosen = null, onNavigate }: Props & Navigate) {
   const shell = useOrgShell(org);
   const hidden = new Set(shell?.hidden);
   const role = shell?.role ?? null;
+  // A row drawn before what the page reports would move or change where
+  // it leads under the pointer, so it is not drawn until the report is
+  // in: the organization's rows, whose addresses follow the role, and
+  // those under Chat's list while that list is unfolded and unread.
+  const chats = useMyChats(org);
+  const reported = org !== null && REPORTING.has(location.kind);
+  const waiting = reported && shell === undefined;
+  const listing =
+    reported &&
+    chats === undefined &&
+    location.kind === "org" &&
+    entryOf(location.section.segment)?.id === "chat";
 
   const group = (label: string, entries: readonly ShellEntry[]) => (
     <>
@@ -470,6 +497,7 @@ function MenuTree({ orgs, chosen = null, onNavigate }: Props & Navigate) {
               org={org}
               role={role}
               hidden={hidden}
+              held={listing && entry.id !== "chat"}
               onNavigate={onNavigate}
             />
           ))}
@@ -481,10 +509,10 @@ function MenuTree({ orgs, chosen = null, onNavigate }: Props & Navigate) {
     <>
       {group(t("shell.group.mine"), MY_MENU)}
       {org !== null && (
-        <>
+        <div className={waiting ? "invisible" : undefined}>
           <div aria-hidden className="mx-2 my-2.5 border-t" />
           {group(t("shell.group.org"), ORG_MENU)}
-        </>
+        </div>
       )}
     </>
   );
