@@ -2,7 +2,6 @@
 
 import { ArrowLeft, ChevronRight } from "lucide-react";
 
-import { StatusDot } from "@/components/status-dot";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 
@@ -12,9 +11,11 @@ import {
   useBotProfile,
   type BotProfile,
 } from "../../../../_components/bot-profile";
-import { ChatMark } from "../../../../_components/chat-rows";
+import { ChatFace, ChatWhose } from "../../../../_components/chat-rows";
 import { IntentLink } from "../../../../_components/intent-link";
 import { orgHref } from "../../../../_components/navigation";
+import type { ShellChat } from "../../../../_components/org-shell";
+import { useStatuses } from "../../../../_components/use-statuses";
 
 /**
  * The open conversation: one line on who it is with, what was said, which
@@ -29,6 +30,7 @@ export function ThreadFrame({
   name,
   caption,
   profile,
+  whose,
   foot,
   children,
 }: {
@@ -39,6 +41,8 @@ export function ThreadFrame({
   caption: string | null;
   /** The bot's profile; none where the other end is not a bot. */
   profile: BotProfile | null;
+  /** The chat as the list has it, with its organization and teams. */
+  whose?: Pick<ShellChat, "org" | "orgName" | "teams" | "moreTeams">;
   /** What stands under the messages; none where they were not read. */
   foot?: React.ReactNode;
   children: React.ReactNode;
@@ -46,6 +50,7 @@ export function ThreadFrame({
   const t = useTranslator();
   const panel = useBotProfile();
   const shown = profile !== null && panel.grn === profile.grn;
+  const statusOf = useStatuses([org]);
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -60,7 +65,12 @@ export function ThreadFrame({
               <ArrowLeft />
             </IntentLink>
           </Button>
-          <ChatMark grn={grn} name={name} size={36} />
+          <ChatFace
+            grn={grn}
+            name={name}
+            size={36}
+            status={statusOf(org, grn)}
+          />
           <div className="relative flex min-w-0 flex-col rounded-md px-2 py-0.5 has-[button:hover]:bg-accent max-md:min-h-11 max-md:justify-center">
             <h1 className="flex min-w-0 text-name font-semibold">
               {profile ? (
@@ -86,10 +96,10 @@ export function ThreadFrame({
                 <span className="truncate">{name}</span>
               )}
             </h1>
-            {profile ? (
+            {whose ? (
+              <ChatWhose chat={whose} />
+            ) : profile ? (
               <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                <StatusDot {...profile.state} className="text-xs" />
-                <span aria-hidden>·</span>
                 <span className="truncate">
                   {placeText(profile.place, profile.placeName, t)}
                 </span>

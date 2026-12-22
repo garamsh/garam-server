@@ -195,6 +195,7 @@ export {
   type OrgMail,
   type OrgMailList,
 } from "./api/org-mail";
+export type { ListHow } from "./api/every-org";
 export {
   lookupOrgEvents,
   type OrgEvent,
@@ -204,6 +205,10 @@ export {
   lookupChatBots,
   lookupChatMessages,
   lookupChats,
+  lookupMyChats,
+  type MyChat,
+  type MyChatList,
+  type OrgRead,
   type ChatBot,
   type ChatList,
   type ChatMessages,
@@ -215,6 +220,8 @@ export {
   lookupPresence,
   lookupWorkItems,
   type PresenceStatus,
+  type FaceStatus,
+  lookupStatuses,
   type WorkItem,
   type WorkState,
 } from "./api/presence";
