@@ -59,8 +59,8 @@ test("marks a to-do done", async ({ page, signedIn }) => {
   });
   await page.goto(`/console/orgs/${signedIn.orgSlug}/cowork/${todo.id}`);
   await expectHydrated(page);
-  await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: /^Mark done/ }).click();
+  await page.getByRole("button", { name: "Doing" }).click();
+  await page.getByRole("menuitem", { name: "Done" }).click();
 
   await expect
     .poll(async () => (await readPage(signedIn, todo.id)).properties?.status)

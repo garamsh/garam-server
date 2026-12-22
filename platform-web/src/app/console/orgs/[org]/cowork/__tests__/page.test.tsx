@@ -261,14 +261,14 @@ async function more(name: string) {
   return screen.queryByRole("menuitem", { name: new RegExp(`^${name}`) });
 }
 
-describe("marking a to-do done from its ⋯", () => {
-  const todo = (status?: string) =>
-    coworkPage({
-      id: "p-plan",
-      title: "Launch plan",
-      properties: status === undefined ? {} : { status },
-    });
-  it("writes done over the version read, then goes", async () => {
+describe("a to-do", () => {
+  it("is done from its status row, over the version read, and not from its ⋯", async () => {
+    const todo = (status: string) =>
+      coworkPage({
+        id: "p-plan",
+        title: "Launch plan",
+        properties: { status },
+      });
     const sent: unknown[] = [];
     answer([todo("doing")]);
     server.use(
@@ -279,23 +279,16 @@ describe("marking a to-do done from its ⋯", () => {
     );
     await open("p-plan");
 
-    fireEvent.click((await more("Mark done"))!);
-
-    await waitFor(() => expect(sent).toHaveLength(1));
-    await waitFor(async () => expect(await more("Mark done")).toBeNull());
-    expect(sent).toEqual([{ version: 1, properties: { status: "done" } }]);
-  });
-
-  it.each([
-    ["a page with no status", undefined, "edit"],
-    ["a to-do already done", "done", "edit"],
-    ["a caller who may only view", "doing", "view"],
-  ] as const)("is not on %s", async (_, status, role) => {
-    answer([{ ...todo(status), access: { role, own: false } }]);
-    await open("p-plan");
-
-    await screen.findByRole("textbox", { name: "Title" });
     expect(await more("Mark done")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Doing" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Done" }));
+
+    await screen.findByRole("button", { name: "Done" });
+    expect(sent).toEqual([{ version: 1, properties: { status: "done" } }]);
   });
 });
 

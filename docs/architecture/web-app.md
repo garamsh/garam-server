@@ -235,10 +235,11 @@ goes, and a sign-out or another person's sign-in drops it. The port
 takes a page's own access as read for a minute, so the screen and the
 list column ask once, and sends back with a grant whether it stops at
 its page. A call for a page waits fifteen seconds at most. Beside the
-screens are the web's own public link address and backlinks; its pin,
-its export and marking a to-do done are items of the page's ⋯. The port
-reads times in the browser's own zone from the first, so drawing the
-page again in that zone opens nothing a second time. A schedule's time, and the calendar day it stands on, are
+screens are the web's own public link address and backlinks; its pin
+and its export are items of the page's ⋯, and a to-do is done from its
+status row. The port reads times in the browser's own zone from the
+first, so drawing the page again in that zone opens nothing a second
+time. A schedule's time, and the calendar day it stands on, are
 read in the reader's zone: the console writes the browser's IANA zone to
 the `garam-tz` cookie and draws the page again, and a server page reads
 it (`src/lib/time-zone-server.ts`), UTC until the browser has written

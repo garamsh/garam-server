@@ -624,17 +624,7 @@ function Screen({
       );
       if (done.status === "error" && done.message) notify(done.message);
     });
-  const { status } = current.values;
   const more: MoreItem[] = [];
-  // A to-do is a page with a status, until it is done.
-  if (canEdit(role) && !preview && status !== undefined && status !== "done") {
-    more.push({
-      id: "done",
-      label: t("cowork.markDone"),
-      key: "c",
-      run: () => setValue(id, "status", "done"),
-    });
-  }
   if (mayWrite) {
     more.push({
       id: "pin",

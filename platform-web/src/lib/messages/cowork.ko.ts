@@ -18,7 +18,6 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.newCanvasSaid": "최상위에 빈 캔버스를 만들고 엽니다.",
   "cowork.newRoom": "새 대화방",
   "cowork.newRoomSaid": "최상위에 대화방을 만들고 엽니다.",
-  "cowork.markDone": "완료로 표시",
   "cowork.restored": "“{name}”을(를) 되돌렸습니다",
   "cowork.openRestored": "열기",
   "cowork.purge": "영구 삭제",
