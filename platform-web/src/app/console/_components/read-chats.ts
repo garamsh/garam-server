@@ -12,16 +12,21 @@ import {
 } from "@/features/orgs";
 
 import { plainText } from "@/components/markdown";
+import { logReadFailure } from "@/lib/log-read-failure";
 
 import { chatNames } from "./chat-names";
 import type { ShellChats } from "./org-shell";
 
-/** What a read answered, or null where it failed in any way. */
+/**
+ * What a read answered, or null where it failed in any way, which is
+ * logged: nothing on the page says it.
+ */
 export async function settle<T>(read: Promise<T>): Promise<T | null> {
   try {
     return await read;
   } catch (error) {
     if (isRedirectError(error)) throw error;
+    logReadFailure(error);
     return null;
   }
 }
