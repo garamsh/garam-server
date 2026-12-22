@@ -1,6 +1,7 @@
 import {
   cleanup,
   fireEvent,
+  render,
   screen,
   waitFor,
   within,
@@ -121,6 +122,15 @@ beforeEach(() => {
 
 afterEach(() => dropPorts());
 
+/** The actions the palette would list, each as a button. */
+function Listed() {
+  return usePageActions().map((action) => (
+    <button key={action.id} type="button" onClick={action.run}>
+      {action.label}
+    </button>
+  ));
+}
+
 describe("the organization's Cowork home", () => {
   it("lists the pages at the top, without the bots' memory", async () => {
     answer([MEMORY, PLAN]);
@@ -204,14 +214,6 @@ describe("the Cowork layout", () => {
 });
 
 describe("the palette's new kinds", () => {
-  function Listed() {
-    return usePageActions().map((action) => (
-      <button key={action.id} type="button" onClick={action.run}>
-        {action.label}
-      </button>
-    ));
-  }
-
   async function lay() {
     const layout = await CoworkLayout({
       children: <Listed />,
@@ -330,6 +332,31 @@ describe("a page on the shared screens", () => {
       "aria-readonly",
       "true",
     );
+  });
+
+  it("lists the views to a viewer, and shows the one picked", async () => {
+    answer([{ ...PLAN, access: { role: "view", own: false } }]);
+    server.use(answerPermissionChecks(() => "deny"));
+    await open("p-plan");
+    render(<Listed />);
+
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show as Table" }));
+
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+  });
+
+  it("offers no duplicate of a file page", async () => {
+    answer([
+      {
+        ...PLAN,
+        kind: "file",
+        file: { mediaType: "application/pdf", bytes: 2048 },
+      },
+    ]);
+    await open("p-plan");
+
+    expect(await more("Duplicate")).toBeNull();
   });
 
   it("marks a backlink with the kind of the page that links", async () => {
