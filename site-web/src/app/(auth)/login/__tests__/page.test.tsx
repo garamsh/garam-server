@@ -82,6 +82,20 @@ describe("login page", () => {
     ).toBeInTheDocument();
   });
 
+  it("names an invited member's role as the console does, in Korean", async () => {
+    server.use(
+      ...signedOutWith([]),
+      http.get(`${API_URL}/v1/invitations/secret-token`, () =>
+        HttpResponse.json({ ...acmeInvitation, role: "member" }),
+      ),
+    );
+    requestHeaders.set("accept-language", "ko");
+
+    await renderServerComponent(LoginPage(invitedTo("secret-token")));
+
+    expect(screen.getByText("참여 역할: 구성원")).toBeInTheDocument();
+  });
+
   // #2460 §9: where the backend registers a provider, its buttons are
   // the way in, and the password form is the fallback for a deployment
   // that registers none. Each half is the other's control. The way to

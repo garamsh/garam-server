@@ -384,7 +384,33 @@ func positionAt(ctx context.Context, q *queries, org grn.GRN, parent pgtype.UUID
 	if after != "" && !row.AfterFound {
 		return "", "", "", document.ErrUnknownAfter
 	}
-	return document.PositionBetween(row.AfterPosition, row.BeforePosition), row.AfterPosition, row.BeforePosition, nil
+	position = document.PositionBetween(row.AfterPosition, row.BeforePosition)
+	if after != "" {
+		if err := respaceTied(ctx, q, org, parent, afterID, moving, row.AfterPosition, position, row.BeforePosition); err != nil {
+			return "", "", "", err
+		}
+	}
+	return position, row.AfterPosition, row.BeforePosition, nil
+}
+
+// respaceTied makes room after afterID where siblings listed after it
+// hold its own position, as pages made first before the memory page was
+// left out of the reading do: they go on, in the order they are listed,
+// between position and before, the next position above theirs.
+func respaceTied(ctx context.Context, q *queries, org grn.GRN, parent, afterID, moving pgtype.UUID, held, position, before string) error {
+	tied, err := q.SiblingsTiedAfter(ctx, db.SiblingsTiedAfterParams{
+		OrgGrn: org.String(), Parent: parent, Position: held, AfterID: afterID, Moving: moving,
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "read the siblings", nil, nil)
+	}
+	for _, id := range tied {
+		position = document.PositionBetween(position, before)
+		if err := q.RespacePage(ctx, db.RespacePageParams{OrgGrn: org.String(), ID: id, Position: position}); err != nil {
+			return pgxerr.Classify(err, "move a sibling on", nil, nil)
+		}
+	}
+	return nil
 }
 
 // Children implements document.NodeStore.

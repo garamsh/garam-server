@@ -106,3 +106,19 @@ describe("a Korean particle after a slot", () => {
     }
   });
 });
+
+describe("the role an invitation names", () => {
+  const t = translator("ko");
+
+  it.each([
+    ["owner", "소유자로"],
+    ["admin", "관리자로"],
+    ["member", "구성원으로"],
+  ] as const)("takes its particle for %s", (role, worded) => {
+    const named = { org: "가람", role: t(`invitation.role.${role}`) };
+    expect(t("invitation.invited", named)).toBe(
+      `가람에 ${worded} 초대받았습니다.`,
+    );
+    expect(t("invitation.joiningAs", named)).toBe(`${worded} 참여`);
+  });
+});

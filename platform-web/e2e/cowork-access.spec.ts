@@ -66,3 +66,49 @@ test("a page taken from its reader closes, and what they had not kept is theirs 
   await expect(kept).toHaveCount(0);
   await theirs.close();
 });
+
+test("what a reader had not kept when they left a page is still theirs after losing it", async ({
+  page,
+  context,
+  baseURL,
+  signedIn,
+}) => {
+  const member = await seedMember(signedIn);
+  const made = await makePage(signedIn, {
+    title: "Launch plan",
+    body: "Ship it on Monday",
+  });
+  await shareOnly(signedIn, made.id, [
+    { recipient: member.userGrn, role: "edit" },
+  ]);
+  const address = `/console/orgs/${signedIn.orgSlug}/cowork/${made.id}`;
+  await context.clearCookies();
+  await holdSession(context, baseURL, member.sessionToken);
+  await page.goto(address);
+  await expectHydrated(page);
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).not.toHaveAttribute("aria-readonly", "true");
+
+  // No write gets out, and they leave the page all the same.
+  await page.route("**/*", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  await title.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" for Friday");
+  await page.getByRole("link", { name: "Trash" }).click();
+  await expect(page).toHaveURL(/\/cowork\/trash$/);
+
+  await shareOnly(signedIn, made.id, [
+    { recipient: signedIn.userGrn, role: "manage" },
+  ]);
+  await page.unroute("**/*");
+  await page.goBack();
+
+  const kept = page.getByRole("region", {
+    name: /^What you had here was not kept/,
+  });
+  await expect(kept).toContainText("for Friday");
+  await kept.getByRole("button", { name: "Discard" }).click();
+  await expect(kept).toHaveCount(0);
+});

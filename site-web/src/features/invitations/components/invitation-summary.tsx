@@ -11,7 +11,7 @@ import type {
 const ROLE_KO: Record<InvitationPreview["role"], string> = {
   owner: "소유자",
   admin: "관리자",
-  member: "멤버",
+  member: "구성원",
 };
 
 /** A role as a sentence reads it, with its article: "an admin". */

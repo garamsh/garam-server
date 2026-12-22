@@ -19,7 +19,9 @@ import { coworkHref } from "../cowork/links";
 export function useWebTasks(
   org: string,
   person: string,
-  port: (Omit<TaskPort, "openTask"> & Pick<CoworkPort, "getPage">) | undefined,
+  port:
+    | (Omit<TaskPort, "openTask"> & Pick<CoworkPort, "getPage" | "listPages">)
+    | undefined,
 ): Pick<CoworkEnv, "signedIn" | "tasks"> | undefined {
   const translate = useTranslator();
   const router = useRouter();

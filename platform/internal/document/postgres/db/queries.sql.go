@@ -3645,6 +3645,7 @@ SELECT coalesce((SELECT a.position FROM cowork_nodes a WHERE a.org_grn = $1 AND 
        coalesce((SELECT min(b.position COLLATE "C") FROM cowork_nodes b
                  WHERE b.org_grn = $1 AND b.parent_id IS NOT DISTINCT FROM $3::uuid
                    AND b.id <> $4::uuid
+                   AND b.reserved IS DISTINCT FROM 'memory'
                    AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
                         OR b.position COLLATE "C" > (SELECT a.position FROM cowork_nodes a WHERE a.org_grn = $1 AND a.id = $2))), '')::text AS before_position,
        EXISTS (SELECT 1 FROM cowork_nodes a WHERE a.org_grn = $1 AND a.id = $2
@@ -3667,7 +3668,8 @@ type PageInsertPositionRow struct {
 // Where a page goes among the children of
 // parent: after the sibling after_id, first where after_id is the zero
 // UUID. before is the position of the sibling that follows, ” where
-// none does.
+// none does. The bots' memory page is hidden and stands at '0', before
+// which nothing sorts, so it is not a sibling that follows.
 func (q *Queries) PageInsertPosition(ctx context.Context, arg PageInsertPositionParams) (PageInsertPositionRow, error) {
 	row := q.db.QueryRow(ctx, pageInsertPosition,
 		arg.OrgGrn,
@@ -3981,6 +3983,23 @@ func (q *Queries) RefreshNodeSize(ctx context.Context, id pgtype.UUID) (int64, e
 	var size int64
 	err := row.Scan(&size)
 	return size, err
+}
+
+const respacePage = `-- name: RespacePage :exec
+UPDATE cowork_nodes SET position = $1 WHERE org_grn = $2 AND id = $3
+`
+
+type RespacePageParams struct {
+	Position string
+	OrgGrn   string
+	ID       pgtype.UUID
+}
+
+// Moves a page among its siblings without changing what it shows, so no
+// version is made of it.
+func (q *Queries) RespacePage(ctx context.Context, arg RespacePageParams) error {
+	_, err := q.db.Exec(ctx, respacePage, arg.Position, arg.OrgGrn, arg.ID)
+	return err
 }
 
 const revisionAt = `-- name: RevisionAt :one
@@ -4564,6 +4583,49 @@ func (q *Queries) SharesReaching(ctx context.Context, arg SharesReachingParams) 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const siblingsTiedAfter = `-- name: SiblingsTiedAfter :many
+SELECT id FROM cowork_nodes
+WHERE org_grn = $1 AND parent_id IS NOT DISTINCT FROM $2::uuid
+  AND position = $3 AND id > $4 AND id <> $5::uuid
+ORDER BY id FOR UPDATE
+`
+
+type SiblingsTiedAfterParams struct {
+	OrgGrn   string
+	Parent   pgtype.UUID
+	Position string
+	AfterID  pgtype.UUID
+	Moving   pgtype.UUID
+}
+
+// The siblings under parent that hold position and are listed after
+// after_id, in the order they are listed.
+func (q *Queries) SiblingsTiedAfter(ctx context.Context, arg SiblingsTiedAfterParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, siblingsTiedAfter,
+		arg.OrgGrn,
+		arg.Parent,
+		arg.Position,
+		arg.AfterID,
+		arg.Moving,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
