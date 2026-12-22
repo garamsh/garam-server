@@ -1,6 +1,10 @@
 "use client";
 
-import type { CoworkEnv } from "@garam/design/cowork/env/env.tsx";
+import type {
+  CommentEnv,
+  CoworkEnv,
+  SignedIn,
+} from "@garam/design/cowork/env/env.tsx";
 import type { Word } from "@garam/design/cowork/env/words.ts";
 import type { CoworkPort } from "@garam/design/cowork/port/port.ts";
 import type { FormatWord } from "@garam/design/cowork/editor/format-bubble.tsx";
@@ -19,6 +23,12 @@ export function useCoworkEnv(
   people: readonly CoworkPerson[],
   teams: CoworkTeam[],
   page?: Pick<CoworkEnv, "titleOf"> & Pick<CoworkPort, "findPages">,
+  // The marks offered over chosen words, and the comments where the
+  // server serves them, with who is signed in.
+  extra?: Pick<CoworkEnv, "marks"> & {
+    comments?: CommentEnv;
+    signedIn?: SignedIn;
+  },
 ): CoworkEnv {
   const translate = useTranslator();
   const lang = useLocale();
@@ -49,8 +59,11 @@ export function useCoworkEnv(
       }),
       // A page's body is markdown, which keeps neither.
       omit: ["canvas", "file"],
+      ...(extra?.marks && { marks: extra.marks }),
+      comments: extra?.comments,
+      signedIn: extra?.signedIn,
     }),
-    [translate, lang, people, teams, page],
+    [translate, lang, people, teams, page, extra],
   );
 }
 

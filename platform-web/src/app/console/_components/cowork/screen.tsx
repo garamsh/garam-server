@@ -2,7 +2,6 @@
 
 import { Blocks } from "@garam/design/cowork/blocks/blocks.tsx";
 import { Collection } from "@garam/design/cowork/collection/collection.tsx";
-import { FormatBubble } from "@garam/design/cowork/editor/format-bubble.tsx";
 import {
   fromMarkdown,
   toMarkdown,
@@ -46,24 +45,19 @@ import {
   type WirePage,
   type WireSheet,
 } from "@/features/orgs/actions";
-import type {
-  CoworkComment,
-  CoworkPerson,
-  CoworkSharing,
-  CoworkTeam,
-} from "@/features/orgs";
+import type { CoworkPerson, CoworkSharing, CoworkTeam } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { accessOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
-import { Comments } from "./comments";
+import { useCommentEnv, useOpenAt } from "./comment-env";
 import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportMenu } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
-import { coworkHref, TYPE_ICON } from "./links";
+import { conversationHref, coworkHref, TYPE_ICON } from "./links";
 import { notify } from "./toasts";
 
 export interface CoworkScreenProps {
@@ -76,8 +70,10 @@ export interface CoworkScreenProps {
   teams: CoworkTeam[];
   timeZone: string;
   mayWrite: boolean;
-  /** Null where the server did not let them be read. */
-  comments: CoworkComment[] | null;
+  /** Whether the server serves conversations (ADR-0379). */
+  commentsServed: boolean;
+  /** A comment the address names, to open the page at. */
+  comment?: string;
   sharing: CoworkSharing | null;
   backlinks: WirePage[];
   pinned: boolean;
@@ -125,10 +121,11 @@ const said = (error: unknown) =>
 /**
  * One page of the Cowork: the shared screens over the console's port
  * (ADR-0370), with what only the web has beside them: the pin, the
- * export, the public link's address, the comments and what links it.
+ * export, the public link's address and what links it.
  */
 export function CoworkScreen(props: CoworkScreenProps) {
   const { org, timeZone, tree } = props;
+  const router = useRouter();
   const port = usePort(org, timeZone);
   const page = useMemo(
     () => ({
@@ -137,10 +134,45 @@ export function CoworkScreen(props: CoworkScreenProps) {
     }),
     [port, tree],
   );
-  const env = useCoworkEnv(props.people, props.teams, page);
+  const id = props.page.id;
+  const [openAt, openComment] = useOpenAt(props.comment);
+  const goToComment = useCallback(
+    (of: string, comment: string) => {
+      if (of === id) openComment(comment);
+      else router.push(conversationHref({ org, page: of }, comment));
+    },
+    [org, id, router, openComment],
+  );
+  const formatWords = useFormatWords();
+  const marks = useMemo(
+    () => ({
+      t: formatWords,
+      findPages: (query: string) =>
+        tree
+          .filter((w) => w.title.toLowerCase().includes(query.toLowerCase()))
+          .sort((a, b) => Date.parse(b.changedAt) - Date.parse(a.changedAt))
+          .slice(0, 5)
+          .map((w) => ({ id: w.id, title: w.title })),
+    }),
+    [formatWords, tree],
+  );
+  const comments = useCommentEnv(
+    props.commentsServed ? port : undefined,
+    goToComment,
+  );
+  const person = props.people.find((p) => p.you)?.id;
+  const extra = useMemo(
+    () => ({
+      marks,
+      comments,
+      signedIn: person ? { person, org } : undefined,
+    }),
+    [marks, comments, person, org],
+  );
+  const env = useCoworkEnv(props.people, props.teams, page, extra);
   return (
     <CoworkProvider env={env}>
-      <Screen {...props} port={port} viewer={env.viewer} />
+      <Screen {...props} port={port} viewer={env.viewer} openAt={openAt} />
     </CoworkProvider>
   );
 }
@@ -152,16 +184,19 @@ function Screen({
   people,
   timeZone,
   mayWrite,
-  comments,
   sharing,
   backlinks,
   pinned,
   port,
   viewer,
-}: CoworkScreenProps & { port: WebCoworkPort; viewer: string }) {
+  openAt,
+}: CoworkScreenProps & {
+  port: WebCoworkPort;
+  viewer: string;
+  openAt?: { comment: string };
+}) {
   const t = useTranslator();
   const router = useRouter();
-  const formatWords = useFormatWords();
   const hydrated = useHydrated();
   const id = opened.id;
   const writes = useMemo(() => createItemWrites(port), [port]);
@@ -175,7 +210,6 @@ function Screen({
   const [items, setItems] = useState<Page[]>([]);
   const [days, setDays] = useState<Days>();
   const [columns, setColumns] = useState<string[]>();
-  const [chat, setChat] = useState(false);
   const [history, setHistory] = useState(false);
   const [preview, setPreview] = useState<Version | null>(null);
   const [picking, setPicking] = useState<{
@@ -523,8 +557,15 @@ function Screen({
         }
       : current;
 
-  // A page in the trash is read until it is restored.
-  const role = mayWrite && !current.trashed ? live.role : "view";
+  // A page in the trash is read until it is restored. Who may not write
+  // the organization's documents may still comment where the page lets.
+  const role = current.trashed
+    ? "view"
+    : mayWrite
+      ? live.role
+      : live.role && live.role !== "view"
+        ? "comment"
+        : "view";
   const publicLink = sharing?.publication
     ? `/p/${encodeURIComponent(sharing.publication.token)}`
     : undefined;
@@ -587,8 +628,9 @@ function Screen({
         owner={people.find((p) => p.owner)?.id ?? ""}
         save={live.save}
         here={[]}
-        chats={comments?.length ?? 0}
-        chatOpen={chat}
+        chats={0}
+        chatOpen={false}
+        comments={{ saved: live.saved, reread: live.reread, openAt }}
         preview={preview}
         openHistory={(restoreFocus) => {
           focusBack.current = restoreFocus;
@@ -654,7 +696,8 @@ function Screen({
             }),
           retrySave: () => void live.retry(),
           resolveSave: live.resolve,
-          toggleChat: () => setChat((open) => !open),
+          // The page's comments open their own list.
+          toggleChat: () => {},
         }}
         body={body}
         inside={(readOnly) => (
@@ -764,29 +807,6 @@ function Screen({
           </ul>
         </nav>
       )}
-      {chat && comments && (
-        <div className="px-6">
-          <Comments
-            comments={comments}
-            target={{ org, id }}
-            mayComment={mayWrite}
-          />
-        </div>
-      )}
-      <FormatBubble
-        t={formatWords}
-        findPages={(query) =>
-          Object.values(pages)
-            .filter(
-              (p) =>
-                !p.trashed &&
-                p.title.toLowerCase().includes(query.toLowerCase()),
-            )
-            .sort((a, b) => b.at - a.at)
-            .slice(0, 5)
-            .map((p) => ({ id: p.id, title: p.title }))
-        }
-      />
       <History
         key={id}
         open={history}

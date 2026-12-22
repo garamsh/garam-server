@@ -1,0 +1,28 @@
+import type { ReplyStore } from "@garam/design/cowork/port/port.ts";
+import { forgetUnsent } from "@garam/design/cowork/window/unsent.ts";
+
+const PREFIX = "garam-cowork-unsent:";
+
+/**
+ * What is written and not sent, kept in this browser and told to nobody.
+ * The screens' key names the writer and their organization.
+ */
+export const replyStore: ReplyStore = {
+  async readReply(key) {
+    return localStorage.getItem(PREFIX + key) ?? "";
+  },
+  async keepReply(key, text) {
+    localStorage.setItem(PREFIX + key, text);
+  },
+  async dropReply(key) {
+    localStorage.removeItem(PREFIX + key);
+  },
+};
+
+/** Drops all that was not sent, as the person signs out. */
+export function dropUnsent() {
+  forgetUnsent();
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+  }
+}

@@ -40,13 +40,41 @@ const Recipient = z.object({
   bot: z.boolean(),
   org: z.string(),
 });
-const Comment = z.object({
+const Resolver = z.object({
   id: z.string(),
+  name: z.string(),
+  bot: z.boolean(),
+});
+export const CommentShape = z.object({
+  id: z.string(),
+  thread: z.string().optional(),
   author: z.string(),
   name: z.string(),
   bot: z.boolean(),
   body: z.string(),
   at: z.string(),
+  editedAt: z.string().optional(),
+  deleted: z.boolean().optional(),
+  resolved: z.object({ by: Resolver, at: z.string() }).optional(),
+  unreached: z.array(z.string()).optional(),
+});
+export const CommentsStateShape = z.object({
+  open: z.number(),
+  revision: z.number(),
+});
+const Thread = z.object({
+  id: z.string(),
+  first: CommentShape,
+  count: z.number(),
+  lastAt: z.string(),
+  place: z
+    .object({
+      quote: z.string(),
+      start: z.number().optional(),
+      end: z.number().optional(),
+      block: z.string().optional(),
+    })
+    .optional(),
 });
 const SharedPage = z.object({
   share: z.string(),
@@ -61,7 +89,8 @@ const SharedPage = z.object({
   role: Role,
   changedAt: z.string(),
   sharedAt: z.string(),
-  comments: z.array(Comment),
+  commentsState: CommentsStateShape.optional(),
+  comments: z.array(CommentShape),
 });
 
 export const SharingParser = parserFor<CoworkSharing>()(
@@ -74,10 +103,16 @@ export const SharingParser = parserFor<CoworkSharing>()(
     recipients: z.array(Recipient),
   }),
 );
-const CommentListParser = parserFor<CoworkCommentList>()(
-  z.object({ comments: z.array(Comment) }),
+export const CommentListParser = parserFor<CoworkCommentList>()(
+  z.object({
+    comments: z.array(CommentShape),
+    threads: z.array(Thread).optional(),
+    version: z.number().optional(),
+    revision: z.number().optional(),
+    nextPageToken: z.string().optional(),
+  }),
 );
-const SharedPageParser = parserFor<CoworkSharedPage>()(SharedPage);
+export const SharedPageParser = parserFor<CoworkSharedPage>()(SharedPage);
 const SharedPageListParser = parserFor<CoworkSharedPageList>()(
   z.object({ pages: z.array(SharedPage) }),
 );
@@ -103,13 +138,30 @@ export function lookupCoworkSharing(
   );
 }
 
-/** The latest comments on a page, the oldest first. */
-export function lookupCoworkComments(
-  org: string,
-  id: string,
-): Promise<RefusableRead<CoworkCommentList>> {
-  return refusableRead(
-    garamFetchAuthenticated(`${nodePath(org, id)}/comments`, CommentListParser),
+/**
+ * Whether the server serves the conversations of a page (ADR-0379): one
+ * that does not has no such address, or answers the flat list alone. A
+ * read that only failed says nothing of it, and the screens say what
+ * they could not read.
+ */
+async function servesComments(path: string): Promise<boolean> {
+  try {
+    const list = await garamFetchAuthenticated(path, CommentListParser);
+    return list.threads !== undefined;
+  } catch (error) {
+    if (error instanceof GaramUnreachableError) return true;
+    if (!(error instanceof GaramApiError)) throw error;
+    return error.status >= 500;
+  }
+}
+
+export function servesPageComments(org: string, id: string) {
+  return servesComments(`${nodePath(org, id)}/comments`);
+}
+
+export function servesSharedComments(share: string) {
+  return servesComments(
+    `/me/cowork/shared/${encodeURIComponent(share)}/comments`,
   );
 }
 
@@ -122,7 +174,7 @@ export function lookupSharedWithMe(): Promise<
   );
 }
 
-/** One page shared with the signed-in person, with its comments. */
+/** One page shared with the signed-in person. */
 export function lookupSharedPage(
   share: string,
 ): Promise<RefusableRead<CoworkSharedPage>> {

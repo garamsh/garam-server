@@ -37,6 +37,7 @@ import {
   type NotificationKind,
   type NotificationsState,
 } from "@/features/auth/actions";
+import { dropUnsent } from "@/features/orgs/actions";
 import { useTheme } from "@/hooks/use-theme";
 import { LOCALES, LOCALE_SYSTEM, isLocale } from "@/lib/locale";
 import { readLocaleChoice } from "@/lib/locale-client";
@@ -264,7 +265,7 @@ export function UserMenu({
             {t("shell.sessions")}
           </IntentLink>
         </DropdownMenuItem>
-        <form action={logOut}>
+        <form action={logOut} onSubmit={dropUnsent}>
           <DropdownMenuItem asChild>
             <button type="submit" className="w-full">
               <LogOut />

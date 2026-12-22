@@ -191,11 +191,7 @@ export {
   restoreCoworkNode,
   unpinCoworkNode,
 } from "./api/cowork-writes";
-export {
-  changeSharedPage,
-  commentCoworkNode,
-  commentSharedPage,
-} from "./api/cowork-sharing-writes";
+export { changeSharedPage } from "./api/cowork-sharing-writes";
 export {
   addProductItem,
   addProductProcess,
@@ -220,6 +216,11 @@ export {
   CoworkError,
   type WebCoworkPort,
 } from "./api/cowork-port";
+export { commentMethods } from "./api/cowork-comments";
+export { readSharedPage } from "./api/cowork-comment-actions";
+export { dropUnsent } from "./api/cowork-unsent";
+export { inTime } from "./api/cowork-wait";
+export { readSharedLines } from "./api/cowork-shared-model";
 export {
   isBuiltin,
   readProps,

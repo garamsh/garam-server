@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -64,27 +64,21 @@ describe("the pages shared with me", () => {
         HttpResponse.json({
           ...COPY,
           body: "day one",
-          comments: [
-            {
-              id: "c-1",
-              author: "grn:acme/iam/bot/loa",
-              name: "Loa",
-              bot: true,
-              body: "noted",
-              at: "2026-12-13T09:00:00Z",
-            },
-          ],
         }),
+      ),
+      http.get(`${API_URL}/v1/me/cowork/shared/s-copy/comments`, () =>
+        problem(404, "not_found", "no"),
       ),
     );
     await renderServerComponent(
-      SharedPage({ params: Promise.resolve({ share: "s-copy" }) }),
+      SharedPage({
+        params: Promise.resolve({ share: "s-copy" }),
+        searchParams: Promise.resolve({}),
+      }),
     );
     expect(screen.getByText("day one")).toBeVisible();
     expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
-    const said = within(screen.getByRole("region", { name: "Comments" }));
-    expect(said.getByText("Loa (bot)")).toBeVisible();
   });
 });
 

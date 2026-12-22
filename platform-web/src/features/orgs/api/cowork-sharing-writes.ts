@@ -44,48 +44,8 @@ async function send(
   return { status: "done" };
 }
 
-const nodePath = (org: string, id: string) =>
-  `/orgs/${encodeURIComponent(org)}/cowork/nodes/${encodeURIComponent(id)}`;
-const coworkPage = (org: string) => `/console/orgs/${org}/cowork`;
 const sharedPath = (share: string) =>
   `/me/cowork/shared/${encodeURIComponent(share)}`;
-
-const NodeComment = z.object({
-  org: z.string().min(1),
-  id: z.string().min(1),
-  body: z.string().trim().min(1).max(8192),
-});
-
-/** Comments on an organization's page as the member. */
-export async function commentCoworkNode(
-  _state: RegistrationState,
-  formData: FormData,
-): Promise<RegistrationState> {
-  const parsed = NodeComment.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return refused();
-  const { org, id, body } = parsed.data;
-  return send(`${nodePath(org, id)}/comments`, "POST", coworkPage(org), {
-    body,
-  } satisfies Schemas["CoworkCommentDraft"]);
-}
-
-const SharedComment = z.object({
-  share: z.string().min(1),
-  body: z.string().trim().min(1).max(8192),
-});
-
-/** Comments on a page shared with the signed-in person. */
-export async function commentSharedPage(
-  _state: RegistrationState,
-  formData: FormData,
-): Promise<RegistrationState> {
-  const parsed = SharedComment.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return refused();
-  const { share, body } = parsed.data;
-  return send(`${sharedPath(share)}/comments`, "POST", "/console/shared", {
-    body,
-  } satisfies Schemas["CoworkCommentDraft"]);
-}
 
 const SharedChange = z.object({
   share: z.string().min(1),

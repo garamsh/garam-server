@@ -69,7 +69,10 @@ function writes(answered: () => Response = () => HttpResponse.json({})) {
 
 async function open(node = "p-plan") {
   await renderServerComponent(
-    CoworkNodePage({ params: Promise.resolve({ org: "acme", node }) }),
+    CoworkNodePage({
+      params: Promise.resolve({ org: "acme", node }),
+      searchParams: Promise.resolve({}),
+    }),
   );
   await screen.findByRole("textbox", { name: "Title" });
   return userEvent.setup();

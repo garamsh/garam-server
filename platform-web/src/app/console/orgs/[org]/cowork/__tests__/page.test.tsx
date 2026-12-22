@@ -105,7 +105,12 @@ const params = (node: string) => Promise.resolve({ org: "acme", node });
 
 /** Renders one page's route and waits for the screen to read it. */
 async function open(node: string) {
-  await renderServerComponent(CoworkNodePage({ params: params(node) }));
+  await renderServerComponent(
+    CoworkNodePage({
+      params: params(node),
+      searchParams: Promise.resolve({}),
+    }),
+  );
   await waitFor(() =>
     expect(screen.queryByText(en["console.loading"])).toBeNull(),
   );
@@ -330,9 +335,12 @@ describe("a page on the shared screens", () => {
   it("says a page that is not there is not there", async () => {
     answer([]);
 
-    await expect(CoworkNodePage({ params: params("p-gone") })).rejects.toThrow(
-      "NEXT_NOT_FOUND",
-    );
+    await expect(
+      CoworkNodePage({
+        params: params("p-gone"),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
 

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import {
-  lookupCoworkComments,
   lookupCoworkPage,
   lookupCoworkPageBacklinks,
   lookupCoworkPageTree,
@@ -10,6 +9,7 @@ import {
   lookupCoworkPinnedPages,
   lookupCoworkSharing,
   lookupCoworkTeams,
+  servesPageComments,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -30,14 +30,17 @@ export async function generateMetadata(): Promise<Metadata> {
  * One page of the organization's Cowork on the shared screens
  * (ADR-0370): its lines, its properties, the pages inside it, who it is
  * shared with and its history, with what links it and what is said
- * about it.
+ * about it, opened at the conversation `?comment=` names.
  */
 export default async function CoworkNodePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ org: string; node: string }>;
+  searchParams: Promise<{ comment?: string | string[] }>;
 }) {
   const { org, node: id } = await params;
+  const { comment } = await searchParams;
   const t = translator(await readLocale());
   const [found, tree, permissions, people, timeZone] = await Promise.all([
     lookupCoworkPage(org, id),
@@ -62,7 +65,7 @@ export default async function CoworkNodePage({
 
   const [sharing, comments, backlinks, pins, teams] = await Promise.all([
     lookupCoworkSharing(org, id),
-    lookupCoworkComments(org, id),
+    servesPageComments(org, id),
     lookupCoworkPageBacklinks(org, id),
     lookupCoworkPinnedPages(org),
     lookupCoworkTeams(org),
@@ -77,7 +80,8 @@ export default async function CoworkNodePage({
       teams={teams}
       timeZone={timeZone}
       mayWrite={permissions.get("write") !== "denied"}
-      comments={comments.status === "ok" ? comments.data.comments : null}
+      commentsServed={comments}
+      comment={typeof comment === "string" ? comment : undefined}
       sharing={sharing.status === "ok" ? sharing.data : null}
       backlinks={backlinks.status === "ok" ? backlinks.data.pages : []}
       pinned={
