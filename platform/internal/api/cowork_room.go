@@ -350,7 +350,7 @@ func (s *Server) AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request,
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusCreated, n)
+	s.writePage(w, r, c, http.StatusCreated, n, saidOf(todo))
 }
 
 // addActionItem makes an action item of a meeting where the caller was

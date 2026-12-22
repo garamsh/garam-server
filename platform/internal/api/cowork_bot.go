@@ -105,7 +105,7 @@ func (s *Server) RememberCoworkPage(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusCreated, n)
+	s.writePage(w, r, c, http.StatusCreated, n, saidOf(d))
 }
 
 // GetCoworkMemoryPage reads a page of a bot's own memory.
@@ -120,7 +120,7 @@ func (s *Server) GetCoworkMemoryPage(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, said{})
 }
 
 // ChangeCoworkMemoryPage changes a page of a bot's own memory.
@@ -140,7 +140,7 @@ func (s *Server) ChangeCoworkMemoryPage(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, said{title: body.Title, body: body.Body})
 }
 
 // ForgetCoworkMemory deletes a node of a bot's own memory for good.

@@ -380,7 +380,7 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusCreated, n)
+	s.writePage(w, r, c, http.StatusCreated, n, saidOf(d))
 }
 
 // createPage makes a page, shared with whoever its values give it to
@@ -394,8 +394,13 @@ func (s *Server) createPage(ctx context.Context, r *http.Request, c *caller, d d
 	return n, err
 }
 
-// writePage answers a page with its body and the caller's access.
-func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node) {
+// writePage answers a page with its body and the caller's access, or
+// what was sent of it to a caller who is told no more.
+func (s *Server) writePage(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node, x said) {
+	if !tells(c.user) {
+		writeJSON(w, status, x.page(n))
+		return
+	}
 	a, err := s.accessOf(r, c, []document.Node{n})
 	if err == nil {
 		n.Body, err = s.asRead(r.Context(), c.user, c.org, n.ID, n.Body)
@@ -419,7 +424,7 @@ func (s *Server) GetCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, said{})
 }
 
 // ChangeCoworkPage changes a page's title and body.
@@ -438,13 +443,14 @@ func (s *Server) ChangeCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, document.ErrVersion)
 		return
 	}
+	sent := said{title: body.Title, body: body.Body}
 	body.Body = asWritten(c.user, body.Body)
 	n, err := s.cowork.ChangeNode(r.Context(), c.org, c.user.GRN.String(), id, pageChangeFromAPI(body))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, sent)
 }
 
 // SetCoworkPageProperties sets or clears some of a page's values.
@@ -490,7 +496,7 @@ func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request,
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, said{properties: patch})
 }
 
 // writableUnder is the pages under the page id that a change to its sheet
@@ -541,7 +547,7 @@ func (s *Server) ChangeCoworkPageSheet(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, said{sheet: &sheet})
 }
 
 // MoveCoworkPage moves a page under another, or reorders it.
@@ -571,7 +577,7 @@ func (s *Server) MoveCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, said{parent: move.Parent})
 }
 
 // TrashCoworkPage moves a page and what is under it to the trash.
@@ -591,7 +597,7 @@ func (s *Server) TrashCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, said{})
 }
 
 // RestoreCoworkPage brings a page back from the trash.
@@ -611,7 +617,7 @@ func (s *Server) RestoreCoworkPage(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	s.writePage(w, r, c, http.StatusOK, n)
+	s.writePage(w, r, c, http.StatusOK, n, said{})
 }
 
 // QueryCoworkView reads the children of a page through one of its
@@ -980,6 +986,10 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 	})
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if !tells(held) {
+		writeJSON(w, http.StatusOK, said{}.page(n))
 		return
 	}
 	a, err := s.accessOf(r, botCaller, []document.Node{n})

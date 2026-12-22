@@ -290,11 +290,16 @@ func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		to.At = *body.At
 	}
 	var reverted []document.Reverted
+	ctx, raised := s.recording(r.Context())
 	if err := s.granted(r, c, id, in.home, to.Under, func(g document.Grant) (err error) {
 		to.Grant = g
-		reverted, err = s.cowork.Revert(r.Context(), c.org, c.user.GRN.String(), id, in.home, to)
+		reverted, err = s.cowork.Revert(ctx, c.org, c.user.GRN.String(), id, in.home, to)
 		return err
 	}); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -324,12 +329,17 @@ func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Reques
 	}
 	var version int
 	var kept []string
+	ctx, raised := s.recording(r.Context())
 	if err := s.granted(r, c, id, in.home, false, func(g document.Grant) (err error) {
-		version, kept, err = s.cowork.TakeBack(r.Context(), c.org, c.user.GRN.String(), id, in.home, document.TakeBack{
+		version, kept, err = s.cowork.TakeBack(ctx, c.org, c.user.GRN.String(), id, in.home, document.TakeBack{
 			Principal: body.Principal, Since: body.Since, Note: chatQuery(body.Note), Grant: g,
 		})
 		return err
 	}); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -353,6 +363,9 @@ func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	v, err := s.cowork.NameVersion(r.Context(), c.org, id, in.home, version, body.Name)
+	if err == nil && !tells(c.user) {
+		v = document.NodeVersion{Version: v.Version, Kind: v.Kind, Name: body.Name, Authors: []string{}}
+	}
 	if err == nil {
 		err = s.hideCauses(r, c, []document.NodeVersion{v})
 	}

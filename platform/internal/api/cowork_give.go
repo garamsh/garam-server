@@ -54,10 +54,18 @@ func (s *Server) giving(r *http.Request, c *caller, page, to string, do func(doc
 	if to == "" {
 		return do(document.Given{})
 	}
+	return s.asking(func() (document.Given, error) { return s.mayAssign(r, c, page, to) }, do)
+}
+
+// mayAssign refuses unless the caller may give the task of the page, or
+// of one that goes under it, to the principal to, and answers whom the
+// page is shared with for it. Every write that sets an assignee asks it,
+// a revert and a take-back among them.
+func (s *Server) mayAssign(r *http.Request, c *caller, page, to string) (document.Given, error) {
 	if err := mayGiveTo(c, to); err != nil {
-		return err
+		return document.Given{}, err
 	}
-	return s.sharing(r, c, page, to, document.RoleEdit, do)
+	return s.givenTo(r, c, page, to, document.RoleEdit)
 }
 
 // mayGiveTo refuses a bot whose token is not for messages: it gives
@@ -72,10 +80,16 @@ func mayGiveTo(c *caller, to string) error {
 // sharing is giving for a role of the page: edit for whoever a task
 // goes to, and view for someone who is asked about it.
 func (s *Server) sharing(r *http.Request, c *caller, page, to string, role document.ShareRole, do func(document.Given) error) error {
+	return s.asking(func() (document.Given, error) { return s.givenTo(r, c, page, to, role) }, do)
+}
+
+// asking runs do with what ask answers, and again where who reaches the
+// page changed since.
+func (s *Server) asking(ask func() (document.Given, error), do func(document.Given) error) error {
 	var err error
 	for range grantTries {
 		var given document.Given
-		if given, err = s.givenTo(r, c, page, to, role); err != nil {
+		if given, err = ask(); err != nil {
 			return err
 		}
 		if err = do(given); !errors.Is(err, document.ErrGrant) {
@@ -90,10 +104,7 @@ func (s *Server) sharing(r *http.Request, c *caller, page, to string, role docum
 func (s *Server) givingBack(r *http.Request, c *caller, to map[string]string) (map[string]document.GivenBack, error) {
 	out := make(map[string]document.GivenBack, len(to))
 	for page, who := range to {
-		if err := mayGiveTo(c, who); err != nil {
-			return nil, err
-		}
-		given, err := s.givenTo(r, c, page, who, document.RoleEdit)
+		given, err := s.mayAssign(r, c, page, who)
 		if err != nil {
 			return nil, err
 		}

@@ -79,6 +79,10 @@ func (s *Server) PushCoworkPageLive(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
+	if !tells(c.user) {
+		writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: said{}.page(pushed.Node), Revision: pushed.Revision})
+		return
+	}
 	a, err := s.accessOf(r, c, []document.Node{pushed.Node})
 	if err != nil {
 		writeError(w, err)

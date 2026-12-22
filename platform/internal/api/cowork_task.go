@@ -336,6 +336,10 @@ func (s *Server) CreateCoworkTask(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if !tells(c.user) {
+		s.writeSaidTask(w, r, c, http.StatusCreated, made.ID, saidTask{title: d.Page.Title, assignee: d.Assignee, requestedBy: d.RequestedBy, to: d.Assignee})
+		return
+	}
 	s.writeTask(w, r, c, http.StatusCreated, made.ID)
 }
 
@@ -434,7 +438,7 @@ func (s *Server) ListCoworkQuestions(w http.ResponseWriter, r *http.Request, org
 // writeQuestionRefusal answers err with the question as it stands where
 // its own state is why, so whoever came second reads the answer.
 func (s *Server) writeQuestionRefusal(w http.ResponseWriter, r *http.Request, c *caller, stands *document.Asked, err error) {
-	if stands == nil || !errors.Is(err, document.ErrAnswered) && !errors.Is(err, document.ErrQuestionWithdrawn) {
+	if stands == nil || !tells(c.user) || !errors.Is(err, document.ErrAnswered) && !errors.Is(err, document.ErrQuestionWithdrawn) {
 		writeError(w, err)
 		return
 	}
@@ -490,6 +494,10 @@ func (s *Server) WithdrawCoworkQuestion(w http.ResponseWriter, r *http.Request, 
 	stands, err := s.cowork.WithdrawQuestion(r.Context(), c.org, c.user.GRN.String(), id, question)
 	if err != nil {
 		s.writeQuestionRefusal(w, r, c, stands, err)
+		return
+	}
+	if !tells(c.user) {
+		s.writeSaidTask(w, r, c, http.StatusOK, id, saidTask{})
 		return
 	}
 	s.writeTask(w, r, c, http.StatusOK, id)
@@ -575,6 +583,14 @@ func (s *Server) MoveCoworkTask(w http.ResponseWriter, r *http.Request, orgSlug 
 	}
 	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
+		return
+	}
+	if !tells(c.user) {
+		x := saidTask{to: step.To, note: step.Note}
+		if step.Move == cowork.MoveAssign {
+			x.assignee = step.To
+		}
+		s.writeSaidTask(w, r, c, http.StatusOK, id, x)
 		return
 	}
 	s.writeTask(w, r, c, http.StatusOK, id)

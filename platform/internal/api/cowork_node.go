@@ -293,7 +293,11 @@ func (s *Server) parentOf(r *http.Request, c *caller, n document.Node, cache map
 	return &p
 }
 
-func (s *Server) writeLegacy(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node, withBody bool) {
+func (s *Server) writeLegacy(w http.ResponseWriter, r *http.Request, c *caller, status int, n document.Node, withBody bool, x said) {
+	if !tells(c.user) {
+		writeJSON(w, status, x.node(n))
+		return
+	}
 	var err error
 	if n.Body, err = s.asRead(r.Context(), c.user, c.org, n.ID, n.Body); err != nil {
 		writeError(w, err)
@@ -654,7 +658,7 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusCreated, n, true)
+	s.writeLegacy(w, r, c, http.StatusCreated, n, true, said{title: &d.Title, body: body.Body})
 }
 
 // GetCoworkNode reads a node.
@@ -669,7 +673,7 @@ func (s *Server) GetCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, true)
+	s.writeLegacy(w, r, c, http.StatusOK, n, true, said{})
 }
 
 // ChangeCoworkNode changes a node's body, fields, todo, schedule or
@@ -746,7 +750,7 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, true)
+	s.writeLegacy(w, r, c, http.StatusOK, n, true, said{body: body.Body})
 }
 
 // TrashCoworkNode moves a node to the trash.
@@ -766,7 +770,7 @@ func (s *Server) TrashCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, false)
+	s.writeLegacy(w, r, c, http.StatusOK, n, false, said{})
 }
 
 // RestoreCoworkNode brings a node back from the trash.
@@ -786,7 +790,7 @@ func (s *Server) RestoreCoworkNode(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, false)
+	s.writeLegacy(w, r, c, http.StatusOK, n, false, said{})
 }
 
 // MoveCoworkNode moves or renames a node: under the page the parent
@@ -838,7 +842,7 @@ func (s *Server) MoveCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug 
 			return
 		}
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, false)
+	s.writeLegacy(w, r, c, http.StatusOK, n, false, said{title: body.Name})
 }
 
 func legacyVersion(v document.NodeVersion, path string, withBody bool) apigen.CoworkNodeVersion {
@@ -924,7 +928,7 @@ func (s *Server) PutCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, false)
+	s.writeLegacy(w, r, c, http.StatusOK, n, false, said{})
 }
 
 // SearchCowork searches the organization's Cowork.
@@ -1030,6 +1034,10 @@ func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
+	if !tells(c.user) {
+		writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: said{}.node(pushed.Node), Revision: pushed.Revision})
+		return
+	}
 	node := s.legacyNode(r, c, pushed.Node, s.parentOf(r, c, pushed.Node, map[string]*document.Node{}), true)
 	writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: node, Revision: pushed.Revision})
 }
@@ -1117,7 +1125,7 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, false)
+	s.writeLegacy(w, r, c, http.StatusOK, n, false, said{})
 }
 
 // StartCoworkMeeting starts a meeting in a room.
@@ -1184,7 +1192,7 @@ func (s *Server) AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusCreated, n, true)
+	s.writeLegacy(w, r, c, http.StatusCreated, n, true, saidOf(todo))
 }
 
 // The deprecated memory operations address a node by its path under the
@@ -1246,7 +1254,7 @@ func (s *Server) RememberCowork(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusCreated, n, true)
+	s.writeLegacy(w, r, c, http.StatusCreated, n, true, said{title: &d.Title, body: body.Body})
 }
 
 // GetCoworkMemory reads a node of a bot's own memory.
@@ -1261,7 +1269,7 @@ func (s *Server) GetCoworkMemory(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, true)
+	s.writeLegacy(w, r, c, http.StatusOK, n, true, said{})
 }
 
 // ChangeCoworkMemory changes a node of a bot's own memory.
@@ -1285,5 +1293,5 @@ func (s *Server) ChangeCoworkMemory(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	s.writeLegacy(w, r, c, http.StatusOK, n, true)
+	s.writeLegacy(w, r, c, http.StatusOK, n, true, said{body: body.Body})
 }
