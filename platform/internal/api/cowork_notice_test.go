@@ -84,8 +84,8 @@ func TestListMyCoworkNotices_AnswersOnlyThePagesStillReadAndCountsThem(t *testin
 }
 
 // TestListMyCoworkNotices_AsksAboutEachPageOnce holds what a read of
-// the notices costs: the page listed and the unread count are of the same
-// notices, and who may read their pages is asked once for both.
+// the notices costs: the page listed and the unread count are of the
+// same notices, and who may read their pages is asked once for both.
 func TestListMyCoworkNotices_AsksAboutEachPageOnce(t *testing.T) {
 	f, store, bot, _ := newBotCoworkFixture(t)
 	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
