@@ -1133,15 +1133,18 @@ func TestRun_PostsTwoClaimsOfOneMessageAsOneSource(t *testing.T) {
 	queue.refuseRenewals()
 	eventually(t, func() bool { return queue.deliveries(0) >= 2 }, "the lapsed message is handed out under a new claim")
 	queue.allowRenewals()
-	eventually(t, func() bool { return len(gateway.posted()) >= 3 }, "and posted again")
-
-	posts := gateway.posted()
+	// Both messages can lapse while renewals are refused, so a count of all
+	// posts can be reached before message-0 is posted again.
 	var first []string
-	for _, p := range posts {
-		if p.id == "message-0" {
-			first = append(first, p.content)
+	eventually(t, func() bool {
+		first = first[:0]
+		for _, p := range gateway.posted() {
+			if p.id == "message-0" {
+				first = append(first, p.content)
+			}
 		}
-	}
+		return len(first) >= 2
+	}, "and posted again")
 	require.GreaterOrEqual(t, len(first), 2)
 	for _, content := range first {
 		assert.Equal(t, first[0], content, "a redelivery is the same bytes")
