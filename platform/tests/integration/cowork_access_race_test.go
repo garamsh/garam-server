@@ -45,7 +45,8 @@ func (f *accessFeed) waiting() {
 // TestCoworkAccess_ATeamAndAMemberLeavingTogetherLeaveAManager holds
 // cowork.no_manager where a restricted page's two managers, a team and a
 // person, are deleted at once: whichever is second sees the first gone,
-// so the page always keeps a person or a team that manages it.
+// so the page always keeps a person who manages it, by name or through
+// the team.
 func TestCoworkAccess_ATeamAndAMemberLeavingTogetherLeaveAManager(t *testing.T) {
 	ctx := context.Background()
 	f := newAccessFeed(t)
@@ -59,13 +60,15 @@ func TestCoworkAccess_ATeamAndAMemberLeavingTogetherLeaveAManager(t *testing.T) 
 	seed := func() {
 		execSQL(t, p, `INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ($1, $2, 'member', now())`, outboxOrg, raceOther)
 		execSQL(t, p, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'race', now(), now()) ON CONFLICT DO NOTHING`, raceTeam, outboxOrg)
+		execSQL(t, p, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2) ON CONFLICT DO NOTHING`, raceTeam, outboxUser)
 		f.restrict(page.ID, raceOther, raceTeam)
 	}
 	managed := func() int {
 		return countRows(t, p, `SELECT count(*) FROM cowork_shares s
 			WHERE s.node_id = '`+page.ID+`' AND s.role = 'manage'
 			  AND (EXISTS (SELECT 1 FROM org_members m WHERE m.user_grn = s.recipient_grn)
-			       OR EXISTS (SELECT 1 FROM groups g WHERE g.grn = s.recipient_grn))`)
+			       OR EXISTS (SELECT 1 FROM group_members g JOIN org_members m ON m.user_grn = g.member_grn
+			                  WHERE g.group_grn = s.recipient_grn))`)
 	}
 
 	// The member's removal is held open, so the team's deletion is

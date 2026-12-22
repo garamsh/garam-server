@@ -819,6 +819,28 @@ func refit(ctx context.Context, q *db.Queries, org grn.GRN, in document.Node) er
 	return nil
 }
 
+// keepsManagers runs change and refuses it with ErrNoManager where it
+// leaves a page shared only to those listed, pid or one under it, with
+// nobody to manage it that had somebody before (ADR-0373 decision 6).
+func keepsManagers(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, change func() error) error {
+	params := db.UnmanagedWithinParams{OrgGrn: org.String(), ID: pid}
+	before, err := q.UnmanagedWithin(ctx, params)
+	if err != nil {
+		return pgxerr.Classify(err, "read who manages the pages", nil, nil)
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	after, err := q.UnmanagedWithin(ctx, params)
+	if err != nil {
+		return pgxerr.Classify(err, "read who manages the pages", nil, nil)
+	}
+	if slices.ContainsFunc(after, func(id pgtype.UUID) bool { return !slices.Contains(before, id) }) {
+		return document.ErrNoManager
+	}
+	return nil
+}
+
 // moveTo puts cur under parent, whose page is in, at position, keeping
 // the values the new parent's properties read.
 func moveTo(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, parent pgtype.UUID, in *document.Node, position, kind string) (document.Node, error) {
@@ -906,8 +928,11 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 		if m.Parent == cur.Parent && cur.Position > from && (to == "" || cur.Position < to) {
 			return document.ErrNoChange
 		}
-		moved, err = moveTo(ctx, q, org, editor, cur, parent, in, position, "move")
-		if err != nil || m.Parent == cur.Parent || !parent.Valid {
+		err = keepsManagers(ctx, q, org, pid, func() error {
+			moved, err = moveTo(ctx, q, org, editor, cur, parent, in, position, "move")
+			return err
+		})
+		if err != nil || m.Parent == cur.Parent {
 			return err
 		}
 		// A page that goes under a restricted page is no longer open to

@@ -96,6 +96,16 @@ WITH RECURSIVE sub AS (
 )
 SELECT id FROM sub WHERE listed_only ORDER BY id;
 
+-- name: UnmanagedWithin :many
+-- The pages shared only to those listed among a page and the pages under
+-- it that nobody manages (cowork.no_manager).
+WITH RECURSIVE sub AS (
+    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+SELECT id FROM sub WHERE listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(sub.id)) ORDER BY id;
+
 -- name: RevokeSubtreePublications :exec
 -- Takes a page and every page under it off their public links.
 WITH RECURSIVE sub AS (
@@ -155,8 +165,12 @@ SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id =
 UPDATE cowork_nodes SET properties = @properties WHERE org_grn = @org_grn AND id = @id;
 
 -- name: LockMoves :exec
--- Serializes the moves of an organization's pages until the end of the
--- transaction: two moves each lock the page they move and then the page
+-- Serializes what changes where an organization's pages are and who the
+-- lists on them reach, until the end of the transaction: a move, a
+-- restriction, a list, a public link, the trash, and a member or a team
+-- that goes, which takes the same lock (cowork_keep_a_manager,
+-- LockGroupPages). Each then reads what it was asked about as it stands.
+-- Two moves each lock the page they move and then the page
 -- they move it under, in opposite orders, and a cycle of the two is a
 -- deadlock when they meet, so they are taken one at a time.
 SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));

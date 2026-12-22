@@ -2,7 +2,10 @@ package postgres
 
 import (
 	"context"
+	"slices"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -99,21 +102,25 @@ func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete group", org.ErrGroupNotFound,
 		func(q *db.Queries) (int64, error) {
 			// The pages the team is named on lose it with it, and a page
-			// shared only to those listed is never left without a person
-			// or team to manage it: the team is not deleted while it is
-			// the one (ADR-0373, cowork.no_manager).
-			if err := q.LockGroupSharedPages(ctx, g.String()); err != nil {
+			// shared only to those listed is not left without a person to
+			// manage it by that: the team is not deleted while its members
+			// are the ones (ADR-0373, cowork.no_manager).
+			if err := q.LockGroupPages(ctx, g.String()); err != nil {
 				return 0, err
 			}
-			last, err := q.GroupIsLastManager(ctx, g.String())
+			before, err := q.UnmanagedPages(ctx, g.String())
 			if err != nil {
 				return 0, err
 			}
-			if last {
-				return 0, org.ErrGroupManagesPage
-			}
 			if err := q.DeleteGroupShares(ctx, g.String()); err != nil {
 				return 0, err
+			}
+			after, err := q.UnmanagedPages(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if slices.ContainsFunc(after, func(id pgtype.UUID) bool { return !slices.Contains(before, id) }) {
+				return 0, org.ErrGroupManagesPage
 			}
 			return q.DeleteGroup(ctx, g.String())
 		})

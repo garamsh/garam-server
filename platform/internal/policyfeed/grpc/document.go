@@ -101,9 +101,7 @@ func (s *Sender) sendDocumentRestrict(ctx context.Context, a policyfeed.Document
 	listed := grn.New(doc.Organization, "policy", docPolicyID("listed", "", a.Doc)).String()
 	home := grn.New(doc.Organization, "policy", docPolicyID("home", "", a.Doc)).String()
 	if a.Listed {
-		source := fmt.Sprintf(
-			"forbid (principal, action, resource in Iam::Document::%q)\n  unless { principal in Iam::Listing::%q };",
-			a.Doc, listingOf(doc))
+		source := listedForbid(doc, a.Doc)
 		err = s.writeBody(ctx, orgGRN, listed, "document listed only", &policyv1.PolicyBody{
 			Body: &policyv1.PolicyBody_Guardrail{Guardrail: source},
 		})
@@ -143,8 +141,8 @@ func (s *Sender) sendDocumentDefault(ctx context.Context, a policyfeed.DocumentA
 	}
 	if held != "" {
 		source := fmt.Sprintf(
-			"permit (principal is Iam::User in Iam::OrgMembers::%q, action in [%s], resource in Iam::Org::%q)\n  unless { resource in Iam::OrgMembers::%q };",
-			a.Org, actionList(held), a.Org, a.Org)
+			"permit (principal is Iam::User in Iam::OrgMembers::%q, action in [%s], resource in Iam::Org::%q);",
+			a.Org, actionList(held), a.Org)
 		err = s.writeBody(ctx, orgGRN, defaultPolicy(orgGRN, held), "document default "+string(held),
 			&policyv1.PolicyBody{Body: &policyv1.PolicyBody_Permit{Permit: source}})
 		if err != nil {
@@ -202,16 +200,45 @@ func sharePermit(principal, doc string, role cowork.Role) (string, error) {
 // actionList is the actions a role carries, as the Cedar list a permit
 // names.
 func actionList(role cowork.Role) string {
+	return actionNames(role.Actions())
+}
+
+func actionNames(actions []cowork.Action) string {
 	var names []string
-	for _, a := range role.Actions() {
+	for _, a := range actions {
 		names = append(names, fmt.Sprintf("Iam::Action::%q", string(a)))
 	}
 	return strings.Join(names, ", ")
 }
 
-// listingOf is the entity ID of the listing of a page's principals.
-func listingOf(doc grn.GRN) string {
-	return grn.New(doc.Organization, "listing", doc.Identifier).String()
+// listedForbid is the one forbid of a page shared only to those listed:
+// every action on the page and what is under it, unless the principal is
+// in the page's listing of a role that carries the action. A principal
+// who is not listed is refused all of them, and one who is holds no more
+// than the highest role the list gives them, whatever permit reaches the
+// page: a share of a page above or under it, the default role, a role on
+// the organization, or a permit the organization wrote (ADR-0373
+// decision 2). Where restricted pages nest, the forbid of each holds, so
+// the lowest of the lists is the most there is. The role is told by the
+// listing and not by the policy, so its text never changes.
+func listedForbid(doc grn.GRN, docGRN string) string {
+	all := cowork.RoleManage.Actions()
+	passes := make([]string, 0, len(cowork.Roles))
+	for _, role := range cowork.Roles {
+		pass := fmt.Sprintf("principal in Iam::Listing::%q", listingOf(doc, role))
+		if beyond := actionNames(all[len(role.Actions()):]); beyond != "" {
+			pass = fmt.Sprintf("(%s && !(action in [%s]))", pass, beyond)
+		}
+		passes = append(passes, pass)
+	}
+	return fmt.Sprintf("forbid (principal, action, resource in Iam::Document::%q)\n  unless { %s };",
+		docGRN, strings.Join(passes, "\n    || "))
+}
+
+// listingOf is the entity ID of the listing of the principals a page's
+// list gives role.
+func listingOf(doc grn.GRN, role cowork.Role) string {
+	return grn.New(doc.Organization, "listing", doc.Identifier+"-"+string(role)).String()
 }
 
 func sharePolicy(doc grn.GRN, docGRN, principal string, role cowork.Role) string {

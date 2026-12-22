@@ -2280,8 +2280,12 @@ const lockMoves = `-- name: LockMoves :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-// Serializes the moves of an organization's pages until the end of the
-// transaction: two moves each lock the page they move and then the page
+// Serializes what changes where an organization's pages are and who the
+// lists on them reach, until the end of the transaction: a move, a
+// restriction, a list, a public link, the trash, and a member or a team
+// that goes, which takes the same lock (cowork_keep_a_manager,
+// LockGroupPages). Each then reads what it was asked about as it stands.
+// Two moves each lock the page they move and then the page
 // they move it under, in opposite orders, and a cycle of the two is a
 // deadlock when they meet, so they are taken one at a time.
 func (q *Queries) LockMoves(ctx context.Context, orgGrn string) error {
@@ -3145,6 +3149,42 @@ type TrimRunsParams struct {
 func (q *Queries) TrimRuns(ctx context.Context, arg TrimRunsParams) error {
 	_, err := q.db.Exec(ctx, trimRuns, arg.OrgGrn, arg.NodeID, arg.Keep)
 	return err
+}
+
+const unmanagedWithin = `-- name: UnmanagedWithin :many
+WITH RECURSIVE sub AS (
+    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
+    UNION ALL
+    SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
+)
+SELECT id FROM sub WHERE listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(sub.id)) ORDER BY id
+`
+
+type UnmanagedWithinParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+// The pages shared only to those listed among a page and the pages under
+// it that nobody manages (cowork.no_manager).
+func (q *Queries) UnmanagedWithin(ctx context.Context, arg UnmanagedWithinParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, unmanagedWithin, arg.OrgGrn, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unpinNode = `-- name: UnpinNode :exec

@@ -328,13 +328,19 @@ true of the platform.
   with no writer, under the reserved prefix `doc-`: a share, which is a
   permit naming a person, a bot or an `Iam::Team`, "only those listed",
   which is a forbid `unless` the principal is in the page's
-  `Iam::Listing`, a bot's home, which is a forbid `unless` the principal
+  `Iam::Listing` of a role that carries the action, a bot's home, which is a forbid `unless` the principal
   is the bot or its owner, and the organization's default role, which
   is a permit for its members. A member's role holds `document.read`
-  alone. On a page listed only and what is under it neither the default
-  role nor a role on the organization grants anything, so the role its
-  list gives is the most a principal holds there. No page that is listed only is left without a user or a team
-  holding `document.manage` (`cowork.no_manager`). Not built: the owner
+  alone. The role a principal holds on a page does not exceed the role
+  given them by the list of the page, or of any page above it, that is
+  listed only, whether a share of a page above or below, the default role
+  or a role on the organization gives more. No change to a list, a move or
+  a team's deletion leaves a page that is listed only without a member who
+  holds `document.manage` under that rule (`cowork.no_manager`); one whose
+  only manager is suspended, or whose managing team is emptied, has none
+  meanwhile. A restriction the service refuses for good leaves the page
+  and what is under it out of the service, which denies them to everyone.
+  Not built: the owner
   sharing a bot's home with the organization does not narrow the home's
   forbid to its memory page, because no field of the share API says it;
   the permission check asks `document.comment` on the organization only,

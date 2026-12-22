@@ -65,18 +65,16 @@ namespace Iam {
   // A Cowork page (garam-server ADR-0356 decision 9, ADR-0373). Its
   // parent is its parent page or, at the top, the organization, so a
   // policy on a page reaches the pages under it by `in` and a role
-  // linked on the organization reaches every page. A page shared "only
-  // to those listed" is also in its organization's members, which no
-  // other resource is, so the default role, a permit for those members
-  // on the organization, is told from a share by `unless { resource in
-  // OrgMembers }` and the list is the most a person holds there. The
-  // platform feeds it on create, on move and on purge.
+  // linked on the organization reaches every page. The platform feeds it
+  // on create, on move and on purge.
   @grn("document") @caller("platform")
-  entity Document in [Document, Org, OrgMembers] { org: Org };
-  // The principals one page's share lists where the page is shared "only
-  // to those listed": a person, a bot or a team is in it as it is in a
-  // team. The forbid on the page passes a principal in it. Its GRN's type
-  // segment is `listing`, since `group` names a team.
+  entity Document in [Document, Org] { org: Org };
+  // The principals one page's share lists with one role where the page is
+  // shared "only to those listed": a person, a bot or a team is in it as
+  // it is in a team. A page has four, one for each role, and the forbid
+  // on the page passes a principal in one for the actions of its role
+  // alone, whatever permits reach the page. Its GRN's type segment is
+  // `listing`, since `group` names a team.
   @grn("listing") @caller("platform")
   entity Listing in [Org] { org: Org };
 

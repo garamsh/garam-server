@@ -207,6 +207,9 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 	}
 	var out document.Sharing
 	err = s.tx(ctx, org, "share page", func(q *db.Queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		_, pid, err := shareable(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -252,20 +255,25 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 				return pgxerr.Classify(err, "take back the public links", nil, nil)
 			}
 		}
-		if listed != was {
-			if err := q.SetNodeListedOnly(ctx, db.SetNodeListedOnlyParams{ID: pid, OrgGrn: org.String(), ListedOnly: listed}); err != nil {
+		if err := keepsManagers(ctx, q, org, pid, func() error {
+			if listed != was {
+				if err := q.SetNodeListedOnly(ctx, db.SetNodeListedOnlyParams{ID: pid, OrgGrn: org.String(), ListedOnly: listed}); err != nil {
+					return pgxerr.Classify(err, "share page", nil, nil)
+				}
+			}
+			if err := q.KeepNodeShares(ctx, db.KeepNodeSharesParams{NodeID: pid, Keep: ids}); err != nil {
 				return pgxerr.Classify(err, "share page", nil, nil)
 			}
-		}
-		if err := q.KeepNodeShares(ctx, db.KeepNodeSharesParams{NodeID: pid, Keep: ids}); err != nil {
-			return pgxerr.Classify(err, "share page", nil, nil)
-		}
-		for _, d := range shares {
-			if err := q.PutNodeShare(ctx, db.PutNodeShareParams{
-				NodeID: pid, RecipientGrn: d.Recipient, Role: string(d.Role), SharedBy: by,
-			}); err != nil {
-				return pgxerr.Classify(err, "share page", nil, nil)
+			for _, d := range shares {
+				if err := q.PutNodeShare(ctx, db.PutNodeShareParams{
+					NodeID: pid, RecipientGrn: d.Recipient, Role: string(d.Role), SharedBy: by,
+				}); err != nil {
+					return pgxerr.Classify(err, "share page", nil, nil)
+				}
 			}
+			return nil
+		}); err != nil {
+			return err
 		}
 		out, err = readSharing(ctx, q, org, pid)
 		return err

@@ -71,7 +71,8 @@ SELECT t, id FROM (
 	UNION ALL SELECT 'Iam::BotLink', grn FROM registered_bots
 	UNION ALL SELECT 'Iam::TeamLink', group_grn || ' ' || resource_grn FROM group_grants
 	UNION ALL SELECT 'Iam::Document', cowork_document_grn(org_grn, id) FROM cowork_nodes
-	UNION ALL SELECT 'Iam::Listing', cowork_listing_grn(org_grn, id) FROM cowork_nodes WHERE listed_only
+	UNION ALL SELECT 'Iam::Listing', cowork_listing_grn(org_grn, id, role)
+		FROM cowork_nodes, unnest(ARRAY['view', 'comment', 'edit', 'manage']) AS role WHERE listed_only
 	UNION ALL SELECT 'Iam::DocumentAccess', 'restrict ' || cowork_document_grn(n.org_grn, n.id)
 		FROM cowork_nodes n
 		WHERE n.listed_only OR EXISTS (SELECT 1 FROM cowork_nodes m

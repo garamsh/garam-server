@@ -23,7 +23,6 @@ const MANAGE: &str = "iam:document.manage";
 const PLAN: Named = ("Iam::Document", "grn:acme/iam/document/plan");
 const SUB: Named = ("Iam::Document", "grn:acme/iam/document/sub");
 const SECRET: Named = ("Iam::Document", "grn:acme/iam/document/secret");
-const SECRET_LISTING: Named = ("Iam::Listing", "grn:acme/iam/listing/secret");
 const HOME: Named = ("Iam::Document", "grn:acme/iam/document/home");
 const MEMORY: Named = ("Iam::Document", "grn:acme/iam/document/memory");
 
@@ -40,34 +39,50 @@ fn page(named: Named, parent: Named) -> Value {
 }
 
 /// The fixture's directory with the pages above and with lee and kim
-/// in the listing of the secret page; `under_plan` says where `sub` is.
+/// listed on the secret page with view; `sub_under` says where `sub` is.
 fn world_with(sub_under: Named) -> World {
+    listing(
+        sub_under,
+        &[(LEE, "secret", "view"), (KIM, "secret", "view")],
+    )
+}
+
+/// The GRN of the listing of the principals a page's list gives a role.
+fn listed(page: &str, role: &str) -> String {
+    format!("grn:acme/iam/listing/{page}-{role}")
+}
+
+/// The fixture's directory with the pages above, each of `on` a
+/// principal, a page whose list holds it and the role it has there.
+fn listing(sub_under: Named, on: &[(Named, &str, &str)]) -> World {
     let mut directory = directory();
     let entities = directory.as_array_mut().expect("a list of entities");
     for entry in entities.iter_mut() {
         let id = entry["uid"]["id"].as_str().unwrap_or_default().to_owned();
-        if id == LEE.1 || id == KIM.1 {
-            entry["parents"]
-                .as_array_mut()
-                .expect("parents")
-                .push(reference(SECRET_LISTING));
+        for (who, page, role) in on {
+            if id == who.1 {
+                entry["parents"]
+                    .as_array_mut()
+                    .expect("parents")
+                    .push(json!({"type": "Iam::Listing", "id": listed(page, role)}));
+            }
+        }
+    }
+    for page in ["plan", "sub", "secret"] {
+        for role in ["view", "comment", "edit", "manage"] {
+            entities.push(json!({
+                "uid": {"type": "Iam::Listing", "id": listed(page, role)},
+                "attrs": {"org": {"__entity": reference(ACME)}},
+                "parents": [reference(ACME)],
+            }));
         }
     }
     entities.extend([
         page(PLAN, ACME),
         page(SUB, sub_under),
-        json!({
-            "uid": reference(SECRET),
-            "attrs": {"org": {"__entity": reference(ACME)}},
-            "parents": [reference(ACME), reference(ACME_MEMBERS)],
-        }),
+        page(SECRET, ACME),
         page(HOME, ACME),
         page(MEMORY, HOME),
-        json!({
-            "uid": reference(SECRET_LISTING),
-            "attrs": {"org": {"__entity": reference(ACME)}},
-            "parents": [reference(ACME)],
-        }),
     ]);
     let engine = decision::Engine::load().expect("the system tier loads");
     let entities = engine.entities(directory).expect("the directory conforms");
@@ -76,6 +91,62 @@ fn world_with(sub_under: Named) -> World {
 
 fn world() -> World {
     world_with(PLAN)
+}
+
+/// The forbid the platform writes for a page shared only to those
+/// listed, as `listedForbid` in platform/internal/policyfeed/grpc words
+/// it (`TestSendDocumentAccess_TheRestrictionIsTheForbidTheDecisionsRead`
+/// holds the two together).
+fn restricted(page: &str) -> cedar_policy::Policy {
+    let of = |role: &str| format!("principal in Iam::Listing::\"{}\"", listed(page, role));
+    policy(
+        &format!("doc-listed-{page}"),
+        &format!(
+            r#"forbid (principal, action, resource in Iam::Document::"grn:acme/iam/document/{page}")
+  unless {{ ({view} && !(action in [Iam::Action::"document.comment", Iam::Action::"document.write", Iam::Action::"document.manage"]))
+    || ({comment} && !(action in [Iam::Action::"document.write", Iam::Action::"document.manage"]))
+    || ({edit} && !(action in [Iam::Action::"document.manage"]))
+    || {manage} }};"#,
+            view = of("view"),
+            comment = of("comment"),
+            edit = of("edit"),
+            manage = of("manage"),
+        ),
+    )
+}
+
+/// The permit of a share of a page with a principal, the scope of whom is
+/// `who`, by a role.
+fn shared(who: &str, page: &str, role: &str) -> cedar_policy::Policy {
+    let place = ROLES.iter().position(|r| *r == role).expect("a role");
+    let actions: Vec<String> = [READ, COMMENT, WRITE, MANAGE][..=place]
+        .iter()
+        .map(|a| format!("Iam::Action::\"{}\"", a.trim_start_matches("iam:")))
+        .collect();
+    policy(
+        &format!("doc-share-{role}-{page}-{}", who.len()),
+        &format!(
+            r#"permit ({who}, action in [{}], resource in Iam::Document::"grn:acme/iam/document/{page}");"#,
+            actions.join(", ")
+        ),
+    )
+}
+
+const ROLES: [&str; 4] = ["view", "comment", "edit", "manage"];
+const IS_LEE: &str = r#"principal == Iam::User::"grn:acme/iam/user/lee""#;
+const IS_BOT: &str = r#"principal == Iam::Bot::"grn:acme/iam/bot/bot""#;
+const IN_ENG: &str = r#"principal in Iam::Team::"grn:acme/iam/group/eng""#;
+
+/// The strongest role whose actions `who` holds on a page, "" for none.
+fn role(world: &World, policies: &Policies, who: Named, what: Named) -> &'static str {
+    let mut held = "";
+    for (action, role) in [READ, COMMENT, WRITE, MANAGE].into_iter().zip(ROLES) {
+        if !allowed(world, policies, who, action, what) {
+            break;
+        }
+        held = role;
+    }
+    held
 }
 
 fn members(who: &[Named]) -> Vec<RoleLink> {
@@ -176,14 +247,7 @@ fn a_bot_is_shared_a_page_as_a_person_is() {
 #[test]
 fn only_those_listed_forbids_everyone_not_in_the_listing_even_an_owner() {
     let world = world();
-    let listed = policy(
-        "doc-listed-1",
-        r#"forbid (
-            principal,
-            action,
-            resource in Iam::Document::"grn:acme/iam/document/secret"
-        ) unless { principal in Iam::Listing::"grn:acme/iam/listing/secret" };"#,
-    );
+    let listed = restricted("secret");
     let share = |id: &str, who: Named| {
         policy(
             id,
@@ -221,7 +285,7 @@ fn only_those_listed_forbids_everyone_not_in_the_listing_even_an_owner() {
     assert_eq!(refused.outcome, Outcome::Deny);
     assert_eq!(
         refused.reasons,
-        vec![Reason::Policy(PolicyId::new("doc-listed-1"))]
+        vec![Reason::Policy(PolicyId::new("doc-listed-secret"))]
     );
     assert!(allowed(&world, &policies, PEER, READ, PLAN), "beside it");
 }
@@ -268,8 +332,7 @@ fn the_default_role_is_one_permit_for_the_members_of_the_organization() {
             principal is Iam::User in Iam::OrgMembers::"grn:root/iam/org/acme",
             action in [Iam::Action::"document.read", Iam::Action::"document.comment"],
             resource in Iam::Org::"grn:root/iam/org/acme"
-        )
-        unless { resource in Iam::OrgMembers::"grn:root/iam/org/acme" };"#,
+        );"#,
     );
     let policies = world.compose(&members(&[LEE]), &[default]);
 
@@ -330,8 +393,7 @@ fn on_a_page_listed_only_the_list_is_the_most_a_person_holds() {
             action in [Iam::Action::"document.read", Iam::Action::"document.comment",
                        Iam::Action::"document.write"],
             resource in Iam::Org::"grn:root/iam/org/acme"
-        )
-        unless { resource in Iam::OrgMembers::"grn:root/iam/org/acme" };"#,
+        );"#,
     );
     let view = policy(
         "doc-share-view-1",
@@ -341,11 +403,7 @@ fn on_a_page_listed_only_the_list_is_the_most_a_person_holds() {
             resource in Iam::Document::"grn:acme/iam/document/secret"
         );"#,
     );
-    let listed = policy(
-        "doc-listed-1",
-        r#"forbid (principal, action, resource in Iam::Document::"grn:acme/iam/document/secret")
-            unless { principal in Iam::Listing::"grn:acme/iam/listing/secret" };"#,
-    );
+    let listed = restricted("secret");
     let policies = world.compose(&members(&[LEE]), &[default, view, listed]);
 
     assert!(allowed(&world, &policies, LEE, READ, SECRET));
@@ -369,11 +427,7 @@ fn on_a_page_listed_only_no_role_of_the_organization_adds_to_the_list() {
             resource in Iam::Document::"grn:acme/iam/document/secret"
         );"#,
     );
-    let listed = policy(
-        "doc-listed-1",
-        r#"forbid (principal, action, resource in Iam::Document::"grn:acme/iam/document/secret")
-            unless { principal in Iam::Listing::"grn:acme/iam/listing/secret" };"#,
-    );
+    let listed = restricted("secret");
     let shared = [view, listed];
     for role in [Role::Owner, Role::Admin, Role::Member, Role::Worker] {
         let links = [link(role, RoleScope::Organization, LEE, ACME)];
@@ -392,4 +446,126 @@ fn on_a_page_listed_only_no_role_of_the_organization_adds_to_the_list() {
         allowed(&world, &policies, LEE, MANAGE, PLAN),
         "a page not listed only is the owner's by their role"
     );
+}
+
+/// ADR-0373 decision 2: whatever gives a principal a role, on a page above
+/// the restricted one, on it or on one under it, the list caps it.
+#[test]
+fn no_share_above_on_or_under_a_restricted_page_exceeds_its_list() {
+    // `sub` is under `plan`. The list of one gives lee view, and a share
+    // of the other manage.
+    let above = listing(PLAN, &[(LEE, "sub", "view")]);
+    let policies = above.compose(
+        &members(&[LEE]),
+        &[
+            restricted("sub"),
+            shared(IS_LEE, "sub", "view"),
+            shared(IS_LEE, "plan", "manage"),
+        ],
+    );
+    assert_eq!(role(&above, &policies, LEE, PLAN), "manage", "the control");
+    assert_eq!(role(&above, &policies, LEE, SUB), "view", "a share above");
+
+    let under = listing(PLAN, &[(LEE, "plan", "view")]);
+    let policies = under.compose(
+        &members(&[LEE]),
+        &[
+            restricted("plan"),
+            shared(IS_LEE, "plan", "view"),
+            shared(IS_LEE, "sub", "manage"),
+        ],
+    );
+    assert_eq!(role(&under, &policies, LEE, SUB), "view", "a share under");
+    assert_eq!(role(&under, &policies, LEE, PLAN), "view");
+}
+
+/// Where restricted pages nest, the lowest list is the most there is, and
+/// each role is held to it.
+#[test]
+fn the_lowest_of_the_lists_above_a_page_is_the_most_it_gives() {
+    for (cap, name) in ROLES.into_iter().enumerate() {
+        let world = listing(SECRET, &[(LEE, "secret", name), (LEE, "sub", "manage")]);
+        let policies = world.compose(
+            &members(&[LEE]),
+            &[
+                restricted("secret"),
+                restricted("sub"),
+                shared(IS_LEE, "secret", "manage"),
+                shared(IS_LEE, "sub", "manage"),
+            ],
+        );
+        assert_eq!(role(&world, &policies, LEE, SUB), ROLES[cap]);
+        assert_eq!(role(&world, &policies, LEE, SECRET), ROLES[cap]);
+    }
+}
+
+/// A person listed twice, by name and through a team, holds the higher
+/// role of the two, and one who is listed by name alone their own.
+#[test]
+fn listed_by_name_and_through_a_team_the_higher_role_is_held() {
+    let eng: Named = ("Iam::Team", "grn:acme/iam/group/eng");
+    let world = listing(
+        PLAN,
+        &[
+            (KIM, "secret", "view"),
+            (eng, "secret", "edit"),
+            (LEE, "secret", "comment"),
+        ],
+    );
+    let everybody = r#"principal in Iam::OrgMembers::"grn:root/iam/org/acme""#;
+    let policies = world.compose(
+        &members(&[LEE, KIM]),
+        &[restricted("secret"), shared(everybody, "secret", "manage")],
+    );
+    assert_eq!(role(&world, &policies, KIM, SECRET), "edit", "eng gives it");
+    assert_eq!(role(&world, &policies, LEE, SECRET), "comment");
+}
+
+/// A bot is capped as a person is, by name and through its team.
+#[test]
+fn a_bot_is_held_to_the_list_as_a_person_is() {
+    let world = listing(PLAN, &[(BOT, "plan", "view")]);
+    let policies = world.compose(
+        &[worker(BOT)],
+        &[
+            restricted("plan"),
+            shared(IS_BOT, "sub", "edit"),
+            shared(IN_ENG, "sub", "edit"),
+        ],
+    );
+    assert_eq!(role(&world, &policies, BOT, SUB), "view");
+    assert_eq!(role(&world, &policies, PEER, SUB), "", "not listed");
+}
+
+/// The cap is a forbid, so a permit an organization writes itself, on the
+/// organization, passes it no more than a share does.
+#[test]
+fn a_permit_an_organization_writes_is_held_to_the_list() {
+    let world = listing(PLAN, &[(LEE, "secret", "view")]);
+    let own = policy(
+        "acme-own",
+        r#"permit (
+            principal == Iam::User::"grn:acme/iam/user/lee",
+            action,
+            resource in Iam::Org::"grn:root/iam/org/acme"
+        );"#,
+    );
+    let policies = world.compose(&members(&[LEE]), &[own, restricted("secret")]);
+    assert_eq!(role(&world, &policies, LEE, PLAN), "manage", "the control");
+    assert_eq!(role(&world, &policies, LEE, SECRET), "view");
+    assert_eq!(role(&world, &policies, PEER, SECRET), "", "not listed");
+}
+
+/// A page the service was never given, or was told is gone, is nobody's:
+/// the platform withholds the page of a restriction the service refused.
+#[test]
+fn a_page_the_service_does_not_hold_is_denied_whoever_asks() {
+    let world = world();
+    let absent: Named = ("Iam::Document", "grn:acme/iam/document/absent");
+    let policies = world.compose(
+        &[link(Role::Owner, RoleScope::Organization, LEE, ACME)],
+        &[shared(IS_LEE, "absent", "manage")],
+    );
+    assert_eq!(role(&world, &policies, LEE, PLAN), "manage", "the control");
+    assert_eq!(role(&world, &policies, LEE, absent), "");
 }

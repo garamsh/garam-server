@@ -36,6 +36,9 @@ DROP TRIGGER policy_outbox_cowork_shares ON cowork_shares;
 DROP FUNCTION policy_outbox_track_cowork_share();
 DROP TRIGGER policy_outbox_cowork_nodes ON cowork_nodes;
 DROP FUNCTION policy_outbox_track_cowork_node();
+DROP TRIGGER policy_outbox_refused_restriction ON policy_outbox;
+DROP FUNCTION policy_outbox_track_refused_restriction();
+DROP FUNCTION policy_outbox_mark_subtree(uuid);
 
 DROP FUNCTION policy_entity_state(text, text);
 CREATE FUNCTION policy_entity_state(p_type text, p_id text)
@@ -159,8 +162,13 @@ ALTER TABLE policy_outbox ADD CONSTRAINT policy_outbox_set_aside_check CHECK (
          OR entity_type IN ('Iam::RoleLink', 'Iam::ScopedRoleLink', 'Iam::BotLink',
                             'Iam::TeamLink')));
 
+DROP FUNCTION policy_document_shut(uuid);
+DROP FUNCTION cowork_shares_an_org(text, text);
+DROP FUNCTION cowork_managers(uuid);
+DROP FUNCTION cowork_list_rank(uuid, text);
+DROP FUNCTION cowork_role_rank(text);
 DROP FUNCTION cowork_document_id(text);
-DROP FUNCTION cowork_listing_grn(text, uuid);
+DROP FUNCTION cowork_listing_grn(text, uuid, text);
 DROP FUNCTION cowork_document_grn(text, uuid);
 
 DELETE FROM cowork_shares WHERE split_part(recipient_grn, '/', 3) NOT IN ('user', 'bot');
@@ -169,5 +177,6 @@ UPDATE cowork_shares SET role = 'edit' WHERE role = 'manage';
 ALTER TABLE cowork_shares DROP CONSTRAINT cowork_shares_role_check;
 ALTER TABLE cowork_shares ADD CONSTRAINT cowork_shares_role_check CHECK (role IN ('comment', 'edit'));
 
+ALTER TABLE cowork_publications DROP COLUMN restricted;
 ALTER TABLE cowork_nodes DROP COLUMN listed_only;
 ALTER TABLE orgs DROP COLUMN cowork_default_role;
