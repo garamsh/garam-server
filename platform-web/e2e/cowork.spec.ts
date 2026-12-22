@@ -1,5 +1,5 @@
 import { axeViolations, expectHydrated, useTheme } from "./axe";
-import { makePage, readPage } from "./cowork";
+import { makePage, readPage, readSharing } from "./cowork";
 import { expect, holdSession, test } from "./fixtures";
 import { seedMember } from "./seed";
 
@@ -80,6 +80,12 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByRole("menuitem", { name: "View" }).click();
       await expect(row.getByRole("button", { name: "View" })).toBeVisible();
       expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
+      // The screen shows a role before the server holds it.
+      await expect
+        .poll(async () =>
+          (await readSharing(signedIn, made.id)).shares.map((s) => s.role),
+        )
+        .toContain("view");
 
       await context.clearCookies();
       await holdSession(context, baseURL, member.sessionToken);
