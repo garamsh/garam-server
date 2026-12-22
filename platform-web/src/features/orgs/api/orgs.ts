@@ -122,6 +122,8 @@ export const GroupParser = parserFor<Group>()(
     grn: GrnParser,
     name: z.string(),
     orgGrn: GrnParser,
+    parent: GrnParser.nullable(),
+    path: z.array(z.string()),
     roles: z.array(RoleParser),
     grants: z.array(GroupGrantParser),
   }),

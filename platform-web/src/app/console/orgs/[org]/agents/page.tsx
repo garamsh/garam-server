@@ -10,7 +10,7 @@ import {
   lookupAgents,
   lookupChatBots,
   lookupOperators,
-  lookupPresence,
+  lookupStatuses,
   lookupRegisteredBots,
   slugFromGrn,
   type ChatBot,
@@ -37,6 +37,7 @@ import {
   clusterBotState,
   reportedSetups,
   registeredBotState,
+  shownState,
 } from "../../../_components/bot-states";
 
 /** Head metadata for the agents route; Next.js reads it by name. */
@@ -77,7 +78,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     lookupAgents(org),
     lookupChatBots(org),
     lookupRegisteredBots(org),
-    lookupPresence(org),
+    lookupStatuses(org),
     lookupOperators(org),
     readMemberChoices(org, query.team, {
       create: { action: "iam:bot.create" },
@@ -134,13 +135,14 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     const assignee = agent?.assignment?.assigneeGrn ?? "";
     const place = holder?.name ?? null;
     const health = agentHealth(entry.reported, agent, place, t);
+    const shown = shownState(health, presence, entry.grn, t);
     return {
       kind: "agent",
       grn: entry.grn,
       identifier: entry.identifier,
       name: agentDisplayName(entry),
       href: orgHref(org, `agents/${entry.identifier}`),
-      status: { tone: health.tone, label: health.label },
+      status: shown,
       runsOn:
         holder === null
           ? { key: NOWHERE, label: t("agentPage.list.nowhere") }
@@ -148,7 +150,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       profile: {
         grn: entry.grn,
         name: agentDisplayName(entry),
-        state: { tone: health.tone, label: health.label },
+        state: shown,
         detail: health.detail,
         place: "cluster",
         placeName: holder?.name ?? null,
@@ -165,7 +167,9 @@ export default async function AgentsPage({ params, searchParams }: Params) {
   const all = [
     ...records.filter((row) => !owned.some((bot) => bot.grn === row.grn)),
     ...(await Promise.all(
-      declared.map((bot) => clusterBotRow(org, bot, mayPost, t, reportedSetup)),
+      declared.map((bot) =>
+        clusterBotRow(org, bot, presence, mayPost, t, reportedSetup),
+      ),
     )),
     ...owned
       .filter((bot) => bot.state === "active")
@@ -256,11 +260,13 @@ export default async function AgentsPage({ params, searchParams }: Params) {
 async function clusterBotRow(
   org: string,
   bot: ChatBot,
+  presence: Awaited<ReturnType<typeof lookupStatuses>>,
   mayPost: boolean,
   t: ReturnType<typeof translator>,
   reportedSetup: ReturnType<typeof reportedSetups>,
 ): Promise<MemberRow> {
   const state = await clusterBotState(org, bot, t, reportedSetup);
+  const shown = shownState(state, presence, bot.grn, t);
   // Its page, on the settings tab where the caller has one.
   const settingsHref = orgHref(
     org,
@@ -272,13 +278,13 @@ async function clusterBotRow(
     identifier: slugFromGrn(bot.grn),
     name: bot.name,
     href: chatHref(org, bot.grn),
-    status: { tone: state.tone, label: state.label },
+    status: shown,
     runsOn: { key: slugFromGrn(bot.instance), label: bot.instanceName },
     declaredSettingsHref: settingsHref,
     profile: {
       grn: bot.grn,
       name: bot.name,
-      state: { tone: state.tone, label: state.label },
+      state: shown,
       detail: state.sentence,
       place: "cluster",
       placeName: bot.instanceName,
@@ -296,23 +302,23 @@ async function clusterBotRow(
 function registeredBotRow(
   org: string,
   bot: RegisteredBot,
-  presence: Awaited<ReturnType<typeof lookupPresence>>,
+  presence: Awaited<ReturnType<typeof lookupStatuses>>,
   mayPost: boolean,
   t: ReturnType<typeof translator>,
 ): MemberRow {
-  const { tone, label } = registeredBotState(bot, presence, t);
+  const { tone, label, working } = registeredBotState(bot, presence, t);
   return {
     kind: "agent",
     grn: bot.grn,
     identifier: slugFromGrn(bot.grn),
     name: bot.name,
     href: chatHref(org, bot.grn),
-    status: { tone, label },
+    status: { tone, label, working },
     runsOn: { key: "owner-pc", label: t("botProfile.place.pc") },
     profile: {
       grn: bot.grn,
       name: bot.name,
-      state: { tone, label },
+      state: { tone, label, working },
       detail: null,
       place: "pc",
       placeName: null,
