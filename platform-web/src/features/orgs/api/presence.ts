@@ -43,14 +43,17 @@ const StatusesParser = parserFor<Statuses>()(
 /**
  * `lookupPresence` asking also who is at work (`states=working`), which
  * a garam that does not serve it answers as `online`.
+ * `signal` bounds how long it is waited for.
  */
 export async function lookupStatuses(
   org: string,
+  signal?: AbortSignal,
 ): Promise<RefusableRead<ReadonlyMap<string, FaceStatus>>> {
   const read = await refusableRead(
     garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/presence?states=working`,
       StatusesParser,
+      { signal },
     ),
   );
   if (read.status !== "ok") return read;

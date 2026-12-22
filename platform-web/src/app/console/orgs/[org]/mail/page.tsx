@@ -12,6 +12,7 @@ import { Banner } from "@garam/design/components/banner";
 
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
+import { UnreadLine } from "../../../_components/unread-line";
 import { ListPage } from "../../../_components/templates/list-page";
 import { MailHeader } from "./_components/mail-header";
 
@@ -22,7 +23,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams?: Promise<{ page?: string; tab?: string }>;
+  searchParams?: Promise<{
+    page?: string;
+    tab?: string;
+    /** Organizations asked for again, each read alone. */
+    retry?: string | string[];
+  }>;
 };
 
 /**
@@ -35,7 +41,8 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const { org } = await params;
   // The page older than the one before it, by the token that page
   // answered.
-  const { page: older, tab } = (await searchParams) ?? {};
+  const { page: older, tab, retry } = (await searchParams) ?? {};
+  const asked = [retry ?? []].flat();
   const locale = await readLocale();
   const t = translator(locale);
   const [read, served, session] = await Promise.all([
@@ -81,7 +88,46 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     );
   }
 
-  const mail = read.data.mail;
+  // An organization asked for again is read alone, with the token this
+  // page was asked with.
+  const lacking = (read.data.orgs ?? []).filter((one) => one.state !== "read");
+  const alone = await Promise.all(
+    lacking
+      .filter((one) => asked.includes(one.org))
+      .map(async (one) => ({
+        org: one.org,
+        read: await lookupMyOrgMail(older, one.org),
+      })),
+  );
+  const found = alone.flatMap((one) =>
+    one.read.status === "ok" &&
+    one.read.data.orgs?.every((o) => o.state === "read") !== false
+      ? [{ org: one.org, mail: one.read.data.mail }]
+      : [],
+  );
+  const missed = lacking.filter(
+    (one) => !found.some((part) => part.org === one.org),
+  );
+  const mail =
+    found.length === 0
+      ? read.data.mail
+      : [
+          ...new Map(
+            [...read.data.mail, ...found.flatMap((part) => part.mail)].map(
+              (one) => [one.id, one],
+            ),
+          ).values(),
+        ].sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt));
+  const outside =
+    read.data.outsideOrgs !== undefined && read.data.outsideOrgs !== "read";
+  // This page again, reading those organizations alone.
+  const again = (...orgs: string[]) => {
+    const query = new URLSearchParams();
+    if (older) query.set("page", older);
+    if (inbox) query.set("tab", "notices");
+    for (const one of new Set([...asked, ...orgs])) query.append("retry", one);
+    return orgHref(org, query.size ? `mail?${query}` : "mail");
+  };
   const olderHref = read.data.nextPageToken
     ? orgHref(
         org,
@@ -90,11 +136,27 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     : undefined;
   return framed(
     <>
-      {mail.length === 0 ? (
+      {missed.map((one) => (
+        <UnreadLine
+          key={one.org}
+          words={t("orgMail.orgUnread", { name: one.name })}
+          retry={t("orgMail.retry")}
+          retryName={t("orgMail.retryOrg", { name: one.name })}
+          again={again(one.org)}
+        />
+      ))}
+      {outside && (
+        <UnreadLine
+          words={t("orgMail.outsideUnread")}
+          retry={t("orgMail.retry")}
+          again={again()}
+        />
+      )}
+      {mail.length === 0 && missed.length === 0 && !outside ? (
         <p role="note" className="text-muted-foreground">
           {t("orgMail.none")}
         </p>
-      ) : (
+      ) : mail.length === 0 ? null : (
         <ul aria-label={t("orgMail.title")} className="flex flex-col gap-4">
           {mail.map((one) => (
             <li key={one.id}>

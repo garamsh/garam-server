@@ -98,6 +98,38 @@ describe("the mail an administrator sent to every member", () => {
     ).toHaveAttribute("href", "/console/inbox?org=acme");
   });
 
+  it("names an organization whose mail was not read, and reads it alone again", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/v1/me/org-mail`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has("org")
+            ? { mail: [mail("m2", "globex", "Globex only")] }
+            : {
+                mail: [mail("m1", "acme", "Welcome")],
+                orgs: [{ org: "globex", name: "Globex", state: "slow" }],
+              },
+        ),
+      ),
+    );
+
+    await renderServerComponent(OrgMailPage(params));
+    expect(screen.getByText("Globex's mail didn't load")).toBeInTheDocument();
+    const again = screen.getByRole("link", { name: "Try again: Globex" });
+    const href = new URL(again.getAttribute("href") ?? "", "http://x");
+    expect(href.searchParams.get("retry")).toBe("globex");
+    cleanup();
+
+    await renderServerComponent(
+      OrgMailPage({
+        ...params,
+        searchParams: Promise.resolve({ retry: "globex" }),
+      }),
+    );
+    expect(screen.getByText("Globex only")).toBeInTheDocument();
+    expect(screen.queryByText("Globex's mail didn't load")).toBeNull();
+  });
+
   it("says when no one has mailed every member", async () => {
     language.value = "en";
     answer([]);

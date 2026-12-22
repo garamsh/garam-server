@@ -42,7 +42,7 @@ export function ThreadFrame({
   /** The bot's profile; none where the other end is not a bot. */
   profile: BotProfile | null;
   /** The chat as the list has it, with its organization and teams. */
-  whose?: ShellChat;
+  whose?: Pick<ShellChat, "org" | "orgName" | "teams" | "moreTeams">;
   /** What stands under the messages; none where they were not read. */
   foot?: React.ReactNode;
   children: React.ReactNode;

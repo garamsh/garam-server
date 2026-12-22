@@ -62,6 +62,7 @@ import {
   rememberChosen,
   useConsoleLocation,
   useMenuOrg,
+  useMyChats,
   useOrgShell,
 } from "./org-shell";
 import { OrgTile } from "./org-tile";
@@ -312,6 +313,7 @@ function EntryNode({
   const t = useTranslator();
   const location = useConsoleLocation();
   const shell = useOrgShell(org);
+  const chats = useMyChats(org);
   const openChat = useSearchParams().get("with");
   const inChat = openChat !== null;
   const shown = shownItems(entry, role, hidden);
@@ -396,7 +398,7 @@ function EntryNode({
       {unfolded && (
         <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
           {sublist === "chat" ? (
-            <ChatList org={org} chats={shell?.chats} onNavigate={onNavigate} />
+            <ChatList org={org} chats={chats} onNavigate={onNavigate} />
           ) : sublist === "cowork" ? (
             <CoworkColumn onNavigate={onNavigate} />
           ) : (

@@ -17,6 +17,7 @@ import {
   slugFromGrn,
   tasksServed,
   type ChatMessages,
+  type MyChatList,
   type CoworkPerson,
   type RefusableRead,
 } from "@/features/orgs";
@@ -117,19 +118,31 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const t = translator(locale);
   const open = query.with;
 
-  const [chats, members, agents, bots, chatBots, groups, session, thread] =
-    await Promise.all([
-      lookupMyChats(),
-      lookupOrgMembers(org),
-      lookupAgents(org),
-      lookupRegisteredBots(org),
-      lookupChatBots(org),
-      lookupGroups(org),
-      sessionOrOutage(),
-      open
-        ? lookupChatMessages(org, open, query.page)
-        : Promise.resolve(undefined),
-    ]);
+  const [
+    chats,
+    mine,
+    members,
+    agents,
+    bots,
+    chatBots,
+    groups,
+    session,
+    thread,
+  ] = await Promise.all([
+    lookupMyChats(),
+    // The caller's chats of every organization answer empty for one
+    // whose chat they may not read, so this one is asked about.
+    checkPermissions(org, { read: { action: "iam:chat.read" } }),
+    lookupOrgMembers(org),
+    lookupAgents(org),
+    lookupRegisteredBots(org),
+    lookupChatBots(org),
+    lookupGroups(org),
+    sessionOrOutage(),
+    open
+      ? lookupChatMessages(org, open, query.page)
+      : Promise.resolve(undefined),
+  ]);
   const { nameOf, candidates: startable } = chatNames({
     members,
     agents,
@@ -145,13 +158,12 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     latest: "",
   });
   // An open conversation is drawn without the list, which is not on it.
-  if (
-    chats.status === "forbidden" ||
-    (chats.status === "unreachable" && open === undefined)
-  ) {
+  const forbidden =
+    chats.status === "forbidden" || mine.get("read") === "denied";
+  if (forbidden || (chats.status === "unreachable" && open === undefined)) {
     return whole(
       <Pane t={t} title={t("chat.title")}>
-        <Failed status={chats.status} t={t} />
+        <Failed status={forbidden ? "forbidden" : "unreachable"} t={t} />
       </Pane>,
     );
   }
@@ -164,7 +176,10 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const listedChats = shellChats(listed, timeZone);
   if (open === undefined || thread === undefined) {
     const newChat = orgHref(org, "chat?new=1");
-    if (candidates.length === 0 && listed.conversations.length === 0) {
+    // None listed is none there only where every organization was read.
+    const none =
+      listed.conversations.length === 0 && listedChats.missed.length === 0;
+    if (candidates.length === 0 && none) {
       // Nothing to open and nobody to start one with: one line, and
       // where a bot is made.
       return whole(
@@ -188,7 +203,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     );
     // With no chat at all there is nothing for a dialog to lie over, so
     // the pane lists the bots however the page was asked for.
-    if (listed.conversations.length === 0) {
+    if (none) {
       return whole(
         <Pane t={t}>
           <section
@@ -256,8 +271,11 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     name: nameOf(open),
     caption: kind === "team" ? t("chat.group") : null,
     profile: bot?.profile ?? null,
-    // Where the chat is on the first page, whose it is comes with it.
-    whose: listedChats.rows.find((c) => c.org === org && c.with === open),
+    // Where the chat is on the first page, whose it is comes with it;
+    // elsewhere it is still said which organization it is in.
+    whose:
+      listedChats.rows.find((c) => c.org === org && c.with === open) ??
+      organizationOf(org, listed),
   };
   // Without the session nobody's words are known to be the reader's.
   const page: RefusableRead<ChatMessages> =
@@ -329,6 +347,16 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       page.status === "unreachable" ? "failed" : missed ? "partial" : "whole",
     latest: last?.id ?? "",
   };
+}
+
+/** The organization a chat is in, where the list names it. */
+function organizationOf(org: string, listed: MyChatList) {
+  const orgName =
+    listed.orgs?.find((one) => one.org === org)?.name ??
+    listed.conversations.find((c) => c.org === org)?.orgName;
+  return orgName === undefined
+    ? undefined
+    : { org, orgName, teams: [], moreTeams: 0 };
 }
 
 /** What the page's times are read against, as it is drawn. */

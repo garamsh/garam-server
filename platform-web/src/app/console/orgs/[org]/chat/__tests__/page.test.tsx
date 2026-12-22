@@ -90,8 +90,10 @@ function answer(
       seen.push(new URL(request.url));
       return chat === "denied" ? denied() : HttpResponse.json(chat);
     }),
+    // The caller's list holds nothing of an organization whose chat they
+    // may not read, and is answered all the same.
     http.get(`${API_URL}/v1/me/chats`, () =>
-      chat === "denied" ? denied() : mine(chat),
+      mine(chat === "denied" ? { conversations: [], unread: 0 } : chat),
     ),
     http.get(`${API_URL}/v1/orgs/acme/chat/messages`, ({ request }) =>
       (seen.push(new URL(request.url)), thread) === "denied"
@@ -106,6 +108,13 @@ function answer(
       return new HttpResponse(null, { status: 204 });
     }),
   );
+  if (chat === "denied") {
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:chat.read" ? "deny" : "allow",
+      ),
+    );
+  }
 }
 
 const render = (
@@ -166,6 +175,27 @@ describe("the organization's Chat", () => {
     expect(
       screen.getByRole("region", { name: "New chat" }),
       "where no chat is open, a new one is offered",
+    ).toBeInTheDocument();
+  });
+
+  it("draws the list, not an empty chat, while an organization is unread", async () => {
+    language.value = "en";
+    answer({ conversations: [], unread: 0 });
+    server.use(
+      http.get(`${API_URL}/v1/me/chats`, () =>
+        HttpResponse.json({
+          conversations: [],
+          unread: 0,
+          orgs: [{ org: "beta", name: "Beta", state: "slow" }],
+          nextPageToken: "beta-1",
+        }),
+      ),
+    );
+    await render();
+
+    expect(screen.getByText("Couldn't load Beta")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Try again: Beta" }),
     ).toBeInTheDocument();
   });
 

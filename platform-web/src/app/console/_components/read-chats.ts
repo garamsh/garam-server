@@ -54,6 +54,7 @@ export function shellChats(
     missed: (page.orgs ?? [])
       .filter((org) => org.state !== "read")
       .map(({ org, name }) => ({ org, name, token })),
+    orgs: (page.orgs ?? []).map(({ org, name }) => ({ org, name })),
   };
 }
 

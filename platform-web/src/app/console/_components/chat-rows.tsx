@@ -66,7 +66,8 @@ export function ChatFace({
         ? { kind: "bot", status: shown }
         : { kind: "person", status: personStatus(status) })}
       size={size}
-      label={t(STATUS_WORD[shown])}
+      // Away is drawn as online, and is called what the dot means.
+      label={t(STATUS_WORD[shown === "away" ? "online" : shown])}
     >
       {face}
     </StatusFace>
@@ -78,7 +79,6 @@ const personStatus = (status: FaceStatus) =>
 
 const STATUS_WORD = {
   online: "people.presence.online",
-  away: "people.presence.away",
   offline: "people.presence.offline",
   working: "chat.working",
 } as const;

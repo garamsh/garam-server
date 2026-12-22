@@ -456,6 +456,7 @@ const chats: ShellChats = {
   next: null,
   unread: 4,
   missed: [],
+  orgs: [],
   read: { now: "2026-01-02T03:04:05Z", timeZone: "UTC" },
 };
 
@@ -547,6 +548,7 @@ describe("the sidebar under Chat", () => {
       next: null,
       unread: 0,
       missed: [],
+      orgs: [],
       read: { now: "2026-01-02T03:04:05Z", timeZone: "UTC" },
     });
 
@@ -560,6 +562,7 @@ describe("the sidebar under Chat", () => {
       next: null,
       unread: 0,
       missed: [],
+      orgs: [],
       read: { now: "2026-01-02T03:04:05Z", timeZone: "UTC" },
       bots: false,
     });
@@ -592,6 +595,7 @@ describe("the sidebar under Chat", () => {
       next: null,
       unread: 4,
       missed: [],
+      orgs: [],
       read: chats.read,
     });
     renderChat({ ...chats, next: "cursor-2" });
@@ -639,6 +643,7 @@ describe("the sidebar under Chat", () => {
       next: "cursor-3",
       unread: 6,
       missed: [],
+      orgs: [],
       read: chats.read,
     });
     const view = renderChat({ ...chats, next: "cursor-2" });
@@ -664,6 +669,7 @@ describe("the sidebar under Chat", () => {
         next: "cursor-2b",
         unread: 7,
         missed: [],
+        orgs: [],
         read: chats.read,
       }),
     );
@@ -703,6 +709,7 @@ describe("the sidebar under Chat", () => {
       next: null,
       unread: 6,
       missed: [],
+      orgs: [],
       read: chats.read,
     });
     const view = renderChat({ ...chats, next: "cursor-2" });
@@ -780,6 +787,91 @@ describe("the sidebar under Chat", () => {
       "aria-current",
       "page",
     );
+  });
+});
+
+describe("an organization whose chats were not read", () => {
+  const ORGS = [
+    { org: "acme", name: "Acme" },
+    { org: "beta", name: "Beta" },
+  ];
+  const beta = { org: "beta", name: "Beta", token: "beta-1" };
+  const line = () => screen.queryByText("Couldn't load Beta");
+  const again = () => screen.getByRole("button", { name: "Try again: Beta" });
+
+  it("stays named when the next page was read and a later read of the first is without it", async () => {
+    more.moreChats.mockResolvedValue({
+      ...chats,
+      rows: [],
+      orgs: ORGS,
+      missed: [],
+    });
+    const view = renderChat({ ...chats, next: "cursor-2", orgs: ORGS });
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    expect(line()).toBeNull();
+
+    view.rerender(chatSidebar({ ...chats, orgs: ORGS, missed: [beta] }));
+
+    expect(line()).toBeVisible();
+  });
+
+  it("takes the rows added of one that is no longer the caller's with it", async () => {
+    const late = {
+      ...chats.rows[0],
+      org: "beta",
+      orgName: "Beta",
+      with: "grn:beta/iam/registered-bot/late",
+      name: "Late",
+      group: false,
+    };
+    more.moreChats.mockResolvedValue({ ...chats, rows: [late], orgs: ORGS });
+    const view = renderChat({ ...chats, next: "cursor-2", orgs: ORGS });
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    await screen.findByRole("link", { name: /Late/ });
+
+    view.rerender(chatSidebar({ ...chats, orgs: ORGS.slice(0, 1) }));
+
+    expect(screen.queryByRole("link", { name: /Late/ })).toBeNull();
+  });
+
+  it("keeps its line and the way to try again when trying again fails", async () => {
+    more.moreChats.mockResolvedValue(null);
+    renderChat({ ...chats, orgs: ORGS, missed: [beta] });
+
+    await userEvent.click(again());
+
+    expect(more.moreChats).toHaveBeenCalledWith("beta-1", "beta");
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(line()).toBeVisible();
+    await waitFor(() => expect(again()).toBeEnabled());
+  });
+
+  it("goes on from where the one read again left off", async () => {
+    more.moreChats.mockResolvedValue({
+      ...chats,
+      rows: [],
+      orgs: ORGS,
+      next: "beta-2",
+      missed: [],
+    });
+    renderChat({ ...chats, orgs: ORGS, missed: [beta] });
+    await userEvent.click(again());
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "More chats" }),
+    );
+
+    expect(more.moreChats).toHaveBeenLastCalledWith("beta-2", "beta");
+  });
+
+  it("lists the last read chats, and no failure, until the next organization reports", () => {
+    const view = renderChat();
+
+    path.current = "/console/orgs/beta/chat";
+    view.rerender(chatSidebar(chats));
+
+    expect(screen.getByRole("link", { name: /eng/ })).toBeVisible();
+    expect(screen.queryByText("Couldn't read the chats.")).toBeNull();
   });
 });
 
@@ -878,14 +970,35 @@ describe("the chats of several organizations", () => {
       "Beta Design +2",
     );
 
+    // A few organizations are chips.
+    await user.click(within(list).getByRole("button", { name: "Acme" }));
+
+    expect(within(list).queryByRole("link", { name: /Kai/ })).toBeNull();
+    expect(
+      within(list).getByRole("button", { name: /Beta.*2 unread/ }),
+    ).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("puts many organizations in one button's menu, the unread ones named or not", async () => {
+    const user = userEvent.setup();
+    // Those the answer names are offered, read rows of theirs or not.
+    renderChat({
+      ...both,
+      orgs: ["acme", "beta", "cobalt", "delta", "echo"].map((org) => ({
+        org,
+        name: org[0].toUpperCase() + org.slice(1),
+      })),
+    });
+    const list = screen.getByRole("navigation", { name: "Chat list" });
+
     await user.click(
       within(list).getByRole("button", { name: "All organizations" }),
     );
-    await user.click(
-      await screen.findByRole("menuitemradio", { name: /Acme/ }),
-    );
+    expect(
+      screen.getByRole("menuitemradio", { name: /Echo/ }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitemradio", { name: /Acme/ }));
 
-    expect(within(list).queryByRole("link", { name: /Kai/ })).toBeNull();
     expect(
       within(list).getByRole("button", { name: /Acme.*2 unread/ }),
     ).toBeInTheDocument();
@@ -897,6 +1010,7 @@ describe("the chats of several organizations", () => {
       rows: [beta],
       next: null,
       missed: [],
+      orgs: [],
     });
     renderChat({
       ...chats,
@@ -904,7 +1018,9 @@ describe("the chats of several organizations", () => {
     });
     expect(screen.getByText("Couldn't load Beta")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Try again: Beta" }),
+    );
 
     expect(more.moreChats).toHaveBeenCalledWith("at-2", "beta");
     expect(

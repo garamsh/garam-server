@@ -3,6 +3,8 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
+import { forgetStatuses } from "./use-statuses";
+
 import { CHOSEN_ORG_COOKIE } from "@/lib/chosen-org";
 
 import { parseConsolePath, type ConsoleLocation } from "./navigation";
@@ -42,6 +44,8 @@ export type ShellChats = {
    * token it was asked with, which reads them again.
    */
   missed: readonly { org: string; name: string; token: string | null }[];
+  /** Every organization the list is of, empty where it was not said. */
+  orgs: readonly { org: string; name: string }[];
   /**
    * Whether the organization has a bot to start a chat with; false
    * leaves New chat out of the column. Left out where it was not read.
@@ -76,6 +80,9 @@ export type OrgShell = {
 // the menu of the one the tab was in.
 let reports: ReadonlyMap<string, OrgShell> = new Map();
 let onTab: string | null = null;
+// The chats are of every organization, so the last that were read stand
+// while another organization's report is on its way.
+let lastChats: ShellChats | undefined;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -120,6 +127,7 @@ export function ReportOrgShell({
         }
       : shell;
     reports = new Map(reports).set(next.org, next);
+    lastChats = next.chats ?? lastChats;
     // A name is read from the caller's own list: no name, no claim that
     // the organization is theirs.
     if (next.name !== null && (!chosen || onTab === null)) {
@@ -149,6 +157,23 @@ export function ReportOrgShell({
 export function forgetOrgShells() {
   reports = new Map();
   onTab = null;
+  lastChats = undefined;
+  forgetStatuses();
+}
+
+/**
+ * The chats to list beside `org`: what it reported, else the last read
+ * of any organization. Null where they could not be read, and undefined
+ * while no report is in.
+ */
+export function useMyChats(org: string | null): ShellChats | null | undefined {
+  const report = useOrgShell(org);
+  const last = useSyncExternalStore(
+    subscribe,
+    () => lastChats,
+    () => undefined,
+  );
+  return report?.chats ?? last ?? (report ? null : undefined);
 }
 
 /**

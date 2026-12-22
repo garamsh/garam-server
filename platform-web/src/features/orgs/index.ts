@@ -195,6 +195,7 @@ export {
   type OrgMail,
   type OrgMailList,
 } from "./api/org-mail";
+export type { ListHow } from "./api/every-org";
 export {
   lookupOrgEvents,
   type OrgEvent,

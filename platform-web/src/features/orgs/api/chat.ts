@@ -3,6 +3,7 @@ import { z } from "zod";
 import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
+import { everyOrgPath, type OrgRead } from "./every-org";
 import { orgPath, refusableRead, type RefusableRead } from "./orgs";
 
 /** One thing a member or bot said, to another or to a group (ADR-0274). */
@@ -11,16 +12,11 @@ export type ChatMessage = components["schemas"]["ChatMessage"];
 export type Conversation = components["schemas"]["Conversation"];
 export type ChatList = components["schemas"]["ChatList"];
 /*
- * The contract's `MyChat`, `OrgRead` and `MyChatList` (garam ADR-0398),
- * declared here: the SDK that carries them also requires fields of a team
- * that garam does not send yet.
+ * The contract's `MyChat` and `MyChatList` (garam ADR-0398), declared
+ * here: the SDK that carries them also requires fields of a team that
+ * garam does not send yet.
  */
-/** How reading one of the caller's organizations went. */
-export type OrgRead = {
-  org: string;
-  name: string;
-  state: "read" | "slow" | "unavailable";
-};
+export type { OrgRead };
 /** A chat of the caller's, with the organization it is in. */
 export type MyChat = Conversation & {
   org: string;
@@ -106,13 +102,9 @@ export async function lookupMyChats(
   pageToken?: string,
   only?: string,
 ): Promise<RefusableRead<MyChatList>> {
-  const query = new URLSearchParams({
-    ...(only ? { org: only } : {}),
-    ...(pageToken ? { pageToken } : {}),
-  }).toString();
   return refusableRead(
     garamFetchAuthenticated(
-      `/me/chats${query && `?${query}`}`,
+      everyOrgPath("/me/chats", pageToken, only),
       MyChatListParser,
     ),
   );
