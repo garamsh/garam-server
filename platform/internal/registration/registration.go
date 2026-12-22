@@ -99,6 +99,29 @@ const (
 	IsolationOnThisPC Isolation = "on_this_pc"
 )
 
+// AI is which AI runs a registered bot, as its owner's PC told it.
+// It is text to show: garam cannot check it and decides nothing by it.
+type AI struct {
+	// Engine is named as a declaration names a harness. Company and
+	// Model are empty where the PC did not tell them.
+	Engine  string
+	Company string
+	Model   string
+}
+
+// ToldAI is an AI with when garam was told it, by garam's clock.
+type ToldAI struct {
+	AI
+	At time.Time
+}
+
+// The most characters each part of an AI holds.
+const (
+	MaxEngine  = 64
+	MaxCompany = 64
+	MaxModel   = 128
+)
+
 // Bot is a personal bot registered, or being registered, with an
 // organization. Every field is persisted and the type holds no
 // invariant over them, so it is a data carrier (ADR-0069).
@@ -125,6 +148,8 @@ type Bot struct {
 	// PlaceChangedAt is when Isolation last changed while the
 	// registration was active, and the zero time if never.
 	PlaceChangedAt time.Time
+	// AI is nil until the owner's PC tells it.
+	AI *ToldAI
 }
 
 // Offer is what an owner puts forward: a bot's name, SOUL and how it
@@ -176,6 +201,9 @@ type Store interface {
 	// SetIsolation records how the bot is isolated. An ended
 	// registration is ErrWrongState.
 	SetIsolation(ctx context.Context, bot grn.GRN, isolation Isolation) (Bot, error)
+	// SetAI records which AI runs the bot, in place of what was told
+	// before. An ended registration is ErrWrongState.
+	SetAI(ctx context.Context, bot grn.GRN, ai AI) (Bot, error)
 	// End ends the registration, whatever its state, and revokes its
 	// credential; ending one that is ended changes nothing. The record,
 	// its mail and its access record stay.
@@ -266,6 +294,26 @@ func ValidateSoul(soul string) error {
 func ValidateIsolation(i Isolation) error {
 	if i != IsolationIsolated && i != IsolationOnThisPC {
 		return errorx.New(errorx.KindInvalidArgument, "isolation is isolated or on_this_pc")
+	}
+	return nil
+}
+
+// ValidateAI refuses an AI with no engine, a part longer than it
+// holds or one with a NUL.
+func ValidateAI(a AI) error {
+	for _, part := range []struct {
+		value    string
+		max      int
+		optional bool
+	}{{a.Engine, MaxEngine, false}, {a.Company, MaxCompany, true}, {a.Model, MaxModel, true}} {
+		if part.value == "" && part.optional {
+			continue
+		}
+		if strings.TrimSpace(part.value) == "" || utf8.RuneCountInString(part.value) > part.max ||
+			strings.ContainsRune(part.value, 0) {
+			return errorx.New(errorx.KindInvalidArgument,
+				"an engine and a company are 1 to 64 characters, a model 1 to 128, and none holds a NUL character")
+		}
 	}
 	return nil
 }

@@ -436,8 +436,8 @@ removes every permission that read a bot's ownership or a bot's type.
 organization scope to each live bot: an organization bot, a live
 declaration or an active registration. A person may hold it too.
 `role-bot-owner` holds `bot.watch`, `bot.pc-host` (revising the SOUL,
-setting isolation, issuing the credential) and `bot.register` on one
-bot. It is linked in the bot scope, `RoleScope::Bot`, from a
+setting isolation, telling which AI runs the bot, issuing the
+credential) and `bot.register` on one bot. It is linked in the bot scope, `RoleScope::Bot`, from a
 registration's owner to the bot, and kept until the registration is
 deleted. No organization role holds `bot.watch` or `bot.pc-host`. The
 four `bot-*` system permits are gone, and the platform's registration

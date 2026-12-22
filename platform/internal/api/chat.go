@@ -1,9 +1,14 @@
 package api
 
 import (
+	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -273,6 +278,7 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		return
 	}
 	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	reports := map[string]*bot.Report{}
 	out := apigen.ChatBotList{Bots: make([]apigen.ChatBot, 0, len(bots))}
 	for _, b := range bots {
 		target, err := grn.Parse(b.GRN)
@@ -288,12 +294,55 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		if !allowed {
 			continue
 		}
+		// The AI is shown and decides nothing, so one bot's report that
+		// does not read costs that bot its AI and no more.
+		ai, err := s.declaredAI(r.Context(), b, reports)
+		if err != nil {
+			slog.WarnContext(r.Context(), "a chat bot is listed without its AI",
+				slog.String("bot", b.GRN), slog.String("error", err.Error()))
+		}
 		out.Bots = append(out.Bots, apigen.ChatBot{
 			Grn: b.GRN, Name: b.Name, Namespace: b.Namespace,
-			Instance: b.Instance, InstanceName: b.InstanceName,
+			Instance: b.Instance, InstanceName: b.InstanceName, Ai: ai,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// declaredAI is the AI b's declaration reads as, with the company of
+// the model routes its instance last reported; nil where it names no
+// engine. reports keeps each instance's report for one answer.
+func (s *Server) declaredAI(ctx context.Context, b chat.Bot, reports map[string]*bot.Report) (*apigen.BotAI, error) {
+	report, read := reports[b.Instance]
+	if !read && s.apps != nil && s.apps.reports != nil {
+		instance, err := grn.Parse(b.Instance)
+		if err != nil {
+			return nil, err
+		}
+		kept, err := s.apps.reports.LatestReport(ctx, instance)
+		// An instance deleted since its bots were listed has no report.
+		if err != nil && !errors.Is(err, app.ErrInstanceNotFound) {
+			return nil, err
+		}
+		report, reports[b.Instance] = kept.Report, kept.Report
+	}
+	ai, ok := bot.DeclaredAI(b.Declared, report)
+	if !ok {
+		return nil, nil
+	}
+	return aiToAPI(ai.Engine, ai.Company, ai.Model, apigen.BotAIReportedByDeclaration), nil
+}
+
+// aiToAPI renders which AI runs a bot, leaving out what is not known.
+func aiToAPI(engine, company, model string, by apigen.BotAIReportedBy) *apigen.BotAI {
+	out := &apigen.BotAI{Engine: engine, ReportedBy: by}
+	if company != "" {
+		out.Company = &company
+	}
+	if model != "" {
+		out.Model = &model
+	}
+	return out
 }
 
 // PostBotChatMessage says something as the bot that presents its

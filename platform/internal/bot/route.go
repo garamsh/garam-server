@@ -36,6 +36,49 @@ var harnessProviders = map[string]string{
 	"codex":       "openai",
 }
 
+// companies names the company of each model API.
+var companies = map[string]string{"anthropic": "Anthropic", "openai": "OpenAI"}
+
+// AI is which AI runs a declared bot, as its declaration reads. Company
+// is empty where it is not known, and Model where the engine chooses.
+type AI struct {
+	Engine  string
+	Company string
+	Model   string
+}
+
+// DeclaredAI reads the AI of the Bot that object declares on a cluster
+// whose latest report is r, nil for none. The company is that of the
+// first model route a Bot reaching its model by a key names, else of an
+// engine that calls one provider alone. False where object names no
+// engine.
+func DeclaredAI(object json.RawMessage, r *Report) (AI, bool) {
+	var declared struct {
+		Spec struct {
+			Agent struct {
+				Harness  string   `json:"harness"`
+				Auth     string   `json:"auth"`
+				Accounts []string `json:"accounts"`
+				Model    string   `json:"model"`
+			} `json:"agent"`
+		} `json:"spec"`
+	}
+	if json.Unmarshal(object, &declared) != nil || declared.Spec.Agent.Harness == "" {
+		return AI{}, false
+	}
+	agent := declared.Spec.Agent
+	provider := harnessProviders[agent.Harness]
+	if agent.Auth == AgentAuthAPIKey && len(agent.Accounts) > 0 {
+		for _, route := range ModelRoutes(r) {
+			if route.Name == agent.Accounts[0] {
+				provider = route.LLM.Provider
+				break
+			}
+		}
+	}
+	return AI{Engine: agent.Harness, Company: companies[provider], Model: agent.Model}, true
+}
+
 // ModelRoutes are the model routes of r, the routes that reach a model
 // API, in its order; none where r is nil or carries no routes.
 func ModelRoutes(r *Report) []connection.Route {

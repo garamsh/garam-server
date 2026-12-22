@@ -17,11 +17,12 @@ SELECT EXISTS (
 
 -- name: ListClusterBots :many
 -- The bots placed on the organization's instances, with where each
--- runs.
-SELECT id, namespace, name, instance_grn, instance_name
-FROM placed_bots
-WHERE org_grn = @org_grn::text
-ORDER BY instance_name, namespace, name, id;
+-- runs and what its declaration holds.
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object
+FROM placed_bots p
+JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+WHERE p.org_grn = @org_grn::text
+ORDER BY p.instance_name, p.namespace, p.name, p.id;
 
 -- name: InGroup :one
 SELECT EXISTS (

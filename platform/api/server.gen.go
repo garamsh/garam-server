@@ -211,6 +211,24 @@ func (e AuthorizationCodeTokenRequestGrantType) Valid() bool {
 	}
 }
 
+// Defines values for BotAIReportedBy.
+const (
+	BotAIReportedByDeclaration BotAIReportedBy = "declaration"
+	BotAIReportedByPC          BotAIReportedBy = "pc"
+)
+
+// Valid indicates whether the value is a known member of the BotAIReportedBy enum.
+func (e BotAIReportedBy) Valid() bool {
+	switch e {
+	case BotAIReportedByDeclaration:
+		return true
+	case BotAIReportedByPC:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotAccessActor.
 const (
 	BotAccessActorOwner       BotAccessActor = "owner"
@@ -3016,6 +3034,9 @@ type AuthorizationCodeTokenRequestGrantType string
 
 // Bot A bot an operator provisioned outside garam. Provisioning state and runtime state are separate facts reported by different parties, and neither substitutes for the other. `assignment` is absent while no operator holds the bot, and `updatedAt` is when a state report last landed — either party's report moves it.
 type Bot struct {
+	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
+	Ai *BotAI `json:"ai,omitempty"`
+
 	// Assignment What holds a bot, at the epoch that binding is on: an operator (ADR-0337). Every assignment raises the epoch and fences the assignee it replaced.
 	Assignment *BotAssignment `json:"assignment,omitempty"`
 
@@ -3045,6 +3066,51 @@ type Bot struct {
 	// RuntimeState What the bot reports about itself. `unknown` is a bot that has not reported since it was created. `connected` and `disconnected` are what the bot last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the bot last said rather than what is true now.
 	RuntimeState BotRuntimeState `json:"runtimeState"`
 	UpdatedAt    time.Time       `json:"updatedAt"`
+}
+
+// BotAI Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
+type BotAI struct {
+	// Company The company whose models the engine runs. Omitted where it is not known.
+	//
+	// Example: Anthropic
+	Company *string `json:"company,omitempty"`
+
+	// Engine The engine's identifier, as a bot's declaration names its harness.
+	//
+	// Example: claude-code
+	Engine string `json:"engine"`
+
+	// Model The model, as the engine names it. Omitted where the engine chooses.
+	//
+	// Example: claude-opus-5-5
+	Model *string `json:"model,omitempty"`
+
+	// ReportedAt When garam was told, by garam's clock. Omitted for `declaration`, which is read as it stands.
+	ReportedAt *time.Time `json:"reportedAt,omitempty"`
+
+	// ReportedBy `pc` is what the PC the bot runs on told garam, which garam cannot check. `declaration` is read from the bot's declaration and its model route.
+	ReportedBy BotAIReportedBy `json:"reportedBy"`
+}
+
+// BotAIReportedBy `pc` is what the PC the bot runs on told garam, which garam cannot check. `declaration` is read from the bot's declaration and its model route.
+type BotAIReportedBy string
+
+// BotAIBody defines model for BotAIBody.
+type BotAIBody struct {
+	// Company The company whose models the engine runs. Omitted where it follows the engine's sign-in, which the PC does not read.
+	//
+	// Example: Anthropic
+	Company *string `json:"company,omitempty"`
+
+	// Engine The engine's identifier, as a bot's declaration names its harness.
+	//
+	// Example: claude-code
+	Engine string `json:"engine"`
+
+	// Model The model, as the engine names it. Omitted where the engine chooses.
+	//
+	// Example: claude-opus-5-5
+	Model *string `json:"model,omitempty"`
 }
 
 // BotAccess defines model for BotAccess.
@@ -3187,17 +3253,17 @@ type BotMail struct {
 	Id        string           `json:"id"`
 	InReplyTo *string          `json:"inReplyTo,omitempty"`
 
-	// Person The member who wrote it, or who it answers.
+	// Person The member or the other bot who wrote it, or who it answers.
 	Person string `json:"person"`
 
-	// Standing Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member of the organization the bot is registered with, or by the bot, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
+	// Standing Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member or a bot of the organization the bot is registered with, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
 	Standing BotMailStanding `json:"standing"`
 }
 
 // BotMailDirection defines model for BotMail.Direction.
 type BotMailDirection string
 
-// BotMailStanding Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member of the organization the bot is registered with, or by the bot, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
+// BotMailStanding Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member or a bot of the organization the bot is registered with, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
 type BotMailStanding string
 
 // BotMailBody defines model for BotMailBody.
@@ -3459,6 +3525,9 @@ type ChangeEventPage struct {
 
 // ChatBot defines model for ChatBot.
 type ChatBot struct {
+	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
+	Ai *BotAI `json:"ai,omitempty"`
+
 	// Grn The bot's GRN, `grn:<org>/iam/bot/<declaration id>`, which a chat names as `to` or `with`.
 	//
 	// Example: grn:acme/iam/bot/decl-0123456789abcdef
@@ -7293,6 +7362,8 @@ type ProjectPatch struct {
 
 // RegisteredBot defines model for RegisteredBot.
 type RegisteredBot struct {
+	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
+	Ai        *BotAI        `json:"ai,omitempty"`
 	CreatedAt time.Time     `json:"createdAt"`
 	DecidedAt *time.Time    `json:"decidedAt,omitempty"`
 	EndedAt   *time.Time    `json:"endedAt,omitempty"`
@@ -8951,6 +9022,9 @@ type RequestBotRegistrationJSONRequestBody = BotOffer
 // RecordRegisteredBotAccessJSONRequestBody defines body for RecordRegisteredBotAccess for application/json ContentType.
 type RecordRegisteredBotAccessJSONRequestBody = BotAccessBody
 
+// SetBotAIJSONRequestBody defines body for SetBotAI for application/json ContentType.
+type SetBotAIJSONRequestBody = BotAIBody
+
 // ApproveBotRegistrationJSONRequestBody defines body for ApproveBotRegistration for application/json ContentType.
 type ApproveBotRegistrationJSONRequestBody = BotApproval
 
@@ -10162,6 +10236,9 @@ type ServerInterface interface {
 	// RecordRegisteredBotAccess Record that the PC's owner or a personal bot opened the bot's mailbox or chat. Presents the bot's credential.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/access)
 	RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// SetBotAI Set which AI runs a registered bot. Requires being its owner.
+	// (PUT /v1/orgs/{org}/registered-bots/{bot}/ai)
+	SetBotAI(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ApproveBotRegistration Accept a member's offer. Requires `iam:bot.register`.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/approval)
 	ApproveBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
@@ -10233,7 +10310,7 @@ type ServerInterface interface {
 	// ListRegisteredBotMail Read the mail waiting for the registered bot. Presents the bot's credential.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/mail)
 	ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// SendRegisteredBotMail Mail a registered bot. Requires the `member` role.
+	// SendRegisteredBotMail Mail a registered bot. Requires the `member` role, or is a bot of the organization's.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/mail)
 	SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ReplyRegisteredBotMail Answer mail as the registered bot. Presents the bot's credential.
@@ -22132,6 +22209,41 @@ func (siw *ServerInterfaceWrapper) RecordRegisteredBotAccess(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// SetBotAI operation middleware
+func (siw *ServerInterfaceWrapper) SetBotAI(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotAI(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ApproveBotRegistration operation middleware
 func (siw *ServerInterfaceWrapper) ApproveBotRegistration(w http.ResponseWriter, r *http.Request) {
 
@@ -24437,6 +24549,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/soul", wrapper.ReviseBotSoul)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/approval", wrapper.ApproveBotRegistration)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/isolation", wrapper.SetBotIsolation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/ai", wrapper.SetBotAI)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail", wrapper.ListRegisteredBotMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail", wrapper.SendRegisteredBotMail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat", wrapper.ListBotChats)

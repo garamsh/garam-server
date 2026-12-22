@@ -112,6 +112,18 @@ func (s *Store) SetIsolation(ctx context.Context, bot grn.GRN, isolation registr
 	return s.read(ctx, bot)
 }
 
+func (s *Store) SetAI(ctx context.Context, bot grn.GRN, ai registration.AI) (registration.Bot, error) {
+	_, err := s.q.SetRegisteredBotAI(ctx, db.SetRegisteredBotAIParams{
+		Engine: text(ai.Engine), Grn: bot.String(),
+		Company: pgtype.Text{String: ai.Company, Valid: ai.Company != ""},
+		Model:   pgtype.Text{String: ai.Model, Valid: ai.Model != ""},
+	})
+	if err != nil {
+		return registration.Bot{}, s.refused(ctx, err, bot, "set AI")
+	}
+	return s.read(ctx, bot)
+}
+
 // refused tells why a transition of a registration changed no row: no
 // such registration, or one in another state.
 func (s *Store) refused(ctx context.Context, err error, bot grn.GRN, op string) error {
@@ -505,8 +517,15 @@ func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 	if err := errors.Join(err1, err2, err3); err != nil {
 		return registration.Bot{}, errorx.Wrap(err, "stored registered bot", errorx.KindInternal)
 	}
+	var told *registration.ToldAI
+	if r.Engine.Valid {
+		told = &registration.ToldAI{
+			AI: registration.AI{Engine: r.Engine.String, Company: r.Company.String, Model: r.Model.String},
+			At: r.AiToldAt.Time.UTC(),
+		}
+	}
 	return registration.Bot{
-		GRN: bg, Organization: og, Owner: ug, OwnerName: ownerName, Name: r.Name,
+		AI: told, GRN: bg, Organization: og, Owner: ug, OwnerName: ownerName, Name: r.Name,
 		State: registration.State(r.State), Isolation: registration.Isolation(r.Isolation.String),
 		Soul: r.Soul.String, SoulVersion: int(r.SoulVersion.Int32),
 		CreatedAt: r.CreatedAt.Time.UTC(), DecidedAt: r.DecidedAt.Time.UTC(), EndedAt: r.EndedAt.Time.UTC(),

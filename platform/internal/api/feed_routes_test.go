@@ -70,6 +70,7 @@ var feedClassification = map[string]string{
 	"reviseBotSoul":                    "writes registered_bots, which no trigger watches (ADR-0251)",
 	"approveBotRegistration":           "writes registered_bots, which no trigger watches (ADR-0251)",
 	"setBotIsolation":                  "writes registered_bots, which no trigger watches (ADR-0251)",
+	"setBotAI":                         "writes registered_bots, which no trigger watches (ADR-0251)",
 	"endBotRegistration":               "sets registered_bots.state, which no trigger watches (ADR-0251)",
 	"addProductItem":                   "writes the product tables, which no trigger watches (ADR-0266)",
 	"addProductProcess":                "writes the product tables, which no trigger watches (ADR-0266)",

@@ -60,7 +60,7 @@ func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
 	for _, r := range rows {
 		bots = append(bots, chat.Bot{
 			GRN: grn.New(org.Identifier, "bot", r.ID).String(), Name: r.Name, Namespace: r.Namespace,
-			Instance: r.InstanceGrn, InstanceName: r.InstanceName,
+			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: r.Object,
 		})
 	}
 	return bots, nil

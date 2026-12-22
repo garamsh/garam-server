@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -752,6 +753,36 @@ func TestChat_AMemberListsOnlyTheClusterBotsTheyMayChatWith(t *testing.T) {
 
 	f.allowed[permission{userGRNOf("member-sub"), org.ActionChatRead}] = false
 	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", f.path("/chat/bots"), "", f.member).Code, "listing is reading the chat")
+}
+
+func TestChat_AClusterBotSaysTheAIItsDeclarationReadsAs(t *testing.T) {
+	f := newChatFixture(t)
+	allowed, forbidden := f.clusterBots(t)
+	allowed.Declared = json.RawMessage(`{"spec":{"agent":{"harness":"claude-code","model":"claude-opus-5-5"}}}`)
+	f.store.bots[orgGRNOf(f.slug)] = []chat.Bot{allowed, forbidden}
+
+	rec := f.do(t, "GET", f.path("/chat/bots"), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.ChatBotList](t, rec).Bots
+	require.Len(t, got, 1)
+	company, model := "Anthropic", "claude-opus-5-5"
+	assert.Equal(t, &apigen.BotAI{
+		Engine: "claude-code", Company: &company, Model: &model, ReportedBy: apigen.BotAIReportedByDeclaration,
+	}, got[0].Ai, "a declaration carries no time of being told")
+}
+
+func TestChat_AClusterBotWhoseReportIsNotReadIsListedWithNoAI(t *testing.T) {
+	f := newChatFixture(t)
+	allowed, forbidden := f.clusterBots(t)
+	allowed.Declared = json.RawMessage(`{"spec":{"agent":{"harness":"claude-code"}}}`)
+	allowed.Instance = "not-a-grn"
+	f.store.bots[orgGRNOf(f.slug)] = []chat.Bot{allowed, forbidden}
+
+	rec := f.do(t, "GET", f.path("/chat/bots"), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.ChatBotList](t, rec).Bots
+	require.Len(t, got, 1)
+	assert.Nil(t, got[0].Ai)
 }
 
 func TestChat_AMemberWritesToAClusterBotOnlyWhereTheyMayChatWithIt(t *testing.T) {
