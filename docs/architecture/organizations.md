@@ -628,18 +628,30 @@ a time and say which could not be read.
 Members and bots show whether they are online and what each was given
 to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-are-online-and-what-each-was-given-to-do.md)).
 
-- A participant (a member, a bot or an active registered bot) reports
-  `online`, `away` or `offline`; a report holds 90 seconds, then the
-  participant is offline. A member reports for themselves and for an
-  active registered bot they hold `iam:bot.pc-host` on, which its owner
-  holds through the bot-owner role, and for no one else
+- What runs a participant is a runner, and a status is what a runner
+  last said while it is heard
+  ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
+  A runner is a member's session in the organization or one bot's
+  process. What it said counts for 90 seconds after it was last heard,
+  read against garam's clock, so it ends with no write; where several
+  runners speak of one participant the strongest word holds, so closing
+  one browser leaves another's. Every change is kept, and the same word
+  within ten seconds writes nothing. A runner not heard for 30 days is
+  deleted when a runner is made: its owner's all, and a few of anyone's.
+  A cluster's bot that is moved to a new epoch or lineage stops being
+  `working` there and then, and is `online` until it says otherwise.
+- A member reports `online`, `away` or `offline` for themselves and for
+  an active registered bot they hold `iam:bot.pc-host` on, which its
+  owner holds through the bot-owner role, and for no one else
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)). An active
   registered bot also reports itself with its own credential
   ([ADR-0279](./adr/0279-a-registered-bot-reports-its-own-presence-with-its-credential-and-its-page-shows-its-dot-and-what-it-was-given.md)),
   which the desktop does every 30 seconds while it runs the bot. A
-  bot reports itself on the machine listener under its execution
+  cluster bot reports itself on the machine listener under its execution
   fence ([ADR-0280](./adr/0280-an-agent-reports-its-own-presence-under-its-execution-fence-and-a-member-sets-their-notifications-from-the-web.md)),
-  and is shown its dot as a person is.
+  one bot to a report
+  ([ADR-0396](./adr/0396-a-cluster-bots-status-is-reported-for-one-bot-at-a-time.md)),
+  and may say `working`, which `listPresence` answers as `online`.
 - Every member reads the organization's presence and the work items of
   any of its participants; nothing of another organization is listed,
   and a participant who left is not.
@@ -666,13 +678,11 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
 - `iam:presence.read`, `iam:presence.report`, `iam:work.read`,
   `iam:work.give` and `iam:work.update` decide; owners, administrators
   and members hold all five.
-- **Decided, not built: a status is told when it changes and ends by
-  itself**
+- **Decided, not built: a status is told as it changes**
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
-  What runs a participant holds a lease of 90 seconds: a PC for all its
-  bots in one request, a browser, a cluster bot's process. `working` is
-  added, with the page in hand, which only who may read the page is
-  told. An organization is told what a bot does in its own workspace,
+  A PC reports all its bots in one request. `working` is told to who
+  asks for it, with the page in hand, which only who may read the page
+  is told. An organization is told what a bot does in its own workspace,
   and not what it does for its owner. `streamPresence` sends the list
   once and then the changes. A bot is shown to who may read it, and a
   personal bot to its owner alone.
