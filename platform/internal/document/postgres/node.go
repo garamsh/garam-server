@@ -288,12 +288,6 @@ func checkRoom(ctx context.Context, q *db.Queries, org grn.GRN, props document.P
 	return nil
 }
 
-// version keeps the page's row as it now stands as its current version.
-func version(ctx context.Context, q *db.Queries, id pgtype.UUID, kind, editor string) error {
-	return pgxerr.Classify(q.InsertNodeVersion(ctx, db.InsertNodeVersionParams{NodeID: id, Kind: kind, EditorGrn: editor}),
-		"keep the version", nil, nil)
-}
-
 func refreshSize(ctx context.Context, q *db.Queries, id pgtype.UUID) (int64, error) {
 	size, err := q.RefreshNodeSize(ctx, id)
 	return size, pgxerr.Classify(err, "count page size", nil, nil)
@@ -462,7 +456,7 @@ func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d do
 	var made document.Node
 	err := s.tx(ctx, org, "create page", func(q *db.Queries) error {
 		var err error
-		made, err = create(ctx, q, org, author, d, "")
+		made, err = s.create(ctx, q, org, author, d, "")
 		return err
 	})
 	return made, err
@@ -470,7 +464,7 @@ func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d do
 
 // create makes a page in the transaction of q, in the bots' memory
 // only under the home page reach.
-func create(ctx context.Context, q *db.Queries, org grn.GRN, author string, d document.NodeDraft, reach string) (document.Node, error) {
+func (s *Store) create(ctx context.Context, q *db.Queries, org grn.GRN, author string, d document.NodeDraft, reach string) (document.Node, error) {
 	in, err := above(ctx, q, org, d.Parent, reach)
 	if err != nil {
 		return document.Node{}, err
@@ -512,13 +506,13 @@ func create(ctx context.Context, q *db.Queries, org grn.GRN, author string, d do
 	if err != nil {
 		return document.Node{}, err
 	}
-	if err := version(ctx, q, row.ID, "create", author); err != nil {
-		return document.Node{}, err
-	}
 	made := document.Node{
 		ID: uuidString(row.ID), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body,
 		Properties: d.Properties, Sheet: d.Sheet, Links: links, Author: author, Editor: author, Version: 1, Size: size,
 		CreatedAt: row.CreatedAt.Time, ChangedAt: row.ChangedAt.Time,
+	}
+	if err := s.record(ctx, q, org, nil, made, write{kind: kindCreate}, unrevised); err != nil {
+		return document.Node{}, err
 	}
 	memory, err := underMemory(ctx, q, org, row.ID)
 	if err != nil {
@@ -539,34 +533,6 @@ func underMemory(ctx context.Context, q *db.Queries, org grn.GRN, id pgtype.UUID
 		}
 	}
 	return false, nil
-}
-
-// rewrite keeps next, a change to cur, in cur's row and as a version of
-// kind, with the time it changed and its new size.
-func rewrite(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node, next *document.Node, kind string) error {
-	cols, err := encodeColumns(next.Properties, next.Sheet)
-	if err != nil {
-		return err
-	}
-	// The page's row takes its new size and a version of that size is
-	// kept beside it.
-	grow := int64(2*(len(next.Title)+len(next.Body)+cols.size())) - cur.Size
-	if err := fits(ctx, q, org, grow); err != nil {
-		return err
-	}
-	pid, _ := nodeID(cur.ID)
-	at, err := q.UpdateNode(ctx, db.UpdateNodeParams{
-		OrgGrn: org.String(), ID: pid, Title: next.Title, Body: next.Body, Properties: cols.props, Sheet: cols.sheet,
-		Links: document.Links(next.Body), EditorGrn: next.Editor, Version: int32(next.Version),
-	})
-	if err != nil {
-		return pgxerr.Classify(err, "change page", document.ErrUnknownNode, nil)
-	}
-	next.ChangedAt = at.Time
-	if next.Size, err = refreshSize(ctx, q, pid); err != nil {
-		return err
-	}
-	return version(ctx, q, pid, kind, next.Editor)
 }
 
 // ChangeNode implements document.NodeStore. The page's row is locked
@@ -594,35 +560,23 @@ func (s *Store) change(ctx context.Context, org grn.GRN, editor, id string, c do
 	return next, err
 }
 
-// changeHeld changes cur, which q's transaction holds locked. A page's
-// or canvas's new body is made its Yjs state's by one update, so the
-// people editing it receive it (ADR-0338 decision 3).
+// changeHeld changes cur, which q's transaction holds locked.
 func (s *Store) changeHeld(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, c document.NodeChange) (document.Node, error) {
-	pid, _ := nodeID(cur.ID)
 	old := func(v int) (string, error) {
-		body, err := q.NodeVersionBody(ctx, db.NodeVersionBodyParams{NodeID: pid, Version: int32(v)})
-		err = pgxerr.Classify(err, "read the version", document.ErrVersion, nil)
-		// A version below the current one is missing only where an
-		// editor's later pushes took it over (ADR-0338 decision 5):
+		was, err := s.versionAt(ctx, q, cur, v)
+		// A version below the current one is missing only where the
+		// pushes of an editor took it over before each change was kept:
 		// what was read there has changed since.
 		if errors.Is(err, document.ErrVersion) && v < cur.Version {
 			return "", document.ErrConflict
 		}
-		return body, err
+		return was.Body, err
 	}
 	next, err := document.ApplyNode(cur, editor, c, old)
 	if err != nil {
 		return document.Node{}, err
 	}
-	if err := rewrite(ctx, q, org, cur, &next, "edit"); err != nil {
-		return document.Node{}, err
-	}
-	if next.Body != cur.Body {
-		if err := s.liveText(ctx, q, next); err != nil {
-			return document.Node{}, err
-		}
-	}
-	return next, nil
+	return next, s.keep(ctx, q, org, cur, &next, write{kind: kindEdit})
 }
 
 // planWakes keeps the wakes a meeting owes at its start, replacing what
@@ -676,7 +630,7 @@ func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id strin
 		if err := checkRoom(ctx, q, org, next.Properties); err != nil {
 			return err
 		}
-		if err := rewrite(ctx, q, org, cur, &next, "edit"); err != nil {
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties}); err != nil {
 			return err
 		}
 		memory, err := underMemory(ctx, q, org, mustID(cur.ID))
@@ -739,7 +693,7 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 				if err := checkRoom(ctx, q, org, set.Properties); err != nil {
 					return err
 				}
-				if err := rewrite(ctx, q, org, next, &set, "edit"); err != nil {
+				if err := s.keep(ctx, q, org, next, &set, write{kind: kindProperties}); err != nil {
 					return err
 				}
 				next = set
@@ -751,10 +705,10 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			set, err := document.ApplySheet(next, editor, c.Sheet(next.Sheet), next.Version)
 			switch {
 			case err == nil:
-				if err := rewrite(ctx, q, org, next, &set, "edit"); err != nil {
+				if err := s.keep(ctx, q, org, next, &set, write{kind: kindSheet}); err != nil {
 					return err
 				}
-				if err := refit(ctx, q, org, editor, set, c.Writable); err != nil {
+				if err := s.refit(ctx, q, org, set, document.Cause{}, answered(c.Writable)); err != nil {
 					return err
 				}
 				next = set
@@ -790,35 +744,47 @@ func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string,
 		if next, err = document.ApplySheet(cur, editor, sheet, version); err != nil {
 			return err
 		}
-		if err := rewrite(ctx, q, org, cur, &next, "edit"); err != nil {
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindSheet}); err != nil {
 			return err
 		}
-		return refit(ctx, q, org, editor, next, writable)
+		return s.refit(ctx, q, org, next, document.Cause{}, answered(writable))
 	})
 	return next, err
 }
 
-// refit keeps, in each child of the page in that is among writable, the
-// values the properties of its sheet hold, and leaves a version by
-// editor of each one it takes a value from. Any other child keeps what
-// it has: it is shown none of it while no property defines it
-// (document.Shown), and has it again where one does. A child whose reach
-// is another than the one writable was answered for keeps it too: it was
-// restricted, or shared otherwise, since. The organization's lock
-// (LockMoves) is held, so the reach stays as it is read.
-func refit(ctx context.Context, q *db.Queries, org grn.GRN, editor string, in document.Node, writable map[string]string) error {
-	pid, _ := nodeID(in.ID)
-	rows, err := q.ChildProperties(ctx, db.ChildPropertiesParams{OrgGrn: org.String(), Parent: pid})
+// answered is which children a caller asked about may lose a value: the
+// ones among writable, each while its reach is the one it was answered
+// for. One restricted or shared otherwise since keeps what it has.
+func answered(writable map[string]string) mayLose {
+	return func(ctx context.Context, q *db.Queries, org grn.GRN) (func(id string) bool, error) {
+		held, err := reaches(ctx, q, org, slices.Collect(maps.Keys(writable)))
+		return func(id string) bool {
+			reach, asked := writable[id]
+			return asked && held[id] == reach
+		}, err
+	}
+}
+
+// mayLose reads, under the organization's lock (LockMoves), which
+// children a change of the sheet above them may take a value from.
+type mayLose func(ctx context.Context, q *db.Queries, org grn.GRN) (func(id string) bool, error)
+
+// refit keeps, in each child of the page in that may lose a value, the
+// ones the properties of its sheet hold. A child that loses one changed
+// with the sheet, by who changed that and for what they did. Any other
+// child keeps what it has: it is shown none of it while no property
+// defines it (document.Shown), and has it again where one does.
+func (s *Store) refit(ctx context.Context, q *db.Queries, org grn.GRN, in document.Node, why document.Cause, lose mayLose) error {
+	rows, err := q.ChildProperties(ctx, db.ChildPropertiesParams{OrgGrn: org.String(), Parent: mustID(in.ID)})
 	if err != nil {
 		return pgxerr.Classify(err, "read children", nil, nil)
 	}
-	held, err := reaches(ctx, q, org, slices.Collect(maps.Keys(writable)))
+	loses, err := lose(ctx, q, org)
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
-		id := uuidString(r.ID)
-		if reach, asked := writable[id]; !asked || held[id] != reach {
+		if !loses(uuidString(r.ID)) {
 			continue
 		}
 		props, err := decodeProperties(r.Properties)
@@ -829,17 +795,13 @@ func refit(ctx context.Context, q *db.Queries, org grn.GRN, editor string, in do
 		if len(kept) == len(props) {
 			continue
 		}
-		b, err := encode(kept)
+		cur, err := readHeld(ctx, q, org, r.ID)
 		if err != nil {
 			return err
 		}
-		if err := q.SetNodeProperties(ctx, db.SetNodePropertiesParams{OrgGrn: org.String(), ID: r.ID, Properties: b, EditorGrn: editor}); err != nil {
-			return pgxerr.Classify(err, "change child properties", nil, nil)
-		}
-		if _, err := refreshSize(ctx, q, r.ID); err != nil {
-			return err
-		}
-		if err := version(ctx, q, r.ID, "edit", editor); err != nil {
+		next := cur
+		next.Properties, next.Editor, next.Version = kept, in.Editor, cur.Version+1
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, why: why, quiet: true}); err != nil {
 			return err
 		}
 	}
@@ -966,7 +928,7 @@ func keepsManagers(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.U
 
 // moveTo puts cur under parent, whose page is in, at position, keeping
 // the values the new parent's properties read.
-func moveTo(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, parent pgtype.UUID, in *document.Node, position, kind string) (document.Node, error) {
+func (s *Store) moveTo(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, parent pgtype.UUID, in *document.Node, position, kind string) (document.Node, error) {
 	props := cur.Properties
 	if uuidString(parent) != cur.Parent {
 		props = document.Fit(in, cur.Properties)
@@ -981,13 +943,7 @@ func moveTo(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur 
 	}); err != nil {
 		return document.Node{}, pgxerr.Classify(err, "move page", nil, nil)
 	}
-	if _, err := refreshSize(ctx, q, pid); err != nil {
-		return document.Node{}, err
-	}
-	if err := version(ctx, q, pid, kind, editor); err != nil {
-		return document.Node{}, err
-	}
-	return readHeld(ctx, q, org, pid)
+	return s.recordHeld(ctx, q, org, cur, kind)
 }
 
 // readHeld reads a page back in the transaction that changed it.
@@ -1059,7 +1015,7 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 			return document.ErrNoChange
 		}
 		err = keepsManagers(ctx, q, org, pid, func() error {
-			moved, err = moveTo(ctx, q, org, editor, cur, parent, in, position, "move")
+			moved, err = s.moveTo(ctx, q, org, editor, cur, parent, in, position, kindMove)
 			return err
 		})
 		if err != nil || m.Parent == cur.Parent {
@@ -1113,10 +1069,7 @@ func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, c
 		if err := q.MarkTrashed(ctx, db.MarkTrashedParams{OrgGrn: org.String(), ID: pid, EditorGrn: editor}); err != nil {
 			return pgxerr.Classify(err, "trash page", nil, nil)
 		}
-		if err := version(ctx, q, pid, "trash", editor); err != nil {
-			return err
-		}
-		trashed, err = readHeld(ctx, q, org, pid)
+		trashed, err = s.recordHeld(ctx, q, org, cur, kindTrash)
 		return err
 	})
 	return trashed, err
@@ -1156,7 +1109,7 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 				if err := sameChain(ctx, q, org, mustID(cur.Parent), asked.Left); err != nil {
 					return err
 				}
-				return restoreAtTop(ctx, q, org, editor, cur, &restored)
+				return s.restoreAtTop(ctx, q, org, editor, cur, &restored)
 			}
 		}
 		if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: false, OrgGrn: org.String(), ID: pid}); err != nil {
@@ -1165,10 +1118,7 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 		if err := q.MarkTrashed(ctx, db.MarkTrashedParams{OrgGrn: org.String(), ID: pid, EditorGrn: editor}); err != nil {
 			return pgxerr.Classify(err, "restore page", nil, nil)
 		}
-		if err := version(ctx, q, pid, "restore", editor); err != nil {
-			return err
-		}
-		restored, err = readHeld(ctx, q, org, pid)
+		restored, err = s.recordHeld(ctx, q, org, cur, kindRestore)
 		return err
 	})
 	return restored, err
@@ -1176,7 +1126,7 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string,
 
 // restoreAtTop takes cur and what it holds out of the trash and puts it
 // last at the top.
-func restoreAtTop(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, out *document.Node) error {
+func (s *Store) restoreAtTop(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, out *document.Node) error {
 	pid, _ := nodeID(cur.ID)
 	if err := roomFor(ctx, q, org, pgtype.UUID{}); err != nil {
 		return err
@@ -1188,7 +1138,7 @@ func restoreAtTop(ctx context.Context, q *db.Queries, org grn.GRN, editor string
 	if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: false, OrgGrn: org.String(), ID: pid}); err != nil {
 		return pgxerr.Classify(err, "restore page", nil, nil)
 	}
-	moved, err := moveTo(ctx, q, org, editor, cur, pgtype.UUID{}, nil, last, "restore")
+	moved, err := s.moveTo(ctx, q, org, editor, cur, pgtype.UUID{}, nil, last, kindRestore)
 	*out = moved
 	return err
 }
@@ -1239,56 +1189,6 @@ func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, p
 		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
 		return pgxerr.Classify(err, "purge page", nil, nil)
 	})
-}
-
-func versionFromRow(r db.GetNodeVersionRow) (document.NodeVersion, error) {
-	props, err := decodeProperties(r.Properties)
-	if err != nil {
-		return document.NodeVersion{}, err
-	}
-	sheet, err := decodeSheet(r.Sheet)
-	if err != nil {
-		return document.NodeVersion{}, err
-	}
-	return document.NodeVersion{
-		Version: int(r.Version), Kind: r.Kind, Title: r.Title, Parent: uuidString(r.ParentID), Body: r.Body,
-		Properties: props, Sheet: sheet, Editor: r.EditorGrn, At: r.At.Time,
-	}, nil
-}
-
-// Versions implements document.NodeStore: newest first, without their
-// bodies.
-func (s *Store) Versions(ctx context.Context, org grn.GRN, id string) ([]document.NodeVersion, error) {
-	if _, err := s.Node(ctx, org, id); err != nil {
-		return nil, err
-	}
-	pid, _ := nodeID(id)
-	rows, err := s.q.ListNodeVersions(ctx, db.ListNodeVersionsParams{OrgGrn: org.String(), NodeID: pid})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list versions", nil, nil)
-	}
-	out := make([]document.NodeVersion, 0, len(rows))
-	for _, r := range rows {
-		v, err := versionFromRow(db.GetNodeVersionRow(r))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, nil
-}
-
-// Version implements document.NodeStore.
-func (s *Store) Version(ctx context.Context, org grn.GRN, id string, v int) (document.NodeVersion, error) {
-	if _, err := s.Node(ctx, org, id); err != nil {
-		return document.NodeVersion{}, err
-	}
-	pid, _ := nodeID(id)
-	row, err := s.q.GetNodeVersion(ctx, db.GetNodeVersionParams{OrgGrn: org.String(), NodeID: pid, Version: int32(v)})
-	if err != nil {
-		return document.NodeVersion{}, pgxerr.Classify(err, "read version", document.ErrVersion, nil)
-	}
-	return versionFromRow(row)
 }
 
 // Scan implements document.NodeStore.
@@ -1348,13 +1248,7 @@ func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, ove
 		if err := q.TouchNodeFile(ctx, db.TouchNodeFileParams{ID: pid, EditorGrn: editor}); err != nil {
 			return pgxerr.Classify(err, "change page", nil, nil)
 		}
-		if _, err := refreshSize(ctx, q, pid); err != nil {
-			return err
-		}
-		if err := version(ctx, q, pid, "file", editor); err != nil {
-			return err
-		}
-		n, err = readHeld(ctx, q, org, pid)
+		n, err = s.recordHeld(ctx, q, org, cur, kindFile)
 		return err
 	})
 	return n, err
@@ -1455,7 +1349,7 @@ func (s *Store) RecordRun(ctx context.Context, org grn.GRN, bot, id string, r do
 		// A run is a version of the page, written by the bot.
 		n = cur
 		n.Editor, n.Version = bot, cur.Version+1
-		if err := rewrite(ctx, q, org, cur, &n, "run"); err != nil {
+		if err := s.keep(ctx, q, org, cur, &n, write{kind: kindRun}); err != nil {
 			return err
 		}
 		n.Runs, err = runsOf(ctx, q, org, pid)

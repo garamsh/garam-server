@@ -44,7 +44,10 @@ func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.Reg
 	}
 	bot := registration.NewBotGRN(c.org, slug)
 	if c.user.GRN.String() == bot.String() {
-		return c, bot, nil
+		if write {
+			err = s.admitBot(r.Context(), c)
+		}
+		return c, bot, err
 	}
 	if write {
 		return nil, grn.GRN{}, errNoMemory

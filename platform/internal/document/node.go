@@ -95,9 +95,6 @@ var (
 		"only who made it or an administrator deletes it for good", nil)
 	ErrPins = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.pins",
 		fmt.Sprintf("an organization pins at most %d pages", MaxPins), nil)
-	// ErrUnavailable is an operation whose work is another release's.
-	ErrUnavailable = errorx.NewWithCode(errorx.KindUnimplemented, "cowork.unavailable",
-		"this operation is not served yet", nil)
 )
 
 // Properties are a page's values by property ID, each as JSON in the
@@ -183,7 +180,13 @@ type NodeVersion struct {
 	Properties Properties
 	Sheet      *cowork.Sheet
 	Editor     string
-	At         time.Time
+	// Name is what a person or a bot called it, '' where none did.
+	Name string
+	// Authors are whose changes it holds, the first to change first, and
+	// Causes what they were for, where any said.
+	Authors []string
+	Causes  []Change
+	At      time.Time
 }
 
 // NodeDraft is a page to be made under Parent.
@@ -255,6 +258,7 @@ func Everything(_ context.Context, pages []Node) ([]Node, error) { return pages,
 type NodeStore interface {
 	RoomStore
 	ShareStore
+	VersionStore
 	// Children answers a page of the children of the page parent, '' for
 	// the top, outside the trash, by position, after the cursor.
 	Children(ctx context.Context, org grn.GRN, parent string, after Cursor, limit int) ([]Node, error)

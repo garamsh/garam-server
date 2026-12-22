@@ -2,10 +2,9 @@ package document
 
 import (
 	"context"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
-
-	"github.com/sergi/go-diff/diffmatchpatch"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -18,9 +17,14 @@ import (
 // version, as a bot, the CLI or an import makes, is merged by rebase as
 // before and then made the state's by one update.
 
-// FoldAfter is how many updates are kept after a node's state before
-// they are folded into it.
-const FoldAfter = 200
+// FoldAfter is how many updates come after a node's state before they
+// are folded into it, and FoldIdle how long without one does it sooner.
+// A fold keeps the updates and the state it went on from: they are the
+// page's history (ADR-0380).
+const (
+	FoldAfter = 500
+	FoldIdle  = 10 * time.Minute
+)
 
 // Sentinel errors of live editing.
 var (
@@ -39,6 +43,9 @@ var (
 type Engine interface {
 	// Open answers the content state holds, which may be empty.
 	Open(state []byte) (LiveDoc, error)
+	// TakeBack answers the update that undoes, of the updates made after
+	// state, the ones mine flags, and keeps the others' work.
+	TakeBack(state []byte, updates [][]byte, mine []bool) ([]byte, error)
 }
 
 // LiveDoc is one node's Yjs state held open in the engine. It is used
@@ -59,6 +66,8 @@ type LiveDoc interface {
 	Diff(vector []byte) ([]byte, error)
 	// Text answers the content as text.
 	Text() (string, error)
+	// Breaks answers the ID of each line break of the text, in order.
+	Breaks() ([]string, error)
 	// Edit applies delta in one step and answers the update it made.
 	Edit(delta []Op) ([]byte, error)
 	// Close releases the content.
@@ -92,13 +101,25 @@ type LiveStore interface {
 	// organization's members reach, as the other methods do, and reads
 	// nothing else.
 	CheckLive(ctx context.Context, org grn.GRN, id string) error
+	// Writing answers the blocks of a node bots are writing now.
+	Writing(ctx context.Context, org grn.GRN, id string) ([]WritingMark, error)
 }
 
-// LiveEvent is one update kept for a node, with the revision it was
-// kept at.
+// LiveEvent is one thing that happened to a node: an update kept at
+// Revision, or, where one of them is set, the blocks a bot is writing or
+// a page whose fields or place changed, the node itself or a child.
 type LiveEvent struct {
 	Update   []byte
 	Revision int64
+	Writing  *WritingMark
+	Page     *PageChange
+}
+
+// PageChange is a page a write other than to its body alone moved on to
+// Version.
+type PageChange struct {
+	ID      string
+	Version int
 }
 
 // LiveFeed delivers the updates kept for a node to whoever follows it,
@@ -203,9 +224,10 @@ func ApplyUpdate(e Engine, t NodeKind, s LiveState, update []byte) (string, erro
 
 // TextUpdate answers the one update that makes the text s holds into
 // text: the changes between the two, each where it stands, so an editor
-// that changed elsewhere meanwhile keeps its edit. It answers nil where
-// s already holds text.
-func TextUpdate(e Engine, s LiveState, text string) ([]byte, error) {
+// that changed elsewhere meanwhile keeps its edit. A page's lines that
+// stay keep their line breaks, and so their block IDs. It answers nil
+// where s already holds text.
+func TextUpdate(e Engine, t NodeKind, s LiveState, text string) ([]byte, error) {
 	c, err := open(e, s)
 	if err != nil {
 		return nil, err
@@ -218,7 +240,12 @@ func TextUpdate(e Engine, s LiveState, text string) ([]byte, error) {
 	if cur == text {
 		return nil, nil
 	}
-	return c.Edit(textDelta(cur, text))
+	if t == NodePage {
+		return c.Edit(lineDelta(cur, text))
+	}
+	var d delta
+	d.diff(cur, text)
+	return c.Edit(d.steps())
 }
 
 // Missing answers, as one update, what s holds that an editor holding
@@ -236,6 +263,16 @@ func Missing(e Engine, s LiveState, vector []byte) ([]byte, error) {
 	return u, nil
 }
 
+// TextOf answers the text s holds.
+func TextOf(e Engine, s LiveState) (string, error) {
+	c, err := open(e, s)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	return c.Text()
+}
+
 // Fold answers s's state with every update after it merged in.
 func Fold(e Engine, s LiveState) ([]byte, error) {
 	c, err := open(e, s)
@@ -244,44 +281,6 @@ func Fold(e Engine, s LiveState) ([]byte, error) {
 	}
 	defer c.Close()
 	return c.State()
-}
-
-// textDelta answers the delta that makes from into to, counted in
-// UTF-16 units: a diff by characters, so each change keeps its place.
-func textDelta(from, to string) []Op {
-	var ops []Op
-	add := func(op Op) {
-		if n := len(ops); n > 0 {
-			last := &ops[n-1]
-			switch {
-			case op.Retain > 0 && last.Retain > 0:
-				last.Retain += op.Retain
-				return
-			case op.Delete > 0 && last.Delete > 0:
-				last.Delete += op.Delete
-				return
-			case op.Insert != "" && last.Insert != "":
-				last.Insert += op.Insert
-				return
-			}
-		}
-		ops = append(ops, op)
-	}
-	for _, d := range diffs(from, to) {
-		switch d.Type {
-		case diffmatchpatch.DiffEqual:
-			add(Op{Retain: units(d.Text)})
-		case diffmatchpatch.DiffDelete:
-			add(Op{Delete: units(d.Text)})
-		case diffmatchpatch.DiffInsert:
-			add(Op{Insert: d.Text})
-		}
-	}
-	// A retain at the end keeps what is there already.
-	if n := len(ops); n > 0 && ops[n-1].Retain > 0 {
-		ops = ops[:n-1]
-	}
-	return ops
 }
 
 // units is how many UTF-16 code units s is.

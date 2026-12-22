@@ -31,6 +31,7 @@ import (
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -115,6 +116,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithFeed(gate).
 		WithIdentity(issuer).
 		WithPolicyRelay(&listedPolicies{}).
+		WithOrgEvents(orgeventpg.New(p)).
 		WithCowork(documentpg.New(p, yjsEngine(t)))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,6 +25,32 @@ type botCowork struct {
 	document.NodeStore
 	nodes  map[string]document.Node
 	memory map[string]string // a memory page's id to the bot it is of
+	// writes are the bots' writes counted; past admits, where it is not
+	// 0, they are refused.
+	writes, admits int
+	edited         []document.PageEdit
+	answer         document.EditAnswer
+	notices        []document.Notice
+}
+
+func (s *botCowork) AdmitBotWrite(context.Context, grn.GRN, string) error {
+	if s.writes++; s.admits > 0 && s.writes > s.admits {
+		return document.ErrBotWrites
+	}
+	return nil
+}
+
+func (s *botCowork) EditBlocks(_ context.Context, _ grn.GRN, _, _ string, _ bool, e []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
+	s.edited = append(s.edited, e...)
+	out := make([]document.EditAnswer, len(e))
+	for i := range out {
+		out[i] = s.answer
+	}
+	return out, 0, nil
+}
+
+func (s *botCowork) Notices(context.Context, grn.GRN, document.Cursor, int) ([]document.Notice, error) {
+	return s.notices, nil
 }
 
 func newBotCowork() *botCowork {

@@ -222,9 +222,21 @@ func pagesToAPI(nodes []document.Node, access map[string]pageFacts) []apigen.Cow
 }
 
 func versionToPageAPI(v document.NodeVersion, withBody bool) apigen.CoworkPageVersion {
+	kind := apigen.CoworkPageVersionKind(v.Kind)
+	if !kind.Valid() {
+		// What an editor's pushes made before versions were automatic.
+		kind = apigen.CoworkPageVersionEdit
+	}
 	out := apigen.CoworkPageVersion{
-		Version: v.Version, Kind: apigen.CoworkPageVersionKind(v.Kind), Title: v.Title, Parent: optional(v.Parent),
-		Properties: propertyValues(v.Properties), Editor: v.Editor, Authors: []string{v.Editor}, At: v.At,
+		Version: v.Version, Kind: kind, Title: v.Title, Parent: optional(v.Parent), Name: optional(v.Name),
+		Properties: propertyValues(v.Properties), Editor: v.Editor, Authors: v.Authors, At: v.At,
+	}
+	if len(v.Causes) > 0 {
+		causes := make([]apigen.CoworkPageCause, 0, len(v.Causes))
+		for _, c := range v.Causes {
+			causes = append(causes, causeToAPI(c))
+		}
+		out.Causes = &causes
 	}
 	if v.Sheet != nil {
 		sheet := sheetToAPI(*v.Sheet)
@@ -351,6 +363,10 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	if err := s.mayUnder(r, c, d.Parent, org.ActionDocumentWrite); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.admitBot(r.Context(), c); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -932,6 +948,11 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
+	botCaller := &caller{org: orgGRN(orgSlug), user: held}
+	if err := s.admitBot(r.Context(), botCaller); err != nil {
+		writeError(w, err)
+		return
+	}
 	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.GRN.String(), id, document.Run{
 		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
 	})
@@ -939,52 +960,12 @@ func (s *Server) RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	botCaller := &caller{org: orgGRN(orgSlug), user: held}
 	a, err := s.accessOf(r, botCaller, []document.Node{n})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, pageToAPI(n, a[n.ID], false))
-}
-
-// The operations whose work is a later release's: the blocks of a
-// page, an edit by block ID, taking a page back, taking one
-// principal's changes back and naming a version. They are routed and
-// authorized, and answer 501 cowork.unavailable, so a client finds
-// out rather than meeting a 404.
-
-func (s *Server) unavailable(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id, action string) {
-	if _, err := s.coworkBotCallOn(r, orgSlug, action, id); err != nil {
-		writeError(w, err)
-		return
-	}
-	writeError(w, document.ErrUnavailable)
-}
-
-// ListCoworkPageBlocks is not served yet.
-func (s *Server) ListCoworkPageBlocks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	s.unavailable(w, r, orgSlug, id, org.ActionDocumentRead)
-}
-
-// EditCoworkPage is not served yet.
-func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	s.unavailable(w, r, orgSlug, id, org.ActionDocumentWrite)
-}
-
-// RevertCoworkPage is not served yet.
-func (s *Server) RevertCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	s.unavailable(w, r, orgSlug, id, org.ActionDocumentWrite)
-}
-
-// TakeBackCoworkPageChanges is not served yet.
-func (s *Server) TakeBackCoworkPageChanges(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	s.unavailable(w, r, orgSlug, id, org.ActionDocumentWrite)
-}
-
-// NameCoworkPageVersion is not served yet.
-func (s *Server) NameCoworkPageVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, _ int) {
-	s.unavailable(w, r, orgSlug, id, org.ActionDocumentWrite)
 }
 
 // agendaNodes are the pages of an agenda's entries.

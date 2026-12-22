@@ -260,7 +260,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 		if err := join(ctx, q, org, pid, editor); err != nil {
 			return err
 		}
-		made, err := create(ctx, q, org, editor, page, "")
+		made, err := s.create(ctx, q, org, editor, page, "")
 		if err != nil {
 			return err
 		}
@@ -355,7 +355,7 @@ func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, 
 			todo.Parent = *a.Parent
 		}
 		todo.Kind = document.NodePage
-		if out, err = create(ctx, q, org, editor, todo, ""); err != nil {
+		if out, err = s.create(ctx, q, org, editor, todo, ""); err != nil {
 			return err
 		}
 		body := document.AppendLine(page.Body, document.ActionItemLine(out))

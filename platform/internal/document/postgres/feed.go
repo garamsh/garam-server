@@ -33,13 +33,17 @@ const (
 	feedReconnectMax = 30 * time.Second
 )
 
-// liveAnnouncement is what a notification carries: which node kept an
-// update and at which revision. The update itself is read from the
-// table, since a notification takes under 8000 bytes and an update may
-// be larger.
+// liveAnnouncement is what a notification carries: which node something
+// happened to, and either the revision it kept an update at, the bot
+// that marked its blocks, or the page whose fields or place changed. The
+// update and the marks are read from their tables, since a notification
+// takes under 8000 bytes and either may be larger.
 type liveAnnouncement struct {
 	Node     string `json:"node"`
-	Revision int64  `json:"revision"`
+	Revision int64  `json:"revision,omitempty"`
+	Writing  string `json:"writing,omitempty"`
+	Page     string `json:"page,omitempty"`
+	Version  int    `json:"version,omitempty"`
 }
 
 // Feed delivers the updates kept for a node to the streams open in this
@@ -166,12 +170,33 @@ func (f *Feed) receive(ctx context.Context) (bool, error) {
 		if !f.followed(a.Node) {
 			continue
 		}
-		data, err := f.q.LiveUpdateAt(ctx, db.LiveUpdateAtParams{NodeID: pgtype.UUID{Bytes: id, Valid: true}, Revision: a.Revision})
+		f.tell(ctx, a, pgtype.UUID{Bytes: id, Valid: true})
+	}
+}
+
+// tell reads what a names and hands it to the node's followers. What
+// cannot be read is not delivered: for an update its revision shows the
+// gap, and followers catch up.
+func (f *Feed) tell(ctx context.Context, a liveAnnouncement, id pgtype.UUID) {
+	switch {
+	case a.Page != "":
+		f.deliver(a.Node, document.LiveEvent{Page: &document.PageChange{ID: a.Page, Version: a.Version}})
+	case a.Writing != "":
+		marks, err := marksOf(ctx, f.q, id)
 		if err != nil {
-			// A fold took the update in before it was read: followers
-			// see the gap and catch up.
-			slog.DebugContext(ctx, "live feed: update not read", slog.String("error", err.Error()))
-			continue
+			slog.WarnContext(ctx, "live feed: marks not read", slog.String("error", err.Error()))
+			return
+		}
+		for _, m := range marks {
+			if m.By == a.Writing {
+				f.deliver(a.Node, document.LiveEvent{Writing: &m})
+			}
+		}
+	default:
+		data, err := f.q.LiveUpdateAt(ctx, db.LiveUpdateAtParams{NodeID: id, Revision: a.Revision})
+		if err != nil {
+			slog.WarnContext(ctx, "live feed: update not read", slog.String("error", err.Error()))
+			return
 		}
 		f.deliver(a.Node, document.LiveEvent{Update: data, Revision: a.Revision})
 	}

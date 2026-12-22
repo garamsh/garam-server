@@ -256,10 +256,15 @@ func (s *Server) legacyNode(r *http.Request, c *caller, n document.Node, parent 
 	return out
 }
 
-var builtinIDs = []cowork.PropertyID{
-	cowork.PropertyTitle, cowork.PropertyStatus, cowork.PropertyAssignee, cowork.PropertyAccountable,
-	cowork.PropertyDue, cowork.PropertyWhen, cowork.PropertyAttendees, cowork.PropertyRoom,
-}
+// builtinIDs are the built-in properties, which a drawer's fields never
+// were.
+var builtinIDs = func() []cowork.PropertyID {
+	out := make([]cowork.PropertyID, 0, len(cowork.Builtins))
+	for _, d := range cowork.Builtins {
+		out = append(out, d.ID)
+	}
+	return out
+}()
 
 // legacyNodes shows pages as nodes, reading the sheet of each distinct
 // parent once.
@@ -629,6 +634,10 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 	if kids, err := s.cowork.AllChildren(r.Context(), c.org, parentID); err == nil && len(kids) > 0 {
 		d.After = kids[len(kids)-1].ID
+	}
+	if err := s.admitBot(r.Context(), c); err != nil {
+		writeError(w, err)
+		return
 	}
 	ctx, raised := s.recording(r.Context())
 	n, err := s.cowork.CreateNode(ctx, c.org, c.user.GRN.String(), d)
@@ -1077,6 +1086,10 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	if err := s.mayAsBot(r, orgGRN(orgSlug), held, id, org.ActionDocumentWrite); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.admitBot(r.Context(), &caller{org: orgGRN(orgSlug), user: held}); err != nil {
 		writeError(w, err)
 		return
 	}
