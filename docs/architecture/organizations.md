@@ -69,7 +69,11 @@ the registration (`iam:bot.register` on the bot) and revise its SOUL,
 set its isolation and issue its credential (`iam:bot.pc-host`)
 ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
 `listBotRegistrations` and `getBotRegistration` answer what that role
-or the organization's `iam:bot.register` reaches. A bot on a member's PC is listed with a notice
+or the organization's `iam:bot.register` reaches. Where `getBotRegistration` has no
+registration to answer, missing, refused or ended, it answers 410 and
+never 404 or `ended`, on which the desktop of 0.1.0 deletes its bot;
+only a caller who may read an ended registration is told it ended.
+A bot on a member's PC is listed with a notice
 that the PC's owner and their personal bot can open it. Either side
 ends a registration (`endBotRegistration`): the state becomes `ended`
 and the record and its mail stay. A member mails an active one with
