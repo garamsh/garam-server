@@ -32,3 +32,7 @@ func (s *Server) HoldPresenceStream(who, org grn.GRN) (func(), bool) {
 // SetOrgReadWithin sets the time one organization of a list has to
 // answer in.
 func (s *Server) SetOrgReadWithin(d time.Duration) { s.orgReadWithin = d }
+
+// SetOrgReadsAtOnce sets how many parts of lists the server reads at
+// once, as Config.OrgReadsAtOnce does.
+func (s *Server) SetOrgReadsAtOnce(n int) { s.orgReads = make(chan struct{}, n) }

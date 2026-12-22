@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -26,7 +28,13 @@ import (
 const (
 	// orgReadTime is what one organization has to answer in.
 	orgReadTime = 2 * time.Second
-	// orgsAtOnce is how many organizations are read side by side.
+	// aloneReadTime is what the one organization `org` names has, since
+	// nothing else waits on it.
+	aloneReadTime = 10 * time.Second
+	// listTime is what a list of every organization has as a whole.
+	listTime = 5 * time.Second
+	// orgsAtOnce is how many organizations of one request are read side
+	// by side.
 	orgsAtOnce = 8
 )
 
@@ -37,6 +45,23 @@ const noOrg = ""
 type ownOrg struct {
 	grn  grn.GRN
 	name string
+}
+
+// listOf answers r held to the time a whole list has, and the
+// organizations it is read from. The caller cancels.
+func (s *Server) listOf(r *http.Request, who grn.GRN, only *string) (*http.Request, context.CancelFunc, []ownOrg, error) {
+	within := listTime
+	if only != nil {
+		within = aloneReadTime
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), within)
+	r = r.WithContext(ctx)
+	orgs, err := s.ownOrgs(ctx, who, only)
+	if err != nil {
+		cancel()
+		return nil, nil, nil, err
+	}
+	return r, cancel, orgs, nil
 }
 
 // ownOrgs answers the organizations who is an active member of, by
@@ -71,50 +96,114 @@ func (s *Server) ownOrgs(ctx context.Context, who grn.GRN, only *string) ([]ownO
 	return out, nil
 }
 
+// readParts is what a list of every organization read.
+type readParts[T any] struct {
+	// values holds what was read, by the organization's GRN, and the
+	// part of no organization under noOrg.
+	values map[string]T
+	orgs   *apigen.OrgReads
+	// outside is how the part of no organization went, nil where none
+	// was asked for.
+	outside *apigen.OrgReadState
+}
+
 // eachOrg reads each of orgs by itself, several at a time and each
-// within its own time. It answers what was read, by the organization's
-// GRN, and how each went; it fails where every one did.
-func eachOrg[T any](s *Server, r *http.Request, orgs []ownOrg, read func(*http.Request, ownOrg) (T, error)) (map[string]T, *apigen.OrgReads, error) {
-	within := s.orgReadWithin
-	if within == 0 {
-		within = orgReadTime
+// within its own time, and with them rest, the part of the list that is
+// of no organization, where the list has one. One that fails is left
+// out; the whole fails where no organization was read, or, with none to
+// read, where rest was not.
+func eachOrg[T any](s *Server, r *http.Request, orgs []ownOrg, only bool,
+	read func(*http.Request, ownOrg) (T, error), rest func(*http.Request) (T, error),
+) (readParts[T], error) {
+	within := orgReadTime
+	if only {
+		within = aloneReadTime
 	}
-	values, errs := make([]T, len(orgs)), make([]error, len(orgs))
-	states := make(apigen.OrgReads, len(orgs))
+	if s.orgReadWithin != 0 {
+		within = s.orgReadWithin
+	}
+	type job struct {
+		read  func(*http.Request) (T, error)
+		of    slog.Attr
+		value T
+		state apigen.OrgReadState
+		err   error
+	}
+	jobs := make([]*job, 0, len(orgs)+1)
+	for _, o := range orgs {
+		jobs = append(jobs, &job{of: slog.String("org", o.grn.String()), read: func(r *http.Request) (T, error) { return read(r, o) }})
+	}
+	if rest != nil {
+		jobs = append(jobs, &job{of: slog.String("org", "none"), read: rest})
+	}
 	free := make(chan struct{}, orgsAtOnce)
 	var wg sync.WaitGroup
-	for i, o := range orgs {
+	for _, j := range jobs {
 		free <- struct{}{}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			defer func() { <-free }()
-			ctx, cancel := context.WithTimeout(r.Context(), within)
-			defer cancel()
-			state := apigen.OrgReadDone
-			values[i], errs[i] = read(r.WithContext(ctx), o)
-			if errs[i] != nil {
-				state = apigen.OrgReadUnavailable
-				if ctx.Err() == context.DeadlineExceeded {
-					state = apigen.OrgReadSlow
-				}
-				slog.WarnContext(r.Context(), "an organization is left out of a list",
-					slog.String("org", o.grn.String()), slog.String("state", string(state)), slog.String("error", errs[i].Error()))
+			j.value, j.state, j.err = readListPart(s, r, within, j.read)
+			if j.err != nil {
+				slog.WarnContext(r.Context(), "a part is left out of a list",
+					j.of, slog.String("state", string(j.state)), slog.String("error", j.err.Error()))
 			}
-			states[i] = apigen.OrgRead{Org: o.grn.Identifier, Name: o.name, State: state}
 		}()
 	}
 	wg.Wait()
-	out := make(map[string]T, len(orgs))
+
+	states := make(apigen.OrgReads, len(orgs))
+	out := readParts[T]{values: make(map[string]T, len(jobs)), orgs: &states}
 	for i, o := range orgs {
-		if errs[i] == nil {
-			out[o.grn.String()] = values[i]
+		j := jobs[i]
+		states[i] = apigen.OrgRead{Org: o.grn.Identifier, Name: o.name, State: j.state}
+		if j.err == nil {
+			out.values[o.grn.String()] = j.value
 		}
 	}
-	if len(orgs) > 0 && len(out) == 0 {
-		return nil, nil, errorx.Wrap(errs[0], "no organization was read", errorx.KindUnavailable)
+	if len(orgs) > 0 && len(out.values) == 0 {
+		return out, errorx.Wrap(jobs[0].err, "no organization was read", errorx.KindUnavailable)
 	}
-	return out, &states, nil
+	if rest != nil {
+		j := jobs[len(orgs)]
+		out.outside = &j.state
+		if j.err == nil {
+			out.values[noOrg] = j.value
+		} else if len(orgs) == 0 {
+			return out, errorx.Wrap(j.err, "nothing was read", errorx.KindUnavailable)
+		}
+	}
+	return out, nil
+}
+
+// readListPart reads one part of a list in one of the process's turns, so
+// that lists leave the database pool connections for everything else.
+// Its own time starts once it has a turn; the wait counts against the
+// list's. A panic is that part's failure: this runs outside the
+// goroutine RecoverPanics covers, where one would end the process.
+func readListPart[T any](s *Server, r *http.Request, within time.Duration, read func(*http.Request) (T, error)) (value T, state apigen.OrgReadState, err error) {
+	select {
+	case s.orgReads <- struct{}{}:
+		defer func() { <-s.orgReads }()
+	case <-r.Context().Done():
+		return value, apigen.OrgReadSlow, r.Context().Err()
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), within)
+	defer cancel()
+	defer func() {
+		if v := recover(); v != nil {
+			state = apigen.OrgReadUnavailable
+			err = errorx.New(errorx.KindInternal, fmt.Sprintf("panic: %v\n%s", v, debug.Stack()))
+		}
+	}()
+	if value, err = read(r.WithContext(ctx)); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return value, apigen.OrgReadSlow, err
+		}
+		return value, apigen.OrgReadUnavailable, err
+	}
+	return value, apigen.OrgReadDone, nil
 }
 
 // places is where the page before ended in each part of a list of every

@@ -660,17 +660,25 @@ The caller's tasks, done tasks, notices, organization mail and chats
 (`listMyChats`) are each read one organization at a time, eight side by
 side, each within two seconds, with its own policy questions, keys and
 limits ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
-decision 7, `platform/internal/api/every_org.go`).
+decision 7, `platform/internal/api/every_org.go`). The list as a whole
+has five seconds. The process reads one part fewer at once than its
+database pool has connections, so lists leave one for everything else;
+waiting for a turn counts against the list's time and not the part's.
 
 - `orgs` says of each organization the caller is an active member of
   whether it was `read`, was `slow` or was `unavailable`. One that was
-  not read keeps nothing of the others back, and a list fails where none
-  was.
-- `org` reads one of them alone. Any other is answered as one that is
-  not there.
+  not read, a panic in its reading included, keeps nothing of the others
+  back, and a list fails where none was.
+- The mail from organizations the caller is not an active member of and
+  the notices of copies are of no organization. They are left out the
+  same way, and `outsideOrgs` says how they went. A copy whose name does
+  not open is answered without it.
+- `org` reads one of them alone, within ten seconds. Any other is
+  answered as one that is not there.
 - The next-page token holds where each organization's part ended, so one
   that was not read for a page is neither skipped nor told twice when it
-  is read again.
+  is read again. A page with no more in any other part answers no token:
+  the token it was asked with, sent with `org`, reads that one again.
 - A conversation of `listMyChats` is of one organization and says
   nothing of another. It names up to three of the other one's teams on
   which the caller holds `iam:group.read`, and counts the rest of those;

@@ -87,6 +87,10 @@ func (s *Server) ReportBotPresence(w http.ResponseWriter, r *http.Request, botGR
 		writeError(w, errorx.Wrap(err, "presence report", errorx.KindInvalidArgument))
 		return
 	}
+	if report.Epoch == nil {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "a report under an execution fence carries the epoch"))
+		return
+	}
 	doing, err := presence.ParseDoing(string(report.Status), report.Page)
 	if err != nil {
 		writeError(w, err)
@@ -95,7 +99,7 @@ func (s *Server) ReportBotPresence(w http.ResponseWriter, r *http.Request, botGR
 	if fence == nil {
 		fence = &bot.Fencing{Bot: caller}
 	}
-	if err := s.records.ReportPresence(r.Context(), caller, subject, report.Epoch, doing, *fence); err != nil {
+	if err := s.records.ReportPresence(r.Context(), caller, subject, *report.Epoch, doing, *fence); err != nil {
 		writeError(w, err)
 		return
 	}

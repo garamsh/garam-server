@@ -1,8 +1,12 @@
 package api_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -185,4 +189,80 @@ func TestListMyChats_NamesThreeTeamsOfThoseTheCallerMayRead(t *testing.T) {
 	}
 	assert.Equal(t, []string{"a", "b", "c"}, named)
 	assert.Equal(t, 1, got[0].MoreTeams)
+}
+
+// TestListMyChats_APanicWhileOneIsReadKeepsNoneOfTheOthersBack holds
+// the recovery of the goroutine each organization is read in, which the
+// one around the handler does not reach.
+func TestListMyChats_APanicWhileOneIsReadKeepsNoneOfTheOthersBack(t *testing.T) {
+	f := newEveryOrgFixture(t)
+	f.hearsAll(t)
+	f.store.reading = func(o grn.GRN) {
+		if o == f.beta {
+			panic("a defect")
+		}
+	}
+
+	got := f.chats(t, "")
+	assert.Equal(t, []string{"from gamma", "from acme"}, bodies(got))
+	assert.Equal(t, apigen.OrgReadUnavailable, states(got)["beta"])
+}
+
+// TestListMyChats_ReadsNoMoreAtOnceThanTheProcessHasTurnsFor holds the
+// limit that leaves the database pool a connection: requests side by
+// side share it, and each still reads every organization.
+func TestListMyChats_ReadsNoMoreAtOnceThanTheProcessHasTurnsFor(t *testing.T) {
+	const turns, requests = 3, 6
+	f := newEveryOrgFixture(t)
+	f.hearsAll(t)
+	f.server.SetOrgReadsAtOnce(turns)
+	var reading, most atomic.Int32
+	f.store.reading = func(grn.GRN) {
+		now := reading.Add(1)
+		for seen := most.Load(); now > seen && !most.CompareAndSwap(seen, now); seen = most.Load() {
+		}
+		time.Sleep(10 * time.Millisecond)
+		reading.Add(-1)
+	}
+
+	got := make([]*httptest.ResponseRecorder, requests)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Go(func() { got[i] = f.do(t, "GET", "/me/chats", "", f.member) })
+	}
+	wg.Wait()
+
+	for _, rec := range got {
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Len(t, decodeBody[apigen.MyChatList](t, rec).Conversations, 3)
+	}
+	assert.LessOrEqual(t, most.Load(), int32(turns))
+}
+
+// TestListMyOrgMail_WhatIsOfNoOrganizationIsLeftOutWhereItFails holds
+// that mail from an organization the reader left costs the list only
+// itself, and that the answer says so.
+func TestListMyOrgMail_WhatIsOfNoOrganizationIsLeftOutWhereItFails(t *testing.T) {
+	for name, c := range map[string]struct {
+		outside func(context.Context) error
+		want    apigen.OrgReadState
+	}{
+		"it fails":      {func(context.Context) error { return errors.New("down") }, apigen.OrgReadUnavailable},
+		"it takes long": {func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }, apigen.OrgReadSlow},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newEveryOrgFixture(t)
+			// Mail asks the policy service nothing.
+			f.decisions.ExpectedCalls = nil
+			f.server.SetOrgReadWithin(50 * time.Millisecond)
+			f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}, outside: c.outside})
+
+			rec := f.do(t, "GET", "/me/org-mail", "", f.member)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			got := decodeBody[apigen.OrgMailList](t, rec)
+			require.NotNil(t, got.OutsideOrgs)
+			assert.Equal(t, c.want, *got.OutsideOrgs)
+			assert.Len(t, *got.Orgs, 3)
+		})
+	}
 }

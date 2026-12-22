@@ -184,28 +184,30 @@ func (s *Server) everyNotices(r *http.Request, who *user.User, only *string, p l
 			return out, err
 		}
 	}
-	orgs, err := s.ownOrgs(r.Context(), who.GRN, only)
+	r, cancel, orgs, err := s.listOf(r, who.GRN, only)
 	if err != nil {
 		return out, err
 	}
+	defer cancel()
 	part := func(r *http.Request, of string, q document.NoticeQuery) (noticePart, error) {
 		ns, unread, err := s.noticesAfter(r, who, q, at.after(of), p.Size+1)
 		return noticePart{notices: ns, unread: unread}, err
 	}
-	read, states, err := eachOrg(s, r, orgs, func(r *http.Request, o ownOrg) (noticePart, error) {
+	var copies func(*http.Request) (noticePart, error)
+	if only == nil {
+		copies = func(r *http.Request) (noticePart, error) {
+			return part(r, noOrg, document.NoticeQuery{Who: who.GRN, OwnCopies: true})
+		}
+	}
+	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (noticePart, error) {
 		return part(r, o.grn.String(), document.NoticeQuery{Who: who.GRN, Org: o.grn})
-	})
+	}, copies)
 	if err != nil {
 		return out, err
 	}
-	out.Orgs = states
-	if only == nil {
-		if read[noOrg], err = part(r, noOrg, document.NoticeQuery{Who: who.GRN, OwnCopies: true}); err != nil {
-			return out, err
-		}
-	}
-	parts := make(map[string][]document.Notice, len(read))
-	for of, v := range read {
+	out.Orgs, out.OutsideOrgs = read.orgs, read.outside
+	parts := make(map[string][]document.Notice, len(read.values))
+	for of, v := range read.values {
 		parts[of] = v.notices
 		out.Unread = min(out.Unread+v.unread, maxUnread)
 	}

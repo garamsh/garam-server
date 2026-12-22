@@ -264,11 +264,12 @@ func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, p lis
 			return out, err
 		}
 	}
-	orgs, err := s.ownOrgs(r.Context(), who.GRN, only)
+	r, cancel, orgs, err := s.listOf(r, who.GRN, only)
 	if err != nil {
 		return out, err
 	}
-	read, states, err := eachOrg(s, r, orgs, func(r *http.Request, o ownOrg) (taskPart, error) {
+	defer cancel()
+	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (taskPart, error) {
 		var part taskPart
 		pages, counts, err := after(r, taskReader{who: who, org: o.grn}, at.after(o.grn.String()))
 		if err != nil {
@@ -283,13 +284,13 @@ func (s *Server) everyTasks(r *http.Request, who *user.User, only *string, p lis
 			part.tasks = append(part.tasks, listedTask{page: page, task: tasks[i]})
 		}
 		return part, nil
-	})
+	}, nil)
 	if err != nil {
 		return out, err
 	}
-	out.Orgs = states
-	parts := make(map[string][]listedTask, len(read))
-	for of, part := range read {
+	out.Orgs = read.orgs
+	parts := make(map[string][]listedTask, len(read.values))
+	for of, part := range read.values {
 		parts[of] = part.tasks
 		out.Counts.Yours += part.counts.Yours
 		out.Counts.Delivered += part.counts.Delivered

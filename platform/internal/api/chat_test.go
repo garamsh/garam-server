@@ -40,6 +40,9 @@ type memoryChat struct {
 	// after waiting for stall's end of its time.
 	fail  map[grn.GRN]error
 	stall map[grn.GRN]bool
+	// reading, where set, is called while a list of conversations is
+	// read.
+	reading func(grn.GRN)
 }
 
 func (m *memoryChat) Parties(_ context.Context, o grn.GRN, _ []string) (map[string]chat.Party, error) {
@@ -117,6 +120,9 @@ func (m *memoryChat) HasDirectChat(_ context.Context, o grn.GRN, me, peer string
 }
 
 func (m *memoryChat) Conversations(ctx context.Context, o grn.GRN, me string, p listfilter.Page) (chat.ConversationPage, error) {
+	if m.reading != nil {
+		m.reading(o)
+	}
 	if m.stall[o] {
 		<-ctx.Done()
 		return chat.ConversationPage{}, ctx.Err()

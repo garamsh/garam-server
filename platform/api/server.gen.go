@@ -1388,6 +1388,7 @@ func (e CoworkView) Valid() bool {
 const (
 	CoworkLayoutBoard    CoworkViewLayout = "board"
 	CoworkLayoutCalendar CoworkViewLayout = "calendar"
+	CoworkLayoutList     CoworkViewLayout = "list"
 	CoworkLayoutTable    CoworkViewLayout = "table"
 )
 
@@ -1397,6 +1398,8 @@ func (e CoworkViewLayout) Valid() bool {
 	case CoworkLayoutBoard:
 		return true
 	case CoworkLayoutCalendar:
+		return true
+	case CoworkLayoutList:
 		return true
 	case CoworkLayoutTable:
 		return true
@@ -4470,8 +4473,11 @@ type CoworkNoticeList struct {
 	Notices       []CoworkNotice `json:"notices"`
 
 	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
-	Orgs   *OrgReads `json:"orgs,omitempty"`
-	Unread int       `json:"unread"`
+	Orgs *OrgReads `json:"orgs,omitempty"`
+
+	// OutsideOrgs How reading the notices of copies, which are of no organization went. Where it is not `read`, they are not in the list, and the token the page was asked with tries them again. Absent where `org` was named.
+	OutsideOrgs *OrgReadState `json:"outsideOrgs,omitempty"`
+	Unread      int           `json:"unread"`
 }
 
 // CoworkNoticesRead Exactly one of the two.
@@ -4620,6 +4626,9 @@ type CoworkPageDraft struct {
 	// After The ID of the sibling it follows, first where absent.
 	After *string `json:"after,omitempty"`
 	Body  *string `json:"body,omitempty"`
+
+	// Drawer Makes the page a drawer: its sheet is marked and has a list as its first view. Refused with 400 `cowork.drawer` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	Drawer *bool `json:"drawer,omitempty"`
 
 	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
 	Kind *CoworkPageKind `json:"kind,omitempty"`
@@ -4809,7 +4818,7 @@ type CoworkPageVersionList struct {
 	Versions []CoworkPageVersion `json:"versions"`
 }
 
-// CoworkPageView One way a page shows its children. A board groups by a status or select property and a calendar places by a date property; a table does neither (ADR-0356 decision 4).
+// CoworkPageView One way a page shows its children. A board groups by a status or select property and a calendar places by a date property; a table and a list do neither (ADR-0356 decision 4, ADR-0388).
 type CoworkPageView struct {
 	DateBy *string `json:"dateBy,omitempty"`
 
@@ -5199,6 +5208,8 @@ type CoworkSharing struct {
 
 // CoworkSheet What a page says of its children (ADR-0356 decision 2).
 type CoworkSheet struct {
+	// Drawer Marks the page a drawer, which a page at the top is drawn as (ADR-0388). A sheet written without the field leaves the mark as it is; `false` clears it.
+	Drawer     *bool                      `json:"drawer,omitempty"`
 	Properties []CoworkPropertyDefinition `json:"properties"`
 
 	// Template The body a new child starts with.
@@ -5218,7 +5229,7 @@ type CoworkSheetChange struct {
 // CoworkSortDirection defines model for CoworkSortDirection.
 type CoworkSortDirection string
 
-// CoworkSortKey One property a sort orders by: a status and a select in their order, the rest by value. A page without a value comes last either way; people and a relation do not order.
+// CoworkSortKey One property a sort orders by: a status and a select in their order, the rest by value. A page without a value comes last either way; people and a relation do not order. Beside a property's ID, a sort may name `.changed`, `.size` or `.type`: when the page last changed, a file's size or else the page's, and a file's media type or else the page's kind. A filter, a written value and a sheet's view that name one are refused (ADR-0388).
 type CoworkSortKey struct {
 	Direction CoworkSortDirection `json:"direction"`
 	Property  string              `json:"property"`
@@ -6929,6 +6940,9 @@ type OrgMailList struct {
 
 	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
 	Orgs *OrgReads `json:"orgs,omitempty"`
+
+	// OutsideOrgs How reading the mail of organizations the caller is not an active member of went. Where it is not `read`, they are not in the list, and the token the page was asked with tries them again. Absent where `org` was named.
+	OutsideOrgs *OrgReadState `json:"outsideOrgs,omitempty"`
 }
 
 // OrgMailSent defines model for OrgMailSent.
@@ -6948,11 +6962,11 @@ type OrgRead struct {
 	// Org The organization's identifier.
 	Org string `json:"org"`
 
-	// State `read` is answered, though it may hold nothing for the caller. `slow` did not answer in time and `unavailable` could not be read; nothing of either is in the list, and asking with `org` tries it again.
+	// State `read` is answered, though it may hold nothing for the caller. `slow` did not answer in time and `unavailable` could not be read; nothing of either is in the list. Asking with `org` and the token the page was asked with tries one organization again: the token a page answers is absent where no other part has more.
 	State OrgReadState `json:"state"`
 }
 
-// OrgReadState `read` is answered, though it may hold nothing for the caller. `slow` did not answer in time and `unavailable` could not be read; nothing of either is in the list, and asking with `org` tries it again.
+// OrgReadState `read` is answered, though it may hold nothing for the caller. `slow` did not answer in time and `unavailable` could not be read; nothing of either is in the list. Asking with `org` and the token the page was asked with tries one organization again: the token a page answers is absent where no other part has more.
 type OrgReadState string
 
 // OrgReads One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
@@ -8227,6 +8241,9 @@ type RegisteredBotSlug = string
 // RegistryHost defines model for registryHost.
 type RegistryHost = string
 
+// WithoutFiles defines model for withoutFiles.
+type WithoutFiles = bool
+
 // WithoutTasks defines model for withoutTasks.
 type WithoutTasks = bool
 
@@ -8595,12 +8612,18 @@ type SearchCoworkPagesParams struct {
 type GetCoworkPageTreeParams struct {
 	// WithoutTasks Leaves out each task and every page under one, as a tree drawn beside the pages does. garam decides which they are, and the bound of the list counts what is left (ADR-0377).
 	WithoutTasks *WithoutTasks `form:"withoutTasks,omitempty" json:"withoutTasks,omitempty"`
+
+	// WithoutFiles Leaves out each file under a page and every page under such a file. A file at the top stays. garam decides which they are, and the bound of the list counts what is left (ADR-0388).
+	WithoutFiles *WithoutFiles `form:"withoutFiles,omitempty" json:"withoutFiles,omitempty"`
 }
 
 // ListCoworkPagesParams defines parameters for ListCoworkPages.
 type ListCoworkPagesParams struct {
 	// WithoutTasks Leaves out each task and every page under one, as a tree drawn beside the pages does. garam decides which they are, and the bound of the list counts what is left (ADR-0377).
 	WithoutTasks *WithoutTasks `form:"withoutTasks,omitempty" json:"withoutTasks,omitempty"`
+
+	// WithoutFiles Leaves out each file under a page and every page under such a file. A file at the top stays. garam decides which they are, and the bound of the list counts what is left (ADR-0388).
+	WithoutFiles *WithoutFiles `form:"withoutFiles,omitempty" json:"withoutFiles,omitempty"`
 
 	// Parent The ID of the page whose children are listed.
 	Parent *string `form:"parent,omitempty" json:"parent,omitempty"`
@@ -16419,6 +16442,19 @@ func (siw *ServerInterfaceWrapper) GetCoworkPageTree(w http.ResponseWriter, r *h
 		return
 	}
 
+	// ------------- Optional query parameter "withoutFiles" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withoutFiles", r.URL.Query(), &params.WithoutFiles, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withoutFiles"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withoutFiles", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCoworkPageTree(w, r, org, params)
 	}))
@@ -16457,6 +16493,19 @@ func (siw *ServerInterfaceWrapper) ListCoworkPages(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withoutTasks"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withoutTasks", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "withoutFiles" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withoutFiles", r.URL.Query(), &params.WithoutFiles, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withoutFiles"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withoutFiles", Err: err})
 		}
 		return
 	}

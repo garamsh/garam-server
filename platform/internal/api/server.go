@@ -6,6 +6,7 @@
 package api
 
 import (
+	"cmp"
 	"net/netip"
 	"time"
 
@@ -53,6 +54,10 @@ type Config struct {
 	// the console, and what fronts them). Empty, the connection's peer
 	// is the client (ADR-0353).
 	TrustedProxies []netip.Prefix
+	// OrgReadsAtOnce is how many organizations' parts of lists the
+	// process reads at once, which the composition root keeps under the
+	// database pool's size. Zero is as many as one request reads.
+	OrgReadsAtOnce int
 }
 
 // Server implements apigen.ServerInterface.
@@ -106,6 +111,9 @@ type Server struct {
 	// orgReadWithin is the time one organization of a list has, zero for
 	// orgReadTime.
 	orgReadWithin time.Duration
+	// orgReads holds a turn for each part of a list being read
+	// (Config.OrgReadsAtOnce).
+	orgReads chan struct{}
 	// coworkEdits writes the bots' edits of pages, those sent together as
 	// one (ADR-0380).
 	coworkEdits *document.Batcher
@@ -168,6 +176,7 @@ func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators opera
 		byName[p.Name()] = p
 	}
 	return &Server{users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
+		orgReads: make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,
 			Window: operator.KeyIssuanceWindow, MaxKeys: operator.TrackedClients}),
 		keysPerProcess: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerProcess,

@@ -67,19 +67,20 @@ func (s *Server) myChats(r *http.Request, u *user.User, only *string, p listfilt
 			return out, listfilter.ErrToken
 		}
 	}
-	orgs, err := s.ownOrgs(r.Context(), u.GRN, only)
+	r, cancel, orgs, err := s.listOf(r, u.GRN, only)
 	if err != nil {
 		return out, err
 	}
-	read, states, err := eachOrg(s, r, orgs, func(r *http.Request, o ownOrg) (chatPart, error) {
+	defer cancel()
+	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (chatPart, error) {
 		return s.chatsAfter(r, u, o, at.after(o.grn.String()), p.Size+1)
-	})
+	}, nil)
 	if err != nil {
 		return out, err
 	}
-	out.Orgs = states
-	parts := make(map[string][]listedChat, len(read))
-	for of, v := range read {
+	out.Orgs = read.orgs
+	parts := make(map[string][]listedChat, len(read.values))
+	for of, v := range read.values {
 		parts[of] = v.chats
 		out.Unread += v.unread
 	}

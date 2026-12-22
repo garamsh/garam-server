@@ -135,30 +135,30 @@ func (s *Server) everyMail(r *http.Request, who grn.GRN, only *string, p listfil
 			return out, err
 		}
 	}
-	orgs, err := s.ownOrgs(r.Context(), who, only)
+	r, cancel, orgs, err := s.listOf(r, who, only)
 	if err != nil {
 		return out, err
 	}
+	defer cancel()
 	part := func(ctx context.Context, of string, from orgevent.From) ([]orgevent.Mail, error) {
 		return s.orgEvents.MailOf(ctx, who, from, listfilter.Filter{Limit: p.Size + 1, After: at.after(of)})
 	}
-	read, states, err := eachOrg(s, r, orgs, func(r *http.Request, o ownOrg) ([]orgevent.Mail, error) {
+	var left func(*http.Request) ([]orgevent.Mail, error)
+	if only == nil {
+		from := orgevent.From{}
+		for _, o := range orgs {
+			from.Except = append(from.Except, o.grn)
+		}
+		left = func(r *http.Request) ([]orgevent.Mail, error) { return part(r.Context(), noOrg, from) }
+	}
+	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) ([]orgevent.Mail, error) {
 		return part(r.Context(), o.grn.String(), orgevent.From{Org: o.grn})
-	})
+	}, left)
 	if err != nil {
 		return out, err
 	}
-	out.Orgs = states
-	if only == nil {
-		left := orgevent.From{}
-		for _, o := range orgs {
-			left.Except = append(left.Except, o.grn)
-		}
-		if read[noOrg], err = part(r.Context(), noOrg, left); err != nil {
-			return out, err
-		}
-	}
-	mail, next := mergeParts(read, p.Size, at, func(a, b orgevent.Mail) int {
+	out.Orgs, out.OutsideOrgs = read.orgs, read.outside
+	mail, next := mergeParts(read.values, p.Size, at, func(a, b orgevent.Mail) int {
 		return cmp.Or(b.SentAt.Compare(a.SentAt), cmp.Compare(b.ID, a.ID))
 	}, func(m orgevent.Mail) listfilter.Cursor { return listfilter.At(m.SentAt, m.ID) })
 	out.NextPageToken = next

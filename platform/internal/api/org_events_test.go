@@ -28,6 +28,9 @@ type memoryOrgEvents struct {
 	orgs   *memoryOrgs
 	events []orgevent.Event
 	mail   []orgevent.Mail
+	// outside, where set, answers in place of the mail of organizations
+	// the reader is not an active member of.
+	outside func(context.Context) error
 }
 
 // memoryOrgs is the members the fake sends to.
@@ -81,7 +84,12 @@ func (m *memoryOrgEvents) SendMail(_ context.Context, o, sender grn.GRN, subject
 	return k, nil
 }
 
-func (m *memoryOrgEvents) MailOf(_ context.Context, user grn.GRN, of orgevent.From, f listfilter.Filter) ([]orgevent.Mail, error) {
+func (m *memoryOrgEvents) MailOf(ctx context.Context, user grn.GRN, of orgevent.From, f listfilter.Filter) ([]orgevent.Mail, error) {
+	if of.Org.IsZero() && m.outside != nil {
+		if err := m.outside(ctx); err != nil {
+			return nil, err
+		}
+	}
 	var out []orgevent.Mail
 	for i := len(m.mail) - 1; i >= 0; i-- {
 		k := m.mail[i]

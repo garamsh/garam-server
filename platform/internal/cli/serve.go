@@ -268,6 +268,8 @@ func serveAPI(cmd *cobra.Command) error {
 			TokenURL:       tokenURL,
 			Connection:     connection,
 			TrustedProxies: trustedProxies,
+			// One connection stays for everything that is not a list.
+			OrgReadsAtOnce: max(1, int(pool.Config().MaxConns)-1),
 		},
 	).WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 		WithCredentialRecorder(auditpg.NewCredentialStore(pool)).

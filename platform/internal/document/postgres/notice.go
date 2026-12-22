@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -70,6 +71,13 @@ func (s *Store) Notices(ctx context.Context, ask document.NoticeQuery) ([]docume
 				n.Page, n.Share = r.CopySource, ""
 			}
 			n.Title, err = q.copyName(ctx, r.CopyOwner, r.CopyID, r.KeyVersion, r.Title, r.TitleSealed)
+			// A copy's name is under its owner's key. One that does not
+			// open costs that notice its name and the list nothing.
+			if err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "a notice is answered without its copy's name",
+					slog.String("copy", uuidString(r.CopyID)), slog.String("error", err.Error()))
+				n.Title, err = "", nil
+			}
 		}
 		if err != nil {
 			return nil, err
