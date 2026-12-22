@@ -280,7 +280,7 @@ describe("cluster page, declared bots", () => {
 
     await renderPage("bots");
 
-    expect(botRow("scout")).toHaveTextContent("Working");
+    expect(botRow("scout")).toHaveTextContent("On");
     expect(botRow("scout")).toHaveTextContent("Reporting normally.");
     const table = screen.getByRole("table", { name: "Bots" });
     expect(table).not.toHaveTextContent("shared-disk");
@@ -342,7 +342,7 @@ describe("cluster page, declared bots", () => {
 
   it.each([
     [2, "Setup failed"],
-    [1, "Working"],
+    [1, "On"],
   ])(
     "reads a refused outcome of generation %i against the generation declared",
     async (generation, word) => {

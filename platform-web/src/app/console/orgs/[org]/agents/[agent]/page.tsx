@@ -13,7 +13,7 @@ import {
   lookupAgents,
   lookupChatBots,
   lookupOperators,
-  lookupPresence,
+  lookupStatuses,
   readBotDeclaration,
   readDeclarationOn,
   readBotModelUsage,
@@ -31,10 +31,13 @@ import { checkPermissions } from "@/lib/permission-check";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
-import { clusterBotState } from "../../../../_components/bot-states";
+import {
+  clusterBotState,
+  presenceState,
+  shownState,
+} from "../../../../_components/bot-states";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
-import { PresenceDot } from "../../../../_components/presence-dot";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { Section } from "../../../../_components/section";
 import {
@@ -129,7 +132,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
     lookupOperators(org),
     listHostedOperators(org),
     eventsRead,
-    lookupPresence(org),
+    lookupStatuses(org),
     access,
     readBotPlugins(org, agent),
     readBotModelUsage(org),
@@ -361,6 +364,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
     }
   }
   const state = declared && (await clusterBotState(org, declared, t));
+  const shown = state && shownState(state, presence, agentGrn, t);
   // A working bot has its account, whatever the routes read now says.
   const noRoute =
     declared &&
@@ -376,11 +380,8 @@ export default async function AgentPage({ params, searchParams }: Params) {
         status={
           // A declared bot's one state is in the summary below.
           reported && presence.status === "ok" ? (
-            <PresenceDot
-              status={presence.data.get(agentGrn) ?? "offline"}
-              label={t(
-                `people.presence.${presence.data.get(agentGrn) ?? "offline"}`,
-              )}
+            <StatusDot
+              {...presenceState(presence.data.get(agentGrn) ?? "offline", t)}
             />
           ) : undefined
         }
@@ -404,6 +405,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
         summary={
           reported ? (
             <BotStatusCard
+              presence={presence}
               agent={reported}
               holder={holder ?? null}
               placeHref={
@@ -418,7 +420,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
                 aria-label={t("agentPage.status.label")}
                 className="flex flex-col gap-1 rounded-xl border bg-card p-4"
               >
-                <StatusDot tone={state.tone} label={state.label} />
+                {shown && <StatusDot {...shown} />}
                 {state.sentence && <p>{state.sentence}</p>}
                 {state.clusterMessage && (
                   <details>
