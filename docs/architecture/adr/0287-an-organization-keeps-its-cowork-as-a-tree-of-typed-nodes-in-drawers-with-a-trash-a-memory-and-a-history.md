@@ -4,7 +4,9 @@
 > [ADR-0356](./0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
 > (decisions 2 to 5, 7 and 10's paths: typed nodes, unique paths,
 > drawers three deep, the drawer as schema, the trash as a drawer and
-> search by name)
+> search by name) and by
+> [ADR-0385](./0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
+> (decision 8's 8 MiB, `cowork_files` and a file's share of the 1 GiB)
 > Date: 2026-12-13
 
 Drafted for #2881, under #2460 and the owner's mockup 14 (screens `06`
