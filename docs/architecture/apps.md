@@ -149,6 +149,9 @@ with its installations and instances by migration 000165
   `GARAM_APP_DEPLOYMENTS` on `serve machine` names, by app slug, one
   deployment's server URL and the audience of its tokens
   (`deploy/charts/garam/README.md` is authoritative for the value). A
+  deployment says its level, 0, 1 or 2 and 0 where it says none, and
+  a token whose owner is an organization is signed only for level 2
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)). A
   deployment is registered in an organization while the organization
   holds an installation of its app that is not revoked
   (`app.Deployments.Registered`), and no organization writes one. No

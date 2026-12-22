@@ -11,6 +11,7 @@ mod listening;
 mod reason_cases;
 mod reserved_cases;
 mod scoped_cases;
+mod team_cases;
 mod without_permits_cases;
 
 use std::str::FromStr;
@@ -47,6 +48,8 @@ const OWEN: Named = ("Iam::User", "grn:acme/iam/user/owen");
 const KIM: Named = ("Iam::User", "grn:acme/iam/user/kim");
 const GIL: Named = ("Iam::User", "grn:globex/iam/user/gil");
 const BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/bot");
+/// A bot lee registered: it carries lee as its `owner`, so it acts for lee.
+const LEE_BOT: Named = ("Iam::Bot", "grn:acme/iam/bot/lee-bot");
 const PLATFORM: &str = "platform";
 const CODEHUB: &str = "grn:acme/iam/installation/codehub";
 /// The slug the platform names lee's administrator link by:
@@ -949,6 +952,70 @@ async fn a_write_with_no_writer_is_for_a_memberships_role_link_alone(pool: PgPoo
     refused(service.list(None, ACME).await, Code::PermissionDenied);
     refused(
         service.get(None, ACME, &policy_of("kept-g")).await,
+        Code::PermissionDenied,
+    );
+}
+
+const LEE_READS_PLAN: &str = r#"permit (
+    principal == Iam::User::"grn:acme/iam/user/lee",
+    action in [Iam::Action::"document.read"],
+    resource in Iam::Document::"grn:acme/iam/document/plan"
+);"#;
+
+const PLAN_IS_LISTED: &str = r#"forbid (
+    principal,
+    action,
+    resource in Iam::Document::"grn:acme/iam/document/plan"
+) unless { principal in Iam::Listing::"grn:acme/iam/listing/plan" };"#;
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_policy_under_doc_is_the_platforms_alone_and_a_permit_of_it_is_written_and_activated_with_no_writer(
+    pool: PgPool,
+) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+
+    service
+        .create(None, "doc-share-view-1", permit(LEE_READS_PLAN))
+        .await
+        .unwrap();
+    service.activate(None, "doc-share-view-1").await.unwrap();
+    service
+        .create(None, "doc-listed-1", guardrail(PLAN_IS_LISTED))
+        .await
+        .unwrap();
+    service.activate(None, "doc-listed-1").await.unwrap();
+    service.delete(None, "doc-share-view-1").await.unwrap();
+
+    refused(
+        service
+            .create(Some(OWEN), "doc-share-view-2", permit(LEE_READS_PLAN))
+            .await,
+        Code::PermissionDenied,
+    );
+    refused(
+        service
+            .create(Some(OWEN), "doc-listed-2", guardrail(PLAN_IS_LISTED))
+            .await,
+        Code::PermissionDenied,
+    );
+    refused(
+        service.delete(Some(OWEN), "doc-listed-1").await,
+        Code::PermissionDenied,
+    );
+    refused(
+        service
+            .create(None, "share-view-3", permit(LEE_READS_PLAN))
+            .await,
+        Code::PermissionDenied,
+    );
+    service
+        .create(Some(OWEN), "kept-p", permit(LEE_READS_PLAN))
+        .await
+        .unwrap();
+    refused(
+        service.activate(None, "kept-p").await,
         Code::PermissionDenied,
     );
 }

@@ -383,6 +383,23 @@ impl PolicyStore {
         self.set_active(org, grn, true, Some(expected)).await
     }
 
+    /// [`PolicyStore::activate_pinned`] for the access policy of a
+    /// document the platform wrote with no writer, a `permit` one too:
+    /// a share or an organization's default role is the platform's
+    /// own, written under no writer and so under no right (ADR-0373).
+    /// Any other policy with a `permit` default needs its right.
+    pub async fn activate_document_pinned(
+        &self,
+        org: &OrgGrn,
+        grn: &str,
+        expected: i32,
+    ) -> Result<(), Error> {
+        if !crate::is_document_policy(org, grn) {
+            return Err(Error::PermitNeedsRight(grn.to_owned()));
+        }
+        self.set_active(org, grn, true, Some(expected)).await
+    }
+
     async fn set_active(
         &self,
         org: &OrgGrn,

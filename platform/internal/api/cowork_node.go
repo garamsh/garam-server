@@ -66,9 +66,15 @@ func childOf(parent string, title string, list func(parent string) ([]document.N
 }
 
 // resolve answers the ID of the page a path names, ” for the top.
+// A page the caller may not read is not on the path: it answers as a
+// page that is not there.
 func (s *Server) resolve(r *http.Request, c *caller, path string) (string, error) {
 	return walk(path, func(parent string) ([]document.Node, error) {
-		return s.cowork.AllChildren(r.Context(), c.org, parent)
+		kids, err := s.cowork.AllChildren(r.Context(), c.org, parent)
+		if err != nil {
+			return nil, err
+		}
+		return s.visible(r, c)(r.Context(), kids)
 	})
 }
 
@@ -212,8 +218,8 @@ func (s *Server) legacyNode(r *http.Request, c *caller, n document.Node, parent 
 	if parent != nil {
 		defs := document.Defined(parent)
 		for id, raw := range n.Properties {
-			def := defs[cowork.PropertyID(id)]
-			if slices.Contains(builtinIDs, cowork.PropertyID(id)) {
+			def, defined := defs[cowork.PropertyID(id)]
+			if !defined || slices.Contains(builtinIDs, cowork.PropertyID(id)) {
 				continue
 			}
 			if v, ok := legacyValue(def, raw); ok {
@@ -287,6 +293,11 @@ func (s *Server) writeLegacy(w http.ResponseWriter, r *http.Request, c *caller, 
 }
 
 func (s *Server) writeLegacyList(w http.ResponseWriter, r *http.Request, c *caller, nodes []document.Node) {
+	nodes, err := s.visible(r, c)(r.Context(), nodes)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: s.legacyNodes(r, c, nodes)})
 }
 
@@ -374,6 +385,29 @@ func legacyTodoValues(td *apigen.CoworkTodoDraft) map[string]json.RawMessage {
 		}
 	}
 	return out
+}
+
+// defaultTodo fills what a new to-do's draft leaves out: planned where
+// it names no status, and accountable the assignee it names, else the
+// editor (ADR-0336). A to-do that is made names someone, so it is on
+// that person's agenda.
+func defaultTodo(props map[string]json.RawMessage, editor string) {
+	status := string(cowork.PropertyStatus)
+	if _, ok := props[status]; !ok || string(props[status]) == "null" {
+		props[status] = jsonOf(string(cowork.StatusPlanned))
+	}
+	accountable := string(cowork.PropertyAccountable)
+	if raw, ok := props[accountable]; ok && string(raw) != "null" {
+		return
+	}
+	who := editor
+	if raw, ok := props[string(cowork.PropertyAssignee)]; ok && string(raw) != "null" {
+		var assignee string
+		if json.Unmarshal(raw, &assignee) == nil && assignee != "" {
+			who = assignee
+		}
+	}
+	props[accountable] = jsonOf(who)
 }
 
 func legacyScheduleValues(sc *apigen.CoworkSchedule) map[string]json.RawMessage {
@@ -476,7 +510,7 @@ func legacySheet(d *apigen.CoworkDrawer, cur *cowork.Sheet) cowork.Sheet {
 
 // legacyDraft reads a deprecated node draft as a page draft under the
 // page parent, whose sheet names the fields of its values.
-func legacyDraft(body apigen.CoworkNodeDraft, parentID string, parent *document.Node) (document.NodeDraft, error) {
+func legacyDraft(body apigen.CoworkNodeDraft, editor, parentID string, parent *document.Node) (document.NodeDraft, error) {
 	d := document.NodeDraft{Parent: parentID, Title: body.Name, Body: body.Body, Kind: document.NodePage}
 	props := map[string]json.RawMessage{}
 	if body.Properties != nil {
@@ -492,6 +526,7 @@ func legacyDraft(body apigen.CoworkNodeDraft, parentID string, parent *document.
 			d.Sheet = &sheet
 		case apigen.CoworkTodoNode:
 			maps.Copy(props, legacyTodoValues(todoOrEmpty(body.Todo)))
+			defaultTodo(props, editor)
 		case apigen.CoworkScheduleNode:
 			maps.Copy(props, legacyScheduleValues(body.Schedule))
 		default:
@@ -542,26 +577,28 @@ func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	if parent != "" {
+		if err := s.mayOn(r, c, parent, org.ActionDocumentRead); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.ChildrenPerPage)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	f := p.Filter()
-	nodes, err := s.cowork.Children(r.Context(), c.org, parent, document.Cursor{Position: f.After.Key, ID: f.After.ID}, f.Limit)
+	nodes, next, err := s.readableChildren(r, c, parent, p)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	nodes, next := listfilter.Cut(nodes, p, func(n document.Node) listfilter.Cursor {
-		return listfilter.Cursor{Key: n.Position, ID: n.ID}
-	})
 	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: s.legacyNodes(r, c, nodes), NextPageToken: next})
 }
 
 // CreateCoworkNode makes a node, the last under its parent.
 func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -576,12 +613,16 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if err := s.mayUnder(r, c, parentID, org.ActionDocumentWrite); err != nil {
+		writeError(w, err)
+		return
+	}
 	parent, err := s.parentNode(r, c, parentID)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	d, err := legacyDraft(body, parentID, parent)
+	d, err := legacyDraft(body, c.user.GRN.String(), parentID, parent)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -589,8 +630,13 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 	if kids, err := s.cowork.AllChildren(r.Context(), c.org, parentID); err == nil && len(kids) > 0 {
 		d.After = kids[len(kids)-1].ID
 	}
-	n, err := s.cowork.CreateNode(r.Context(), c.org, c.user.GRN.String(), d)
+	ctx, raised := s.recording(r.Context())
+	n, err := s.cowork.CreateNode(ctx, c.org, c.user.GRN.String(), d)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -600,7 +646,7 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 
 // GetCoworkNode reads a node.
 func (s *Server) GetCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -616,7 +662,7 @@ func (s *Server) GetCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 // ChangeCoworkNode changes a node's body, fields, todo, schedule or
 // drawer.
 func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -664,6 +710,10 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 	if body.Drawer != nil {
 		drawer := body.Drawer
 		change.Sheet = func(cur *cowork.Sheet) cowork.Sheet { return legacySheet(drawer, cur) }
+		if change.Writable, err = s.writableUnder(r, c, id, change.Sheet); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	n, err := s.cowork.ChangeLegacy(ctx, c.org, editor, id, change)
 	if err != nil {
@@ -676,12 +726,17 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 
 // TrashCoworkNode moves a node to the trash.
 func (s *Server) TrashCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id)
+	checked, err := s.mayDeleteUnder(r, c, id, org.ActionDocumentWrite)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id, checked)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -691,12 +746,17 @@ func (s *Server) TrashCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 
 // RestoreCoworkNode brings a node back from the trash.
 func (s *Server) RestoreCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.RestoreNode(r.Context(), c.org, c.user.GRN.String(), id)
+	asked, err := s.mayRestore(r, c, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.RestoreNode(r.Context(), c.org, c.user.GRN.String(), id, asked)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -707,7 +767,7 @@ func (s *Server) RestoreCoworkNode(w http.ResponseWriter, r *http.Request, orgSl
 // MoveCoworkNode moves or renames a node: under the page the parent
 // path names, last among its children, and then under the name.
 func (s *Server) MoveCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -717,7 +777,8 @@ func (s *Server) MoveCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	ctx, editor := r.Context(), c.user.GRN.String()
+	ctx, raised := s.recording(r.Context())
+	editor := c.user.GRN.String()
 	n, err := s.cowork.Node(ctx, c.org, id)
 	if err != nil {
 		writeError(w, err)
@@ -729,11 +790,19 @@ func (s *Server) MoveCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug 
 			writeError(w, err)
 			return
 		}
-		move := document.NodeMove{Parent: parentID}
+		move, err := s.mayMove(r, c, id, document.NodeMove{Parent: parentID})
+		if err != nil {
+			writeError(w, err)
+			return
+		}
 		if kids, err := s.cowork.AllChildren(ctx, c.org, parentID); err == nil && len(kids) > 0 {
 			move.After = kids[len(kids)-1].ID
 		}
 		if n, err = s.cowork.MoveNode(ctx, c.org, editor, id, move); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -766,7 +835,7 @@ func legacyVersion(v document.NodeVersion, path string, withBody bool) apigen.Co
 
 // ListCoworkNodeVersions lists a node's versions.
 func (s *Server) ListCoworkNodeVersions(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -786,7 +855,7 @@ func (s *Server) ListCoworkNodeVersions(w http.ResponseWriter, r *http.Request, 
 
 // GetCoworkNodeVersion reads one version of a node.
 func (s *Server) GetCoworkNodeVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, version int) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -810,7 +879,7 @@ func (s *Server) pathOf(r *http.Request, c *caller, id string) string {
 
 // PutCoworkFile keeps a file in a file node.
 func (s *Server) PutCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -867,7 +936,7 @@ func (s *Server) SearchCowork(w http.ResponseWriter, r *http.Request, orgSlug ap
 
 // ListCoworkBacklinks lists the nodes that link a node.
 func (s *Server) ListCoworkBacklinks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkBotCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -917,7 +986,7 @@ func (s *Server) ListCoworkPins(w http.ResponseWriter, r *http.Request, orgSlug 
 
 // PushCoworkLive merges an editor's Yjs update into a node.
 func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.liveCall(r, orgSlug)
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -997,7 +1066,7 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, errorx.New(errorx.KindUnavailable, "Cowork is not configured"))
 		return
 	}
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botActor(r, orgSlug, bot, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1007,7 +1076,11 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.String(), id, document.Run{
+	if err := s.mayAsBot(r, orgGRN(orgSlug), held, id, org.ActionDocumentWrite); err != nil {
+		writeError(w, err)
+		return
+	}
+	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.GRN.String(), id, document.Run{
 		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
 	})
 	if err != nil {
@@ -1019,7 +1092,7 @@ func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, org
 
 // StartCoworkMeeting starts a meeting in a room.
 func (s *Server) StartCoworkMeeting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1045,17 +1118,26 @@ func (s *Server) StartCoworkMeeting(w http.ResponseWriter, r *http.Request, orgS
 		}
 		d.Parent = &parent
 	}
-	m, err := s.cowork.StartMeeting(r.Context(), c.org, c.user.GRN.String(), id, d)
+	if err := s.mayStartMeeting(r, c, id, d.Parent); err != nil {
+		writeError(w, err)
+		return
+	}
+	ctx, raised := s.recording(r.Context())
+	m, err := s.cowork.StartMeeting(ctx, c.org, c.user.GRN.String(), id, d)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, s.meetings(r.Context(), c, []document.Meeting{m})[0])
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeMeeting(w, r, c, http.StatusCreated, m)
 }
 
 // AddCoworkMeetingTodo makes an action item of a meeting.
 func (s *Server) AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, meeting apigen.CoworkMeetingID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1081,8 +1163,19 @@ func (s *Server) AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, or
 		}
 		a.Parent = &parent
 	}
-	n, err := s.cowork.AddActionItem(r.Context(), c.org, c.user.GRN.String(), id, meeting, a)
+	under, err := s.mayAddActionItem(r, c, id, meeting, a.Parent)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	a.Parent = &under
+	ctx, raised := s.recording(r.Context())
+	n, err := s.cowork.AddActionItem(ctx, c.org, c.user.GRN.String(), id, meeting, a)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -1138,7 +1231,7 @@ func (s *Server) RememberCowork(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	d, err := legacyDraft(body, parent, nil)
+	d, err := legacyDraft(body, bot.String(), parent, nil)
 	if err != nil {
 		writeError(w, err)
 		return

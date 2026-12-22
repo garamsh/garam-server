@@ -240,6 +240,7 @@ func TestExchangeDelegation_TranslatesTheDomainsRefusals(t *testing.T) {
 		{"a refused audience", bot.ErrServiceAudienceRefused, http.StatusBadRequest, "invalid_target"},
 		{"a refused scope", bot.ErrScopeRefused, http.StatusBadRequest, "invalid_scope"},
 		{"an owner not the bot's", identity.ErrNotDelegable, http.StatusBadRequest, "invalid_request"},
+		{"a bot switched off", identity.ErrBotSwitchedOff, http.StatusBadRequest, "invalid_request"},
 		{"no issuer", bot.ErrDelegationsUnavailable, http.StatusServiceUnavailable, "temporarily_unavailable"},
 		{"a store fault", errorx.Wrap(errors.New("down"), "store", errorx.KindInternal),
 			http.StatusInternalServerError, "server_error"},

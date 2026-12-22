@@ -1,3 +1,6 @@
+use std::str::FromStr;
+
+use cedar_policy::{EntityId, EntityTypeName, EntityUid};
 use decision::{
     Decision, Engine, EntityRef, EntitySource, Evaluation, OrgGrn, Outcome, PolicySource, Reason,
 };
@@ -179,6 +182,47 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         .await
     }
 
+    /// Refuses a question whose actor is not the subject's bot
+    /// (ADR-0362 decision 4, ADR-0367 decision 3). A bot a member
+    /// registered carries that member as its `owner` and is the
+    /// subject's only where the subject is that member; a bot with no
+    /// `owner` is its organization's own and is the subject's only
+    /// where the subject is that organization. A bot the store does not
+    /// hold is nobody's, so the question is refused.
+    async fn check_owner(&self, subject: &EntityRef<'_>, bot: &str) -> Result<(), ServiceError> {
+        const NOT_OWNED: ServiceError = ServiceError::Actor("its bot is not the subject's");
+        let uid = |entity_type: &str, id: &str| {
+            EntityTypeName::from_str(entity_type)
+                .map(|name| EntityUid::from_type_name_and_id(name, EntityId::new(id)))
+                .map_err(|_| NOT_OWNED)
+        };
+        let (bot_uid, subject_uid) = (uid(BOT_TYPE, bot)?, uid(subject.entity_type, subject.id)?);
+        let slice = self
+            .entities
+            .slice(&bot_uid, &subject_uid)
+            .await
+            .map_err(|cause| ServiceError::Decision(decision::Error::EntityRead(cause)))?;
+        let document = slice
+            .entities
+            .get(&bot_uid)
+            .and_then(|bot| bot.to_json_value().ok())
+            .ok_or(NOT_OWNED)?;
+        let named = |attribute: &str| {
+            let entity = document.pointer(&format!("/attrs/{attribute}/__entity"))?;
+            Some((
+                entity.get("type")?.as_str()?.to_owned(),
+                entity.get("id")?.as_str()?.to_owned(),
+            ))
+        };
+        // A bot with no owner acts for the organization it sits in.
+        let acts_for = named("owner").or_else(|| named("org")).ok_or(NOT_OWNED)?;
+        if acts_for == (subject.entity_type.to_owned(), subject.id.to_owned()) {
+            Ok(())
+        } else {
+            Err(NOT_OWNED)
+        }
+    }
+
     /// Answers one question. Where it names an actor it is asked twice,
     /// with the subject and with the bot as principal, and is allowed
     /// where both are (ADR-0362 decision 6); an organization asks only
@@ -194,6 +238,12 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             return Err(ServiceError::OutOfScope("a question"));
         }
         let bot = self.bot(question.actor)?;
+        let asked = asked.acted(bot.is_some());
+        // What a registered service asks names no entity this store
+        // holds, so its bot is held to the registration alone.
+        if let (Some(bot), None) = (bot, &outside) {
+            self.check_owner(&asked.subject, bot).await?;
+        }
         let owner = self.organization_asking(outside.is_some(), asked.subject);
         if owner.is_some() && bot.is_none() {
             return Err(ServiceError::Decision(
@@ -659,6 +709,33 @@ impl<'a> Question<'a> {
             },
             context: self.context.map_or_else(|| json!({}), json_of_struct),
         })
+    }
+}
+
+/// The actions a bot does for a person, which the person is the
+/// principal of only as its owner (ADR-0374 decision 4).
+const ACTED_ACTIONS: [&str; 4] = [
+    "iam:message.send",
+    "iam:bot.tool-call",
+    "iam:bot.site-reach",
+    "iam:bot.secret-use",
+];
+
+/// An evaluation whose context says whether the question names an
+/// actor, where its action declares so. The service alone says it: a
+/// caller's own `acted` is overwritten.
+trait Acted {
+    fn acted(self, acted: bool) -> Self;
+}
+
+impl Acted for Evaluation<'_> {
+    fn acted(mut self, acted: bool) -> Self {
+        if ACTED_ACTIONS.contains(&self.action)
+            && let Some(context) = self.context.as_object_mut()
+        {
+            context.insert("acted".to_owned(), json!(acted));
+        }
+        self
     }
 }
 

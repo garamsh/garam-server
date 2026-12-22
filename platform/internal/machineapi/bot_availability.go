@@ -49,7 +49,7 @@ func (s *Server) GetBotAvailability(w http.ResponseWriter, r *http.Request, botG
 		writeError(w, errBotNotVisible)
 		return
 	}
-	allowed, err := s.allows(r.Context(), reader, org.ActionBotRead, grn.Org(reader.Organization))
+	allowed, err := s.allows(r.Context(), askedAs(reader, nil), org.ActionBotRead, grn.Org(reader.Organization))
 	if err != nil {
 		writeError(w, err)
 		return

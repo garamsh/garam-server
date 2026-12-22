@@ -442,3 +442,27 @@ func TestSessions_APersonListsAndRevokesTheirOwnSessionsAlone(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, status, body)
 	assert.Equal(t, apigen.InvalidGrant, oauthError(t, body).Error, "and its refresh token buys nothing")
 }
+
+// TestSessions_ADevicesListedSessionNamesItAndSaysWhenItWasLastUsed:
+// a native client's session opened with a device name is listed under
+// that name, not the client's, with the time of its last use; the
+// CLI's and the browser's say none.
+func TestSessions_ADevicesListedSessionNamesItAndSaysWhenItWasLastUsed(t *testing.T) {
+	s := newDeviceStack(t)
+	s.approvedTokens(t)
+	openDevice(t, s.pool, s.adaGRN, "key-a-"+strings.Repeat("a", 37), "Ada's laptop")
+
+	var device *apigen.Session
+	for _, sess := range s.sessions(t, sessionCookie(s.ada)) {
+		if sess.Name != nil && *sess.Name == "Ada's laptop" {
+			device = &sess
+			continue
+		}
+		assert.Nil(t, sess.LastUsedAt, "only a device has a last use")
+	}
+	require.NotNil(t, device, "the device is listed under the name it gave")
+	require.NotNil(t, device.LastUsedAt)
+	assert.WithinDuration(t, time.Now(), *device.LastUsedAt, time.Minute)
+	assert.WithinDuration(t, time.Now().Add(90*24*time.Hour), device.ExpiresAt, time.Minute,
+		"it lapses 90 days after its last use")
+}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
+	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam/lib/errorx"
@@ -23,8 +24,12 @@ import (
 // the sender's policies do not reach is a different answer — nothing
 // is stored, because the refusal is deliberate rather than a routing
 // failure.
+//
+// A bot may also post with its delegated token, presented as DPoP: the
+// sender is the bot, the policy service is asked as the owner and the
+// bot both (ADR-0374 decision 4), and the send event names the owner.
 func (s *Server) PostMessage(w http.ResponseWriter, r *http.Request) {
-	sender, fence, ok := fenced(w, r)
+	sender, fence, delegated, ok := s.postedBy(w, r)
 	if !ok {
 		return
 	}
@@ -38,7 +43,11 @@ func (s *Server) PostMessage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errorx.Wrap(err, "recipient", errorx.KindInvalidArgument))
 		return
 	}
-	admitted, err := s.authorizeSend(r.Context(), sender, recipient, messageFence(fence))
+	ctx := r.Context()
+	if delegated != nil {
+		ctx = audit.OnBehalfOf(ctx, delegated.Owner)
+	}
+	admitted, err := s.authorizeSend(ctx, sender, recipient, messageFence(fence), delegated)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -47,7 +56,7 @@ func (s *Server) PostMessage(w http.ResponseWriter, r *http.Request) {
 	if !admitted {
 		from, to, key, body, author = crossingRefusal(sender, recipient, key)
 	}
-	stored, err := s.messages.Post(r.Context(), from, to, key, body, author, messageFence(fence))
+	stored, err := s.messages.Post(ctx, from, to, key, body, author, messageFence(fence))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -82,7 +91,7 @@ func (s *Server) PostOutboxMessage(w http.ResponseWriter, r *http.Request, param
 		writeError(w, errorx.Wrap(err, "recipient", errorx.KindInvalidArgument))
 		return
 	}
-	admitted, err := s.authorizeSend(r.Context(), sender, recipient, messageFence(fence))
+	admitted, err := s.authorizeSend(r.Context(), sender, recipient, messageFence(fence), nil)
 	if err != nil {
 		writeError(w, err)
 		return

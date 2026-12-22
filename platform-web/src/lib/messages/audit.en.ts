@@ -54,4 +54,7 @@ export const auditEn = {
   "device.saving": "Saving…",
   "device.approve": "Approve",
   "device.deny": "Deny",
+  "audit.system": "System",
+  "audit.showApps": "Show {count} checks made by apps",
+  "audit.hideApps": "Hide checks made by apps",
 } as const;

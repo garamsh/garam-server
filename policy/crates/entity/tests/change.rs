@@ -177,3 +177,28 @@ fn an_agent_is_refused_as_the_bot_it_was_renamed_to_is_not() {
     let control = change(uid("Iam::Bot", "grn:acme/iam/bot/bot"), acme(), members);
     assert!(control.is_ok(), "{control:?}");
 }
+
+#[test]
+fn an_owner_belongs_to_a_bot_alone_and_is_a_user() {
+    let lee = uid("Iam::User", "grn:acme/iam/user/lee");
+    let with = |owner: Option<EntityUid>| Upsert {
+        org: acme(),
+        parents: vec![uid("Iam::OrgMembers", ACME)],
+        owner,
+        ..Upsert::default()
+    };
+
+    let bot = uid("Iam::Bot", "grn:acme/iam/bot/bot");
+    let control = put(bot.clone(), with(Some(lee.clone())));
+    assert!(control.is_ok(), "{control:?}");
+    let none = put(bot.clone(), with(None));
+    assert!(none.is_ok(), "{none:?}");
+    // The organization is no owner: a bot of its own carries none.
+    let refused = put(bot, with(Some(uid("Iam::Org", ACME))));
+    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    let refused = put(uid("Iam::Team", ENG), with(Some(lee)));
+    assert!(
+        matches!(refused, Err(Error::Attribute("owner"))),
+        "{refused:?}"
+    );
+}

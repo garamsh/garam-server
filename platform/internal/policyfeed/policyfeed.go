@@ -40,6 +40,11 @@ type State struct {
 	// Operations are the action names, in their wire form, that an
 	// Operator's current delegation holds (ADR-0146 §A).
 	Operations []string
+	// Owner is the person a bot a member registered acts for, nil for
+	// a bot of the organization's own, which acts for its Org. The
+	// policy service refuses a question whose actor is not the
+	// subject's bot by it (ADR-0367 decision 3).
+	Owner *Entity
 }
 
 // The mark kinds of the entities themselves, as policy_outbox_track
@@ -119,6 +124,84 @@ type BotLink struct {
 	Owner string
 }
 
+// TeamLinkType is the mark kind of a team's grant on a resource
+// (ADR-0363). Its id is the team's GRN and the resource's, with a
+// space between them, as a member's link names the organization and
+// the member.
+const TeamLinkType = "Iam::TeamLink"
+
+// TeamLink is the grant the platform writes for one team on one
+// resource, the organization or a project of it. Like a member's link
+// it is written with no writer and named by what it says, so a role
+// changed is the write of the new one's link and the removal of the
+// others.
+type TeamLink struct {
+	// Team and Resource are the GRNs of the team and the resource.
+	Team, Resource string
+	// Role is the role the team holds there, and empty where it holds
+	// none, which is the grant's removal.
+	Role string
+}
+
+// DocumentType is the mark kind of a page's entity (ADR-0373).
+const DocumentType = "Iam::Document"
+
+// ListingType is the mark kind of the principals a page is shared
+// with (ADR-0373).
+const ListingType = "Iam::Listing"
+
+// DocumentAccessType is the mark kind of a page's access (ADR-0373).
+// Its id is a kind word and the GRNs it names, each after a space:
+// `share <page> <principal>`, `restrict <page>` and `default <org>`.
+const DocumentAccessType = "Iam::DocumentAccess"
+
+// The kinds of a DocumentAccess, the first word of its mark's id.
+const (
+	// DocumentShare is the role a principal holds on a page by a share.
+	DocumentShare = "share"
+	// DocumentRestrict is what narrows a page: its listing, and a bot's
+	// home.
+	DocumentRestrict = "restrict"
+	// DocumentDefault is the role an organization's members hold on its
+	// pages where none says otherwise.
+	DocumentDefault = "default"
+)
+
+// DocumentAccess is the permits and forbids the platform writes for one
+// page, one share of it, or one organization's default role. Like a
+// member's link they are written with no writer and named by what they
+// say, so one written again is found again and one removed again is
+// already gone.
+type DocumentAccess struct {
+	// Kind is DocumentShare, DocumentRestrict or DocumentDefault.
+	Kind string
+	// Org is the GRN of the organization the policies are written in.
+	Org string
+	// Doc is the page's GRN, empty for a default.
+	Doc string
+	// Principal is the GRN of the user, bot or team a share names.
+	Principal string
+	// Role is the role a share or a default holds: view, comment, edit
+	// or manage, and empty where none is held, which is the removal.
+	Role string
+	// Listed is whether the page is shared only to those listed.
+	Listed bool
+	// Bot and Owner are the bot whose home the page is and the member
+	// who registered it, empty where the page is no bot's home and,
+	// for Owner, where the bot is the organization's own.
+	Bot, Owner string
+}
+
+// DocumentAccessRefusal is a page's access the policy service refused
+// for good. Its mark is set aside, and the page's entity and the permits
+// of its shares are withheld while it is, so a page whose restriction
+// the service would not hold is not held open (ADR-0373).
+type DocumentAccessRefusal struct {
+	Access DocumentAccess
+	Code   string
+	Reason string
+}
+
 // Entry is one entity a pass delivers.
 type Entry struct {
 	Entity Entity
@@ -150,6 +233,17 @@ type LinkRefusal struct {
 // on the bot's link mark.
 type BotLinkRefusal struct {
 	Link BotLink
+	// Code is the gRPC code the service answered, as its name.
+	Code string
+	// Reason is the call that was refused and the service's message.
+	Reason string
+}
+
+// TeamLinkRefusal is a team's grant the policy service refused with a
+// code that retrying cannot clear. It is set aside as a LinkRefusal is,
+// on the grant's mark.
+type TeamLinkRefusal struct {
+	Link TeamLink
 	// Code is the gRPC code the service answered, as its name.
 	Code string
 	// Reason is the call that was refused and the service's message.

@@ -5,7 +5,6 @@ import type { orgBotsEn } from "./org-bots.en";
 export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.noModelRoute":
     "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
-  "orgBots.routesGuide": "클러스터에 경로를 등록하는 법",
   "orgBots.noKeyForEngine":
     "이 클러스터에는 {harness}용 모델 경로가 없습니다. 다른 엔진을 고르거나, 클러스터에 그 엔진용 경로를 등록하세요.",
   "orgBots.place": "클러스터",

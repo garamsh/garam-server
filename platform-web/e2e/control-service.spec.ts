@@ -160,7 +160,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     signedIn,
   }) => {
     await seedHostedOperator(signedIn, null, []);
-    const hosted = `/console/orgs/${signedIn.orgSlug}/places/hosted`;
+    const hosted = `/console/orgs/${signedIn.orgSlug}/clusters/hosted`;
     await page.goto(`${hosted}?tab=control`);
     await expect(page.getByText("No endpoint.", { exact: true })).toBeVisible();
 
@@ -613,7 +613,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     await seedHostedOperator(signedIn, ENDPOINT, READS);
     await stubControl(page, new URL(baseURL!).origin, () => "unreachable");
     const unavailable = page.getByText(
-      "The control service is unavailable, so its controls are disabled. Groups, members and agents are unaffected.",
+      "The control service is unavailable, so its controls are disabled. Teams, members and agents are unaffected.",
       { exact: true },
     );
 
@@ -733,7 +733,7 @@ test.describe("control service, as contract tests against the agreed Operator wi
     // The control: the operator's own page reads the same delegation,
     // says so in its section, and renders around it.
     await page.goto(
-      `/console/orgs/${signedIn.orgSlug}/places/hosted?tab=delegation`,
+      `/console/orgs/${signedIn.orgSlug}/clusters/hosted?tab=delegation`,
     );
     await expect(
       page.getByRole("heading", { level: 1, name: "Hosted control" }),

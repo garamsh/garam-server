@@ -15,6 +15,12 @@ type Membership struct {
 	User         grn.GRN
 	Role         Role
 	CreatedAt    time.Time
+	// SuspendedAt is when the member was suspended, nil while they are
+	// not (ADR-0366).
+	SuspendedAt *time.Time
+	// InvitedBy is who issued the invitation the member joined by, nil
+	// for one who joined another way.
+	InvitedBy *grn.GRN
 }
 
 // NewMembership constructs a Membership, stamping CreatedAt.

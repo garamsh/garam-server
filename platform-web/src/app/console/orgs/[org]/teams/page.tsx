@@ -76,6 +76,7 @@ export default async function TeamsPage({ params }: Params) {
           name: team.name,
           identifier: slugFromGrn(team.grn),
           roles: team.roles,
+          grants: team.grants,
         }))}
       />
     </ListPage>

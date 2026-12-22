@@ -173,6 +173,11 @@ func (s *fakeSessionStore) Refresh(context.Context, string, authn.CLITokens) (*a
 	return nil, authn.ErrRefreshTokenNotLive
 }
 
+// RefreshDevice answers every refresh token not live, as Refresh does.
+func (s *fakeSessionStore) RefreshDevice(context.Context, string, string, string, authn.CLITokens) (*authn.Session, error) {
+	return nil, authn.ErrRefreshTokenNotLive
+}
+
 func (s *fakeSessionStore) List(_ context.Context, user grn.GRN) ([]*authn.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -282,6 +287,7 @@ type fakeOrgStore struct {
 	projectMembers map[string][]grn.GRN
 	members        map[string]*org.Membership
 	invitations    map[string]*org.Invitation
+	grants         []*org.GroupGrant
 	accepted       map[string]bool
 	// addresses is the verified address each user signs in with, as
 	// sign_in_addresses holds it (ADR-0359).
@@ -478,6 +484,84 @@ func (s *fakeOrgStore) ListMemberGroups(_ context.Context, orgGRN, memberGRN grn
 	return out, nil
 }
 
+// PutGroupGrant admits a resource the group's organization is, or a
+// project of it, as the store does.
+func (s *fakeOrgStore) PutGroupGrant(_ context.Context, g *org.GroupGrant) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	gr, ok := s.groups[g.Group.String()]
+	if !ok {
+		return org.ErrGrantResource
+	}
+	p, isProject := s.projects[g.Resource.String()]
+	if g.Resource != gr.Organization && (!isProject || p.Organization != gr.Organization) {
+		return org.ErrGrantResource
+	}
+	stored := *g
+	stored.ResourceName = g.Resource.Identifier
+	s.grants = slices.DeleteFunc(s.grants, func(o *org.GroupGrant) bool {
+		return o.Group == g.Group && o.Resource == g.Resource
+	})
+	s.grants = append(s.grants, &stored)
+	return nil
+}
+
+func (s *fakeOrgStore) DeleteGroupGrant(_ context.Context, group, resource grn.GRN) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.grants)
+	s.grants = slices.DeleteFunc(s.grants, func(o *org.GroupGrant) bool {
+		return o.Group == group && o.Resource == resource
+	})
+	if len(s.grants) == n {
+		return org.ErrGroupGrantNotFound
+	}
+	return nil
+}
+
+func (s *fakeOrgStore) ListGroupGrants(_ context.Context, groups ...grn.GRN) ([]*org.GroupGrant, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*org.GroupGrant
+	for _, g := range s.grants {
+		if slices.Contains(groups, g.Group) {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+
+// ListMemberAccess answers the membership's role and each grant of a
+// group the member is in, all held, or all suspended while the member
+// is: the standing a registered bot's entry takes is the store's, read
+// against Postgres.
+func (s *fakeOrgStore) ListMemberAccess(_ context.Context, orgGRN, member grn.GRN) ([]org.AccessEntry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []org.AccessEntry
+	standing := org.AccessHeld
+	if m, ok := s.members[memberKey(orgGRN, member)]; ok && m.SuspendedAt != nil {
+		standing = org.AccessSuspended
+	}
+	if m, ok := s.members[memberKey(orgGRN, member)]; ok {
+		out = append(out, org.AccessEntry{
+			Resource: orgGRN, ResourceName: orgGRN.Identifier, Role: m.Role,
+			Source: org.AccessFromMembership, SourceGRN: orgGRN, SourceName: orgGRN.Identifier,
+			Standing: standing,
+		})
+	}
+	for _, g := range s.grants {
+		if slices.Contains(s.groupMembers[g.Group.String()], member) {
+			out = append(out, org.AccessEntry{
+				Resource: g.Resource, ResourceName: g.ResourceName, Role: g.Role,
+				Source: org.AccessFromGroup, SourceGRN: g.Group, SourceName: s.groups[g.Group.String()].Name,
+				Standing: standing,
+			})
+		}
+	}
+	return out, nil
+}
+
 func (s *fakeOrgStore) AddGroupMember(_ context.Context, groupGRN, memberGRN grn.GRN) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -647,7 +731,7 @@ func (s *fakeOrgStore) SetMemberRole(_ context.Context, orgGRN, userGRN grn.GRN,
 	if authorizedAs != "" && m.Role != authorizedAs {
 		return nil, org.ErrRoleChanged
 	}
-	if m.Role == org.RoleOwner && role != org.RoleOwner && s.ownersLocked(orgGRN) <= 1 {
+	if m.Role == org.RoleOwner && role != org.RoleOwner && m.SuspendedAt == nil && s.ownersLocked(orgGRN) <= 1 {
 		return nil, org.ErrLastOwner
 	}
 	next := *m
@@ -666,7 +750,7 @@ func (s *fakeOrgStore) RemoveMember(_ context.Context, orgGRN, userGRN grn.GRN, 
 	if authorizedAs != "" && m.Role != authorizedAs {
 		return org.ErrRoleChanged
 	}
-	if m.Role == org.RoleOwner && s.ownersLocked(orgGRN) <= 1 {
+	if m.Role == org.RoleOwner && m.SuspendedAt == nil && s.ownersLocked(orgGRN) <= 1 {
 		return org.ErrLastOwner
 	}
 	delete(s.members, memberKey(orgGRN, userGRN))
@@ -697,14 +781,54 @@ func (s *fakeOrgStore) TransferOwnership(_ context.Context, orgGRN, from, to grn
 	return nil
 }
 
+// ownersLocked counts the org's owners who are not suspended, as the
+// store does: the last of them cannot go.
 func (s *fakeOrgStore) ownersLocked(orgGRN grn.GRN) int {
 	n := 0
 	for _, m := range s.members {
-		if m.Organization == orgGRN && m.Role == org.RoleOwner {
+		if m.Organization == orgGRN && m.Role == org.RoleOwner && m.SuspendedAt == nil {
 			n++
 		}
 	}
 	return n
+}
+
+func (s *fakeOrgStore) SuspendMember(_ context.Context, orgGRN, userGRN grn.GRN, authorizedAs org.Role) (*org.Membership, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.members[memberKey(orgGRN, userGRN)]
+	if !ok {
+		return nil, org.ErrMemberNotFound
+	}
+	if authorizedAs != "" && m.Role != authorizedAs {
+		return nil, org.ErrRoleChanged
+	}
+	if m.Role == org.RoleOwner && m.SuspendedAt == nil && s.ownersLocked(orgGRN) <= 1 {
+		return nil, org.ErrLastOwner
+	}
+	next := *m
+	if next.SuspendedAt == nil {
+		at := time.Now().UTC()
+		next.SuspendedAt = &at
+	}
+	s.members[memberKey(orgGRN, userGRN)] = &next
+	return &next, nil
+}
+
+func (s *fakeOrgStore) ResumeMember(_ context.Context, orgGRN, userGRN grn.GRN, authorizedAs org.Role) (*org.Membership, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.members[memberKey(orgGRN, userGRN)]
+	if !ok {
+		return nil, org.ErrMemberNotFound
+	}
+	if authorizedAs != "" && m.Role != authorizedAs {
+		return nil, org.ErrRoleChanged
+	}
+	next := *m
+	next.SuspendedAt = nil
+	s.members[memberKey(orgGRN, userGRN)] = &next
+	return &next, nil
 }
 
 func (s *fakeOrgStore) CreateInvitation(_ context.Context, inv *org.Invitation) error {

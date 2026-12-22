@@ -143,7 +143,7 @@ func (q *Queries) ListCredentials(ctx context.Context, arg ListCredentialsParams
 }
 
 const listSends = `-- name: ListSends :many
-SELECT id, sender_grn, recipient_grn, decision, message_id, message_created_at, recorded_at
+SELECT id, sender_grn, recipient_grn, decision, message_id, message_created_at, owner_grn, recorded_at
 FROM audit_send_events
 WHERE (sender_org = $1 OR recipient_org = $1)
   AND ($2::timestamptz IS NULL
@@ -166,6 +166,7 @@ type ListSendsRow struct {
 	Decision         string
 	MessageID        pgtype.Text
 	MessageCreatedAt pgtype.Timestamptz
+	OwnerGrn         pgtype.Text
 	RecordedAt       pgtype.Timestamptz
 }
 
@@ -192,6 +193,7 @@ func (q *Queries) ListSends(ctx context.Context, arg ListSendsParams) ([]ListSen
 			&i.Decision,
 			&i.MessageID,
 			&i.MessageCreatedAt,
+			&i.OwnerGrn,
 			&i.RecordedAt,
 		); err != nil {
 			return nil, err
@@ -257,14 +259,14 @@ func (q *Queries) RecordCredential(ctx context.Context, arg RecordCredentialPara
 const recordSend = `-- name: RecordSend :exec
 INSERT INTO audit_send_events (
     sender_grn, recipient_grn, sender_org, recipient_org,
-    decision, message_id, message_created_at, recorded_at
+    decision, message_id, message_created_at, owner_grn, recorded_at
 )
 VALUES (
     $1, $2,
     (SELECT grn FROM orgs WHERE grn = $3::text),
     (SELECT grn FROM orgs WHERE grn = $4::text),
     $5, $6, $7,
-    clock_timestamp()
+    $8, clock_timestamp()
 )
 `
 
@@ -276,6 +278,7 @@ type RecordSendParams struct {
 	Decision         string
 	MessageID        pgtype.Text
 	MessageCreatedAt pgtype.Timestamptz
+	OwnerGrn         pgtype.Text
 }
 
 // RecordSend writes one send event. Each party's organization is
@@ -292,6 +295,7 @@ func (q *Queries) RecordSend(ctx context.Context, arg RecordSendParams) error {
 		arg.Decision,
 		arg.MessageID,
 		arg.MessageCreatedAt,
+		arg.OwnerGrn,
 	)
 	return err
 }

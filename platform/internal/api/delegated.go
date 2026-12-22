@@ -1,0 +1,70 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// CredentialRecorder writes the credential events this listener
+// records: the refused uses of a delegated token (ADR-0374 decision 3).
+// internal/audit/postgres's CredentialStore implements it.
+type CredentialRecorder interface {
+	RecordCredential(ctx context.Context, c audit.Credential) error
+}
+
+// WithCredentialRecorder has the server record a refused use of a
+// delegated token, and answers the server. A server without one refuses
+// the use all the same and records nothing.
+func (s *Server) WithCredentialRecorder(a CredentialRecorder) *Server {
+	s.credentialRecorder = a
+	return s
+}
+
+// delegatedPresented says whether a request carries a token under the
+// DPoP scheme, which only a delegated token is presented as.
+func delegatedPresented(r *http.Request) bool {
+	scheme, _, found := strings.Cut(r.Header.Get("Authorization"), " ")
+	return found && strings.EqualFold(scheme, dpop.TokenType)
+}
+
+// delegated answers the bot a request's delegated token stands for and
+// the owner it speaks for: the proof, the token and the three switches,
+// read on this request (ADR-0374 decisions 1 and 2). A refusal after
+// the bot was read is recorded as a refused use of the bot's
+// credential; the caller is told no more than that the token is not
+// accepted.
+func (s *Server) delegated(r *http.Request) (*user.User, error) {
+	if s.issuer == nil {
+		return nil, errorx.New(errorx.KindUnavailable, "no bot token is accepted on this listener")
+	}
+	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	accepted, err := s.issuer.AcceptDelegation(r.Context(), r, s.issuer.Identifier()+r.URL.EscapedPath(), token)
+	if err != nil {
+		if !accepted.Bot.IsZero() && s.credentialRecorder != nil {
+			device, _ := grn.Parse(accepted.ClientID)
+			_ = s.credentialRecorder.RecordCredential(r.Context(), audit.DelegationUseRefused(accepted.Bot,
+				audit.Delegation{Owner: accepted.Owner, Device: device, Audience: s.issuer.Identifier()},
+				errorx.KindOf(err)))
+		}
+		return nil, err
+	}
+	return &user.User{GRN: accepted.Bot, OnBehalfOf: accepted.Owner, Scope: accepted.Scope,
+		DelegationDevice: accepted.ClientID, DelegationSession: accepted.SessionID}, nil
+}
+
+// delegatedOrSession is who a route the desktop's bots call with the
+// delegated token acts for: that bot on its owner's behalf, or the
+// signed-in person. A registered bot's own credential is not read here.
+func (s *Server) delegatedOrSession(r *http.Request) (*user.User, error) {
+	if delegatedPresented(r) {
+		return s.delegated(r)
+	}
+	return s.currentUser(r)
+}

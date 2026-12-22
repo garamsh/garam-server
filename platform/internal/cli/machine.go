@@ -21,6 +21,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -130,7 +131,8 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
-		identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool)))
+		identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
+		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)), identity.WithDevices(apppg.New(pool)))
 	if err != nil {
 		return err
 	}
@@ -471,6 +473,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	if cfg.Connections != nil {
 		clusterConnection.WithConnections(cfg.Connections)
 	}
+	clusterConnection.WithDelegations(cfg.Identity, string(cfg.Issuer), auditpg.NewCredentialStore(pool))
 	connectiongen.HandlerWithOptions(clusterConnection,
 		connectiongen.StdHTTPServerOptions{
 			BaseRouter: mux,

@@ -71,17 +71,24 @@ test.describe("signed in", () => {
     await menu.getByRole("link", { name: "Admin", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/overview`);
     const admin = page.getByRole("list", { name: "Admin", exact: true });
-    await admin.getByRole("link", { name: "Groups", exact: true }).click();
+    await admin.getByRole("link", { name: "Teams", exact: true }).click();
     await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/teams`);
     await expect(
-      admin.getByRole("link", { name: "Groups", exact: true }),
+      admin.getByRole("link", { name: "Teams", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByText(signedIn.groupName, { exact: true }),
     ).toBeVisible();
 
-    await admin.getByRole("link", { name: "Projects", exact: true }).click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/projects`);
+    // Projects has no row of its own: its page marks Permissions.
+    await admin.getByRole("link", { name: "Permissions", exact: true }).click();
+    await expect(page).toHaveURL(
+      `/console/orgs/${signedIn.orgSlug}/permissions`,
+    );
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/projects`);
+    await expect(
+      admin.getByRole("link", { name: "Permissions", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByText(signedIn.projectName, { exact: true }),
     ).toBeVisible();

@@ -47,7 +47,7 @@ const ReasonChangeRefused = "change_refused"
 // the member is denied meanwhile.
 var ErrLinkSetAside = errorx.NewWithReason(errorx.KindUnavailable,
 	errorx.Reason{Code: ReasonChangeRefused},
-	"the policy service refused the role link and it is set aside")
+	"the policy service refused the change and it is set aside")
 
 // Gate holds a request until the role links its change marked have
 // been applied.
@@ -128,6 +128,10 @@ func (g *gate) markState(ctx context.Context, m Entity) (LinkState, error) {
 		return g.store.ScopedLinkState(ctx, m.ID)
 	case BotLinkType:
 		return g.store.BotLinkState(ctx, m.ID)
+	case TeamLinkType:
+		return g.store.TeamLinkState(ctx, m.ID)
+	case DocumentAccessType:
+		return g.store.DocumentAccessState(ctx, m.ID)
 	}
 	pending, err := g.store.EntityPending(ctx, m)
 	if pending {

@@ -2550,7 +2550,8 @@ ADRs:
   it joins and loses them when its registration ends, leads as a
   product's manager or a process's owner as a person does, gets its
   work in its mailbox, and is shown with its owner; completes 0251
-  decision 2 of #2481; accepted (#2769)
+  decision 2 of #2481; accepted (#2769); a team reaching it only
+  beside its owner amended by 0363
 - [0320](./adr/0320-an-automation-is-a-resource-with-a-spec-and-a-status-kept-as-a-markdown-file-whose-head-is-the-spec-and-its-signals-come-in-a-cloudevents-envelope.md)
   — an automation is a resource with a spec and a status, kept as
   `automations/<id>.md` beside `hub.db` with the spec in a head of
@@ -2826,6 +2827,25 @@ ADRs:
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
   ADR-0367; where the policy service reads the actor and an
   organization's side amended by 0367; accepted
+- [0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md)
+  — a team is given `admin` or `member` on its organization or a
+  project from its own Access tab, written by the platform as a link
+  under the reserved `link-team-` identifier, and the Permissions page
+  no longer makes role links; a person's bot takes a team's roles only
+  beside its owner; a member's page reads where each role comes from;
+  a team may be a share's recipient; a directory provisions people and
+  teams by SCIM 2.0 under `/scim/v2/` (unbuilt); amends 0309 in part;
+  accepted
+- [0364](./adr/0364-a-chat-turn-left-unanswered-is-answered-with-a-notice-turns-are-handed-out-in-commit-order-and-the-sender-is-rechecked-at-delivery.md)
+  — a chat turn acknowledged with no answer, or that spent its three
+  attempts, is answered with a notice in the bot's name; turns are
+  handed out in the order their messages committed; a claim takes a
+  turn only for a bot still declared, and a sender who no longer holds
+  `iam:bot.chat` is answered with a notice and the bot given the next
+  turn, while a decision that cannot be had gives the turn back with
+  its attempt; a sweep ends a withdrawn bot's turns with the notice; an
+  answer after a notice is kept after it; extends 0360; accepted,
+  Cupa's confirmation pending
 - [0365](./adr/0365-the-console-opens-a-bots-profile-from-bots-and-from-the-chat-header-and-bots-lists-every-bot-with-where-it-runs-while-start-and-pause-wait-for-the-place.md)
   — the console opens a bot's profile from Bots and from the Chat
   header; Bots lists every bot with where it runs, "Owner's PC" or
@@ -2844,6 +2864,13 @@ ADRs:
   lies in it, so the schema does not admit `Iam::Org`, refuses an
   organization with no actor as a principal the action does not apply
   to, and records a denial's actor; amends 0362; accepted
+- [0366](./adr/0366-suspending-a-member-sets-their-access-aside-with-the-role-kept-and-an-organization-keeps-one-owner-who-is-not-suspended.md)
+  — suspending a member is a timestamp beside their role that stops
+  their role link, their place under the organization's members, teams
+  and projects, and the links of the bots they registered, so the
+  delegation is cut; an organization keeps one owner who is not
+  suspended; a member cannot suspend themself; who invited a member is
+  read from the invitation; garam ADR-0366; accepted
 - [0369](./adr/0369-the-bots-profile-is-the-desktops-panel-a-bots-row-stays-readable-at-390-pixels-a-chat-message-is-drawn-as-markdown-and-a-source-that-answers-5xx-is-said-not-fatal.md)
   — the bot's profile is the desktop's panel, a column from `xl` and
   fixed over the page below it; a Bots row keeps its state and place
@@ -2851,3 +2878,56 @@ ADRs:
   Chat message is drawn as Markdown; a source that answers 5xx is
   said in the banner and is not fatal; amends 0365 in decisions 2, 4
   and 5; accepted
+- [0370](./adr/0370-a-native-clients-session-is-bound-to-the-key-its-code-redemption-proved-refreshes-only-by-that-key-and-lapses-after-ninety-days-unused.md)
+  — a native client's code redemption and each refresh carry a DPoP
+  proof with a nonce garam issued; the session keeps the proof's key
+  and the device's name, a refresh by another key is refused and not
+  spent, the CLI's refresh no longer spends a bound session, and a
+  device's refresh token lapses 90 days after its last redemption or
+  refresh; the session list names the device and its last use; amends
+  0362; accepted
+- [0372](./adr/0372-a-desktop-exchanges-its-key-bound-session-for-a-bots-token-by-a-bot-assertion-its-session-key-signed-and-garam-answers-the-records-owner-as-sub.md)
+  — the issuer's token exchange takes an `actor_token`, a 60-second bot
+  assertion the session's key signed that names the bot and the key to
+  bind, with a required `scope`; the answer is the delegated token of
+  the bot's record owner for at most 600 seconds, the assertion's `jti`
+  is spent once, a session with no key, another key's assertion, a bot
+  the person does not own or whose registration ended, and a bot under
+  no organization are `invalid_grant`; amends 0362; accepted
+- [0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md)
+  — a page is an `Iam::Document` the platform feeds, and its shares,
+  its "only those listed" forbid, a bot's home forbid and an
+  organization's default role are policies under the prefix `doc-` the
+  platform writes with no writer; every route that names a page asks
+  the policy service on it, and a list keeps the pages allowed
+  `document.read`; a member's role holds `document.read` alone; the
+  listed group is an `Iam::Listing`; builds 0356 decision 9; accepted
+- [0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)
+  — a person's bot is a record under `root`, `pb-` and 32 hex digits
+  garam draws, at most 50 a person, read and changed by that person
+  alone; one bot of an organization is switched off and on under
+  `iam:bot.register` on it; the exchange refuses a bot switched off;
+  a declared bot's GRN stays its declaration's id; the exchange reads
+  a registrant's suspension; a switch is read under its organization
+  and goes with its bot; the policy service refuses an actor that is
+  not the subject's bot, by an `owner` the feed sends; garam's own
+  routes do not read the switch yet; builds 0362 decisions 1 and 9;
+  amends 0367 in decision 3; accepted
+- [0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)
+  — garam's own routes (the bot mailbox, a message post, the connection
+  token, and the browser-facing routes that read `actor`) take a bot's
+  delegated token under `DPoP` beside a proof of its key, with the
+  issuer's own identifier as `aud`; they read the owner's standing, the
+  device and the bot's switch on every request and record a refusal as
+  a `use` credential event; the policy question names the owner as
+  subject and the bot as actor, and `message.send`, `bot.tool-call`,
+  `bot.site-reach` and `bot.secret-use` apply to a user and to the
+  owner roles; the connection token's answer names `kind` and
+  `user_agent_comment`; an organization's token goes only to a level-2
+  deployment; introspection answers the actor beside a matching
+  `dpop_jkt`; amends 0372 decision 1; accepted
+- [0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
+  — codehub asks `codehub:repo.propose` of a whole repository, held by
+  owners and administrators as `repo.release` is; no action contains
+  it; accepted, built in the policy service and the platform's role
+  table; supersedes nothing

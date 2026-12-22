@@ -204,6 +204,24 @@ func (q *Queries) CountOrgContents(ctx context.Context, orgGrn string) (CountOrg
 	return i, err
 }
 
+const countOtherActiveOwners = `-- name: CountOtherActiveOwners :one
+SELECT count(*)::int FROM org_members
+WHERE org_grn = $1 AND role = 'owner' AND suspended_at IS NULL
+  AND user_grn <> $2
+`
+
+type CountOtherActiveOwnersParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) CountOtherActiveOwners(ctx context.Context, arg CountOtherActiveOwnersParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countOtherActiveOwners, arg.OrgGrn, arg.UserGrn)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createGroup = `-- name: CreateGroup :exec
 INSERT INTO groups (grn, org_grn, name, roles, policies, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -340,6 +358,32 @@ func (q *Queries) DeleteGroup(ctx context.Context, grn string) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const deleteGroupGrant = `-- name: DeleteGroupGrant :execrows
+DELETE FROM group_grants WHERE group_grn = $1 AND resource_grn = $2
+`
+
+type DeleteGroupGrantParams struct {
+	GroupGrn    string
+	ResourceGrn string
+}
+
+func (q *Queries) DeleteGroupGrant(ctx context.Context, arg DeleteGroupGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGroupGrant, arg.GroupGrn, arg.ResourceGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteGroupShares = `-- name: DeleteGroupShares :exec
+DELETE FROM cowork_shares WHERE recipient_grn = $1::text
+`
+
+func (q *Queries) DeleteGroupShares(ctx context.Context, groupGrn string) error {
+	_, err := q.db.Exec(ctx, deleteGroupShares, groupGrn)
+	return err
+}
+
 const deleteOrg = `-- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1
 `
@@ -406,7 +450,7 @@ func (q *Queries) GetInvitation(ctx context.Context, token string) (Invitation, 
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs WHERE grn = $1
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role FROM orgs WHERE grn = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
@@ -420,12 +464,13 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 		&i.OrdersPerMonth,
 		&i.OrdersPerPersonDay,
 		&i.BotHoursPerMonth,
+		&i.CoworkDefaultRole,
 	)
 	return i, err
 }
 
 const getOrgMember = `-- name: GetOrgMember :one
-SELECT org_grn, user_grn, role, created_at FROM org_members WHERE org_grn = $1 AND user_grn = $2
+SELECT org_grn, user_grn, role, created_at, suspended_at FROM org_members WHERE org_grn = $1 AND user_grn = $2
 `
 
 type GetOrgMemberParams struct {
@@ -441,6 +486,7 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Org
 		&i.UserGrn,
 		&i.Role,
 		&i.CreatedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }
@@ -464,6 +510,28 @@ func (q *Queries) GetProject(ctx context.Context, grn string) (Project, error) {
 	return i, err
 }
 
+const groupAloneIsListed = `-- name: GroupAloneIsListed :one
+SELECT EXISTS (
+    SELECT 1 FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id
+    WHERE s.recipient_grn = $1::text AND s.role = 'manage' AND n.listed_only
+      AND NOT EXISTS (
+          SELECT 1 FROM cowork_shares o
+              LEFT JOIN group_members g ON g.group_grn = o.recipient_grn
+              JOIN org_members m ON m.org_grn = n.org_grn AND m.user_grn IN (o.recipient_grn, g.member_grn)
+          WHERE o.node_id = n.id AND o.role = 'manage' AND o.recipient_grn <> s.recipient_grn))
+`
+
+// Whether a page shared only to those listed has the group on its list
+// with manage and no member of the organization otherwise, whatever the
+// lists above it hold them to: the group's line is then all that says who
+// the page is for.
+func (q *Queries) GroupAloneIsListed(ctx context.Context, groupGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, groupAloneIsListed, groupGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const invitationExists = `-- name: InvitationExists :one
 SELECT EXISTS (
     SELECT 1 FROM invitations WHERE org_grn = $1 AND id = $2
@@ -480,6 +548,54 @@ func (q *Queries) InvitationExists(ctx context.Context, arg InvitationExistsPara
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listGroupGrants = `-- name: ListGroupGrants :many
+SELECT gg.group_grn, gg.resource_grn, gg.role, gg.granted_by, gg.granted_at,
+       coalesce(p.name, o.name)::text AS resource_name
+FROM group_grants gg
+    LEFT JOIN projects p ON p.grn = gg.project_grn
+    LEFT JOIN orgs o ON o.grn = gg.resource_grn
+WHERE gg.group_grn = ANY ($1::text[])
+ORDER BY gg.group_grn, gg.resource_grn
+`
+
+type ListGroupGrantsRow struct {
+	GroupGrn     string
+	ResourceGrn  string
+	Role         string
+	GrantedBy    string
+	GrantedAt    pgtype.Timestamptz
+	ResourceName string
+}
+
+// ListGroupGrants answers the grants of the groups named, with the name
+// of the organization or project each is on.
+func (q *Queries) ListGroupGrants(ctx context.Context, groupGrns []string) ([]ListGroupGrantsRow, error) {
+	rows, err := q.db.Query(ctx, listGroupGrants, groupGrns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupGrantsRow
+	for rows.Next() {
+		var i ListGroupGrantsRow
+		if err := rows.Scan(
+			&i.GroupGrn,
+			&i.ResourceGrn,
+			&i.Role,
+			&i.GrantedBy,
+			&i.GrantedAt,
+			&i.ResourceName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listGroupMembers = `-- name: ListGroupMembers :many
@@ -547,6 +663,147 @@ func (q *Queries) ListGroups(ctx context.Context, arg ListGroupsParams) ([]Group
 	return items, nil
 }
 
+const listInviters = `-- name: ListInviters :many
+SELECT DISTINCT ON (accepted_by) accepted_by, created_by FROM invitations
+WHERE org_grn = $1 AND accepted_by IS NOT NULL
+  AND ($2::text IS NULL OR accepted_by = $2)
+ORDER BY accepted_by, accepted_at DESC
+`
+
+type ListInvitersParams struct {
+	OrgGrn  string
+	UserGrn pgtype.Text
+}
+
+type ListInvitersRow struct {
+	AcceptedBy pgtype.Text
+	CreatedBy  string
+}
+
+// Who issued the invitation each member of the org joined by: the
+// latest accepted one, for a user who accepted more than one. One user
+// when user_grn is given, every one when it is not.
+func (q *Queries) ListInviters(ctx context.Context, arg ListInvitersParams) ([]ListInvitersRow, error) {
+	rows, err := q.db.Query(ctx, listInviters, arg.OrgGrn, arg.UserGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInvitersRow
+	for rows.Next() {
+		var i ListInvitersRow
+		if err := rows.Scan(&i.AcceptedBy, &i.CreatedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMemberAccess = `-- name: ListMemberAccess :many
+WITH bot AS (
+    SELECT r.owner_grn FROM registered_bots r
+    WHERE r.grn = $1 AND r.org_grn = $2
+), suspended AS (
+    SELECT principal_suspended($2, $1) AS now
+), in_group AS (
+    SELECT g.grn, g.name, g.roles,
+           CASE
+               WHEN (SELECT now FROM suspended) THEN 'suspended'
+               WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
+               WHEN NOT EXISTS (
+                   SELECT 1 FROM group_members o
+                   WHERE o.group_grn = g.grn AND o.member_grn = (SELECT owner_grn FROM bot))
+                   THEN 'owner_not_in_team'
+               ELSE 'held'
+           END AS standing
+    FROM groups g JOIN group_members m ON m.group_grn = g.grn
+    WHERE g.org_grn = $2 AND m.member_grn = $1
+)
+SELECT o.grn::text AS resource_grn, o.name::text AS resource_name, m.role::text AS role,
+       'membership'::text AS source_kind, o.grn::text AS source_grn, o.name::text AS source_name,
+       CASE WHEN (SELECT now FROM suspended) THEN 'suspended' ELSE 'held' END::text AS standing
+FROM org_members m JOIN orgs o ON o.grn = m.org_grn
+WHERE m.org_grn = $2 AND m.user_grn = $1
+UNION ALL
+SELECT gg.resource_grn, coalesce(p.name, o.name), gg.role,
+       'group', ig.grn, ig.name, ig.standing
+FROM in_group ig
+    JOIN group_grants gg ON gg.group_grn = ig.grn
+    LEFT JOIN projects p ON p.grn = gg.project_grn
+    LEFT JOIN orgs o ON o.grn = gg.resource_grn
+UNION ALL
+SELECT ig.grn, ig.name, r.role, 'group', ig.grn, ig.name, ig.standing
+FROM in_group ig, unnest(ig.roles) AS r(role)
+UNION ALL
+SELECT p.grn, p.name, r.role, 'project', p.grn, p.name,
+       CASE
+           WHEN (SELECT now FROM suspended) THEN 'suspended'
+           WHEN NOT EXISTS (SELECT 1 FROM bot) THEN 'held'
+           WHEN NOT EXISTS (
+               SELECT 1 FROM project_members o
+               WHERE o.project_grn = p.grn AND o.member_grn = (SELECT owner_grn FROM bot))
+               THEN 'owner_not_in_project'
+           ELSE 'held'
+       END
+FROM projects p JOIN project_members m ON m.project_grn = p.grn,
+     unnest(p.roles) AS r(role)
+WHERE p.org_grn = $2 AND m.member_grn = $1
+ORDER BY 1, 5, 3
+`
+
+type ListMemberAccessParams struct {
+	MemberGrn string
+	OrgGrn    string
+}
+
+type ListMemberAccessRow struct {
+	ResourceGrn  string
+	ResourceName string
+	Role         string
+	SourceKind   string
+	SourceGrn    string
+	SourceName   string
+	Standing     string
+}
+
+// ListMemberAccess answers every role the member holds in the
+// organization and where it comes from: the membership's own role,
+// each grant of a group it is in, each such group's own roles, and
+// each project's own roles. A registered bot's entry from a group or a
+// project is held only while its owner is in it, as policy_entity_state
+// feeds it (ADR-0363).
+func (q *Queries) ListMemberAccess(ctx context.Context, arg ListMemberAccessParams) ([]ListMemberAccessRow, error) {
+	rows, err := q.db.Query(ctx, listMemberAccess, arg.MemberGrn, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMemberAccessRow
+	for rows.Next() {
+		var i ListMemberAccessRow
+		if err := rows.Scan(
+			&i.ResourceGrn,
+			&i.ResourceName,
+			&i.Role,
+			&i.SourceKind,
+			&i.SourceGrn,
+			&i.SourceName,
+			&i.Standing,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMemberGroups = `-- name: ListMemberGroups :many
 SELECT g.grn, g.org_grn, g.name, g.roles, g.policies, g.created_at, g.updated_at FROM groups g
 JOIN group_members m ON m.group_grn = g.grn
@@ -599,7 +856,7 @@ func (q *Queries) ListMemberGroups(ctx context.Context, arg ListMemberGroupsPara
 }
 
 const listOrgMembers = `-- name: ListOrgMembers :many
-SELECT org_grn, user_grn, role, created_at FROM org_members WHERE org_grn = $1 ORDER BY user_grn
+SELECT org_grn, user_grn, role, created_at, suspended_at FROM org_members WHERE org_grn = $1 ORDER BY user_grn
 `
 
 func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMember, error) {
@@ -616,6 +873,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 			&i.UserGrn,
 			&i.Role,
 			&i.CreatedAt,
+			&i.SuspendedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -628,7 +886,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 }
 
 const listOrgs = `-- name: ListOrgs :many
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role FROM orgs
 WHERE grn > $1
 ORDER BY grn
 LIMIT $2
@@ -656,6 +914,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 			&i.OrdersPerMonth,
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
+			&i.CoworkDefaultRole,
 		); err != nil {
 			return nil, err
 		}
@@ -668,7 +927,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND o.grn > $2
 ORDER BY o.grn
@@ -698,6 +957,7 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 			&i.OrdersPerMonth,
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
+			&i.CoworkDefaultRole,
 		); err != nil {
 			return nil, err
 		}
@@ -826,6 +1086,80 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 	return items, nil
 }
 
+const lockGroupPages = `-- name: LockGroupPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = $1::text
+`
+
+// LockPages of the organization a group is in.
+func (q *Queries) LockGroupPages(ctx context.Context, groupGrn string) error {
+	_, err := q.db.Exec(ctx, lockGroupPages, groupGrn)
+	return err
+}
+
+const lockPages = `-- name: LockPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Takes the lock under which an organization's pages move, are
+// restricted and are listed, so a person who leaves the organization, a
+// list that changes and a team deleted together see one another's
+// managers. A transaction takes it before any row: a list that changes
+// holds it while it marks the people, bots and teams on the list for the
+// policy feed, so one that had marked them first and then asked for the
+// lock would wait for it in a circle.
+func (q *Queries) LockPages(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockPages, orgGrn)
+	return err
+}
+
+const lockProjectPages = `-- name: LockProjectPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = $1::text
+`
+
+// LockPages of the organization a project is in.
+func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error {
+	_, err := q.db.Exec(ctx, lockProjectPages, projectGrn)
+	return err
+}
+
+const putGroupGrant = `-- name: PutGroupGrant :execrows
+INSERT INTO group_grants (group_grn, resource_grn, project_grn, role, granted_by, granted_at)
+SELECT g.grn, $1, p.grn, $2, $3, $4
+FROM groups g
+    LEFT JOIN projects p ON p.grn = $1 AND p.org_grn = g.org_grn
+WHERE g.grn = $5
+  AND (g.org_grn = $1 OR p.grn IS NOT NULL)
+ON CONFLICT (group_grn, resource_grn) DO UPDATE SET
+    role       = EXCLUDED.role,
+    granted_by = EXCLUDED.granted_by,
+    granted_at = EXCLUDED.granted_at
+`
+
+type PutGroupGrantParams struct {
+	ResourceGrn string
+	Role        string
+	GrantedBy   string
+	GrantedAt   pgtype.Timestamptz
+	GroupGrn    string
+}
+
+// PutGroupGrant gives the group a role on the resource, or replaces the
+// one it holds there (ADR-0363). The resource is the group's
+// organization or a project of it; any other writes no row.
+func (q *Queries) PutGroupGrant(ctx context.Context, arg PutGroupGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, putGroupGrant,
+		arg.ResourceGrn,
+		arg.Role,
+		arg.GrantedBy,
+		arg.GrantedAt,
+		arg.GroupGrn,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const releaseInvitationClaim = `-- name: ReleaseInvitationClaim :execrows
 UPDATE invitations SET accepted_at = NULL
 WHERE token = $1 AND accepted_by IS NULL
@@ -928,6 +1262,29 @@ type RemoveProjectMembershipsInOrgParams struct {
 func (q *Queries) RemoveProjectMembershipsInOrg(ctx context.Context, arg RemoveProjectMembershipsInOrgParams) error {
 	_, err := q.db.Exec(ctx, removeProjectMembershipsInOrg, arg.MemberGrn, arg.OrgGrn)
 	return err
+}
+
+const resumeOrgMember = `-- name: ResumeOrgMember :one
+UPDATE org_members SET suspended_at = NULL
+WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at, suspended_at
+`
+
+type ResumeOrgMemberParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) ResumeOrgMember(ctx context.Context, arg ResumeOrgMemberParams) (OrgMember, error) {
+	row := q.db.QueryRow(ctx, resumeOrgMember, arg.OrgGrn, arg.UserGrn)
+	var i OrgMember
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.UserGrn,
+		&i.Role,
+		&i.CreatedAt,
+		&i.SuspendedAt,
+	)
+	return i, err
 }
 
 const revokeInvitation = `-- name: RevokeInvitation :execrows
@@ -1039,7 +1396,7 @@ func (q *Queries) SearchProjects(ctx context.Context, arg SearchProjectsParams) 
 }
 
 const setOrgMemberRole = `-- name: SetOrgMemberRole :one
-UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at
+UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at, suspended_at
 `
 
 type SetOrgMemberRoleParams struct {
@@ -1056,6 +1413,7 @@ func (q *Queries) SetOrgMemberRole(ctx context.Context, arg SetOrgMemberRolePara
 		&i.UserGrn,
 		&i.Role,
 		&i.CreatedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }
@@ -1070,6 +1428,58 @@ func (q *Queries) SignInAddress(ctx context.Context, userGrn string) ([]byte, er
 	var address_hash []byte
 	err := row.Scan(&address_hash)
 	return address_hash, err
+}
+
+const suspendOrgMember = `-- name: SuspendOrgMember :one
+UPDATE org_members SET suspended_at = COALESCE(suspended_at, $1)
+WHERE org_grn = $2 AND user_grn = $3 RETURNING org_grn, user_grn, role, created_at, suspended_at
+`
+
+type SuspendOrgMemberParams struct {
+	At      pgtype.Timestamptz
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) SuspendOrgMember(ctx context.Context, arg SuspendOrgMemberParams) (OrgMember, error) {
+	row := q.db.QueryRow(ctx, suspendOrgMember, arg.At, arg.OrgGrn, arg.UserGrn)
+	var i OrgMember
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.UserGrn,
+		&i.Role,
+		&i.CreatedAt,
+		&i.SuspendedAt,
+	)
+	return i, err
+}
+
+const unmanagedPages = `-- name: UnmanagedPages :many
+SELECT n.id FROM cowork_nodes n JOIN groups g ON g.org_grn = n.org_grn
+WHERE g.grn = $1::text AND n.listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(n.id))
+ORDER BY n.id
+`
+
+// The pages of the group's organization that are shared only to those
+// listed and that nobody manages (cowork.no_manager).
+func (q *Queries) UnmanagedPages(ctx context.Context, groupGrn string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, unmanagedPages, groupGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateGroup = `-- name: UpdateGroup :one
@@ -1114,19 +1524,26 @@ func (q *Queries) UpdateGroup(ctx context.Context, arg UpdateGroupParams) (Group
 const updateOrg = `-- name: UpdateOrg :one
 UPDATE orgs SET
     name       = coalesce($1, name),
-    updated_at = $2
-WHERE grn = $3
-RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month
+    cowork_default_role = coalesce($2, cowork_default_role),
+    updated_at = $3
+WHERE grn = $4
+RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role
 `
 
 type UpdateOrgParams struct {
-	Name      pgtype.Text
-	UpdatedAt pgtype.Timestamptz
-	Grn       string
+	Name              pgtype.Text
+	CoworkDefaultRole pgtype.Text
+	UpdatedAt         pgtype.Timestamptz
+	Grn               string
 }
 
 func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, error) {
-	row := q.db.QueryRow(ctx, updateOrg, arg.Name, arg.UpdatedAt, arg.Grn)
+	row := q.db.QueryRow(ctx, updateOrg,
+		arg.Name,
+		arg.CoworkDefaultRole,
+		arg.UpdatedAt,
+		arg.Grn,
+	)
 	var i Org
 	err := row.Scan(
 		&i.Grn,
@@ -1136,6 +1553,7 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.OrdersPerMonth,
 		&i.OrdersPerPersonDay,
 		&i.BotHoursPerMonth,
+		&i.CoworkDefaultRole,
 	)
 	return i, err
 }

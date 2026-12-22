@@ -68,6 +68,10 @@ type Claims struct {
 	// (OpenID Connect Core §2), carried only where set (garam ADR 0340).
 	AuthTime time.Time
 	Nonce    string
+	// ClientID and Scope are a delegation's `client_id` and `scope`
+	// (ADR-0362 decision 2), read and never written by [Key.Sign].
+	ClientID string
+	Scope    string
 }
 
 // payload is the token's JSON body. aud is a string, never an array.
@@ -84,6 +88,13 @@ type payload struct {
 	Act       *actor `json:"act,omitempty"`
 	AuthTime  int64  `json:"auth_time,omitempty"`
 	Nonce     string `json:"nonce,omitempty"`
+	// ClientID and Scope are read of a delegation and never written by
+	// [Key.Sign].
+	ClientID string `json:"client_id,omitempty"`
+	Scope    string `json:"scope,omitempty"`
+	// Cnf is read and never written: [Key.Sign] binds no key, and a
+	// delegation is signed from delegationPayload.
+	Cnf *confirmation `json:"cnf,omitempty"`
 }
 
 // actor is the `act` claim (RFC 8693 §4.1).
@@ -249,32 +260,67 @@ func (k *Key) signPayload(body any) (string, error) {
 	return token, nil
 }
 
-// Verify returns the claims of a token this key signed, refusing one
-// whose signature, algorithm, header or dates do not hold at now. A
-// token that has expired, or that was issued after now, is refused: it
-// is the caller that decides whether the session behind it still lives.
+// Verify returns the claims of a bearer token this key signed,
+// refusing one whose signature, algorithm, header or dates do not hold
+// at now. A token that has expired, or that was issued after now, is
+// refused: it is the caller that decides whether the session behind it
+// still lives. A token bound to a key by `cnf` is refused, since it is
+// no bearer's (RFC 9449 §7.1); [Key.VerifyBound] reads one.
 func (k *Key) Verify(token string, now time.Time) (Claims, error) {
-	invalid := errorx.New(errorx.KindUnauthenticated, "signer: token does not verify")
+	claims, bound, err := k.verify(token, now)
+	if err != nil || bound != "" {
+		return Claims{}, errInvalidToken
+	}
+	return claims, nil
+}
+
+// VerifyBound returns the claims of a token this key signed and bound
+// to the key whose thumbprint is proofKey, the `jkt` of the DPoP proof
+// that came with it, as [Key.Verify] reads a bearer token. A token
+// bound to another key, or to none, and an empty proofKey are refused.
+func (k *Key) VerifyBound(token string, now time.Time, proofKey string) (Claims, error) {
+	claims, bound, err := k.verify(token, now)
+	if err != nil || proofKey == "" || bound != proofKey {
+		return Claims{}, errInvalidToken
+	}
+	return claims, nil
+}
+
+// errInvalidToken is every way a token fails to verify, so the answer
+// says nothing about which it was.
+var errInvalidToken = errorx.New(errorx.KindUnauthenticated, "signer: token does not verify")
+
+// verify returns the claims of a token this key signed and the `jkt`
+// it is bound to, empty for a bearer token. A bound token is a
+// delegation, which lives no longer than [MaxDelegationLifetime].
+func (k *Key) verify(token string, now time.Time) (Claims, string, error) {
 	parsed, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256})
 	if err != nil || len(parsed.Signatures) != 1 {
-		return Claims{}, invalid
+		return Claims{}, "", errInvalidToken
 	}
 	header := parsed.Signatures[0].Header
 	if header.KeyID != k.kid || header.ExtraHeaders[jose.HeaderType] != "JWT" {
-		return Claims{}, invalid
+		return Claims{}, "", errInvalidToken
 	}
 	body, err := parsed.Verify(&k.private.PublicKey)
 	if err != nil {
-		return Claims{}, invalid
+		return Claims{}, "", errInvalidToken
 	}
 	var p payload
 	if err := json.Unmarshal(body, &p); err != nil {
-		return Claims{}, invalid
+		return Claims{}, "", errInvalidToken
 	}
 	issued, expires := time.Unix(p.IssuedAt, 0), time.Unix(p.Expires, 0)
 	if p.Issuer == "" || p.Subject == "" || p.Audience == "" ||
 		!expires.After(issued) || issued.After(now) || !expires.After(now) {
-		return Claims{}, invalid
+		return Claims{}, "", errInvalidToken
+	}
+	var bound string
+	if p.Cnf != nil {
+		if p.Cnf.JKT == "" || expires.Sub(issued) > MaxDelegationLifetime {
+			return Claims{}, "", errInvalidToken
+		}
+		bound = p.Cnf.JKT
 	}
 	var actedBy string
 	if p.Act != nil {
@@ -296,5 +342,7 @@ func (k *Key) Verify(token string, now time.Time) (Claims, error) {
 		Org:       p.Org,
 		AuthTime:  authTime,
 		Nonce:     p.Nonce,
-	}, nil
+		ClientID:  p.ClientID,
+		Scope:     p.Scope,
+	}, bound, nil
 }

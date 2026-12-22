@@ -39,13 +39,15 @@ type Org struct {
 	OrdersPerMonth     pgtype.Int4
 	OrdersPerPersonDay pgtype.Int4
 	BotHoursPerMonth   pgtype.Int4
+	CoworkDefaultRole  string
 }
 
 type OrgMember struct {
-	OrgGrn    string
-	UserGrn   string
-	Role      string
-	CreatedAt pgtype.Timestamptz
+	OrgGrn      string
+	UserGrn     string
+	Role        string
+	CreatedAt   pgtype.Timestamptz
+	SuspendedAt pgtype.Timestamptz
 }
 
 type Project struct {

@@ -3,8 +3,8 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +13,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -29,6 +30,14 @@ func newBotCowork() *botCowork {
 	return &botCowork{nodes: map[string]document.Node{}, memory: map[string]string{}}
 }
 
+func (s *botCowork) Own(context.Context, grn.GRN, []string) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+
+func (s *botCowork) ParentSheets(context.Context, grn.GRN, []string) (map[string]*cowork.Sheet, error) {
+	return map[string]*cowork.Sheet{}, nil
+}
+
 func (s *botCowork) Node(_ context.Context, _ grn.GRN, id string) (document.Node, error) {
 	n, ok := s.nodes[id]
 	if !ok || s.memory[id] != "" {
@@ -38,7 +47,7 @@ func (s *botCowork) Node(_ context.Context, _ grn.GRN, id string) (document.Node
 }
 
 func (s *botCowork) CreateNode(_ context.Context, _ grn.GRN, author string, d document.NodeDraft) (document.Node, error) {
-	n := document.Node{ID: "n" + strconv.Itoa(len(s.nodes)+1), Title: d.Title, Kind: d.Kind, Parent: d.Parent,
+	n := document.Node{ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", len(s.nodes)+1), Title: d.Title, Kind: d.Kind, Parent: d.Parent,
 		Properties: d.Properties, Author: author, Editor: author, Version: 1}
 	if n.Kind == "" {
 		n.Kind = document.NodePage
@@ -142,7 +151,8 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	require.Len(t, f.store.mail, 1, "the mentioned bot is woken, the writer not")
 	assert.Equal(t, other.Grn, f.store.mail[0].Bot.String())
 	assert.Equal(t, bot.Grn, f.store.mail[0].Person.String(), "the mail is from the writer")
-	assert.Contains(t, f.store.mail[0].Body, "You are mentioned in \"Plan\"")
+	assert.NotContains(t, f.store.mail[0].Body, "Plan", "a bot that cannot read the page is not told its title")
+	assert.Contains(t, f.store.mail[0].Body, "You are mentioned in Cowork page")
 
 	todo := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Ship"}`, f.member)
 	require.Equal(t, http.StatusCreated, todo.Code, todo.Body.String())

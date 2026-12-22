@@ -291,6 +291,20 @@ func meeting(ctx context.Context, q *db.Queries, pid pgtype.UUID, id string) (do
 	return meetingFrom(db.ListMeetingsRow(row)), nil
 }
 
+// Meeting implements document.RoomStore.
+func (s *Store) Meeting(ctx context.Context, org grn.GRN, roomID, meetingID string) (document.Meeting, error) {
+	var out document.Meeting
+	err := s.tx(ctx, org, "read meeting", func(q *db.Queries) error {
+		_, pid, err := room(ctx, q, org, roomID)
+		if err != nil {
+			return err
+		}
+		out, err = meeting(ctx, q, pid, meetingID)
+		return err
+	})
+	return out, err
+}
+
 // EndMeeting implements document.RoomStore.
 func (s *Store) EndMeeting(ctx context.Context, org grn.GRN, roomID, meetingID string) (document.Meeting, error) {
 	var out document.Meeting

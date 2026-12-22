@@ -10,6 +10,7 @@ import { Time } from "@/components/time";
 import { getSession } from "@/features/auth";
 import {
   getOrg,
+  lookupMemberAccess,
   lookupOrgMembers,
   lookupPresence,
   lookupWorkItems,
@@ -17,6 +18,7 @@ import {
 } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
 
+import { AccessSources } from "../../../../_components/access-sources";
 import { WorkItems } from "../../../../_components/work-items";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { PageHeader } from "../../../../_components/page-header";
@@ -29,6 +31,7 @@ import {
   ChangeRole,
   LeaveOrganization,
   RemoveMember,
+  SuspendMember,
   TransferOwnership,
 } from "./_components/member-controls";
 
@@ -42,7 +45,8 @@ type Params = { params: Promise<{ org: string; person: string }> };
 /**
  * One person of the organization, on the member layout an agent's page
  * shares (ADR-0113): their mark, name and identifier, their role and
- * since when, and what the caller may do here. A person is read from
+ * since when, where each of their roles comes from (ADR-0363), and
+ * what the caller may do here. A person is read from
  * the organization's members, since garam reads no member alone; one
  * the list does not hold answers 404. The organization is read for
  * itself, so one the caller cannot read answers 404 (ADR-0011).
@@ -100,9 +104,10 @@ export default async function PersonPage({ params }: Params) {
   );
   if (member === undefined) notFound();
 
-  const [presence, work] = await Promise.all([
+  const [presence, work, sources] = await Promise.all([
     lookupPresence(org),
     lookupWorkItems(org, member.userGrn),
+    lookupMemberAccess(org, member.userGrn),
   ]);
   const name = member.nickname ?? t("people.noName");
   const isSelf =
@@ -125,15 +130,32 @@ export default async function PersonPage({ params }: Params) {
           member={member.userGrn}
           name={name}
           role={candidate}
+          from={member.role}
         />
       ))}
+      {mayChange && (
+        <SuspendMember
+          org={org}
+          member={member.userGrn}
+          name={name}
+          suspended={member.suspendedAt !== undefined}
+        />
+      )}
     </>
   );
   const danger: DangerAction[] = [];
   if (isSelf) {
     danger.push({
       title: t("people.member.leave"),
-      control: <LeaveOrganization org={org} />,
+      control: (
+        <LeaveOrganization
+          org={org}
+          onlyOwner={
+            member.role === "owner" &&
+            members.data.filter((other) => other.role === "owner").length === 1
+          }
+        />
+      ),
     });
   } else {
     if (mayOwn && member.role !== "owner") {
@@ -191,6 +213,18 @@ export default async function PersonPage({ params }: Params) {
         facts={[
           { term: t("people.member.role"), description: role.label },
           {
+            term: t("people.member.status"),
+            description:
+              member.suspendedAt !== undefined ? (
+                <>
+                  {t("console.memberList.suspendedChip")}{" "}
+                  <Time value={member.suspendedAt} />
+                </>
+              ) : (
+                t("people.member.activeFact")
+              ),
+          },
+          {
             term: t("people.member.since"),
             description: <Time value={member.since} />,
           },
@@ -230,6 +264,11 @@ export default async function PersonPage({ params }: Params) {
                 />
               </div>
             ),
+          },
+          {
+            value: "access",
+            label: t("people.member.access"),
+            content: <AccessSources org={org} read={sources} />,
           },
         ]}
       />

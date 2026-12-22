@@ -7,11 +7,13 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -128,10 +130,27 @@ func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "name must not be empty"))
 		return
 	}
-	o, err := s.orgs.UpdateOrg(r.Context(), g, org.Patch{Name: body.Name})
+	patch := org.Patch{Name: body.Name}
+	if body.CoworkDefaultRole != nil {
+		role, err := cowork.ParseDefaultRole(string(*body.CoworkDefaultRole))
+		if err != nil || *body.CoworkDefaultRole == "" {
+			writeError(w, errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.default_role",
+				"the default role is view, comment or edit", nil))
+			return
+		}
+		patch.CoworkDefaultRole = optional(string(role))
+	}
+	o, err := s.orgs.UpdateOrg(r.Context(), g, patch)
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if patch.CoworkDefaultRole != nil {
+		mark := policyfeed.Entity{Type: policyfeed.DocumentAccessType, ID: policyfeed.DocumentDefault + " " + g.String()}
+		if err := s.awaitMarks(r.Context(), g.String(), mark); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, orgToAPI(o))
 }
@@ -335,6 +354,13 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 	if err != nil {
 		return nil, err
 	}
+	if !u.OnBehalfOf.IsZero() {
+		// A bot's delegated token is held to what it was asked for
+		// (ADR-0374 decision 2).
+		if err := identity.RequireScope(u.Scope, action); err != nil {
+			return nil, err
+		}
+	}
 	allowed, err := s.allows(r, c, target, action)
 	if err != nil {
 		return nil, err
@@ -354,6 +380,9 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 // Whether the resource exists is read only after a denial.
 func (s *Server) denial(r *http.Request, c *caller, orgGRN, target grn.GRN, action string) error {
 	denied := errorx.New(errorx.KindPermissionDenied, "insufficient role")
+	if target.ServiceType == serviceTypeDocument && target != orgGRN {
+		return s.pageDenial(r, c, orgGRN, target, action, denied)
+	}
 	found, err := s.resourceExists(r.Context(), orgGRN, target)
 	if err != nil {
 		return err
@@ -369,6 +398,36 @@ func (s *Server) denial(r *http.Request, c *caller, orgGRN, target grn.GRN, acti
 		return denied
 	}
 	return errorx.New(errorx.KindNotFound, "resource not found")
+}
+
+// pageDenial is the error a denied question on a page answers. A page
+// the caller may not read answers not found, as a page that is not there
+// does, so a refusal does not tell a caller that a page exists; one they
+// may read but not act on is refused (ADR-0373).
+func (s *Server) pageDenial(r *http.Request, c *caller, orgGRN, target grn.GRN, action string, denied error) error {
+	missing := errorx.New(errorx.KindNotFound, "resource not found")
+	found, err := s.resourceExists(r.Context(), orgGRN, target)
+	if err != nil {
+		return err
+	}
+	if action == org.ActionDocumentRead {
+		return missing
+	}
+	// The question is asked whether or not the page is there, so a page
+	// the caller may not read and an ID that names none cost the same
+	// number of questions to the policy service, and its latency does
+	// not tell them apart.
+	readable, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, target, org.ActionDocumentRead)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return missing
+	}
+	if !readable {
+		return missing
+	}
+	return denied
 }
 
 // resourceExists reports whether target, a resource of orgGRN, is
@@ -391,6 +450,11 @@ func (s *Server) resourceExists(ctx context.Context, orgGRN, target grn.GRN) (bo
 		_, err = s.bots.Get(ctx, target)
 	case serviceTypePolicy:
 		return true, nil
+	case serviceTypeDocument:
+		if s.cowork == nil {
+			return false, nil
+		}
+		_, err = s.cowork.Node(ctx, orgGRN, target.Identifier)
 	case app.InstallationType:
 		if s.apps == nil {
 			return false, nil
@@ -422,6 +486,12 @@ type caller struct {
 func (s *Server) callerIn(r *http.Request, orgGRN grn.GRN, u *user.User) (*caller, error) {
 	if err := orgGRN.Validate(); err != nil {
 		return nil, err
+	}
+	if !u.OnBehalfOf.IsZero() && u.GRN.Organization != orgGRN.Identifier {
+		// A bot's delegated token is for the bot's own organization's
+		// routes alone, whichever organization its owner is in
+		// (ADR-0374 decision 2).
+		return nil, errorx.New(errorx.KindPermissionDenied, "not a member of this org")
 	}
 	if isRegisteredBot(u) {
 		// A registered bot belongs to the one organization that holds
@@ -457,10 +527,21 @@ func (s *Server) allows(r *http.Request, c *caller, target grn.GRN, action strin
 // names included. The explanation reads them, and a pair's decision is
 // the one question allows asks.
 func (s *Server) asks(r *http.Request, c *caller, target grn.GRN, action string) (policydecision.Decision, error) {
-	return s.evaluate(r, policydecision.Question{
-		Subject: c.user.GRN, Action: action, Resource: askedOn(target), Probe: policydecision.IsProbe(r.Context()),
-		WithoutPermits: actionRules[action].withoutPermits,
-	})
+	q := partiesOf(c.user)
+	q.Action, q.Resource, q.Probe = action, askedOn(target), policydecision.IsProbe(r.Context())
+	q.WithoutPermits = actionRules[action].withoutPermits
+	return s.evaluate(r, q)
+}
+
+// partiesOf is who a question about u is asked of: u itself, or, for a
+// bot acting by a delegated token, the owner it acts for as the
+// subject with the bot as the actor, which the policy service allows
+// only where it allows both (ADR-0374 decision 4).
+func partiesOf(u *user.User) policydecision.Question {
+	if u.OnBehalfOf.IsZero() {
+		return policydecision.Question{Subject: u.GRN}
+	}
+	return policydecision.Question{Subject: u.OnBehalfOf, Actor: u.GRN}
 }
 
 // askedOn is the resource the policy service is asked about for a
@@ -499,22 +580,33 @@ func orgGRN(slug string) grn.GRN {
 }
 
 func orgToAPI(o *org.Organization) apigen.Organization {
-	return apigen.Organization{
+	out := apigen.Organization{
 		Grn:       o.GRN.String(),
 		Name:      o.Name,
 		CreatedAt: o.CreatedAt,
 	}
+	if o.CoworkDefaultRole != "" {
+		role := apigen.CoworkDefaultRole(o.CoworkDefaultRole)
+		out.CoworkDefaultRole = &role
+	}
+	return out
 }
 
 // memberToAPI renders a Membership. nickname is nil when the member's
 // user row could not be resolved.
 func memberToAPI(m *org.Membership, nickname *string) apigen.Member {
-	return apigen.Member{
-		UserGrn:  m.User.String(),
-		Nickname: nickname,
-		Role:     apigen.Role(m.Role),
-		Since:    m.CreatedAt,
+	out := apigen.Member{
+		UserGrn:     m.User.String(),
+		Nickname:    nickname,
+		Role:        apigen.Role(m.Role),
+		Since:       m.CreatedAt,
+		SuspendedAt: m.SuspendedAt,
 	}
+	if m.InvitedBy != nil {
+		by := m.InvitedBy.String()
+		out.InvitedBy = &by
+	}
+	return out
 }
 
 // UpdateOrgMember changes a member's role. Requires iam:org.invite, and
@@ -563,6 +655,78 @@ func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 		return
 	}
 	if err := s.awaitMarks(r.Context(), g.String(), roleLinkMark(g.String(), target.String())); err != nil {
+		writeError(w, err)
+		return
+	}
+	nicknames, err := s.nicknamesOf(r.Context(), []*org.Membership{m})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, memberToAPI(m, nicknames[m.User.String()]))
+}
+
+// SuspendOrgMember sets a member's access aside while they keep their
+// role, teams and projects. Requires iam:org.invite, and iam:org.delete
+// where the member is an owner, as removing one does (ADR-0366). A
+// caller cannot suspend themselves, and the last owner who is not
+// suspended cannot be suspended.
+func (s *Server) SuspendOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
+	s.changeSuspension(w, r, orgSlug, memberGRN, true)
+}
+
+// ResumeOrgMember gives a suspended member their access back, asking
+// what suspending one asks.
+func (s *Server) ResumeOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
+	s.changeSuspension(w, r, orgSlug, memberGRN, false)
+}
+
+// changeSuspension suspends or resumes a member and answers the
+// membership as it now stands, once the policy service holds the
+// change: the role link, the member's place under the organization's
+// members and its teams, and the bots they registered.
+func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn, suspend bool) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	g := orgGRN(orgSlug)
+	if err := s.authorize(r, g, u, org.ActionMemberManage); err != nil {
+		writeError(w, err)
+		return
+	}
+	target, err := grn.Parse(memberGRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if suspend && target == u.GRN {
+		writeError(w, org.ErrSuspendSelf)
+		return
+	}
+	cur, err := s.orgs.GetMember(r.Context(), g, target)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if cur.Role == org.RoleOwner {
+		if err := s.authorize(r, g, u, org.ActionOwnerManage); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	ctx, raised := s.recording(r.Context())
+	change := s.orgs.ResumeMember
+	if suspend {
+		change = s.orgs.SuspendMember
+	}
+	m, err := change(ctx, g, target, cur.Role)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, g.String()); err != nil {
 		writeError(w, err)
 		return
 	}

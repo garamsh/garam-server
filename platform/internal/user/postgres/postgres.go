@@ -21,7 +21,8 @@ import (
 
 // Store implements user.Store against PostgreSQL.
 type Store struct {
-	q *db.Queries
+	pool *pgxpool.Pool
+	q    *db.Queries
 }
 
 // Compile-time check that Store satisfies user.Store.
@@ -29,7 +30,7 @@ var _ user.Store = (*Store)(nil)
 
 // New constructs a Postgres-backed user.Store.
 func New(pool *pgxpool.Pool) *Store {
-	return &Store{q: db.New(pool)}
+	return &Store{pool: pool, q: db.New(pool)}
 }
 
 // Create persists a new User.
@@ -141,7 +142,16 @@ func (s *Store) Update(ctx context.Context, g grn.GRN, p user.Patch) (*user.User
 // what it means for an insert, and on this delete it means the opposite
 // — the row is present and something still points at it.
 func (s *Store) Delete(ctx context.Context, g grn.GRN) error {
-	n, err := s.q.DeleteUser(ctx, g.String())
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, "delete", nil, nil)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	q := s.q.WithTx(tx)
+	if err := q.LockUserPages(ctx, g.String()); err != nil {
+		return pgxerr.Classify(err, "delete", nil, nil)
+	}
+	n, err := q.DeleteUser(ctx, g.String())
 	if err != nil {
 		if pgxerr.IsForeignKeyViolation(err) {
 			return user.ErrUserReferenced
@@ -151,7 +161,7 @@ func (s *Store) Delete(ctx context.Context, g grn.GRN) error {
 	if n == 0 {
 		return user.ErrUserNotFound
 	}
-	return nil
+	return pgxerr.Classify(tx.Commit(ctx), "delete", nil, nil)
 }
 
 // rowToUser converts a sqlc row into the domain aggregate. A stored

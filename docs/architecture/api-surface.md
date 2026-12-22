@@ -690,11 +690,25 @@ With none, none is registered and nothing else changes.
   without a credential.
 - **The token endpoint** is `<issuer>/oauth/token`, on the
   browser-facing listener. The subject token is the whole credential
-  ([machine-identity.md](./machine-identity.md) §The issuer).
+  ([machine-identity.md](./machine-identity.md) §The issuer), until a
+  desktop adds an `actor_token`, a bot assertion its session's key
+  signed, and is answered a bot's delegated token
+  ([ADR-0372](./adr/0372-a-desktop-exchanges-its-key-bound-session-for-a-bots-token-by-a-bot-assertion-its-session-key-signed-and-garam-answers-the-records-owner-as-sub.md)).
 - **Introspection** is `/oauth/introspect` on the machine listener,
   admitting an installation (`grn:<org>/iam/installation/<slug>`) by its
   `private_key_jwt` assertion, where its app's record says so, and
-  answering for tokens of that app's audience alone.
+  answering for tokens of that app's audience alone. A bot's token,
+  which is bound to a key, is active only where the call names
+  `dpop_jkt`, the thumbprint of the proof's key the installation
+  verified, and it is that key, and the answer then names `act`,
+  `client_id` and `scope` ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
+- **A bot's delegated token is taken by garam's own routes** under
+  `DPoP` beside a proof of its key, with the issuer's identifier as
+  `aud`, wherever a route reads the bot's credential: the machine
+  listener's bot mailbox, message post and connection token, and the
+  browser-facing routes a registered bot calls; the connection
+  token's answer names `kind` and `user_agent_comment`
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
 - **An installation's token** is asked of the machine listener's
   `/oauth/token` with its GRN as `client_id` and `audience` `policy`,
   and answered the issuer's JWT for the policy service

@@ -58,6 +58,14 @@ func (s *scriptedStore) BotLinkState(context.Context, string) (policyfeed.LinkSt
 	return policyfeed.LinkApplied, nil
 }
 
+func (s *scriptedStore) TeamLinkState(context.Context, string) (policyfeed.LinkState, error) {
+	return policyfeed.LinkApplied, nil
+}
+
+func (s *scriptedStore) DocumentAccessState(context.Context, string) (policyfeed.LinkState, error) {
+	return policyfeed.LinkApplied, nil
+}
+
 func (s *scriptedStore) EntityPending(context.Context, policyfeed.Entity) (bool, error) {
 	return false, nil
 }
@@ -160,6 +168,27 @@ func TestRun_LogsEachSetAsideScopedLink(t *testing.T) {
 	assert.Contains(t, logs, "scoped role link")
 	assert.Contains(t, logs, "grn:acme/iam/group/eng")
 	assert.Contains(t, logs, "code=PermissionDenied")
+}
+
+// TestRun_LogsARefusedPageAccessAndPassesAgainAtOnce holds that a page's
+// access refused for good is an error that names the page, and that the
+// pass that takes the page out of the service waits for no poll.
+func TestRun_LogsARefusedPageAccessAndPassesAgainAtOnce(t *testing.T) {
+	start := time.Now()
+	_, logs := run(t, []step{{result: policyfeed.Result{
+		Marks: 1,
+		DocumentSetAside: []policyfeed.DocumentAccessRefusal{{
+			Access: policyfeed.DocumentAccess{Kind: policyfeed.DocumentRestrict, Doc: "grn:acme/iam/document/p"},
+			Code:   "InvalidArgument",
+			Reason: "policy service CreatePolicy: too long",
+		}},
+	}}, {}}, policyfeed.Config{Poll: time.Hour, MaxBackoff: time.Hour})
+
+	assert.Less(t, time.Since(start), time.Minute, "the second pass follows at once")
+	assert.Contains(t, logs, "level=ERROR")
+	assert.Contains(t, logs, "page's access")
+	assert.Contains(t, logs, "grn:acme/iam/document/p")
+	assert.Contains(t, logs, "code=InvalidArgument")
 }
 
 // probeStore fails its first pass and reads the service's last pass at

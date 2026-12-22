@@ -31,9 +31,11 @@ func visible[T any](s *Server, r *http.Request, c *caller, action string, items 
 		chunk := items[from:min(from+evaluationsPerCall, len(items))]
 		questions := make([]policydecision.Question, len(chunk))
 		for i, it := range chunk {
-			questions[i] = policydecision.Question{
-				Subject: c.user.GRN, Action: action, Resource: askedOn(object(it)), Probe: true,
-			}
+			// A bot acting for its owner is asked as both (ADR-0374
+			// decision 4): what the owner may not see is not listed.
+			q := partiesOf(c.user)
+			q.Action, q.Resource, q.Probe = action, askedOn(object(it)), true
+			questions[i] = q
 		}
 		decisions, err := s.decisions.Evaluations(r.Context(), questions)
 		if err != nil {

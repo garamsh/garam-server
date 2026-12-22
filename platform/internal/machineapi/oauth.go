@@ -312,9 +312,10 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 		// 400.
 		w.Header().Set("WWW-Authenticate", `DPoP error="invalid_token"`)
 		status, body.Error = http.StatusUnauthorized, machinegen.InvalidToken
-	case errors.Is(err, bot.ErrBotNotPlaced), errors.Is(err, bot.ErrNotHosting):
+	case errors.Is(err, bot.ErrBotNotPlaced), errors.Is(err, bot.ErrNotHosting),
+		errors.Is(err, identity.ErrBotSwitchedOff):
 		// RFC 8693 §2.2.2: a subject unacceptable by policy is
-		// invalid_request.
+		// invalid_request, a switched-off bot's included.
 		status, body.Error = http.StatusBadRequest, machinegen.InvalidRequest
 	case errors.Is(err, dpop.ErrNonceRequired):
 		// RFC 9449 §8: the client retries with the DPoP-Nonce answered

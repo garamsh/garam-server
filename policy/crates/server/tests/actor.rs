@@ -38,10 +38,15 @@ const GLOBEX_ORG: Named = ("Iam::Org", GLOBEX);
 const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 /// A member of acme holding no role.
 const MIA: Named = ("Iam::User", "grn:acme/iam/user/mia");
-/// Acme's bot, holding the worker role.
+/// Lee's bot, registered with acme and holding the worker role.
 const HELPER: &str = "grn:acme/iam/bot/helper";
-/// Acme's bot, holding no role.
+/// Lee's bot, holding no role.
 const IDLE: &str = "grn:acme/iam/bot/idle";
+/// Mia's bot, holding the worker role.
+const MIAS: &str = "grn:acme/iam/bot/mias";
+/// Acme's own bot, declared by the organization, holding the worker
+/// role. It has no owner, so it acts for acme.
+const HOUSE: &str = "grn:acme/iam/bot/house";
 /// Globex's bot, holding the worker role in globex.
 const RIVAL: &str = "grn:globex/iam/bot/rival";
 /// What the member and the worker role both hold.
@@ -107,6 +112,8 @@ impl Memory {
                     ("Iam::Bot", HELPER),
                     ACME_ORG,
                 ),
+                link("mias-worker", Role::Worker, ("Iam::Bot", MIAS), ACME_ORG),
+                link("house-worker", Role::Worker, ("Iam::Bot", HOUSE), ACME_ORG),
             ],
             guardrails: Vec::new(),
             permits: sandbox_permits(),
@@ -146,10 +153,20 @@ impl Memory {
                 "parents": [members(ACME)],
             }));
         }
-        for (bot, home) in [(HELPER, ACME), (IDLE, ACME), (RIVAL, GLOBEX)] {
+        for (bot, home, owner) in [
+            (HELPER, ACME, Some(LEE.1)),
+            (IDLE, ACME, Some(LEE.1)),
+            (MIAS, ACME, Some(MIA.1)),
+            (HOUSE, ACME, None),
+            (RIVAL, GLOBEX, None),
+        ] {
+            let mut attrs = json!({"org": org(home)});
+            if let Some(owner) = owner {
+                attrs["owner"] = json!({"__entity": {"type": "Iam::User", "id": owner}});
+            }
             list.push(json!({
                 "uid": {"type": "Iam::Bot", "id": bot},
-                "attrs": {"org": org(home)},
+                "attrs": attrs,
                 "parents": [members(home), in_org(home)],
             }));
         }
@@ -298,8 +315,8 @@ async fn a_bot_is_allowed_only_what_its_own_roles_allow() {
 /// nothing for an owner who holds no role.
 #[tokio::test]
 async fn a_bot_is_denied_what_its_owner_is_denied() {
-    assert!(!allowed(question(MIA, READ, ACME_ORG, Some(bot(HELPER)))).await);
-    // The control: the same bot for the owner who holds the role.
+    assert!(!allowed(question(MIA, READ, ACME_ORG, Some(bot(MIAS)))).await);
+    // The control: a bot of the same role for the owner who holds one.
     assert!(allowed(question(LEE, READ, ACME_ORG, Some(bot(HELPER)))).await);
 }
 
@@ -332,28 +349,28 @@ async fn an_organization_with_no_actor_is_refused() {
         refused.message()
     );
     // The control: the same question with its bot as actor is allowed.
-    assert!(allowed(question(ACME_ORG, READ, ACME_ORG, Some(bot(HELPER)))).await);
+    assert!(allowed(question(ACME_ORG, READ, ACME_ORG, Some(bot(HOUSE)))).await);
 }
 
 /// An organization as owner is allowed what lies inside it, and its
 /// bot's roles limit it: tenant isolation is its side.
 #[tokio::test]
 async fn an_organization_owns_what_lies_inside_it_and_its_bot_limits_it() {
-    let inside = ask(question(ACME_ORG, READ, ACME_ORG, Some(bot(HELPER))))
+    let inside = ask(question(ACME_ORG, READ, ACME_ORG, Some(bot(HOUSE))))
         .await
         .unwrap();
     assert!(inside.decision);
-    assert_eq!(policies_of(&inside), ["helper-worker"]);
+    assert_eq!(policies_of(&inside), ["house-worker"]);
 
-    // Globex's bot holds the worker role in globex: the side of acme
-    // lets it through and the bot's own tenant isolation does not.
-    assert!(!allowed(question(ACME_ORG, READ, GLOBEX_ORG, Some(bot(RIVAL)))).await);
+    // Globex's bot holds the worker role in globex and acts for
+    // globex: asked of acme's resource, globex's side denies it.
+    assert!(!allowed(question(GLOBEX_ORG, READ, ACME_ORG, Some(bot(RIVAL)))).await);
     // The control: globex's own question with its bot is allowed.
     assert!(allowed(question(GLOBEX_ORG, READ, GLOBEX_ORG, Some(bot(RIVAL)))).await);
 
     // Acme's side denies globex's resource, naming tenant isolation,
     // whatever the bot holds there.
-    let outside = ask(question(ACME_ORG, READ, GLOBEX_ORG, Some(bot(HELPER))))
+    let outside = ask(question(ACME_ORG, READ, GLOBEX_ORG, Some(bot(HOUSE))))
         .await
         .unwrap();
     assert!(!outside.decision);
@@ -545,4 +562,140 @@ async fn an_outside_services_caller_named_by_an_organization_asks_only_with_its_
         .await
         .unwrap();
     assert!(!with_idle.decision);
+}
+
+/// The bot is the subject's: one registered by another member, an
+/// organization's own bot asked for a person, a person's bot asked for
+/// an organization, another organization's bot and a bot the store does
+/// not hold are refused, and each has its control that is answered.
+#[tokio::test]
+async fn an_actor_whose_bot_is_not_the_subjects_is_refused() {
+    for (name, who, bot_id) in [
+        ("another member's bot", LEE, MIAS),
+        ("a bot of the organization for a person", LEE, HOUSE),
+        ("a person's bot for the organization", ACME_ORG, HELPER),
+        (
+            "another organization's bot for an organization",
+            GLOBEX_ORG,
+            HOUSE,
+        ),
+        (
+            "a bot the store does not hold",
+            LEE,
+            "grn:acme/iam/bot/ghost",
+        ),
+    ] {
+        let refused = ask(question(who, READ, ACME_ORG, Some(bot(bot_id))))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument, "{name}");
+        assert!(
+            refused.message().contains("not the subject's"),
+            "{name}: {}",
+            refused.message()
+        );
+    }
+    // The controls: the subject's own bot, whether a member's or the
+    // organization's.
+    assert!(allowed(question(LEE, READ, ACME_ORG, Some(bot(HELPER)))).await);
+    assert!(allowed(question(ACME_ORG, READ, ACME_ORG, Some(bot(HOUSE)))).await);
+}
+
+/// A batch refuses an entry whose bot is not the subject's, and that
+/// entry alone.
+#[tokio::test]
+async fn a_batch_refuses_the_entry_whose_bot_is_not_the_subjects() {
+    let entry = |actor: Actor| Evaluation {
+        actor: Some(actor),
+        ..Evaluation::default()
+    };
+    let batch = EvaluationsRequest {
+        subject: question(LEE, READ, ACME_ORG, None).subject,
+        action: question(LEE, READ, ACME_ORG, None).action,
+        resource: question(LEE, READ, ACME_ORG, None).resource,
+        evaluations: vec![entry(bot(HELPER)), entry(bot(MIAS))],
+        ..EvaluationsRequest::default()
+    };
+
+    let answers = client()
+        .await
+        .evaluations(as_caller("platform", batch))
+        .await
+        .unwrap()
+        .into_inner()
+        .evaluations;
+
+    let decisions: Vec<bool> = answers.iter().map(|answer| answer.decision).collect();
+    assert_eq!(decisions, [true, false]);
+    let refusal = &answers[1].context.as_ref().unwrap().reasons[0];
+    assert!(
+        refusal.error.contains("not the subject's"),
+        "{}",
+        refusal.error
+    );
+}
+
+fn with_context(
+    mut question: EvaluateRequest,
+    fields: &[(&str, prost_types::Value)],
+) -> EvaluateRequest {
+    question.context = Some(prost_types::Struct {
+        fields: fields
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), value.clone()))
+            .collect(),
+    });
+    question
+}
+
+fn text(value: &str) -> prost_types::Value {
+    prost_types::Value {
+        kind: Some(prost_types::value::Kind::StringValue(value.to_owned())),
+    }
+}
+
+fn flag(value: bool) -> prost_types::Value {
+    prost_types::Value {
+        kind: Some(prost_types::value::Kind::BoolValue(value)),
+    }
+}
+
+/// A person is the principal of what a bot does only as the owner a bot
+/// acts for (ADR-0374 decision 4): the service says whether the
+/// question names an actor, and a person who names none is denied what
+/// their role holds, whatever the question's own context says.
+#[tokio::test]
+async fn a_person_is_allowed_what_a_bot_does_only_with_the_bot_named() {
+    let helper = ("Iam::Bot", HELPER);
+    let tool = [("tool", text("github"))];
+
+    let with_actor = with_context(
+        question(LEE, "iam:bot.tool-call", helper, Some(bot(HELPER))),
+        &tool,
+    );
+    assert!(allowed(with_actor).await, "the owner with its bot");
+
+    let alone = with_context(question(LEE, "iam:bot.tool-call", helper, None), &tool);
+    assert!(!allowed(alone).await, "a person with no actor");
+
+    // The caller does not say it: `acted` it sends is overwritten.
+    let forged = with_context(
+        question(LEE, "iam:bot.tool-call", helper, None),
+        &[("tool", text("github")), ("acted", flag(true))],
+    );
+    assert!(!allowed(forged).await, "a person who says they acted");
+
+    let sent = with_context(question(LEE, "iam:message.send", helper, None), &[]);
+    assert!(
+        !allowed(sent).await,
+        "a person's message.send with no actor"
+    );
+    let sent_by_bot = with_context(
+        question(LEE, "iam:message.send", helper, Some(bot(HELPER))),
+        &[],
+    );
+    assert!(
+        allowed(sent_by_bot).await,
+        "the owner's message.send with its bot"
+    );
 }

@@ -2,7 +2,10 @@ package postgres
 
 import (
 	"context"
+	"slices"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -97,7 +100,37 @@ func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*
 // DeleteGroup removes the Group with the given GRN.
 func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete group", org.ErrGroupNotFound,
-		func(q *db.Queries) (int64, error) { return q.DeleteGroup(ctx, g.String()) })
+		func(q *db.Queries) (int64, error) {
+			// The pages the team is named on lose it with it, and a page
+			// shared only to those listed is not left without a person to
+			// manage it by that: the team is not deleted while its members
+			// are the ones (ADR-0373, cowork.no_manager).
+			if err := q.LockGroupPages(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			alone, err := q.GroupAloneIsListed(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if alone {
+				return 0, org.ErrGroupManagesPage
+			}
+			before, err := q.UnmanagedPages(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if err := q.DeleteGroupShares(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			after, err := q.UnmanagedPages(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if slices.ContainsFunc(after, func(id pgtype.UUID) bool { return !slices.Contains(before, id) }) {
+				return 0, org.ErrGroupManagesPage
+			}
+			return q.DeleteGroup(ctx, g.String())
+		})
 }
 
 // AddGroupMember adds a member to the Group, or returns
@@ -107,12 +140,14 @@ func (s *Store) AddGroupMember(ctx context.Context, groupGRN, memberGRN grn.GRN)
 	if err := org.CheckMemberOrg(groupGRN, memberGRN); err != nil {
 		return err
 	}
-	n, err := s.q.AddGroupMember(ctx, db.AddGroupMemberParams{
-		GroupGrn:  groupGRN.String(),
-		MemberGrn: memberGRN.String(),
+	n, err := s.changeMembership(ctx, "add group member", func(q *db.Queries) (int64, error) {
+		if err := q.LockGroupPages(ctx, groupGRN.String()); err != nil {
+			return 0, err
+		}
+		return q.AddGroupMember(ctx, db.AddGroupMemberParams{GroupGrn: groupGRN.String(), MemberGrn: memberGRN.String()})
 	})
 	if err != nil {
-		return pgxerr.Classify(err, "add group member", nil, nil)
+		return err
 	}
 	if n == 0 {
 		return org.ErrRegistrationNotActive
@@ -123,11 +158,17 @@ func (s *Store) AddGroupMember(ctx context.Context, groupGRN, memberGRN grn.GRN)
 // RemoveGroupMember removes a member from the Group, or returns
 // ErrGroupMemberNotFound.
 func (s *Store) RemoveGroupMember(ctx context.Context, groupGRN, memberGRN grn.GRN) error {
-	n, err := s.q.RemoveGroupMember(ctx, db.RemoveGroupMemberParams{
-		GroupGrn:  groupGRN.String(),
-		MemberGrn: memberGRN.String(),
+	const op = "remove group member"
+	n, err := s.changeMembership(ctx, op, func(q *db.Queries) (int64, error) {
+		if err := q.LockGroupPages(ctx, groupGRN.String()); err != nil {
+			return 0, err
+		}
+		return q.RemoveGroupMember(ctx, db.RemoveGroupMemberParams{GroupGrn: groupGRN.String(), MemberGrn: memberGRN.String()})
 	})
-	return classifyRows(n, err, "remove group member", org.ErrGroupMemberNotFound)
+	if err != nil {
+		return err
+	}
+	return classifyRows(n, nil, op, org.ErrGroupMemberNotFound)
 }
 
 // ListGroupMembers returns the GRNs of the Group's members.

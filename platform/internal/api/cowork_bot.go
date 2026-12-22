@@ -156,7 +156,19 @@ func (s *Server) ForgetCoworkMemory(w http.ResponseWriter, r *http.Request, orgS
 
 // wakeText is what the mail that wakes a bot says, naming the node so
 // the bot's tools read it.
-func wakeText(n document.Node, why document.WakeReason) string {
+func wakeText(n document.Node, why document.WakeReason, titled bool) string {
+	if !titled {
+		// The bot may not read the page, and its title is not its to
+		// read: the mail names the page and the bot's tools are refused
+		// it as they are any other.
+		switch why {
+		case document.WakeMentioned:
+			return fmt.Sprintf("You are mentioned in Cowork page %s.", n.ID)
+		case document.WakeStarts:
+			return fmt.Sprintf("The meeting, Cowork page %s, starts now.", n.ID)
+		}
+		return fmt.Sprintf("The %s, Cowork page %s, names you.", n.Kind, n.ID)
+	}
 	switch why {
 	case document.WakeMentioned:
 		return fmt.Sprintf("You are mentioned in %q, Cowork page %s.", n.Title, n.ID)
@@ -188,7 +200,13 @@ func (s *Server) wakeBot(ctx context.Context, orgGRN, from grn.GRN, n document.N
 		bot.String() == from.String() {
 		return
 	}
-	if _, err := s.registrations.Send(ctx, bot, from, wakeText(n, wake.Reason)); err != nil {
+	titled, err := s.reads(ctx, bot, docOf(orgGRN, n.ID))
+	if err != nil {
+		slog.WarnContext(ctx, "a bot a Cowork node calls on was not woken",
+			slog.String("node", n.ID), slog.String("bot", bot.String()), slog.String("error", err.Error()))
+		return
+	}
+	if _, err := s.registrations.Send(ctx, bot, from, wakeText(n, wake.Reason, titled)); err != nil {
 		slog.WarnContext(ctx, "a bot a Cowork node calls on was not woken",
 			slog.String("node", n.ID), slog.String("bot", bot.String()), slog.String("error", err.Error()))
 	}

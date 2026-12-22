@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -36,13 +37,27 @@ type mark struct {
 // holds the lock, so one replica delivers at a time.
 const holdFeed = `SELECT enabled FROM policy_feed FOR UPDATE SKIP LOCKED`
 
+// readMarks reads a batch of pending marks. A page's restriction goes
+// first, so a batch cut at the limit never leaves a restriction for a
+// later pass behind the entities and shares of the pages it shuts. Its
+// shares and an organization's default role go last: a principal whose
+// role is lowered leaves the page's listing of the higher role, which the
+// restriction reads, before a permit is touched, and one whose role is
+// raised is given nothing before the listing says so.
 const readMarks = `
-SELECT entity_type, entity_id, generation FROM policy_outbox
-WHERE set_aside_at IS NULL
-ORDER BY entity_type, entity_id LIMIT $1`
+SELECT o.entity_type, o.entity_id, o.generation FROM policy_outbox o
+WHERE o.set_aside_at IS NULL
+ORDER BY CASE WHEN o.entity_type <> 'Iam::DocumentAccess' THEN 1
+              WHEN o.entity_id LIKE 'restrict %' THEN 0 ELSE 2 END,
+	o.entity_type, o.entity_id
+LIMIT $1`
 
 const readState = `SELECT org, members, parent_types, parent_ids,
 	operations FROM policy_entity_state($1, $2)`
+
+// readBotOwner is the member a registered bot acts for. A bot with no
+// registration is declared by its organization and has no owner.
+const readBotOwner = `SELECT owner_grn FROM registered_bots WHERE grn = $1`
 
 const nextSequence = `SELECT nextval('policy_feed_sequence')`
 
@@ -104,7 +119,45 @@ func deliver(
 	}
 	result.Marks = len(marks)
 
-	entityMarks, linkMarks, scopedMarks, botMarks := splitMarks(marks)
+	entityMarks, linkMarks, scopedMarks, botMarks, teamMarks, docMarks := splitMarks(marks)
+	// A restriction goes before the entities of the pass. A page the
+	// service learns of before the forbid that shuts it is open to
+	// whoever the organization's default role and its roles reach, for as
+	// long as it takes the pass to reach the restriction, or forever
+	// where the pass is cut; a forbid it learns first holds a page it does
+	// not yet know, and a listing it does not yet know denies all.
+	restrictMarks, docMarks := splitRestrictions(docMarks)
+	restrictions, err := readDocumentAccess(ctx, tx, restrictMarks)
+	if err != nil {
+		return result, err
+	}
+	// A restriction the service refuses for good is set aside here, before
+	// the entities are read: the page and what is under it then read as
+	// pages that are not there (policy_document_shut), so they are not
+	// sent, and setting it aside marks each of them, so the next pass takes
+	// out of the service the ones it already holds. The page ends shut to
+	// everyone. Its shares go on being delivered: one taken back or lowered
+	// is taken back whatever became of the restriction, and none opens a
+	// page the service does not hold.
+	if len(restrictions) > 0 {
+		if result.DocumentSetAside, err = sender.SendDocumentAccess(ctx, restrictions); err != nil {
+			return result, err
+		}
+	}
+	if len(result.DocumentSetAside) > 0 {
+		refused := make(map[string]bool, len(result.DocumentSetAside))
+		for _, r := range result.DocumentSetAside {
+			refused[r.Access.Doc] = true
+		}
+		isRefused := func(m mark) bool {
+			return isRestriction(m) && refused[strings.TrimPrefix(m.entity.ID, policyfeed.DocumentRestrict+" ")]
+		}
+		set := slices.DeleteFunc(slices.Clone(marks), func(m mark) bool { return !isRefused(m) })
+		if err := settleMarks(ctx, tx, set, policyfeed.Result{DocumentSetAside: result.DocumentSetAside}); err != nil {
+			return result, err
+		}
+		marks = slices.DeleteFunc(marks, isRefused)
+	}
 	entries, err := readEntries(ctx, tx, entityMarks)
 	if err != nil {
 		return result, err
@@ -144,7 +197,47 @@ func deliver(
 			return result, err
 		}
 	}
-	return result, settleMarks(ctx, tx, marks, result)
+	teams, err := readTeamLinks(ctx, tx, teamMarks)
+	if err != nil {
+		return result, err
+	}
+	if len(teams) > 0 {
+		if result.TeamSetAside, err = sender.SendTeamLinks(ctx, teams); err != nil {
+			return result, err
+		}
+	}
+	access, err := readDocumentAccess(ctx, tx, docMarks)
+	if err != nil {
+		return result, err
+	}
+	settled := result
+	settled.DocumentSetAside = nil
+	if len(access) > 0 {
+		if settled.DocumentSetAside, err = sender.SendDocumentAccess(ctx, access); err != nil {
+			return result, err
+		}
+		result.DocumentSetAside = append(result.DocumentSetAside, settled.DocumentSetAside...)
+	}
+	return result, settleMarks(ctx, tx, marks, settled)
+}
+
+// isRestriction reports whether m is the mark of a page's restriction.
+func isRestriction(m mark) bool {
+	return m.entity.Type == policyfeed.DocumentAccessType &&
+		strings.HasPrefix(m.entity.ID, policyfeed.DocumentRestrict+" ")
+}
+
+// splitRestrictions separates the marks of a page's restriction from
+// the other marks of a page's access.
+func splitRestrictions(marks []mark) (restrict, others []mark) {
+	for _, m := range marks {
+		if isRestriction(m) {
+			restrict = append(restrict, m)
+		} else {
+			others = append(others, m)
+		}
+	}
+	return restrict, others
 }
 
 // refusal is why the service refused a link, which a mark is kept for.
@@ -152,12 +245,12 @@ type refusal struct{ code, reason string }
 
 // settleMarks deletes the marks the pass delivered, and records the
 // refusal on the mark of each link it set aside, a member's or a
-// group's or a project's, or a bot's.
+// group's or a project's, a bot's, or a team's grant.
 func settleMarks(
 	ctx context.Context, tx pgx.Tx, marks []mark, result policyfeed.Result,
 ) error {
 	refusals := make(map[policyfeed.Entity]refusal,
-		len(result.SetAside)+len(result.ScopedSetAside)+len(result.BotSetAside))
+		len(result.SetAside)+len(result.ScopedSetAside)+len(result.BotSetAside)+len(result.TeamSetAside))
 	for _, r := range result.SetAside {
 		key := policyfeed.Entity{Type: policyfeed.RoleLinkType, ID: r.Link.Org + " " + r.Link.User}
 		refusals[key] = refusal{r.Code, r.Reason}
@@ -168,6 +261,22 @@ func settleMarks(
 	}
 	for _, r := range result.BotSetAside {
 		key := policyfeed.Entity{Type: policyfeed.BotLinkType, ID: r.Link.Bot}
+		refusals[key] = refusal{r.Code, r.Reason}
+	}
+	for _, r := range result.TeamSetAside {
+		key := policyfeed.Entity{Type: policyfeed.TeamLinkType, ID: r.Link.Team + " " + r.Link.Resource}
+		refusals[key] = refusal{r.Code, r.Reason}
+	}
+	for _, r := range result.DocumentSetAside {
+		key := policyfeed.Entity{Type: policyfeed.DocumentAccessType}
+		switch r.Access.Kind {
+		case policyfeed.DocumentShare:
+			key.ID = r.Access.Kind + " " + r.Access.Doc + " " + r.Access.Principal
+		case policyfeed.DocumentDefault:
+			key.ID = r.Access.Kind + " " + r.Access.Org
+		default:
+			key.ID = r.Access.Kind + " " + r.Access.Doc
+		}
 		refusals[key] = refusal{r.Code, r.Reason}
 	}
 	var drop, keep markColumns
@@ -219,9 +328,9 @@ func readMarkRows(ctx context.Context, tx pgx.Tx, limit int) ([]mark, error) {
 	return marks, pgxerr.Classify(err, "read marks", nil, nil)
 }
 
-// splitMarks separates the marks of the three kinds of role link from
-// the entities'.
-func splitMarks(marks []mark) (entities, links, scoped, bots []mark) {
+// splitMarks separates the marks of the four kinds of role link and of a
+// page's access from the entities'.
+func splitMarks(marks []mark) (entities, links, scoped, bots, teams, documents []mark) {
 	for _, m := range marks {
 		switch m.entity.Type {
 		case policyfeed.RoleLinkType:
@@ -230,11 +339,105 @@ func splitMarks(marks []mark) (entities, links, scoped, bots []mark) {
 			scoped = append(scoped, m)
 		case policyfeed.BotLinkType:
 			bots = append(bots, m)
+		case policyfeed.TeamLinkType:
+			teams = append(teams, m)
+		case policyfeed.DocumentAccessType:
+			documents = append(documents, m)
 		default:
 			entities = append(entities, m)
 		}
 	}
-	return entities, links, scoped, bots
+	return entities, links, scoped, bots, teams, documents
+}
+
+const (
+	readDocumentShareState    = `SELECT role FROM policy_document_share_state($1)`
+	readDocumentRestrictState = `SELECT listed, home_bot, home_owner FROM policy_document_restrict_state($1)`
+	readDocumentDefaultState  = `SELECT role FROM policy_document_default_state($1)`
+)
+
+// readDocumentAccess reads what each marked page's access, share or
+// default says, in the marks' order. No row is a page, a share or an
+// organization the tables no longer hold, which names no policy.
+func readDocumentAccess(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyfeed.DocumentAccess, error) {
+	access := make([]policyfeed.DocumentAccess, len(marks))
+	for i, m := range marks {
+		kind, rest, _ := strings.Cut(m.entity.ID, " ")
+		a := policyfeed.DocumentAccess{Kind: kind}
+		var query string
+		switch kind {
+		case policyfeed.DocumentShare:
+			a.Doc, a.Principal, _ = strings.Cut(rest, " ")
+			if a.Principal == "" {
+				return nil, errorx.New(errorx.KindInternal, "document share mark names no principal")
+			}
+			query = readDocumentShareState
+		case policyfeed.DocumentRestrict:
+			a.Doc = rest
+			query = readDocumentRestrictState
+		case policyfeed.DocumentDefault:
+			a.Org = rest
+			query = readDocumentDefaultState
+		default:
+			return nil, errorx.New(errorx.KindInternal, "document access mark names no kind")
+		}
+		var err error
+		switch kind {
+		case policyfeed.DocumentRestrict:
+			var bot, owner *string
+			switch err = tx.QueryRow(ctx, query, m.entity.ID).Scan(&a.Listed, &bot, &owner); {
+			case errors.Is(err, pgx.ErrNoRows):
+				err = nil
+			case err == nil:
+				a.Bot, a.Owner = deref(bot), deref(owner)
+			}
+		default:
+			switch err = tx.QueryRow(ctx, query, m.entity.ID).Scan(&a.Role); {
+			case errors.Is(err, pgx.ErrNoRows):
+				err = nil
+			}
+		}
+		if err != nil {
+			return nil, pgxerr.Classify(err, "read document access state", nil, nil)
+		}
+		access[i] = a
+	}
+	return access, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+const readTeamLinkState = `SELECT role FROM policy_team_link_state($1)`
+
+// readTeamLinks reads the role each marked team holds on its resource,
+// in the marks' order. No row is a grant the table no longer holds,
+// and a link with no role.
+func readTeamLinks(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyfeed.TeamLink, error) {
+	batch := &pgx.Batch{}
+	links := make([]policyfeed.TeamLink, len(marks))
+	for i, m := range marks {
+		team, resource, ok := strings.Cut(m.entity.ID, " ")
+		if !ok {
+			return nil, errorx.New(errorx.KindInternal, "team link mark names no resource")
+		}
+		links[i] = policyfeed.TeamLink{Team: team, Resource: resource}
+		batch.Queue(readTeamLinkState, m.entity.ID)
+	}
+	results := tx.SendBatch(ctx, batch)
+	for i := range marks {
+		switch err := results.QueryRow().Scan(&links[i].Role); {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			_ = results.Close()
+			return nil, pgxerr.Classify(err, "read team link state", nil, nil)
+		}
+	}
+	return links, pgxerr.Classify(results.Close(), "read team link state", nil, nil)
 }
 
 const readBotLinkState = `SELECT worker, owner FROM policy_bot_link_state($1)`
@@ -332,7 +535,29 @@ func readEntries(ctx context.Context, tx pgx.Tx, marks []mark) ([]policyfeed.Ent
 		}
 		entries = append(entries, policyfeed.Entry{Entity: m.entity, State: state})
 	}
-	return entries, pgxerr.Classify(results.Close(), "read entity state", nil, nil)
+	if err := pgxerr.Classify(results.Close(), "read entity state", nil, nil); err != nil {
+		return nil, err
+	}
+	return entries, readBotOwners(ctx, tx, entries)
+}
+
+// readBotOwners states the owner of each live bot among entries.
+func readBotOwners(ctx context.Context, tx pgx.Tx, entries []policyfeed.Entry) error {
+	for i := range entries {
+		e := &entries[i]
+		if e.Entity.Type != policyfeed.BotType || e.State == nil {
+			continue
+		}
+		var owner string
+		switch err := tx.QueryRow(ctx, readBotOwner, e.Entity.ID).Scan(&owner); {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return pgxerr.Classify(err, "read bot owner", nil, nil)
+		default:
+			e.State.Owner = &policyfeed.Entity{Type: policyfeed.UserType, ID: owner}
+		}
+	}
+	return nil
 }
 
 // scanState reads policy_entity_state's row. No row is an entity the
@@ -469,6 +694,54 @@ func (s *Store) BotLinkState(ctx context.Context, bot string) (policyfeed.LinkSt
 	if err != nil {
 		return policyfeed.LinkApplied,
 			errorx.Wrap(pgxerr.Classify(err, "read bot link mark", nil, nil), "await bot link")
+	}
+	switch {
+	case setAside > 0:
+		return policyfeed.LinkSetAside, nil
+	case pending > 0:
+		return policyfeed.LinkPending, nil
+	}
+	return policyfeed.LinkApplied, nil
+}
+
+const teamLinkState = `
+SELECT count(*) FILTER (WHERE set_aside_at IS NULL),
+       count(*) FILTER (WHERE set_aside_at IS NOT NULL)
+FROM policy_outbox
+WHERE entity_type = 'Iam::TeamLink' AND entity_id = $1`
+
+// TeamLinkState reports where the mark of a team's grant stands in the
+// outbox.
+func (s *Store) TeamLinkState(ctx context.Context, id string) (policyfeed.LinkState, error) {
+	var pending, setAside int64
+	err := s.pool.QueryRow(ctx, teamLinkState, id).Scan(&pending, &setAside)
+	if err != nil {
+		return policyfeed.LinkApplied,
+			errorx.Wrap(pgxerr.Classify(err, "read team link mark", nil, nil), "await team grant")
+	}
+	switch {
+	case setAside > 0:
+		return policyfeed.LinkSetAside, nil
+	case pending > 0:
+		return policyfeed.LinkPending, nil
+	}
+	return policyfeed.LinkApplied, nil
+}
+
+const documentAccessState = `
+SELECT count(*) FILTER (WHERE set_aside_at IS NULL),
+       count(*) FILTER (WHERE set_aside_at IS NOT NULL)
+FROM policy_outbox
+WHERE entity_type = 'Iam::DocumentAccess' AND entity_id = $1`
+
+// DocumentAccessState reports where the mark of a page's access stands
+// in the outbox.
+func (s *Store) DocumentAccessState(ctx context.Context, id string) (policyfeed.LinkState, error) {
+	var pending, setAside int64
+	err := s.pool.QueryRow(ctx, documentAccessState, id).Scan(&pending, &setAside)
+	if err != nil {
+		return policyfeed.LinkApplied,
+			errorx.Wrap(pgxerr.Classify(err, "read page access mark", nil, nil), "await page access")
 	}
 	switch {
 	case setAside > 0:

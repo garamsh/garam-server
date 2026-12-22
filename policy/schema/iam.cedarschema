@@ -24,7 +24,7 @@ namespace Iam {
   @grn("org") @caller("platform")
   entity Org { org: Org, members: OrgMembers };
   @grn("group") @caller("platform")
-  entity Team in [Org] { org: Org };
+  entity Team in [Org, Listing] { org: Org };
   @grn("project") @caller("platform")
   entity Project in [Org] { org: Org };
   // `operations` holds the operations its organization's current
@@ -58,9 +58,25 @@ namespace Iam {
   // A bot, whether garam declares it (ADR-0189) or it was an agent
   // record before the rename (ADR-0203).
   @grn("bot") @caller("platform")
-  entity Bot in [OrgMembers, Org, Team, Project] { org: Org };
+  entity Bot in [OrgMembers, Org, Team, Project, Listing] { org: Org, owner?: User };
   @grn("user") @caller("platform")
-  entity User in [OrgMembers, Team, Project];
+  entity User in [OrgMembers, Team, Project, Listing];
+
+  // A Cowork page (garam-server ADR-0356 decision 9, ADR-0373). Its
+  // parent is its parent page or, at the top, the organization, so a
+  // policy on a page reaches the pages under it by `in` and a role
+  // linked on the organization reaches every page. The platform feeds it
+  // on create, on move and on purge.
+  @grn("document") @caller("platform")
+  entity Document in [Document, Org] { org: Org };
+  // The principals one page's share lists with one role where the page is
+  // shared "only to those listed": a person, a bot or a team is in it as
+  // it is in a team. A page has four, one for each role, and the forbid
+  // on the page passes a principal in one for the actions of its role
+  // alone, whatever permits reach the page. Its GRN's type segment is
+  // `listing`, since `group` names a team.
+  @grn("listing") @caller("platform")
+  entity Listing in [Org] { org: Org };
 
   // A role is an action group, granted through a template in
   // system-policies/. These three hold what Role.Actions grants in
@@ -232,11 +248,24 @@ namespace Iam {
   // changing one its members may edit, and changing a document's access
   // or any document whatever its access. A registered bot is a principal
   // of reading and writing, which its Cowork tools are (ADR-0295).
-  action "document.read", "document.write"
+  //
+  // A page is a document too (ADR-0356 decision 9): the four actions
+  // apply to it as to the organization, and a share's role is a permit
+  // on it for one of them or more. View is `document.read`, comment adds
+  // `document.comment`, edit adds `document.write` and manage adds
+  // `document.manage`. A member holds `document.read` by their role and
+  // the rest by the organization's default role, a permit the platform
+  // writes and rewrites (ADR-0373), so an organization may keep its
+  // members to view or comment; owners and administrators hold all four
+  // and a registered bot reads, comments and writes.
+  action "document.read"
     in ["role-owner", "role-admin", "role-member", "role-worker"]
-    appliesTo { principal: [User, Bot], resource: [Org] };
+    appliesTo { principal: [User, Bot], resource: [Org, Document] };
+  action "document.comment", "document.write"
+    in ["role-owner", "role-admin", "role-worker"]
+    appliesTo { principal: [User, Bot], resource: [Org, Document] };
   action "document.manage" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User], resource: [Org] };
+    appliesTo { principal: [User], resource: [Org, Document] };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192
@@ -273,8 +302,17 @@ namespace Iam {
   action "bot-template.publish" in ["role-owner", "role-admin"]
     appliesTo { principal: [User, Bot, Operator], resource: [Org] };
 
-  action "message.send" in ["role-worker"]
-    appliesTo { principal: [Bot, Installation], resource: [Bot] };
+  // The four actions below are asked of the owner a bot acts for as well
+  // as of the bot, when the bot presents a delegated token (ADR-0374
+  // decision 4): the owner is the subject and the bot the actor, and
+  // both must allow. A `User` principal is therefore named, and the
+  // owner-side roles hold them, so an owner an organization has not
+  // narrowed is allowed and one it has forbidden is not. A person who
+  // names no actor is denied all the same: the policy service sets the
+  // context's `acted` to whether the question names one, and the system
+  // policy `user-acts-through-a-bot` forbids a person without it.
+  action "message.send" in ["role-worker", "role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User, Bot, Installation], resource: [Bot], context: { acted?: Bool } };
 
   // Running a registered bot on a PC: revising the SOUL it runs by,
   // reporting how it is isolated, and issuing the credential its
@@ -293,10 +331,10 @@ namespace Iam {
   // `context.secret`. `role-worker` holds them, which the platform
   // links to every live bot (ADR-0351), and an organization narrows
   // that with a forbid.
-  action "bot.tool-call" in ["role-worker"]
-    appliesTo { principal: [Bot], resource: [Bot], context: { tool: String } };
-  action "bot.site-reach" in ["role-worker"]
-    appliesTo { principal: [Bot], resource: [Bot], context: { site: String } };
-  action "bot.secret-use" in ["role-worker"]
-    appliesTo { principal: [Bot], resource: [Bot], context: { secret: String } };
+  action "bot.tool-call" in ["role-worker", "role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User, Bot], resource: [Bot], context: { tool: String, acted?: Bool } };
+  action "bot.site-reach" in ["role-worker", "role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User, Bot], resource: [Bot], context: { site: String, acted?: Bool } };
+  action "bot.secret-use" in ["role-worker", "role-owner", "role-admin", "role-member"]
+    appliesTo { principal: [User, Bot], resource: [Bot], context: { secret: String, acted?: Bool } };
 }

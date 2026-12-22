@@ -146,6 +146,9 @@ func change(e policyfeed.Entry, sequence int64) *policyv1.EntityChange {
 		upsert.Parents[i] = ref(p)
 	}
 	upsert.Operations = e.State.Operations
+	if e.State.Owner != nil {
+		upsert.Owner = ref(*e.State.Owner)
+	}
 	c.Operation = &policyv1.EntityChange_Upsert{Upsert: upsert}
 	return c
 }

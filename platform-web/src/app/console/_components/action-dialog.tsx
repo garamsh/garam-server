@@ -145,6 +145,10 @@ export function ActionDialog<S extends ActionState>({
         {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
         <AlertDialogContent
           className="sm:max-w-lg"
+          onEscapeKeyDown={(event) => {
+            // Escape that ends an IME composition is not a request to close.
+            if (event.isComposing) event.preventDefault();
+          }}
           onOpenAutoFocus={(event) => {
             // The first field takes focus, not Cancel; a dialog with no
             // field leaves it on Cancel, the safe answer.
@@ -266,6 +270,7 @@ function ConfirmForm<S extends ActionState>({
       }}
       onKeyDown={(event) => {
         // Ctrl+Enter (Cmd+Enter on a Mac) sends the form from any field.
+        if (event.nativeEvent.isComposing) return;
         if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
         event.preventDefault();
         if (!(blocked || !matched || pending))

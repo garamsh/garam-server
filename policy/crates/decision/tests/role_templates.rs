@@ -289,6 +289,7 @@ fn codehub_run_release_and_delete_are_for_administrators_and_org_delete_for_owne
         for (action, outcome) in [
             ("codehub:repo.run", run),
             ("codehub:repo.release", run),
+            ("codehub:repo.propose", run),
             ("codehub:repo.delete", run),
             ("codehub:org.delete", org_delete),
         ] {

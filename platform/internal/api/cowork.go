@@ -1,15 +1,21 @@
 package api
 
 import (
+	"context"
 	"mime"
 	"net/http"
+	"slices"
+
+	"github.com/google/uuid"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // WithCowork gives the server the store of the organizations' Cowork
@@ -51,25 +57,131 @@ func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, wh
 	return c, nil
 }
 
+// serviceTypeDocument is the GRN type of a Cowork page as the policy
+// service holds it: the entity Iam::Document, a child of the page above
+// it, or of its organization at the top (ADR-0373).
+const serviceTypeDocument = "document"
+
+// documentGRN names the entity of the page id of org. An ID that is no
+// page's is a page that is not there.
+func docOf(orgGRN grn.GRN, id string) grn.GRN {
+	return grn.New(orgGRN.Identifier, serviceTypeDocument, id)
+}
+
+func documentGRN(orgGRN grn.GRN, id string) (grn.GRN, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return grn.GRN{}, document.ErrUnknownNode
+	}
+	return grn.New(orgGRN.Identifier, serviceTypeDocument, id), nil
+}
+
+// coworkCallOn is coworkCall for a route on the page id: the action is
+// decided on the page, which holds what the pages above it and its own
+// shares give the caller, and not on the organization.
+func (s *Server) coworkCallOn(r *http.Request, orgSlug apigen.Org, action, id string) (*caller, error) {
+	return s.coworkOn(r, orgSlug, action, id, s.currentUser)
+}
+
+// coworkBotCallOn is coworkCallOn for a route a registered bot also
+// calls with its own credential.
+func (s *Server) coworkBotCallOn(r *http.Request, orgSlug apigen.Org, action, id string) (*caller, error) {
+	return s.coworkOn(r, orgSlug, action, id, s.actor)
+}
+
+func (s *Server) coworkOn(r *http.Request, orgSlug apigen.Org, action, id string, who func(*http.Request) (*user.User, error)) (*caller, error) {
+	if s.cowork == nil {
+		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
+	}
+	u, err := who(r)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	if err != nil {
+		return nil, err
+	}
+	return c, s.mayOn(r, c, id, action)
+}
+
+// mayOn refuses unless the caller holds action on the page id. A page
+// that is not there is not found where the caller may act on every page
+// of the organization, and refused otherwise, as every resource's is
+// (denial), so the answer does not tell a caller a page they may not
+// read exists.
+func (s *Server) mayOn(r *http.Request, c *caller, id, action string) error {
+	target, err := documentGRN(c.org, id)
+	if err != nil {
+		return err
+	}
+	if !c.user.OnBehalfOf.IsZero() {
+		// A bot's delegated token is held to what it was asked for
+		// (ADR-0374 decision 2).
+		if err := identity.RequireScope(c.user.Scope, action); err != nil {
+			return err
+		}
+	}
+	allowed, err := s.allows(r, c, target, action)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return s.denial(r, c, c.org, target, action)
+	}
+	return nil
+}
+
+// mayUnder refuses unless the caller holds action where a page goes: on
+// the page parent, or on the organization for a page at the top.
+func (s *Server) mayUnder(r *http.Request, c *caller, parent, action string) error {
+	if parent == "" {
+		return s.authorize(r, c.org, c.user, action)
+	}
+	return s.mayOn(r, c, parent, action)
+}
+
+// mayAsBot refuses unless the registered bot held holds action on the
+// page id: its credential is the whole of its authority (ADR-0294), and
+// a page it was not given is no page of its own. held is the party the
+// route resolved, so a delegated token is asked as the bot for its
+// owner and never as the bot alone (ADR-0374 decision 4).
+func (s *Server) mayAsBot(r *http.Request, org grn.GRN, held *user.User, id, action string) error {
+	c := &caller{org: org, user: held}
+	return s.mayOn(r, c, id, action)
+}
+
 // manages says whether the caller holds iam:document.manage. It is a
 // question whose denial is no attempt, so it is asked as a probe.
-func (s *Server) manages(r *http.Request, c *caller) (bool, error) {
-	return s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, org.ActionDocumentManage)
+func (s *Server) manages(r *http.Request, c *caller, id string) (bool, error) {
+	target, err := documentGRN(c.org, id)
+	if err != nil {
+		return false, err
+	}
+	return s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, target, org.ActionDocumentManage)
 }
 
 // PurgeCoworkNode deletes for good a node in the trash.
 func (s *Server) PurgeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	manager, err := s.manages(r, c)
+	checked, err := s.mayDeleteUnder(r, c, id, org.ActionDocumentManage)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.cowork.PurgeNode(r.Context(), c.org, c.user.GRN.String(), id, manager); err != nil {
+	manager, err := s.manages(r, c, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	ctx, raised := s.recording(r.Context())
+	if err := s.cowork.PurgeNode(ctx, c.org, c.user.GRN.String(), id, manager, checked); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -79,7 +191,7 @@ func (s *Server) PurgeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 // GetCoworkFile downloads a file node's file. Whatever type it claims,
 // it is served as opaque bytes and never rendered.
 func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -124,7 +236,7 @@ func (s *Server) UnpinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 }
 
 func (s *Server) pinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, on bool) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -134,4 +246,118 @@ func (s *Server) pinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// sameSet says whether a and b hold the same IDs.
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			return false
+		}
+	}
+	return true
+}
+
+// mayMove refuses unless the caller may write the page id and where it
+// goes: parent, the empty ID for the top. A move that changes which
+// restricted pages are above the page opens it to those the old ones
+// shut out, or shuts out those the new ones do, which is the page's
+// to decide: it asks for document.manage on the page and not for
+// document.write (ADR-0373). It answers the restrictions it asked about,
+// which the move holds to in its own transaction.
+func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeMove) (document.NodeMove, error) {
+	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
+		return m, err
+	}
+	if err := s.mayUnder(r, c, m.Parent, org.ActionDocumentWrite); err != nil {
+		return m, err
+	}
+	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil {
+		return m, err
+	}
+	m.Left, m.Joined, err = s.mayReach(r, c, id, n.Parent, m.Parent)
+	return m, err
+}
+
+// mayReach asks for document.manage on the page id where the restricted
+// pages above its place from differ from those above to, and answers
+// both.
+func (s *Server) mayReach(r *http.Request, c *caller, id, from, to string) (was, now []string, err error) {
+	if was, err = s.cowork.ListedAbove(r.Context(), c.org, from); err != nil {
+		return nil, nil, err
+	}
+	if now, err = s.cowork.ListedAbove(r.Context(), c.org, to); err != nil {
+		return nil, nil, err
+	}
+	if sameSet(was, now) {
+		return was, now, nil
+	}
+	return was, now, s.mayOn(r, c, id, org.ActionDocumentManage)
+}
+
+// mayRestore refuses unless the caller may write the page id, and, where
+// its parent is in the trash too, so that it comes back at the top, may
+// make a page at the top and, if the restricted pages above it were
+// others, manage it. It answers what it asked about, which the restore
+// holds to in its own transaction.
+func (s *Server) mayRestore(r *http.Request, c *caller, id string) (document.NodeRestore, error) {
+	var asked document.NodeRestore
+	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
+		return asked, err
+	}
+	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil || n.Parent == "" {
+		return asked, err
+	}
+	p, err := s.cowork.Node(r.Context(), c.org, n.Parent)
+	if err != nil {
+		return asked, err
+	}
+	if p.TrashedAt == nil {
+		return asked, nil
+	}
+	if err := s.mayUnder(r, c, "", org.ActionDocumentWrite); err != nil {
+		return asked, err
+	}
+	asked.ToTop = true
+	asked.Left, _, err = s.mayReach(r, c, id, n.Parent, "")
+	return asked, err
+}
+
+// mayDeleteUnder refuses unless the caller holds action on every page
+// shared only to those listed, the page id itself and what is under it: a
+// subtree that goes to
+// the trash or is purged takes them with it, and a page the caller may
+// not write, or for a purge manage, is not theirs to delete. The answer
+// names no title. It answers the set it asked about, which the delete
+// holds to in its own transaction, and refuses where that is another.
+func (s *Server) mayDeleteUnder(r *http.Request, c *caller, id, action string) ([]string, error) {
+	listed, err := s.cowork.ListedUnder(r.Context(), c.org, id)
+	if err != nil || len(listed) == 0 {
+		return nil, err
+	}
+	kept, err := visible(s, r, c, action, listed, func(id string) grn.GRN { return docOf(c.org, id) })
+	if err != nil {
+		return nil, err
+	}
+	if len(kept) != len(listed) {
+		return nil, errorx.New(errorx.KindPermissionDenied, "it is, or holds, a page you may not delete")
+	}
+	return listed, nil
+}
+
+// reads says whether the policy service lets who read the page, a
+// question whose denial is no attempt.
+func (s *Server) reads(ctx context.Context, who, page grn.GRN) (bool, error) {
+	d, err := s.decisions.Evaluate(ctx, policydecision.Question{
+		Subject: who, Action: org.ActionDocumentRead, Resource: page, Probe: true,
+	})
+	if err != nil {
+		return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+	}
+	return d.Allowed, nil
 }

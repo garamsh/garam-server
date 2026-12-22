@@ -216,8 +216,10 @@ type `grn` are built. A resource's properties are still refused.
 [ADR-0206](./adr/0206-codehub-asks-to-run-release-and-delete-a-repository-and-to-delete-its-organization.md)
 adds `repo.run`, `repo.release` and `repo.delete`, which covers a
 restore, each asked of a whole repository with no `path` and held by
-owners and administrators, and `org.delete`, held by owners alone. The
-platform's role table holds the nine actions. **Not built:**
+owners and administrators, and `org.delete`, held by owners alone.
+[ADR-0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
+adds `repo.propose`, asked and held as `repo.release` is. The
+platform's role table holds the ten actions. **Not built:**
 codehub's outbox with a sequence per entity, which feeds its
 repositories, and the runner as an `Iam::Bot` that codehub registers
 and that holds no role by default.
@@ -261,7 +263,10 @@ true of the platform.
   membership, as the caller `platform` and with no writer, and the
   outbox carries it, so a rebuild rewrites it. Built for an
   organization membership (#1878), by the rules of §Role links under
-  Delivery. A group's and a project's roles are written the same way
+  Delivery. A member whose membership is suspended
+  (ADR-0366) has no role link, no place under the organization's members,
+  teams or projects, and no link on a bot they registered, until they
+  are resumed. A group's and a project's roles are written the same way
   as scoped links (#1896, ADR-0162), and a user holds no role of its
   own: `users.roles` is removed.
 - **A writer reads its own write.** A request that changes an entity, a
@@ -316,14 +321,34 @@ true of the platform.
   with a forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
-- **Accepted and not built: a Cowork page is an `Iam::Document`.**
-  `document.read`, `document.comment`, `document.write` and
-  `document.manage` apply to a page as to the organization, a share is
-  a permit naming a person, a bot or an `Iam::Team`, "only those
-  listed" and a bot's home are forbids, and no page is left without a
-  principal holding `document.manage`; until it is built, the bullet
-  above holds
-  ([ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+- **A Cowork page is an `Iam::Document`, and every page route asks the
+  policy service on the page.** `document.read`, `document.comment`,
+  `document.write` and `document.manage` apply to a page as to the
+  organization. The platform feeds each page, and writes as policies
+  with no writer, under the reserved prefix `doc-`: a share, which is a
+  permit naming a person, a bot or an `Iam::Team`, "only those listed",
+  which is a forbid `unless` the principal is in the page's
+  `Iam::Listing` of a role that carries the action, a bot's home, which is a forbid `unless` the principal
+  is the bot or its owner, and the organization's default role, which
+  is a permit for its members. A member's role holds `document.read`
+  alone. The role a principal holds on a page does not exceed the role
+  given them by the list of the page, or of any page above it, that is
+  listed only, whether a share of a page above or below, the default role
+  or a role on the organization gives more. A page that is listed only
+  keeps a member who holds `document.manage` under that rule through a
+  change of its own list, a move and a team's deletion, which are refused
+  otherwise (`cowork.no_manager`). It has none while a list above it holds
+  its managers lower, its managing team is empty or its only manager is
+  suspended: taking access away is not refused for it, and nobody is
+  given it. A restriction the service refuses for good leaves the page
+  and what is under it out of the service, which denies them to everyone.
+  Not built: the owner
+  sharing a bot's home with the organization does not narrow the home's
+  forbid to its memory page, because no field of the share API says it;
+  the permission check asks `document.comment` on the organization only,
+  because `PermissionResourceType` has no `document`
+  ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md),
+  [ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
   decision 9).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by
@@ -367,6 +392,14 @@ host or the secret as the request's context, so a policy names
 `context.site` and the like. The worker role holds them, and an
 organization narrows with a forbid. `policydecision.Question` carries
 the context to the service.
+
+[ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)
+asks for a bot acting by its delegated token the owner as subject and
+the bot as actor, which the service allows only where it allows both;
+so `message.send`, `bot.tool-call`, `bot.site-reach` and
+`bot.secret-use` apply to a `User` as well as a bot, and
+`role-owner`, `role-admin` and `role-member` hold them beside
+`role-worker`.
 
 [ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)
 removes every permission that read a bot's ownership or a bot's type.
@@ -700,6 +733,68 @@ two reasons). An update waits only when its body wrote the roles; one
 that did not is answered at once, whatever mark of its owner is set
 aside, since it asked nothing of the policy service. A write of the
 roles is answered by what the service then says.
+
+**A team's grant is a link the platform writes, under an identifier
+reserved to it**
+([ADR-0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md),
+migration 000177). A grant is a row of `group_grants`: a team, a
+resource that is its organization or one of its projects, and one
+role, `admin` or `member`, with who gave it and when; `owner` is a
+person's alone. It is the link with the team as principal and that
+resource as resource, in organization scope for the organization and
+team-or-project scope for a project. The service reserves identifiers
+opening `link-team-` beside the others above:
+`grn:<org>/iam/policy/link-team-<role>-<hex>`, the `<hex>` computed
+over the same five fields as a scoped link's, by
+`grant::team_link_policy`. The caller `platform` with no writer
+creates there only a link whose principal is a team of the
+organization, whose role is `admin` or `member`, whose resource is the
+organization or a project of it and whose identifier is that
+computation; every other rule of the scoped link's paragraph holds.
+Its mark is `Iam::TeamLink`, whose id is the team's GRN, a space and
+the resource's GRN; a trigger marks it on
+every insert, delete and change of the role of a `group_grants` row,
+and the cascade of a deleted team or project marks it as well.
+`policy_team_link_state` reads the role the grant holds, and no row is
+a link to remove. A pass writes the role held and deletes the other
+two, as for a member's link. `putGroupGrant` and `deleteGroupGrant`
+are asked `iam:policy.attach` on the organization, the action that
+activates a role link written by hand, and wait on their mark under
+`Gate.AwaitMarks`. The Permissions page no longer offers the role
+link; one written before stays a writer's policy.
+
+**A team or a project reaches a person's bot only beside its owner**
+(ADR-0363 decision 6). A registered bot is fed with a team or a
+project as a parent only while its owner is in the same team or
+project, so a team's grants and its own roles, and a project's, never
+lift a bot above its owner; a bot the organization declares is fed
+with its teams and projects whoever is in them. Only an active
+registration is in a team, since ending one removes its memberships.
+`policy_entity_state` reads the rule, and a trigger on `group_members`
+and one on `project_members` mark each registered bot of a member who
+joins or leaves a team or project that holds it, so the next pass
+delivers its parents anew. `getMemberAccess` answers such an entry as
+`ownerNotInTeam` or `ownerNotInProject`. A suspended member, and a bot
+whose owner is suspended, is fed with no team or project (ADR-0366),
+so a team's grant reaches neither until they are resumed, and every
+entry is `suspended`.
+
+**A person added to a team that holds a grant needs `iam:policy.attach`**
+(ADR-0363 decision 4). A member of a team holds every grant it holds,
+so `addGroupMember` asks `iam:policy.attach` on the organization, on
+top of `iam:group.member-add` on the team, when `ListGroupGrants` of
+the team is not empty. The rule holds for the caller adding themself
+and for a bot as for a person, so membership cannot be a way to a role
+the caller may not give. A team with no grant asks the first action
+alone.
+
+**Repeating a request that waited out the bound is safe.** At the
+bound `Gate.AwaitMarks` answers 503 `change_not_applied` with the
+change stored. `putGroupGrant` stores the same row again and changes
+nothing more, `deleteGroupGrant` and `removeGroupMember` find nothing
+to remove and answer as before, `addGroupMember` finds the member
+already in the team; each raises its mark again and waits anew, so the
+repeat is the way to wait longer.
 
 Every other request that changes a fed entity waits as well, on the
 marks its own write raised (ADR-0165): `Gate.AwaitMarks` reads each

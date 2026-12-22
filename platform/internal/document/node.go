@@ -73,13 +73,14 @@ var (
 	ErrReserved = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.reserved",
 		"the bots' memory is kept by garam: it is not made, moved, renamed or deleted, "+
 			"nothing is filed in it here, and what is in the trash is restored before it is changed", nil)
-	ErrUnknownNode   = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown", "no such page", nil)
-	ErrUnknownParent = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_parent", "no such page to go under", nil)
-	ErrUnknownAfter  = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_after", "the page to follow is not among its new siblings", nil)
-	ErrNotTrashed    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_trashed", "only a page in the trash is restored or deleted for good", nil)
-	ErrTrashed       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.trashed", "a page in the trash is restored before it is changed", nil)
-	ErrNotFile       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_file", "only a file page keeps a file", nil)
-	ErrFileSize      = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.file_size",
+	ErrUnknownNode    = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown", "no such page", nil)
+	ErrUnknownParent  = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_parent", "no such page to go under", nil)
+	ErrUnknownAfter   = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_after", "the page to follow is not among its new siblings", nil)
+	ErrSubtreeChanged = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.subtree_changed", "what the page is under or holds changed while it was checked, try again", nil)
+	ErrNotTrashed     = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_trashed", "only a page in the trash is restored or deleted for good", nil)
+	ErrTrashed        = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.trashed", "a page in the trash is restored before it is changed", nil)
+	ErrNotFile        = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_file", "only a file page keeps a file", nil)
+	ErrFileSize       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.file_size",
 		fmt.Sprintf("a file is at most %d MiB", MaxFileBytes>>20), map[string]string{"mib": strconv.Itoa(MaxFileBytes >> 20)})
 	ErrNoFile = errorx.NewWithCode(errorx.KindNotFound, "cowork.no_file", "the file page has no file yet", nil)
 	ErrFull   = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.full",
@@ -215,6 +216,21 @@ type NodeChange struct {
 type NodeMove struct {
 	Parent string
 	After  string
+	// Left and Joined are the pages shared only to those listed that the
+	// caller was asked about: the ones the page is under where it is, and
+	// the ones it is under where it goes. Where they are others by the
+	// time it moves, the move refuses with ErrSubtreeChanged.
+	Left, Joined []string
+}
+
+// NodeRestore is what the caller of a restore was asked about: whether
+// the page comes back at the top, its parent being in the trash, and the
+// pages shared only to those listed that it leaves then. Where either is
+// another by the time it comes back, the restore refuses with
+// ErrSubtreeChanged.
+type NodeRestore struct {
+	ToTop bool
+	Left  []string
 }
 
 // Cursor is where a page of a list ended: the last page's position and
@@ -260,16 +276,31 @@ type NodeStore interface {
 	// body, values and sheet, as one transaction.
 	ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c LegacyChange) (Node, error)
 	// ChangeSheet replaces a page's sheet over a version.
-	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int) (Node, error)
+	// writable is as LegacyChange's.
+	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int, writable map[string]string) (Node, error)
+	// Unfitted answers the pages under the page id that hold a value the
+	// sheet would no longer define: the ones a change to it would take
+	// values from, so the caller asks which of them the editor may write.
+	// Each is with its reach, who the lists and shares of it and of the
+	// pages above it are for, which the change holds the answer to.
+	Unfitted(ctx context.Context, org grn.GRN, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) (map[string]string, error)
+	// ParentSheets answers the sheet of each of the pages ids, by its ID,
+	// nil for one with none.
+	ParentSheets(ctx context.Context, org grn.GRN, ids []string) (map[string]*cowork.Sheet, error)
 	MoveNode(ctx context.Context, org grn.GRN, editor, id string, m NodeMove) (Node, error)
-	// TrashNode marks a page and everything under it trashed.
-	TrashNode(ctx context.Context, org grn.GRN, editor, id string) (Node, error)
+	// TrashNode marks a page and everything under it trashed. checked
+	// is the pages shared only to those listed, itself or under it, that
+	// the caller was asked about; where they, read in the same
+	// transaction, are others, it refuses with ErrSubtreeChanged. The
+	// public links of all of them are taken back.
+	TrashNode(ctx context.Context, org grn.GRN, editor, id string, checked []string) (Node, error)
 	// RestoreNode clears the mark on a page in the trash and on what is
 	// under it.
-	RestoreNode(ctx context.Context, org grn.GRN, editor, id string) (Node, error)
+	RestoreNode(ctx context.Context, org grn.GRN, editor, id string, asked NodeRestore) (Node, error)
 	// PurgeNode deletes for good a page in the trash and what it holds.
-	// privileged lets it delete what another member made.
-	PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool) error
+	// privileged lets it delete what another member made. checked is as
+	// TrashNode's.
+	PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool, checked []string) error
 	Versions(ctx context.Context, org grn.GRN, id string) ([]NodeVersion, error)
 	Version(ctx context.Context, org grn.GRN, id string, version int) (NodeVersion, error)
 	// Scan answers up to max pages outside the trash and the bots'
@@ -438,10 +469,14 @@ func checkValues(defs cowork.Defined, cur Properties, patch map[string]json.RawM
 		return nil, err
 	}
 	out := PropertiesOf(next)
-	// A value the page keeps that its definitions no longer read stays
-	// as it was: only a move or a sheet change drops it.
+	// A value the page keeps that its definitions no longer read, the
+	// property gone or of another kind, stays as it was unless the patch
+	// names it: only a move or a sheet change drops it.
 	for id, raw := range cur {
-		if _, known := defs[cowork.PropertyID(id)]; !known {
+		if _, read := out[id]; read {
+			continue
+		}
+		if _, patched := patch[id]; !patched {
 			out[id] = raw
 		}
 	}
@@ -457,6 +492,13 @@ type LegacyChange struct {
 	Version int
 	Patch   map[string]json.RawMessage
 	Sheet   func(cur *cowork.Sheet) cowork.Sheet
+	// Writable is the children the editor may write, each with the reach
+	// Unfitted answered it with before they were asked about. A value the sheet
+	// stops defining is erased, as a version, in those alone: any other
+	// child keeps it, out of sight, since the editor cannot see that it is
+	// there and was asked nothing about it. So does one whose reach is
+	// another by the time the change is made.
+	Writable map[string]string
 }
 
 // CheckVersion refuses a write over version where cur has moved on:
@@ -526,6 +568,13 @@ func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node,
 func Fit(in *Node, v Properties) Properties {
 	defs := Defined(in)
 	return PropertiesOf(defs.Fit(v.Values(defs)))
+}
+
+// Shown are the values of v that a reader of the page is shown: the ones
+// the sheet of the page above it defines. A value kept for a page whose
+// column an editor who may not write it took away is not among them.
+func Shown(parent *cowork.Sheet, v Properties) Properties {
+	return Fit(&Node{Sheet: parent}, v)
 }
 
 // ApplyNode answers cur with c applied by editor, and whether anything

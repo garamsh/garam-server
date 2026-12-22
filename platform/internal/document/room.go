@@ -130,6 +130,9 @@ type RoomStore interface {
 	// StartMeeting makes the meeting page and starts a meeting in the
 	// room.
 	StartMeeting(ctx context.Context, org grn.GRN, editor, id string, d MeetingDraft) (Meeting, error)
+	// Meeting answers one meeting of a room by its ID, however many
+	// meetings the room has held since.
+	Meeting(ctx context.Context, org grn.GRN, room, meeting string) (Meeting, error)
 	// EndMeeting ends a meeting on in the room.
 	EndMeeting(ctx context.Context, org grn.GRN, room, meeting string) (Meeting, error)
 	// AddActionItem makes a to-do of a meeting and links it from the

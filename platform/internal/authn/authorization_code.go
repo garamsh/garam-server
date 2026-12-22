@@ -58,7 +58,10 @@ type AuthorizationCodeStore interface {
 	// sign-in's person and ending with it, or answers
 	// ErrSessionNotFound where the sign-in has ended.
 	OpenOfSignIn(ctx context.Context, signIn, token string) (*Session, error)
-	// OpenCLI stores a CLI session of user named name, holding tokens
-	// (ADR-0120).
-	OpenCLI(ctx context.Context, user grn.GRN, name string, tokens CLITokens) (*Session, error)
+	// OpenDevice stores a session of user for the native client named
+	// client, bound to key, the thumbprint its code redemption proved,
+	// holding tokens, and reads it back for its id (ADR-0362 decision
+	// 8). deviceName is what the client said it runs on, empty where it
+	// said nothing.
+	OpenDevice(ctx context.Context, user grn.GRN, client, key, deviceName string, tokens CLITokens) (*Session, error)
 }

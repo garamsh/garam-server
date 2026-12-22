@@ -71,8 +71,8 @@ fn an_action_that_is_not_type_verb_is_named() {
     // role group with no name.
     for refused in ["read", "repo-read", "repo.read.all", "role-"] {
         let manifests = codehub_with(
-            r#"action "repo.run", "repo.release", "repo.delete""#,
-            &format!(r#"action "{refused}", "repo.release", "repo.delete""#),
+            r#"action "repo.run", "repo.release", "repo.delete", "repo.propose""#,
+            &format!(r#"action "{refused}", "repo.release", "repo.delete", "repo.propose""#),
         );
 
         let problems = manifests.problems();
@@ -85,8 +85,8 @@ fn an_action_that_is_not_type_verb_is_named() {
     // Control: the accepted forms, with a role group. The shipped
     // `<type>.*` groups are the control for the group form.
     let manifests = codehub_with(
-        r#"action "repo.run", "repo.release", "repo.delete""#,
-        r#"action "repo.run", "repo.release", "repo.delete", "role-viewer""#,
+        r#"action "repo.run", "repo.release", "repo.delete", "repo.propose""#,
+        r#"action "repo.run", "repo.release", "repo.delete", "repo.propose", "role-viewer""#,
     );
     assert_eq!(manifests.problems(), Vec::<String>::new());
 }

@@ -40,6 +40,10 @@ func TestGate_AwaitMarksReadsEachKindByItsOwnRead(t *testing.T) {
 			func(t *testing.T, s *pendingStore) { assert.Equal(t, "grn:acme/iam/group/g", s.owner) }},
 		{"bot link", policyfeed.Entity{Type: policyfeed.BotLinkType, ID: "grn:acme/iam/bot/b"},
 			func(t *testing.T, s *pendingStore) { assert.Equal(t, "grn:acme/iam/bot/b", s.owner) }},
+		{"team link", policyfeed.Entity{Type: policyfeed.TeamLinkType, ID: "grn:acme/iam/group/g grn:root/iam/org/acme"},
+			func(t *testing.T, s *pendingStore) {
+				assert.Equal(t, "grn:acme/iam/group/g grn:root/iam/org/acme", s.owner)
+			}},
 		{"entity", policyfeed.Entity{Type: policyfeed.BotType, ID: "grn:acme/iam/bot/a"},
 			func(t *testing.T, s *pendingStore) {
 				assert.Equal(t, policyfeed.Entity{Type: policyfeed.BotType, ID: "grn:acme/iam/bot/a"}, s.entity)
@@ -82,6 +86,22 @@ func TestGate_AwaitMarksAnswersASetAsideLinkAtOnce(t *testing.T) {
 			{Type: policyfeed.RoleLinkType, ID: "grn:acme grn:root/iam/user/u"}})
 
 	require.ErrorIs(t, err, policyfeed.ErrLinkSetAside)
+	assert.Less(t, time.Since(start), time.Second, "no wait for the bound")
+}
+
+// TestGate_AwaitMarksAnswersARefusedRestrictionAtOnce holds that a
+// request that restricts a page answers failure where the service refuses
+// the restriction for good, and not that it was done.
+func TestGate_AwaitMarksAnswersARefusedRestrictionAtOnce(t *testing.T) {
+	store := &pendingStore{setAside: true}
+	id := policyfeed.DocumentRestrict + " grn:acme/iam/document/p"
+
+	start := time.Now()
+	err := policyfeed.NewGate(store, &wakeCounter{}, time.Hour).
+		AwaitMarks(context.Background(), []policyfeed.Entity{{Type: policyfeed.DocumentAccessType, ID: id}})
+
+	require.ErrorIs(t, err, policyfeed.ErrLinkSetAside)
+	assert.Equal(t, id, store.owner, "it asks of the restriction")
 	assert.Less(t, time.Since(start), time.Second, "no wait for the bound")
 }
 

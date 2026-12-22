@@ -10,12 +10,13 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
 // liveKeepAlive is how often a live stream with nothing on it writes a
 // comment, so a reader can tell it from a connection that is gone.
-const liveKeepAlive = 15 * time.Second
+var liveKeepAlive = 15 * time.Second
 
 // WithLive gives the server the Yjs state of the organizations' pages
 // and canvases and the feed of the updates kept to it (ADR-0338). A
@@ -28,8 +29,8 @@ func (s *Server) WithLive(store document.LiveStore, feed document.LiveFeed) *Ser
 
 // liveCall is what a live route reads before it acts: the member or bot
 // who may write the organization's documents.
-func (s *Server) liveCall(r *http.Request, orgSlug apigen.Org) (*caller, error) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
+func (s *Server) liveCall(r *http.Request, orgSlug apigen.Org, id string, action string) (*caller, error) {
+	c, err := s.coworkBotCallOn(r, orgSlug, action, id)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +42,7 @@ func (s *Server) liveCall(r *http.Request, orgSlug apigen.Org) (*caller, error) 
 
 // JoinCoworkLive answers a node's whole Yjs state and its revision.
 func (s *Server) JoinCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.liveCall(r, orgSlug)
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -56,7 +57,7 @@ func (s *Server) JoinCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 
 // PushCoworkPageLive merges an editor's Yjs update into a page.
 func (s *Server) PushCoworkPageLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.liveCall(r, orgSlug)
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -75,18 +76,18 @@ func (s *Server) PushCoworkPageLive(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	a, err := s.access(r, c)
+	a, err := s.accessOf(r, c, []document.Node{pushed.Node})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: pageToAPI(pushed.Node, a, true), Revision: pushed.Revision})
+	writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: pageToAPI(pushed.Node, a[pushed.Node.ID], true), Revision: pushed.Revision})
 }
 
 // CatchUpCoworkLive answers what a node holds that an editor's state
 // vector does not.
 func (s *Server) CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.liveCall(r, orgSlug)
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -108,7 +109,10 @@ func (s *Server) CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, orgSl
 // the caller holds the response open. It replays nothing: an editor
 // that was away reads what it missed through the catch-up.
 func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.liveCall(r, orgSlug)
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentRead)
+	if err == nil && !s.stillCalls(r, c) {
+		err = errorx.New(errorx.KindUnauthenticated, "the caller is no longer accepted")
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -146,12 +150,43 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			}
 			flusher.Flush()
 		case <-keepAlive.C:
+			// What was allowed when the stream opened may not be now: the
+			// share was taken, the page listed, the member suspended. A
+			// stream that is no longer allowed is closed.
+			if err := s.mayOn(r.WithContext(policydecision.AsProbe(r.Context())), c, id, org.ActionDocumentRead); err != nil {
+				return
+			}
+			if !s.stillCalls(r, c) {
+				return
+			}
 			if _, err := io.WriteString(w, keepAliveComment); err != nil {
 				return
 			}
 			flusher.Flush()
 		}
 	}
+}
+
+// stillCalls reports whether what the stream was opened with is still
+// accepted as the same caller. A session is read again, so one signed out
+// or run out ends its streams, and so is a bot's credential, which stops
+// with the bot's registration, with the bot's switch and its owner's
+// suspension beside it. A delegated token's proof is spent and
+// cannot be asked again, so its three switches are: the bot is on, its
+// owner is not suspended and the device that asked still stands.
+func (s *Server) stillCalls(r *http.Request, c *caller) bool {
+	if !c.user.OnBehalfOf.IsZero() {
+		return s.issuer != nil && s.issuer.StillAccepted(r.Context(), c.user.OnBehalfOf, c.user.GRN,
+			c.user.DelegationDevice, c.user.DelegationSession) == nil
+	}
+	again, err := s.actor(r)
+	if err != nil || again.GRN != c.user.GRN {
+		return false
+	}
+	if isRegisteredBot(again) && s.issuer != nil {
+		_, err = s.issuer.OwnerOf(r.Context(), again.GRN)
+	}
+	return err == nil
 }
 
 // writeLiveEvent frames one update as a server-sent event whose id is

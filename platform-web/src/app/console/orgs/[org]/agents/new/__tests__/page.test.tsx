@@ -103,7 +103,7 @@ describe("new agent page", () => {
     ).toHaveAttribute("href", expect.stringMatching(/\/download$/));
     expect(
       screen.getByRole("link", { name: "Register a cluster" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/places");
+    ).toHaveAttribute("href", "/console/orgs/acme/clusters");
     expect(screen.queryByRole("list", { name: "New bot steps" })).toBeNull();
   });
 
@@ -114,9 +114,9 @@ describe("new agent page", () => {
     expect(
       screen.getByText(/No control service is registered/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open places" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open clusters" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/places",
+      "/console/orgs/acme/clusters",
     );
   });
 
@@ -124,7 +124,7 @@ describe("new agent page", () => {
     // The control: with the operators read, the step links to them.
     const listed = await renderServerComponent(page());
     expect(
-      screen.getByRole("link", { name: "Open places" }),
+      screen.getByRole("link", { name: "Open clusters" }),
     ).toBeInTheDocument();
     listed.unmount();
 
@@ -155,7 +155,7 @@ describe("new agent page", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Open the cluster" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/places/hosted");
+    ).toHaveAttribute("href", "/console/orgs/acme/clusters/hosted");
   });
 
   it("resumes at the template step once a control service can create", async () => {

@@ -16,6 +16,51 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessEntryStanding.
+const (
+	AccessHeld              AccessEntryStanding = "held"
+	AccessOwnerNotInProject AccessEntryStanding = "ownerNotInProject"
+	AccessOwnerNotInTeam    AccessEntryStanding = "ownerNotInTeam"
+	AccessSuspended         AccessEntryStanding = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the AccessEntryStanding enum.
+func (e AccessEntryStanding) Valid() bool {
+	switch e {
+	case AccessHeld:
+		return true
+	case AccessOwnerNotInProject:
+		return true
+	case AccessOwnerNotInTeam:
+		return true
+	case AccessSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessSourceKind.
+const (
+	AccessFromGroup      AccessSourceKind = "group"
+	AccessFromMembership AccessSourceKind = "membership"
+	AccessFromProject    AccessSourceKind = "project"
+)
+
+// Valid indicates whether the value is a known member of the AccessSourceKind enum.
+func (e AccessSourceKind) Valid() bool {
+	switch e {
+	case AccessFromGroup:
+		return true
+	case AccessFromMembership:
+		return true
+	case AccessFromProject:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppDelivery.
 const (
 	AppDeliveryPull AppDelivery = "pull"
@@ -443,7 +488,9 @@ func (e BotUsageNoticesKind) Valid() bool {
 const (
 	ChangeEventMemberAdded       ChangeEventChange = "member_added"
 	ChangeEventMemberRemoved     ChangeEventChange = "member_removed"
+	ChangeEventMemberResumed     ChangeEventChange = "member_resumed"
 	ChangeEventMemberRoleChanged ChangeEventChange = "member_role_changed"
+	ChangeEventMemberSuspended   ChangeEventChange = "member_suspended"
 	ChangeEventOrgCreated        ChangeEventChange = "org_created"
 )
 
@@ -454,7 +501,11 @@ func (e ChangeEventChange) Valid() bool {
 		return true
 	case ChangeEventMemberRemoved:
 		return true
+	case ChangeEventMemberResumed:
+		return true
 	case ChangeEventMemberRoleChanged:
+		return true
+	case ChangeEventMemberSuspended:
 		return true
 	case ChangeEventOrgCreated:
 		return true
@@ -1423,6 +1474,24 @@ func (e FoundKindKind) Valid() bool {
 	}
 }
 
+// Defines values for GrantRole.
+const (
+	GrantRoleAdmin  GrantRole = "admin"
+	GrantRoleMember GrantRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the GrantRole enum.
+func (e GrantRole) Valid() bool {
+	switch e {
+	case GrantRoleAdmin:
+		return true
+	case GrantRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IamPolicyKind.
 const (
 	Guardrail IamPolicyKind = "guardrail"
@@ -1696,11 +1765,13 @@ const (
 	AuthorizationPending OAuthErrorError = "authorization_pending"
 	ExpiredToken         OAuthErrorError = "expired_token"
 	InvalidClient        OAuthErrorError = "invalid_client"
+	InvalidDpopProof     OAuthErrorError = "invalid_dpop_proof"
 	InvalidGrant         OAuthErrorError = "invalid_grant"
 	InvalidRequest       OAuthErrorError = "invalid_request"
 	InvalidTarget        OAuthErrorError = "invalid_target"
 	SlowDown             OAuthErrorError = "slow_down"
 	UnsupportedGrantType OAuthErrorError = "unsupported_grant_type"
+	UseDpopNonce         OAuthErrorError = "use_dpop_nonce"
 )
 
 // Valid indicates whether the value is a known member of the OAuthErrorError enum.
@@ -1714,6 +1785,8 @@ func (e OAuthErrorError) Valid() bool {
 		return true
 	case InvalidClient:
 		return true
+	case InvalidDpopProof:
+		return true
 	case InvalidGrant:
 		return true
 	case InvalidRequest:
@@ -1723,6 +1796,8 @@ func (e OAuthErrorError) Valid() bool {
 	case SlowDown:
 		return true
 	case UnsupportedGrantType:
+		return true
+	case UseDpopNonce:
 		return true
 	default:
 		return false
@@ -2419,6 +2494,21 @@ func (e SessionTokenTokenType) Valid() bool {
 	}
 }
 
+// Defines values for TokenExchangeRequestActorTokenType.
+const (
+	TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestActorTokenType = "urn:ietf:params:oauth:token-type:jwt"
+)
+
+// Valid indicates whether the value is a known member of the TokenExchangeRequestActorTokenType enum.
+func (e TokenExchangeRequestActorTokenType) Valid() bool {
+	switch e {
+	case TokenExchangeRequestActorTokenTypeUrnIetfParamsOauthTokenTypeJwt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TokenExchangeRequestAudience.
 const (
 	TokenExchangeRequestAudienceCodehub TokenExchangeRequestAudience = "codehub"
@@ -2454,13 +2544,13 @@ func (e TokenExchangeRequestGrantType) Valid() bool {
 
 // Defines values for TokenExchangeRequestRequestedTokenType.
 const (
-	UrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
+	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenExchangeRequestRequestedTokenType enum.
 func (e TokenExchangeRequestRequestedTokenType) Valid() bool {
 	switch e {
-	case UrnIetfParamsOauthTokenTypeJwt:
+	case TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
 		return false
@@ -2547,6 +2637,34 @@ func (e ListGroupsParamsMember) Valid() bool {
 		return false
 	}
 }
+
+// AccessEntry defines model for AccessEntry.
+type AccessEntry struct {
+	// ResourceGrn The organization, a project or a team.
+	ResourceGrn  string       `json:"resourceGrn"`
+	ResourceName string       `json:"resourceName"`
+	Role         Role         `json:"role"`
+	Source       AccessSource `json:"source"`
+
+	// Standing `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and from a project `ownerNotInProject`, and not held, while its owner is not in that team or project (garam-server ADR-0363). `suspended` is every entry of a suspended member, and of a registered bot whose owner is suspended, none of which is held until the member is resumed.
+	Standing AccessEntryStanding `json:"standing"`
+}
+
+// AccessEntryStanding `held` where the member holds the role. A registered bot's entry from a team is `ownerNotInTeam`, and from a project `ownerNotInProject`, and not held, while its owner is not in that team or project (garam-server ADR-0363). `suspended` is every entry of a suspended member, and of a registered bot whose owner is suspended, none of which is held until the member is resumed.
+type AccessEntryStanding string
+
+// AccessSource defines model for AccessSource.
+type AccessSource struct {
+	// Grn The organization, team or project the role comes through.
+	Grn string `json:"grn"`
+
+	// Kind `membership` is the member's own role in the organization; `group` a team the member is in, by a grant or by the team's own roles; `project` a project the member is in, by the project's own roles.
+	Kind AccessSourceKind `json:"kind"`
+	Name string           `json:"name"`
+}
+
+// AccessSourceKind `membership` is the member's own role in the organization; `group` a team the member is in, by a grant or by the team's own roles; `project` a project the member is in, by the project's own roles.
+type AccessSourceKind string
 
 // App An app's record (ADR-0192 decision 2). Every difference between apps is one of these settings.
 type App struct {
@@ -2706,8 +2824,11 @@ type AuthorizationCodeTokenRequest struct {
 	Code string `json:"code"`
 
 	// CodeVerifier 43 to 128 characters of RFC 7636's unreserved set.
-	CodeVerifier string                                 `json:"code_verifier"`
-	GrantType    AuthorizationCodeTokenRequestGrantType `json:"grant_type"`
+	CodeVerifier string `json:"code_verifier"`
+
+	// DeviceName What a native client runs on, shown on the session it opens. A web client's is ignored.
+	DeviceName *string                                `json:"device_name,omitempty"`
+	GrantType  AuthorizationCodeTokenRequestGrantType `json:"grant_type"`
 
 	// RedirectUri The same `redirect_uri` the authorization request sent.
 	RedirectUri string `json:"redirect_uri"`
@@ -3141,7 +3262,7 @@ type ChangeEvent struct {
 	// RoleAfter The role the member holds after; absent where it holds none.
 	RoleAfter *string `json:"roleAfter,omitempty"`
 
-	// RoleBefore The role the member held before; absent where it held none.
+	// RoleBefore The role the member held before; absent where it held none. A suspension or a resumption names the role the member keeps.
 	RoleBefore *string `json:"roleBefore,omitempty"`
 
 	// SubjectGrn The user a membership change is about, or the organization for its creation.
@@ -3327,6 +3448,12 @@ type ConnectionAccessToken struct {
 
 	// Hosts The destinations it may go to, in the gateway's hosts grammar.
 	Hosts []string `json:"hosts"`
+
+	// Kind How the host reads the token the header carries: `Bearer`, a bearer token (ADR-0374, garam-server).
+	Kind string `json:"kind"`
+
+	// UserAgentComment The comment the gateway appends to the User-Agent of a request it puts the token in, `garam-bot=<bot GRN>`, and `; owner=<owner GRN>` where the bot acts for an owner. It carries GRNs alone, no name or address.
+	UserAgentComment string `json:"user_agent_comment"`
 }
 
 // ConnectionAllowList Which of the organization's bots may use a connection: all of them where `allBots` is true, and otherwise the bots `bots` names.
@@ -4860,6 +4987,9 @@ type FoundObject struct {
 	Name *string `json:"name,omitempty"`
 }
 
+// GrantRole A role a team can be given; `owner` is a person's alone.
+type GrantRole string
+
 // GrnDescription defines model for GrnDescription.
 type GrnDescription struct {
 	// Actions The names of the actions whose resource types name `entityType`, sorted. `getRegistry` says what each applies to.
@@ -4895,6 +5025,9 @@ type GrnDescription struct {
 
 // Group defines model for Group.
 type Group struct {
+	// Grants The roles the team gives its members on the organization and its projects, ordered by resource GRN.
+	Grants []GroupGrant `json:"grants"`
+
 	// Grn Example: grn:acme/iam/group/eng
 	Grn    string `json:"grn"`
 	Name   string `json:"name"`
@@ -4910,6 +5043,31 @@ type GroupCreate struct {
 
 	// Roles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 	Roles *ScopedRoles `json:"roles,omitempty"`
+}
+
+// GroupGrant defines model for GroupGrant.
+type GroupGrant struct {
+	GrantedAt time.Time `json:"grantedAt"`
+
+	// GrantedBy GRN of the person who gave the grant.
+	GrantedBy string `json:"grantedBy"`
+
+	// ResourceGrn The organization or a project of it.
+	//
+	// Example: grn:root/iam/org/acme
+	ResourceGrn  string `json:"resourceGrn"`
+	ResourceName string `json:"resourceName"`
+
+	// Role A role a team can be given; `owner` is a person's alone.
+	Role GrantRole `json:"role"`
+}
+
+// GroupGrantPut defines model for GroupGrantPut.
+type GroupGrantPut struct {
+	ResourceGrn string `json:"resourceGrn"`
+
+	// Role A role a team can be given; `owner` is a person's alone.
+	Role GrantRole `json:"role"`
 }
 
 // GroupPage defines model for GroupPage.
@@ -5366,6 +5524,13 @@ type Member struct {
 	UserGrn     string     `json:"userGrn"`
 }
 
+// MemberAccess defines model for MemberAccess.
+type MemberAccess struct {
+	// Entries One entry per role and source, ordered by resource GRN and then by source GRN. The same role from two sources is two entries; the highest role on a resource is the one that counts.
+	Entries   []AccessEntry `json:"entries"`
+	MemberGrn string        `json:"memberGrn"`
+}
+
 // MemberRef A group or project member, addressed by GRN.
 type MemberRef struct {
 	// MemberGrn Example: grn:acme/iam/user/alice
@@ -5427,7 +5592,7 @@ type NotificationsPatch struct {
 
 // OAuthError RFC 6749's error response, with RFC 8628's codes (ADR-0120).
 type OAuthError struct {
-	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
+	// Error `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340). `invalid_dpop_proof` and `use_dpop_nonce` are RFC 9449's, of a native client's token request (ADR-0370).
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
 
@@ -5435,7 +5600,7 @@ type OAuthError struct {
 	Interval *int `json:"interval,omitempty"`
 }
 
-// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340).
+// OAuthErrorError `invalid_request` for a missing or malformed parameter; `invalid_client` for a `client_id` other than `garam-cli`; `invalid_grant` for a device code or refresh token garam holds nothing live for; `unsupported_grant_type` for any other grant; RFC 8628 §3.5's four while a device code is polled; and RFC 8693's `invalid_target` for an `audience` the issuer holds no service by (ADR-0141). At the issuer's token endpoint `invalid_client` is a `client_id` no registered client has, and `invalid_grant` an authorization code or refresh token that is not live for that client or whose verifier does not match (ADR-0340). `invalid_dpop_proof` and `use_dpop_nonce` are RFC 9449's, of a native client's token request (ADR-0370).
 type OAuthErrorError string
 
 // OAuthFormCallback defines model for OAuthFormCallback.
@@ -6610,7 +6775,10 @@ type Session struct {
 	Id        string      `json:"id"`
 	Kind      SessionKind `json:"kind"`
 
-	// Name What a CLI said it runs on, absent where it said nothing.
+	// LastUsedAt When a native client's session was last redeemed or refreshed, which its 90-day lapse counts from; absent for a browser's and a CLI's.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+
+	// Name What a CLI said it runs on, or the `device_name` a native client's session was opened with, absent where it said nothing.
 	Name *string `json:"name,omitempty"`
 }
 
@@ -6690,6 +6858,12 @@ type StoreProductList struct {
 
 // TokenExchangeRequest RFC 8693's token exchange request (ADR-0141).
 type TokenExchangeRequest struct {
+	// ActorToken A bot assertion signed with the session's key, which makes the exchange a desktop's for a bot (ADR-0372). Absent, the exchange is the CLI session's.
+	ActorToken *string `json:"actor_token,omitempty"`
+
+	// ActorTokenType Required with `actor_token`, read without it by nothing.
+	ActorTokenType *TokenExchangeRequestActorTokenType `json:"actor_token_type,omitempty"`
+
 	// Audience The one service the token is for.
 	Audience  TokenExchangeRequestAudience  `json:"audience"`
 	GrantType TokenExchangeRequestGrantType `json:"grant_type"`
@@ -6697,10 +6871,16 @@ type TokenExchangeRequest struct {
 	// RequestedTokenType Absent is the same.
 	RequestedTokenType *TokenExchangeRequestRequestedTokenType `json:"requested_token_type,omitempty"`
 
-	// SubjectToken The access token of a live CLI session.
+	// Scope The action names asked for, separated by spaces: at least one, required with an `actor_token` and refused without one.
+	Scope *string `json:"scope,omitempty"`
+
+	// SubjectToken The access token of a live session: a CLI session's, or with an `actor_token` a native client's session bound to a key.
 	SubjectToken     string                               `json:"subject_token"`
 	SubjectTokenType TokenExchangeRequestSubjectTokenType `json:"subject_token_type"`
 }
+
+// TokenExchangeRequestActorTokenType Required with `actor_token`, read without it by nothing.
+type TokenExchangeRequestActorTokenType string
 
 // TokenExchangeRequestAudience The one service the token is for.
 type TokenExchangeRequestAudience string
@@ -6719,7 +6899,7 @@ type TokenExchangeResponse struct {
 	// AccessToken The compact RS256 JWT.
 	AccessToken string `json:"access_token"`
 
-	// ExpiresIn Seconds the token lives: at most 300, and no more than the session has left.
+	// ExpiresIn Seconds the token lives: at most 300, at most 600 for a desktop's exchange for a bot, and no more than the session has left.
 	ExpiresIn       int                                  `json:"expires_in"`
 	IssuedTokenType TokenExchangeResponseIssuedTokenType `json:"issued_token_type"`
 
@@ -6880,6 +7060,9 @@ type DeclarationID = string
 // FileName defines model for fileName.
 type FileName = string
 
+// GrantResourceGrn defines model for grantResource.
+type GrantResourceGrn = string
+
 // GroupSlug defines model for group.
 type GroupSlug = string
 
@@ -6985,6 +7168,12 @@ type AuthorizeParamsCodeChallengeMethod string
 // RequestIssuerTokenFormdataBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
 type RequestIssuerTokenFormdataBody struct {
 	union json.RawMessage
+}
+
+// RequestIssuerTokenParams defines parameters for RequestIssuerToken.
+type RequestIssuerTokenParams struct {
+	// DPoP RFC 9449's proof, required by a native client's `authorization_code` and `refresh_token` requests and read by no other grant.
+	DPoP *string `json:"DPoP,omitempty"`
 }
 
 // RequestIssuerToken200JSONResponseBody defines the 200 response body for RequestIssuerToken for application/json ContentType.
@@ -7643,6 +7832,9 @@ type CreateGroupJSONRequestBody = GroupCreate
 // UpdateGroupJSONRequestBody defines body for UpdateGroup for application/json ContentType.
 type UpdateGroupJSONRequestBody = GroupPatch
 
+// PutGroupGrantJSONRequestBody defines body for PutGroupGrant for application/json ContentType.
+type PutGroupGrantJSONRequestBody = GroupGrantPut
+
 // AddGroupMemberJSONRequestBody defines body for AddGroupMember for application/json ContentType.
 type AddGroupMemberJSONRequestBody = MemberRef
 
@@ -7991,7 +8183,7 @@ type ServerInterface interface {
 	GetIssuerKeys(w http.ResponseWriter, r *http.Request)
 	// RequestIssuerToken Redeem an authorization code, refresh a client's session, or exchange a CLI session's access token.
 	// (POST /oauth/token)
-	RequestIssuerToken(w http.ResponseWriter, r *http.Request)
+	RequestIssuerToken(w http.ResponseWriter, r *http.Request, params RequestIssuerTokenParams)
 	// GetUserInfo Read who a session's access token signs in.
 	// (GET /oauth/userinfo)
 	GetUserInfo(w http.ResponseWriter, r *http.Request)
@@ -8554,10 +8746,16 @@ type ServerInterface interface {
 	// UpdateGroup Rename a group. Requires the `admin` role.
 	// (PATCH /v1/orgs/{org}/groups/{group})
 	UpdateGroup(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
+	// PutGroupGrant Give a team a role on the organization or one of its projects. Requires `iam:policy.attach` on the organization.
+	// (PUT /v1/orgs/{org}/groups/{group}/grants)
+	PutGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
+	// DeleteGroupGrant Take a team's role on a resource away. Requires `iam:policy.attach` on the organization.
+	// (DELETE /v1/orgs/{org}/groups/{group}/grants/{resource})
+	DeleteGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug, grantResourceGrn GrantResourceGrn)
 	// ListGroupMembers List a group's members. Requires the `member` role.
 	// (GET /v1/orgs/{org}/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
-	// AddGroupMember Add a member to a group. Requires the `admin` role.
+	// AddGroupMember Add a member to a group. Requires `iam:group.member-add` on the group, and `iam:policy.attach` on the organization where the group holds grants.
 	// (POST /v1/orgs/{org}/groups/{group}/members)
 	AddGroupMember(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// RemoveGroupMember Remove a member from a group. Requires the `admin` role.
@@ -8671,6 +8869,9 @@ type ServerInterface interface {
 	// UpdateOrgMember Change a member's role. Requires `iam:org.invite`, and `iam:org.delete` where the change touches an owner.
 	// (PATCH /v1/orgs/{org}/members/{member})
 	UpdateOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
+	// GetMemberAccess Say what roles a person or a bot holds and where each comes from. Requires `iam:org.member-list` on the organization.
+	// (GET /v1/orgs/{org}/members/{member}/access)
+	GetMemberAccess(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
 	// ResumeOrgMember Resume a suspended member. Requires `iam:org.invite`, and `iam:org.delete` where the member is an owner.
 	// (DELETE /v1/orgs/{org}/members/{member}/suspension)
 	ResumeOrgMember(w http.ResponseWriter, r *http.Request, org Org, memberGrn MemberGrn)
@@ -9191,8 +9392,35 @@ func (siw *ServerInterfaceWrapper) GetIssuerKeys(w http.ResponseWriter, r *http.
 // RequestIssuerToken operation middleware
 func (siw *ServerInterfaceWrapper) RequestIssuerToken(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestIssuerTokenParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "DPoP" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("DPoP")]; found {
+		var DPoP string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "DPoP", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "DPoP", valueList[0], &DPoP, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "DPoP", Err: err})
+			return
+		}
+
+		params.DPoP = &DPoP
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RequestIssuerToken(w, r)
+		siw.Handler.RequestIssuerToken(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15278,6 +15506,85 @@ func (siw *ServerInterfaceWrapper) UpdateGroup(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// PutGroupGrant operation middleware
+func (siw *ServerInterfaceWrapper) PutGroupGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var groupSlug GroupSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &groupSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutGroupGrant(w, r, org, groupSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteGroupGrant operation middleware
+func (siw *ServerInterfaceWrapper) DeleteGroupGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var groupSlug GroupSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &groupSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "resource" -------------
+	var grantResourceGrn GrantResourceGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "resource", r.PathValue("resource"), &grantResourceGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteGroupGrant(w, r, org, groupSlug, grantResourceGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGroupMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListGroupMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -16735,6 +17042,41 @@ func (siw *ServerInterfaceWrapper) UpdateOrgMember(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrgMember(w, r, org, memberGrn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMemberAccess operation middleware
+func (siw *ServerInterfaceWrapper) GetMemberAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "member" -------------
+	var memberGrn MemberGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "member", r.PathValue("member"), &memberGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "member", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMemberAccess(w, r, org, memberGrn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21190,6 +21532,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}", wrapper.UpdateOrgMember)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/suspension", wrapper.ResumeOrgMember)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/suspension", wrapper.SuspendOrgMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/members/{member}/access", wrapper.GetMemberAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/leave", wrapper.LeaveOrg)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/transfer-ownership", wrapper.TransferOrgOwnership)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups", wrapper.ListGroups)
@@ -21200,6 +21543,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members", wrapper.ListGroupMembers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members", wrapper.AddGroupMember)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/members/{member}", wrapper.RemoveGroupMember)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/grants", wrapper.PutGroupGrant)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/grants/{resource}", wrapper.DeleteGroupGrant)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/projects", wrapper.ListProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/projects", wrapper.CreateProject)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/projects/{project}", wrapper.DeleteProject)

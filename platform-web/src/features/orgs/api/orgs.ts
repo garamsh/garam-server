@@ -104,12 +104,26 @@ export const OrganizationParser = parserFor<Organization>()(
   }),
 );
 
+/** A role a team is given on its organization or a project of it. */
+export type GroupGrant = components["schemas"]["GroupGrant"];
+
+const GroupGrantParser = parserFor<GroupGrant>()(
+  z.object({
+    resourceGrn: GrnParser,
+    resourceName: z.string(),
+    role: z.enum(["admin", "member"]),
+    grantedBy: GrnParser,
+    grantedAt: z.string(),
+  }),
+);
+
 export const GroupParser = parserFor<Group>()(
   z.object({
     grn: GrnParser,
     name: z.string(),
     orgGrn: GrnParser,
     roles: z.array(RoleParser),
+    grants: z.array(GroupGrantParser),
   }),
 );
 
@@ -132,6 +146,8 @@ const MemberParser = parserFor<Member>()(
     nickname: z.string().optional(),
     role: RoleParser,
     since: z.string(),
+    suspendedAt: z.string().optional(),
+    invitedBy: GrnParser.optional(),
   }),
 );
 
@@ -504,6 +520,56 @@ export function lookupProjects(org: string): Promise<RefusableRead<Project[]>> {
       (page) => page.projects,
     ),
   );
+}
+
+/** One role a member holds, with where it comes from (ADR-0363). */
+export type AccessEntry = components["schemas"]["AccessEntry"];
+
+const MemberAccessParser = parserFor<components["schemas"]["MemberAccess"]>()(
+  z.object({
+    memberGrn: GrnParser,
+    entries: z.array(
+      parserFor<AccessEntry>()(
+        z.object({
+          resourceGrn: GrnParser,
+          resourceName: z.string(),
+          role: RoleParser,
+          source: z.object({
+            kind: z.enum(["membership", "group", "project"]),
+            grn: GrnParser,
+            name: z.string(),
+          }),
+          standing: z.enum([
+            "held",
+            "ownerNotInTeam",
+            "ownerNotInProject",
+            "suspended",
+          ]),
+        }),
+      ),
+    ),
+  }),
+);
+
+/**
+ * Every role a person or a bot holds in the organization and where
+ * each comes from: the membership, a team they are in, or a project
+ * they are in. A refusal is a state of its own, for a page that reads
+ * the member some other way.
+ */
+export async function lookupMemberAccess(
+  org: string,
+  member: string,
+): Promise<RefusableRead<AccessEntry[]>> {
+  const read = await refusableRead(
+    garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/members/${encodeURIComponent(member)}/access`,
+      MemberAccessParser,
+    ),
+  );
+  return read.status === "ok"
+    ? { status: "ok", data: read.data.entries }
+    : read;
 }
 
 /** The operators an organization has registered. */

@@ -111,6 +111,7 @@ func TestActionConstants_SpellTheirWireStrings(t *testing.T) {
 		{org.ActionWorkGive, "iam:work.give"},
 		{org.ActionWorkUpdate, "iam:work.update"},
 		{org.ActionDocumentRead, "iam:document.read"},
+		{org.ActionDocumentComment, "iam:document.comment"},
 		{org.ActionDocumentWrite, "iam:document.write"},
 		{org.ActionDocumentManage, "iam:document.manage"},
 
@@ -156,7 +157,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionAppRead, org.ActionAppCreate, org.ActionAppUpdate, org.ActionAppDelete,
 			org.ActionInstallationRead, org.ActionInstallationDelete,
 			org.ActionInstanceRead, org.ActionInstanceRegister, org.ActionInstanceUpdate,
-			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead, org.ActionBotRegister, org.ActionProductRead, org.ActionProductWork, org.ActionProductManage, org.ActionProductOrder, org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend,
+			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead, org.ActionBotRegister, org.ActionProductRead, org.ActionProductWork, org.ActionProductManage, org.ActionProductOrder, org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentComment, org.ActionDocumentWrite, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend,
 			org.ActionBotRename, org.ActionBotCreate,
 			org.ActionBotConfigure, org.ActionBotRecover, org.ActionBotTemplateRead,
 			org.ActionBotTemplatePublish,
@@ -166,6 +167,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 			org.ActionCodehubRepoRelease,
+			org.ActionCodehubRepoPropose,
 		},
 		org.RoleOwner.Actions())
 	assert.Equal(t,
@@ -178,7 +180,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionAppRead, org.ActionAppCreate, org.ActionAppUpdate, org.ActionAppDelete,
 			org.ActionInstallationRead, org.ActionInstallationDelete,
 			org.ActionInstanceRead, org.ActionInstanceRegister, org.ActionInstanceUpdate,
-			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead, org.ActionBotRegister, org.ActionProductRead, org.ActionProductWork, org.ActionProductManage, org.ActionProductOrder, org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend,
+			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRead, org.ActionBotRegister, org.ActionProductRead, org.ActionProductWork, org.ActionProductManage, org.ActionProductOrder, org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport, org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentComment, org.ActionDocumentWrite, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend,
 			org.ActionBotRename, org.ActionBotCreate,
 			org.ActionBotConfigure, org.ActionBotRecover, org.ActionBotTemplateRead,
 			org.ActionBotTemplatePublish,
@@ -188,6 +190,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 			org.ActionCodehubRepoRelease,
+			org.ActionCodehubRepoPropose,
 		},
 		org.RoleAdmin.Actions())
 	assert.Equal(t,
@@ -198,7 +201,7 @@ func TestRoleActions_GrantSets(t *testing.T) {
 			org.ActionOperatorRead, org.ActionAppRead, org.ActionInstallationRead, org.ActionInstanceRead,
 			org.ActionBotRead, org.ActionProductRead, org.ActionProductWork,
 			org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport,
-			org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentWrite,
+			org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead,
 			org.ActionBotRename, org.ActionBotCreate, org.ActionBotTemplateRead,
 			org.ActionExecutionProfileRead,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse,
@@ -333,7 +336,7 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionOperatorRead, org.ActionAppRead, org.ActionInstallationRead, org.ActionInstanceRead,
 			org.ActionBotRead, org.ActionProductRead, org.ActionProductWork,
 			org.ActionChatRead, org.ActionChatPost, org.ActionBotChat, org.ActionPresenceRead, org.ActionPresenceReport,
-			org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead, org.ActionDocumentWrite,
+			org.ActionWorkRead, org.ActionWorkGive, org.ActionWorkUpdate, org.ActionDocumentRead,
 			org.ActionBotRename, org.ActionBotCreate, org.ActionBotTemplateRead,
 			org.ActionExecutionProfileRead,
 			org.ActionCodehubRepoRead, org.ActionCodehubOrgUse,
@@ -344,12 +347,13 @@ func TestActionsFor_UnionsKnownRoles(t *testing.T) {
 			org.ActionOperatorReissue, org.ActionOperatorDelegate,
 			org.ActionAppCreate, org.ActionAppUpdate, org.ActionAppDelete,
 			org.ActionInstallationDelete, org.ActionInstanceRegister, org.ActionInstanceUpdate,
-			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRegister, org.ActionProductManage, org.ActionProductOrder, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend, org.ActionBotConfigure, org.ActionBotRecover,
+			org.ActionInstanceReissue, org.ActionInstanceDelete, org.ActionBotPlace, org.ActionBotRegister, org.ActionProductManage, org.ActionProductOrder, org.ActionDocumentComment, org.ActionDocumentWrite, org.ActionDocumentManage, org.ActionOrgEventRead, org.ActionOrgMailSend, org.ActionBotConfigure, org.ActionBotRecover,
 			org.ActionBotTemplatePublish, org.ActionBotExecutionRead,
 			org.ActionBotReplace,
 			org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 			org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 			org.ActionCodehubRepoRelease,
+			org.ActionCodehubRepoPropose,
 		},
 		org.ActionsFor([]string{"member", "admin"}))
 	assert.Empty(t, org.ActionsFor([]string{"superuser"}))
@@ -370,6 +374,7 @@ func TestRoleActions_AMemberReadsRepositoriesAndOnlyOwnersAndAdminsWrite(t *test
 		org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate, org.ActionCodehubRunnerAdminister,
 		org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete,
 		org.ActionCodehubRepoRelease,
+		org.ActionCodehubRepoPropose,
 	} {
 		assert.Contains(t, org.RoleOwner.Actions(), action)
 		assert.Contains(t, org.RoleAdmin.Actions(), action)
@@ -395,6 +400,7 @@ func TestIsAction_NamesNoCodehubAction(t *testing.T) {
 		org.ActionCodehubRepoRead, org.ActionCodehubRepoWrite, org.ActionCodehubRepoCreate,
 		org.ActionCodehubRepoRun, org.ActionCodehubRepoDelete, org.ActionCodehubOrgDelete,
 		org.ActionCodehubRepoRelease,
+		org.ActionCodehubRepoPropose,
 		org.ActionCodehubRunnerAdminister, org.ActionCodehubOrgUse,
 	} {
 		assert.False(t, org.IsAction(action), action)

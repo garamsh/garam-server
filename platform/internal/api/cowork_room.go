@@ -1,15 +1,17 @@
 package api
 
 import (
-	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // A chat room of an organization's Cowork (ADR-0293): its people and
@@ -40,12 +42,23 @@ func meetingToAPI(m document.Meeting, path []string) apigen.CoworkMeeting {
 	return out
 }
 
-// meetings shows meetings with the path of each one's page; a page
-// that is gone leaves its path to its title.
-func (s *Server) meetings(ctx context.Context, c *caller, ms []document.Meeting) []apigen.CoworkMeeting {
+// meetings shows the meetings whose page the caller may read, with the
+// path of each one's page. One whose page they may not read is left out
+// whole: that it was held, by whom and when is not theirs either
+// (ADR-0373). A page that is gone leaves its path to its title.
+func (s *Server) meetings(r *http.Request, c *caller, ms []document.Meeting) []apigen.CoworkMeeting {
+	readable := map[string]bool{}
+	if kept, err := visible(s, r, c, org.ActionDocumentRead, ms, func(m document.Meeting) grn.GRN { return docOf(c.org, m.Page) }); err == nil {
+		for _, m := range kept {
+			readable[m.Page] = true
+		}
+	}
 	out := make([]apigen.CoworkMeeting, 0, len(ms))
 	for _, m := range ms {
-		path, err := s.cowork.Trail(ctx, c.org, m.Page)
+		if !readable[m.Page] {
+			continue
+		}
+		path, err := s.cowork.Trail(r.Context(), c.org, m.Page)
 		if err != nil {
 			path = []string{m.Title}
 		}
@@ -54,14 +67,26 @@ func (s *Server) meetings(ctx context.Context, c *caller, ms []document.Meeting)
 	return out
 }
 
-func (s *Server) roomToAPI(ctx context.Context, c *caller, r document.Room) apigen.CoworkRoom {
-	out := apigen.CoworkRoom{
-		Members: roomMembersToAPI(r.Members), Joinable: roomMembersToAPI(r.Joinable),
-		Meetings: s.meetings(ctx, c, r.Meetings),
+// writeMeeting answers one meeting, and that there is none where its page
+// is no longer the caller's to read.
+func (s *Server) writeMeeting(w http.ResponseWriter, r *http.Request, c *caller, status int, m document.Meeting) {
+	shown := s.meetings(r, c, []document.Meeting{m})
+	if len(shown) == 0 {
+		writeError(w, document.ErrNoMeeting)
+		return
 	}
-	if r.Live != nil {
-		live := s.meetings(ctx, c, []document.Meeting{*r.Live})[0]
-		out.Live = &live
+	writeJSON(w, status, shown[0])
+}
+
+func (s *Server) roomToAPI(r *http.Request, c *caller, room document.Room) apigen.CoworkRoom {
+	out := apigen.CoworkRoom{
+		Members: roomMembersToAPI(room.Members), Joinable: roomMembersToAPI(room.Joinable),
+		Meetings: s.meetings(r, c, room.Meetings),
+	}
+	if room.Live != nil {
+		if live := s.meetings(r, c, []document.Meeting{*room.Live}); len(live) == 1 {
+			out.Live = &live[0]
+		}
 	}
 	return out
 }
@@ -87,7 +112,7 @@ func propsDraft(title *string, body *string, props *apigen.CoworkPropertyValues)
 
 // GetCoworkRoom answers who is in a room and its meetings.
 func (s *Server) GetCoworkRoom(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -97,12 +122,12 @@ func (s *Server) GetCoworkRoom(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.roomToAPI(r.Context(), c, room))
+	writeJSON(w, http.StatusOK, s.roomToAPI(r, c, room))
 }
 
 // SetCoworkRoomMembers sets who is in a room.
 func (s *Server) SetCoworkRoomMembers(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -122,12 +147,12 @@ func (s *Server) SetCoworkRoomMembers(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.roomToAPI(r.Context(), c, room))
+	writeJSON(w, http.StatusOK, s.roomToAPI(r, c, room))
 }
 
 // ListCoworkRoomMessages reads a room.
 func (s *Server) ListCoworkRoomMessages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, params apigen.ListCoworkRoomMessagesParams) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -150,6 +175,10 @@ func (s *Server) ListCoworkRoomMessages(w http.ResponseWriter, r *http.Request, 
 func (s *Server) PostCoworkRoomMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
 	c, err := s.coworkCall(r, orgSlug, org.ActionChatPost)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.mayOn(r, c, id, org.ActionDocumentComment); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -177,15 +206,18 @@ func (s *Server) postRoomMessage(w http.ResponseWriter, r *http.Request, who cha
 
 // botRoom is the call of a registered bot in a room it was added to: a
 // room it is not in answers as one that does not exist.
-func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id string) (chatSelf, error) {
+func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id, action string) (chatSelf, error) {
 	if s.cowork == nil {
 		return chatSelf{}, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
-	held, err := s.botCall(r, orgSlug, bot)
+	held, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		return chatSelf{}, err
 	}
-	who := chatSelf{org: orgGRN(orgSlug), me: held.String()}
+	who := chatSelf{org: orgGRN(orgSlug), me: held.GRN.String()}
+	if err := s.mayAsBot(r, who.org, held, id, action); err != nil {
+		return chatSelf{}, err
+	}
 	in, err := s.cowork.InRoom(r.Context(), who.org, id, who.me)
 	if err != nil {
 		return chatSelf{}, err
@@ -199,7 +231,7 @@ func (s *Server) botRoom(r *http.Request, orgSlug apigen.Org, bot apigen.Registe
 // ListBotCoworkRoomMessages reads a room as the bot that presents its
 // credential.
 func (s *Server) ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id apigen.CoworkNodeID, params apigen.ListBotCoworkRoomMessagesParams) {
-	who, err := s.botRoom(r, orgSlug, bot, id)
+	who, err := s.botRoom(r, orgSlug, bot, id, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -220,7 +252,7 @@ func (s *Server) ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Reques
 // PostBotCoworkRoomMessage says something in a room as the bot that
 // presents its credential.
 func (s *Server) PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id apigen.CoworkNodeID) {
-	who, err := s.botRoom(r, orgSlug, bot, id)
+	who, err := s.botRoom(r, orgSlug, bot, id, org.ActionDocumentComment)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -230,7 +262,7 @@ func (s *Server) PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request
 
 // StartCoworkPageMeeting starts a meeting in a room.
 func (s *Server) StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -245,33 +277,49 @@ func (s *Server) StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
+	if err := s.mayStartMeeting(r, c, id, body.Parent); err != nil {
+		writeError(w, err)
+		return
+	}
 	d := document.MeetingDraft{Page: page, Parent: body.Parent, NoteTaker: chatQuery(body.NoteTaker)}
-	m, err := s.cowork.StartMeeting(r.Context(), c.org, c.user.GRN.String(), id, d)
+	ctx, raised := s.recording(r.Context())
+	m, err := s.cowork.StartMeeting(ctx, c.org, c.user.GRN.String(), id, d)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, s.meetings(r.Context(), c, []document.Meeting{m})[0])
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeMeeting(w, r, c, http.StatusCreated, m)
 }
 
 // EndCoworkMeeting ends a meeting of a room.
 func (s *Server) EndCoworkMeeting(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, meeting apigen.CoworkMeetingID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	m, err := s.cowork.EndMeeting(r.Context(), c.org, id, meeting)
+	m, err := s.cowork.Meeting(r.Context(), c.org, id, meeting)
+	if err == nil && len(s.meetings(r, c, []document.Meeting{m})) == 0 {
+		err = document.ErrNoMeeting
+	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.meetings(r.Context(), c, []document.Meeting{m})[0])
+	if m, err = s.cowork.EndMeeting(r.Context(), c.org, id, meeting); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeMeeting(w, r, c, http.StatusOK, m)
 }
 
 // AddCoworkPageActionItem makes an action item of a meeting.
 func (s *Server) AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID, meeting apigen.CoworkMeetingID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -286,10 +334,74 @@ func (s *Server) AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request,
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.AddActionItem(r.Context(), c.org, c.user.GRN.String(), id, meeting, document.ActionItem{Todo: todo, Parent: body.Parent})
+	under, err := s.mayAddActionItem(r, c, id, meeting, body.Parent)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	ctx, raised := s.recording(r.Context())
+	n, err := s.cowork.AddActionItem(ctx, c.org, c.user.GRN.String(), id, meeting, document.ActionItem{Todo: todo, Parent: &under})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
+		writeError(w, err)
+		return
+	}
 	s.writePage(w, r, c, http.StatusCreated, n)
+}
+
+// mayStartMeeting refuses unless the caller may write where the meeting
+// page goes: under the parent the draft names, or else under the
+// room's own parent, which the caller was never asked about.
+func (s *Server) mayStartMeeting(r *http.Request, c *caller, room string, parent *string) error {
+	under, err := s.defaultParent(r, c, room, parent)
+	if err != nil {
+		return err
+	}
+	return s.mayUnder(r, c, under, org.ActionDocumentWrite)
+}
+
+// mayAddActionItem refuses unless the caller may write the meeting page,
+// which the action item is linked from, and where the to-do goes: under
+// the parent the draft names, or else under the meeting page's own. A
+// meeting page shared only to those listed keeps its action items under
+// itself, so they are shut as it is. It answers where the to-do goes.
+func (s *Server) mayAddActionItem(r *http.Request, c *caller, room, meeting string, parent *string) (string, error) {
+	m, err := s.cowork.Meeting(r.Context(), c.org, room, meeting)
+	if err != nil {
+		return "", err
+	}
+	page := m.Page
+	if err := s.mayOn(r, c, page, org.ActionDocumentWrite); err != nil {
+		return "", err
+	}
+	if parent == nil {
+		listed, err := s.cowork.ListedAbove(r.Context(), c.org, page)
+		if err != nil {
+			return "", err
+		}
+		if slices.Contains(listed, page) {
+			parent = &page
+		}
+	}
+	under, err := s.defaultParent(r, c, page, parent)
+	if err != nil {
+		return "", err
+	}
+	return under, s.mayUnder(r, c, under, org.ActionDocumentWrite)
+}
+
+// defaultParent is the page a new page goes under: parent where the
+// draft names one, and else the parent of the page from.
+func (s *Server) defaultParent(r *http.Request, c *caller, from string, parent *string) (string, error) {
+	if parent != nil {
+		return *parent, nil
+	}
+	n, err := s.cowork.Node(r.Context(), c.org, from)
+	if err != nil {
+		return "", err
+	}
+	return n.Parent, nil
 }

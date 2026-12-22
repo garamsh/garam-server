@@ -76,6 +76,10 @@ credential events through `listCredentialEvents`
   paged like every list. The policy service decides the action,
   current, as for the audit records.
 
+A message a bot posts by its delegated token records the owner it acted
+for beside the sender in the send event (`owner_grn`,
+[ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
+
 ## A bot acting on the browser-facing listener
 
 **Unbuilt.**

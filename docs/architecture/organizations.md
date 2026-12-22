@@ -36,6 +36,8 @@ Project member another org owns is refused stays in the domain as
 | `Project` | container for a unit of work |
 | `Membership` | user in an org; carries a `Role` (`owner`, `admin`, `member`) |
 | `Invitation` | single-use, expiring bearer token that admits a user into an org with a fixed role |
+| `GroupGrant` | a team's role (`admin` or `member`) on its organization or one of its projects, one per resource (ADR-0363) |
+| `AccessEntry` | one role a member holds, with its source (membership, team, project) and whether a bot holds it |
 
 The `Store` interface covers CRUD on each plus membership, cascade
 delete on `Organization`, and a count of what that delete would take
@@ -99,7 +101,10 @@ person** ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organizat
 
 - While active it is fed to the policy service as an `Iam::Bot` of the
   organization, never as its owner; `addGroupMember` and
-  `addProjectMember` give it the roles a group or project carries.
+  `addProjectMember` give it the roles a group or project carries. A
+  team's roles and grants reach it only while its owner is in the
+  same team ([ADR-0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md)
+  decision 6, [authz.md](./authz.md)).
 - Ending the registration, and the owner's leaving, remove its group
   and project memberships in the same transaction
   (`platform/migrations/000139_registered_bot_principal.up.sql`);
@@ -192,6 +197,34 @@ now, and one stored before the refusal existed stays removable.
 garam's `api/openapi.yaml`'s `addGroupMember`, `addProjectMember`,
 `removeGroupMember` and `removeProjectMember` descriptions state what a
 caller is answered.
+
+**A team is given a role on its own page, and a member's roles say
+where they come from**
+([ADR-0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md)).
+`putGroupGrant` stores a team's role on the organization or on one of
+its projects (`group_grants`, one row per team and resource, replaced
+by the next put), `deleteGroupGrant` removes it, and a `Group` carries
+its grants. A resource of another organization is refused, and a
+deleted team or project takes its grants with it. The platform writes
+each grant to the policy service as a link ([authz.md](./authz.md)),
+and a member added to or removed from the team holds or loses it as
+soon as the team's membership is delivered. `getMemberAccess` reads,
+in one query, every role a person or a bot holds in the organization:
+the membership's, each grant and each own role of a team they are in,
+and each project's own role, each with its source, and leaves out the
+teams and projects the caller may not read. A registered bot's team
+entry is `ownerNotInTeam`, and its project entry `ownerNotInProject`,
+while its owner is not in that team or project, and every entry of a
+suspended member, or of a bot whose owner is suspended, is
+`suspended`. Adding a member to a
+team that holds a grant asks `iam:policy.attach` as well.
+
+**A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
+decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service
+provider answering one organization per token, a SCIM User as a
+membership or an invitation, `active: false` as a suspension and
+`DELETE` as `removeOrgMember`, a SCIM Group as a team whose people the
+directory alone changes, and bots outside SCIM.
 
 **Deleting an organization reaches past this domain, and the schema is
 what performs it.** `DeleteOrg` issues one statement against `orgs`;
@@ -321,7 +354,10 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
 
 Accepted and not built: [ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
 replaces the list below once its migrations land. Until then, the list
-below is the Cowork. What it decides:
+below is the Cowork, except that access is decided per page by the
+policy service ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md), [authz.md](./authz.md)) and an
+organization's `coworkDefaultRole` is the role its members hold on a
+page nothing narrows. What it decides:
 
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,

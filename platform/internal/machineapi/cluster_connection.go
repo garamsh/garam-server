@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/machine"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/wire"
@@ -34,6 +35,12 @@ type ClusterConnection struct {
 	bots      bot.Service
 	endpoint  operator.TokenEndpoint
 	tokens    ConnectionTokens
+	// issuer accepts a bot's delegated token at the connection token
+	// route, at origin, which the proof names; nil accepts none
+	// (ADR-0374).
+	issuer *identity.Issuer
+	origin string
+	audit  CredentialAudit
 }
 
 var _ connectiongen.ServerInterface = (*ClusterConnection)(nil)
