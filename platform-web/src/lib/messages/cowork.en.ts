@@ -295,6 +295,7 @@ export const coworkEn = {
   "cowork.w.view.board": "Board",
   "cowork.w.view.calendar": "Calendar",
   "cowork.w.home": "Cowork home",
+  "cowork.w.rowMore": "Cowork menu",
   "cowork.w.newPage": "New page",
   "cowork.w.open": "Open",
   "cowork.w.botEdited": "{bot} edited · {when}",

@@ -920,9 +920,7 @@ function Screen({
         readOnly={!canEdit(role)}
       />
       {versions.fault && <Refusal>{versions.fault.message}</Refusal>}
-      {canEdit(role) && ownWire.kind === "page" && (
-        <ViewActions showView={showView} />
-      )}
+      {ownWire.kind === "page" && <ViewActions showView={showView} />}
       {picking && (
         <Palette
           pages={choices}

@@ -72,8 +72,8 @@ function Actions({
       )}
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={t("cowork.w.more")}
-          title={t("cowork.w.more")}
+          aria-label={t("cowork.w.rowMore")}
+          title={t("cowork.w.rowMore")}
           className={`${ACTION} right-8 max-md:right-9`}
         >
           <MoreHorizontal aria-hidden className="size-4" />

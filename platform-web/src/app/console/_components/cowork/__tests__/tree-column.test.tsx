@@ -143,11 +143,37 @@ describe("the Cowork row", () => {
     );
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.w.rowMore"] }),
+    );
     await user.click(
       screen.getByRole("menuitem", { name: en["cowork.w.trash"] }),
     );
 
     expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/trash");
+  });
+
+  it("offers no new page to a caller who may not write", () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite={false}
+        />
+        <CoworkRowActions />
+      </LocaleProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: en["cowork.w.rowMore"] }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: en["cowork.w.newPage"] }),
+    ).toBeNull();
   });
 });
