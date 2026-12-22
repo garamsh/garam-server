@@ -87,10 +87,10 @@ WITH RECURSIVE up AS (
 SELECT id FROM up WHERE listed_only ORDER BY depth;
 
 -- name: ListedWithin :many
--- The pages shared only to those listed under a page, itself not
--- counted, outside no trash in particular.
+-- The pages shared only to those listed among a page and the pages
+-- under it, in the trash or not.
 WITH RECURSIVE sub AS (
-    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.parent_id = @id
+    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
     UNION ALL
     SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
 )
@@ -537,8 +537,11 @@ ON CONFLICT (node_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role;
 SELECT token, published_by, published_at FROM cowork_publications WHERE node_id = @node_id;
 
 -- name: InsertPublication :exec
-INSERT INTO cowork_publications (node_id, org_grn, token, published_by) VALUES (@node_id, @org_grn, @token, @published_by)
-ON CONFLICT (node_id) DO NOTHING;
+-- The link keeps the restrictions the page was under when its manager
+-- published it. Published again, it keeps the ones of now.
+INSERT INTO cowork_publications (node_id, org_grn, token, published_by, restricted)
+VALUES (@node_id, @org_grn, @token, @published_by, @restricted::uuid[])
+ON CONFLICT (node_id) DO UPDATE SET restricted = EXCLUDED.restricted;
 
 -- name: DeletePublication :exec
 DELETE FROM cowork_publications WHERE node_id = @node_id AND org_grn = @org_grn;
@@ -546,7 +549,7 @@ DELETE FROM cowork_publications WHERE node_id = @node_id AND org_grn = @org_grn;
 -- name: GetPublished :one
 -- A published page, while it is a page outside the trash.
 SELECT n.title, n.body, n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
-       n.id AS page_id, n.org_grn, n.parent_id, o.name AS org_name, n.changed_at
+       n.id AS page_id, n.org_grn, n.parent_id, o.name AS org_name, n.changed_at, p.restricted
 FROM cowork_publications p JOIN cowork_nodes n ON n.id = p.node_id JOIN orgs o ON o.grn = n.org_grn
 WHERE p.token = @token;
 
@@ -662,7 +665,8 @@ LIMIT @max;
 -- name: ListSharedWith :many
 -- The pages shared with a recipient, the latest shared first: a node
 -- while it is outside the trash and the recipient is still a member or
--- an active bot of its organization, and a copy while it is kept.
+-- an active bot of its organization, and a copy while its owner and the
+-- recipient are both active in one organization.
 SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node, s.node_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
@@ -674,7 +678,7 @@ LEFT JOIN cowork_copies c ON c.id = s.copy_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
 WHERE s.recipient_grn = @recipient_grn
-  AND (s.copy_id IS NOT NULL OR (
+  AND (cowork_shares_an_org(c.owner_grn, s.recipient_grn) OR (
         n.trashed_at IS NULL
         AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
           OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))))
@@ -687,8 +691,8 @@ SELECT s.id, s.role, s.shared_at, s.node_id, s.copy_id, coalesce(n.org_grn, ''):
        coalesce(o.name, '')::text AS org_name, coalesce(n.kind, '')::text AS kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
        n.parent_id,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
-       (n.id IS NULL OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
-          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))::boolean AS reaches
+       coalesce(cowork_shares_an_org(c.owner_grn, s.recipient_grn) OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'), false)::boolean AS reaches
 FROM cowork_shares s
 LEFT JOIN cowork_nodes n ON n.id = s.node_id
 LEFT JOIN cowork_copies c ON c.id = s.copy_id

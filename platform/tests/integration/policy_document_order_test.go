@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +16,8 @@ import (
 )
 
 // orderSender records, in the order the pass made them, what the pass
-// sent: an entity as "entity <id>", a page's access as "<kind> <doc>".
+// sent: an entity as "entity <id>", one that is gone as "gone <id>", a
+// page's access as "<kind> <doc>".
 type orderSender struct {
 	policyfeed.Sender
 	calls []string
@@ -25,7 +27,11 @@ type orderSender struct {
 
 func (s *orderSender) Send(_ context.Context, _ int64, entries []policyfeed.Entry) ([]policyfeed.Refusal, error) {
 	for _, e := range entries {
-		s.calls = append(s.calls, "entity "+e.Entity.ID)
+		word := "entity "
+		if e.State == nil {
+			word = "gone "
+		}
+		s.calls = append(s.calls, word+e.Entity.ID)
 	}
 	return nil, nil
 }
@@ -129,49 +135,123 @@ func TestPolicyDelivery_NoPageIsSentBeforeItsRestrictionAcrossBatches(t *testing
 	assert.Equal(t, len(pages), entities, "every page is sent")
 }
 
-// TestPolicyDelivery_ARefusedRestrictionWithholdsItsPageAndStopsNoOther
-// holds that a restriction the service refuses for good is set aside,
-// that its page's entity is not sent, and that another page and an
-// organization's entity are still delivered.
-func TestPolicyDelivery_ARefusedRestrictionWithholdsItsPageAndStopsNoOther(t *testing.T) {
+// refusedWorld is a feed with nothing pending, an organization whose
+// page top holds the page under, and beside them the page other; top is
+// shared with kim, who edits it, and the service refuses its restriction
+// for good.
+func refusedWorld(t *testing.T) (p *pgxpool.Pool, sender *refusing, pass func() policyfeed.Result) {
+	t.Helper()
 	ctx := context.Background()
-	p := pool(t)
+	p = pool(t)
 	truncate(t, p)
 	_, err := policyfeedpg.New(p).Start(ctx)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = policyfeedpg.New(p).Stop(ctx) })
-
-	const org = "grn:root/iam/org/order"
-	pages := orderPages(t, p, org, 2)
-
-	sender := &orderSender{}
-	_, err = policyfeedpg.NewStore(p).Deliver(ctx, policyfeed.BatchLimit, &refusing{orderSender: sender, page: pages[0]})
-	require.NoError(t, err)
-
-	var entityMarks, setAside int
-	require.NoError(t, p.QueryRow(ctx, `SELECT count(*) FROM policy_outbox
-		WHERE entity_type = 'Iam::Document' AND entity_id LIKE '%' || $1`, pages[0]).Scan(&entityMarks))
-	require.NoError(t, p.QueryRow(ctx, `SELECT count(*) FROM policy_outbox
-		WHERE entity_type = 'Iam::DocumentAccess' AND entity_id LIKE 'restrict %' || $1
-		AND set_aside_at IS NOT NULL AND set_aside_code <> ''`, pages[0]).Scan(&setAside))
-	assert.Equal(t, 1, entityMarks, "the withheld page's mark is kept pending")
-	assert.Equal(t, 1, setAside, "the refused restriction is set aside with its code")
-	for _, c := range sender.calls {
-		assert.False(t, strings.HasSuffix(c, pages[0]), "nothing of the refused page is sent: %s", c)
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'order', now(), now())`, refusedOrg)
+	for _, page := range []struct {
+		id, position string
+		parent       any
+	}{{refusedTop, "a", nil}, {refusedUnder, "a", refusedTop}, {refusedOther, "b", nil}} {
+		execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, kind, author_grn, editor_grn, size, position, parent_id)
+			VALUES ($1, $2, 'Page', 'page', $3, $3, 0, $4, $5)`, page.id, refusedOrg, refusedKim, page.position, page.parent)
 	}
-	assert.Contains(t, strings.Join(sender.calls, "\n"), "entity grn:", "the rest of the pass is delivered")
-	sent := false
-	for _, c := range sender.calls {
-		sent = sent || (strings.HasPrefix(c, "entity ") && strings.HasSuffix(c, "/document/"+pages[1]))
+	execSQL(t, p, `INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES ($1, $2, 'edit', $2)`, refusedTop, refusedKim)
+	sender = &refusing{orderSender: &orderSender{}, page: refusedTop}
+	pass = func() policyfeed.Result {
+		t.Helper()
+		sender.calls = nil
+		result, err := policyfeedpg.NewStore(p).Deliver(ctx, policyfeed.BatchLimit, sender)
+		require.NoError(t, err)
+		return result
 	}
-	assert.True(t, sent, "the other page is delivered: %v", sender.calls)
+	pass()
+	require.Contains(t, sender.calls, "entity "+refusedDoc(refusedTop), "the control: the service holds the page")
+	require.Contains(t, sender.calls, "entity "+refusedDoc(refusedUnder))
+	return p, sender, pass
+}
 
-	// A later pass leaves the withheld page where it is, not read again.
-	sender.calls = nil
-	_, err = policyfeedpg.NewStore(p).Deliver(ctx, policyfeed.BatchLimit, &refusing{orderSender: sender, page: pages[0]})
-	require.NoError(t, err)
-	for _, c := range sender.calls {
-		assert.False(t, strings.HasSuffix(c, pages[0]), "nothing of the refused page is sent: %s", c)
+const (
+	refusedOrg   = "grn:root/iam/org/order"
+	refusedKim   = "grn:root/iam/user/kim"
+	refusedTop   = "c0000000-0000-0000-0000-000000000001"
+	refusedUnder = "c0000000-0000-0000-0000-000000000002"
+	refusedOther = "c0000000-0000-0000-0000-000000000003"
+)
+
+func refusedDoc(id string) string { return "grn:order/iam/document/" + id }
+
+// TestPolicyDelivery_ARefusedRestrictionShutsItsPageAndWhatIsUnderIt
+// holds the closed side of ADR-0373 decision 8: where the service refuses
+// a restriction for good, the page and the pages under it are taken out
+// of the service, which denies them to everyone, the refusal is kept with
+// its code, and the pages beside them go on being delivered.
+func TestPolicyDelivery_ARefusedRestrictionShutsItsPageAndWhatIsUnderIt(t *testing.T) {
+	p, sender, pass := refusedWorld(t)
+	execSQL(t, p, `UPDATE cowork_nodes SET listed_only = true WHERE id = $1`, refusedTop)
+	execSQL(t, p, `SELECT policy_outbox_mark('Iam::Document', $1)`, refusedDoc(refusedOther))
+
+	result := pass()
+	require.Len(t, result.DocumentSetAside, 1, "the pass says what was refused")
+	assert.Equal(t, refusedDoc(refusedTop), result.DocumentSetAside[0].Access.Doc)
+	assert.Contains(t, sender.calls, "gone "+refusedDoc(refusedTop), "the page is taken out in the same pass")
+	assert.Contains(t, sender.calls, "entity "+refusedDoc(refusedOther), "the page beside it is delivered")
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM policy_outbox
+		WHERE entity_id = 'restrict `+refusedDoc(refusedTop)+`' AND set_aside_code <> ''`), "the refusal is kept with its code")
+	gone := sender.calls
+	pass()
+	gone = append(gone, sender.calls...)
+	assert.Contains(t, gone, "gone "+refusedDoc(refusedUnder), "and so is what is under it")
+	assert.Zero(t, pass().Marks, "a restriction set aside is not tried again by itself")
+
+	// A page made or moved under it is shut with it, and one that leaves
+	// comes back.
+	execSQL(t, p, `UPDATE cowork_nodes SET parent_id = $1 WHERE id = $2`, refusedTop, refusedOther)
+	pass()
+	assert.Contains(t, sender.calls, "gone "+refusedDoc(refusedOther), "a page moved under it is shut")
+	execSQL(t, p, `UPDATE cowork_nodes SET parent_id = NULL WHERE id = $1`, refusedOther)
+	pass()
+	assert.Contains(t, sender.calls, "entity "+refusedDoc(refusedOther), "one moved out is fed again")
+}
+
+// TestPolicyDelivery_ARefusedRestrictionHoldsBackNoShareTakenBack holds
+// that a share lowered or taken back is delivered while the restriction
+// of its page is refused, in the pass that refuses it and after.
+func TestPolicyDelivery_ARefusedRestrictionHoldsBackNoShareTakenBack(t *testing.T) {
+	p, sender, pass := refusedWorld(t)
+	share := policyfeed.DocumentShare + " " + refusedDoc(refusedTop)
+	execSQL(t, p, `UPDATE cowork_nodes SET listed_only = true WHERE id = $1`, refusedTop)
+	execSQL(t, p, `UPDATE cowork_shares SET role = 'view'`)
+	pass()
+	assert.Contains(t, sender.calls, share, "lowered in the pass that is refused")
+	pass()
+	execSQL(t, p, `DELETE FROM cowork_shares`)
+	pass()
+	assert.Contains(t, sender.calls, share, "taken back while it is set aside")
+	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM policy_outbox WHERE entity_id LIKE 'share %'`), "none is left pending")
+}
+
+// TestPolicyDelivery_APageComesBackOnceItsRefusedRestrictionIsTaken holds
+// that the page and what is under it are fed again, after the forbid,
+// once the restriction is sent anew and taken, and once it is lifted.
+func TestPolicyDelivery_APageComesBackOnceItsRefusedRestrictionIsTaken(t *testing.T) {
+	for name, again := range map[string]string{
+		"sent anew": `SELECT policy_outbox_mark('Iam::DocumentAccess', 'restrict ` + refusedDoc(refusedTop) + `')`,
+		"lifted":    `UPDATE cowork_nodes SET listed_only = false WHERE id = '` + refusedTop + `'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, sender, pass := refusedWorld(t)
+			execSQL(t, p, `UPDATE cowork_nodes SET listed_only = true WHERE id = $1`, refusedTop)
+			pass()
+			pass()
+			sender.page = "none"
+			execSQL(t, p, again)
+			pass()
+			restrict := slices.Index(sender.calls, policyfeed.DocumentRestrict+" "+refusedDoc(refusedTop))
+			require.GreaterOrEqual(t, restrict, 0, "%v", sender.calls)
+			for _, id := range []string{refusedTop, refusedUnder} {
+				assert.Greater(t, slices.Index(sender.calls, "entity "+refusedDoc(id)), restrict, "fed after it: %v", sender.calls)
+			}
+		})
 	}
 }
 

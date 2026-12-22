@@ -245,6 +245,35 @@ func pageChangeFromAPI(body apigen.CoworkPageChange) document.NodeChange {
 	return document.NodeChange{Title: body.Title, Body: body.Body, Version: body.Version}
 }
 
+// readableChildren is one page of the children of parent that the caller
+// may read, and the token of the next. It reads on past the ones they may
+// not, so the token names the last page shown and never one they were not.
+func (s *Server) readableChildren(r *http.Request, c *caller, parent string, p listfilter.Page) ([]document.Node, *string, error) {
+	f := p.Filter()
+	after := document.Cursor{Position: f.After.Key, ID: f.After.ID}
+	var kept []document.Node
+	for {
+		nodes, err := s.cowork.Children(r.Context(), c.org, parent, after, f.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		shown, err := s.visible(r, c)(r.Context(), nodes)
+		if err != nil {
+			return nil, nil, err
+		}
+		kept = append(kept, shown...)
+		if len(nodes) < f.Limit || len(kept) >= f.Limit {
+			break
+		}
+		last := nodes[len(nodes)-1]
+		after = document.Cursor{Position: last.Position, ID: last.ID}
+	}
+	kept, next := listfilter.Cut(kept[:min(len(kept), f.Limit)], p, func(n document.Node) listfilter.Cursor {
+		return listfilter.Cursor{Key: n.Position, ID: n.ID}
+	})
+	return kept, next, nil
+}
+
 // ListCoworkPages lists the children of a page, or the trash.
 func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkPagesParams) {
 	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
@@ -280,16 +309,8 @@ func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug
 			return
 		}
 	}
-	f := p.Filter()
-	nodes, err := s.cowork.Children(r.Context(), c.org, chatQuery(params.Parent), document.Cursor{Position: f.After.Key, ID: f.After.ID}, f.Limit)
+	nodes, next, err := s.readableChildren(r, c, chatQuery(params.Parent), p)
 	if err != nil {
-		writeError(w, err)
-		return
-	}
-	nodes, next := listfilter.Cut(nodes, p, func(n document.Node) listfilter.Cursor {
-		return listfilter.Cursor{Key: n.Position, ID: n.ID}
-	})
-	if nodes, err = s.visible(r, c)(r.Context(), nodes); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -482,13 +503,13 @@ func (s *Server) MoveCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	if err := s.mayMove(r, c, id, chatQuery(body.Parent)); err != nil {
+	move, err := s.mayMove(r, c, id, document.NodeMove{Parent: chatQuery(body.Parent), After: chatQuery(body.After)})
+	if err != nil {
 		writeError(w, err)
 		return
 	}
 	ctx, raised := s.recording(r.Context())
-	n, err := s.cowork.MoveNode(ctx, c.org, c.user.GRN.String(), id,
-		document.NodeMove{Parent: chatQuery(body.Parent), After: chatQuery(body.After)})
+	n, err := s.cowork.MoveNode(ctx, c.org, c.user.GRN.String(), id, move)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -527,11 +548,12 @@ func (s *Server) RestoreCoworkPage(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	if err := s.mayRestore(r, c, id); err != nil {
+	asked, err := s.mayRestore(r, c, id)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.RestoreNode(r.Context(), c.org, c.user.GRN.String(), id)
+	n, err := s.cowork.RestoreNode(r.Context(), c.org, c.user.GRN.String(), id, asked)
 	if err != nil {
 		writeError(w, err)
 		return

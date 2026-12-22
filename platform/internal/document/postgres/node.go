@@ -875,6 +875,33 @@ func (s *Store) ParentSheets(ctx context.Context, org grn.GRN, ids []string) (ma
 	return out, nil
 }
 
+// sameChain refuses unless the pages shared only to those listed among
+// the page pid and the pages above it are the ones checked, none for the
+// top: what a caller was asked about is what the write holds to. The
+// organization's lock (LockMoves) is held, so they stay so.
+func sameChain(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, checked []string) error {
+	var held []string
+	if pid.Valid {
+		rows, err := q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: pid})
+		if err != nil {
+			return pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
+		}
+		held = uuidStrings(rows)
+	}
+	return sameIDs(held, checked)
+}
+
+// sameIDs refuses unless held and checked name the same pages.
+func sameIDs(held, checked []string) error {
+	held, checked = slices.Clone(held), slices.Clone(checked)
+	slices.Sort(held)
+	slices.Sort(checked)
+	if !slices.Equal(held, checked) {
+		return document.ErrSubtreeChanged
+	}
+	return nil
+}
+
 // keepsManagers runs change and refuses it with ErrNoManager where it
 // leaves a page shared only to those listed, pid or one under it, with
 // nobody to manage it that had somebody before (ADR-0373 decision 6).
@@ -958,6 +985,13 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 		if err != nil {
 			return err
 		}
+		was, _ := parentID(cur.Parent, document.ErrUnknownParent)
+		if err := sameChain(ctx, q, org, was, m.Left); err != nil {
+			return err
+		}
+		if err := sameChain(ctx, q, org, parent, m.Joined); err != nil {
+			return err
+		}
 		if m.Parent != "" {
 			if m.Parent == cur.ID {
 				return document.ErrIntoSelf
@@ -995,11 +1029,7 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 		// whoever holds its link: the public links of it and of what is
 		// under it are taken back, as they are where the page above is
 		// restricted, and a manager publishes again what is to be public.
-		listed, err := q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: parent})
-		if err != nil {
-			return pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
-		}
-		if len(listed) == 0 {
+		if len(m.Joined) == 0 {
 			return nil
 		}
 		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
@@ -1015,6 +1045,9 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, checked []string) (document.Node, error) {
 	var trashed document.Node
 	err := s.tx(ctx, org, "trash page", func(q *db.Queries) error {
+		if err := lockWhole(ctx, q, org, id); err != nil {
+			return err
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
@@ -1032,6 +1065,11 @@ func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, c
 		if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: true, OrgGrn: org.String(), ID: pid}); err != nil {
 			return pgxerr.Classify(err, "trash page", nil, nil)
 		}
+		// A page in the trash is public to nobody, and one that comes back
+		// out of it is published again by who manages it then.
+		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "take back the public links", nil, nil)
+		}
 		if err := q.MarkTrashed(ctx, db.MarkTrashedParams{OrgGrn: org.String(), ID: pid, EditorGrn: editor}); err != nil {
 			return pgxerr.Classify(err, "trash page", nil, nil)
 		}
@@ -1046,9 +1084,12 @@ func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, c
 
 // RestoreNode implements document.NodeStore. A page whose parent is in
 // the trash too comes back at the top, last.
-func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string) (document.Node, error) {
+func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string, asked document.NodeRestore) (document.Node, error) {
 	var restored document.Node
 	err := s.tx(ctx, org, "restore page", func(q *db.Queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
@@ -1057,6 +1098,11 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string)
 			return document.ErrNotTrashed
 		}
 		pid, _ := nodeID(cur.ID)
+		// A page that went to the trash before its links were taken back
+		// with it loses them on the way out.
+		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "take back the public links", nil, nil)
+		}
 		if cur.Parent != "" {
 			p, err := readHeld(ctx, q, org, mustID(cur.Parent))
 			if err != nil {
@@ -1064,6 +1110,12 @@ func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string)
 			}
 			if p.TrashedAt != nil {
 				// Its parent stays where it is: the page leaves it.
+				if !asked.ToTop {
+					return document.ErrSubtreeChanged
+				}
+				if err := sameChain(ctx, q, org, mustID(cur.Parent), asked.Left); err != nil {
+					return err
+				}
 				return restoreAtTop(ctx, q, org, editor, cur, &restored)
 			}
 		}
@@ -1127,6 +1179,9 @@ func lastPosition(ctx context.Context, q *db.Queries, org grn.GRN, parent pgtype
 // PurgeNode implements document.NodeStore.
 func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool, checked []string) error {
 	return s.tx(ctx, org, "purge page", func(q *db.Queries) error {
+		if err := lockWhole(ctx, q, org, id); err != nil {
+			return err
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
@@ -1386,27 +1441,32 @@ func (s *Store) Trail(ctx context.Context, org grn.GRN, id string) ([]string, er
 	return append(out, n.Title), nil
 }
 
-// sameListed refuses unless the pages shared only to those listed under
-// the page pid are the ones checked: the set a caller was asked about is
-// the set a delete takes, or it takes none. The subtree is locked before
-// it is read, so no page under it is restricted, moved in or made
-// between this read and the delete.
-func sameListed(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, checked []string) error {
-	if err := lockSubtree(ctx, q, org, pid); err != nil {
+// lockWhole takes the organization's lock and then the page id and every
+// page under it, in one order and the page itself among them, for a
+// delete: no page under it is restricted, moved in or made between what
+// the delete reads and what it takes, and two deletes that meet wait for
+// one another.
+func lockWhole(ctx context.Context, q *db.Queries, org grn.GRN, id string) error {
+	pid, err := nodeID(id)
+	if err != nil {
 		return err
 	}
+	if err := q.LockMoves(ctx, org.String()); err != nil {
+		return pgxerr.Classify(err, "lock moves", nil, nil)
+	}
+	return lockSubtree(ctx, q, org, pid)
+}
+
+// sameListed refuses unless the pages shared only to those listed among
+// the page pid and the pages under it are the ones checked: the set a
+// caller was asked about is the set a delete takes, or it takes none.
+// The subtree is locked by then (lockWhole).
+func sameListed(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, checked []string) error {
 	rows, err := q.ListedWithin(ctx, db.ListedWithinParams{OrgGrn: org.String(), ID: pid})
 	if err != nil {
 		return pgxerr.Classify(err, "read the restrictions under the page", nil, nil)
 	}
-	held := uuidStrings(rows)
-	want := slices.Clone(checked)
-	slices.Sort(held)
-	slices.Sort(want)
-	if !slices.Equal(held, want) {
-		return document.ErrSubtreeChanged
-	}
-	return nil
+	return sameIDs(uuidStrings(rows), checked)
 }
 
 // lockSubtree locks the page pid and every page under it. A page made

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -38,24 +39,16 @@ const holdFeed = `SELECT enabled FROM policy_feed FOR UPDATE SKIP LOCKED`
 
 // readMarks reads a batch of pending marks. A page's restriction goes
 // first, so a batch cut at the limit never leaves a restriction for a
-// later pass behind the entities and shares of the pages it shuts. The
-// entity, the listing and the shares of a page whose restriction is set
-// aside are not read: the service holds no restriction for them, and a
-// page it learns of without one is open to the default role. They stay
-// pending, and are read once the restriction is marked again and
-// delivered.
+// later pass behind the entities and shares of the pages it shuts. Its
+// shares and an organization's default role go last: a principal whose
+// role is lowered leaves the page's listing of the higher role, which the
+// restriction reads, before a permit is touched, and one whose role is
+// raised is given nothing before the listing says so.
 const readMarks = `
 SELECT o.entity_type, o.entity_id, o.generation FROM policy_outbox o
 WHERE o.set_aside_at IS NULL
-  AND NOT EXISTS (
-	SELECT 1 FROM policy_outbox r
-	WHERE r.entity_type = 'Iam::DocumentAccess' AND r.set_aside_at IS NOT NULL
-	  AND r.entity_id = 'restrict ' || CASE o.entity_type
-			WHEN 'Iam::Document' THEN o.entity_id
-			WHEN 'Iam::Listing' THEN replace(o.entity_id, '/iam/listing/', '/iam/document/')
-			WHEN 'Iam::DocumentAccess' THEN split_part(o.entity_id, ' ', 2)
-		END)
-ORDER BY (o.entity_type = 'Iam::DocumentAccess' AND o.entity_id LIKE 'restrict %') DESC,
+ORDER BY CASE WHEN o.entity_type <> 'Iam::DocumentAccess' THEN 1
+              WHEN o.entity_id LIKE 'restrict %' THEN 0 ELSE 2 END,
 	o.entity_type, o.entity_id
 LIMIT $1`
 
@@ -138,22 +131,32 @@ func deliver(
 	if err != nil {
 		return result, err
 	}
-	// A restriction the service refuses for good is set aside. The
-	// pass does not go past it for its page: the entity and the shares
-	// of that page are not sent, which is the page held shut to the
-	// service as it was before the pass.
-	var withheld map[string]bool
+	// A restriction the service refuses for good is set aside here, before
+	// the entities are read: the page and what is under it then read as
+	// pages that are not there (policy_document_shut), so they are not
+	// sent, and setting it aside marks each of them, so the next pass takes
+	// out of the service the ones it already holds. The page ends shut to
+	// everyone. Its shares go on being delivered: one taken back or lowered
+	// is taken back whatever became of the restriction, and none opens a
+	// page the service does not hold.
 	if len(restrictions) > 0 {
 		if result.DocumentSetAside, err = sender.SendDocumentAccess(ctx, restrictions); err != nil {
 			return result, err
 		}
-		withheld = make(map[string]bool, len(result.DocumentSetAside))
-		for _, r := range result.DocumentSetAside {
-			withheld[r.Access.Doc] = true
-		}
 	}
-	if len(withheld) > 0 {
-		entityMarks, docMarks, marks = withhold(withheld, entityMarks, docMarks, marks)
+	if len(result.DocumentSetAside) > 0 {
+		refused := make(map[string]bool, len(result.DocumentSetAside))
+		for _, r := range result.DocumentSetAside {
+			refused[r.Access.Doc] = true
+		}
+		isRefused := func(m mark) bool {
+			return isRestriction(m) && refused[strings.TrimPrefix(m.entity.ID, policyfeed.DocumentRestrict+" ")]
+		}
+		set := slices.DeleteFunc(slices.Clone(marks), func(m mark) bool { return !isRefused(m) })
+		if err := settleMarks(ctx, tx, set, policyfeed.Result{DocumentSetAside: result.DocumentSetAside}); err != nil {
+			return result, err
+		}
+		marks = slices.DeleteFunc(marks, isRefused)
 	}
 	entries, err := readEntries(ctx, tx, entityMarks)
 	if err != nil {
@@ -207,59 +210,34 @@ func deliver(
 	if err != nil {
 		return result, err
 	}
+	settled := result
+	settled.DocumentSetAside = nil
 	if len(access) > 0 {
-		refused, err := sender.SendDocumentAccess(ctx, access)
-		if err != nil {
+		if settled.DocumentSetAside, err = sender.SendDocumentAccess(ctx, access); err != nil {
 			return result, err
 		}
-		result.DocumentSetAside = append(result.DocumentSetAside, refused...)
+		result.DocumentSetAside = append(result.DocumentSetAside, settled.DocumentSetAside...)
 	}
-	return result, settleMarks(ctx, tx, marks, result)
+	return result, settleMarks(ctx, tx, marks, settled)
+}
+
+// isRestriction reports whether m is the mark of a page's restriction.
+func isRestriction(m mark) bool {
+	return m.entity.Type == policyfeed.DocumentAccessType &&
+		strings.HasPrefix(m.entity.ID, policyfeed.DocumentRestrict+" ")
 }
 
 // splitRestrictions separates the marks of a page's restriction from
 // the other marks of a page's access.
 func splitRestrictions(marks []mark) (restrict, others []mark) {
 	for _, m := range marks {
-		if strings.HasPrefix(m.entity.ID, policyfeed.DocumentRestrict+" ") {
+		if isRestriction(m) {
 			restrict = append(restrict, m)
 		} else {
 			others = append(others, m)
 		}
 	}
 	return restrict, others
-}
-
-// withhold takes out of the pass the entity and the shares of the pages
-// whose restriction was refused, and out of the marks the pass settles,
-// so the marks stay pending. A restriction is kept: settleMarks sets it
-// aside.
-func withhold(
-	pages map[string]bool, entities, documents, marks []mark,
-) (entitiesLeft, documentsLeft, marksLeft []mark) {
-	held := func(m mark) bool {
-		switch m.entity.Type {
-		case policyfeed.DocumentType:
-			return pages[m.entity.ID]
-		case policyfeed.ListingType:
-			return pages[strings.Replace(m.entity.ID, "/iam/listing/", "/iam/document/", 1)]
-		case policyfeed.DocumentAccessType:
-			kind, rest, _ := strings.Cut(m.entity.ID, " ")
-			doc, _, _ := strings.Cut(rest, " ")
-			return kind == policyfeed.DocumentShare && pages[doc]
-		}
-		return false
-	}
-	keep := func(in []mark) []mark {
-		var out []mark
-		for _, m := range in {
-			if !held(m) {
-				out = append(out, m)
-			}
-		}
-		return out
-	}
-	return keep(entities), keep(documents), keep(marks)
 }
 
 // refusal is why the service refused a link, which a mark is kept for.
@@ -740,6 +718,30 @@ func (s *Store) TeamLinkState(ctx context.Context, id string) (policyfeed.LinkSt
 	if err != nil {
 		return policyfeed.LinkApplied,
 			errorx.Wrap(pgxerr.Classify(err, "read team link mark", nil, nil), "await team grant")
+	}
+	switch {
+	case setAside > 0:
+		return policyfeed.LinkSetAside, nil
+	case pending > 0:
+		return policyfeed.LinkPending, nil
+	}
+	return policyfeed.LinkApplied, nil
+}
+
+const documentAccessState = `
+SELECT count(*) FILTER (WHERE set_aside_at IS NULL),
+       count(*) FILTER (WHERE set_aside_at IS NOT NULL)
+FROM policy_outbox
+WHERE entity_type = 'Iam::DocumentAccess' AND entity_id = $1`
+
+// DocumentAccessState reports where the mark of a page's access stands
+// in the outbox.
+func (s *Store) DocumentAccessState(ctx context.Context, id string) (policyfeed.LinkState, error) {
+	var pending, setAside int64
+	err := s.pool.QueryRow(ctx, documentAccessState, id).Scan(&pending, &setAside)
+	if err != nil {
+		return policyfeed.LinkApplied,
+			errorx.Wrap(pgxerr.Classify(err, "read page access mark", nil, nil), "await page access")
 	}
 	switch {
 	case setAside > 0:

@@ -4,9 +4,12 @@ package integration_test
 
 import (
 	"context"
+	"encoding/base64"
+	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -292,9 +295,13 @@ func TestDocumentAccess_ATeamIsNotDeletedWhileItIsTheOnlyManagerOfAListedPage(t 
 		"listedOnly": true,
 	})
 	require.Equal(t, http.StatusOK, status, out)
-	execSQL(t, w.pool, `DELETE FROM cowork_shares WHERE node_id = $1 AND recipient_grn <> $2`, id, w.eng.String())
-	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
-		"the service holds the list without ada")
+	// dee, who manages it through the team, takes ada off the list, so the
+	// team is all that is left on it.
+	status, out = w.as("dee", http.MethodPut, nodes+"/"+id+"/sharing", map[string]any{
+		"shares":     []map[string]any{{"recipient": w.eng.String(), "role": "manage"}},
+		"listedOnly": true,
+	})
+	require.Equal(t, http.StatusOK, status, out)
 
 	status, out = w.as("ada", http.MethodDelete, "/v1/orgs/acme/groups/eng", nil)
 	assert.Equal(t, http.StatusBadRequest, status, "the only manager is not deleted: %v", out)
@@ -354,7 +361,10 @@ func TestDocumentAccess_APageRouteNotServedYetAsksThePageFirst(t *testing.T) {
 func TestDocumentAccess_PurgingAsksManageOnWhatIsRestrictedUnderThePage(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("edit")
-	top := w.page("Plans", "page")
+	// The page is bob's own, so what stops him is what he does not manage
+	// and not a page he did not write.
+	status, top := w.as("bob", http.MethodPost, pages, map[string]any{"title": "Plans"})
+	require.Equal(t, http.StatusCreated, status, top)
 	topID := top["id"].(string)
 	hidden := w.child("Budget", topID)
 	status, out := w.share(hidden["id"].(string), map[string]any{
@@ -365,6 +375,16 @@ func TestDocumentAccess_PurgingAsksManageOnWhatIsRestrictedUnderThePage(t *testi
 		"listedOnly": true,
 	})
 	require.Equal(t, http.StatusOK, status, out)
+
+	// Control: a page of his own with nothing restricted under it he does
+	// purge.
+	status, free := w.as("bob", http.MethodPost, pages, map[string]any{"title": "Free"})
+	require.Equal(t, http.StatusCreated, status, free)
+	freeID := free["id"].(string)
+	status, out = w.as("bob", http.MethodDelete, pages+"/"+freeID, nil)
+	require.Equal(t, http.StatusOK, status, out)
+	status, out = w.as("bob", http.MethodPost, nodes+"/"+freeID+"/purge", nil)
+	require.Equal(t, http.StatusNoContent, status, out)
 
 	status, out = w.as("bob", http.MethodDelete, pages+"/"+topID, nil)
 	require.Equal(t, http.StatusOK, status, "an editor of what is under it trashes it: %v", out)
@@ -407,4 +427,128 @@ func TestDocumentAccess_ATodoMadeWithoutAnAssigneeIsTheCreatorsToDo(t *testing.T
 	status, list := w.as("bob", http.MethodGet, "/v1/orgs/acme/cowork/my-todos", nil)
 	require.Equal(t, http.StatusOK, status, list)
 	assert.True(t, mentions(list, "Pay the invoice"), "the to-do is in the creator's list: %v", list)
+}
+
+// TestDocumentAccess_AMeetingWhosePageIsNotTheCallersIsNotThere holds
+// that a room tells who may not read a meeting's page nothing of the
+// meeting: not its ID, who started it or when.
+func TestDocumentAccess_AMeetingWhosePageIsNotTheCallersIsNotThere(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	roomID := w.page("Talk", "chat_room")["id"].(string)
+	meetings := pages + "/" + roomID + "/room/meetings"
+	status, m := w.as("ada", http.MethodPost, meetings, map[string]any{"title": "Sync"})
+	require.Equal(t, http.StatusCreated, status, m)
+	id, page := m["id"].(string), m["page"].(string)
+	room := nodes + "/" + roomID + "/room"
+	status, out := w.as("bob", http.MethodGet, room, nil)
+	require.Equal(t, http.StatusOK, status, out)
+	require.True(t, mentions(out, id), "the control: %v", out)
+	require.NotNil(t, out["live"])
+
+	w.listOnly(page)
+	status, out = w.as("bob", http.MethodGet, room, nil)
+	require.Equal(t, http.StatusOK, status, out)
+	assert.False(t, mentions(out, id) || mentions(out, page), "nothing names the meeting: %v", out)
+	assert.Empty(t, out["meetings"])
+	assert.Nil(t, out["live"])
+	status, out = w.as("bob", http.MethodPost, room+"/meetings/"+id+"/end", nil)
+	assert.Equal(t, http.StatusNotFound, status, "nor does bob end it: %v", out)
+	status, out = w.as("bob", http.MethodPost, meetings+"/"+id+"/action-items", map[string]any{"title": "Late"})
+	assert.Equal(t, http.StatusNotFound, status, "nor give it an action item: %v", out)
+	status, out = w.as("ada", http.MethodPost, room+"/meetings/"+id+"/end", nil)
+	assert.Equal(t, http.StatusOK, status, "ada, who reads it, does: %v", out)
+}
+
+// TestDocumentAccess_APageTokenNamesNoPageTheCallerCannotRead holds that
+// the token of the next page of a list, read through, is that of a page
+// the caller was shown.
+func TestDocumentAccess_APageTokenNamesNoPageTheCallerCannotRead(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	top := w.page("Top", "page")["id"].(string)
+	hidden := map[string]bool{}
+	var open []string
+	for i := range 8 {
+		id := w.child("Page", top)["id"].(string)
+		if i%4 == 3 || i%4 == 2 {
+			w.listOnly(id)
+			hidden[id] = true
+		} else {
+			open = append([]string{id}, open...) // the latest made is listed first
+		}
+	}
+	for size := 1; size <= 4; size++ {
+		var seen []string
+		token := ""
+		for range 10 {
+			path := fmt.Sprintf("%s?parent=%s&pageSize=%d", pages, top, size)
+			if token != "" {
+				path += "&pageToken=" + url.QueryEscape(token)
+			}
+			status, out := w.as("bob", http.MethodGet, path, nil)
+			require.Equal(t, http.StatusOK, status, out)
+			for _, p := range out["pages"].([]any) {
+				seen = append(seen, p.(map[string]any)["id"].(string))
+			}
+			token, _ = out["nextPageToken"].(string)
+			if token == "" {
+				break
+			}
+			raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(token, "="))
+			require.NoError(t, err, "the token is read: %s", token)
+			for id := range hidden {
+				assert.NotContains(t, string(raw), id, "pages of %d", size)
+			}
+		}
+		assert.Equal(t, open, seen, "every page bob reads is listed once, in pages of %d", size)
+	}
+}
+
+// TestDocumentAccess_ATrashedPagesPublicLinkStaysClosedOnceItIsRestored
+// holds that the link of a page, and of one under it, goes with it to
+// the trash and does not come back with it.
+func TestDocumentAccess_ATrashedPagesPublicLinkStaysClosedOnceItIsRestored(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	top := w.page("Top", "page")["id"].(string)
+	low := w.child("Low", top)["id"].(string)
+	for _, id := range []string{top, low} {
+		status, out := w.as("ada", http.MethodPut, nodes+"/"+id+"/publication", nil)
+		require.Equal(t, http.StatusOK, status, out)
+		require.True(t, w.published(id), "the control")
+	}
+	status, out := w.as("ada", http.MethodDelete, pages+"/"+top, nil)
+	require.Equal(t, http.StatusOK, status, out)
+	status, out = w.as("ada", http.MethodPost, pages+"/"+top+"/restore", nil)
+	require.Equal(t, http.StatusOK, status, out)
+	for _, id := range []string{top, low} {
+		assert.False(t, w.published(id))
+	}
+}
+
+// published says whether a page has a public link.
+func (w *accessWorld) published(id string) bool {
+	w.t.Helper()
+	status, out := w.as("ada", http.MethodGet, nodes+"/"+id+"/sharing", nil)
+	require.Equal(w.t, http.StatusOK, status, out)
+	return out["publication"] != nil
+}
+
+// TestDocumentAccess_PurgingAsksManageOnThePageItself holds that who the
+// list of a restricted page gives edit does not purge it, its author or
+// not.
+func TestDocumentAccess_PurgingAsksManageOnThePageItself(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	status, page := w.as("bob", http.MethodPost, pages, map[string]any{"title": "Mine"})
+	require.Equal(t, http.StatusCreated, status, page)
+	id := page["id"].(string)
+	w.list(id, true, given{w.user("bob"), "edit"})
+	status, out := w.as("bob", http.MethodDelete, pages+"/"+id, nil)
+	require.Equal(t, http.StatusOK, status, "an editor trashes it: %v", out)
+	status, out = w.as("bob", http.MethodPost, nodes+"/"+id+"/purge", nil)
+	assert.Equal(t, http.StatusForbidden, status, "and does not purge it: %v", out)
+	status, out = w.as("ada", http.MethodPost, nodes+"/"+id+"/purge", nil)
+	assert.Equal(t, http.StatusNoContent, status, out)
 }

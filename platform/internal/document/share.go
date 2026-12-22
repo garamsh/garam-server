@@ -272,14 +272,18 @@ type ShareStore interface {
 	// page id and the pages above it, the nearest first: the restrictions
 	// that reach the page. The top, the empty ID, has none.
 	ListedAbove(ctx context.Context, org grn.GRN, id string) ([]string, error)
-	// ListedUnder answers the pages shared only to those listed under the
-	// page id, itself not counted.
+	// ListedUnder answers the pages shared only to those listed among the
+	// page id and the pages under it.
 	ListedUnder(ctx context.Context, org grn.GRN, id string) ([]string, error)
-	// Publish publishes a page, or answers it as it was published.
-	Publish(ctx context.Context, org grn.GRN, by, id string) (Publication, error)
+	// Publish publishes a page, or answers it as it was published. checked
+	// is what ListedAbove answered before the caller was asked; where the
+	// restrictions that reach the page are others by then, it refuses with
+	// ErrSubtreeChanged.
+	Publish(ctx context.Context, org grn.GRN, by, id string, checked []string) (Publication, error)
 	// Unpublish takes a page off its public link.
 	Unpublish(ctx context.Context, org grn.GRN, id string) error
-	// Published answers the page published at token.
+	// Published answers the page published at token, unless it is under a
+	// restriction it was not published under.
 	Published(ctx context.Context, token string) (PublishedPage, error)
 	// NodeComments answers the latest comments on an organization's page.
 	NodeComments(ctx context.Context, org grn.GRN, id string) ([]Comment, error)

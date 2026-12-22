@@ -81,6 +81,10 @@ type Store interface {
 	// named as TeamLinkType names it, stands, as LinkState does for a
 	// member's.
 	TeamLinkState(ctx context.Context, id string) (LinkState, error)
+	// DocumentAccessState reports where the outbox's mark of a page's
+	// access, named as DocumentAccessType names it, stands, as LinkState
+	// does for a member's.
+	DocumentAccessState(ctx context.Context, id string) (LinkState, error)
 	// EntityPending reports whether the outbox holds a mark of the
 	// entity. A mark is deleted only after the service applied the
 	// entity or refused it for good (ADR-0140 item 11), so none is a

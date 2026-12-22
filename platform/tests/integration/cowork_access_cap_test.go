@@ -281,3 +281,34 @@ func TestDocumentAccess_AChangeThatLeavesNobodyToManageAPageIsRefused(t *testing
 	assert.Equal(t, http.StatusBadRequest, status, out)
 	assert.Contains(t, out["detail"], "keeps a person who can manage it")
 }
+
+// TestDocumentAccess_WhatIsSharedAnswersTheRoleHeldAndNotTheOneGiven
+// holds that the list of what is shared with a person says what they may
+// do.
+func TestDocumentAccess_WhatIsSharedAnswersTheRoleHeldAndNotTheOneGiven(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	top := w.page("Top", "page")["id"].(string)
+	low := w.child("Low", top)["id"].(string)
+	w.list(low, false, given{w.user("bob"), "manage"})
+	share := w.shareOf("bob", "Low")
+	require.NotEmpty(t, share)
+	roles := func() (list, one string) {
+		status, out := w.as("bob", http.MethodGet, "/v1/me/cowork/shared", nil)
+		require.Equal(t, http.StatusOK, status, out)
+		for _, p := range out["pages"].([]any) {
+			if m := p.(map[string]any); m["share"] == share {
+				list, _ = m["role"].(string)
+			}
+		}
+		status, out = w.as("bob", http.MethodGet, "/v1/me/cowork/shared/"+share, nil)
+		require.Equal(t, http.StatusOK, status, out)
+		one, _ = out["role"].(string)
+		return list, one
+	}
+	list, one := roles()
+	assert.Equal(t, []string{"manage", "manage"}, []string{list, one}, "the control")
+	w.list(top, true, given{w.user("bob"), "view"})
+	list, one = roles()
+	assert.Equal(t, []string{"view", "view"}, []string{list, one})
+}

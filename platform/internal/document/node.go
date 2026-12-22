@@ -76,7 +76,7 @@ var (
 	ErrUnknownNode    = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown", "no such page", nil)
 	ErrUnknownParent  = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_parent", "no such page to go under", nil)
 	ErrUnknownAfter   = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_after", "the page to follow is not among its new siblings", nil)
-	ErrSubtreeChanged = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.subtree_changed", "the pages under it changed while it was checked, try again", nil)
+	ErrSubtreeChanged = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.subtree_changed", "what the page is under or holds changed while it was checked, try again", nil)
 	ErrNotTrashed     = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_trashed", "only a page in the trash is restored or deleted for good", nil)
 	ErrTrashed        = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.trashed", "a page in the trash is restored before it is changed", nil)
 	ErrNotFile        = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_file", "only a file page keeps a file", nil)
@@ -216,6 +216,21 @@ type NodeChange struct {
 type NodeMove struct {
 	Parent string
 	After  string
+	// Left and Joined are the pages shared only to those listed that the
+	// caller was asked about: the ones the page is under where it is, and
+	// the ones it is under where it goes. Where they are others by the
+	// time it moves, the move refuses with ErrSubtreeChanged.
+	Left, Joined []string
+}
+
+// NodeRestore is what the caller of a restore was asked about: whether
+// the page comes back at the top, its parent being in the trash, and the
+// pages shared only to those listed that it leaves then. Where either is
+// another by the time it comes back, the restore refuses with
+// ErrSubtreeChanged.
+type NodeRestore struct {
+	ToTop bool
+	Left  []string
 }
 
 // Cursor is where a page of a list ended: the last page's position and
@@ -272,13 +287,14 @@ type NodeStore interface {
 	ParentSheets(ctx context.Context, org grn.GRN, ids []string) (map[string]*cowork.Sheet, error)
 	MoveNode(ctx context.Context, org grn.GRN, editor, id string, m NodeMove) (Node, error)
 	// TrashNode marks a page and everything under it trashed. checked
-	// is the pages shared only to those listed under it that the caller
-	// was asked about; where the pages under it, read in the same
-	// transaction, are others, it refuses with ErrSubtreeChanged.
+	// is the pages shared only to those listed, itself or under it, that
+	// the caller was asked about; where they, read in the same
+	// transaction, are others, it refuses with ErrSubtreeChanged. The
+	// public links of all of them are taken back.
 	TrashNode(ctx context.Context, org grn.GRN, editor, id string, checked []string) (Node, error)
 	// RestoreNode clears the mark on a page in the trash and on what is
 	// under it.
-	RestoreNode(ctx context.Context, org grn.GRN, editor, id string) (Node, error)
+	RestoreNode(ctx context.Context, org grn.GRN, editor, id string, asked NodeRestore) (Node, error)
 	// PurgeNode deletes for good a page in the trash and what it holds.
 	// privileged lets it delete what another member made. checked is as
 	// TrashNode's.

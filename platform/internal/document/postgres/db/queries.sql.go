@@ -565,21 +565,22 @@ func (q *Queries) GetPublication(ctx context.Context, nodeID pgtype.UUID) (GetPu
 
 const getPublished = `-- name: GetPublished :one
 SELECT n.title, n.body, n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
-       n.id AS page_id, n.org_grn, n.parent_id, o.name AS org_name, n.changed_at
+       n.id AS page_id, n.org_grn, n.parent_id, o.name AS org_name, n.changed_at, p.restricted
 FROM cowork_publications p JOIN cowork_nodes n ON n.id = p.node_id JOIN orgs o ON o.grn = n.org_grn
 WHERE p.token = $1
 `
 
 type GetPublishedRow struct {
-	Title     string
-	Body      string
-	Kind      string
-	Trashed   bool
-	PageID    pgtype.UUID
-	OrgGrn    string
-	ParentID  pgtype.UUID
-	OrgName   string
-	ChangedAt pgtype.Timestamptz
+	Title      string
+	Body       string
+	Kind       string
+	Trashed    bool
+	PageID     pgtype.UUID
+	OrgGrn     string
+	ParentID   pgtype.UUID
+	OrgName    string
+	ChangedAt  pgtype.Timestamptz
+	Restricted []pgtype.UUID
 }
 
 // A published page, while it is a page outside the trash.
@@ -596,6 +597,7 @@ func (q *Queries) GetPublished(ctx context.Context, token string) (GetPublishedR
 		&i.ParentID,
 		&i.OrgName,
 		&i.ChangedAt,
+		&i.Restricted,
 	)
 	return i, err
 }
@@ -605,8 +607,8 @@ SELECT s.id, s.role, s.shared_at, s.node_id, s.copy_id, coalesce(n.org_grn, ''):
        coalesce(o.name, '')::text AS org_name, coalesce(n.kind, '')::text AS kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
        n.parent_id,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
-       (n.id IS NULL OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
-          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))::boolean AS reaches
+       coalesce(cowork_shares_an_org(c.owner_grn, s.recipient_grn) OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'), false)::boolean AS reaches
 FROM cowork_shares s
 LEFT JOIN cowork_nodes n ON n.id = s.node_id
 LEFT JOIN cowork_copies c ON c.id = s.copy_id
@@ -892,8 +894,9 @@ func (q *Queries) InsertNodeWake(ctx context.Context, arg InsertNodeWakeParams) 
 }
 
 const insertPublication = `-- name: InsertPublication :exec
-INSERT INTO cowork_publications (node_id, org_grn, token, published_by) VALUES ($1, $2, $3, $4)
-ON CONFLICT (node_id) DO NOTHING
+INSERT INTO cowork_publications (node_id, org_grn, token, published_by, restricted)
+VALUES ($1, $2, $3, $4, $5::uuid[])
+ON CONFLICT (node_id) DO UPDATE SET restricted = EXCLUDED.restricted
 `
 
 type InsertPublicationParams struct {
@@ -901,14 +904,18 @@ type InsertPublicationParams struct {
 	OrgGrn      string
 	Token       string
 	PublishedBy string
+	Restricted  []pgtype.UUID
 }
 
+// The link keeps the restrictions the page was under when its manager
+// published it. Published again, it keeps the ones of now.
 func (q *Queries) InsertPublication(ctx context.Context, arg InsertPublicationParams) error {
 	_, err := q.db.Exec(ctx, insertPublication,
 		arg.NodeID,
 		arg.OrgGrn,
 		arg.Token,
 		arg.PublishedBy,
+		arg.Restricted,
 	)
 	return err
 }
@@ -1915,7 +1922,7 @@ LEFT JOIN cowork_copies c ON c.id = s.copy_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
 WHERE s.recipient_grn = $1
-  AND (s.copy_id IS NOT NULL OR (
+  AND (cowork_shares_an_org(c.owner_grn, s.recipient_grn) OR (
         n.trashed_at IS NULL
         AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
           OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))))
@@ -1945,7 +1952,8 @@ type ListSharedWithRow struct {
 
 // The pages shared with a recipient, the latest shared first: a node
 // while it is outside the trash and the recipient is still a member or
-// an active bot of its organization, and a copy while it is kept.
+// an active bot of its organization, and a copy while its owner and the
+// recipient are both active in one organization.
 func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) ([]ListSharedWithRow, error) {
 	rows, err := q.db.Query(ctx, listSharedWith, arg.RecipientGrn, arg.Max)
 	if err != nil {
@@ -2062,7 +2070,7 @@ func (q *Queries) ListedChain(ctx context.Context, arg ListedChainParams) ([]pgt
 
 const listedWithin = `-- name: ListedWithin :many
 WITH RECURSIVE sub AS (
-    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = $1 AND c.parent_id = $2
+    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2
     UNION ALL
     SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $1
 )
@@ -2074,8 +2082,8 @@ type ListedWithinParams struct {
 	ID     pgtype.UUID
 }
 
-// The pages shared only to those listed under a page, itself not
-// counted, outside no trash in particular.
+// The pages shared only to those listed among a page and the pages
+// under it, in the trash or not.
 func (q *Queries) ListedWithin(ctx context.Context, arg ListedWithinParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listedWithin, arg.OrgGrn, arg.ID)
 	if err != nil {

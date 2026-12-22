@@ -75,10 +75,12 @@ func copyToAPI(c document.Copy, withBody bool) apigen.CoworkCopy {
 	return out
 }
 
-func sharedPageToAPI(p document.SharedPage, withBody bool) apigen.CoworkSharedPage {
+// sharedPageToAPI shows a page shared with somebody; role is what they may
+// do with it (sharedRoles).
+func sharedPageToAPI(p document.SharedPage, role document.ShareRole, withBody bool) apigen.CoworkSharedPage {
 	out := apigen.CoworkSharedPage{
 		Share: p.Share, Kind: apigen.CoworkSharedPageKind(p.Kind), Owner: p.Owner, OwnerName: p.OwnerName, Name: p.Name,
-		Version: p.Version, Role: apigen.CoworkShareRole(p.Role), ChangedAt: p.ChangedAt, SharedAt: p.SharedAt,
+		Version: p.Version, Role: apigen.CoworkShareRole(role), ChangedAt: p.ChangedAt, SharedAt: p.SharedAt,
 		Comments: commentsToAPI(p.Comments),
 	}
 	if p.Org != "" {
@@ -163,12 +165,23 @@ func (s *Server) SetCoworkShares(w http.ResponseWriter, r *http.Request, orgSlug
 
 // PublishCoworkNode publishes a page at a public link.
 func (s *Server) PublishCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentManage, id)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	pub, err := s.cowork.Publish(r.Context(), c.org, c.user.GRN.String(), id)
+	// The restrictions are read before the caller is asked about the page,
+	// and the publication holds to them: one that comes in between is not
+	// what the answer was given under.
+	listed, err := s.cowork.ListedAbove(r.Context(), c.org, id)
+	if err == nil {
+		err = s.mayOn(r, c, id, org.ActionDocumentManage)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	pub, err := s.cowork.Publish(r.Context(), c.org, c.user.GRN.String(), id, listed)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -417,9 +430,14 @@ func (s *Server) sharedWith(w http.ResponseWriter, r *http.Request, recipient sh
 		writeError(w, err)
 		return
 	}
+	roles, err := s.sharedRoles(r, recipient, pages)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.CoworkSharedPageList{Pages: make([]apigen.CoworkSharedPage, 0, len(pages))}
 	for _, p := range pages {
-		out.Pages = append(out.Pages, sharedPageToAPI(p, false))
+		out.Pages = append(out.Pages, sharedPageToAPI(p, roles[p.Share], false))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -476,6 +494,43 @@ func (s *Server) readableShared(r *http.Request, recipient sharee, pages []docum
 	return out, nil
 }
 
+// sharedRoles is what recipient may do with each of pages, by its share:
+// on a copy the role it was shared with, and on a page of an organization
+// what the policy service lets them, which a page above it shared only to
+// those listed holds below the role of the share, and another share or a
+// role may take above it (ADR-0373).
+func (s *Server) sharedRoles(r *http.Request, recipient sharee, pages []document.SharedPage) (map[string]document.ShareRole, error) {
+	out := make(map[string]document.ShareRole, len(pages))
+	nodes := map[string][]document.Node{}
+	for _, p := range pages {
+		out[p.Share] = p.Role
+		if p.Kind == document.SharedNode {
+			nodes[p.Org] = append(nodes[p.Org], document.Node{ID: p.Node})
+		}
+	}
+	for slug, group := range nodes {
+		facts, err := s.accessOf(r, &caller{org: orgGRN(slug), user: recipient.who}, group)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range pages {
+			if p.Kind == document.SharedNode && p.Org == slug {
+				out[p.Share] = document.ShareRole(facts[p.Node].access.Role)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *Server) writeSharedPage(w http.ResponseWriter, r *http.Request, recipient sharee, p document.SharedPage) {
+	roles, err := s.sharedRoles(r, recipient, []document.SharedPage{p})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sharedPageToAPI(p, roles[p.Share], true))
+}
+
 // mayOnShared refuses unless the policy service lets recipient take
 // action on the organization's page a share names, as it does on the
 // page's own routes. A copy is the owner's own and is not asked.
@@ -495,7 +550,7 @@ func (s *Server) sharedPage(w http.ResponseWriter, r *http.Request, recipient sh
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, sharedPageToAPI(p, true))
+	s.writeSharedPage(w, r, recipient, p)
 }
 
 func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient sharee, share string) {
@@ -517,7 +572,7 @@ func (s *Server) changeShared(w http.ResponseWriter, r *http.Request, recipient 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, sharedPageToAPI(p, true))
+	s.writeSharedPage(w, r, recipient, p)
 }
 
 func (s *Server) commentShared(w http.ResponseWriter, r *http.Request, recipient sharee, share string) {

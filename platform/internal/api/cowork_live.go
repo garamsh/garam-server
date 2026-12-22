@@ -110,6 +110,9 @@ func (s *Server) CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, orgSl
 // that was away reads what it missed through the catch-up.
 func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
 	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentRead)
+	if err == nil && !s.stillCalls(r, c) {
+		err = errorx.New(errorx.KindUnauthenticated, "the caller is no longer accepted")
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -153,14 +156,8 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			if err := s.mayOn(r.WithContext(policydecision.AsProbe(r.Context())), c, id, org.ActionDocumentRead); err != nil {
 				return
 			}
-			// A delegated token's three switches are read again: the bot
-			// was switched off, its owner suspended or the device that
-			// asked disconnected since the stream opened.
-			if !c.user.OnBehalfOf.IsZero() {
-				if s.issuer == nil || s.issuer.StillAccepted(r.Context(), c.user.OnBehalfOf, c.user.GRN,
-					c.user.DelegationDevice, c.user.DelegationSession) != nil {
-					return
-				}
+			if !s.stillCalls(r, c) {
+				return
 			}
 			if _, err := io.WriteString(w, keepAliveComment); err != nil {
 				return
@@ -168,6 +165,28 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			flusher.Flush()
 		}
 	}
+}
+
+// stillCalls reports whether what the stream was opened with is still
+// accepted as the same caller. A session is read again, so one signed out
+// or run out ends its streams, and so is a bot's credential, which stops
+// with the bot's registration, with the bot's switch and its owner's
+// suspension beside it. A delegated token's proof is spent and
+// cannot be asked again, so its three switches are: the bot is on, its
+// owner is not suspended and the device that asked still stands.
+func (s *Server) stillCalls(r *http.Request, c *caller) bool {
+	if !c.user.OnBehalfOf.IsZero() {
+		return s.issuer != nil && s.issuer.StillAccepted(r.Context(), c.user.OnBehalfOf, c.user.GRN,
+			c.user.DelegationDevice, c.user.DelegationSession) == nil
+	}
+	again, err := s.actor(r)
+	if err != nil || again.GRN != c.user.GRN {
+		return false
+	}
+	if isRegisteredBot(again) && s.issuer != nil {
+		_, err = s.issuer.OwnerOf(r.Context(), again.GRN)
+	}
+	return err == nil
 }
 
 // writeLiveEvent frames one update as a server-sent event whose id is

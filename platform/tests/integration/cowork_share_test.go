@@ -89,9 +89,9 @@ func TestCoworkSharing_PagesCopiesAndPublicationsHoldAgainstTheSchema(t *testing
 	require.Len(t, comments, 1)
 	assert.Equal(t, "step 2 is missing", comments[0].Body)
 
-	pub, err := store.Publish(ctx, w.org, ada, page.ID)
+	pub, err := store.Publish(ctx, w.org, ada, page.ID, nil)
 	require.NoError(t, err)
-	again, err := store.Publish(ctx, w.org, ada, page.ID)
+	again, err := store.Publish(ctx, w.org, ada, page.ID, nil)
 	require.NoError(t, err)
 	assert.Equal(t, pub.Token, again.Token, "a page published answers its link as it is")
 	public, err := store.Published(ctx, pub.Token)
@@ -100,7 +100,7 @@ func TestCoworkSharing_PagesCopiesAndPublicationsHoldAgainstTheSchema(t *testing
 	require.NoError(t, store.Unpublish(ctx, w.org, page.ID))
 	_, err = store.Published(ctx, pub.Token)
 	assert.ErrorIs(t, err, document.ErrUnpublished)
-	pub, err = store.Publish(ctx, w.org, ada, page.ID)
+	pub, err = store.Publish(ctx, w.org, ada, page.ID, nil)
 	require.NoError(t, err)
 
 	_, err = store.TrashNode(ctx, w.org, ada, page.ID, nil)

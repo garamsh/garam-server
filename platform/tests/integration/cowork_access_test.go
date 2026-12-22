@@ -98,7 +98,7 @@ func TestCoworkAccessFeed_EachWriteMarksTheEntitiesItReaches(t *testing.T) {
 	assert.ErrorIs(t, err, document.ErrNoManager, "a list with nobody to manage the page")
 	assert.Empty(t, f.marks())
 
-	_, err = f.store.MoveNode(ctx, f.org, f.owner, under.ID, document.NodeMove{})
+	_, err = f.store.MoveNode(ctx, f.org, f.owner, under.ID, document.NodeMove{Left: []string{top.ID}})
 	require.NoError(t, err)
 	assert.Contains(t, f.marks(), "Iam::Document "+f.document(under.ID), "a page is moved")
 

@@ -247,6 +247,65 @@ func TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff(t *testing.T)
 	}
 }
 
+// TestCoworkLive_AStreamIsClosedOnceWhatOpenedItIsNoLongerAccepted holds
+// that a stream opened with a session or with a bot's own credential,
+// still allowed by the policy, ends at the next keep-alive once the
+// session is signed out, the bot is switched off or its registration
+// ended, or its owner suspended, and goes on while none is.
+func TestCoworkLive_AStreamIsClosedOnceWhatOpenedItIsNoLongerAccepted(t *testing.T) {
+	prev := api.SetLiveKeepAlive(20 * time.Millisecond)
+	t.Cleanup(func() { api.SetLiveKeepAlive(prev) })
+	for name, c := range map[string]struct {
+		bot  bool
+		turn func(t *testing.T, d delegatedRead, off *atomic.Bool)
+	}{
+		"the session is signed out": {turn: func(t *testing.T, d delegatedRead, _ *atomic.Bool) {
+			require.Equal(t, http.StatusNoContent, d.f.do(t, "POST", "/auth/logout", "", d.f.member).Code)
+		}},
+		"the bot is switched off": {bot: true, turn: func(_ *testing.T, _ delegatedRead, off *atomic.Bool) { off.Store(true) }},
+		"the bot's registration ended": {bot: true, turn: func(t *testing.T, d delegatedRead, _ *atomic.Bool) {
+			require.Equal(t, http.StatusNoContent, d.f.do(t, "DELETE", d.f.botPath(d.registered, ""), "", d.f.member).Code)
+		}},
+		"the bot's owner is suspended": {bot: true, turn: func(t *testing.T, d delegatedRead, _ *atomic.Bool) {
+			_, err := d.f.orgs.SuspendMember(testCtx(t), orgGRNOf(d.f.slug), userGRNOf("member-sub"), "")
+			require.NoError(t, err)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			off := &atomic.Bool{}
+			d := newDelegatedReadHolding(t, deskSession{cut: &atomic.Bool{}}, switchedBots{off: off})
+			d.f.grants = func(q policydecision.Question) bool { return q.Action == org.ActionDocumentRead }
+			d.f.server.WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent, 4)})
+			srv := httptest.NewServer(d.f.handler)
+			defer srv.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			path := versioned(d.f.path("/cowork/nodes/" + planID + "/live/stream"))
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
+			require.NoError(t, err)
+			if c.bot {
+				_, token := d.f.activeBotCredential(t, d.registered)
+				req.Header.Set("Authorization", "Bearer "+token)
+			} else {
+				req.AddCookie(d.f.member)
+			}
+			res, err := http.DefaultClient.Do(req)
+			require.NoError(t, err)
+			defer res.Body.Close()
+			require.Equal(t, http.StatusOK, res.StatusCode)
+			lines := bufio.NewScanner(res.Body)
+			for range 3 {
+				require.True(t, lines.Scan(), "control: the stream is kept alive while it is accepted")
+			}
+			c.turn(t, d, off)
+			for lines.Scan() {
+			}
+			assert.NoError(t, lines.Err(), "the server ends the stream; the caller did not give up")
+			assert.NoError(t, ctx.Err(), "and it did so before the test's own deadline")
+		})
+	}
+}
+
 // TestCoworkPage_AnUnreadablePageAndNoPageCostTheSameQuestions holds
 // that a write refused on a page the caller may not read, and on an ID
 // that names none, ask the policy service as often and answer the same,

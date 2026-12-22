@@ -214,6 +214,12 @@ func TestDocumentAccess_ADelegatedTokenIsAskedAsTheBotAndItsOwnerOnEveryPath(t *
 			assert.True(t, holds(out), "before the restriction, %s lists the pages: %s", c.name, out)
 		}
 	}
+	// The role a page says the bot holds is the lower of the bot's and of
+	// its owner's: ada, who may do anything, and the bot, who edits; and it
+	// is the page's, whatever the token's scope.
+	for _, id := range ids {
+		assert.Equal(t, "edit", w.roleOfBot(id), "acting for a manager, an editor edits")
+	}
 
 	// The pages are restricted to oli and the bot: the bot's owner, ada,
 	// is not on the list.
@@ -297,6 +303,8 @@ func TestDocumentAccess_OnARestrictedPageTheListIsTheMostAPersonHolds(t *testing
 	status, _ = w.as("oli", http.MethodPut, nodes+"/"+id+"/sharing", map[string]any{"shares": []map[string]any{}})
 	assert.Equal(t, http.StatusForbidden, status, "an owner the list gives edit changes who it is shared with")
 
+	assert.Equal(t, "view", w.roleOfBot(id), "a bot the list gives view says so, its owner a manager")
+	assert.Equal(t, "view", w.roleOfBot(underID))
 	base := "/v1/orgs/acme/registered-bots/" + slug + "/cowork"
 	const write, comment = "iam:document.write", "iam:document.comment"
 	for name, call := range map[string]struct {

@@ -588,16 +588,8 @@ func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	f := p.Filter()
-	nodes, err := s.cowork.Children(r.Context(), c.org, parent, document.Cursor{Position: f.After.Key, ID: f.After.ID}, f.Limit)
+	nodes, next, err := s.readableChildren(r, c, parent, p)
 	if err != nil {
-		writeError(w, err)
-		return
-	}
-	nodes, next := listfilter.Cut(nodes, p, func(n document.Node) listfilter.Cursor {
-		return listfilter.Cursor{Key: n.Position, ID: n.ID}
-	})
-	if nodes, err = s.visible(r, c)(r.Context(), nodes); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -759,11 +751,12 @@ func (s *Server) RestoreCoworkNode(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	if err := s.mayRestore(r, c, id); err != nil {
+	asked, err := s.mayRestore(r, c, id)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.RestoreNode(r.Context(), c.org, c.user.GRN.String(), id)
+	n, err := s.cowork.RestoreNode(r.Context(), c.org, c.user.GRN.String(), id, asked)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -797,11 +790,11 @@ func (s *Server) MoveCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug 
 			writeError(w, err)
 			return
 		}
-		if err := s.mayMove(r, c, id, parentID); err != nil {
+		move, err := s.mayMove(r, c, id, document.NodeMove{Parent: parentID})
+		if err != nil {
 			writeError(w, err)
 			return
 		}
-		move := document.NodeMove{Parent: parentID}
 		if kids, err := s.cowork.AllChildren(ctx, c.org, parentID); err == nil && len(kids) > 0 {
 			move.After = kids[len(kids)-1].ID
 		}
@@ -1139,7 +1132,7 @@ func (s *Server) StartCoworkMeeting(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, s.meetings(r, c, []document.Meeting{m})[0])
+	s.writeMeeting(w, r, c, http.StatusCreated, m)
 }
 
 // AddCoworkMeetingTodo makes an action item of a meeting.
@@ -1170,10 +1163,12 @@ func (s *Server) AddCoworkMeetingTodo(w http.ResponseWriter, r *http.Request, or
 		}
 		a.Parent = &parent
 	}
-	if err := s.mayAddActionItem(r, c, id, meeting, a.Parent); err != nil {
+	under, err := s.mayAddActionItem(r, c, id, meeting, a.Parent)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
+	a.Parent = &under
 	ctx, raised := s.recording(r.Context())
 	n, err := s.cowork.AddActionItem(ctx, c.org, c.user.GRN.String(), id, meeting, a)
 	if err != nil {

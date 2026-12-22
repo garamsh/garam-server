@@ -371,19 +371,29 @@ func (s *Store) Own(ctx context.Context, org grn.GRN, ids []string) (map[string]
 }
 
 // Publish implements document.ShareStore.
-func (s *Store) Publish(ctx context.Context, org grn.GRN, by, id string) (document.Publication, error) {
+func (s *Store) Publish(ctx context.Context, org grn.GRN, by, id string, checked []string) (document.Publication, error) {
 	token, err := document.NewToken()
 	if err != nil {
 		return document.Publication{}, err
 	}
 	var out document.Publication
 	err = s.tx(ctx, org, "publish page", func(q *db.Queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		_, pid, err := shareable(ctx, q, org, id)
 		if err != nil {
 			return err
 		}
+		if err := sameChain(ctx, q, org, pid, checked); err != nil {
+			return err
+		}
+		restricted := make([]pgtype.UUID, len(checked))
+		for i, c := range checked {
+			restricted[i] = mustID(c)
+		}
 		if err := q.InsertPublication(ctx, db.InsertPublicationParams{
-			NodeID: pid, OrgGrn: org.String(), Token: token, PublishedBy: by,
+			NodeID: pid, OrgGrn: org.String(), Token: token, PublishedBy: by, Restricted: restricted,
 		}); err != nil {
 			return pgxerr.Classify(err, "publish page", nil, nil)
 		}
@@ -411,7 +421,9 @@ func (s *Store) Unpublish(ctx context.Context, org grn.GRN, id string) error {
 }
 
 // Published implements document.ShareStore. A page that went to the
-// trash or the memory, or stopped being a page, answers as unpublished.
+// trash or the memory, or stopped being a page, answers as unpublished,
+// and so does one under a restriction its manager did not publish it
+// under.
 func (s *Store) Published(ctx context.Context, token string) (document.PublishedPage, error) {
 	row, err := s.q.GetPublished(ctx, token)
 	if err != nil {
@@ -423,6 +435,13 @@ func (s *Store) Published(ctx context.Context, token string) (document.Published
 		return document.PublishedPage{}, err
 	}
 	if document.Shareable(document.NodeKind(row.Kind), row.Trashed, memory) != nil {
+		return document.PublishedPage{}, document.ErrUnpublished
+	}
+	listed, err := s.q.ListedChain(ctx, db.ListedChainParams{OrgGrn: row.OrgGrn, ID: row.PageID})
+	if err != nil {
+		return document.PublishedPage{}, pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
+	}
+	if slices.ContainsFunc(listed, func(id pgtype.UUID) bool { return !slices.Contains(row.Restricted, id) }) {
 		return document.PublishedPage{}, document.ErrUnpublished
 	}
 	return document.PublishedPage{Name: row.Title, Body: row.Body, OrgName: row.OrgName, ChangedAt: row.ChangedAt.Time}, nil

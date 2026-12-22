@@ -266,65 +266,71 @@ func sameSet(a, b []string) bool {
 // restricted pages are above the page opens it to those the old ones
 // shut out, or shuts out those the new ones do, which is the page's
 // to decide: it asks for document.manage on the page and not for
-// document.write (ADR-0373).
-func (s *Server) mayMove(r *http.Request, c *caller, id, parent string) error {
+// document.write (ADR-0373). It answers the restrictions it asked about,
+// which the move holds to in its own transaction.
+func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeMove) (document.NodeMove, error) {
 	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
-		return err
+		return m, err
 	}
-	if err := s.mayUnder(r, c, parent, org.ActionDocumentWrite); err != nil {
-		return err
+	if err := s.mayUnder(r, c, m.Parent, org.ActionDocumentWrite); err != nil {
+		return m, err
 	}
 	n, err := s.cowork.Node(r.Context(), c.org, id)
 	if err != nil {
-		return err
+		return m, err
 	}
-	return s.mayReach(r, c, id, n.Parent, parent)
+	m.Left, m.Joined, err = s.mayReach(r, c, id, n.Parent, m.Parent)
+	return m, err
 }
 
 // mayReach asks for document.manage on the page id where the restricted
-// pages above its place from differ from those above to.
-func (s *Server) mayReach(r *http.Request, c *caller, id, from, to string) error {
-	was, err := s.cowork.ListedAbove(r.Context(), c.org, from)
-	if err != nil {
-		return err
+// pages above its place from differ from those above to, and answers
+// both.
+func (s *Server) mayReach(r *http.Request, c *caller, id, from, to string) (was, now []string, err error) {
+	if was, err = s.cowork.ListedAbove(r.Context(), c.org, from); err != nil {
+		return nil, nil, err
 	}
-	now, err := s.cowork.ListedAbove(r.Context(), c.org, to)
-	if err != nil {
-		return err
+	if now, err = s.cowork.ListedAbove(r.Context(), c.org, to); err != nil {
+		return nil, nil, err
 	}
 	if sameSet(was, now) {
-		return nil
+		return was, now, nil
 	}
-	return s.mayOn(r, c, id, org.ActionDocumentManage)
+	return was, now, s.mayOn(r, c, id, org.ActionDocumentManage)
 }
 
 // mayRestore refuses unless the caller may write the page id, and, where
 // its parent is in the trash too, so that it comes back at the top, may
 // make a page at the top and, if the restricted pages above it were
-// others, manage it.
-func (s *Server) mayRestore(r *http.Request, c *caller, id string) error {
+// others, manage it. It answers what it asked about, which the restore
+// holds to in its own transaction.
+func (s *Server) mayRestore(r *http.Request, c *caller, id string) (document.NodeRestore, error) {
+	var asked document.NodeRestore
 	if err := s.mayOn(r, c, id, org.ActionDocumentWrite); err != nil {
-		return err
+		return asked, err
 	}
 	n, err := s.cowork.Node(r.Context(), c.org, id)
 	if err != nil || n.Parent == "" {
-		return err
+		return asked, err
 	}
 	p, err := s.cowork.Node(r.Context(), c.org, n.Parent)
 	if err != nil {
-		return err
+		return asked, err
 	}
 	if p.TrashedAt == nil {
-		return nil
+		return asked, nil
 	}
 	if err := s.mayUnder(r, c, "", org.ActionDocumentWrite); err != nil {
-		return err
+		return asked, err
 	}
-	return s.mayReach(r, c, id, n.Parent, "")
+	asked.ToTop = true
+	asked.Left, _, err = s.mayReach(r, c, id, n.Parent, "")
+	return asked, err
 }
 
 // mayDeleteUnder refuses unless the caller holds action on every page
-// shared only to those listed under the page id: a subtree that goes to
+// shared only to those listed, the page id itself and what is under it: a
+// subtree that goes to
 // the trash or is purged takes them with it, and a page the caller may
 // not write, or for a purge manage, is not theirs to delete. The answer
 // names no title. It answers the set it asked about, which the delete
@@ -339,7 +345,7 @@ func (s *Server) mayDeleteUnder(r *http.Request, c *caller, id, action string) (
 		return nil, err
 	}
 	if len(kept) != len(listed) {
-		return nil, errorx.New(errorx.KindPermissionDenied, "a page under it is one you may not delete")
+		return nil, errorx.New(errorx.KindPermissionDenied, "it is, or holds, a page you may not delete")
 	}
 	return listed, nil
 }
