@@ -413,4 +413,143 @@ describe("the new bot page on a cluster that hosts bots", () => {
       },
     ]);
   });
+
+  it("names the one cluster the bot runs on, marking one that never connected", () => {
+    const { container } = render(
+      <DeclareBotForm
+        org="acme"
+        places={[home]}
+        routes={[claude]}
+        unconnected={["garam-bot-connector/i-default"]}
+      />,
+    );
+
+    expect(
+      within(container).getByText("Runs on: garam (never connected)"),
+    ).toBeVisible();
+  });
+
+  it("fills in the reported namespace under Advanced, folded", async () => {
+    const sent = recordDeclarations();
+    const user = userEvent.setup();
+    const { container } = render(
+      <DeclareBotForm
+        org="acme"
+        places={[home]}
+        routes={[claude]}
+        namespaces={{ "garam-bot-connector/i-default": ["org-acme"] }}
+      />,
+    );
+    const form = within(container);
+
+    expect(form.getByLabelText("Namespace")).toHaveValue("org-acme");
+    expect(
+      form.getByLabelText("Namespace").closest("details"),
+    ).not.toHaveAttribute("open");
+    await enter(user, form.getByLabelText("Name"), "helper");
+    await enter(user, form.getByLabelText("Role"), "Answers questions");
+    await user.click(form.getByRole("button", { name: "Create bot" }));
+
+    await form.findByRole("status");
+    expect(sent).toMatchObject([
+      { object: { metadata: { namespace: "org-acme" } } },
+    ]);
+  });
+
+  it("has the namespace typed, Advanced open, where none was reported", () => {
+    const { container } = render(
+      <DeclareBotForm org="acme" places={[home]} routes={[claude]} />,
+    );
+    const namespace = within(container).getByLabelText("Namespace");
+
+    expect(namespace).toHaveValue("");
+    expect(namespace.closest("details")).toHaveAttribute("open");
+  });
+
+  it.each([
+    [["claude-opus-4-5", "claude-sonnet-5-6"], "claude-sonnet-5-6"],
+    [["claude-opus-4-5", "claude-sonnet-4-5"], "claude-sonnet-4-5"],
+    [["claude-opus-4-5", "claude-haiku-4-5"], "claude-opus-4-5"],
+  ])("starts a new bot of a route allowing %j on %s", (allowed, model) => {
+    const { container } = render(
+      <DeclareBotForm
+        org="acme"
+        places={[home]}
+        routes={[{ ...claude, allowedModels: allowed }]}
+      />,
+    );
+
+    expect(within(container).getByLabelText("Model")).toHaveValue(model);
+  });
+
+  it("starts over every value of the cluster when another is picked", async () => {
+    const sent = recordDeclarations();
+    server.use(
+      http.post(
+        DECLARATIONS.replace("i-default", "i-1a2b3c"),
+        async ({ request }) => {
+          const body = (await request.json()) as { object: unknown };
+          sent.push(body);
+          return HttpResponse.json(
+            {
+              id: "decl-5f60710a1b2c3d4e",
+              instance: "grn:acme/iam/instance/i-1a2b3c",
+              generation: 1,
+              object: body.object,
+              createdAt: "2026-12-17T00:00:00Z",
+              updatedAt: "2026-12-17T00:00:00Z",
+            },
+            { status: 201 },
+          );
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    const there = { ...claude, instanceGrn: "grn:acme/iam/instance/i-1a2b3c" };
+    const { container } = render(
+      <DeclareBotForm
+        org="acme"
+        places={[home, field]}
+        // Both clusters have a route of the name "second".
+        routes={[
+          claude,
+          { ...claude, name: "second" },
+          { ...there, name: "first", allowedModels: ["claude-sonnet-5-6"] },
+          { ...there, name: "second", allowedModels: ["claude-opus-4-5"] },
+        ]}
+        classes={{
+          "garam-bot-connector/i-default": ["standard", "large"],
+          "garam-bot-connector/i-1a2b3c": ["gpu", "small"],
+        }}
+        namespaces={{
+          "garam-bot-connector/i-default": ["home-a", "home-b"],
+          "garam-bot-connector/i-1a2b3c": ["field-a"],
+        }}
+      />,
+    );
+    const form = within(container);
+    await user.selectOptions(form.getByLabelText("Model route"), "second");
+    await user.selectOptions(form.getByLabelText(/^Namespace/), "home-b");
+    await user.selectOptions(form.getByLabelText(/Workspace class/), "large");
+    await enter(user, form.getByLabelText("Model"), "claude-opus-4-5");
+
+    await user.selectOptions(
+      form.getByLabelText("Runs on"),
+      "garam-bot-connector/i-1a2b3c",
+    );
+    await enter(user, form.getByLabelText("Name"), "helper");
+    await enter(user, form.getByLabelText("Role"), "Answers questions");
+    await user.click(form.getByRole("button", { name: "Create bot" }));
+
+    await form.findByRole("status");
+    expect(sent).toHaveLength(1);
+    const body = JSON.stringify(sent);
+    expect(body).toContain('"namespace":"field-a"');
+    expect(body).toContain('"gpu"');
+    expect(body).toContain('"first"');
+    expect(body).toContain("claude-sonnet-5-6");
+    for (const earlier of ["home-", "large", "second", "claude-opus-4-5"]) {
+      expect(body).not.toContain(earlier);
+    }
+  });
 });

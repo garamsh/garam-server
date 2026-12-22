@@ -30,6 +30,9 @@ const SELECT = "h-8 rounded-md border bg-background px-2";
  */
 const DEFAULT_CLASS = "standard";
 
+/** The model a new bot starts on where its cluster's route allows it. */
+const DEFAULT_MODEL = "claude-sonnet-5-6";
+
 /**
  * Declares a Bot of the organization on one of its places (garam-bot
  * ADR 0097 decision 4). Its engine reaches its model with an API key
@@ -39,6 +42,9 @@ const DEFAULT_CLASS = "standard";
  * cluster first and does not submit; garam refuses the same with
  * `no_model_route`, which reads the same sentence. A route that cannot
  * be used says why, as its cluster said.
+ *
+ * Every value that is a cluster's own, its namespace, workspace class,
+ * model route and model, starts over when another cluster is picked.
  *
  * The bot gets one workspace, `main`, living as long as the bot, of a
  * WorkspaceClass its cluster reported: without one the bot runs no
@@ -50,6 +56,8 @@ export function DeclareBotForm({
   places,
   routes,
   classes,
+  namespaces,
+  unconnected,
 }: {
   org: string;
   places: BotPlace[];
@@ -59,6 +67,13 @@ export function DeclareBotForm({
    * `standard`.
    */
   classes?: Record<string, string[]>;
+  /**
+   * The namespaces each place's connector reported, keyed as `classes`;
+   * a place absent or with none has its namespace typed.
+   */
+  namespaces?: Record<string, string[]>;
+  /** The places, keyed as `classes`, that never reached garam. */
+  unconnected?: string[];
   /**
    * The model routes the organization's clusters reported, or null
    * where they could not be read: nothing is then blocked ahead, the
@@ -76,9 +91,14 @@ export function DeclareBotForm({
   const defaultClass = classChoices.includes(DEFAULT_CLASS)
     ? DEFAULT_CLASS
     : classChoices[0];
+  const watched = namespaces?.[keyOf(place)] ?? [];
+  const placeName = (p: BotPlace) =>
+    unconnected?.includes(keyOf(p))
+      ? t("orgBots.placeUnconnected", { place: p.name })
+      : p.name;
   // A place's routes are those its own cluster reported, so a bot never
   // names another cluster's, or another organization's.
-  const engine = useEngine(routes, place.instance);
+  const engine = useEngine(routes, place.instance, {}, DEFAULT_MODEL);
   const { harness, known, here, usable, routed } = engine;
   // garam refuses a key-auth Bot with no model route for its engine.
   const blocked = routed && known && usable.length === 0;
@@ -118,7 +138,7 @@ export function DeclareBotForm({
           <Input {...control} name="role" required disabled={!hydrated} />
         )}
       </FormField>
-      {places.length > 1 && (
+      {places.length > 1 ? (
         <label className="flex flex-col gap-1">
           <span>{t("orgBots.place")}</span>
           <select
@@ -129,26 +149,14 @@ export function DeclareBotForm({
           >
             {places.map((p) => (
               <option key={keyOf(p)} value={keyOf(p)}>
-                {p.name}
+                {placeName(p)}
               </option>
             ))}
           </select>
         </label>
+      ) : (
+        <p>{t("orgBots.placeOnly", { place: placeName(place) })}</p>
       )}
-      <FormField
-        label={t("orgBots.namespace")}
-        hint={t("orgBots.namespaceHint")}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            key={placeKey}
-            name="namespace"
-            required
-            disabled={!hydrated}
-          />
-        )}
-      </FormField>
       {classChoices.length > 1 ? (
         <label className="flex flex-col gap-1">
           <span>{t("orgBots.workspaceClass")}</span>
@@ -172,7 +180,54 @@ export function DeclareBotForm({
       ) : (
         <input type="hidden" name="workspaceClass" value={defaultClass} />
       )}
-      {routed && !known && <RouteInput />}
+      {routed && !known && <RouteInput key={placeKey} />}
+      {/* A reported namespace is filled in, so it stays folded. */}
+      <details
+        key={placeKey}
+        open={watched.length === 0 || undefined}
+        className="rounded-lg border px-3 py-2 [&[open]]:pb-4"
+      >
+        <summary className="cursor-pointer rounded-md py-1 text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+          {t("orgBots.advancedSection")}
+        </summary>
+        <div className="mt-3 flex flex-col gap-4">
+          {watched.length > 1 ? (
+            <label className="flex flex-col gap-1">
+              <span>{t("orgBots.namespace")}</span>
+              <select
+                name="namespace"
+                defaultValue={watched[0]}
+                disabled={!hydrated}
+                className={SELECT}
+              >
+                {watched.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <span className="text-muted-foreground">
+                {t("orgBots.namespaceHint")}
+              </span>
+            </label>
+          ) : (
+            <FormField
+              label={t("orgBots.namespace")}
+              hint={t("orgBots.namespaceHint")}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  name="namespace"
+                  defaultValue={watched[0]}
+                  required
+                  disabled={!hydrated}
+                />
+              )}
+            </FormField>
+          )}
+        </div>
+      </details>
       {/* The engine and its model keep their defaults unless opened. */}
       <details
         open={(routed && !known) || undefined}

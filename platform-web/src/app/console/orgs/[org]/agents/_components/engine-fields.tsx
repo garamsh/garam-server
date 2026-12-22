@@ -32,10 +32,17 @@ export function useEngine(
   routes: ModelRoute[] | null,
   instance: string,
   declared: EngineDeclared = {},
+  /** The model offered first where nothing is declared yet. */
+  preferred?: string,
 ) {
   const [harness, setHarness] = useState(declared.harness ?? HARNESSES[0].id);
   const [auth, setAuth] = useState<Auth>(declared.auth ?? "apiKey");
-  const [route, setRoute] = useState(declared.accounts?.[0] ?? "");
+  // A route picked on one cluster says nothing of another's.
+  const [picked, setPicked] = useState({
+    instance,
+    route: declared.accounts?.[0] ?? "",
+  });
+  const route = picked.instance === instance ? picked.route : "";
   const here = routesOn(routes ?? [], instance);
   const usable = usableRoutes(routes ?? [], instance, harness);
   return {
@@ -43,7 +50,9 @@ export function useEngine(
     setHarness,
     auth,
     setAuth,
-    setRoute,
+    setRoute: (name: string) => setPicked({ instance, route: name }),
+    instance,
+    preferred,
     declared,
     known: routes !== null,
     here,
@@ -85,6 +94,7 @@ export function EngineFields({
   const t = useTranslator();
   const hydrated = useHydrated();
   const { harness, auth, declared, routed, usable, chosen } = engine;
+  const { instance, preferred } = engine;
   const trouble = chosen ? routeTrouble(chosen.ready) : null;
   const ids: string[] = HARNESSES.map((h) => h.id);
   const harnesses =
@@ -96,7 +106,7 @@ export function EngineFields({
     routed && chosen
       ? declared.model && chosen.allowedModels.includes(declared.model)
         ? declared.model
-        : chosen.allowedModels[0]
+        : defaultModel(chosen.allowedModels, preferred)
       : (declared.model ?? "");
 
   return (
@@ -183,7 +193,7 @@ export function EngineFields({
         {(control) => (
           <Input
             {...control}
-            key={routed && chosen ? chosen.name : "any"}
+            key={`${instance}/${routed && chosen ? chosen.name : ""}`}
             name="model"
             list={routed && chosen ? "org-bot-models" : undefined}
             defaultValue={model}
@@ -202,4 +212,14 @@ export function EngineFields({
       )}
     </>
   );
+}
+
+/**
+ * The model a route starts on: the preferred one, else another Sonnet,
+ * else the route's first. Nothing is preferred for a declared bot.
+ */
+function defaultModel(allowed: string[], preferred?: string) {
+  if (preferred === undefined) return allowed[0];
+  if (allowed.includes(preferred)) return preferred;
+  return allowed.find((name) => name.includes("sonnet")) ?? allowed[0];
 }

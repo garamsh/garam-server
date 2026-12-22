@@ -14,7 +14,7 @@ import {
   listHostedOperators,
   listModelRoutes,
   lookupBotPlaces,
-  lookupWorkspaceClasses,
+  lookupPlaceReport,
   type HostedOperator,
 } from "@/features/orgs";
 import { checkPermissions } from "@/lib/permission-check";
@@ -85,22 +85,22 @@ export default async function NewAgentPage({ params }: Params) {
     places.data.length > 0 &&
     permissions.get("create") !== "denied"
   ) {
-    const [routes, classes] = await Promise.all([
+    const [routes, reports] = await Promise.all([
       listModelRoutes(org),
       Promise.all(
-        places.data.map(async (place) => {
-          const read = await lookupWorkspaceClasses(
+        places.data.map(async (place) => ({
+          key: `${place.installation}/${place.instance}`,
+          read: await lookupPlaceReport(
             org,
             place.installation,
             place.instance,
-          );
-          return [
-            `${place.installation}/${place.instance}`,
-            read.status === "ok" ? read.data : [],
-          ] as const;
-        }),
+          ),
+        })),
       ),
     ]);
+    const answered = reports.flatMap(({ key, read }) =>
+      read.status === "ok" ? [{ key, ...read.data }] : [],
+    );
     return (
       <div className="flex flex-col gap-6">
         {header}
@@ -108,7 +108,14 @@ export default async function NewAgentPage({ params }: Params) {
           org={org}
           places={places.data}
           routes={routes.status === "ok" ? routes.data : null}
-          classes={Object.fromEntries(classes)}
+          classes={Object.fromEntries(answered.map((r) => [r.key, r.classes]))}
+          namespaces={Object.fromEntries(
+            answered.map((r) => [r.key, r.namespaces]),
+          )}
+          // A report that was not read says nothing of a connection.
+          unconnected={answered
+            .filter((r) => r.lastContactAt === null)
+            .map((r) => r.key)}
         />
       </div>
     );
