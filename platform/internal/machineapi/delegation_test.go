@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -79,13 +81,64 @@ func (c *credentialEvents) all() []audit.Credential {
 // recording credential events in events.
 func serveDelegation(t *testing.T, bots *connectionClusters, events *credentialEvents) string {
 	t.Helper()
-	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
 	server := machineapi.NewServer(&botService{}, &assertionService{}, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, stubKeyring{}).
-		WithInstances(bots, bots, proofs, operator.NewTokenEndpoint(connectionTokenURL, ""), "").
+		WithInstances(bots, bots, operator.NewTokenEndpoint(connectionTokenURL, ""), "").
 		WithCredentialAudit(events)
 	base, _ := serveTLS(t, server, connectedGRN)
 	return base
+}
+
+// exchangeProved posts body to the token endpoint with each of proofs
+// in a DPoP header.
+func exchangeProved(t *testing.T, client *http.Client, base, body string, proofs ...string) (*http.Response, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, base+"/oauth/token", strings.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, proof := range proofs {
+		req.Header.Add(dpop.Header, proof)
+	}
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	got, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp, string(got)
+}
+
+// TestExchange_TheOldShapesAreRefused holds that the two exchanges the
+// delegated token replaced, an opaque bot token and a bot's service
+// token bound to no key, are each refused invalid_request and reach
+// nothing.
+func TestExchange_TheOldShapesAreRefused(t *testing.T) {
+	key := dpoptest.NewKey(t)
+	// Spelled apart so that no source holds the old prefix whole.
+	old := "garam_" + "bt_" + strings.Repeat("ab", 32)
+	for name, form := range map[string]url.Values{
+		"a bot token": {
+			"grant_type":         {bot.GrantTypeTokenExchange},
+			"subject_token":      {delegationBot.String()},
+			"subject_token_type": {"urn:garam:params:oauth:token-type:bot"},
+			"actor_token":        {delegationSubject},
+			"actor_token_type":   {bot.TokenTypeAccessToken},
+		},
+		"a service token": {
+			"grant_type":           {bot.GrantTypeTokenExchange},
+			"subject_token":        {old},
+			"subject_token_type":   {bot.TokenTypeAccessToken},
+			"requested_token_type": {bot.TokenTypeJWT},
+			"audience":             {delegationAudience},
+		},
+	} {
+		bots, events := &connectionClusters{delegated: issuedDelegation()}, &credentialEvents{}
+		base := serveDelegation(t, bots, events)
+		proof := key.Proof(t, http.MethodPost, connectionTokenURL, "", "")
+		resp, body := exchangeProved(t, anonymous(t), base, form.Encode(), proof)
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode, name+": "+body)
+		assert.Equal(t, "invalid_request", oauthError(t, body), name)
+		assert.Nil(t, bots.delegation, name+": nothing is issued")
+	}
 }
 
 // issuedDelegation is what the domain answers a granted exchange.
@@ -118,8 +171,6 @@ func TestExchangeDelegation_AnswersADPoPJWTAndRecordsWhoForWhom(t *testing.T) {
 		WorkloadProofType: workload.AssertionTypeKubernetes, Audience: delegationAudience,
 		Scope: "tracker:issues:read",
 	}, *bots.delegation)
-	assert.Nil(t, bots.serviceExchange, "the service exchange did not run")
-	assert.Nil(t, bots.exchange, "the bot token exchange did not run")
 
 	recorded := events.all()
 	require.Len(t, recorded, 1)
@@ -184,7 +235,7 @@ func TestExchangeDelegation_RefusesAFormOutsideTheExchange(t *testing.T) {
 		{"a client secret", "client_secret", "s", "invalid_request"},
 		{"a resource", "resource", "https://tracker.test", "invalid_target"},
 		{"another requested token type", "requested_token_type", bot.TokenTypeAccessToken, "invalid_request"},
-		{"another subject token type", "subject_token_type", bot.TokenTypeBot, "invalid_request"},
+		{"another subject token type", "subject_token_type", "urn:garam:params:oauth:token-type:bot", "invalid_request"},
 		{"no subject token", "subject_token", "", "invalid_request"},
 		{"no actor token", "actor_token", "", "invalid_request"},
 		{"no workload proof", "client_assertion", "", "invalid_client"},
@@ -202,26 +253,6 @@ func TestExchangeDelegation_RefusesAFormOutsideTheExchange(t *testing.T) {
 		})
 	}
 	assert.Nil(t, bots.delegation, "no refused form reached the bot domain")
-}
-
-// TestExchangeDelegation_LeavesTheOldShapesWhereTheyWere holds the old
-// exchanges beside the new one until S8 refuses them: a form whose
-// actor is not a bot assertion never reaches MintDelegation.
-func TestExchangeDelegation_LeavesTheOldShapesWhereTheyWere(t *testing.T) {
-	bots := &connectionClusters{}
-	base := serveBotExchange(t, bots, &assertionService{})
-	key := dpoptest.NewKey(t)
-
-	resp, body := exchangeService(t, base, serviceForm(), key)
-	require.Equal(t, http.StatusOK, resp.StatusCode, body)
-	client := anonymous(t)
-	nonce := nonceFor(t, client, base, key)
-	resp, body = exchangeProved(t, client, base, botForm().Encode(),
-		key.Proof(t, http.MethodPost, connectionTokenURL, nonce, ""))
-	require.Equal(t, http.StatusOK, resp.StatusCode, body)
-	assert.NotNil(t, bots.serviceExchange)
-	assert.NotNil(t, bots.exchange)
-	assert.Nil(t, bots.delegation)
 }
 
 // TestExchangeDelegation_TranslatesTheDomainsRefusals maps each domain

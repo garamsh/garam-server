@@ -71,14 +71,14 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.hosting.withdraw": "봇 호스팅 거두기",
   "apps.hosting.withdrawTitle": "{name}의 봇 호스팅을 거둘까요?",
   "apps.hosting.withdrawTokens":
-    "이 설치의 사용 중인 봇 토큰이 폐기되어, 클러스터는 지금부터 봇으로 동작하지 않습니다.",
+    "이 설치의 클러스터에는 봇 토큰이 더 발급되지 않습니다. 이미 발급된 토큰은 10분 안에 만료됩니다.",
   "apps.hosting.withdrawStay":
     "클러스터에 이미 선언된 것은 조직이 말소할 때까지 남습니다. 호스팅을 다시 허용해도 토큰은 돌아오지 않습니다.",
   "apps.hosting.withdrawing": "거두는 중…",
   "apps.hosting.grant": "봇 호스팅 허용",
   "apps.hosting.grantTitle": "{name}에 봇 호스팅을 허용할까요?",
   "apps.hosting.grantBody":
-    "그러면 이 설치의 클러스터가 봇 선언의 대상이 되어 봇으로 동작할 수 있습니다. 나중에 거두면 사용 중인 봇 토큰이 폐기됩니다.",
+    "그러면 이 설치의 클러스터가 봇 선언의 대상이 되어 봇으로 동작할 수 있습니다. 나중에 거두면 봇 토큰이 더 발급되지 않고, 이미 발급된 토큰은 10분 안에 만료됩니다.",
   "apps.hosting.granting": "허용하는 중…",
   "apps.uninstall.label": "앱 제거",
   "apps.uninstall.title": "{name}을(를) 제거할까요?",

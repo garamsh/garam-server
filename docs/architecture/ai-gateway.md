@@ -60,10 +60,10 @@ billing govern garam's deployment at `ai.garam.sh`.
   an hour, of the gateway's own audience, checked by that gateway
   alone (interface 5's TOKEN-1). The bot's process rewrites its token
   file. No provider key reaches a workspace, a harness or a response.
-  - At `ai.garam.sh`, a bot garam declared exchanges its bot token
-    ([ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
-    decision 2) for a JWT whose `aud` is garam's gateway's
-    (ADR-0190 decision 2).
+  - At `ai.garam.sh`, a bot garam declared would be handed a JWT whose
+    `aud` is garam's gateway's (ADR-0190 decision 2) by the delegated
+    token's exchange, whose audiences do not yet include it
+    ([ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)).
   - At the place, the gateway issues its own token to the place's
     issuer, and garam neither issues nor verifies it (ADR-0195).
 - **Keys at `ai.garam.sh`** (ADR-0126). In an organization's

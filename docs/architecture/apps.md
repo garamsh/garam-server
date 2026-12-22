@@ -149,16 +149,15 @@ with its installations and instances by migration 000165
   `GARAM_APP_DEPLOYMENTS` on `serve machine` names, by app slug, one
   deployment's server URL and the audience of its tokens
   (`deploy/charts/garam/README.md` is authoritative for the value). A
-  deployment says its level, 0, 1 or 2 and 0 where it says none, and
-  a token whose owner is an organization is signed only for level 2
-  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)). A
-  deployment is registered in an organization while the organization
+  deployment says its level, 0, 1 or 2 and 0 where it says none, and a
+  token whose owner is an organization is signed only for level 2
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
+  A deployment is registered in an organization while the organization
   holds an installation of its app that is not revoked
   (`app.Deployments.Registered`), and no organization writes one. No
-  audience is `policy` or the message issuer, and no two apps share
-  one. A bot's exchange for a service token asks it
-  ([ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md),
-  [machine-identity.md](./machine-identity.md) §A declared bot's
+  audience is `policy` or the message issuer, and no two apps share one.
+  A bot's exchange for a delegated token asks it
+  ([machine-identity.md](./machine-identity.md) §A bot's delegated
   token).
 - **A token reaches** the app system's own machine routes, the machine
   operations its record lists and nothing else on that listener, the
@@ -256,9 +255,8 @@ with its installations and instances by migration 000165
   the app's whole approved request and writes the missing `permit`s as
   the caller. An action the approved request loses is purged from each
   installation by the update or approval that dropped it, with bot
-  hosting and its bot tokens where the app stopped asking for it.
-  Repeating the update, the command or the acceptance completes one
-  that failed part way.
+  hosting where the app stopped asking for it. Repeating the update, the
+  command or the acceptance completes one that failed part way.
 - **A registered app's key is exchanged for an opaque token.** Its owner
   sets at most two public RSA keys, each named by its RFC 7638
   thumbprint; a JWK sent with another `kid` is refused. The assertion
@@ -334,25 +332,25 @@ with its installations and instances by migration 000165
   the `codehub` installation as a caller.
 - **The owner grants bot hosting apart from the requested actions**
   (ADR-0192 decision 10). `grantInstallationBotHosting` writes and
-  activates, as the owner, a `permit` of `iam:bot.host` whose
-  principal and resource are the installation itself, under
+  activates, as the owner, a `permit` of `iam:bot.host` whose principal
+  and resource are the installation itself, under
   `install-<incarnation>-bot-host`, so an uninstall's purge and a
   reinstall's take it. `withdrawInstallationBotHosting` deletes it,
-  whatever the app now asks, and then revokes the bot tokens minted for
-  the installation's instances; the declarations placed on them stay
-  until the organization tombstones them. Both are
-  `iam:installation.update`, and a grant for an app that does not ask
-  to host bots is refused 400. The gates read the app's flag as well
-  as the policy service, so a broader permit an owner writes does not
-  host bots for an app that does not ask to. An installation's
-  `botHosting` is the policy service's answer to that question. What
-  the grant opens is [bots.md](./bots.md)'s. The console shows it on
-  the installed app's Overview where the app asks to host bots (or the
-  installation holds the grant): its state, and for a caller the
-  server allows `iam:installation.update` on the installation, a
-  control to grant or withdraw it. Installing lands on that page and
-  grants nothing; the withdrawal's dialog says first that the live bot
-  tokens are revoked and the declarations stay.
+  whatever the app now asks, and revokes no token already signed; the
+  declarations placed on them stay until the organization tombstones
+  them. Both are `iam:installation.update`, and a grant for an app that
+  does not ask to host bots is refused 400. The gates read the app's
+  flag as well as the policy service, so a broader permit an owner
+  writes does not host bots for an app that does not ask to. An
+  installation's `botHosting` is the policy service's answer to that
+  question. What the grant opens is [bots.md](./bots.md)'s. The console
+  shows it on the installed app's Overview where the app asks to host
+  bots (or the installation holds the grant): its state, and for a
+  caller the server allows `iam:installation.update` on the
+  installation, a control to grant or withdraw it. Installing lands on
+  that page and grants nothing; the withdrawal's dialog says first that
+  no more bot tokens are issued, a token already issued lapses within
+  ten minutes and the declarations stay.
 - **Registration is throttled per source address** at
   `GARAM_INSTANCE_REGISTRATION_LIMIT` a minute, ten unless set
   (`deploy/charts/garam/README.md` is authoritative for the value),

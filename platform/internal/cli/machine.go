@@ -438,10 +438,10 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		RotationURLs:         clusterRouteURLs(cfg.TokenURL, string(cfg.Issuer), clusterRotationPath),
 		WorkloadIdentityURLs: clusterRouteURLs(cfg.TokenURL, string(cfg.Issuer), connectionspec.WorkloadIdentityPath),
 		RegistrationLimit:    cfg.InstanceRegistrationLimit})
-	bots := bot.NewService(appStore, botStore, botStore, botStore, bot.Config{Now: cfg.Now,
+	bots := bot.NewService(appStore, botStore, botStore, bot.Config{Now: cfg.Now,
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
-		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity),
+		Delegations:   delegations(cfg.Identity),
 		GaramAudience: issuerID, TrustPolicies: botStore})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
@@ -457,7 +457,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithChatTurns(chatpg.New(pool)).
 		WithFeed(cfg.Feed).
 		WithIdentity(cfg.Identity, principals).
-		WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,
+		WithInstances(instances, bots, endpoint,
 			string(cfg.Issuer))
 	machinegen.HandlerWithOptions(
 		routes,
@@ -490,16 +490,6 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	}
 	handler := http.Handler(mux)
 	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, instances: appStore}, evidence, cfg.Certificate, handler), nil
-}
-
-// serviceTokens is issuer as what signs a bot's token for an app's
-// deployment, or nil where the listener holds none: a nil *Issuer in
-// the interface would not read as absent.
-func serviceTokens(issuer *identity.Issuer) bot.ServiceTokenIssuer {
-	if issuer == nil {
-		return nil
-	}
-	return issuer
 }
 
 // delegations is issuer as what signs a bot's token for its owner,

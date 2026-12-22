@@ -183,6 +183,7 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		return true
 	}
 	f.allowed[permission{owner, org.ActionDocumentRead}] = true
+	f.allowed[permission{mustGRN(t, active.Grn), org.ActionDocumentRead}] = true
 	proving := dpoptest.NewKey(t)
 	botGRN, err := grn.Parse(active.Grn)
 	require.NoError(t, err)
@@ -390,10 +391,8 @@ func TestRegisteredBotRoutes_ADelegatedTokenIsHeldToTheActionOfTheRoute(t *testi
 // holds the delegated token at the connection token route (ADR-0374
 // decisions 1, 2 and 5): the allow list decides for the bot the token
 // names, the answer carries the kind of the token and the User-Agent
-// comment naming the bot and its owner, a proof of another key and a
-// token without iam:bot.secret-use are refused, and the bot's own
-// credential is answered the same token with the comment naming the bot
-// alone.
+// comment naming the bot and its owner, and a proof of another key and
+// a token without iam:bot.secret-use are refused.
 func TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndComment(t *testing.T) {
 	d := newDelegatedRead(t, deskSession{})
 	store := connectTracker(t, d.f)
@@ -420,12 +419,6 @@ func TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndCom
 	require.Len(t, store.issued, 1)
 	assert.Equal(t, d.bot, store.issued[0].Bot)
 
-	_, credential := d.f.activeBotCredential(t, d.registered)
-	rec = d.f.bearerDo(t, http.MethodPost, path, ask, credential)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	own := decodeBody[apigen.ConnectionAccessToken](t, rec)
-	assert.Equal(t, "Bearer", own.Kind)
-	assert.Equal(t, "garam-bot="+d.bot.String(), own.UserAgentComment, "the bot's own credential names no owner")
 }
 
 // TestDelegatedToken_ABotThePolicyServiceRefusesIsReadInGaramsRecords

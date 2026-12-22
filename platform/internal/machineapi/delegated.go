@@ -56,11 +56,7 @@ func (s *Server) postedBy(w http.ResponseWriter, r *http.Request) (grn.GRN, *bot
 		if !ok {
 			return grn.GRN{}, nil, nil, false
 		}
-		if caller.Delegated == nil {
-			writeError(w, errorx.New(errorx.KindUnauthenticated, "a post is made with a bot's delegated token"))
-			return grn.GRN{}, nil, nil, false
-		}
-		return caller.Bot, nil, caller.Delegated, true
+		return caller.Bot, nil, &caller, true
 	}
 	sender, fence, ok := fenced(w, r)
 	return sender, fence, nil, ok

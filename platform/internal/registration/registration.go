@@ -193,16 +193,6 @@ type Store interface {
 	// Replies answers the replies sent to person, newest first, after
 	// the one f names.
 	Replies(ctx context.Context, person grn.GRN, f listfilter.Filter) ([]Mail, error)
-	// IssueCredential keeps the hash of an active bot's credential.
-	// The first is free; one issued while the bot holds another rotates
-	// it: the old stops at once and an entry of target credential is
-	// written to the bot's access record in the same transaction. A bot
-	// not registered is ErrBotNotFound, one that is not active
-	// ErrNotActive, and one rotated too often ErrTooManyRotations.
-	IssueCredential(ctx context.Context, bot grn.GRN, hash string) error
-	// Authenticate answers the active bot a credential's hash stands
-	// for, or ErrCredentialInvalid.
-	Authenticate(ctx context.Context, hash string) (grn.GRN, error)
 	// RecordAccess stores an entry of who opened the bot's mailbox or
 	// chat. A bot that is not active is ErrNotActive, and one whose
 	// record is full ErrTraceFull.

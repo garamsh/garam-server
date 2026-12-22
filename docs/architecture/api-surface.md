@@ -152,38 +152,34 @@ operation answers. The request line, and the `url.path` of the request's
 trace span, name the route pattern rather than the path, so the token
 reaches neither the log nor an exported span.
 
-**Machine.** A token, presented as `Authorization: Garam-Token
-<token>` or `Bearer <token>`, and nothing else: the listener asks for
-no client certificate
+**Machine.** A token, presented as `Authorization: Garam-Token <token>`
+or `Bearer <token>`, and nothing else: the listener asks for no client
+certificate
 ([ADR-0100](./adr/0100-every-machine-caller-authenticates-with-a-garam-issued-credential-and-short-lived-tokens-over-server-tls.md),
 [ADR-0102](./adr/0102-an-operator-proves-its-identity-by-private-key-jwt-and-agents-share-enrollment.md),
 [ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)).
 An operator exchanges a client assertion its key signed for a one-hour
 token at `exchangeClientAssertion`. A bot's token is minted by its
 operator at `mintBotAccessToken` and read against the bot's current
-assignment and lineage. The token is read on
-every request, beside the registration, key or assignment it rests on,
-so a deleted operator, a withdrawn key, a reassignment or a recovery is
-refused from the next request on a connection already open
-([machine-identity.md](./machine-identity.md) §Tokens). One route is
-outside that: a bot's process presents its token as `Authorization:
-DPoP` with a proof of its key at `pollBotMailbox` and
-`ackBotMailbox` alone, which read
-the token themselves
+assignment and lineage. The token is read on every request, beside the
+registration, key or assignment it rests on, so a deleted operator, a
+withdrawn key, a reassignment or a recovery is refused from the next
+request on a connection already open
+([machine-identity.md](./machine-identity.md) §Tokens). A bot's process
+is outside that: it presents its delegated token as `Authorization:
+DPoP` with a proof of its key, at the routes that read it themselves
 ([ADR-0194](./adr/0194-a-bots-process-long-polls-the-messages-addressed-to-its-grn-with-its-own-token-and-acknowledges-each-by-its-next-polls-cursor.md),
 [ADR-0205](./adr/0205-a-bot-acknowledges-its-last-message-by-a-call-of-its-own-that-claims-nothing.md),
-[machine-identity.md](./machine-identity.md) §A declared bot's token),
-and no other route accepts it. The read is
-bounded by a ten-second deadline, past which the request is answered
-unavailable rather than held. A request
-presenting a token in more than one `Authorization` header is refused,
-and a token minted for another audience reaches none of garam's
-operations. No session and no user row exist on this listener. What an
-admitted caller may do is decided after that (§What decides the rest);
-the lifecycle routes and the controller proof read the caller's token
-dates and record again for their decision. An operator reaches the
-listener on the same terms a bot does
-([ADR-0015](./adr/0015-operator-identity.md)).
+[machine-identity.md](./machine-identity.md) §A bot's delegated token).
+The read is bounded by a ten-second deadline, past which the request is
+answered unavailable rather than held. A request presenting a token in
+more than one `Authorization` header is refused, and a token minted for
+another audience reaches none of garam's operations. No session and no
+user row exist on this listener. What an admitted caller may do is
+decided after that (§What decides the rest); the lifecycle routes and
+the controller proof read the caller's token dates and record again for
+their decision. An operator reaches the listener on the same terms a bot
+does ([ADR-0015](./adr/0015-operator-identity.md)).
 
 Beside the token, a fenced bot's execution token travels in a
 `Garam-Execution` header of its own, and an operation authority or

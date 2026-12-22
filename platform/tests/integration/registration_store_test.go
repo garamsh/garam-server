@@ -275,57 +275,13 @@ func activeRegistration(t *testing.T, w registrationWorld, owner grn.GRN) regist
 	return b
 }
 
-// issue gives the bot a credential and answers its token.
-func issue(t *testing.T, w registrationWorld, b registration.Bot) registration.Credential {
-	t.Helper()
-	c, err := registration.NewCredential()
-	require.NoError(t, err)
-	require.NoError(t, w.store.IssueCredential(context.Background(), b.GRN, c.Hash))
-	return c
-}
-
-// TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone
-// holds #2775 against the schema: only an active bot is given one (who
-// is given it is the policy's, ADR-0351), a second replaces the first, and the credential stops
-// standing for the bot when the registration ends and when its
-// registrant is removed or leaves, which is the same cascade as the mail.
-func TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone(t *testing.T) {
+// TestRegistrationStore_ABotAnswersItsOwnMailAlone holds the
+// bot's mail against the schema: it takes and answers its own and no
+// other bot's.
+func TestRegistrationStore_ABotAnswersItsOwnMailAlone(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "regcred")
-	requested, err := w.store.Request(ctx, w.org, w.owner, offer)
-	require.NoError(t, err)
-	c, err := registration.NewCredential()
-	require.NoError(t, err)
-	assert.ErrorIs(t, w.store.IssueCredential(ctx, requested.GRN, c.Hash), registration.ErrNotActive)
-	assert.ErrorIs(t, w.store.IssueCredential(ctx, registration.NewBotGRN(w.org, "reg-missing"), c.Hash), registration.ErrBotNotFound)
-
-	b, err := w.store.Approve(ctx, requested.GRN, requested.SoulVersion)
-	require.NoError(t, err)
-	_, err = w.store.Authenticate(ctx, c.Hash)
-	assert.ErrorIs(t, err, registration.ErrCredentialInvalid, "a refused issue leaves nothing")
-
-	first := issue(t, w, b)
-	got, err := w.store.Authenticate(ctx, first.Hash)
-	require.NoError(t, err)
-	assert.Equal(t, b.GRN, got)
-	none, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
-	require.NoError(t, err)
-	assert.Empty(t, none, "the first collection writes no entry")
-	second := issue(t, w, b)
-	_, err = w.store.Authenticate(ctx, first.Hash)
-	assert.ErrorIs(t, err, registration.ErrCredentialInvalid, "a rotation revokes the old at once")
-	rotations, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
-	require.NoError(t, err)
-	require.Len(t, rotations, 1, "and is written to the access record")
-	assert.Equal(t, registration.TargetCredential, rotations[0].Target)
-	assert.Equal(t, registration.ActorOwner, rotations[0].Actor)
-	_, err = w.store.Authenticate(ctx, second.Hash)
-	require.NoError(t, err)
-	_, err = w.store.Authenticate(ctx, registration.HashCredential("garam_rbt_unknown"))
-	assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
-
-	// The credential's mail is the bot's: it takes and answers it and
-	// no other bot's.
+	b := activeRegistration(t, w, w.owner)
 	mail, err := w.store.Send(ctx, b.GRN, w.sender, "hello")
 	require.NoError(t, err)
 	other := activeRegistration(t, w, w.owner)
@@ -334,34 +290,20 @@ func TestRegistrationStore_TheCredentialStandsForTheActiveRegistrationAlone(t *t
 	require.NoError(t, w.store.Take(ctx, b.GRN, mail.ID))
 	_, err = w.store.Reply(ctx, b.GRN, mail.ID, "hi")
 	require.NoError(t, err)
-
-	t.Run("ending revokes it", func(t *testing.T) {
-		require.NoError(t, w.store.End(ctx, b.GRN))
-		_, err := w.store.Authenticate(ctx, second.Hash)
-		assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
-		assert.ErrorIs(t, w.store.IssueCredential(ctx, b.GRN, second.Hash), registration.ErrNotActive)
-		assert.Equal(t, 0, countRows(t, w.pool, `SELECT count(*) FROM registered_bot_credentials WHERE bot_grn = $1`, b.GRN.String()),
-			"the hash is deleted, not only refused")
-	})
 }
 
-// TestRegistrationStore_RemovalAndLeavingRevokeTheCredential holds the
+// TestRegistrationStore_RemovalAndLeavingTakeTheAccessRecord holds the
 // two ways a registrant stops being a member, each by its own call.
-func TestRegistrationStore_RemovalAndLeavingRevokeTheCredential(t *testing.T) {
+func TestRegistrationStore_RemovalAndLeavingTakeTheAccessRecord(t *testing.T) {
 	ctx := context.Background()
 	for name, authorizedAs := range map[string]org.Role{"removed by an administrator": org.RoleMember, "leaving": ""} {
 		t.Run(name, func(t *testing.T) {
 			w := newRegistrationWorld(t, "regleave")
 			b := activeRegistration(t, w, w.owner)
-			c := issue(t, w, b)
 			_, err := w.store.RecordAccess(ctx, b.GRN, registration.ActorOwner, registration.TargetMailbox, time.Now().Add(-time.Second))
-			require.NoError(t, err)
-			_, err = w.store.Authenticate(ctx, c.Hash)
 			require.NoError(t, err)
 
 			require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, authorizedAs))
-			_, err = w.store.Authenticate(ctx, c.Hash)
-			assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
 			entries, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
 			require.NoError(t, err)
 			assert.Empty(t, entries, "the registrant's registration and what hangs on it go with them")
@@ -416,15 +358,13 @@ func TestRegistrationStore_TheAccessRecordKeepsWhoOpenedTheBot(t *testing.T) {
 }
 
 // TestRegistrationStore_AFloodNeitherErasesNorHidesEntries holds the
-// limits of the access record against the schema: a credential writes
+// limits of the access record against the schema: a bot writes
 // at most a minute's worth of entries, a record that holds as many as
-// it may refuses more and marks the registration, and a rotation is
-// still written beside a full record.
+// it may refuses more and marks the registration.
 func TestRegistrationStore_AFloodNeitherErasesNorHidesEntries(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "regflood")
 	b := activeRegistration(t, w, w.owner)
-	issue(t, w, b)
 	opened := time.Now().Add(-time.Minute)
 
 	for i := 0; i < registration.MaxTraceWritesPerMinute; i++ {
@@ -452,9 +392,4 @@ func TestRegistrationStore_AFloodNeitherErasesNorHidesEntries(t *testing.T) {
 	assert.False(t, held.TraceFullAt.IsZero(), "the organization sees the record is full")
 	assert.Equal(t, registration.MaxTraces, countRows(t, w.pool,
 		`SELECT count(*) FROM registered_bot_access_traces WHERE bot_grn = $1`, b.GRN.String()), "nothing was dropped")
-
-	issue(t, w, b)
-	assert.Equal(t, 1, countRows(t, w.pool,
-		`SELECT count(*) FROM registered_bot_access_traces WHERE bot_grn = $1 AND target = 'credential'`, b.GRN.String()),
-		"a rotation is written beside a full record")
 }

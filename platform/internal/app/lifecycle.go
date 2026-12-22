@@ -12,18 +12,11 @@ import (
 // DeploymentActor is who a purge a server command makes is recorded as.
 var DeploymentActor = grn.NewIn(grn.RootOwner, "iam", "user", "server-command")
 
-// BotTokens revokes the bot tokens an installation's instances hold,
-// which a withdrawal of bot hosting does.
-type BotTokens interface {
-	RevokeInstallationBotTokens(ctx context.Context, installation grn.GRN) error
-}
-
 // Lifecycle takes away what an app's change or deletion ends, in every
 // organization. A route and a server command run the same one.
 type Lifecycle struct {
-	Store     Store
-	Policies  policyrelay.Service
-	BotTokens BotTokens
+	Store    Store
+	Policies policyrelay.Service
 }
 
 // Removed is an installation Lifecycle deleted, with its instances.
@@ -63,10 +56,10 @@ func (l Lifecycle) Uninstall(ctx context.Context, actor grn.GRN, installation *I
 	return removed, nil
 }
 
-// Withdraw takes from every installation of a what its approved
-// request no longer holds: the permit of each dropped action, and bot
-// hosting with the bot tokens minted under it (ADR-0192 decision 4). It
-// adds nothing, and running it again completes one that failed.
+// Withdraw takes from every installation of a what its approved request
+// no longer holds: the permit of each dropped action, and bot hosting
+// (ADR-0192 decision 4). It adds nothing, and running it again
+// completes one that failed.
 func (l Lifecycle) Withdraw(ctx context.Context, actor grn.GRN, a *App) error {
 	installations, err := l.Store.ListAppInstallations(ctx, a.GRN)
 	if err != nil {
@@ -102,11 +95,8 @@ func (l Lifecycle) withdrawFrom(ctx context.Context, actor grn.GRN, a *App, i *I
 		return nil
 	}
 	purge.Within = i.BotHostGrantID()
-	gone, err := l.Policies.Purge(ctx, purge)
-	if err != nil || len(gone) == 0 || l.BotTokens == nil {
-		return err
-	}
-	return l.BotTokens.RevokeInstallationBotTokens(ctx, i.GRN)
+	_, err := l.Policies.Purge(ctx, purge)
+	return err
 }
 
 // Accept makes actions, which name the app's whole approved request,

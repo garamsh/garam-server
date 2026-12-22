@@ -16,11 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
-	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
-	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
-	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
@@ -104,29 +101,18 @@ func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, body string) (
 	return chat.Reply{ID: "reply-of-" + turn, SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)}, !before, nil
 }
 
-// chatServed is the bot's chat served with botValue live for one bot,
-// bound to key.
+// chatServed is the chat of deskBot served to its delegated token.
 type chatServed struct {
-	base   string
-	client *http.Client
-	bots   *connectionClusters
-	turns  *chatTurns
-	key    *dpoptest.Key
+	delegatedServer
+	bots  *connectionClusters
+	turns *chatTurns
 }
 
-func serveChat(t *testing.T, g grn.GRN, decisions *decider) chatServed {
+func serveChat(t *testing.T, decisions *decider) chatServed {
 	t.Helper()
-	key := dpoptest.NewKey(t)
-	bots := &connectionClusters{held: map[string]bot.HeldBotToken{
-		botValue: {Bot: g, Place: connectedGRN, KeyThumbprint: key.Thumbprint(t), ExpiresAt: time.Now().Add(time.Hour)},
-	}}
 	turns := &chatTurns{handed: map[string]bool{}, claimed: map[string]chat.Turn{}, replies: map[string]string{}}
-	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
-	base, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t),
-		nil, nil, nil, nil, nil, stubKeyring{}).
-		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
-		WithChatTurns(turns).WithSendPolicy(decisions, nil), connectedGRN)
-	return chatServed{base: base, client: client, bots: bots, turns: turns, key: key}
+	served := serveDelegatedServing(t, deskSessions{}, false, turns, decisions, "iam:message.send")
+	return chatServed{delegatedServer: served, bots: served.bots, turns: turns}
 }
 
 // chatOf is the path of g's chat, and route below it.
@@ -144,8 +130,8 @@ func (c chatServed) call(t *testing.T, path, query, body string) (int, []byte) {
 	}
 	req, err := http.NewRequest(http.MethodPost, c.base+path+query, reader)
 	require.NoError(t, err)
-	req.Header.Set("Authorization", "DPoP "+botValue)
-	req.Header.Set(dpop.Header, c.key.Proof(t, http.MethodPost, mailboxOrigin+path, "", botValue))
+	req.Header.Set("Authorization", dpop.TokenType+" "+c.token)
+	req.Header.Set(dpop.Header, c.key.Proof(t, http.MethodPost, mailboxOrigin+path, "", c.token))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -163,9 +149,9 @@ func (c chatServed) call(t *testing.T, path, query, body string) (int, []byte) {
 // is answered with who gave it and what they wrote. A poll of another
 // bot's chat is refused and asks the turns nothing.
 func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *testing.T) {
-	g, other := bot.BotGRN("acme", "decl-a"), bot.BotGRN("acme", "decl-b")
+	g, other := deskBot, deskOtherPeer
 	ada := grn.New("acme", "user", "ada")
-	c := serveChat(t, g, allowing([2]grn.GRN{ada, g}))
+	c := serveChat(t, allowing([2]grn.GRN{ada, g}))
 	c.turns.ready = []chat.Turn{{
 		ID: "turn-1", Cursor: "cursor-1", Attempt: 1, Sender: ada.String(), Message: "message-1",
 		Body: "ping", SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
@@ -195,10 +181,10 @@ func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *test
 // longer allows on the bot is refused rather than handed out, and the
 // poll goes on to the next turn, which the bot is given.
 func TestPollBotChat_RefusesATurnWhoseSenderMayNoLongerChatWithTheBot(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
+	g := deskBot
 	ada, left := grn.New("acme", "user", "ada"), grn.New("acme", "user", "left")
 	decisions := allowing([2]grn.GRN{ada, g})
-	c := serveChat(t, g, decisions)
+	c := serveChat(t, decisions)
 	c.turns.ready = []chat.Turn{
 		{ID: "turn-left", Cursor: "cursor-1", Attempt: 1, Sender: left.String(), Body: "do it"},
 		{ID: "turn-ada", Cursor: "cursor-2", Attempt: 1, Sender: ada.String(), Body: "ping"},
@@ -220,11 +206,11 @@ func TestPollBotChat_RefusesATurnWhoseSenderMayNoLongerChatWithTheBot(t *testing
 // the poll fails, the turn is neither refused nor kept claimed, and the
 // next poll, its decision had, hands the same turn out.
 func TestPollBotChat_GivesBackATurnWhoseSenderCouldNotBeCheckedWithItsAttempt(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
+	g := deskBot
 	ada := grn.New("acme", "user", "ada")
 	decisions := allowing([2]grn.GRN{ada, g})
 	decisions.err = errors.New("policy service unreachable")
-	c := serveChat(t, g, decisions)
+	c := serveChat(t, decisions)
 	c.turns.ready = []chat.Turn{{ID: "turn-1", Cursor: "cursor-1", Attempt: 1, Sender: ada.String(), Body: "ping"}}
 
 	status, _ := c.call(t, chatOf(g, ""), "", "")
@@ -243,8 +229,8 @@ func TestPollBotChat_GivesBackATurnWhoseSenderCouldNotBeCheckedWithItsAttempt(t 
 // TestPollBotChat_AnswersAPollPastTheBotsBound429 holds that a poll the
 // bot domain does not hold is answered 429 and asks the turns nothing.
 func TestPollBotChat_AnswersAPollPastTheBotsBound429(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
-	c := serveChat(t, g, allowing())
+	g := deskBot
+	c := serveChat(t, allowing())
 	c.bots.holdErr = &operator.Exceeded{RetryAfter: 30 * time.Second}
 
 	status, _ := c.call(t, chatOf(g, ""), "", "")
@@ -257,9 +243,9 @@ func TestPollBotChat_AnswersAPollPastTheBotsBound429(t *testing.T) {
 // answered with the first 200, a body the chat would not keep is 400
 // and a turn the bot was not handed 404.
 func TestReplyBotChat_KeepsOneAnswerPerTurnAndRefusesAnyOther(t *testing.T) {
-	g := bot.BotGRN("acme", "decl-a")
+	g := deskBot
 	ada := grn.New("acme", "user", "ada")
-	c := serveChat(t, g, allowing([2]grn.GRN{ada, g}))
+	c := serveChat(t, allowing([2]grn.GRN{ada, g}))
 	c.turns.ready = []chat.Turn{{ID: "turn-1", Cursor: "cursor-1", Attempt: 1, Sender: ada.String()}}
 	status, _ := c.call(t, chatOf(g, "/turns/turn-1/reply"), "", `{"body":"pong"}`)
 	assert.Equal(t, http.StatusNotFound, status, "a turn not yet handed out")
@@ -268,7 +254,7 @@ func TestReplyBotChat_KeepsOneAnswerPerTurnAndRefusesAnyOther(t *testing.T) {
 
 	status, body := c.call(t, chatOf(g, "/turns/turn-1/reply"), "", `{"body":"pong"}`)
 	require.Equal(t, http.StatusCreated, status, string(body))
-	other := bot.BotGRN("acme", "decl-b")
+	other := deskOtherPeer
 	status, _ = c.call(t, chatOf(other, "/turns/turn-1/reply"), "", `{"body":"pong"}`)
 	assert.Equal(t, http.StatusForbidden, status, "another bot's chat")
 	var reply machinegen.BotChatReply

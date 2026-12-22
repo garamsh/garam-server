@@ -66,20 +66,6 @@ func TestNewBotGRNIsABotOfTheOrganization(t *testing.T) {
 	}
 }
 
-func TestCredential_CarriesItsPrefixAndGaramKeepsOnlyItsHash(t *testing.T) {
-	a, err := registration.NewCredential()
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := registration.NewCredential()
-	if !strings.HasPrefix(a.Token, registration.CredentialPrefix) || a.Token == b.Token {
-		t.Fatalf("token %q is not a fresh prefixed secret", a.Token)
-	}
-	if a.Hash != registration.HashCredential(a.Token) || len(a.Hash) != 64 || strings.Contains(a.Hash, a.Token) {
-		t.Fatalf("hash %q does not stand for the token alone", a.Hash)
-	}
-}
-
 func TestValidateAccess(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	tests := []struct {

@@ -207,14 +207,8 @@ func (s *Server) stillCalls(r *http.Request, c *caller) bool {
 			Owner: c.user.OnBehalfOf, Bot: c.user.GRN, ClientID: c.user.DelegationDevice,
 			SessionID: c.user.DelegationSession, IssuedAt: c.user.DelegationIssuedAt}) == nil
 	}
-	again, err := s.actor(r)
-	if err != nil || again.GRN != c.user.GRN {
-		return false
-	}
-	if isRegisteredBot(again) && s.issuer != nil {
-		_, err = s.issuer.OwnerOf(r.Context(), again.GRN)
-	}
-	return err == nil
+	again, err := s.currentUser(r)
+	return err == nil && again.GRN == c.user.GRN
 }
 
 // sameID says whether two spellings name one page.

@@ -399,3 +399,27 @@ func TestBotDeclarations_TheStoredTraceIsTheServersSpanOfTheWritingRequest(t *te
 	log := page(t, s, g, "c.0", 100)
 	assert.Equal(t, []string{want}, tracesOf(log))
 }
+
+// TestBotDeclarations_AnIDNamingABotRecordIsRefused holds
+// ADR-0189's shared identifier space: a declaration whose identifier
+// names a bot record of the organization is refused, and writes
+// nothing, while another identifier is the control.
+func TestBotDeclarations_AnIDNamingABotRecordIsRefused(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := botpg.New(p)
+	g := declarationRecords(t, p, 1)[0]
+	_, err := p.Exec(ctx, `INSERT INTO bots (grn, org_grn, provisioning_state, runtime_state, created_at, updated_at)
+		VALUES ($1, $2, 'pending', 'unknown', now(), now())`,
+		bot.BotGRN(g.Organization, "mira").String(), orgRootGRN(g.Organization).String())
+	require.NoError(t, err)
+
+	_, _, err = s.Declare(ctx, g, "mira", object(t, "mira"))
+	assert.ErrorIs(t, err, bot.ErrDeclarationIDHeldByBot)
+	_, err = s.GetDeclaration(ctx, g, "mira")
+	assert.ErrorIs(t, err, bot.ErrDeclarationNotFound, "the refused declaration wrote nothing")
+
+	_, created, err := s.Declare(ctx, g, "reviewer", object(t, "mira"))
+	require.NoError(t, err, "the control: an identifier no bot record holds")
+	assert.True(t, created)
+}

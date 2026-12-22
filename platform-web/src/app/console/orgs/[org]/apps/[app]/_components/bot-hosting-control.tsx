@@ -17,7 +17,7 @@ const initialState: InstallationBotHostingState = { status: "idle" };
  * Grants or withdraws the installation's bot hosting (ADR-0192 decision
  * 10), a separate act from installing. Granting is offered only where
  * the app asks to host bots; withdrawing says first that the
- * installation's live bot tokens are revoked and its existing
+ * installation is issued no more bot tokens and its existing
  * declarations stay.
  */
 export function BotHostingControl({

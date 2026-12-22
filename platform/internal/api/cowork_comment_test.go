@@ -143,7 +143,7 @@ func TestCoworkComments_EachRouteAsksToReadOrToCommentOnThePage(t *testing.T) {
 	} {
 		send := func(call commentCall) int {
 			if c.bot {
-				return f.bearerDo(t, call.method, call.path, call.body, token).Code
+				return f.botDo(t, call.method, call.path, call.body, token).Code
 			}
 			return f.do(t, call.method, call.path, call.body, f.reader).Code
 		}
@@ -220,20 +220,20 @@ func TestCoworkComments_ABotsAreCountedAndItsMentionsAskToSendMessages(t *testin
 	}
 	base := f.path("/cowork/nodes/" + liveID + "/comments")
 	for _, call := range commentCalls(base) {
-		require.Equal(t, call.ok, f.bearerDo(t, call.method, call.path, call.body, token).Code)
+		require.Equal(t, call.ok, f.botDo(t, call.method, call.path, call.body, token).Code)
 	}
 	assert.Equal(t, 3, store.writes, "a read is not counted")
 	assert.Empty(t, asked)
 
 	mention := `{"body":"[@a](person:` + person.String() + `) [@b](person:` + other.Grn + `)"}`
-	rec := f.bearerDo(t, "POST", base, mention, token)
+	rec := f.botDo(t, "POST", base, mention, token)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Contains(t, rec.Body.String(), "iam:message.send")
 	require.Len(t, asked, 2)
 	assert.Equal(t, bot, asked[0].Resource, "of a person it is asked on the bot itself")
 	assert.Equal(t, other.Grn, asked[1].Resource.String())
 	send = true
-	assert.Equal(t, http.StatusCreated, f.bearerDo(t, "POST", base, mention, token).Code)
+	assert.Equal(t, http.StatusCreated, f.botDo(t, "POST", base, mention, token).Code)
 
 	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentComment}] = true
 	send = false
@@ -241,7 +241,7 @@ func TestCoworkComments_ABotsAreCountedAndItsMentionsAskToSendMessages(t *testin
 
 	store.admits = store.writes
 	for _, call := range commentCalls(base)[1:] {
-		assert.Equal(t, http.StatusTooManyRequests, f.bearerDo(t, call.method, call.path, call.body, token).Code, call.method)
+		assert.Equal(t, http.StatusTooManyRequests, f.botDo(t, call.method, call.path, call.body, token).Code, call.method)
 	}
 }
 

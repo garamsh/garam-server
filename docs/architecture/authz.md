@@ -313,14 +313,14 @@ true of the platform.
   roles it holds and writing guardrails and no longer writes an
   `Allow`.
 - **A registered bot is the principal of its own product work.** It
-  calls the platform's products and orders routes with the bearer of its
-  own credential, and its worker role link holds `iam:product.read` and
+  calls the platform's products and orders routes with its delegated
+  token, and its worker role link holds `iam:product.read` and
   `iam:product.work` and not `iam:product.manage`; an organization
   narrows it with a forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
 - **A registered bot works in its organization's Cowork as itself.** It
-  calls the Cowork routes with the bearer of its own credential, and its
+  calls the Cowork routes with its delegated token, and its
   worker role link holds `document.read` and `document.write` and not
   `document.manage`; only the bot writes its own memory drawer, a reader
   needs `iam:bot.watch` on the bot, and an organization narrows the rest

@@ -171,7 +171,6 @@ var feedClassification = map[string]string{
 	"sendRegisteredBotMail":            "writes registered_bot_mail, which no trigger watches (ADR-0251)",
 	"takeRegisteredBotMail":            "writes registered_bot_mail, which no trigger watches (ADR-0255)",
 	"replyRegisteredBotMail":           "writes registered_bot_mail, which no trigger watches (ADR-0255)",
-	"issueRegisteredBotCredential":     "writes registered_bot_credentials, which no trigger watches (ADR-0255)",
 	"reportRegisteredBotPresence":      "writes org_presence, which no trigger watches (ADR-0279)",
 	"recordRegisteredBotAccess":        "writes registered_bot_access_traces, which no trigger watches (ADR-0255)",
 	"checkPermissions":                 "reads", "checkBotPermissions": "reads", "checkCoworkBotRead": "reads", "renameBot": "writes bots.name, which no trigger watches",

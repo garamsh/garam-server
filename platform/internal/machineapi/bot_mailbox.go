@@ -3,10 +3,8 @@ package machineapi
 import (
 	"errors"
 	"net/http"
-	"strings"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
-	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -16,11 +14,9 @@ import (
 
 // PollBotMailbox hands a bot's process the oldest message addressed to
 // the bot that it has not acknowledged, acknowledging the one its
-// cursor names (ADR-0194). It is the first route that accepts a bot's
-// token, so it holds ADR-0191 decision 6: the token arrives as DPoP,
-// and the proof is by the key the token is bound to, for this request,
-// spent once. The token is resolved before the proof is checked, so a
-// request presenting no live token writes no jti.
+// cursor names (ADR-0194). The bot presents its delegated token as
+// DPoP, with a proof of the key the token is bound to, for this
+// request, spent once (ADR-0374).
 func (s *Server) PollBotMailbox(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.PollBotMailboxParams) {
 	caller, ok := s.botCaller(w, r, message.ActionSend)
 	if !ok {
@@ -39,7 +35,7 @@ func (s *Server) PollBotMailbox(w http.ResponseWriter, r *http.Request, botGRN m
 		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
 		return
 	}
-	if caller.Delegated != nil && recipient != caller.Bot {
+	if recipient != caller.Bot {
 		// A delegated token is one bot's: another bot's mailbox is
 		// refused before the queue is read (ADR-0374 decision 2).
 		writeError(w, errNotTheBot)
@@ -88,7 +84,7 @@ func (s *Server) AckBotMailbox(w http.ResponseWriter, r *http.Request, botGRN ma
 		writeError(w, errorx.Wrap(err, "bot", errorx.KindInvalidArgument))
 		return
 	}
-	if caller.Delegated != nil && recipient != caller.Bot {
+	if recipient != caller.Bot {
 		// A delegated token is one bot's: another bot's mailbox is
 		// refused before the queue is read (ADR-0374 decision 2).
 		writeError(w, errNotTheBot)
@@ -101,47 +97,24 @@ func (s *Server) AckBotMailbox(w http.ResponseWriter, r *http.Request, botGRN ma
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// botCaller answers the bot token a request presents as DPoP once
-// its proof verified, and writes the refusal itself, with the
-// challenge RFC 9449 §7.1 names, where it does not. The token is a
-// bot's delegated one (ADR-0374) unless it is a connector's opaque
-// one, which the old credential keeps until it is deleted.
-func (s *Server) botCaller(w http.ResponseWriter, r *http.Request, action string) (heldCaller, bool) {
+// botCaller answers what a request's delegated token was accepted as:
+// the bot it stands for and the owner it acts for (ADR-0374), presented
+// as DPoP with a proof of the key it is bound to. It writes the refusal
+// itself, with the challenge RFC 9449 §7.1 names, where it does not.
+func (s *Server) botCaller(w http.ResponseWriter, r *http.Request, action string) (identity.Accepted, bool) {
 	token, err := dpop.Presented(r.Header.Get("Authorization"))
 	if err == nil && len(r.Header.Values("Authorization")) > 1 {
 		err = dpop.ErrSchemeRefused
 	}
 	if err != nil {
 		refuseBotToken(w, err)
-		return heldCaller{}, false
+		return identity.Accepted{}, false
 	}
-	if s.bots == nil || s.dpopProofs == nil || s.origin == "" {
+	if s.bots == nil || s.origin == "" {
 		writeError(w, errorx.New(errorx.KindUnavailable, "no bot token is accepted on this listener"))
-		return heldCaller{}, false
+		return identity.Accepted{}, false
 	}
-	if !strings.HasPrefix(token, bot.BotTokenPrefix) {
-		accepted, ok := s.acceptDelegated(w, r, token, action)
-		return heldCaller{HeldBotToken: bot.HeldBotToken{Bot: accepted.Bot, KeyThumbprint: accepted.KeyThumbprint},
-			Delegated: &accepted}, ok
-	}
-	held, err := s.bots.ResolveBotToken(r.Context(), token)
-	if err != nil {
-		refuseBotToken(w, err)
-		return heldCaller{}, false
-	}
-	if err := s.dpopProofs.Bound(r.Context(), r, s.origin+r.URL.EscapedPath(), token, held.KeyThumbprint); err != nil {
-		refuseBotToken(w, err)
-		return heldCaller{}, false
-	}
-	return heldCaller{HeldBotToken: held}, true
-}
-
-// heldCaller is the bot a request's token stands for, and where the
-// token is a bot's delegated one, what it was accepted as: the owner
-// the bot acts for (ADR-0374).
-type heldCaller struct {
-	bot.HeldBotToken
-	Delegated *identity.Accepted
+	return s.acceptDelegated(w, r, token, action)
 }
 
 // refuseBotToken answers a refused bot token or proof 401 with its

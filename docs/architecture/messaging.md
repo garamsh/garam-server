@@ -291,9 +291,9 @@ receives them
   the policy service since it names no bot garam holds; across the
   boundary the post is the crossing refusal, as for any recipient that
   is not a bot.
-- **The bot's process long-polls `pollBotMailbox`** with its own token
-  and for its own GRN alone, under ADR-0191 decision 6
-  ([machine-identity.md](./machine-identity.md) §A declared bot's
+- **The bot's process long-polls `pollBotMailbox`** with its delegated
+  token and for its own GRN alone, under ADR-0191 decision 6
+  ([machine-identity.md](./machine-identity.md) §A bot's delegated
   token).
 - **The next poll's cursor acknowledges.** Each poll completes the
   claim its cursor names, then hands out again whatever was claimed

@@ -1,7 +1,6 @@
 package dpop
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -37,22 +36,6 @@ func Presented(authorization string) (string, error) {
 		return "", ErrSchemeRefused
 	}
 	return token, nil
-}
-
-// Bound checks, for a resource server, that r presents token by a
-// proof of the key jkt names, its cnf.jkt, for r's method at served,
-// the URL garam serves r at; it spends the proof's jti (ADR-0191
-// decision 6). It asks for no nonce.
-func (v *Verifier) Bound(ctx context.Context, r *http.Request, served, token, jkt string) error {
-	if jkt == "" {
-		return errorx.New(errorx.KindInternal, "dpop: the token names no key it is bound to")
-	}
-	proof, err := Proof(r.Header)
-	if err != nil {
-		return err
-	}
-	_, err = v.Verify(ctx, proof, Request{Method: r.Method, URL: served, Token: token, Key: jkt})
-	return err
 }
 
 // Challenge is the WWW-Authenticate value a resource server answers a

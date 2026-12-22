@@ -28,7 +28,6 @@ type Store struct {
 var (
 	_ bot.DeclarationStore = (*Store)(nil)
 	_ bot.ReportStore      = (*Store)(nil)
-	_ bot.BotTokenStore    = (*Store)(nil)
 )
 
 // New constructs a Postgres-backed store.

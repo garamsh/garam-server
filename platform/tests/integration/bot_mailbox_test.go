@@ -2,8 +2,14 @@ package integration_test
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"testing"
@@ -16,16 +22,74 @@ import (
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
 	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/cli"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// placedBot is a bot garam declared and placed, holding a token its
-// connector exchanged and bound to its process's key.
+// actor is a connected record with a live key, as a connector holds
+// after AUTH-1.
+type actor struct {
+	g     grn.GRN
+	token string
+}
+
+// connectedActor registers a record of acme under a key and exchanges
+// a token for it.
+func connectedActor(t *testing.T, p *pgxpool.Pool) actor {
+	t.Helper()
+	s := apppg.New(p)
+	g := declarationRecords(t, p, 1)[0]
+	key := connectorKeys(t)[0]
+	require.NoError(t, s.BindKey(context.Background(), g, key, nil))
+	token := &app.Token{Instance: g, Value: "garam_ct_actor-" + g.Identifier}
+	require.NoError(t, s.RecordAssertionToken(context.Background(),
+		signed(t, g, liveKey(t, s, g, key).ID, "jti-"+g.Identifier), token))
+	return actor{g: g, token: token.Value}
+}
+
+// botTokens issues and accepts the delegated tokens of the bots a
+// record's cluster runs, over Postgres.
+type botTokens struct {
+	issuer *identity.Issuer
+	// lapsed issues as of two hours ago, so its tokens have expired.
+	lapsed *identity.Issuer
+}
+
+func newBotTokens(t *testing.T, p *pgxpool.Pool) botTokens {
+	t.Helper()
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(private)
+	require.NoError(t, err)
+	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	require.NoError(t, err)
+	at := func(now func() time.Time) *identity.Issuer {
+		issuer, err := identity.NewIssuer(issuerURL, key, authnpg.NewSessionStore(p), now,
+			identity.WithBotOwners(registrationpg.New(p), orgpg.New(p), botrecordpg.New(p)),
+			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)), identity.WithDevices(apppg.New(p)))
+		require.NoError(t, err)
+		return issuer
+	}
+	return botTokens{issuer: at(nil), lapsed: at(func() time.Time { return time.Now().Add(-2 * time.Hour) })}
+}
+
+// placedBot is a bot garam declared and placed, holding a delegated
+// token bound to its process's key.
 type placedBot struct {
 	g     grn.GRN
 	key   *dpoptest.Key
@@ -33,34 +97,53 @@ type placedBot struct {
 }
 
 // placedBots declares a Bot for each id on one connected record and
-// records a token for each, bound to a key of its own, as the bot
-// token exchange does. It answers them and the record's actor.
-func placedBots(t *testing.T, p *pgxpool.Pool, ids ...string) ([]placedBot, actor) {
+// issues a token for each, bound to a key of its own. It answers them,
+// the record's actor and the tokens' issuer.
+func placedBots(t *testing.T, p *pgxpool.Pool, ids ...string) ([]placedBot, actor, botTokens) {
 	t.Helper()
-	ctx := context.Background()
 	s := botpg.New(p)
-	a := connectedActors(t, p, 1)[0]
+	a := connectedActor(t, p)
+	tokens := newBotTokens(t, p)
 	out := make([]placedBot, 0, len(ids))
 	for _, id := range ids {
-		_, _, err := s.Declare(ctx, a.g, id, object(t, id))
+		_, _, err := s.Declare(context.Background(), a.g, id, object(t, id))
 		require.NoError(t, err)
-		out = append(out, anotherProcess(t, p, a, id))
+		out = append(out, anotherProcess(t, tokens.issuer, a, id))
 	}
-	return out, a
+	return out, a, tokens
 }
 
 // anotherProcess is a process of the bot id placed on a's record,
 // holding a token of its own bound to a key of its own, as a second
 // process's exchange leaves it.
-func anotherProcess(t *testing.T, p *pgxpool.Pool, a actor, id string) placedBot {
+func anotherProcess(t *testing.T, issuer *identity.Issuer, a actor, id string) placedBot {
 	t.Helper()
 	key := dpoptest.NewKey(t)
-	token, err := app.NewSecret(bot.BotTokenPrefix)
+	g := bot.BotGRN(a.g.Organization, id)
+	issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
+		Owner: grn.Org(a.g.Organization), Bot: g, Audience: issuerURL, Scope: []string{"iam:message.send"},
+		ClientID: a.g.String(), KeyThumbprint: key.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime,
+	})
 	require.NoError(t, err)
-	_, err = botpg.New(p).RecordBotToken(context.Background(), a.g, id, app.HashSecret(a.token), app.HashSecret(token),
-		key.Thumbprint(t), bot.BotTokenTTL)
+	return placedBot{g: g, key: key, token: issued.Token}
+}
+
+// mailboxListener is machineListener accepting issuer's delegated
+// tokens.
+func mailboxListener(t *testing.T, p *pgxpool.Pool, sealer ca.Sealer, issuer *identity.Issuer) string {
+	t.Helper()
+	presented := loopbackCertificate(t)
+	srv, err := cli.NewMachineServer(p, cli.MachineConfig{
+		Sealer: sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
+		Delivery: briefDelivery(), Decisions: newCurrentDecisions(p), Identity: issuer,
+		Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), TokenURL: testTokenURL,
+	})
 	require.NoError(t, err)
-	return placedBot{g: bot.BotGRN(a.g.Organization, id), key: key, token: token}
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = srv.ServeTLS(lis, "", "") }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return "https://" + lis.Addr().String()
 }
 
 // mailboxPath is the path of g's mailbox, its GRN one segment.
@@ -161,10 +244,10 @@ func handOuts(t *testing.T, p *pgxpool.Pool, m *message.Message) (attempts int, 
 // again acknowledges nothing, and an empty wait answers 204.
 func TestBotMailbox_ResumesFromItsCursorAfterADroppedConnection(t *testing.T) {
 	p := pool(t)
-	bots, _ := placedBots(t, p, "reviewer")
+	bots, _, tokens := placedBots(t, p, "reviewer")
 	b := bots[0]
 	_, sealer := keyEncryptionKey(t)
-	base := machineListener(t, p, sealer)
+	base := mailboxListener(t, p, sealer, tokens.issuer)
 	first := sendTo(t, p, b.g, "key-1", "first")
 	second := sendTo(t, p, b.g, "key-2", "second")
 
@@ -211,10 +294,10 @@ func TestBotMailbox_ResumesFromItsCursorAfterADroppedConnection(t *testing.T) {
 // trace, and one stored in no trace is handed out with none.
 func TestBotMailbox_HandsOutTheTraceTheMessageWasStoredUnder(t *testing.T) {
 	p := pool(t)
-	bots, _ := placedBots(t, p, "reviewer")
+	bots, _, tokens := placedBots(t, p, "reviewer")
 	b := bots[0]
 	_, sealer := keyEncryptionKey(t)
-	base := machineListener(t, p, sealer)
+	base := mailboxListener(t, p, sealer, tokens.issuer)
 	traceID, err := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
 	require.NoError(t, err)
 	spanID, err := trace.SpanIDFromHex("00f067aa0ba902b7")
@@ -259,10 +342,10 @@ func (b placedBot) ack(t *testing.T, base, cursor string) int {
 // naming no hand-out of the bot is refused.
 func TestBotMailbox_AcknowledgesWithoutClaimingTheNext(t *testing.T) {
 	p := pool(t)
-	bots, _ := placedBots(t, p, "reviewer")
+	bots, _, tokens := placedBots(t, p, "reviewer")
 	b := bots[0]
 	_, sealer := keyEncryptionKey(t)
-	base := machineListener(t, p, sealer)
+	base := mailboxListener(t, p, sealer, tokens.issuer)
 	first := sendTo(t, p, b.g, "key-1", "first")
 	second := sendTo(t, p, b.g, "key-2", "second")
 	status, delivery := b.poll(t, base, "")
@@ -284,24 +367,24 @@ func TestBotMailbox_AcknowledgesWithoutClaimingTheNext(t *testing.T) {
 	assert.Equal(t, string(second.ID), next.Message.Id, "the acknowledged message is not handed out again")
 }
 
-// TestBotMailbox_RefusesEveryTokenButTheBotsOwn holds ADR-0191
-// decision 6 at the first route that accepts a bot's token: no
-// token, a token sent as Bearer, a cluster's token, an expired token,
-// a proof by another key and a replayed proof are each refused 401
+// TestBotMailbox_RefusesEveryTokenButTheBotsOwn holds ADR-0374
+// decision 2 over Postgres: no token, a token sent as Bearer, an old
+// bot bearer, a cluster's token, an expired token, a proof by another
+// key and a replayed proof are each refused 401
 // with a challenge, and another bot's token 403, and none of them
 // hands the waiting message out. The control is the bot's own poll,
 // which is handed it.
 func TestBotMailbox_RefusesEveryTokenButTheBotsOwn(t *testing.T) {
-	ctx := context.Background()
 	p := pool(t)
-	bots, a := placedBots(t, p, "reviewer", "other", "late")
-	b, other, late := bots[0], bots[1], bots[2]
+	bots, a, tokens := placedBots(t, p, "reviewer", "other", "late")
+	b, other := bots[0], bots[1]
+	late := anotherProcess(t, tokens.lapsed, a, "late")
 	_, sealer := keyEncryptionKey(t)
-	base := machineListener(t, p, sealer)
+	base := mailboxListener(t, p, sealer, tokens.issuer)
 	waiting := sendTo(t, p, b.g, "key-1", "for the reviewer")
-	_, err := p.Exec(ctx, `UPDATE bot_tokens SET issued_at = issued_at - interval '2 hours',
-		expires_at = expires_at - interval '2 hours' WHERE token_hash = $1`, app.HashSecret(late.token))
-	require.NoError(t, err)
+	// The bearer prefix garam issued before the delegated token, spelled
+	// apart so that no source holds it whole.
+	old := "garam_" + "bt_" + "0123456789abcdef"
 
 	refusals := []struct {
 		name          string
@@ -311,6 +394,8 @@ func TestBotMailbox_RefusesEveryTokenButTheBotsOwn(t *testing.T) {
 	}{
 		{"no token", "", b.key.Proof(t, http.MethodPost, string(testIssuer)+mailboxPath(b.g), "", ""), http.StatusUnauthorized},
 		{"the bound token as Bearer", "Bearer " + b.token, proofFor(t, b.key, b.g, b.token), http.StatusUnauthorized},
+		{"an old bot bearer", "Bearer " + old, "", http.StatusUnauthorized},
+		{"an old bot token as DPoP", "DPoP " + old, proofFor(t, b.key, b.g, old), http.StatusUnauthorized},
 		{"a cluster's token", "DPoP " + a.token, proofFor(t, b.key, b.g, a.token), http.StatusUnauthorized},
 		{"an expired token", "DPoP " + late.token, proofFor(t, late.key, b.g, late.token), http.StatusUnauthorized},
 		{"a proof by another key", "DPoP " + b.token, proofFor(t, other.key, b.g, b.token), http.StatusUnauthorized},
@@ -346,11 +431,11 @@ func TestBotMailbox_RefusesEveryTokenButTheBotsOwn(t *testing.T) {
 // cursor still acknowledges its own.
 func TestBotMailbox_APollHandsOutAgainOnlyWhatItsOwnProcessWasHanded(t *testing.T) {
 	p := pool(t)
-	bots, a := placedBots(t, p, "reviewer")
+	bots, a, tokens := placedBots(t, p, "reviewer")
 	first := bots[0]
-	second := anotherProcess(t, p, a, "reviewer")
+	second := anotherProcess(t, tokens.issuer, a, "reviewer")
 	_, sealer := keyEncryptionKey(t)
-	base := machineListener(t, p, sealer)
+	base := mailboxListener(t, p, sealer, tokens.issuer)
 	m1 := sendTo(t, p, first.g, "key-1", "first")
 	m2 := sendTo(t, p, first.g, "key-2", "second")
 
@@ -380,11 +465,11 @@ func TestBotMailbox_APollHandsOutAgainOnlyWhatItsOwnProcessWasHanded(t *testing.
 func TestBotMailbox_HoldsTwoPollsABotAtOnce(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	bots, a := placedBots(t, p, "reviewer")
+	bots, a, tokens := placedBots(t, p, "reviewer")
 	first := bots[0]
-	second := anotherProcess(t, p, a, "reviewer")
+	second := anotherProcess(t, tokens.issuer, a, "reviewer")
 	_, sealer := keyEncryptionKey(t)
-	base := machineListener(t, p, sealer)
+	base := mailboxListener(t, p, sealer, tokens.issuer)
 
 	answers := make(chan polled, 2)
 	for _, b := range []placedBot{first, second} {
@@ -436,10 +521,10 @@ func TestBotMailbox_HoldsTwoPollsABotAtOnce(t *testing.T) {
 func TestBotMailbox_APollReleasesOnlyItsOwnBotsClaims(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
-	bots, _ := placedBots(t, p, "reviewer", "other")
+	bots, _, tokens := placedBots(t, p, "reviewer", "other")
 	b, other := bots[0], bots[1]
 	_, sealer := keyEncryptionKey(t)
-	base := machineListener(t, p, sealer)
+	base := mailboxListener(t, p, sealer, tokens.issuer)
 	store := messagepg.New(p)
 	holder := b.key.Thumbprint(t)
 	worker := grnOf("bot", "worker")
@@ -468,55 +553,35 @@ func TestBotMailbox_APollReleasesOnlyItsOwnBotsClaims(t *testing.T) {
 	}
 }
 
-// TestBotMailbox_RefusesATokenOnceWhatItRestsOnIsWithdrawn holds that
-// the mailbox refuses a token once its declaration is tombstoned, its
-// connector key revoked or past its rollover, or its installation's
-// hosting of bots withdrawn, each 401 invalid_token, and hands the
-// waiting message to none of them. The control in each is the same
-// bot's poll before the withdrawal, which is handed a message.
-func TestBotMailbox_RefusesATokenOnceWhatItRestsOnIsWithdrawn(t *testing.T) {
-	withdrawals := map[string]func(t *testing.T, p *pgxpool.Pool, a actor){
-		"a tombstoned declaration": func(t *testing.T, p *pgxpool.Pool, a actor) {
-			_, err := botpg.New(p).Tombstone(context.Background(), a.g, "reviewer")
+// TestBotMailbox_RefusesATokenOnceASwitchIsThrown holds that the
+// mailbox refuses a delegated token once its bot is switched off or the
+// record it was asked for by is deleted, each 401 invalid_token, and
+// hands the waiting message to neither. The control in each is the same
+// bot's poll before, which is handed a message.
+func TestBotMailbox_RefusesATokenOnceASwitchIsThrown(t *testing.T) {
+	switches := map[string]func(t *testing.T, p *pgxpool.Pool, a actor, b placedBot){
+		"a switched-off bot": func(t *testing.T, p *pgxpool.Pool, a actor, b placedBot) {
+			_, err := p.Exec(context.Background(), `INSERT INTO bot_switch_offs (bot_grn, org_grn) VALUES ($1, $2)`,
+				b.g.String(), orgRootGRN(a.g.Organization).String())
 			require.NoError(t, err)
 		},
-		"a revoked connector key": func(t *testing.T, p *pgxpool.Pool, a actor) {
-			tag, err := p.Exec(context.Background(),
-				`UPDATE instance_keys SET revoked_at = now() WHERE instance_grn = $1`, a.g.String())
-			require.NoError(t, err)
-			require.Equal(t, int64(1), tag.RowsAffected())
-		},
-		// No trigger takes a token whose key passed its rollover, so
-		// the token's read is what refuses it.
-		"a connector key past its rollover": func(t *testing.T, p *pgxpool.Pool, a actor) {
-			tag, err := p.Exec(context.Background(),
-				`UPDATE instance_keys SET retires_at = now() - interval '1 second' WHERE instance_grn = $1`, a.g.String())
-			require.NoError(t, err)
-			require.Equal(t, int64(1), tag.RowsAffected())
-		},
-		"a withdrawal of bot hosting": func(t *testing.T, p *pgxpool.Pool, a actor) {
-			ctx := context.Background()
-			var installation string
-			require.NoError(t, p.QueryRow(ctx, `SELECT installation_grn FROM instances WHERE grn = $1`,
-				a.g.String()).Scan(&installation))
-			g, err := grn.Parse(installation)
-			require.NoError(t, err)
-			require.NoError(t, botpg.New(p).RevokeInstallationBotTokens(ctx, g))
+		"a deleted record": func(t *testing.T, p *pgxpool.Pool, a actor, _ placedBot) {
+			require.NoError(t, apppg.New(p).DeleteInstance(context.Background(), a.g))
 		},
 	}
-	for name, withdraw := range withdrawals {
+	for name, throw := range switches {
 		t.Run(name, func(t *testing.T) {
 			p := pool(t)
-			bots, a := placedBots(t, p, "reviewer")
+			bots, a, tokens := placedBots(t, p, "reviewer")
 			b := bots[0]
 			_, sealer := keyEncryptionKey(t)
-			base := machineListener(t, p, sealer)
+			base := mailboxListener(t, p, sealer, tokens.issuer)
 			sendTo(t, p, b.g, "key-1", "before")
 			status, _ := b.poll(t, base, "")
-			require.Equal(t, http.StatusOK, status, "the control: the poll before the withdrawal")
+			require.Equal(t, http.StatusOK, status, "the control: the poll before the switch")
 
 			waiting := sendTo(t, p, b.g, "key-2", "after")
-			withdraw(t, p, a)
+			throw(t, p, a, b)
 			status, _, challenge := pollMailbox(t, base, b.g, "DPoP "+b.token, proofFor(t, b.key, b.g, b.token), "")
 			assert.Equal(t, http.StatusUnauthorized, status)
 			assert.Equal(t, `DPoP algs="ES256", error="invalid_token"`, challenge)

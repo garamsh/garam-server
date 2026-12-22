@@ -3,6 +3,9 @@
 > Status: accepted; superseded in part by
 > [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
 > (a registered bot's credential goes)
+> ; superseded in part by
+> [ADR-0377](./0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)
+> (the credential and its rotation are removed)
 > Date: 2026-12-13
 
 Built for #2775. Completes decisions 9 and 12 of

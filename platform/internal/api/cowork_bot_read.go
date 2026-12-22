@@ -23,7 +23,7 @@ const maxBotReadCheckBot = 253
 // has already shown. A node in the trash or a memory drawer is denied
 // to any bot. The answer is allow or deny and never the reason.
 func (s *Server) CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkOn(r, orgSlug, org.ActionDocumentRead, id, s.delegatedOrSession)
+	c, err := s.coworkOn(r, orgSlug, org.ActionDocumentRead, id, s.actor)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -3,6 +3,9 @@
 > Status: accepted; superseded in part by
 > [ADR-0362](./0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
 > (the key, for what a workspace sends, is its egress gateway's)
+> ; superseded in part by
+> [ADR-0377](./0377-the-registered-bot-credential-the-opaque-bot-token-and-the-unbound-service-token-are-removed-and-the-delegated-token-is-a-bots-one-credential.md)
+> (the opaque bot token it bound is removed)
 > Date: 2026-11-28
 
 Append-only: once merged, the body below is not rewritten. A fact later

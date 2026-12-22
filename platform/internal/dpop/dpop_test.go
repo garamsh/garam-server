@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
@@ -274,78 +273,9 @@ func TestVerify_RefusesAMalformedProof(t *testing.T) {
 	}
 }
 
-const token = "garam_bt_stolen"
-
-// resource is a resource server's request presenting a token under
-// scheme with proof, if any.
-func resource(scheme, proof string) *http.Request {
-	r := httptest.NewRequest(http.MethodGet, "https://machine.garam.test/bots/self?x=1", nil)
-	r.Header.Set("Authorization", scheme+" "+token)
-	if proof != "" {
-		r.Header.Set(dpop.Header, proof)
-	}
-	return r
-}
+const token = "stolen-token"
 
 const served = "https://machine.garam.test/bots/self"
-
-func boundClaims(c *clock) map[string]any {
-	claims := proofClaims(c, http.MethodGet, served)
-	claims["ath"] = dpop.TokenHash(token)
-	return claims
-}
-
-// A resource server accepts a bound token presented as DPoP with a
-// proof by the key it is bound to, for its request and its token, and
-// asks for no nonce.
-func TestBound_AcceptsTheBoundKeysProof(t *testing.T) {
-	v, c := fixture(t)
-	key := newKey(t)
-	r := resource("DPoP", sign(t, key, proofHeader(t, key), boundClaims(c)))
-	presented, err := dpop.Presented(r.Header.Get("Authorization"))
-	if err != nil || presented != token {
-		t.Fatalf("Presented = %q, %v", presented, err)
-	}
-	if err := v.Bound(context.Background(), r, served, presented, thumbprint(t, key)); err != nil {
-		t.Fatalf("Bound: %v", err)
-	}
-}
-
-// A stolen token is useless without its key: the thief's own key's
-// proof, however well made, is refused, as is the token with no proof
-// at all.
-func TestBound_RefusesAStolenTokenWithoutTheKey(t *testing.T) {
-	v, c := fixture(t)
-	bound, thief := newKey(t), newKey(t)
-	r := resource("DPoP", sign(t, thief, proofHeader(t, thief), boundClaims(c)))
-	err := v.Bound(context.Background(), r, served, token, thumbprint(t, bound))
-	if !errors.Is(err, dpop.ErrProofInvalid) {
-		t.Fatalf("the thief's key: %v, want ErrProofInvalid", err)
-	}
-	if got := dpop.Challenge(err); got != `DPoP algs="ES256", error="invalid_dpop_proof"` {
-		t.Fatalf("challenge %q", got)
-	}
-	if err := v.Bound(context.Background(), resource("DPoP", ""), served, token, thumbprint(t, bound)); !errors.Is(err, dpop.ErrProofInvalid) {
-		t.Fatalf("no proof: %v, want ErrProofInvalid", err)
-	}
-}
-
-// A proof whose ath is another token's, or that carries none, does
-// not present this token.
-func TestBound_RefusesAProofForAnotherToken(t *testing.T) {
-	v, c := fixture(t)
-	key := newKey(t)
-	other := boundClaims(c)
-	other["ath"] = dpop.TokenHash("garam_bt_other")
-	none := boundClaims(c)
-	delete(none, "ath")
-	for name, claims := range map[string]map[string]any{"another ath": other, "no ath": none} {
-		r := resource("DPoP", sign(t, key, proofHeader(t, key), claims))
-		if err := v.Bound(context.Background(), r, served, token, thumbprint(t, key)); !errors.Is(err, dpop.ErrProofInvalid) {
-			t.Errorf("%s: %v, want ErrProofInvalid", name, err)
-		}
-	}
-}
 
 // A bound token presented as a bearer token is refused before any
 // proof is read, whatever the request carries beside it.

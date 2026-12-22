@@ -70,17 +70,10 @@ type connectionClusters struct {
 	wait  time.Duration
 	// report is what Report was handed.
 	report *bot.Report
-	// exchange is what MintBotToken was handed.
-	exchange *bot.BotExchange
-	// serviceExchange is what MintServiceToken was handed.
-	serviceExchange *bot.ServiceExchange
 	// delegation is what MintDelegation was handed, and delegated
 	// what it answers beside err.
 	delegation *bot.DelegationExchange
 	delegated  bot.Delegated
-	// held is the live bot token each value is, as ResolveBotToken
-	// answers it; a value it does not name is not live.
-	held map[string]bot.HeldBotToken
 	// holdErr is what HoldMailboxPoll and AdmitMailboxAck answer; nil
 	// admits the call.
 	holdErr error
@@ -117,45 +110,9 @@ func (c *connectionClusters) ExchangeAssertion(_ context.Context, _ string, clie
 	return &app.Token{Value: app.TokenPrefix + "answered", Instance: client, ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
-func (c *connectionClusters) MintBotToken(ctx context.Context, exchange bot.BotExchange) (*bot.BotToken, error) {
-	c.exchange = &exchange
-	if c.err != nil {
-		return nil, c.err
-	}
-	// The domain spends the proof once the actor authenticated.
-	if exchange.SpendProof != nil {
-		if err := exchange.SpendProof(ctx); err != nil {
-			return nil, err
-		}
-	}
-	return &bot.BotToken{Value: bot.BotTokenPrefix + "answered", Bot: grn.New("acme", bot.BotServiceType, "decl-a"),
-		Place: connectedGRN, Scope: []string{}, ExpiresAt: time.Now().Add(bot.BotTokenTTL)}, nil
-}
-
-func (c *connectionClusters) MintServiceToken(ctx context.Context, exchange bot.ServiceExchange) (*bot.ServiceToken, error) {
-	c.serviceExchange = &exchange
-	if c.err != nil {
-		return nil, c.err
-	}
-	if err := exchange.SpendProof(ctx); err != nil {
-		return nil, err
-	}
-	return &bot.ServiceToken{Value: "signed.service.token", Bot: grn.New("acme", bot.BotServiceType, "decl-a"),
-		Place: connectedGRN, ExpiresIn: bot.ServiceTokenTTL, ExpiresAt: time.Now().Add(bot.ServiceTokenTTL)}, nil
-}
-
 func (c *connectionClusters) MintDelegation(_ context.Context, exchange bot.DelegationExchange) (bot.Delegated, error) {
 	c.delegation = &exchange
 	return c.delegated, c.err
-}
-
-func (c *connectionClusters) ResolveBotToken(_ context.Context, value string) (bot.HeldBotToken, error) {
-	c.token = value
-	held, ok := c.held[value]
-	if !ok {
-		return bot.HeldBotToken{}, bot.ErrBotTokenInvalid
-	}
-	return held, nil
 }
 
 func (c *connectionClusters) HoldMailboxPoll(grn.GRN) (func(), error) {
@@ -463,7 +420,7 @@ func TestClusterConnection_AReportIsRefusedAsREP6AndREP7Refuse(t *testing.T) {
 func TestExchangeClientAssertion_SendsAnInstancesAssertionToItsRecord(t *testing.T) {
 	operators, clusters := &assertionService{}, &connectionClusters{}
 	base, _ := serveTLS(t, machineapi.NewServer(&botService{}, operators, &messageService{}, unwatched(t),
-		nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(clusters, clusters, nil, operator.TokenEndpoint{}, ""), connectedGRN)
+		nil, nil, nil, nil, nil, stubKeyring{}).WithInstances(clusters, clusters, operator.TokenEndpoint{}, ""), connectedGRN)
 	form := validForm()
 	form.Set("client_id", connectedGRN.String())
 

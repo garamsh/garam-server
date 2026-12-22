@@ -57,7 +57,7 @@ describe("bot hosting control", () => {
     await vi.waitFor(() => expect(puts).toEqual(["PUT"]));
   });
 
-  it("says first that live bot tokens are revoked and declarations stay, then withdraws", async () => {
+  it("says first that no more bot tokens are issued and declarations stay, then withdraws", async () => {
     const deletes: string[] = [];
     server.use(
       http.delete(URL_, () => {
@@ -72,7 +72,7 @@ describe("bot hosting control", () => {
       await screen.findByRole("button", { name: "Withdraw bot hosting" }),
     );
     const dialog = screen.getByRole("alertdialog");
-    expect(dialog).toHaveTextContent("live bot tokens are revoked");
+    expect(dialog).toHaveTextContent("issued no more bot tokens");
     expect(dialog).toHaveTextContent("declarations already placed");
     expect(dialog).toHaveTextContent("stay");
     expect(deletes).toEqual([]);

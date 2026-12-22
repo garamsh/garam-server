@@ -389,22 +389,22 @@ func TestPresence_ARegisteredBotReportsForItselfWithItsOwnCredential(t *testing.
 	f.store.activeBots[o][bot.Grn] = true
 	path := f.botPath(bot, "/presence")
 
-	assert.Equal(t, http.StatusNoContent, f.bearerDo(t, "PUT", path, `{"status":"online"}`, token).Code)
+	assert.Equal(t, http.StatusNoContent, f.botDo(t, "PUT", path, `{"status":"online"}`, token).Code)
 	assert.Equal(t, apigen.Online, f.statuses(t, f.admin, f.path("/presence"))[bot.Grn])
 
-	assert.Equal(t, http.StatusBadRequest, f.bearerDo(t, "PUT", path, `{"status":"busy"}`, token).Code)
+	assert.Equal(t, http.StatusBadRequest, f.botDo(t, "PUT", path, `{"status":"busy"}`, token).Code)
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PUT", path, `{"status":"away"}`, f.member).Code,
 		"the owner's session does not report as the bot")
 	assert.Equal(t, http.StatusUnauthorized, f.do(t, "PUT", path, `{"status":"away"}`, f.admin).Code)
 
 	// The write floor holds for a bot as for a member.
-	assert.Equal(t, http.StatusNoContent, f.bearerDo(t, "PUT", path, `{"status":"online"}`, token).Code)
+	assert.Equal(t, http.StatusNoContent, f.botDo(t, "PUT", path, `{"status":"online"}`, token).Code)
 	assert.Equal(t, 1, f.store.refused)
 
 	// A registration that is no longer active is not found, whatever
 	// the credential still says.
 	delete(f.store.activeBots[o], bot.Grn)
-	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "PUT", path, `{"status":"online"}`, token).Code)
+	assert.Equal(t, http.StatusNotFound, f.botDo(t, "PUT", path, `{"status":"online"}`, token).Code)
 }
 
 func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t *testing.T) {
@@ -417,16 +417,14 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 	// A second active bot of the same organization, with its own credential.
 	other := f.request(t, strings.Replace(offerBody, "Reviewer", "Auditor", 1))
 	require.Equal(t, http.StatusOK, f.do(t, "POST", f.botPath(other, "/approval"), `{"soulVersion":1}`, f.admin).Code)
-	rec := f.do(t, "POST", f.botPath(other, "/credential"), "", f.member)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	otherToken := decodeBody[apigen.RegisteredBotCredential](t, rec).Token
+	otherToken := f.botToken(t, other, userGRNOf("member-sub"))
 	f.store.participants[o][other.Grn] = true
 	f.store.activeBots[o][other.Grn] = true
 
 	body := `{"status":"online"}`
-	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "PUT", f.botPath(bot, "/presence"), body, otherToken).Code,
+	assert.Equal(t, http.StatusNotFound, f.botDo(t, "PUT", f.botPath(bot, "/presence"), body, otherToken).Code,
 		"another bot's credential is not found at this bot's path")
-	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "PUT", f.botPath(other, "/presence"), body, token).Code)
+	assert.Equal(t, http.StatusNotFound, f.botDo(t, "PUT", f.botPath(other, "/presence"), body, token).Code)
 	assert.NotContains(t, f.statuses(t, f.admin, f.path("/presence")), bot.Grn, "and nothing was written for either")
 	assert.NotContains(t, f.statuses(t, f.admin, f.path("/presence")), other.Grn)
 
@@ -434,7 +432,7 @@ func TestPresence_ARegisteredBotsCredentialReportsForNoOtherBotOrOrganization(t 
 	elsewhere := createOrg(t, f.fixture, f.admin, "elsewhere")
 	slug := bot.Grn[len("grn:"+f.slug+"/iam/bot/"):]
 	assert.Equal(t, http.StatusNotFound,
-		f.bearerDo(t, "PUT", "/orgs/"+elsewhere+"/registered-bots/"+slug+"/presence", body, token).Code)
+		f.botDo(t, "PUT", "/orgs/"+elsewhere+"/registered-bots/"+slug+"/presence", body, token).Code)
 	assert.Empty(t, f.store.entries[orgGRNOf(elsewhere)])
 
 	// No credential, an empty one, a wrong scheme and one that is not a bot's.

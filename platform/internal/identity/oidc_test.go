@@ -212,18 +212,10 @@ func TestClaims_OrgIsTheSubjectsOrganizationAndAPersonHasNone(t *testing.T) {
 	require.NoError(t, err)
 	installation, err := grn.Parse("grn:acme/iam/installation/codehub")
 	require.NoError(t, err)
-	bot, err := grn.Parse("grn:acme/iam/bot/bot-1")
-	require.NoError(t, err)
 
 	forInstallation, err := issuer.IssueFor(installation, identity.AudiencePolicy)
 	require.NoError(t, err)
 	claims, err := key.Verify(forInstallation.Token, noon)
-	require.NoError(t, err)
-	assert.Equal(t, "acme", claims.Org)
-
-	delegated, err := issuer.IssueDelegated(bot, installation, "deployment", time.Minute)
-	require.NoError(t, err)
-	claims, err = key.Verify(delegated, noon)
 	require.NoError(t, err)
 	assert.Equal(t, "acme", claims.Org)
 

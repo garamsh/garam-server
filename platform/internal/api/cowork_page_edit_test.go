@@ -36,7 +36,7 @@ func TestEditCoworkPage_AnswersAppliedOrRetryAndWakesNoBot(t *testing.T) {
 
 	store.answer = document.EditAnswer{Version: 2}
 	body := `{"version":1,"cause":"` + liveID + `","blocks":[{"text":"for [@Other](person:` + other.Grn + `)"}]}`
-	rec := f.bearerDo(t, "POST", path, body, token)
+	rec := f.botDo(t, "POST", path, body, token)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"outcome":"applied","version":2}`, rec.Body.String())
 	require.Len(t, store.edited, 1)
@@ -46,12 +46,12 @@ func TestEditCoworkPage_AnswersAppliedOrRetryAndWakesNoBot(t *testing.T) {
 
 	until := time.Date(2026, 12, 22, 1, 2, 3, 0, time.UTC)
 	store.answer = document.EditAnswer{Reason: document.RetryWriting, RetryAt: until, Blocks: []string{"1:2"}}
-	rec = f.bearerDo(t, "POST", path, body, token)
+	rec = f.botDo(t, "POST", path, body, token)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"outcome":"retry","reason":"writing","retryAt":"2026-12-22T01:02:03Z","blocks":["1:2"]}`, rec.Body.String())
 
 	store.answer = document.EditAnswer{Reason: document.RetryFull, RetryAt: until}
-	rec = f.bearerDo(t, "POST", path, body, token)
+	rec = f.botDo(t, "POST", path, body, token)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"outcome":"retry","retryAt":"2026-12-22T01:02:03Z"}`, rec.Body.String())
 }
@@ -66,9 +66,9 @@ func TestEditCoworkPage_RefusesAnEditThatIsNotWellFormedOrNamesAPageTheCallerDoe
 		"two lines":  `{"version":1,"blocks":[{"text":"a\nb"}]}`,
 		"a note":     `{"version":1,"note":"` + strings.Repeat("x", 201) + `","blocks":[{"text":"x"}]}`,
 	} {
-		assert.Equal(t, http.StatusBadRequest, f.bearerDo(t, "POST", path, body, token).Code, name)
+		assert.Equal(t, http.StatusBadRequest, f.botDo(t, "POST", path, body, token).Code, name)
 	}
-	rec := f.bearerDo(t, "POST", path, `{"version":1,"cause":"00000000-0000-4000-8000-00000000dead","blocks":[{"text":"x"}]}`, token)
+	rec := f.botDo(t, "POST", path, `{"version":1,"cause":"00000000-0000-4000-8000-00000000dead","blocks":[{"text":"x"}]}`, token)
 	assert.Equal(t, http.StatusNotFound, rec.Code, "a cause that is not there")
 	assert.Empty(t, store.edited)
 }
@@ -97,14 +97,14 @@ func TestCoworkBot_AWritePastSixtyAMinuteIsRefusedAndAPersonsIsNotCounted(t *tes
 	store.nodes[liveID] = document.Node{ID: liveID, Title: "Plan", Kind: document.NodePage, Version: 1}
 	store.admits = 2
 	patch := `{"body":"x","version":1}`
-	require.Equal(t, http.StatusCreated, f.bearerDo(t, "POST", f.path("/cowork/pages"), `{"title":"a"}`, token).Code)
-	require.Equal(t, http.StatusOK, f.bearerDo(t, "PATCH", f.path("/cowork/pages/"+liveID), patch, token).Code)
-	require.Equal(t, http.StatusOK, f.bearerDo(t, "GET", f.path("/cowork/pages/"+liveID), "", token).Code, "a read is not counted")
+	require.Equal(t, http.StatusCreated, f.botDo(t, "POST", f.path("/cowork/pages"), `{"title":"a"}`, token).Code)
+	require.Equal(t, http.StatusOK, f.botDo(t, "PATCH", f.path("/cowork/pages/"+liveID), patch, token).Code)
+	require.Equal(t, http.StatusOK, f.botDo(t, "GET", f.path("/cowork/pages/"+liveID), "", token).Code, "a read is not counted")
 	for _, c := range []struct{ method, path, body string }{
 		{"POST", "/cowork/pages", `{"title":"b"}`}, {"PATCH", "/cowork/pages/" + liveID, patch},
 		{"PATCH", "/cowork/pages/" + liveID + "/properties", `{"version":1,"properties":{}}`},
 	} {
-		rec := f.bearerDo(t, c.method, f.path(c.path), c.body, token)
+		rec := f.botDo(t, c.method, f.path(c.path), c.body, token)
 		assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "60 times a minute")
 	}
@@ -309,7 +309,7 @@ func TestCoworkPageHistory_ABotsMemoryIsTakenBackByItAndByItsOwner(t *testing.T)
 		assert.Equal(t, http.StatusNotFound, f.do(t, c.method, base+c.path, c.body, f.reader).Code, "another member: "+c.path)
 		assert.Equal(t, http.StatusNotFound, f.do(t, c.method, base+c.path, c.body, f.admin).Code, "an administrator: "+c.path)
 		if i < 5 {
-			assert.Equal(t, http.StatusNotFound, f.bearerDo(t, c.method, base+c.path, c.body, otherToken).Code, "another bot: "+c.path)
+			assert.Equal(t, http.StatusNotFound, f.botDo(t, c.method, base+c.path, c.body, otherToken).Code, "another bot: "+c.path)
 		}
 	}
 	assert.Empty(t, store.reaches, "nothing was reached")
@@ -318,7 +318,7 @@ func TestCoworkPageHistory_ABotsMemoryIsTakenBackByItAndByItsOwner(t *testing.T)
 		rec := f.do(t, c.method, base+c.path, c.body, f.member)
 		assert.Equal(t, http.StatusOK, rec.Code, "its owner: "+c.path+rec.Body.String())
 		if i < 5 {
-			rec = f.bearerDo(t, c.method, base+c.path, c.body, token)
+			rec = f.botDo(t, c.method, base+c.path, c.body, token)
 			assert.Equal(t, http.StatusOK, rec.Code, "the bot: "+c.path+rec.Body.String())
 		}
 	}

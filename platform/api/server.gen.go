@@ -7221,15 +7221,6 @@ type RegisteredBotConnectionTokenRequest struct {
 	Connection string `json:"connection"`
 }
 
-// RegisteredBotCredential defines model for RegisteredBotCredential.
-type RegisteredBotCredential struct {
-	// Bot The registered bot's GRN.
-	Bot string `json:"bot"`
-
-	// Token The credential, presented as `Authorization: Bearer <token>` on the bot's mail, chat and access routes. Answered once.
-	Token string `json:"token"`
-}
-
 // RegisteredBotList defines model for RegisteredBotList.
 type RegisteredBotList struct {
 	Bots []RegisteredBot `json:"bots"`
@@ -9965,34 +9956,34 @@ type ServerInterface interface {
 	// ListRegisteredBotAccess Read who opened a registered bot's mailbox or chat. Requires the `admin` role.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/access)
 	ListRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListRegisteredBotAccessParams)
-	// RecordRegisteredBotAccess Record that the PC's owner or a personal bot opened the bot's mailbox or chat. Presents the bot's credential.
+	// RecordRegisteredBotAccess Record that the PC's owner or a personal bot opened the bot's mailbox or chat. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/access)
 	RecordRegisteredBotAccess(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ApproveBotRegistration Accept a member's offer. Requires `iam:bot.register`.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/approval)
 	ApproveBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// ListBotChats List the registered bot's conversations. Presents the bot's credential.
+	// ListBotChats List the registered bot's conversations. Presents the bot's token.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/chat)
 	ListBotChats(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotChatsParams)
-	// ListBotChatMessages Read one conversation of the registered bot. Presents the bot's credential.
+	// ListBotChatMessages Read one conversation of the registered bot. Presents the bot's token.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/chat/messages)
 	ListBotChatMessages(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotChatMessagesParams)
-	// PostBotChatMessage Say something as the registered bot. Presents the bot's credential.
+	// PostBotChatMessage Say something as the registered bot. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/chat/messages)
 	PostBotChatMessage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// ReadBotChat Mark a conversation of the registered bot read. Presents the bot's credential.
+	// ReadBotChat Mark a conversation of the registered bot read. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/chat/read)
 	ReadBotChat(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ReadBotChatParams)
-	// IssueRegisteredBotConnectionToken Answer an app connection's short access token for the registered bot. Presents the bot's credential.
+	// IssueRegisteredBotConnectionToken Answer an app connection's short access token for the registered bot. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/connections/token)
 	IssueRegisteredBotConnectionToken(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// ListBotCoworkRoomMessages Read a chat room the registered bot is in. Presents the bot's credential.
+	// ListBotCoworkRoomMessages Read a chat room the registered bot is in. Presents the bot's token.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages)
 	ListBotCoworkRoomMessages(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID, params ListBotCoworkRoomMessagesParams)
-	// PostBotCoworkRoomMessage Say something in a chat room as the registered bot. Presents the bot's credential.
+	// PostBotCoworkRoomMessage Say something in a chat room as the registered bot. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/room/messages)
 	PostBotCoworkRoomMessage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkNodeID CoworkNodeID)
-	// RecordCoworkTodoRun Record a registered bot's run on the to-do assigned to it. Presents the bot's credential.
+	// RecordCoworkTodoRun Record a registered bot's run on the to-do assigned to it. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/nodes/{node}/runs)
 	//
 	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
@@ -10000,25 +9991,25 @@ type ServerInterface interface {
 	// ListBotCoworkNotices List the comments that mention or answer a registered bot. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/notices)
 	ListBotCoworkNotices(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotCoworkNoticesParams)
-	// ReadBotCoworkNotices Mark a registered bot's notices read. Presents the bot's credential.
+	// ReadBotCoworkNotices Mark a registered bot's notices read. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/notices/read)
 	ReadBotCoworkNotices(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// RecordCoworkPageRun Record a registered bot's run on a page assigned to it. Presents the bot's credential.
+	// RecordCoworkPageRun Record a registered bot's run on a page assigned to it. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/pages/{page}/runs)
 	RecordCoworkPageRun(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkPageID CoworkPageID)
-	// ListBotCoworkShared The pages shared with the registered bot. Presents the bot's credential.
+	// ListBotCoworkShared The pages shared with the registered bot. Presents the bot's token.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/shared)
 	ListBotCoworkShared(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// GetBotCoworkSharedPage Read a page shared with the registered bot. Presents the bot's credential.
+	// GetBotCoworkSharedPage Read a page shared with the registered bot. Presents the bot's token.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share})
 	GetBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID)
-	// ChangeBotCoworkSharedPage Change a page shared with the registered bot to edit. Presents the bot's credential.
+	// ChangeBotCoworkSharedPage Change a page shared with the registered bot to edit. Presents the bot's token.
 	// (PATCH /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share})
 	ChangeBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID)
 	// ListBotCoworkSharedPageComments The conversations on a page shared with the registered bot.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments)
 	ListBotCoworkSharedPageComments(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID, params ListBotCoworkSharedPageCommentsParams)
-	// CommentBotCoworkSharedPage Comment on a page shared with the registered bot. Presents the bot's credential.
+	// CommentBotCoworkSharedPage Comment on a page shared with the registered bot. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/cowork/shared/{share}/comments)
 	CommentBotCoworkSharedPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkShareID CoworkShareID)
 	// DeleteBotCoworkSharedPageComment Delete a comment on a page shared with the registered bot.
@@ -10030,25 +10021,22 @@ type ServerInterface interface {
 	// ListBotCoworkTasks List the tasks in a registered bot's Inbox. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/cowork/tasks)
 	ListBotCoworkTasks(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotCoworkTasksParams)
-	// IssueRegisteredBotCredential Issue the credential a registered bot acts with. Requires the registration's owner.
-	// (POST /v1/orgs/{org}/registered-bots/{bot}/credential)
-	IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SetBotIsolation Set the isolation a registered bot runs with. Requires being its owner.
 	// (PUT /v1/orgs/{org}/registered-bots/{bot}/isolation)
 	SetBotIsolation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// ListRegisteredBotMail Read the mail waiting for the registered bot. Presents the bot's credential.
+	// ListRegisteredBotMail Read the mail waiting for the registered bot. Presents the bot's token.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/mail)
 	ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SendRegisteredBotMail Mail a registered bot. Requires the `member` role.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/mail)
 	SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
-	// ReplyRegisteredBotMail Answer mail as the registered bot. Presents the bot's credential.
+	// ReplyRegisteredBotMail Answer mail as the registered bot. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply)
 	ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, registeredBotMailId RegisteredBotMailId)
-	// TakeRegisteredBotMail Mark mail the registered bot read as taken. Presents the bot's credential.
+	// TakeRegisteredBotMail Mark mail the registered bot read as taken. Presents the bot's token.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking)
 	TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, registeredBotMailId RegisteredBotMailId)
-	// ReportRegisteredBotPresence Report that a registered bot is online, away or offline. Presents the bot's credential.
+	// ReportRegisteredBotPresence Report that a registered bot is online, away or offline. Presents the bot's token.
 	// (PUT /v1/orgs/{org}/registered-bots/{bot}/presence)
 	ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ReviseBotSoul Replace the SOUL of a requested registration. Requires being its owner.
@@ -22748,41 +22736,6 @@ func (siw *ServerInterfaceWrapper) ListBotCoworkTasks(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
-// IssueRegisteredBotCredential operation middleware
-func (siw *ServerInterfaceWrapper) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "bot" -------------
-	var registeredBotSlug RegisteredBotSlug
-
-	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.IssueRegisteredBotCredential(w, r, org, registeredBotSlug)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // SetBotIsolation operation middleware
 func (siw *ServerInterfaceWrapper) SetBotIsolation(w http.ResponseWriter, r *http.Request) {
 
@@ -23983,7 +23936,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat/messages", wrapper.ListBotChatMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat/messages", wrapper.PostBotChatMessage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat/read", wrapper.ReadBotChat)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/credential", wrapper.IssueRegisteredBotCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/taking", wrapper.TakeRegisteredBotMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail/{mail}/reply", wrapper.ReplyRegisteredBotMail)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/presence", wrapper.ReportRegisteredBotPresence)

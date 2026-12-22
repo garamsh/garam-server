@@ -26,10 +26,6 @@ import (
 // MaxLifetime is the longest a token may live (ADR-0138 item 2).
 const MaxLifetime = 300 * time.Second
 
-// MaxDelegatedLifetime is the longest a delegated token may live
-// (ADR-0209).
-const MaxDelegatedLifetime = time.Hour
-
 // Modulus sizes ADR-0138 item 3 allows a key.
 const (
 	minModulusBits = 2048
@@ -187,19 +183,6 @@ func (k *Key) Sign(c Claims) (string, error) {
 	}
 	if c.Lifetime > MaxLifetime {
 		return "", errorx.New(errorx.KindInvalidArgument, "signer: lifetime is over 300 seconds")
-	}
-	return k.sign(c)
-}
-
-// SignDelegated returns the compact token for c, which names the actor
-// the subject's authority is exercised by and may live up to
-// [MaxDelegatedLifetime] (ADR-0209).
-func (k *Key) SignDelegated(c Claims) (string, error) {
-	if c.Actor == "" {
-		return "", errorx.New(errorx.KindInvalidArgument, "signer: a delegated token names its actor")
-	}
-	if c.Lifetime > MaxDelegatedLifetime {
-		return "", errorx.New(errorx.KindInvalidArgument, "signer: lifetime is over an hour")
 	}
 	return k.sign(c)
 }

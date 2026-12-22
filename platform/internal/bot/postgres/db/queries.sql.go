@@ -165,25 +165,6 @@ func (q *Queries) CurrentMonth(ctx context.Context) (pgtype.Date, error) {
 	return period, err
 }
 
-const deleteDeclarationBotTokens = `-- name: DeleteDeclarationBotTokens :exec
-DELETE FROM bot_tokens WHERE declaration_id = $1
-`
-
-func (q *Queries) DeleteDeclarationBotTokens(ctx context.Context, declarationID string) error {
-	_, err := q.db.Exec(ctx, deleteDeclarationBotTokens, declarationID)
-	return err
-}
-
-const deleteInstallationBotTokens = `-- name: DeleteInstallationBotTokens :exec
-DELETE FROM bot_tokens t USING instances i
-WHERE t.instance_grn = i.grn AND i.installation_grn = $1
-`
-
-func (q *Queries) DeleteInstallationBotTokens(ctx context.Context, installationGrn string) error {
-	_, err := q.db.Exec(ctx, deleteInstallationBotTokens, installationGrn)
-	return err
-}
-
 const deleteTrustPolicy = `-- name: DeleteTrustPolicy :exec
 DELETE FROM org_trust_policies WHERE org_grn = $1
 `
@@ -409,46 +390,6 @@ func (q *Queries) HoldInstance(ctx context.Context, grn string) (pgtype.Timestam
 	var decided_at pgtype.Timestamptz
 	err := row.Scan(&decided_at)
 	return decided_at, err
-}
-
-const insertBotToken = `-- name: InsertBotToken :one
-INSERT INTO bot_tokens (token_hash, instance_grn, key_id, declaration_id, scope, jkt, issued_at, expires_at)
-SELECT $1, t.instance_grn, t.key_id, $2, $3,
-       $4, now(), now() + $5::interval
-FROM instance_tokens t
-JOIN instance_keys k ON k.id = t.key_id
-WHERE t.token_hash = $6 AND t.instance_grn = $7
-  AND t.expires_at > now()
-  AND k.revoked_at IS NULL AND (k.retires_at IS NULL OR k.retires_at > now())
-RETURNING expires_at
-`
-
-type InsertBotTokenParams struct {
-	TokenHash     string
-	DeclarationID string
-	Scope         []string
-	Jkt           string
-	Ttl           pgtype.Interval
-	ActorHash     string
-	InstanceGrn   string
-}
-
-// The token goes in under the key the actor's token was exchanged
-// under, read again here, so a key revoked since the actor resolved
-// writes nothing and answers zero rows.
-func (q *Queries) InsertBotToken(ctx context.Context, arg InsertBotTokenParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, insertBotToken,
-		arg.TokenHash,
-		arg.DeclarationID,
-		arg.Scope,
-		arg.Jkt,
-		arg.Ttl,
-		arg.ActorHash,
-		arg.InstanceGrn,
-	)
-	var expires_at pgtype.Timestamptz
-	err := row.Scan(&expires_at)
-	return expires_at, err
 }
 
 const instanceExists = `-- name: InstanceExists :one
@@ -830,31 +771,6 @@ func (q *Queries) NotifyOrgDeclarations(ctx context.Context, orgGrn string) erro
 	return err
 }
 
-const placingDeclarationExists = `-- name: PlacingDeclarationExists :one
-
-SELECT id FROM bot_declarations
-WHERE id = $1 AND instance_grn = $2 AND kind = $3 AND NOT tombstoned
-`
-
-type PlacingDeclarationExistsParams struct {
-	ID          string
-	InstanceGrn string
-	Kind        string
-}
-
-// Bot tokens (ADR-0189).
-// The live Bot declaration that places the bot on the record; none
-// answers zero rows. It takes no lock of its own: RecordBotToken runs
-// inside HoldInstance, the record row's FOR NO KEY UPDATE that every
-// declaration write also takes, so no tombstone lands before the token
-// is written.
-func (q *Queries) PlacingDeclarationExists(ctx context.Context, arg PlacingDeclarationExistsParams) (string, error) {
-	row := q.db.QueryRow(ctx, placingDeclarationExists, arg.ID, arg.InstanceGrn, arg.Kind)
-	var id string
-	err := row.Scan(&id)
-	return id, err
-}
-
 const purgeDeclarationChanges = `-- name: PurgeDeclarationChanges :exec
 WITH purged AS (
     DELETE FROM bot_declaration_changes c
@@ -981,44 +897,6 @@ func (q *Queries) ReserveDeclarationID(ctx context.Context, id string) (int64, e
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const resolveBotToken = `-- name: ResolveBotToken :one
-SELECT b.instance_grn, b.declaration_id, b.jkt, b.expires_at FROM bot_tokens b
-JOIN instance_keys k ON k.id = b.key_id
-WHERE b.token_hash = $1 AND b.expires_at > now()
-  AND k.revoked_at IS NULL AND (k.retires_at IS NULL OR k.retires_at > now())
-`
-
-type ResolveBotTokenRow struct {
-	InstanceGrn   string
-	DeclarationID string
-	Jkt           string
-	ExpiresAt     pgtype.Timestamptz
-}
-
-// A token is live while it has not expired and the connector key it
-// was minted under is neither revoked nor past its rollover, which no
-// delete covers.
-func (q *Queries) ResolveBotToken(ctx context.Context, tokenHash string) (ResolveBotTokenRow, error) {
-	row := q.db.QueryRow(ctx, resolveBotToken, tokenHash)
-	var i ResolveBotTokenRow
-	err := row.Scan(
-		&i.InstanceGrn,
-		&i.DeclarationID,
-		&i.Jkt,
-		&i.ExpiresAt,
-	)
-	return i, err
-}
-
-const sweepBotTokens = `-- name: SweepBotTokens :exec
-DELETE FROM bot_tokens WHERE instance_grn = $1 AND expires_at <= now()
-`
-
-func (q *Queries) SweepBotTokens(ctx context.Context, instanceGrn string) error {
-	_, err := q.db.Exec(ctx, sweepBotTokens, instanceGrn)
-	return err
 }
 
 const writeAvailability = `-- name: WriteAvailability :exec

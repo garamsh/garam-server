@@ -187,7 +187,7 @@ func TestReport_KeepsOnlyWhatNamesADeclarationPlacedOnTheRecord(t *testing.T) {
 		return r
 	}
 	store := &reports{placed: map[string]bool{"decl-a": true}}
-	svc := bot.NewService(nil, nil, store, nil, bot.Config{})
+	svc := bot.NewService(nil, nil, store, bot.Config{})
 
 	require.NoError(t, svc.Report(context.Background(), reporter, parse(report)))
 	assert.Equal(t, []string{"decl-a"}, store.asked)
@@ -217,14 +217,14 @@ func TestReport_KeepsOnlyWhatNamesADeclarationPlacedOnTheRecord(t *testing.T) {
 func TestReport_ARecordDeletedMeanwhileIsNoClient(t *testing.T) {
 	r, err := bot.ParseReport([]byte(report))
 	require.NoError(t, err)
-	svc := bot.NewService(nil, nil, &reports{err: app.ErrInstanceNotFound}, nil, bot.Config{})
+	svc := bot.NewService(nil, nil, &reports{err: app.ErrInstanceNotFound}, bot.Config{})
 	assert.ErrorIs(t, svc.Report(context.Background(), reporter, r), operator.ErrClientInvalid)
 }
 
 func TestReport_IsBoundedPerInstance(t *testing.T) {
 	r, err := bot.ParseReport([]byte(report))
 	require.NoError(t, err)
-	svc := bot.NewService(nil, nil, &reports{}, nil, bot.Config{})
+	svc := bot.NewService(nil, nil, &reports{}, bot.Config{})
 	for range bot.ReportsPerInstance {
 		require.NoError(t, svc.Report(context.Background(), reporter, r))
 	}
@@ -271,7 +271,7 @@ func TestReport_KeepsUsageOfPlacedDeclarationsApartFromTheReport(t *testing.T) {
 	r, err := bot.ParseReport([]byte(withUsage(usageItem("e-1", "decl-a", 2), usageItem("e-2", "decl-theirs", 4))))
 	require.NoError(t, err)
 	store := &reports{placed: map[string]bool{"decl-a": true}}
-	svc := bot.NewService(nil, nil, store, nil, bot.Config{})
+	svc := bot.NewService(nil, nil, store, bot.Config{})
 
 	require.NoError(t, svc.Report(context.Background(), reporter, r))
 
