@@ -14,10 +14,14 @@ type Group struct {
 	GRN          grn.GRN
 	Name         string
 	Organization grn.GRN
-	Roles        []string
-	Policies     []string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Parent is the Group this one stands directly under, zero at the
+	// top. It gives nothing to this one or to its members (ADR-0394
+	// decision 17).
+	Parent    grn.GRN
+	Roles     []string
+	Policies  []string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // NewGroup constructs a Group tied to the given Organization GRN. The
@@ -26,4 +30,49 @@ type Group struct {
 func NewGroup(g grn.GRN, name string, orgGRN grn.GRN, roles ...string) *Group {
 	now := time.Now().UTC()
 	return &Group{GRN: g, Name: name, Organization: orgGRN, Roles: roles, CreatedAt: now, UpdatedAt: now}
+}
+
+// MaxGroupLevels is how many Groups stand under one another at most, the
+// one at the top counted.
+const MaxGroupLevels = 5
+
+// GroupPlace is what decides whether a Group may stand under a parent.
+type GroupPlace struct {
+	// ParentLevel is the level the parent stands at, 1 at the top, and 0
+	// where the Organization has no such Group.
+	ParentLevel int
+	// Height is how many levels the Group and what hangs under it take,
+	// 0 for one that is not made yet.
+	Height int
+	// ParentBeneath says the parent is the Group itself or beneath it.
+	ParentBeneath bool
+}
+
+// Check refuses a place that is not in the Organization, closes a circle
+// or stands a Group deeper than MaxGroupLevels.
+func (p GroupPlace) Check() error {
+	switch {
+	case p.ParentLevel == 0:
+		return ErrGroupParentNotFound
+	case p.ParentBeneath:
+		return ErrGroupParentBeneath
+	case p.ParentLevel+max(p.Height, 1) > MaxGroupLevels:
+		return ErrGroupTooDeep
+	}
+	return nil
+}
+
+// GroupRef names a Group another one is placed by.
+type GroupRef struct {
+	GRN  grn.GRN
+	Name string
+}
+
+// NearGroups are the Groups around one: Above is the one it stands under,
+// nil at the top, Beneath those directly under it, and Beside those under
+// the same one, which at the top is every other at the top.
+type NearGroups struct {
+	Above   *GroupRef
+	Beneath []GroupRef
+	Beside  []GroupRef
 }

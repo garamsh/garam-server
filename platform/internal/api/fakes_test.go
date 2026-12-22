@@ -452,8 +452,27 @@ func (s *fakeOrgStore) UpdateGroup(_ context.Context, g grn.GRN, p org.GroupPatc
 		roles = p.Roles
 	}
 	updated := org.NewGroup(g, name, gr.Organization, roles...)
+	updated.Parent = gr.Parent
+	if p.Parent != nil {
+		updated.Parent = *p.Parent
+	}
 	s.groups[g.String()] = updated
 	return updated, nil
+}
+
+// GroupsAbove walks up the parents. What a place is refused for is the
+// store's, whose tests hold it.
+func (s *fakeOrgStore) GroupsAbove(_ context.Context, groups ...grn.GRN) (map[grn.GRN][]org.GroupRef, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[grn.GRN][]org.GroupRef{}
+	for _, g := range groups {
+		for at := s.groups[g.String()]; at != nil && !at.Parent.IsZero(); {
+			at = s.groups[at.Parent.String()]
+			out[g] = append(out[g], org.GroupRef{GRN: at.GRN, Name: at.Name})
+		}
+	}
+	return out, nil
 }
 
 func (s *fakeOrgStore) DeleteGroup(ctx context.Context, g grn.GRN) error {
