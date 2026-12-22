@@ -26,6 +26,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.moreChats": "채팅 더 보기",
   "chat.listUnavailable": "채팅을 읽지 못했습니다.",
   "chat.moreFailed": "채팅을 더 읽지 못했습니다.",
+  "chat.lost": "연결되지 않음",
   "chat.today": "오늘",
   "chat.yesterday": "어제",
   "chat.back": "채팅 목록으로",

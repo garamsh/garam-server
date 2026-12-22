@@ -39,11 +39,17 @@ describe("newestMessage", () => {
         canPost: true,
       }),
     );
-    await expect(newestMessage("acme", BOT)).resolves.toBe("2");
+    await expect(newestMessage("acme", BOT)).resolves.toEqual({
+      status: "ok",
+      id: "2",
+    });
     expect(seen[0].searchParams.get("with")).toBe(BOT);
 
     answer(() => HttpResponse.json({ messages: [], canPost: true }));
-    await expect(newestMessage("acme", BOT)).resolves.toBe("");
+    await expect(newestMessage("acme", BOT)).resolves.toEqual({
+      status: "ok",
+      id: "",
+    });
   });
 
   it.each([
@@ -57,23 +63,36 @@ describe("newestMessage", () => {
     // A Server Action's arguments are whatever the request carried.
     await expect(
       newestMessage(org as string, withGrn as string),
-    ).resolves.toBeNull();
+    ).resolves.toEqual({ status: "unanswered" });
     expect(seen).toHaveLength(0);
   });
 
   it.each([
-    ["a refusal", () => problem(403, "permission_denied", "no")],
     ["a server error", () => problem(500, "internal", "boom")],
     ["an outage", () => problem(503, "unavailable", "down")],
     ["no answer", () => HttpResponse.error()],
     ["another shape", () => HttpResponse.json({ messages: "?" })],
-  ])("answers null on %s", async (_, reply) => {
+  ])("answers unanswered on %s", async (_, reply) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     answer(reply);
 
-    await expect(newestMessage("acme", BOT)).resolves.toBeNull();
+    await expect(newestMessage("acme", BOT)).resolves.toEqual({
+      status: "unanswered",
+    });
   });
 
-  it("gives the platform five seconds, and answers null after them", async () => {
+  it.each([
+    [403, "permission_denied"],
+    [404, "not_found"],
+  ])("tells a conversation that is gone apart on %i", async (status, kind) => {
+    answer(() => problem(status, kind, "no"));
+
+    await expect(newestMessage("acme", BOT)).resolves.toEqual({
+      status: "gone",
+    });
+  });
+
+  it("gives the platform five seconds, and is unanswered after them", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
       const control = new AbortController();
       setTimeout(() => control.abort(), 20);
@@ -84,7 +103,9 @@ describe("newestMessage", () => {
       return HttpResponse.json({});
     });
 
-    await expect(newestMessage("acme", BOT)).resolves.toBeNull();
+    await expect(newestMessage("acme", BOT)).resolves.toEqual({
+      status: "unanswered",
+    });
     expect(timeout).toHaveBeenCalledWith(5_000);
   });
 });

@@ -21,9 +21,7 @@ vi.mock("@/lib/locale-server", () => ({
 }));
 vi.mock("@/lib/time-zone-server", () => ({ readTimeZone: async () => "UTC" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", async (original) => ({
-  unstable_rethrow: (await original<typeof import("next/navigation")>())
-    .unstable_rethrow,
+vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -844,7 +842,7 @@ describe("the organization's Chat", () => {
       await render(CLUSTER_BOT);
 
       expect(screen.queryByText(/No answer yet/)).toBeNull();
-      expect(screen.queryByRole("status")).toBeNull();
+      expect(within(screen.getByRole("log")).queryByRole("status")).toBeNull();
     });
 
     it("gives an offline bot's state as the reason", async () => {
@@ -867,10 +865,10 @@ describe("the organization's Chat", () => {
       ),
       canPost: true,
     });
-    const page = () =>
+    const page = (token?: string) =>
       ChatPage({
         params: Promise.resolve({ org: "acme" }),
-        searchParams: Promise.resolve({ with: CLUSTER_BOT }),
+        searchParams: Promise.resolve({ with: CLUSTER_BOT, page: token }),
       });
 
     /** The place says the bot is working. */
@@ -889,7 +887,9 @@ describe("the organization's Chat", () => {
       working();
       const view = await render(CLUSTER_BOT);
       await userEvent.type(screen.getByRole("textbox"), "half written");
-      return { redraw: async () => view.rerender(await page()) };
+      return {
+        redraw: async (token?: string) => view.rerender(await page(token)),
+      };
     }
 
     it.each([
@@ -897,7 +897,6 @@ describe("the organization's Chat", () => {
       ["the messages answer 503", "/v1/orgs/acme/chat/messages", 503],
       ["the session answers 500", "/v1/me", 500],
       ["the session answers 503", "/v1/me", 503],
-      ["a list throws", "/v1/orgs/acme/chat/bots", 422],
     ])(
       "keeps what is on show and what is being written where %s, and goes on after it",
       async (_, path, status) => {
@@ -921,6 +920,39 @@ describe("the organization's Chat", () => {
         vi.restoreAllMocks();
       },
     );
+
+    it.each([
+      [
+        "a refusal nobody expects",
+        () => problem(422, "invalid_argument", "no"),
+      ],
+      ["an answer of another shape", () => HttpResponse.json({ bots: "?" })],
+    ])("hides no %s behind what was on show", async (_, reply) => {
+      const { redraw } = await open();
+      server.use(http.get(`${API_URL}/v1/orgs/acme/chat/bots`, reply));
+
+      await expect(redraw()).rejects.toThrow();
+    });
+
+    it("says that an older page was not read, and keeps what is being written", async () => {
+      const { redraw } = await open();
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme/chat/messages`, () =>
+          HttpResponse.error(),
+        ),
+        http.get(`${API_URL}/v1/orgs/acme/chat`, () => HttpResponse.error()),
+      );
+      await redraw("41");
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Cannot reach the API",
+      );
+      expect(screen.queryByText("ready")).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Back to the latest" }),
+      ).toBeVisible();
+      expect(screen.getByRole("textbox")).toHaveValue("half written");
+    });
 
     it("shows a newer message where the list of chats was not read", async () => {
       const { redraw } = await open();
