@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -223,9 +224,12 @@ func TestCoworkFile_ASweepTakesWhatNoRowNames(t *testing.T) {
 	h, _, _ := filed(t, under, "a.txt", []byte("one"))
 	stray := "7b0c1c3e-4a0e-4c1c-9d2a-2f0a3b1d5e11"
 	require.NoError(t, under.Put(ctx, stray, []byte("x")))
-	// Not a name this server gives.
-	other := "-backup/" + stray
-	require.NoError(t, under.Put(ctx, other, []byte("x")))
+	// Neither is a name this server gives: the second is an ID written
+	// another way.
+	others := []string{"-backup/" + stray, strings.ToUpper(stray)}
+	for _, other := range others {
+		require.NoError(t, under.Put(ctx, other, []byte("x")))
+	}
 	sweep := func(before time.Time, remove bool) []string {
 		t.Helper()
 		var found []string
@@ -238,12 +242,12 @@ func TestCoworkFile_ASweepTakesWhatNoRowNames(t *testing.T) {
 	later := time.Now().Add(time.Hour)
 	assert.Empty(t, sweep(time.Now().Add(-time.Hour), true), "a younger one is left")
 	assert.Equal(t, []string{stray}, sweep(later, false))
-	assert.Len(t, objects(t, under), 3, "listing deletes nothing")
+	assert.Len(t, objects(t, under), 4, "listing deletes nothing")
 	assert.Equal(t, []string{stray}, sweep(later, true))
 	left := objects(t, under)
-	assert.Len(t, left, 2)
+	assert.Len(t, left, 3)
 	assert.NotContains(t, left, stray)
-	assert.Contains(t, left, other)
+	assert.Subset(t, left, others)
 }
 
 // TestCoworkFile_APrefixHoldsNoObjectOfAnother lists the store of the
