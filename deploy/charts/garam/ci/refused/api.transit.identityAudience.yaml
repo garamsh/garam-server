@@ -1,0 +1,6 @@
+# The pod's token with no audience, which the Kubernetes API itself
+# would accept. The render must refuse and name
+# api.transit.identityAudience.
+api:
+  transit:
+    identityAudience: ""

@@ -9,7 +9,7 @@ import { Brain, Pin, Plus, Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
 
-import { createCoworkPort, readTree } from "@/features/orgs/actions";
+import { readTree } from "@/features/orgs/actions";
 import { Button } from "@garam/design/ui/button";
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -18,6 +18,7 @@ import { parseConsolePath } from "../navigation";
 import { useOwnAccess } from "./access";
 import { useCoworkEnv } from "./env";
 import { coworkHref } from "./links";
+import { usePort } from "./ports";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
 
@@ -61,9 +62,10 @@ function Rows({
   const router = useRouter();
   const location = parseConsolePath(usePathname());
   const current = location.kind === "org" ? (location.item ?? null) : null;
-  const port = useMemo(
-    () => createCoworkPort(org, { timeZone }),
-    [org, timeZone],
+  const port = usePort(
+    shell.people.find((p) => p.you)?.id ?? "",
+    org,
+    timeZone,
   );
   const own = useOwnAccess(port, shell.tree);
   const pages = useMemo(() => {
@@ -140,7 +142,7 @@ function Rows({
       <PageTree
         pages={pages}
         current={current}
-        roleOn={(page) => (mayWrite ? (roles.get(page.id) ?? "view") : "view")}
+        roleOn={(page) => roles.get(page.id) ?? "view"}
         rules={{
           owner: shell.people.find((p) => p.owner)?.id ?? "",
           orgDefault: "edit",

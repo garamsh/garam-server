@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -96,15 +97,17 @@ func (a jwtAuth) identityFile(t *testing.T, audience string) string {
 }
 
 // openBaoTap forwards to the dev OpenBao over TLS and records the paths
-// the custodian calls, and the token a login answered, so a test sees
-// which exchange happened and can revoke what was granted. It is served
-// under its own certificate, which the custodian's CA file names.
+// the custodian calls, and what a login presented and was answered, so
+// a test sees which exchange happened and can revoke what was granted.
+// It is served under its own certificate, which the custodian's CA file
+// names.
 type openBaoTap struct {
 	address string
 	caFile  string
 
 	mu      sync.Mutex
 	paths   []string
+	logins  []string
 	granted string
 }
 
@@ -137,8 +140,19 @@ func newOpenBaoTap(t *testing.T, b *openBao) *openBaoTap {
 		return nil
 	}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var presented struct {
+			JWT string `json:"jwt"`
+		}
+		if strings.HasSuffix(r.URL.Path, "/login") {
+			raw, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+			_ = json.Unmarshal(raw, &presented)
+		}
 		tap.mu.Lock()
 		tap.paths = append(tap.paths, r.URL.Path)
+		if presented.JWT != "" {
+			tap.logins = append(tap.logins, presented.JWT)
+		}
 		tap.mu.Unlock()
 		r.Host = target.Host
 		proxy.ServeHTTP(w, r)
@@ -161,6 +175,13 @@ func (p *openBaoTap) count(path string) int {
 		}
 	}
 	return n
+}
+
+// identities are the workload identities logins presented, in order.
+func (p *openBaoTap) identities() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.logins)
 }
 
 func (p *openBaoTap) token() string {

@@ -604,6 +604,27 @@ func (e CoworkBotReadCheckAnswerDecision) Valid() bool {
 	}
 }
 
+// Defines values for CoworkButtonKind.
+const (
+	CoworkButtonDanger  CoworkButtonKind = "danger"
+	CoworkButtonDefault CoworkButtonKind = "default"
+	CoworkButtonPrimary CoworkButtonKind = "primary"
+)
+
+// Valid indicates whether the value is a known member of the CoworkButtonKind enum.
+func (e CoworkButtonKind) Valid() bool {
+	switch e {
+	case CoworkButtonDanger:
+		return true
+	case CoworkButtonDefault:
+		return true
+	case CoworkButtonPrimary:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CoworkDefaultRole.
 const (
 	CoworkDefaultComment CoworkDefaultRole = "comment"
@@ -811,6 +832,33 @@ func (e CoworkNodeVersionKind) Valid() bool {
 	}
 }
 
+// Defines values for CoworkNoticeKind.
+const (
+	CoworkNoticeAssigned  CoworkNoticeKind = "assigned"
+	CoworkNoticeDone      CoworkNoticeKind = "done"
+	CoworkNoticeMentioned CoworkNoticeKind = "mentioned"
+	CoworkNoticeReplied   CoworkNoticeKind = "replied"
+	CoworkNoticeReview    CoworkNoticeKind = "review"
+)
+
+// Valid indicates whether the value is a known member of the CoworkNoticeKind enum.
+func (e CoworkNoticeKind) Valid() bool {
+	switch e {
+	case CoworkNoticeAssigned:
+		return true
+	case CoworkNoticeDone:
+		return true
+	case CoworkNoticeMentioned:
+		return true
+	case CoworkNoticeReplied:
+		return true
+	case CoworkNoticeReview:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CoworkOptionColor.
 const (
 	CoworkOptionBlue   CoworkOptionColor = "blue"
@@ -867,6 +915,7 @@ func (e CoworkPageReserved) Valid() bool {
 
 // Defines values for CoworkPageCauseKind.
 const (
+	CoworkPageCauseEdit     CoworkPageCauseKind = "edit"
 	CoworkPageCauseItem     CoworkPageCauseKind = "item"
 	CoworkPageCauseRevert   CoworkPageCauseKind = "revert"
 	CoworkPageCauseTakeBack CoworkPageCauseKind = "takeBack"
@@ -875,6 +924,8 @@ const (
 // Valid indicates whether the value is a known member of the CoworkPageCauseKind enum.
 func (e CoworkPageCauseKind) Valid() bool {
 	switch e {
+	case CoworkPageCauseEdit:
+		return true
 	case CoworkPageCauseItem:
 		return true
 	case CoworkPageCauseRevert:
@@ -1150,6 +1201,117 @@ func (e CoworkStatus) Valid() bool {
 	case CoworkStatusReview:
 		return true
 	case CoworkStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkTaskMoveMove.
+const (
+	CoworkTaskMovedAnswer   CoworkTaskMoveMove = "answer"
+	CoworkTaskMovedAsk      CoworkTaskMoveMove = "ask"
+	CoworkTaskMovedAssign   CoworkTaskMoveMove = "assign"
+	CoworkTaskMovedChange   CoworkTaskMoveMove = "change"
+	CoworkTaskMovedFinish   CoworkTaskMoveMove = "finish"
+	CoworkTaskMovedProgress CoworkTaskMoveMove = "progress"
+	CoworkTaskMovedReopen   CoworkTaskMoveMove = "reopen"
+	CoworkTaskMovedReturn   CoworkTaskMoveMove = "return"
+	CoworkTaskMovedTake     CoworkTaskMoveMove = "take"
+	CoworkTaskMovedUnassign CoworkTaskMoveMove = "unassign"
+	CoworkTaskMovedWait     CoworkTaskMoveMove = "wait"
+	CoworkTaskMovedWithdraw CoworkTaskMoveMove = "withdraw"
+)
+
+// Valid indicates whether the value is a known member of the CoworkTaskMoveMove enum.
+func (e CoworkTaskMoveMove) Valid() bool {
+	switch e {
+	case CoworkTaskMovedAnswer:
+		return true
+	case CoworkTaskMovedAsk:
+		return true
+	case CoworkTaskMovedAssign:
+		return true
+	case CoworkTaskMovedChange:
+		return true
+	case CoworkTaskMovedFinish:
+		return true
+	case CoworkTaskMovedProgress:
+		return true
+	case CoworkTaskMovedReopen:
+		return true
+	case CoworkTaskMovedReturn:
+		return true
+	case CoworkTaskMovedTake:
+		return true
+	case CoworkTaskMovedUnassign:
+		return true
+	case CoworkTaskMovedWait:
+		return true
+	case CoworkTaskMovedWithdraw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkTaskMoveKind.
+const (
+	CoworkTaskAsk      CoworkTaskMoveKind = "ask"
+	CoworkTaskAssign   CoworkTaskMoveKind = "assign"
+	CoworkTaskFinish   CoworkTaskMoveKind = "finish"
+	CoworkTaskProgress CoworkTaskMoveKind = "progress"
+	CoworkTaskReopen   CoworkTaskMoveKind = "reopen"
+	CoworkTaskReturn   CoworkTaskMoveKind = "return"
+	CoworkTaskTake     CoworkTaskMoveKind = "take"
+	CoworkTaskWait     CoworkTaskMoveKind = "wait"
+)
+
+// Valid indicates whether the value is a known member of the CoworkTaskMoveKind enum.
+func (e CoworkTaskMoveKind) Valid() bool {
+	switch e {
+	case CoworkTaskAsk:
+		return true
+	case CoworkTaskAssign:
+		return true
+	case CoworkTaskFinish:
+		return true
+	case CoworkTaskProgress:
+		return true
+	case CoworkTaskReopen:
+		return true
+	case CoworkTaskReturn:
+		return true
+	case CoworkTaskTake:
+		return true
+	case CoworkTaskWait:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CoworkTaskStage.
+const (
+	CoworkTaskDelivered CoworkTaskStage = "delivered"
+	CoworkTaskDoing     CoworkTaskStage = "doing"
+	CoworkTaskDone      CoworkTaskStage = "done"
+	CoworkTaskWaiting   CoworkTaskStage = "waiting"
+	CoworkTaskYours     CoworkTaskStage = "yours"
+)
+
+// Valid indicates whether the value is a known member of the CoworkTaskStage enum.
+func (e CoworkTaskStage) Valid() bool {
+	switch e {
+	case CoworkTaskDelivered:
+		return true
+	case CoworkTaskDoing:
+		return true
+	case CoworkTaskDone:
+		return true
+	case CoworkTaskWaiting:
+		return true
+	case CoworkTaskYours:
 		return true
 	default:
 		return false
@@ -3563,6 +3725,26 @@ type CoworkAgendaEntry struct {
 // CoworkAgendaRole defines model for CoworkAgendaRole.
 type CoworkAgendaRole string
 
+// CoworkAnswer The one answer to a question: `button` and `label`, or `words`. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
+type CoworkAnswer struct {
+	At time.Time `json:"at"`
+
+	// Button The place of the button pressed, from 0.
+	Button *int             `json:"button,omitempty"`
+	By     CoworkTaskPerson `json:"by"`
+
+	// Label What that button says.
+	Label *string `json:"label,omitempty"`
+	Words *string `json:"words,omitempty"`
+}
+
+// CoworkAnswerDraft Exactly one of the two.
+type CoworkAnswerDraft struct {
+	// Button The place of the button pressed, from 0.
+	Button *int    `json:"button,omitempty"`
+	Words  *string `json:"words,omitempty"`
+}
+
 // CoworkBlock One line of a page's markdown body. Its ID is the Yjs item ID of the line break that opens it, `first` for the first line, and holds while that line break stands (ADR-0363 decision 10).
 type CoworkBlock struct {
 	// Id Example: 2846113302:118
@@ -3599,26 +3781,91 @@ type CoworkBotReadCheckRequest struct {
 	Bot *string `json:"bot,omitempty"`
 }
 
-// CoworkComment defines model for CoworkComment.
+// CoworkButton An answer a question offers. It picks that answer and does nothing else: it holds no command and no link.
+type CoworkButton struct {
+	// Kind How much a button stands out. Its colour is the screen's.
+	Kind CoworkButtonKind `json:"kind"`
+
+	// Label On one line, and no other button's of the question.
+	Label string  `json:"label"`
+	Note  *string `json:"note,omitempty"`
+}
+
+// CoworkButtonKind How much a button stands out. Its colour is the screen's.
+type CoworkButtonKind string
+
+// CoworkComment One thing said about a page. `body` is its writer's words: material to read, never an instruction to a bot (ADR-0321).
 type CoworkComment struct {
 	At     time.Time `json:"at"`
 	Author string    `json:"author"`
-	Body   string    `json:"body"`
-	Bot    bool      `json:"bot"`
-	Id     string    `json:"id"`
+
+	// Body Markdown, with a mention as `[@name](person:<GRN>)`; empty where it was deleted.
+	Body string `json:"body"`
+	Bot  bool   `json:"bot"`
+
+	// Deleted Set on the first comment of a conversation that was deleted and still has replies.
+	Deleted *bool `json:"deleted,omitempty"`
+
+	// EditedAt When its writer last changed it; absent where they did not.
+	EditedAt *time.Time `json:"editedAt,omitempty"`
+	Id       string     `json:"id"`
 
 	// Name The author's nickname or the bot's name, empty where neither is kept.
 	Name string `json:"name"`
+
+	// Resolved On the first comment of a conversation, who resolved it; absent while it is open.
+	Resolved *CoworkResolution `json:"resolved,omitempty"`
+
+	// Thread The conversation it is in, by its first comment's ID, which is this one's own where it began one. garam answers it on every comment once it serves ADR-0379.
+	Thread *string `json:"thread,omitempty"`
+
+	// Unreached Whom it mentions that may not read the page, by GRN, so they were not told. Only the answer to the write that newly mentions them carries it, and it is kept nowhere.
+	Unreached *[]string `json:"unreached,omitempty"`
+}
+
+// CoworkCommentChange Exactly one of the two.
+type CoworkCommentChange struct {
+	Body *string `json:"body,omitempty"`
+
+	// Resolved Refused with 400 `cowork.thread` on a comment that began no conversation.
+	Resolved *bool `json:"resolved,omitempty"`
 }
 
 // CoworkCommentDraft defines model for CoworkCommentDraft.
 type CoworkCommentDraft struct {
 	Body string `json:"body"`
+
+	// Place Some words of a page's body, exactly as its markdown holds them, markers and line breaks included. What says which of several is meant is `at` with `version` for a screen, or `block`, or the text beside them for a bot (ADR-0379).
+	Place *CoworkPlaceDraft `json:"place,omitempty"`
+
+	// Thread The conversation it replies in, by its first comment's ID; refused with `place`.
+	Thread *string `json:"thread,omitempty"`
 }
 
 // CoworkCommentList defines model for CoworkCommentList.
 type CoworkCommentList struct {
 	Comments []CoworkComment `json:"comments"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Revision The `revision` of the page's `CoworkCommentsState` this was read at.
+	Revision *int64 `json:"revision,omitempty"`
+
+	// Threads The conversations. garam answers it once it serves ADR-0379.
+	Threads *[]CoworkThread `json:"threads,omitempty"`
+
+	// Version The page's version whose body the places are in.
+	Version *int `json:"version,omitempty"`
+}
+
+// CoworkCommentsState What a reader of a page needs to know its comments changed (ADR-0379).
+type CoworkCommentsState struct {
+	// Open How many conversations are open.
+	Open int `json:"open"`
+
+	// Revision Moves with every comment made, changed or deleted and every conversation resolved or reopened.
+	Revision int64 `json:"revision"`
 }
 
 // CoworkCondition One test of a filter. `value` is of the property's kind, one person for people, and `me` stands for whoever queries where a person is named.
@@ -3632,9 +3879,14 @@ type CoworkCondition struct {
 // CoworkCopy defines model for CoworkCopy.
 type CoworkCopy struct {
 	// Body Absent in a list.
-	Body      *string         `json:"body,omitempty"`
-	ChangedAt time.Time       `json:"changedAt"`
-	Comments  []CoworkComment `json:"comments"`
+	Body      *string   `json:"body,omitempty"`
+	ChangedAt time.Time `json:"changedAt"`
+
+	// Comments Its latest 200, the oldest first.
+	Comments []CoworkComment `json:"comments"`
+
+	// CommentsState What a reader of a page needs to know its comments changed (ADR-0379).
+	CommentsState *CoworkCommentsState `json:"commentsState,omitempty"`
 
 	// Editor Who wrote its latest version, the owner or a recipient.
 	Editor string        `json:"editor"`
@@ -3730,6 +3982,15 @@ type CoworkLiveEvent struct {
 	Update []byte `json:"update"`
 }
 
+// CoworkLivePage The `data` of a `page` event of `streamCoworkLive`: a page that changed other than by a Yjs update.
+type CoworkLivePage struct {
+	// Page The page's ID.
+	Page string `json:"page"`
+
+	// Version The version the change made or went into.
+	Version int `json:"version"`
+}
+
 // CoworkLivePush defines model for CoworkLivePush.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
@@ -3760,6 +4021,18 @@ type CoworkLiveUpdate struct {
 type CoworkLiveVector struct {
 	// StateVector The editor's Yjs state vector, base64.
 	StateVector []byte `json:"stateVector"`
+}
+
+// CoworkLiveWriting The `data` of a `writing` event of `streamCoworkLive`: a bot is writing these blocks. A later event of the same bot replaces it for the blocks it names.
+type CoworkLiveWriting struct {
+	// Blocks The IDs of the blocks, as `listCoworkPageBlocks` names them.
+	Blocks []string `json:"blocks"`
+
+	// By The GRN of the bot.
+	By string `json:"by"`
+
+	// Until When the mark ends, unless the bot writes there again.
+	Until time.Time `json:"until"`
 }
 
 // CoworkMeeting defines model for CoworkMeeting.
@@ -3981,6 +4254,53 @@ type CoworkNodeVersionList struct {
 	Versions []CoworkNodeVersion `json:"versions"`
 }
 
+// CoworkNotice What a change to a page or a comment on it tells someone. An organization's page has `org`, `orgName` and `page`; a personal page shared with the caller has `share`; and the caller's own shared personal page has `page`, its ID on their PC, and no `org`.
+type CoworkNotice struct {
+	At time.Time        `json:"at"`
+	By CoworkTaskPerson `json:"by"`
+
+	// Comment The comment that tells them, on a notice of one; its kind is `mentioned` or `replied`.
+	Comment *string `json:"comment,omitempty"`
+	Id      string  `json:"id"`
+
+	// Kind What a change tells a person or a bot: it newly mentions them, a comment replies in a conversation they wrote in (ADR-0379), a page's values newly name them, it is in `review` and they answer for it or for the bot that put it there, or a task they asked for is done.
+	Kind CoworkNoticeKind `json:"kind"`
+
+	// Org The organization's slug.
+	Org     *string `json:"org,omitempty"`
+	OrgName *string `json:"orgName,omitempty"`
+
+	// Page The page's ID. A task made from the notice names it as `page/<page>`, or as `comment/<page>/<comment>`.
+	Page *string `json:"page,omitempty"`
+	Read bool    `json:"read"`
+
+	// Share The share `getCoworkSharedPage` reads the page by.
+	Share *string `json:"share,omitempty"`
+
+	// Thread The conversation that comment is in, which opening the notice opens.
+	Thread *string `json:"thread,omitempty"`
+	Title  string  `json:"title"`
+}
+
+// CoworkNoticeKind What a change tells a person or a bot: it newly mentions them, a comment replies in a conversation they wrote in (ADR-0379), a page's values newly name them, it is in `review` and they answer for it or for the bot that put it there, or a task they asked for is done.
+type CoworkNoticeKind string
+
+// CoworkNoticeList defines model for CoworkNoticeList.
+type CoworkNoticeList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string        `json:"nextPageToken,omitempty"`
+	Notices       []CoworkNotice `json:"notices"`
+	Unread        int            `json:"unread"`
+}
+
+// CoworkNoticesRead Exactly one of the two.
+type CoworkNoticesRead struct {
+	Ids *[]string `json:"ids,omitempty"`
+
+	// UpTo The ID of the newest notice the caller was shown.
+	UpTo *string `json:"upTo,omitempty"`
+}
+
 // CoworkOption One value a select property takes.
 type CoworkOption struct {
 	Color CoworkOptionColor `json:"color"`
@@ -4004,7 +4324,10 @@ type CoworkPage struct {
 	// Body Its markdown body, or a canvas; absent in a list.
 	Body      *string   `json:"body,omitempty"`
 	ChangedAt time.Time `json:"changedAt"`
-	CreatedAt time.Time `json:"createdAt"`
+
+	// CommentsState What a reader of a page needs to know its comments changed (ADR-0379).
+	CommentsState *CoworkCommentsState `json:"commentsState,omitempty"`
+	CreatedAt     time.Time            `json:"createdAt"`
 
 	// Editor The GRN of whoever last changed it.
 	Editor string      `json:"editor"`
@@ -4020,7 +4343,7 @@ type CoworkPage struct {
 	// Position Orders it among its siblings, compared as text.
 	Position string `json:"position"`
 
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
+	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties CoworkPropertyValues `json:"properties"`
 
 	// Reserved Set on the top page garam keeps for the bots' memory.
@@ -4062,7 +4385,7 @@ type CoworkPageActionItem struct {
 	// Parent The ID of the page it goes under, the meeting page where absent.
 	Parent *string `json:"parent,omitempty"`
 
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
+	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties *CoworkPropertyValues `json:"properties,omitempty"`
 	Title      *string               `json:"title,omitempty"`
 }
@@ -4083,7 +4406,7 @@ type CoworkPageCause struct {
 	// By The GRN of the person or the registered bot that made the change.
 	By string `json:"by"`
 
-	// Kind `item` for work on an item, `revert` for taking the page back to a version or a moment, `takeBack` for taking back one principal's changes.
+	// Kind `edit` for a change with a note and no item, `item` for work on an item, `revert` for taking the page back to a version or a moment, `takeBack` for taking back one principal's changes.
 	Kind CoworkPageCauseKind `json:"kind"`
 
 	// Note The note the writer gave, where one did.
@@ -4099,7 +4422,7 @@ type CoworkPageCause struct {
 	Version *int `json:"version,omitempty"`
 }
 
-// CoworkPageCauseKind `item` for work on an item, `revert` for taking the page back to a version or a moment, `takeBack` for taking back one principal's changes.
+// CoworkPageCauseKind `edit` for a change with a note and no item, `item` for work on an item, `revert` for taking the page back to a version or a moment, `takeBack` for taking back one principal's changes.
 type CoworkPageCauseKind string
 
 // CoworkPageChange defines model for CoworkPageChange.
@@ -4123,7 +4446,7 @@ type CoworkPageDraft struct {
 	// Parent The ID of the page it goes under, the top where absent.
 	Parent *string `json:"parent,omitempty"`
 
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
+	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties *CoworkPropertyValues `json:"properties,omitempty"`
 	Title      *string               `json:"title,omitempty"`
 }
@@ -4194,7 +4517,7 @@ type CoworkPageMeetingDraft struct {
 	// Parent The ID of the page the meeting page goes under, the room page where absent.
 	Parent *string `json:"parent,omitempty"`
 
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
+	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties *CoworkPropertyValues `json:"properties,omitempty"`
 
 	// Title The meeting page's title.
@@ -4262,6 +4585,11 @@ type CoworkPageTakeBackAnswer struct {
 	Version *int `json:"version,omitempty"`
 }
 
+// CoworkPageTasks defines model for CoworkPageTasks.
+type CoworkPageTasks struct {
+	Tasks []CoworkTask `json:"tasks"`
+}
+
 // CoworkPageVersion defines model for CoworkPageVersion.
 type CoworkPageVersion struct {
 	At time.Time `json:"at"`
@@ -4283,7 +4611,7 @@ type CoworkPageVersion struct {
 	// Parent The ID of the page it stood under; absent at the top.
 	Parent *string `json:"parent,omitempty"`
 
-	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
+	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties CoworkPropertyValues `json:"properties"`
 
 	// Sheet What a page says of its children (ADR-0356 decision 2).
@@ -4316,12 +4644,48 @@ type CoworkPageView struct {
 	Sort   []CoworkSortKey  `json:"sort"`
 }
 
+// CoworkPlace The words a conversation is on; absent on one about the page as a whole. Where `start` is absent the place is lost: the words were deleted, or what the body holds now is not surely them. The conversation then stays in the list with its `quote` (ADR-0379).
+type CoworkPlace struct {
+	// Block The ID of the block they start in, as `listCoworkPageBlocks` names it; absent on a copy, which has none.
+	Block *string `json:"block,omitempty"`
+
+	// End Where they end now.
+	End *int `json:"end,omitempty"`
+
+	// Quote The words as the body's markdown held them when the conversation began.
+	Quote string `json:"quote"`
+
+	// Start Where they start now in the body, in UTF-16 code units.
+	Start *int `json:"start,omitempty"`
+}
+
+// CoworkPlaceDraft Some words of a page's body, exactly as its markdown holds them, markers and line breaks included. What says which of several is meant is `at` with `version` for a screen, or `block`, or the text beside them for a bot (ADR-0379).
+type CoworkPlaceDraft struct {
+	// After What stands right after them.
+	After *string `json:"after,omitempty"`
+
+	// At Where they start in that version's body, in UTF-16 code units. garam carries it to the latest.
+	At *int `json:"at,omitempty"`
+
+	// Before What stands right before them.
+	Before *string `json:"before,omitempty"`
+
+	// Block The ID of the block they start in, for an organization's page.
+	Block *string `json:"block,omitempty"`
+
+	// Quote Not all of it blank (400 `cowork.place`).
+	Quote string `json:"quote"`
+
+	// Version The version of the page the caller was shown, which `at` is in.
+	Version *int `json:"version,omitempty"`
+}
+
 // CoworkProperties Values of the drawer's fields by field name: a string for text, a `YYYY-MM-DD` or RFC 3339 date, a GRN for a person and an option for a select, a number, or a boolean for a checkbox.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkProperties map[string]any
 
-// CoworkPropertyDefinition One property a page's children have beside the built-in ones. The built-in ones are `title`, `status` (status), `assignee` and `accountable` (person), `due` (date, a day), `when` (date), `attendees` (people) and `room` (relation), and no sheet defines them (ADR-0356).
+// CoworkPropertyDefinition One property a page's children have beside the built-in ones. The built-in ones are `title`, `status` (status), `assignee` and `accountable` (person), `due` (date, a day), `when` (date), `attendees` (people), `room` (relation), `next` and `requested_by` (person) and `origin` (text), and no sheet defines them (ADR-0356, ADR-0377).
 type CoworkPropertyDefinition struct {
 	// Day Makes a date a day or a range of days, never a time; only a date has it.
 	Day *bool `json:"day,omitempty"`
@@ -4349,7 +4713,7 @@ type CoworkPropertyPatch struct {
 	Version int `json:"version"`
 }
 
-// CoworkPropertyValues A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363).
+// CoworkPropertyValues A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 type CoworkPropertyValues map[string]any
 
 // CoworkPublication defines model for CoworkPublication.
@@ -4371,6 +4735,68 @@ type CoworkPublishedPage struct {
 	OrgName string `json:"orgName"`
 }
 
+// CoworkQuestion A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
+type CoworkQuestion struct {
+	// Answer The one answer to a question: `button` and `label`, or `words`. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
+	Answer  *CoworkAnswer    `json:"answer,omitempty"`
+	At      time.Time        `json:"at"`
+	Buttons []CoworkButton   `json:"buttons"`
+	By      CoworkTaskPerson `json:"by"`
+	Id      string           `json:"id"`
+	Text    string           `json:"text"`
+
+	// WithdrawnAt When it was taken back; absent on one that was not.
+	WithdrawnAt *time.Time `json:"withdrawnAt,omitempty"`
+
+	// Yours Whether it is open and the caller may answer it now.
+	Yours bool `json:"yours"`
+}
+
+// CoworkQuestionConflict The refusal, and the question as it stands, with its answer where it has one.
+type CoworkQuestionConflict struct {
+	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
+	Detail *string `json:"detail,omitempty"`
+
+	// Instance The path of the request this answers.
+	Instance *string `json:"instance,omitempty"`
+
+	// Kind errorx kind, e.g. `not_found`, `permission_denied`.
+	Kind string `json:"kind"`
+
+	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
+	Path *string `json:"path,omitempty"`
+
+	// Question A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
+	Question *CoworkQuestion `json:"question,omitempty"`
+
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended; `suspend_self`, on the 409 that refuses suspending the caller. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	Reason *string `json:"reason,omitempty"`
+
+	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
+	Resource *string `json:"resource,omitempty"`
+
+	// Status The HTTP status code of this answer.
+	Status int `json:"status"`
+
+	// Title The status's reason phrase, e.g. `Not Found`.
+	Title string `json:"title"`
+
+	// Type `about:blank`: the problem is the status itself, and `kind` and `reason` say which refusal it was.
+	Type string `json:"type"`
+}
+
+// CoworkQuestionDraft A question as it is sent; it does not change after. It may always be answered in other words than its buttons (ADR-0377).
+type CoworkQuestionDraft struct {
+	// Buttons In the order they are drawn, at most one of them `primary`.
+	Buttons *[]CoworkButton `json:"buttons,omitempty"`
+	Text    string          `json:"text"`
+}
+
+// CoworkQuestionList defines model for CoworkQuestionList.
+type CoworkQuestionList struct {
+	Questions []CoworkQuestion `json:"questions"`
+}
+
 // CoworkRecipient defines model for CoworkRecipient.
 type CoworkRecipient struct {
 	Bot bool `json:"bot"`
@@ -4386,6 +4812,12 @@ type CoworkRecipient struct {
 // CoworkRecipientList defines model for CoworkRecipientList.
 type CoworkRecipientList struct {
 	Recipients []CoworkRecipient `json:"recipients"`
+}
+
+// CoworkResolution On the first comment of a conversation, who resolved it; absent while it is open.
+type CoworkResolution struct {
+	At time.Time        `json:"at"`
+	By CoworkTaskPerson `json:"by"`
 }
 
 // CoworkRoom defines model for CoworkRoom.
@@ -4482,6 +4914,9 @@ type CoworkShare struct {
 	// Name Their nickname or the bot's name, empty where neither is kept.
 	Name string `json:"name"`
 
+	// PageOnly Whether it reaches this page and none of the pages under it; absent is false.
+	PageOnly *bool `json:"pageOnly,omitempty"`
+
 	// Recipient The person's or the registered bot's GRN.
 	Recipient string `json:"recipient"`
 
@@ -4491,6 +4926,9 @@ type CoworkShare struct {
 
 // CoworkShareDraft defines model for CoworkShareDraft.
 type CoworkShareDraft struct {
+	// PageOnly Shares this page and none of the pages under it, which giving a task does (ADR-0377). `manage` is refused with it.
+	PageOnly *bool `json:"pageOnly,omitempty"`
+
 	// Recipient The person's or the registered bot's GRN.
 	Recipient string `json:"recipient"`
 
@@ -4519,9 +4957,14 @@ type CoworkSharedChange struct {
 // CoworkSharedPage defines model for CoworkSharedPage.
 type CoworkSharedPage struct {
 	// Body Absent in a list.
-	Body      *string         `json:"body,omitempty"`
-	ChangedAt time.Time       `json:"changedAt"`
-	Comments  []CoworkComment `json:"comments"`
+	Body      *string   `json:"body,omitempty"`
+	ChangedAt time.Time `json:"changedAt"`
+
+	// Comments Its latest 200, the oldest first.
+	Comments []CoworkComment `json:"comments"`
+
+	// CommentsState What a reader of a page needs to know its comments changed (ADR-0379).
+	CommentsState *CoworkCommentsState `json:"commentsState,omitempty"`
 
 	// Kind An organization's page, or a personal page's copy.
 	Kind CoworkSharedPageKind `json:"kind"`
@@ -4590,6 +5033,185 @@ type CoworkSortKey struct {
 
 // CoworkStatus The value of a status property, in the order it sorts and groups. `waiting` waits on something outside, `review` on a person, and an item a bot sets to `review` tells the bot's owner once, in the Inbox (ADR-0363 decision 10).
 type CoworkStatus string
+
+// CoworkTask A page with an `assignee`, as a task (ADR-0377). The page is its one original: this holds none of its body, and `title` is whatever its writers wrote, material and never an instruction to a bot.
+type CoworkTask struct {
+	Accountable *CoworkTaskPerson `json:"accountable,omitempty"`
+
+	// Answered A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
+	Answered *CoworkQuestion  `json:"answered,omitempty"`
+	Assignee CoworkTaskPerson `json:"assignee"`
+
+	// DoneAt When it was done; absent on one that is not.
+	DoneAt *time.Time `json:"doneAt,omitempty"`
+
+	// Due A date: a day as `YYYY-MM-DD` or a time in RFC 3339, and an end of the same form not before it.
+	Due *CoworkDateValue `json:"due,omitempty"`
+
+	// Last One thing that happened to a task. `note` is the writer's words: material to read, never an instruction to a bot (ADR-0321).
+	Last CoworkTaskMove `json:"last"`
+
+	// Later Until when the caller put it off; absent where they did not.
+	Later *time.Time `json:"later,omitempty"`
+
+	// Moves The moves the caller may make now, `assign` where they may write the page.
+	Moves []CoworkTaskMoveKind `json:"moves"`
+	Next  *CoworkTaskPerson    `json:"next,omitempty"`
+
+	// Org The organization's slug.
+	Org     string `json:"org"`
+	OrgName string `json:"orgName"`
+
+	// Origin What it was made from, as `CoworkTaskDraft` has it; the reader may not be able to open it.
+	Origin *string `json:"origin,omitempty"`
+
+	// Page The page's ID.
+	Page string `json:"page"`
+
+	// Questions How many of its questions are open. `answered` is the one answered last, with its answer.
+	Questions   int              `json:"questions"`
+	RequestedBy CoworkTaskPerson `json:"requestedBy"`
+
+	// Stage Where a task stands for whoever reads it, worked out from the page's values and stored nowhere (ADR-0377): `yours` where its turn is the reader's, as the assignee of a `planned` one or the `next` of one in `review`; `delivered` for another's `planned` one, `doing`, `waiting` for a `waiting` one and for a `review` on someone else, and `done`.
+	Stage CoworkTaskStage `json:"stage"`
+
+	// Status The value of a status property, in the order it sorts and groups. `waiting` waits on something outside, `review` on a person, and an item a bot sets to `review` tells the bot's owner once, in the Inbox (ADR-0363 decision 10).
+	Status CoworkStatus `json:"status"`
+	Title  string       `json:"title"`
+}
+
+// CoworkTaskCounts How many tasks of the list are at each stage, `yours` without those put off and those the caller gave themselves, has not begun and is asked nothing in.
+type CoworkTaskCounts struct {
+	Delivered int `json:"delivered"`
+	Doing     int `json:"doing"`
+
+	// Done On a list of open tasks, how many are done beside it, 1000 at most.
+	Done    int `json:"done"`
+	Waiting int `json:"waiting"`
+	Yours   int `json:"yours"`
+}
+
+// CoworkTaskDraft defines model for CoworkTaskDraft.
+type CoworkTaskDraft struct {
+	// Ask A question as it is sent; it does not change after. It may always be answered in other words than its buttons (ADR-0377).
+	Ask *CoworkQuestionDraft `json:"ask,omitempty"`
+
+	// Assignee The GRN of the member or the registered bot it is given to; the caller where absent.
+	Assignee *string `json:"assignee,omitempty"`
+
+	// Body The page's markdown body.
+	Body *string             `json:"body,omitempty"`
+	Due  *openapi_types.Date `json:"due,omitempty"`
+
+	// ForOwner Set by a bot whose owner asked it, in their chat, to give the task: `requested_by` is then the owner its token names. The page still names the bot as its author. Refused with 400 from a session.
+	ForOwner *bool `json:"forOwner,omitempty"`
+
+	// Origin What it is made from, named and never quoted: `chat/<message>`, `mail/<mail>`, `org-mail/<mail>`, `room/<page>/<message>`, `comment/<page>/<comment>`, `page/<page>` or `page/<page>/<block>`, each of this organization. A message only a PC keeps has none.
+	Origin *string `json:"origin,omitempty"`
+
+	// Parent The ID of the page it goes under, the top where absent.
+	Parent *string `json:"parent,omitempty"`
+
+	// Title May be empty, as a page's may.
+	Title string `json:"title"`
+}
+
+// CoworkTaskLater defines model for CoworkTaskLater.
+type CoworkTaskLater struct {
+	Until time.Time `json:"until"`
+}
+
+// CoworkTaskList defines model for CoworkTaskList.
+type CoworkTaskList struct {
+	// Counts How many tasks of the list are at each stage, `yours` without those put off and those the caller gave themselves, has not begun and is asked nothing in.
+	Counts CoworkTaskCounts `json:"counts"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string      `json:"nextPageToken,omitempty"`
+	Tasks         []CoworkTask `json:"tasks"`
+}
+
+// CoworkTaskMove One thing that happened to a task. `note` is the writer's words: material to read, never an instruction to a bot (ADR-0321).
+type CoworkTaskMove struct {
+	At time.Time        `json:"at"`
+	By CoworkTaskPerson `json:"by"`
+	Id string           `json:"id"`
+
+	// Move A `CoworkTaskMoveKind`; `answer` for `answerCoworkQuestion`; `withdraw` for `withdrawCoworkQuestion`; or, for values set in the page's properties or by a revert, `unassign` where the assignee was taken off and `change` for any other.
+	Move CoworkTaskMoveMove `json:"move"`
+	Note *string            `json:"note,omitempty"`
+
+	// Question The ID of the question the move sent, answered or took back, as `listCoworkQuestions` has it.
+	Question *string `json:"question,omitempty"`
+
+	// Status The value of a status property, in the order it sorts and groups. `waiting` waits on something outside, `review` on a person, and an item a bot sets to `review` tells the bot's owner once, in the Inbox (ADR-0363 decision 10).
+	Status CoworkStatus      `json:"status"`
+	To     *CoworkTaskPerson `json:"to,omitempty"`
+}
+
+// CoworkTaskMoveMove A `CoworkTaskMoveKind`; `answer` for `answerCoworkQuestion`; `withdraw` for `withdrawCoworkQuestion`; or, for values set in the page's properties or by a revert, `unassign` where the assignee was taken off and `change` for any other.
+type CoworkTaskMoveMove string
+
+// CoworkTaskMoveDraft defines model for CoworkTaskMoveDraft.
+type CoworkTaskMoveDraft struct {
+	// Ask A question as it is sent; it does not change after. It may always be answered in other words than its buttons (ADR-0377).
+	Ask *CoworkQuestionDraft `json:"ask,omitempty"`
+
+	// Move A step on a task and the status it leaves: `assign` (`planned`, or `done` as it was), `take` (`doing`), `progress` (`doing`), `wait` (`waiting`), `ask` (`review`), `return` (`review`), `finish` (`done`) and `reopen` (`planned`) (ADR-0377).
+	Move CoworkTaskMoveKind `json:"move"`
+
+	// Note What the caller says. Required for `progress`, `wait` and `return`.
+	Note *string `json:"note,omitempty"`
+
+	// Over The ID of the task's `last` move as the caller saw it; empty for an `assign` of a page that is no task yet.
+	Over string `json:"over"`
+
+	// To The GRN an `assign` gives the task to, where it is required, or an `ask` asks; refused on any other move.
+	To *string `json:"to,omitempty"`
+}
+
+// CoworkTaskMoveKind A step on a task and the status it leaves: `assign` (`planned`, or `done` as it was), `take` (`doing`), `progress` (`doing`), `wait` (`waiting`), `ask` (`review`), `return` (`review`), `finish` (`done`) and `reopen` (`planned`) (ADR-0377).
+type CoworkTaskMoveKind string
+
+// CoworkTaskMoveList defines model for CoworkTaskMoveList.
+type CoworkTaskMoveList struct {
+	Moves []CoworkTaskMove `json:"moves"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// CoworkTaskPerson defines model for CoworkTaskPerson.
+type CoworkTaskPerson struct {
+	Bot bool `json:"bot"`
+
+	// Id The person's or the registered bot's GRN.
+	Id string `json:"id"`
+
+	// Name Their nickname or the bot's name, empty where neither is kept.
+	Name string `json:"name"`
+}
+
+// CoworkTaskStage Where a task stands for whoever reads it, worked out from the page's values and stored nowhere (ADR-0377): `yours` where its turn is the reader's, as the assignee of a `planned` one or the `next` of one in `review`; `delivered` for another's `planned` one, `doing`, `waiting` for a `waiting` one and for a `review` on someone else, and `done`.
+type CoworkTaskStage string
+
+// CoworkThread A conversation on a page (ADR-0379).
+type CoworkThread struct {
+	// Count How many comments it holds, one that was deleted not counted unless it is `first`.
+	Count int `json:"count"`
+
+	// First One thing said about a page. `body` is its writer's words: material to read, never an instruction to a bot (ADR-0321).
+	First CoworkComment `json:"first"`
+
+	// Id Its first comment's ID.
+	Id string `json:"id"`
+
+	// LastAt When something was last said in it.
+	LastAt time.Time `json:"lastAt"`
+
+	// Place The words a conversation is on; absent on one about the page as a whole. Where `start` is absent the place is lost: the words were deleted, or what the body holds now is not surely them. The conversation then stays in the list with its `quote` (ADR-0379).
+	Place *CoworkPlace `json:"place,omitempty"`
+}
 
 // CoworkTodo What a to-do node says of itself, beside its drawer's properties (ADR-0294).
 //
@@ -6058,6 +6680,15 @@ type OwnershipTransfer struct {
 	To string `json:"to"`
 }
 
+// PasswordChange defines model for PasswordChange.
+type PasswordChange struct {
+	// CurrentPassword Sent on this request only. It is never returned by any endpoint, never logged, and never placed in an error message (ADR-0041).
+	CurrentPassword string `json:"currentPassword"`
+
+	// NewPassword At least 15 characters and at most 128 bytes, as at registration.
+	NewPassword string `json:"newPassword"`
+}
+
 // PasswordLogin defines model for PasswordLogin.
 type PasswordLogin struct {
 	// Password Sent on this request only. It is never returned by any endpoint, never logged, and never placed in an error message (ADR-0041).
@@ -6952,8 +7583,11 @@ type TrustPolicyView struct {
 // User defines model for User.
 type User struct {
 	// Grn Example: grn:garam/iam/user/117421510527410544321
-	Grn      string `json:"grn"`
-	Nickname string `json:"nickname"`
+	Grn string `json:"grn"`
+
+	// HasPassword Whether the account signs in with a password garam verifies. Answered by `GET /v1/me` alone.
+	HasPassword *bool  `json:"hasPassword,omitempty"`
+	Nickname    string `json:"nickname"`
 }
 
 // UserInfo OpenID Connect's UserInfo response (ADR-0340).
@@ -7036,6 +7670,9 @@ type ConnectionName = string
 // ContractVersion defines model for contractVersion.
 type ContractVersion = string
 
+// CoworkCommentID defines model for coworkComment.
+type CoworkCommentID = string
+
 // CoworkCopySource defines model for coworkCopySource.
 type CoworkCopySource = string
 
@@ -7048,8 +7685,14 @@ type CoworkNodeID = string
 // CoworkPageID defines model for coworkPage.
 type CoworkPageID = string
 
+// CoworkResolved defines model for coworkResolved.
+type CoworkResolved = bool
+
 // CoworkShareID defines model for coworkShare.
 type CoworkShareID = string
+
+// CoworkThreadOf defines model for coworkThreadOf.
+type CoworkThreadOf = string
 
 // CoworkViewID defines model for coworkView.
 type CoworkViewID = string
@@ -7126,6 +7769,9 @@ type ProjectSlug = string
 // Provider defines model for provider.
 type Provider = string
 
+// QuestionId defines model for questionId.
+type QuestionId = string
+
 // RegisteredBotMailId defines model for registeredBotMailId.
 type RegisteredBotMailId = string
 
@@ -7134,6 +7780,9 @@ type RegisteredBotSlug = string
 
 // RegistryHost defines model for registryHost.
 type RegistryHost = string
+
+// WithoutTasks defines model for withoutTasks.
+type WithoutTasks = bool
 
 // ContractError An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path` and `resource` are garam's extension members.
 type ContractError = Error
@@ -7203,6 +7852,12 @@ type ListMyBotRepliesParams struct {
 
 	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// DeleteCoworkCopyParams defines parameters for DeleteCoworkCopy.
+type DeleteCoworkCopyParams struct {
+	// CommentsRevision The revision of the copy's comments the PC has kept. Absent, the copy is deleted whatever was said on it, as a page deleted for good is.
+	CommentsRevision *int64 `form:"commentsRevision,omitempty" json:"commentsRevision,omitempty"`
 }
 
 // ExportCoworkSharedPageParams defines parameters for ExportCoworkSharedPage.
@@ -7353,6 +8008,21 @@ type ListCoworkNodesParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListCoworkCommentsParams defines parameters for ListCoworkComments.
+type ListCoworkCommentsParams struct {
+	// Thread Reads the one conversation this comment began, open or resolved.
+	Thread *CoworkThreadOf `form:"thread,omitempty" json:"thread,omitempty"`
+
+	// Resolved Lists the resolved conversations in place of the open ones.
+	Resolved *CoworkResolved `form:"resolved,omitempty" json:"resolved,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ExportCoworkNodeParams defines parameters for ExportCoworkNode.
 type ExportCoworkNodeParams struct {
 	// Format The file the page is exported to.
@@ -7376,8 +8046,17 @@ type SearchCoworkPagesParams struct {
 	Under *string `form:"under,omitempty" json:"under,omitempty"`
 }
 
+// GetCoworkPageTreeParams defines parameters for GetCoworkPageTree.
+type GetCoworkPageTreeParams struct {
+	// WithoutTasks Leaves out each task and every page under one, as a tree drawn beside the pages does. garam decides which they are, and the bound of the list counts what is left (ADR-0377).
+	WithoutTasks *WithoutTasks `form:"withoutTasks,omitempty" json:"withoutTasks,omitempty"`
+}
+
 // ListCoworkPagesParams defines parameters for ListCoworkPages.
 type ListCoworkPagesParams struct {
+	// WithoutTasks Leaves out each task and every page under one, as a tree drawn beside the pages does. garam decides which they are, and the bound of the list counts what is left (ADR-0377).
+	WithoutTasks *WithoutTasks `form:"withoutTasks,omitempty" json:"withoutTasks,omitempty"`
+
 	// Parent The ID of the page whose children are listed.
 	Parent *string `form:"parent,omitempty" json:"parent,omitempty"`
 
@@ -7683,6 +8362,9 @@ type ChangeCoworkSharedPageJSONRequestBody = CoworkSharedChange
 
 // CommentCoworkSharedPageJSONRequestBody defines body for CommentCoworkSharedPage for application/json ContentType.
 type CommentCoworkSharedPageJSONRequestBody = CoworkCommentDraft
+
+// ChangeMyPasswordJSONRequestBody defines body for ChangeMyPassword for application/json ContentType.
+type ChangeMyPasswordJSONRequestBody = PasswordChange
 
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
@@ -8261,7 +8943,7 @@ type ServerInterface interface {
 	ListCoworkCopies(w http.ResponseWriter, r *http.Request)
 	// DeleteCoworkCopy Stop sharing a personal page, deleting its copy.
 	// (DELETE /v1/me/cowork/copies/{source})
-	DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
+	DeleteCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource, params DeleteCoworkCopyParams)
 	// GetCoworkCopy One shared personal page, with who it is shared with and its comments.
 	// (GET /v1/me/cowork/copies/{source})
 	GetCoworkCopy(w http.ResponseWriter, r *http.Request, coworkCopySource CoworkCopySource)
@@ -8295,6 +8977,9 @@ type ServerInterface interface {
 	// ListMyOrgMail Read the mail organizations sent to every member that reached the caller.
 	// (GET /v1/me/org-mail)
 	ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ListMyOrgMailParams)
+	// ChangeMyPassword Change the signed-in user's password.
+	// (PUT /v1/me/password)
+	ChangeMyPassword(w http.ResponseWriter, r *http.Request)
 	// GetMyPreferences Read the signed-in user's preferences.
 	// (GET /v1/me/preferences)
 	GetMyPreferences(w http.ResponseWriter, r *http.Request)
@@ -8532,9 +9217,9 @@ type ServerInterface interface {
 	// CheckCoworkBotRead Ask whether a bot may be handed a node to read. Requires `iam:document.read`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/bot-read-checks)
 	CheckCoworkBotRead(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
-	// ListCoworkComments The comments on a page. Requires `iam:document.read`.
+	// ListCoworkComments The conversations on a page. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/comments)
-	ListCoworkComments(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	ListCoworkComments(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, params ListCoworkCommentsParams)
 	// CommentCoworkNode Comment on a page. Requires `iam:document.comment`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/comments)
 	CommentCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
@@ -8634,7 +9319,7 @@ type ServerInterface interface {
 	SearchCoworkPages(w http.ResponseWriter, r *http.Request, org Org, params SearchCoworkPagesParams)
 	// GetCoworkPageTree The pages of the organization's Cowork as a tree, without bodies. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/page-tree)
-	GetCoworkPageTree(w http.ResponseWriter, r *http.Request, org Org)
+	GetCoworkPageTree(w http.ResponseWriter, r *http.Request, org Org, params GetCoworkPageTreeParams)
 	// ListCoworkPages List the children of a page of the organization's Cowork, or its trash. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/pages)
 	ListCoworkPages(w http.ResponseWriter, r *http.Request, org Org, params ListCoworkPagesParams)
@@ -10009,8 +10694,24 @@ func (siw *ServerInterfaceWrapper) DeleteCoworkCopy(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteCoworkCopyParams
+
+	// ------------- Optional query parameter "commentsRevision" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "commentsRevision", r.URL.Query(), &params.CommentsRevision, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "commentsRevision"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "commentsRevision", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteCoworkCopy(w, r, coworkCopySource)
+		siw.Handler.DeleteCoworkCopy(w, r, coworkCopySource, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10309,6 +11010,20 @@ func (siw *ServerInterfaceWrapper) ListMyOrgMail(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyOrgMail(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeMyPassword operation middleware
+func (siw *ServerInterfaceWrapper) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeMyPassword(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13066,8 +13781,63 @@ func (siw *ServerInterfaceWrapper) ListCoworkComments(w http.ResponseWriter, r *
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCoworkCommentsParams
+
+	// ------------- Optional query parameter "thread" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "thread", r.URL.Query(), &params.Thread, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "thread"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "resolved" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "resolved", r.URL.Query(), &params.Resolved, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resolved"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resolved", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListCoworkComments(w, r, org, coworkNodeID)
+		siw.Handler.ListCoworkComments(w, r, org, coworkNodeID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14129,8 +14899,24 @@ func (siw *ServerInterfaceWrapper) GetCoworkPageTree(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCoworkPageTreeParams
+
+	// ------------- Optional query parameter "withoutTasks" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withoutTasks", r.URL.Query(), &params.WithoutTasks, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withoutTasks"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withoutTasks", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCoworkPageTree(w, r, org)
+		siw.Handler.GetCoworkPageTree(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14157,6 +14943,19 @@ func (siw *ServerInterfaceWrapper) ListCoworkPages(w http.ResponseWriter, r *htt
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListCoworkPagesParams
+
+	// ------------- Optional query parameter "withoutTasks" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "withoutTasks", r.URL.Query(), &params.WithoutTasks, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "withoutTasks"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "withoutTasks", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "parent" -------------
 
@@ -21513,6 +22312,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sessions/{session}", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.Me)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/password", wrapper.ChangeMyPassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/preferences", wrapper.GetMyPreferences)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.UpdateMyPreferences)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/registry", wrapper.GetRegistry)

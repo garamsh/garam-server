@@ -48,8 +48,9 @@ func TestMigration000185_APageKeepsItsPastAndIsReadBackFromTheUpgradeOn(t *testi
 	execSQL(t, p, `INSERT INTO cowork_live_states (node_id, state, revision) VALUES ($1, $2, 4)`, page, state)
 	execSQL(t, p, `INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn) VALUES ($1, 5, $2, $3)`, page, update, ada)
 
-	require.NoError(t, m.Migrate(185))
-	store := documentpg.New(p, engine)
+	// The store seals what it writes, which 000186 made room for.
+	require.NoError(t, m.Migrate(186))
+	store := documentpg.New(p, engine, spaceKeys(t))
 	ctx := t.Context()
 	may := liveWorld{store: store, w: registrationWorld{org: org, pool: p}}
 	countedBytes(t, may, "the pages from before")
@@ -78,6 +79,7 @@ func TestMigration000185_APageKeepsItsPastAndIsReadBackFromTheUpgradeOn(t *testi
 
 	countedBytes(t, may, "what is written after")
 
+	require.NoError(t, store.Unseal(ctx))
 	require.NoError(t, m.Migrate(180))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE body = E'before\n'`))
 	assert.Equal(t, 5, countRows(t, p, `SELECT count(*) FROM cowork_node_versions`))

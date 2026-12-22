@@ -441,7 +441,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		TokenEndpoint: endpoint, Wakes: cfg.DeclarationWakes, Decisions: cfg.Decisions,
 		Availability: cfg.Availability, Deployments: cfg.Deployments, Installations: appStore,
 		ServiceTokens: serviceTokens(cfg.Identity), Delegations: delegations(cfg.Identity),
-		TrustPolicies: botStore})
+		GaramAudience: issuerID, TrustPolicies: botStore})
 	// One mux carries both specifications' routes: the machine
 	// specification's, and cluster-connection's under its own prefix
 	// with its own error body (ADR-0186).
@@ -615,11 +615,26 @@ func machineKeyMaterial(certFile, keyFile, caKeyFile, serverRootFile string) (ma
 // part of it is refused, so a deployment never runs believing its keys
 // are in Transit while garam seals them under the key-encryption key.
 func transitCustodian() (message.Custodian, error) {
+	settings, err := transitSettings(envTransitSigningKey)
+	if err != nil || settings == nil {
+		return nil, err
+	}
+	custodian, err := transit.New(*settings)
+	if err != nil {
+		return nil, errorx.Wrap(err, "GARAM_TRANSIT_*")
+	}
+	return custodian, nil
+}
+
+// transitSettings reads how the Transit key that key names is reached,
+// nil where the deployment sets none of it.
+func transitSettings(key envName) (*transit.Settings, error) {
 	settings := transit.Settings{
 		Address:   envOr(envTransitAddr, ""),
+		Namespace: envOr(envTransitNamespace, ""),
 		CAFile:    envOr(envTransitCAFile, ""),
 		TokenFile: envOr(envTransitTokenFile, ""),
-		Key:       envOr(envTransitSigningKey, ""),
+		Key:       envOr(key, ""),
 		Mount:     envOr(envTransitMount, ""),
 
 		IdentityFile: envOr(envTransitIdentityFile, ""),
@@ -635,7 +650,7 @@ func transitCustodian() (message.Custodian, error) {
 	}
 	if settings.CAFile == "" || (settings.TokenFile == "" && settings.IdentityFile == "") || settings.Key == "" {
 		return nil, errorx.New(errorx.KindInvalidArgument,
-			"GARAM_TRANSIT_CA_FILE, GARAM_TRANSIT_SIGNING_KEY and one of GARAM_TRANSIT_TOKEN_FILE and GARAM_TRANSIT_IDENTITY_FILE are required beside GARAM_TRANSIT_ADDR")
+			"GARAM_TRANSIT_CA_FILE, "+string(key)+" and one of GARAM_TRANSIT_TOKEN_FILE and GARAM_TRANSIT_IDENTITY_FILE are required beside GARAM_TRANSIT_ADDR")
 	}
 	if settings.TokenFile != "" && settings.IdentityFile != "" {
 		return nil, errorx.New(errorx.KindInvalidArgument,
@@ -649,11 +664,7 @@ func transitCustodian() (message.Custodian, error) {
 		return nil, errorx.New(errorx.KindInvalidArgument,
 			"GARAM_TRANSIT_AUTH_ROLE is required beside GARAM_TRANSIT_IDENTITY_FILE")
 	}
-	custodian, err := transit.New(settings)
-	if err != nil {
-		return nil, errorx.Wrap(err, "GARAM_TRANSIT_*")
-	}
-	return custodian, nil
+	return &settings, nil
 }
 
 // tokenBackdate is how far garam backdates a bot access token's issue

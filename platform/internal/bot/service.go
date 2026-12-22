@@ -52,6 +52,10 @@ type Config struct {
 	// Delegations signs a bot's token for its owner (ADR-0362); nil
 	// refuses every cluster exchange for one as unavailable.
 	Delegations DelegationIssuer
+	// GaramAudience is the issuer's own identifier, the audience of a
+	// bot's token for garam's own routes (ADR-0382); empty matches no
+	// audience.
+	GaramAudience string
 	// Availability judges the bots of an instance on each report it
 	// keeps (ADR-0197 decision 4); nil judges none.
 	Availability *AvailabilityService

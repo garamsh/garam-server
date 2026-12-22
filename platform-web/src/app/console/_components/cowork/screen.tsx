@@ -58,6 +58,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { accessOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
+import { ClosedPage } from "./closed-page";
 import { Comments } from "./comments";
 import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportMenu } from "./export-menu";
@@ -122,6 +123,11 @@ const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 16);
 const said = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+function KindIcon({ kind }: { kind: WirePage["kind"] }) {
+  const Icon = TYPE_ICON[kind];
+  return <Icon aria-hidden className="size-4 shrink-0" />;
+}
+
 /**
  * One page of the Cowork: the shared screens over the console's port
  * (ADR-0370), with what only the web has beside them: the pin, the
@@ -129,7 +135,8 @@ const said = (error: unknown) =>
  */
 export function CoworkScreen(props: CoworkScreenProps) {
   const { org, timeZone, tree } = props;
-  const port = usePort(org, timeZone);
+  const user = props.people.find((p) => p.you)?.id ?? "";
+  const port = usePort(user, org, timeZone);
   const page = useMemo(
     () => ({
       findPages: port.findPages,
@@ -237,7 +244,14 @@ function Screen({
     // `wires` changes where a write anywhere in the tree was kept.
   }, [port, writes, id, view, days, gathers, tick, wires]);
 
-  if (live.fault) return <Refusal>{live.fault.message}</Refusal>;
+  if (live.fault) {
+    const { status } = live.fault as Error & { status?: number };
+    return status === 403 || status === 404 ? (
+      <ClosedPage port={port} id={id} />
+    ) : (
+      <Refusal>{live.fault.message}</Refusal>
+    );
+  }
   if (!current) {
     return (
       <p role="status" className="p-6 text-sm text-muted-foreground">
@@ -300,6 +314,12 @@ function Screen({
   const titleOf = (of: string) => pages[of]?.title || t("cowork.w.untitled");
   const go = (to: string) =>
     void live.leave(() => router.push(coworkHref(org, to)));
+  // A bot is asked in a chat: the console writes no bot line.
+  const askInChat = () =>
+    void live.leave(() => {
+      notify(t("cowork.askInChat"));
+      router.push(`/console/orgs/${org}/chat`);
+    });
   const childrenOfPage = (of: string | null) =>
     Object.values(pages)
       .filter((p) => p.parent === of && !p.trashed)
@@ -470,6 +490,9 @@ function Screen({
           id={id}
           version={current.version}
           content={content}
+          onSaved={async () => {
+            await run(async () => live.adopt(await port.getPage(id)));
+          }}
         >
           {drawn}
         </CanvasSection>
@@ -504,8 +527,7 @@ function Screen({
         }}
         botActions={{
           bots: [],
-          // A bot is asked in a chat: the console writes no bot line.
-          ask: () => notify(t("cowork.askInChat")),
+          ask: askInChat,
           takeBack: (who, since) => void versions.actions.takeBack(who, since),
           taskStart: () => undefined,
         }}
@@ -523,12 +545,13 @@ function Screen({
         }
       : current;
 
-  // A page in the trash is read until it is restored.
-  const role = mayWrite && !current.trashed ? live.role : "view";
+  // What the person may do to a page is that page's to say: a page may
+  // be theirs to write where the organization is not (ADR-0373). A page
+  // in the trash is read until it is restored.
+  const role = current.trashed ? "view" : live.role;
   const publicLink = sharing?.publication
     ? `/p/${encodeURIComponent(sharing.publication.token)}`
     : undefined;
-  const Icon = TYPE_ICON[ownWire.kind];
 
   return (
     <div className="flex min-h-full flex-col gap-3">
@@ -639,7 +662,7 @@ function Screen({
           applyTemplate: () => {
             if (template) live.setBlocks(fromMarkdown(template, viewer));
           },
-          askBot: () => notify(t("cowork.askInChat")),
+          askBot: askInChat,
           setShare: (grants, restricted) => {
             if (!accessRead()) {
               notify(t("cowork.sharingUnread"));
@@ -754,10 +777,12 @@ function Screen({
               <li key={from.id}>
                 <Link
                   href={coworkHref(org, from.id)}
-                  className="inline-flex items-center gap-2 underline-offset-4 hover:underline"
+                  className="inline-flex max-w-full items-center gap-2 underline-offset-4 hover:underline"
                 >
-                  <Icon aria-hidden className="size-4" />
-                  {from.title || t("cowork.w.untitled")}
+                  <KindIcon kind={from.kind} />
+                  <span className="min-w-0 wrap-anywhere">
+                    {from.title || t("cowork.w.untitled")}
+                  </span>
                 </Link>
               </li>
             ))}
@@ -769,7 +794,7 @@ function Screen({
           <Comments
             comments={comments}
             target={{ org, id }}
-            mayComment={mayWrite}
+            mayComment={role !== null && role !== "view"}
           />
         </div>
       )}

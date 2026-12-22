@@ -105,6 +105,11 @@ export const coworkEn = {
   "cowork.noLines": "This page holds a canvas or a file, not lines.",
   "cowork.moveBack": "Move back",
   "cowork.noListDefault": "A list cannot be made the default view here yet.",
+  "cowork.closed": "You can no longer read this page.",
+  "cowork.closed.written":
+    "What you had here was not kept. Copy it before discarding it.",
+  "cowork.closed.copy": "Copy",
+  "cowork.closed.discard": "Discard",
   "cowork.noManager": "Someone listed needs Manage.",
   "cowork.noManagerMove": "Moving there would leave nobody to manage access.",
   "cowork.share.view": "View",

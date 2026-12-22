@@ -287,12 +287,17 @@ on hosted runners.
   table `tooling/ci/modules`). One `ci (<module>)` job runs
   `make -C <module> ci` for each selected module, and one
   `suites (<module>)` job runs `make -C <module> stack-up suites` for
-  each that has suites. `ci-ok` needs all of them and fails when one
-  failed, was cancelled, or was skipped while modules were selected for
-  it. A promotion into `main` selects every module. Neither `main` nor
-  `dev` has branch protection or a ruleset, measured on 2026-10-28, so
-  no required check names a job; requiring `ci-ok` is the owner's
-  setting.
+  each that has suites. The platform's suites are four jobs, the
+  targets `make -C platform suites-parts` names: three shards of
+  `integration`, which divide its tests by name, and the other two
+  suites together. `integration-shards-check` fails unless the shards
+  ran every test the suite declares once
+  (`tooling/ci/go-test-shard.sh`). `ci-ok` needs all of them and fails
+  when one failed, was cancelled, or was skipped while modules were
+  selected for it. A promotion into `main` selects every module.
+  Neither `main` nor `dev` has branch protection or a ruleset,
+  measured on 2026-10-28, so no required check names a job; requiring
+  `ci-ok` is the owner's setting.
 - **A superseded run is cancelled; a release run is not.** `ci.yml` and
   `images.yml` each declare a concurrency group keyed on
   `github.workflow` and `github.ref` — under their one trigger that ref
@@ -1412,7 +1417,9 @@ ADRs:
   the file's writer, discovery and key set; accepted, built in
   `platform/internal/message/transit`; superseded in part by ADR-0170
   (the gaon-specific deployment clause and the consequence on
-  deployment-contract.md's gaon pointer); supersedes nothing
+  deployment-contract.md's gaon pointer) and by ADR-0379 (the identity
+  file's group may read it, and the chart renders the login);
+  supersedes nothing
 - [0153](./adr/0153-the-gaon-guest-runs-as-root-and-its-supervisor-drops-each-program-to-the-account-it-needs.md)
   — the gaon guest's MicroVM runs as `0:0` and its supervisor drops the
   runtime and the adapter to 65532 with no capability and keeps the
@@ -1645,7 +1652,9 @@ ADRs:
   rolls rather than recreates, the policy client detects a lost Node
   by keepalive, and the measurable run for #2012 is defined; proposed,
   not built (#2015); supersedes the "replica safety above one is not
-  established" position of the deployment contract
+  established" position of the deployment contract; superseded in part
+  by ADR-0379 (the rolling upgrade and the version-skew rule, for the
+  one upgrade that begins the Cowork's sealing)
 - [0179](./adr/0179-garam-renames-agent-to-bot-and-agent-means-the-harness.md)
   — garam renames the managed resource from "agent" to "bot" in all
   new API resource names, the console, IAM GRN types and
@@ -2826,7 +2835,8 @@ ADRs:
   unused; three switches; supersedes 0209 and, in part, 0120, 0189,
   0191, 0192, 0255, 0334 and 0351; the client's side is garam
   ADR-0367; where the policy service reads the actor and an
-  organization's side amended by 0367; accepted
+  organization's side amended by 0367, checks 4 and 5 at garam's own
+  audience by 0382; accepted
 - [0363](./adr/0363-a-team-is-a-principal-that-is-given-roles-from-its-own-page-a-member-sees-where-each-role-comes-from-and-a-directory-provisions-people-and-teams-by-scim.md)
   — a team is given `admin` or `member` on its organization or a
   project from its own Access tab, written by the platform as a link
@@ -2902,6 +2912,18 @@ ADRs:
   the policy service on it, and a list keeps the pages allowed
   `document.read`; a member's role holds `document.read` alone; the
   listed group is an `Iam::Listing`; builds 0356 decision 9; accepted
+- [0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)
+  — the storage layer alone seals and opens what a page says, each
+  value bound to its owner, page, column, row and key version; a space
+  key is wrapped by the Transit key `cowork-root` and kept in memory
+  once opened, so an OpenBao outage refuses what needs another key with
+  503 and nothing is written in plaintext; every `serve api` process
+  seals the rows before it and those under a rotated key, a batch at a
+  time; `garam cowork status`, `rotate`, `rewrap` and `unseal` are the
+  operator's; the chart has garam log in to OpenBao with its pod's
+  service account token, in a namespace where one is named; the upgrade
+  to it stops every older api pod first; builds 0356 decisions 7 and 11;
+  supersedes 0152 and 0178 in part; accepted
 - [0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)
   — a person's bot is a record under `root`, `pb-` and 32 hex digits
   garam draws, at most 50 a person, read and changed by that person
@@ -2931,6 +2953,8 @@ ADRs:
   owners and administrators as `repo.release` is; no action contains
   it; accepted, built in the policy service and the platform's role
   table; supersedes nothing
+- [0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)
+  — A person changes their own password from a browser session, and every other sign-in ends
 - [0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)
   — every change to a Cowork page is a row naming who, when, why and
   what stood before; an automatic version gathers them for five minutes
@@ -2940,3 +2964,9 @@ ADRs:
   lines the shared editor's rule keeps; a bot edits blocks under a
   three-minute mark, at most 60 writes a minute; a notice holds no title
   and is checked when read; builds 0356 decision 13; accepted
+- [0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)
+  — a cluster's bot asks a token for garam's own routes by the issuer's
+  identifier, compared whole, with no app's deployment and no service
+  in its declaration; its scope is a list that holds
+  `iam:message.send` alone, and every other check of the exchange
+  stands; amends 0362 decision 4; accepted

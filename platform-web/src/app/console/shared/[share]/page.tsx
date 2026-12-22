@@ -53,7 +53,7 @@ export default async function SharedPage({ params }: Params) {
         }
       >
         <ExportMenu href={`${href}/export`} />
-        {page.role === "edit" && (
+        {(page.role === "edit" || page.role === "manage") && (
           <EditShared
             share={page.share}
             name={page.name}

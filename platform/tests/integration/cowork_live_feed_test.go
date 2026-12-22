@@ -33,14 +33,14 @@ func newLiveWorld(t *testing.T, name string) liveWorld {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, name)
 	engine := yjsEngine(t)
-	store := documentpg.New(w.pool, engine)
+	store := documentpg.New(w.pool, engine, spaceKeys(t))
 	page, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{Title: "Plan", Kind: document.NodePage, Body: text("one\n\ntwo\n")})
 	require.NoError(t, err)
 
 	other := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
 		cfg.ConnConfig.RuntimeParams["application_name"] = liveFeedAppName
 	})
-	feed := documentpg.NewFeed(other)
+	feed := documentpg.NewFeed(other, spaceKeys(t))
 	// Stopping the feed is registered after the pool is, so it runs
 	// first and releases the connection the pool waits for on close.
 	received, stopFeed := context.WithCancel(ctx)

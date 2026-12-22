@@ -53,7 +53,7 @@ func signedInCLI(t *testing.T) string {
 	require.NoError(t, sessions.Create(ctx, token, authn.NewSession(ada, time.Hour)))
 
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
-		sessions, nil, nil, nil, nil, newCurrentDecisions(p),
+		sessions, nil, authnpg.NewPasswordCredentialStore(p), nil, nil, newCurrentDecisions(p),
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{})

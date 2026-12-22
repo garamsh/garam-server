@@ -3,9 +3,6 @@ import { makePage, readPage, readSharing } from "./cowork";
 import { expect, holdSession, test } from "./fixtures";
 import { seedMember } from "./seed";
 
-// Restoring from history, taking a principal's changes back and naming a
-// version wait for the server to answer them (Cowork S5); the port's
-// unit tests hold what each sends until then.
 for (const theme of ["light", "dark"] as const) {
   test.describe(`Cowork in the ${theme} theme`, () => {
     test.beforeEach(async ({ page }) => {

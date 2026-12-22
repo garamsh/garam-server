@@ -44,6 +44,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { setLocale } from "@/lib/set-locale";
 import { parseThemePreference } from "@garam/design/lib/theme";
 
+import { dropPorts } from "./cowork/ports";
 import { IntentLink } from "./intent-link";
 
 const THEMES = [
@@ -264,7 +265,8 @@ export function UserMenu({
             {t("shell.sessions")}
           </IntentLink>
         </DropdownMenuItem>
-        <form action={logOut}>
+        {/* What the person had not kept leaves with them. */}
+        <form action={logOut} onSubmit={() => dropPorts()}>
           <DropdownMenuItem asChild>
             <button type="submit" className="w-full">
               <LogOut />

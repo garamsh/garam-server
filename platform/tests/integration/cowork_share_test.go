@@ -21,7 +21,7 @@ import (
 func TestCoworkSharing_PagesCopiesAndPublicationsHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkshare")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada, bob := w.owner.String(), w.sender.String()
 
 	requested, err := w.store.Request(ctx, w.org, w.owner, offer)

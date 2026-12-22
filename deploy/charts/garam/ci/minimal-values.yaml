@@ -29,6 +29,10 @@ api:
     tokenIssuer: https://garam.example
     caSecretName: garam-policy-ca
     signingKeyFile: /vault/secrets/policy-signing-key
+  transit:
+    address: https://openbao.garam.example:8200
+    caSecretName: garam-openbao-ca
+    authRole: garam-api
 machine:
   policy:
     signingKeyFile: /vault/secrets/policy-signing-key

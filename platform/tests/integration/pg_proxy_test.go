@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// pgProxy forwards TCP to the test database. What travels through it is
-// unaltered Postgres traffic, so a connection made through it is a real
-// one: cut ends it the way a failover ends one, and nothing connects
-// again until mend.
+// pgProxy forwards TCP to the test database, or to the OpenBao beside
+// it. What travels through it is unaltered, so a connection made
+// through it is a real one: cut ends it the way a failover ends one,
+// and nothing connects again until mend.
 type pgProxy struct {
 	listener net.Listener
 	mu       sync.Mutex

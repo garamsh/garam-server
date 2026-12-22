@@ -18,7 +18,7 @@ import (
 // revert is one revert as its transaction makes it.
 type revert struct {
 	store  *Store
-	q      *db.Queries
+	q      *queries
 	org    grn.GRN
 	editor string
 	// reach is the home page of the bot whose memory the root is in.
@@ -44,7 +44,7 @@ type place struct{ under, trashed bool }
 // granted answers what refuses a page a call under grant may not
 // change. The caller holds LockMoves, under which who may change them
 // stands: ErrGrant is a grant made before that changed.
-func granted(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string, under bool, grant document.Grant) (func(id string) error, error) {
+func granted(ctx context.Context, q *queries, org grn.GRN, id, reach string, under bool, grant document.Grant) (func(id string) error, error) {
 	now, err := writes(ctx, q, org, id, reach, under)
 	if err != nil {
 		return nil, err
@@ -65,13 +65,13 @@ func (s *Store) Writes(ctx context.Context, org grn.GRN, id, reach string, under
 	if _, err := s.node(ctx, org, id, reach); err != nil {
 		return document.Writes{}, err
 	}
-	return writes(ctx, s.q, org, id, reach, under)
+	return writes(ctx, s.reads(), org, id, reach, under)
 }
 
 // writes answers the pages a call on id may change: those under it, or
 // its children alone, which lose the values a sheet taken back does not
 // read.
-func writes(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string, under bool) (document.Writes, error) {
+func writes(ctx context.Context, q *queries, org grn.GRN, id, reach string, under bool) (document.Writes, error) {
 	pid := mustID(id)
 	var ids []pgtype.UUID
 	if under {
@@ -97,7 +97,7 @@ func writes(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string, u
 
 // subtree reads a page and the pages under it, and refuses more than a
 // revert takes back.
-func subtree(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID) ([]db.SubtreeRow, error) {
+func subtree(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) ([]db.SubtreeRow, error) {
 	rows, err := q.Subtree(ctx, db.SubtreeParams{OrgGrn: org.String(), ID: pid, Max: document.MaxRevertPages + 2})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the pages under it", nil, nil)
@@ -117,13 +117,13 @@ func (s *Store) Revert(ctx context.Context, org grn.GRN, editor, id, reach strin
 		return nil, err
 	}
 	r := &revert{
-		store: s, q: s.q, org: org, editor: editor, reach: reach, root: id, moment: to.At, read: texts{},
+		store: s, q: s.reads(), org: org, editor: editor, reach: reach, root: id, moment: to.At, read: texts{},
 		why: document.Cause{Kind: document.CauseRevert, Version: to.Version, At: to.At, Note: to.Note},
 	}
 	if err := r.ahead(ctx, to); err != nil {
 		return nil, err
 	}
-	err = s.tx(ctx, org, "revert page", func(q *db.Queries) error {
+	err = s.tx(ctx, org, "revert page", func(q *queries) error {
 		r.q, r.moment, r.out = q, to.At, nil
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
@@ -162,7 +162,7 @@ func (s *Store) Revert(ctx context.Context, org grn.GRN, editor, id, reach strin
 // moment the pages under it do.
 func (r *revert) rootThen(ctx context.Context, cur document.Node, to document.Revert) (document.NodeVersion, error) {
 	if to.Version > 0 {
-		was, err := r.store.versionAt(ctx, r.q, cur, to.Version, r.read)
+		was, err := r.store.versionAt(ctx, r.q, r.org, cur, to.Version, r.read)
 		r.moment = was.At
 		return was, err
 	}
@@ -180,7 +180,7 @@ func (r *revert) rootThen(ctx context.Context, cur document.Node, to document.Re
 // moment. Where the changes that made it are no longer kept one by one
 // it is the last version kept before.
 func (r *revert) versionAt(ctx context.Context, cur document.Node, v int) (document.NodeVersion, error) {
-	was, err := r.store.versionAt(ctx, r.q, cur, v, r.read)
+	was, err := r.store.versionAt(ctx, r.q, r.org, cur, v, r.read)
 	if !errors.Is(err, document.ErrHistory) {
 		return was, err
 	}
@@ -191,7 +191,7 @@ func (r *revert) versionAt(ctx context.Context, cur document.Node, v int) (docum
 	if kept == 0 {
 		return document.NodeVersion{}, err
 	}
-	return r.store.versionAt(ctx, r.q, cur, int(kept), r.read)
+	return r.store.versionAt(ctx, r.q, r.org, cur, int(kept), r.read)
 }
 
 // ahead makes the texts the revert puts back before anything is locked,

@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Toasts } from "@/app/console/_components/cowork/toasts";
+import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
@@ -90,6 +91,8 @@ async function add(user: User, name: string) {
 
 const roleButtons = () =>
   screen.queryAllByRole("button", { name: en["cowork.w.role.edit"] });
+
+afterEach(() => dropPorts());
 
 describe("sharing a page", () => {
   it.each([

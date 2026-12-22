@@ -39,6 +39,7 @@ export {
   type BotModelUsageMonth,
 } from "./api/bot-model-usage";
 export { listModelRoutes, type ModelRoute } from "./api/model-routes";
+export { readBotDeclaration, type BotDeclaration } from "./api/declaration";
 export {
   listConnectionProviders,
   listConnections,

@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
@@ -72,12 +73,18 @@ func (noPersonalBots) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, erro
 // token for ada's desktop, and answers the status and the body.
 func (w *accessWorld) asBot(method, path string, body any, scope ...string) (int, string) {
 	w.t.Helper()
+	return w.asDelegated(identity.Delegation{
+		Owner: w.user("ada"), Bot: w.bot.GRN, Scope: scope, ClientID: "grn:acme/iam/instance/one", SessionID: "sid-desk",
+	}, method, path, body)
+}
+
+// asDelegated sends one call under a token issued as d says, with a
+// proof of its key, and answers the status and the body.
+func (w *accessWorld) asDelegated(d identity.Delegation, method, path string, body any) (int, string) {
+	w.t.Helper()
 	key := dpoptest.NewKey(w.t)
-	issued, err := w.issuer.IssueDelegation(context.Background(), identity.Delegation{
-		Owner: w.user("ada"), Bot: w.bot.GRN, Audience: delegatedIdentifier, Scope: scope,
-		ClientID: "grn:acme/iam/instance/one", SessionID: "sid-desk", KeyThumbprint: key.Thumbprint(w.t),
-		Lifetime: signer.MaxDelegationLifetime,
-	})
+	d.Audience, d.KeyThumbprint, d.Lifetime = delegatedIdentifier, key.Thumbprint(w.t), signer.MaxDelegationLifetime
+	issued, err := w.issuer.IssueDelegation(context.Background(), d)
 	require.NoError(w.t, err)
 	var in io.Reader
 	if body != nil {
@@ -331,4 +338,63 @@ func TestDocumentAccess_OnARestrictedPageTheListIsTheMostAPersonHolds(t *testing
 	require.Equal(t, http.StatusOK, status, page)
 	access, _ = page["access"].(map[string]any)
 	assert.Equal(t, "edit", access["role"], "and access.role says what is done")
+}
+
+// TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization holds
+// ADR-0373 and ADR-0382 together: the token a cluster's bot is signed
+// speaks for the organization and stands behind no session, and what it
+// reaches is the bot's alone. The organization's own reach opens no page
+// shared only to those listed, no scope is passed over, and the token is
+// refused once its device is cut.
+func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing.T) {
+	w := newAccessWorld(t)
+	ctx := context.Background()
+	device := instancesOf(t, w.pool, connectorIn(t, w.pool, "acme"), 1)[0]
+	const id = "decl-acme-reviewer"
+	_, _, err := botpg.New(w.pool).Declare(ctx, device, id, object(t, "reviewer"))
+	require.NoError(t, err)
+	placed := grn.New("acme", "bot", id)
+	// The world's own loop delivers the bot to the policy service.
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond)
+
+	ask := func(method, path string, body any, scope ...string) (int, string) {
+		return w.asDelegated(identity.Delegation{
+			Owner: grn.Org("acme"), Bot: placed, Scope: scope, ClientID: device.String(),
+		}, method, path, body)
+	}
+	const read, write = "iam:document.read", "iam:document.write"
+	page := w.page("Plans", "page")
+	path := pages + "/" + page["id"].(string)
+	change := func() map[string]any {
+		_, now := w.as("ada", http.MethodGet, path, nil)
+		return map[string]any{"version": versionOf(now), "title": "By the bot " + time.Now().String()}
+	}
+
+	// Its worker role gives it every page of the organization that is not
+	// shut (ADR-0373 decision 2), and no share names it.
+	status, raw := ask(http.MethodGet, path, nil, read)
+	require.Equal(t, http.StatusOK, status, raw)
+	assert.Contains(t, raw, `"role":"view"`, "a token that only reads is answered no more")
+	status, raw = ask(http.MethodPatch, path, change(), write)
+	require.Equal(t, http.StatusOK, status, raw)
+	status, _ = ask(http.MethodPatch, path, change(), read)
+	assert.Equal(t, http.StatusForbidden, status, "the scope is the token's own")
+
+	w.list(page["id"].(string), true)
+	status, raw = ask(http.MethodGet, path, nil, read)
+	assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, status, raw)
+	status, raw = ask(http.MethodGet, pages, nil, read)
+	require.Equal(t, http.StatusOK, status, raw)
+	assert.NotContains(t, raw, page["id"].(string), "nor is it in a list")
+	w.list(page["id"].(string), false)
+	status, raw = ask(http.MethodGet, path, nil, read)
+	require.Equal(t, http.StatusOK, status, "opened again: "+raw)
+
+	// A stream it holds open asks this again at each keep-alive.
+	require.NoError(t, w.issuer.StillAccepted(ctx, grn.Org("acme"), placed, device.String(), ""))
+	_, err = w.pool.Exec(ctx, `DELETE FROM instances WHERE grn = $1`, device.String())
+	require.NoError(t, err)
+	require.ErrorIs(t, w.issuer.StillAccepted(ctx, grn.Org("acme"), placed, device.String(), ""), identity.ErrDelegationRefused)
+	status, _ = ask(http.MethodGet, pages, nil, read)
+	assert.Equal(t, http.StatusUnauthorized, status, "the device is cut")
 }

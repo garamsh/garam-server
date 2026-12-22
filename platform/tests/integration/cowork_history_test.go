@@ -20,10 +20,10 @@ func countedBytes(t *testing.T, l liveWorld, when string) {
 	assert.Zero(t, countRows(t, l.w.pool, `SELECT count(*) FROM cowork_nodes n FULL JOIN cowork_page_bytes b ON b.node_id = n.id
 		WHERE b.bytes IS DISTINCT FROM n.size
 			+ coalesce((SELECT sum(size) FROM cowork_node_versions WHERE node_id = n.id), 0)
-			+ coalesce((SELECT sum(octet_length(body)) FROM cowork_room_messages WHERE room_id = n.id), 0)
-			+ coalesce((SELECT sum(octet_length(body)) FROM cowork_comments WHERE node_id = n.id), 0)
-			+ coalesce((SELECT sum(octet_length(state)) FROM cowork_live_states WHERE node_id = n.id), 0)
-			+ coalesce((SELECT sum(octet_length(data)) FROM cowork_live_updates WHERE node_id = n.id), 0)
+			+ coalesce((SELECT sum(coalesce(octet_length(body_sealed), octet_length(body))) FROM cowork_room_messages WHERE room_id = n.id), 0)
+			+ coalesce((SELECT sum(coalesce(octet_length(body_sealed), octet_length(body))) FROM cowork_comments WHERE node_id = n.id), 0)
+			+ coalesce((SELECT sum(coalesce(octet_length(state_sealed), octet_length(state))) FROM cowork_live_states WHERE node_id = n.id), 0)
+			+ coalesce((SELECT sum(coalesce(octet_length(data_sealed), octet_length(data))) FROM cowork_live_updates WHERE node_id = n.id), 0)
 			+ coalesce((SELECT sum(octet_length(state)) FROM cowork_live_checkpoints WHERE node_id = n.id), 0)
 			+ coalesce((SELECT sum(coalesce(octet_length(note), 0) + coalesce(octet_length(was), 0)) FROM cowork_changes WHERE node_id = n.id), 0)
 			OR b.org_grn IS DISTINCT FROM n.org_grn`), when)

@@ -310,7 +310,7 @@ func TestTransitCustodian_HoldsTheTokenOneWayOrTheOther(t *testing.T) {
 		t.Helper()
 		for _, name := range []envName{
 			envTransitAddr, envTransitCAFile, envTransitTokenFile, envTransitSigningKey, envTransitMount,
-			envTransitIdentityFile, envTransitAuthMount, envTransitAuthRole,
+			envTransitIdentityFile, envTransitAuthMount, envTransitAuthRole, envTransitNamespace,
 		} {
 			t.Setenv(string(name), values[name])
 		}
@@ -319,6 +319,7 @@ func TestTransitCustodian_HoldsTheTokenOneWayOrTheOther(t *testing.T) {
 	for name, values := range map[string]map[envName]string{
 		"the login":                   with(map[envName]string{envTransitIdentityFile: identity, envTransitAuthRole: "garam"}),
 		"the login on a named mount":  with(map[envName]string{envTransitIdentityFile: identity, envTransitAuthRole: "garam", envTransitAuthMount: "workload/jwt"}),
+		"the login in a namespace":    with(map[envName]string{envTransitIdentityFile: identity, envTransitAuthRole: "garam", envTransitNamespace: "garam"}),
 		"the token file, the control": with(map[envName]string{envTransitTokenFile: token}),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -335,6 +336,8 @@ func TestTransitCustodian_HoldsTheTokenOneWayOrTheOther(t *testing.T) {
 		"the identity without role":   with(map[envName]string{envTransitIdentityFile: identity}),
 		"a role with the token file":  with(map[envName]string{envTransitTokenFile: token, envTransitAuthRole: "garam"}),
 		"a mount with the token file": with(map[envName]string{envTransitTokenFile: token, envTransitAuthMount: "jwt"}),
+		"a namespace that climbs":     with(map[envName]string{envTransitIdentityFile: identity, envTransitAuthRole: "garam", envTransitNamespace: "../sys"}),
+		"a namespace alone":           {envTransitNamespace: "garam"},
 		"a mount alone":               {envTransitAuthMount: "jwt"},
 		"an identity alone":           {envTransitIdentityFile: identity},
 		"an identity not there":       with(map[envName]string{envTransitIdentityFile: filepath.Join(dir, "absent"), envTransitAuthRole: "garam"}),
@@ -360,7 +363,7 @@ func TestTransitCustodian_HoldsTheTokenOneWayOrTheOther(t *testing.T) {
 	t.Run("an identity others can read", func(t *testing.T) {
 		open := filepath.Join(dir, "open-identity")
 		require.NoError(t, os.WriteFile(open, []byte("x"), 0o600))
-		require.NoError(t, os.Chmod(open, 0o640))
+		require.NoError(t, os.Chmod(open, 0o644))
 		set(t, with(map[envName]string{envTransitIdentityFile: open, envTransitAuthRole: "garam"}))
 		_, err := transitCustodian()
 		require.Error(t, err)

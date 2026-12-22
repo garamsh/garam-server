@@ -109,6 +109,11 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.noLines": "이 페이지는 줄이 아니라 캔버스나 파일을 담습니다.",
   "cowork.moveBack": "되돌리기",
   "cowork.noListDefault": "목록은 아직 기본 보기로 정할 수 없습니다.",
+  "cowork.closed": "이 페이지를 더는 읽을 수 없습니다.",
+  "cowork.closed.written":
+    "여기에 적던 글은 저장되지 않았습니다. 버리기 전에 복사하세요.",
+  "cowork.closed.copy": "복사",
+  "cowork.closed.discard": "버리기",
   "cowork.noManager": "명단의 누군가는 관리 권한이 있어야 합니다.",
   "cowork.noManagerMove":
     "거기로 옮기면 접근 권한을 관리할 사람이 남지 않습니다.",

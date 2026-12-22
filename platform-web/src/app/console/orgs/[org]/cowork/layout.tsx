@@ -10,7 +10,6 @@ import { readTimeZone } from "@/lib/time-zone-server";
 
 import { KindActions } from "../../../_components/cowork/kind-actions";
 import { ReportShellCowork } from "../../../_components/cowork/report";
-import { CoworkPorts } from "../../../_components/cowork/ports";
 import { Toasts } from "../../../_components/cowork/toasts";
 
 /** The page a new one at the top goes after. */
@@ -65,16 +64,15 @@ export default async function CoworkLayout({
           mayWrite={permissions.get("write") !== "denied"}
         />
       )}
-      <CoworkPorts>
-        {children}
-        {roots.status === "ok" && permissions.get("write") !== "denied" && (
-          <KindActions
-            org={org}
-            after={lastOf(roots.data.pages)}
-            timeZone={timeZone}
-          />
-        )}
-      </CoworkPorts>
+      {children}
+      {roots.status === "ok" && permissions.get("write") !== "denied" && (
+        <KindActions
+          org={org}
+          user={people.find((person) => person.you)?.id ?? ""}
+          after={lastOf(roots.data.pages)}
+          timeZone={timeZone}
+        />
+      )}
       <Toasts />
     </>
   );
