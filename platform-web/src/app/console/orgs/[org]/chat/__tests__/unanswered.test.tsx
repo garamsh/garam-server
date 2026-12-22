@@ -37,20 +37,20 @@ describe("a message with no answer", () => {
   it("shows a working bot at it, and after five minutes says no answer came", () => {
     vi.useFakeTimers({ now: new Date(SENT) });
     draw();
-    expect(screen.getByRole("status")).toHaveTextContent("Loa is working");
+    expect(screen.getByRole("status")).toHaveTextContent("Waiting for Loa");
 
     act(() => vi.advanceTimersByTime(5 * 60_000 - 1));
     expect(screen.queryByText("No answer yet.")).toBeNull();
     act(() => vi.advanceTimersByTime(1));
 
     expect(screen.getByText("No answer yet.")).toBeVisible();
-    expect(screen.queryByText("Loa is working")).toBeNull();
+    expect(screen.queryByText("Waiting for Loa")).toBeNull();
   });
 
   it("never shows a bot at work that is not known to be", () => {
     draw({ working: false });
 
-    expect(screen.queryByText("Loa is working")).toBeNull();
+    expect(screen.queryByText("Waiting for Loa")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent(/^No answer yet\./);
   });
 

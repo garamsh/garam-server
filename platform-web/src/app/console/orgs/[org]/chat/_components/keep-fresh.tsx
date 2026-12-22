@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useTransition } from "react";
+import { useEffect, useTransition } from "react";
 
+import { useRedrawOwed } from "./keep-thread";
 import { newestMessage } from "./newest-message";
 
 /** How often a conversation is asked after in the minute after a send. */
@@ -19,7 +20,8 @@ const FIRST_MINUTE_MS = 60_000;
 /**
  * Asks after the open conversation while its tab is on show, and as the
  * tab is returned to, and draws the page again once something newer was
- * said. One question is out at a time. The page is not drawn again on a
+ * said, or where the last redraw failed. One question is out at a time.
+ * The page is not drawn again on a
  * question that failed: the router leaves the page where a redraw fails,
  * and what is being written would go with it. Renders nothing.
  */
@@ -32,8 +34,11 @@ export function KeepFresh({
 }: {
   org: string;
   withGrn: string;
-  /** The newest message shown, empty for none. */
-  latest: string;
+  /**
+   * The newest message shown, empty for none; null on an older page,
+   * which nothing newer changes.
+   */
+  latest: string | null;
   /**
    * For how long, as the page was drawn, the reader's last message had
    * no answer; null where nothing waits for one.
@@ -44,33 +49,36 @@ export function KeepFresh({
 }) {
   const router = useRouter();
   const [drawing, draw] = useTransition();
-  const asking = useRef(false);
+  const owed = useRedrawOwed();
   useEffect(() => {
-    if (drawing) return;
+    if (drawing || (latest === null && !owed)) return;
     const drawn = Date.now();
     let left = false;
+    // The question of an effect that is over is nobody's: a redraw may
+    // drop one unanswered, and the next must not wait for it.
+    let asking = false;
     let timer: number | undefined;
     const wait = () => {
       const pace =
         waited !== null && waited + Date.now() - drawn < FIRST_MINUTE_MS
           ? JUST_SENT_MS
-          : awaiting
+          : awaiting || owed
             ? AWAITING_MS
             : RESTING_MS;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void ask(), pace);
     };
     const ask = async () => {
-      if (asking.current || document.visibilityState !== "visible") {
+      if (asking || document.visibilityState !== "visible") {
         wait();
         return;
       }
-      asking.current = true;
+      asking = true;
       const newest = await newestMessage(org, withGrn).catch(() => null);
-      asking.current = false;
+      asking = false;
       if (left) return;
       const old = Date.now() - drawn >= RESTING_MS;
-      if (newest !== null && (newest !== latest || old)) {
+      if (newest !== null && (owed || newest !== latest || old)) {
         draw(() => router.refresh());
       } else {
         wait();
@@ -86,6 +94,6 @@ export function KeepFresh({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", shown);
     };
-  }, [org, withGrn, latest, waited, awaiting, drawing, router]);
+  }, [org, withGrn, latest, waited, awaiting, owed, drawing, router]);
   return null;
 }

@@ -379,9 +379,8 @@ const chats: ShellChats = {
   unread: 4,
 };
 
-function renderChat(shellChats: ShellChats | null | undefined = chats) {
-  path.current = "/console/orgs/acme/chat";
-  return render(
+function chatSidebar(shellChats: ShellChats | null | undefined) {
+  return (
     <LocaleProvider locale="en">
       <ReportOrgShell
         org="acme"
@@ -392,8 +391,13 @@ function renderChat(shellChats: ShellChats | null | undefined = chats) {
         chats={shellChats}
       />
       <ShellSidebar orgs={orgs} nickname="sauce" />
-    </LocaleProvider>,
+    </LocaleProvider>
   );
+}
+
+function renderChat(shellChats: ShellChats | null | undefined = chats) {
+  path.current = "/console/orgs/acme/chat";
+  return render(chatSidebar(shellChats));
 }
 
 describe("the sidebar under Chat", () => {
@@ -470,7 +474,7 @@ describe("the sidebar under Chat", () => {
     more.moreChats.mockResolvedValue({
       rows: [
         {
-          with: OPS,
+          with: "grn:acme/iam/registered-bot/late",
           group: false,
           name: "Late",
           unread: 0,
@@ -494,6 +498,121 @@ describe("the sidebar under Chat", () => {
       screen.queryByRole("button", { name: "More chats" }),
       "the last page has no more",
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the added chats through a new read of the first page, each once", async () => {
+    const LATE = "grn:acme/iam/registered-bot/late";
+    more.moreChats.mockResolvedValue({
+      rows: [
+        {
+          with: LATE,
+          group: false,
+          name: "Late",
+          unread: 2,
+          last: null,
+          at: null,
+        },
+        {
+          with: "grn:x",
+          group: false,
+          name: "Last",
+          unread: 0,
+          last: null,
+          at: null,
+        },
+      ],
+      next: "cursor-3",
+      unread: 6,
+    });
+    const view = renderChat({ ...chats, next: "cursor-2" });
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    await screen.findByRole("link", { name: /Late/ });
+
+    // Late has the newest word now, and pushes Ops off the first page.
+    const first = {
+      with: LATE,
+      group: false,
+      name: "Late",
+      unread: 3,
+      last: null,
+      at: null,
+    };
+    view.rerender(
+      chatSidebar({
+        rows: [first, ...chats.rows.slice(0, 2)],
+        next: "cursor-2b",
+        unread: 7,
+      }),
+    );
+
+    const list = screen.getByRole("navigation", { name: "Chat list" });
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      "Late33 unread",
+      "eng33 unread",
+      "MIMina",
+      "Ops11 unread",
+      "Last",
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    expect(more.moreChats).toHaveBeenLastCalledWith("acme", "cursor-3");
+  });
+
+  it("counts an added chat read once it is opened", async () => {
+    const LATE = "grn:acme/iam/registered-bot/late";
+    more.moreChats.mockResolvedValue({
+      rows: [
+        {
+          with: LATE,
+          group: false,
+          name: "Late",
+          unread: 2,
+          last: null,
+          at: null,
+        },
+      ],
+      next: null,
+      unread: 6,
+    });
+    const view = renderChat({ ...chats, next: "cursor-2" });
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    expect(await screen.findByText("2 unread")).toBeInTheDocument();
+
+    path.search = "with=" + encodeURIComponent(LATE);
+    view.rerender(chatSidebar({ ...chats }));
+    path.search = "";
+    view.rerender(chatSidebar({ ...chats }));
+
+    expect(screen.queryByText("2 unread")).toBeNull();
+  });
+
+  it("keeps the menu, the names and the chats through a redraw that could not read them", () => {
+    const view = renderChat();
+    view.rerender(
+      <LocaleProvider locale="en">
+        <ReportOrgShell
+          missed
+          org="acme"
+          name={null}
+          user={null}
+          role={null}
+          hidden={[]}
+          chats={null}
+        />
+        <ShellSidebar orgs={null} nickname={null} />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByRole("link", { name: /eng/ })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Acme, switch organization" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Your account" }),
+    ).toHaveTextContent("sauce");
   });
 
   it("keeps what it has and says so when the next page cannot be read", async () => {

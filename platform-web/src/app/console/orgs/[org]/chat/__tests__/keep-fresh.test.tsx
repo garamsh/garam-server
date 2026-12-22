@@ -2,6 +2,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { KeepFresh } from "@/app/console/orgs/[org]/chat/_components/keep-fresh";
+import { KeepThread } from "@/app/console/orgs/[org]/chat/_components/keep-thread";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const read = vi.hoisted(() => ({ newestMessage: vi.fn() }));
@@ -65,22 +66,47 @@ describe("asking after an open conversation", () => {
   });
 
   it("has one question out at a time", async () => {
-    let answer: (newest: string) => void = () => {};
-    read.newestMessage.mockReturnValue(
-      new Promise<string>((resolve) => {
-        answer = resolve;
-      }),
-    );
+    read.newestMessage.mockReturnValue(new Promise(() => {}));
+    render(kept());
+    await pass(20_000);
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(read.newestMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks on after a redraw that dropped a question unanswered", async () => {
+    read.newestMessage.mockReturnValueOnce(new Promise(() => {}));
     const view = render(kept());
-    await pass(20_000);
-    // A redraw meanwhile, as a send makes, starts no second one.
-    view.rerender(kept({ waited: 20_000 }));
-    await pass(20_000);
+    await pass(2_000);
     expect(read.newestMessage).toHaveBeenCalledTimes(1);
 
-    answer("1");
+    view.rerender(kept({ waited: 2_000 }));
     await pass(2_000);
     expect(read.newestMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws again as soon as the server answers where the last redraw failed", async () => {
+    const thread = (drawn: "whole" | "failed") => (
+      <KeepThread drawn={drawn} latest="1">
+        {drawn === "whole" && kept({ waited: null, awaiting: false })}
+      </KeepThread>
+    );
+    const view = render(thread("whole"));
+    read.newestMessage.mockResolvedValue(null);
+    view.rerender(thread("failed"));
+    await pass(10_000);
+    expect(read.newestMessage).toHaveBeenCalledTimes(2);
+    expect(router.refresh).not.toHaveBeenCalled();
+
+    read.newestMessage.mockResolvedValue("1");
+    await pass(5_000);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing on an older page", async () => {
+    render(kept({ latest: null, waited: null, awaiting: false }));
+    await pass(60_000);
+    expect(read.newestMessage).not.toHaveBeenCalled();
   });
 
   it("never draws the page on a question that failed, and asks again", async () => {

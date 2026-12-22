@@ -18,8 +18,8 @@ const idle: RegistrationState = { status: "idle" };
 
 /**
  * What stands under the reader's last message while the bot has not
- * answered it. A bot known to be working is shown at it, for five
- * minutes; after that, or where it is not, it is said that no answer
+ * answered it. A bot known to be working or starting is waited for, for
+ * five minutes; after that, or where it is not, it is said that no answer
  * came, why where the server told, and the message can be sent again.
  */
 export function Unanswered({

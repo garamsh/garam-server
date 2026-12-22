@@ -40,18 +40,23 @@ in how the list of chats is drawn. Their other decisions stand.
    person by their initials,** one character where the name is in
    Hangul or another wide script.
 5. **A message the bot has not answered says where it stands.** A bot
-   reported working is shown at it for five minutes. After that, or
-   where it is not reported working, the console says that no answer
+   reported working or starting is waited for, for five minutes. After
+   that, or where it is reported neither, the console says that no answer
    came, why where the server's own records tell, and offers to send the
    message again. A reason the server does not give is not guessed.
 6. **An open conversation is asked after while its tab is on show:**
    every two seconds in the minute after a send, every five while an
    answer is still awaited, every thirty otherwise, one question at a
-   time. The page is drawn again when something newer was said, and
-   after thirty seconds for the states on it, and never on a question
-   that failed, since a redraw that fails leaves the page and takes what
-   is being written with it.
-7. **Below 768 pixels the list and the conversation are two screens,**
+   time and five seconds for its answer. The page is drawn again when
+   something newer was said, and after thirty seconds for the states on
+   it, and never on a question that failed, since a redraw that does not
+   reach the console leaves the page and takes what is being written
+   with it.
+7. **An open conversation outlives a redraw that could not read it.**
+   What was on show stays, with what is being written, and the console
+   asks on until the server answers; the menu and its names stay as they
+   were read last. A refusal is an answer and is shown.
+8. **Below 768 pixels the list and the conversation are two screens,**
    and a conversation's own header, with a way back, takes the top bar's
    place.
 

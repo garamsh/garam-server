@@ -1,6 +1,7 @@
 import { MessagesSquare } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 
 import { Markdown } from "@/components/markdown";
 import { getSession } from "@/features/auth";
@@ -38,6 +39,7 @@ import { ChatTasks } from "../../../_components/tasks/chat-tasks";
 import { ANSWER_MS } from "./_components/answer-wait";
 import { Composer } from "./_components/composer";
 import { KeepFresh } from "./_components/keep-fresh";
+import { KeepThread, type Drawn } from "./_components/keep-thread";
 import { MarkRead } from "./_components/mark-read";
 import { openBot, type OpenBot } from "./_components/open-bot-profile";
 import { ThreadFrame } from "./_components/thread-frame";
@@ -52,8 +54,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ with?: string; page?: string; new?: string }>;
+  searchParams: Promise<Query>;
 };
+
+type Query = { with?: string; page?: string; new?: string };
+
+/** The page as it was read, and how much of it was. */
+type Drawing = { page: React.ReactElement; drawn: Drawn; latest: string };
 
 type Translate = ReturnType<typeof translator>;
 
@@ -66,15 +73,33 @@ type Translate = ReturnType<typeof translator>;
  * is none or a new one was asked for; a phone, which has no menu on
  * screen, shows the list itself (ADR-0276).
  * Opening a conversation marks it read. A read the server refused or
- * never answered is said, never shown as an empty chat.
+ * never answered is said, never shown as an empty chat. A conversation
+ * is read again while it is open, so one already on show outlives a
+ * read that failed (`KeepThread`).
  */
 export default async function ChatPage({ params, searchParams }: Params) {
-  const [{ org }, query, locale, timeZone] = await Promise.all([
-    params,
-    searchParams,
-    readLocale(),
-    readTimeZone(),
-  ]);
+  const [{ org }, query] = await Promise.all([params, searchParams]);
+  if (query.with === undefined) return (await drawChat(org, query)).page;
+  const { page, ...read } = await drawChat(org, query).catch(
+    (error: unknown) => {
+      // A redirect or a missing organization is an answer.
+      unstable_rethrow(error);
+      console.error(error);
+      const failure = Promise.reject<never>(error);
+      // Read in the browser, and only where nothing is on show.
+      failure.catch(() => {});
+      return { page: null, drawn: "failed" as const, latest: "", failure };
+    },
+  );
+  return (
+    <KeepThread key={query.with} {...read}>
+      {page}
+    </KeepThread>
+  );
+}
+
+async function drawChat(org: string, query: Query): Promise<Drawing> {
+  const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
   const open = query.with;
 
@@ -100,15 +125,29 @@ export default async function ChatPage({ params, searchParams }: Params) {
   });
   const read = readNow(timeZone);
 
-  if (chats.status !== "ok") {
-    return (
-      <Pane t={t} title={t("chat.title")}>
-        <Failed status={chats.status} t={t} />
-      </Pane>
-    );
+  const whole = (page: React.ReactElement): Drawing => ({
+    page,
+    drawn: "whole",
+    latest: "",
+  });
+  // An open conversation is drawn without the list, which is not on it.
+  if (
+    chats.status === "forbidden" ||
+    (chats.status === "unreachable" && thread?.status !== "ok")
+  ) {
+    return {
+      ...whole(
+        <Pane t={t} title={t("chat.title")}>
+          <Failed status={chats.status} t={t} />
+        </Pane>,
+      ),
+      drawn: chats.status === "unreachable" ? "failed" : "whole",
+    };
   }
   const me = session.status === "signed-in" ? session.user.grn : null;
-  const conversations = chats.data.conversations;
+  const listed =
+    chats.status === "ok" ? chats.data : { conversations: [], unread: 0 };
+  const conversations = listed.conversations;
 
   if (open === undefined || thread === undefined) {
     const candidates = startable(me, new Set(conversations.map((c) => c.with)));
@@ -116,7 +155,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
     if (candidates.length === 0 && conversations.length === 0) {
       // Nothing to open and nobody to start one with: one line, and
       // where a bot is made.
-      return (
+      return whole(
         <Pane t={t} title={t("chat.title")}>
           <EmptyState
             icon={MessagesSquare}
@@ -129,11 +168,11 @@ export default async function ChatPage({ params, searchParams }: Params) {
               </Button>
             }
           />
-        </Pane>
+        </Pane>,
       );
     }
     if (query.new !== undefined || conversations.length === 0) {
-      return (
+      return whole(
         <Pane t={t}>
           <section
             aria-label={t("chat.new")}
@@ -152,15 +191,15 @@ export default async function ChatPage({ params, searchParams }: Params) {
               </ul>
             )}
           </section>
-        </Pane>
+        </Pane>,
       );
     }
-    return (
+    return whole(
       <Pane t={t} title={t("chat.title")}>
         <div className="md:hidden">
           <ChatList
             org={org}
-            chats={shellChats(chats.data, nameOf)}
+            chats={shellChats(listed, nameOf)}
             preview={read}
           />
         </div>
@@ -177,7 +216,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
             }
           />
         </div>
-      </Pane>
+      </Pane>,
     );
   }
 
@@ -204,13 +243,16 @@ export default async function ChatPage({ params, searchParams }: Params) {
     profile: bot?.profile ?? null,
   };
   if (thread.status !== "ok") {
-    return (
-      <Pane t={t} thread>
-        <ThreadFrame key={open} {...frame}>
-          <Failed status={thread.status} t={t} />
-        </ThreadFrame>
-      </Pane>
-    );
+    return {
+      ...whole(
+        <Pane t={t} thread>
+          <ThreadFrame key={open} {...frame}>
+            <Failed status={thread.status} t={t} />
+          </ThreadFrame>
+        </Pane>,
+      ),
+      drawn: thread.status === "unreachable" ? "failed" : "whole",
+    };
   }
   // The caller's last word, where the bot has not answered it.
   const last = thread.data.messages.at(-1);
@@ -225,7 +267,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
     asked !== undefined && bot?.profile.place === "cluster"
       ? await lacksModel(org, slugFromGrn(open))
       : false;
-  return (
+  const page = (
     <Pane t={t} thread>
       <Thread
         asked={asked}
@@ -253,6 +295,17 @@ export default async function ChatPage({ params, searchParams }: Params) {
       />
     </Pane>
   );
+  // Without the session nobody's words are known to be the reader's.
+  const failed = session.status === "unreachable";
+  const missed =
+    [chats, members, agents, bots, chatBots, groups].some(
+      (list) => list.status === "unreachable",
+    ) || bot?.read === false;
+  return {
+    page,
+    drawn: failed ? "failed" : missed ? "partial" : "whole",
+    latest: last?.id ?? "",
+  };
 }
 
 /** What the page's times are read against, as it is drawn. */
@@ -359,7 +412,7 @@ function Thread({
     })}`;
   const canPost = withBot && page.canPost && mayPost;
 
-  const working = bot?.profile.state.tone === "ok" && !noModel;
+  const working = bot?.answers === true && !noModel;
   const waited = asked ? Date.parse(read.now) - Date.parse(asked.sentAt) : null;
 
   const transcript = (
@@ -447,15 +500,13 @@ function Thread({
         unread={unread}
         latest={last?.id ?? ""}
       />
-      {!pageToken && (
-        <KeepFresh
-          org={org}
-          withGrn={grn}
-          latest={last?.id ?? ""}
-          waited={waited}
-          awaiting={waited !== null && working && waited < ANSWER_MS}
-        />
-      )}
+      <KeepFresh
+        org={org}
+        withGrn={grn}
+        latest={pageToken ? null : (last?.id ?? "")}
+        waited={waited}
+        awaiting={waited !== null && working && waited < ANSWER_MS}
+      />
     </ThreadFrame>
   );
 }

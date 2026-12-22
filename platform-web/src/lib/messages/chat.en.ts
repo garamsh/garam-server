@@ -27,7 +27,7 @@ export const chatEn = {
   "chat.today": "Today",
   "chat.yesterday": "Yesterday",
   "chat.back": "Back to the chats",
-  "chat.answering": "{name} is working",
+  "chat.answering": "Waiting for {name}",
   "chat.noAnswer": "No answer yet.",
   "chat.noModel": "This bot has no model set.",
   "chat.botState": "Status: {state}.",

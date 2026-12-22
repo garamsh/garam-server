@@ -43,6 +43,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@garam/design/ui/sheet";
+import { useLast } from "@/hooks/use-last";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
@@ -524,6 +525,11 @@ function SidebarContent(props: Props & Navigate) {
   );
 }
 
+/** What the shell read, each part as it was last where a redraw missed it. */
+function useKept({ orgs, nickname }: Props): Props {
+  return { orgs: useLast(orgs), nickname: useLast(nickname) };
+}
+
 /**
  * The console's one sidebar (ADR-0355): the organization and the way
  * to another at its top, search, the organization's menu as a tree, and
@@ -531,7 +537,8 @@ function SidebarContent(props: Props & Navigate) {
  * beside the page from 768 pixels up; below that the top bar opens it
  * as a sheet.
  */
-export function ShellSidebar(props: Props) {
+export function ShellSidebar(read: Props) {
+  const props = useKept(read);
   const t = useTranslator();
   return (
     <aside
@@ -544,7 +551,8 @@ export function ShellSidebar(props: Props) {
 }
 
 /** The bar that holds the sidebar's sheet where there is no room for it. */
-export function ShellTopBar(props: Props) {
+export function ShellTopBar(read: Props) {
+  const props = useKept(read);
   const t = useTranslator();
   const [open, setOpen] = useState(false);
   // Closed for the palette: focus goes to the palette, not back to the

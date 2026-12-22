@@ -9,6 +9,7 @@ import {
   type lookupRegisteredBots,
 } from "@/features/orgs";
 import type { translator } from "@/lib/messages";
+import { BOT_STATUS } from "@garam/design/lib/bot-status";
 
 import { agentHealth, holderOf } from "../../../../_components/agent-status";
 import type { BotProfile } from "../../../../_components/bot-profile";
@@ -31,12 +32,22 @@ type Reads = {
 /** The bot a chat is open with. */
 export type OpenBot = {
   profile: BotProfile;
+  /** Whether it is working, or on its way to: it is waited for. */
+  answers: boolean;
+  /** Whether what its state is told from was answered. */
+  read: boolean;
   /**
    * What its state says of why it would not answer; null for a bot that
    * is working, and for one whose state was not read.
    */
   trouble: string | null;
 };
+
+/** The tones of a bot that is working and of one that is starting. */
+const ANSWERS: ReadonlySet<string> = new Set([
+  BOT_STATUS.working.tone,
+  BOT_STATUS.starting.tone,
+]);
 
 /**
  * The bot a chat is open with, from the lists the Chat page already
@@ -56,7 +67,7 @@ export async function openBot(
   if (cluster) {
     const availability = await lookupBotAvailability(org, slugFromGrn(grn));
     const state = availabilityState(availability, cluster.instanceName, t);
-    const read = availability !== "refused" && availability !== "unread";
+    const told = availability !== "refused" && availability !== "unread";
     return {
       profile: {
         grn,
@@ -69,7 +80,9 @@ export async function openBot(
         chatHref: null,
         settingsHref: null,
       },
-      trouble: read && state.tone !== "ok" ? state.sentence : null,
+      answers: ANSWERS.has(state.tone),
+      read: availability !== "unread",
+      trouble: told && state.tone !== "ok" ? state.sentence : null,
     };
   }
   const owned =
@@ -96,6 +109,8 @@ export async function openBot(
         chatHref: null,
         settingsHref: null,
       },
+      answers: status === "online",
+      read: presence.status !== "unreachable",
       trouble:
         status === null || status === "online"
           ? null
@@ -131,6 +146,8 @@ export async function openBot(
       chatHref: null,
       settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}`),
     },
+    answers: ANSWERS.has(health.tone),
+    read: operators.status !== "unreachable",
     trouble: health.tone === "ok" ? null : health.detail,
   };
 }
