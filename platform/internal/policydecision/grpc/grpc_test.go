@@ -416,6 +416,35 @@ func TestClient_ReadsAPrincipalTheActionDoesNotApplyToAsADenial(t *testing.T) {
 	assert.True(t, f.evals[1].GetProbe(), "the question was asked again as its caller stated it")
 }
 
+// TestClient_ABotThatIsNotTheSubjectsIsARefusalOfItsOwn holds that the
+// service's refusal of an actor that is not the subject's bot is told
+// from a service that was not reached: asked alone it is
+// ErrActorNotSubjects, and in a batch it denies its entry alone.
+func TestClient_ABotThatIsNotTheSubjectsIsARefusalOfItsOwn(t *testing.T) {
+	q := policydecision.Question{Subject: ada, Action: "iam:org.read", Resource: acme}
+	f := &fakeService{
+		answers: []*policyv1.EvaluateResponse{{Context: &policyv1.DecisionContext{
+			Reasons: []*policyv1.Reason{{Error: "the actor is refused"}}}}},
+		refuse: func(*policyv1.EvaluateRequest) error { return refusal(t, "ACTOR_NOT_SUBJECTS") },
+	}
+	c := start(t, f)
+
+	_, err := c.Evaluate(context.Background(), q)
+	require.ErrorIs(t, err, policydecision.ErrActorNotSubjects)
+	assert.True(t, errorx.IsKind(policydecision.Undecided(err), errorx.KindPermissionDenied))
+
+	many, err := c.Evaluations(context.Background(), []policydecision.Question{q})
+	require.NoError(t, err)
+	require.Len(t, many, 1)
+	assert.False(t, many[0].Allowed)
+
+	f.refuse = func(*policyv1.EvaluateRequest) error { return status.Error(codes.Unavailable, "down") }
+	_, err = c.Evaluate(context.Background(), q)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, policydecision.ErrActorNotSubjects)
+	assert.True(t, errorx.IsKind(policydecision.Undecided(err), errorx.KindUnavailable))
+}
+
 func TestClient_AnyOtherRefusalStaysAnError(t *testing.T) {
 	q := policydecision.Question{Subject: ada, Action: "iam:org.rename", Resource: acme}
 	for name, reason := range map[string]string{

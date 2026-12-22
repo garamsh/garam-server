@@ -346,7 +346,7 @@ func TestDocumentAccess_OnARestrictedPageTheListIsTheMostAPersonHolds(t *testing
 // speaks for the organization and stands behind no session, and what it
 // reaches is the bot's alone. The organization's own reach opens no page
 // shared only to those listed, no scope is passed over, and the token is
-// refused once its device is cut.
+// refused once its declaration is deleted or its device cut.
 func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing.T) {
 	w := newAccessWorld(t)
 	ctx := context.Background()
@@ -403,6 +403,15 @@ func TestDocumentAccess_AClustersBotIsHeldToThePageForItsOrganization(t *testing
 	require.ErrorIs(t, held(time.Now()), identity.ErrDelegationRefused, "the key that asked was withdrawn")
 	require.NoError(t, apps.BindKey(ctx, device, keys[1], nil))
 	require.NoError(t, held(time.Now().Add(time.Minute)), "a token asked for with the key it holds now")
+
+	// The bot of a declaration that was deleted is nobody's to the
+	// policy service, which is a refusal and not a service unreached.
+	_, err = botpg.New(w.pool).Tombstone(ctx, device, id)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond)
+	status, raw = ask(http.MethodGet, path, nil, read)
+	assert.Equal(t, http.StatusForbidden, status, raw)
+
 	_, err = w.pool.Exec(ctx, `DELETE FROM instances WHERE grn = $1`, device.String())
 	require.NoError(t, err)
 	require.ErrorIs(t, held(time.Now().Add(time.Minute)), identity.ErrDelegationRefused, "the device is gone")

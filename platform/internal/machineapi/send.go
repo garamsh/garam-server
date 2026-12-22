@@ -161,10 +161,7 @@ func (s *Server) allows(ctx context.Context, parties policydecision.Question, ac
 	parties.Action, parties.Resource = action, resource
 	d, err := s.decisions.Evaluate(ctx, parties)
 	if err != nil {
-		// Whatever the service's status, a decision it did not make is
-		// unavailable, never a permission denial the caller could read
-		// as the policy's answer.
-		return false, errorx.Wrap(err, "policy service", errorx.KindUnavailable)
+		return false, policydecision.Undecided(err)
 	}
 	return d.Allowed, nil
 }

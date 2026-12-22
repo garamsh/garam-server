@@ -4,7 +4,9 @@ package policydecision
 
 import (
 	"context"
+	"errors"
 
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -68,9 +70,29 @@ type Decision struct {
 	Reasons Reasons
 }
 
+// ErrActorNotSubjects is the service's refusal of a question whose
+// Actor is not a bot of its Subject: one that belongs to another, or
+// one the service holds no more, as a cluster's bot whose declaration
+// was deleted. The service was reached and refused, so a caller answers
+// a refusal and not that the service is unavailable.
+var ErrActorNotSubjects = errorx.New(errorx.KindPermissionDenied,
+	"the bot does not act for the one its token names")
+
+// Undecided is the error of a question err kept from being decided:
+// [ErrActorNotSubjects] as it is, and any other as unavailable, never a
+// permission denial the caller could read as the policy's answer.
+func Undecided(err error) error {
+	if errors.Is(err, ErrActorNotSubjects) {
+		return ErrActorNotSubjects
+	}
+	return errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+}
+
 // Service asks the policy service for decisions. Evaluations answers
 // one Decision per question, in order. Both fail closed: an error
 // comes with a denying Decision, and a caller treats it as a denial.
+// Evaluate answers [ErrActorNotSubjects] for an Actor that is not the
+// Subject's; Evaluations denies that entry alone.
 type Service interface {
 	Evaluate(ctx context.Context, q Question) (Decision, error)
 	Evaluations(ctx context.Context, qs []Question) ([]Decision, error)

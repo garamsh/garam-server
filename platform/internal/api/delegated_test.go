@@ -29,6 +29,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -405,4 +406,26 @@ func TestRegisteredBotConnectionToken_ADelegatedTokenIsAnsweredWithItsKindAndCom
 	own := decodeBody[apigen.ConnectionAccessToken](t, rec)
 	assert.Equal(t, "Bearer", own.Kind)
 	assert.Equal(t, "garam-bot="+d.bot.String(), own.UserAgentComment, "the bot's own credential names no owner")
+}
+
+// TestDelegatedToken_ABotThatIsNotTheOwnersIsRefusedAndNotUnavailable
+// holds that a page asked for by a bot the policy service does not hold
+// as its owner's, as a cluster's whose declaration was deleted, is
+// refused 403, and that a service that failed stays 503 whatever status
+// it failed with.
+func TestDelegatedToken_ABotThatIsNotTheOwnersIsRefusedAndNotUnavailable(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	path := d.f.path("/cowork/nodes/" + planID + "/live/stream")
+	for name, tc := range map[string]struct {
+		fault error
+		want  int
+	}{
+		"a bot that is not the owner's": {policydecision.ErrActorNotSubjects, http.StatusForbidden},
+		"a service not reached":         {errorx.New(errorx.KindUnavailable, "down"), http.StatusServiceUnavailable},
+		"a service that refused garam":  {errorx.New(errorx.KindPermissionDenied, "not a caller"), http.StatusServiceUnavailable},
+	} {
+		d.f.fault = tc.fault
+		rec := d.send(t, http.MethodGet, path, "", d.issue(t), d.proving)
+		assert.Equal(t, tc.want, rec.Code, name+": "+rec.Body.String())
+	}
 }

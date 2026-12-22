@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	botreg "github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/grn"
@@ -268,4 +270,21 @@ func TestBotMailbox_ABotsTokenIsRefusedOnAnotherBotsMailbox(t *testing.T) {
 	status, _, _ := d.do(t, http.MethodPost, mailboxOf(deskBot), "", d.key)
 	assert.Equal(t, http.StatusNoContent, status, "control: its own mailbox")
 	require.Len(t, d.messages.calls, 1)
+}
+
+// TestPostMessage_ABotThatIsNotTheOwnersIsRefusedAndNotUnavailable
+// holds the same at a message's send: 403 where the policy service
+// refuses the bot as its owner's, and 503 where it was not reached.
+func TestPostMessage_ABotThatIsNotTheOwnersIsRefusedAndNotUnavailable(t *testing.T) {
+	d := serveDelegated(t, deskSessions{}, false)
+	body := `{"recipient":"` + deskPeer.String() + `","idempotencyKey":"k-1","body":"hello"}`
+
+	d.policy.err = policydecision.ErrActorNotSubjects
+	status, answer, _ := d.do(t, http.MethodPost, "/messages", body, d.key)
+	assert.Equal(t, http.StatusForbidden, status, answer)
+
+	d.policy.err = errors.New("policy service unreachable")
+	status, answer, _ = d.do(t, http.MethodPost, "/messages", body, d.key)
+	assert.Equal(t, http.StatusServiceUnavailable, status, answer)
+	assert.Empty(t, d.messages.calls)
 }
