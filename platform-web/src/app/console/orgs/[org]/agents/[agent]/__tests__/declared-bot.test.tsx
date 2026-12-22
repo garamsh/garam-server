@@ -273,7 +273,8 @@ describe("the page of a declared bot no report names", () => {
     await renderAgent();
 
     const card = screen.getByRole("region", { name: "Status" });
-    expect(card).toHaveTextContent("Offline");
+    expect(card).toHaveTextContent("On");
+    expect(card).not.toHaveTextContent("Offline");
     expect(card).toHaveTextContent("Running on Lab cluster.");
     expect(card).not.toHaveTextContent("Setup applied");
   });
@@ -302,7 +303,7 @@ describe("the page of a declared bot no report names", () => {
 
     const card = screen.getByRole("region", { name: "Status" });
     expect(card).toHaveTextContent("Setup applied");
-    expect(card).not.toHaveTextContent("Offline");
+    expect(card).not.toHaveTextContent(/\bOn\b/);
   });
 
   it("ignores a refusal of an earlier generation", async () => {

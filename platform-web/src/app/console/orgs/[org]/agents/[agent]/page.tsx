@@ -14,6 +14,7 @@ import {
   lookupChatBots,
   lookupOperators,
   lookupStatuses,
+  type FaceStatus,
   readBotDeclaration,
   readDeclarationOn,
   readBotModelUsage,
@@ -28,13 +29,15 @@ import { StatusDot } from "@/components/status-dot";
 import { isGrnSegment } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
+import { botStatus } from "@/lib/bot-status-words";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import {
   clusterBotState,
-  presenceState,
   shownState,
+  type ShownState,
+  presenceState,
 } from "../../../../_components/bot-states";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
@@ -44,7 +47,11 @@ import {
   DetailPage,
   type DetailTab,
 } from "../../../../_components/templates/detail-page";
-import { holderOf, type Holder } from "../../../../_components/agent-status";
+import {
+  holderOf,
+  reportedState,
+  type Holder,
+} from "../../../../_components/agent-status";
 import {
   YourAccess,
   accessDecisions,
@@ -381,7 +388,11 @@ export default async function AgentPage({ params, searchParams }: Params) {
           // A declared bot's one state is in the summary below.
           reported && presence.status === "ok" ? (
             <StatusDot
-              {...presenceState(presence.data.get(agentGrn) ?? "offline", t)}
+              {...headState(
+                botStatus(reportedState(reported), t),
+                presence.data.get(agentGrn),
+                t,
+              )}
             />
           ) : undefined
         }
@@ -579,4 +590,18 @@ function screenWorkspacesOf(plugins: BotPluginsData): string[] {
 function origin(holder: Holder | null, t: Translate): string {
   if (holder === null) return t("agentPage.originNone");
   return t("agentPage.originBy", { name: holder.name });
+}
+
+/**
+ * A reported bot's presence as its page's header says it. One without an
+ * entry is offline, save one that is on, which stays "On".
+ */
+function headState(
+  state: ShownState,
+  status: FaceStatus | undefined,
+  t: ReturnType<typeof translator>,
+): ShownState {
+  return status === undefined && state.tone === "ok"
+    ? state
+    : presenceState(status ?? "offline", t);
 }

@@ -209,6 +209,19 @@ describe("agents", () => {
     expect(researcher().querySelector(".animate-spin")).toBeNull();
   });
 
+  it("says a running cluster bot with no presence entry is on, not offline", async () => {
+    answerClusterBot("True");
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+        HttpResponse.json({ entries: [] }),
+      ),
+    );
+    await renderAgents();
+
+    expect(within(researcher()).getAllByText("On").length).toBeGreaterThan(0);
+    expect(researcher()).not.toHaveTextContent("Offline");
+  });
+
   it("says a cluster bot is on where presence could not be read", async () => {
     answerClusterBot("True");
     server.use(

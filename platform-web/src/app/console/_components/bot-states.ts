@@ -47,9 +47,10 @@ export function presenceState(status: FaceStatus, t: Translate): ShownState {
 }
 
 /**
- * The state drawn for a bot: a bot that is on (`ok`) as its presence has
- * it, and any other state as it is, ahead of presence. Without a
- * presence read an on bot stays "On".
+ * The state drawn for a cluster's bot: one that is on (`ok`) as its
+ * presence has it, and any other state as it is, ahead of presence. An on
+ * bot stays "On" without a presence read or without an entry in it: a bot
+ * whose runtime reports no presence has none, which is not being offline.
  */
 export function shownState(
   state: ShownState,
@@ -57,10 +58,11 @@ export function shownState(
   grn: string,
   t: Translate,
 ): ShownState {
-  if (state.tone !== "ok" || presence.status !== "ok") {
+  const status = presence.status === "ok" ? presence.data.get(grn) : undefined;
+  if (state.tone !== "ok" || status === undefined) {
     return { tone: state.tone, label: state.label };
   }
-  return presenceState(presence.data.get(grn) ?? "offline", t);
+  return presenceState(status, t);
 }
 
 /** A cluster bot's state, with what its cluster said of a setup it refused. */
