@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
@@ -88,11 +89,32 @@ func (*keptFiles) CommentsStates(context.Context, grn.GRN, []string) (map[string
 	return nil, nil
 }
 
-// TestAPIHandler_TakesACoworkFileOfUpTo8MiB holds that the handler
-// `serve api` answers with hands a Cowork file of up to 8 MiB to the
-// store whole and answers a larger one 413, while the bound of every
-// other route stays 1 MiB.
-func TestAPIHandler_TakesACoworkFileOfUpTo8MiB(t *testing.T) {
+// keptOrderFiles is the slice of product.Market an order file's upload
+// reaches, and hands the file it is given to files.
+type keptOrderFiles struct {
+	product.Market
+	files *keptFiles
+}
+
+func (keptOrderFiles) Order(_ context.Context, id string) (product.Order, error) {
+	return product.Order{ID: id, Maker: grn.Org("acme")}, nil
+}
+
+func (s keptOrderFiles) Upload(_ context.Context, _ string, u product.Upload) (product.File, error) {
+	s.files.kept = u.Data
+	return product.File{Name: u.Name}, nil
+}
+
+func (s keptOrderFiles) AddResult(_ context.Context, _ string, u product.Upload) (product.File, error) {
+	s.files.kept = u.Data
+	return product.File{Name: u.Name}, nil
+}
+
+// TestAPIHandler_TakesAFileOfUpTo8MiB holds that the handler `serve
+// api` answers with hands a file of the Cowork or of an order, of up to
+// 8 MiB, to the store whole and answers a larger one 413, while the
+// bound of every other route stays 1 MiB.
+func TestAPIHandler_TakesAFileOfUpTo8MiB(t *testing.T) {
 	const mib = 1 << 20
 	const base = "/v1/orgs/acme/cowork"
 	const id = "0190f3a4-7c1e-7b2a-9d3e-5f6a7b8c9d0e"
@@ -100,7 +122,7 @@ func TestAPIHandler_TakesACoworkFileOfUpTo8MiB(t *testing.T) {
 	files := &keptFiles{}
 	srv := api.NewServer(fileUsers{}, fileOrgs{}, nil, nil, nil,
 		fileSessions{writer: grn.New("root", user.ServiceType, "writer")},
-		nil, nil, nil, nil, allowAll{}, nil, api.Config{}).WithCowork(files)
+		nil, nil, nil, nil, allowAll{}, nil, api.Config{}).WithCowork(files).WithMarket(keptOrderFiles{files: files})
 	var out lines
 	server := httptest.NewServer(recordingObservability(&out).apiHandler(srv, nil))
 	defer server.Close()
@@ -120,21 +142,29 @@ func TestAPIHandler_TakesACoworkFileOfUpTo8MiB(t *testing.T) {
 		return resp.StatusCode, problem.Detail
 	}
 
-	for name, path := range map[string]string{
-		"page": base + "/pages/" + id + "/file?version=1",
-		"node": base + "/nodes/" + id + "/file",
-	} {
-		t.Run(name, func(t *testing.T) {
+	const orderTooLarge = "a file is at most 8 MiB"
+	tests := []struct {
+		name, method, path string
+		status             int
+		refusal            string
+	}{
+		{"cowork page", http.MethodPut, base + "/pages/" + id + "/file?version=1", http.StatusOK, tooLarge},
+		{"cowork node", http.MethodPut, base + "/nodes/" + id + "/file", http.StatusOK, tooLarge},
+		{"order document", http.MethodPost, "/v1/store/files?name=a.txt", http.StatusCreated, orderTooLarge},
+		{"order result", http.MethodPost, "/v1/orgs/acme/product-orders/" + id + "/files?name=a.txt", http.StatusCreated, orderTooLarge},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			for _, size := range []int{3 * mib, 8 * mib} {
 				file := bytes.Repeat([]byte("garam"), size/5+1)[:size]
-				status, detail := send(t, http.MethodPut, path, file)
-				assert.Equal(t, http.StatusOK, status, "%d bytes: %s", size, detail)
+				status, detail := send(t, tt.method, tt.path, file)
+				assert.Equal(t, tt.status, status, "%d bytes: %s", size, detail)
 				assert.True(t, bytes.Equal(file, files.kept), "%d bytes sent, %d kept", size, len(files.kept))
 			}
 			for _, size := range []int{8*mib + 1, 9 * mib} {
-				status, detail := send(t, http.MethodPut, path, make([]byte, size))
+				status, detail := send(t, tt.method, tt.path, make([]byte, size))
 				assert.Equal(t, http.StatusRequestEntityTooLarge, status, "%d bytes", size)
-				assert.Equal(t, tooLarge, detail)
+				assert.Equal(t, tt.refusal, detail)
 				assert.Nil(t, files.kept, "a refused file is not kept")
 			}
 		})
