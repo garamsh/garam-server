@@ -11,6 +11,7 @@ import {
   lookupCoworkTeams,
   servesPageComments,
 } from "@/features/orgs";
+import { tasksServed } from "@/features/orgs/actions";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -42,13 +43,16 @@ export default async function CoworkNodePage({
   const { org, node: id } = await params;
   const { comment } = await searchParams;
   const t = translator(await readLocale());
-  const [found, tree, permissions, people, timeZone] = await Promise.all([
-    lookupCoworkPage(org, id),
-    lookupCoworkPageTree(org),
-    checkPermissions(org, { write: { action: "iam:document.write" } }),
-    lookupCoworkPeople(org),
-    readTimeZone(),
-  ]);
+  const [found, tree, permissions, people, timeZone, tasks] = await Promise.all(
+    [
+      lookupCoworkPage(org, id),
+      lookupCoworkPageTree(org),
+      checkPermissions(org, { write: { action: "iam:document.write" } }),
+      lookupCoworkPeople(org),
+      readTimeZone(),
+      tasksServed(),
+    ],
+  );
   const said = (body: React.ReactNode) => (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("cowork.title")} />
@@ -79,6 +83,7 @@ export default async function CoworkNodePage({
       people={people}
       teams={teams}
       timeZone={timeZone}
+      tasks={tasks}
       mayWrite={permissions.get("write") !== "denied"}
       commentsServed={comments}
       comment={typeof comment === "string" ? comment : undefined}

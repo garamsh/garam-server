@@ -7,11 +7,14 @@ import { MemberMark } from "@/components/member-mark";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@garam/design/ui/button";
 import { getSession } from "@/features/auth";
+import { tasksServed } from "@/features/orgs/actions";
 import {
   lookupAgents,
   lookupChatBots,
   lookupChatMessages,
   lookupChats,
+  lookupCoworkPeople,
+  type CoworkPerson,
   lookupGroups,
   lookupOrgMembers,
   lookupRegisteredBots,
@@ -30,6 +33,7 @@ import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
 import { RefusedRead } from "../../../_components/refused-read";
 import type { BotProfile } from "../../../_components/bot-profile";
+import { ChatTasks, MessageTasks } from "../../../_components/tasks/chat-tasks";
 import { Composer } from "./_components/composer";
 import { ThreadFrame } from "./_components/thread-frame";
 import { openBotProfile } from "./_components/open-bot-profile";
@@ -79,6 +83,10 @@ export default async function ChatPage({ params, searchParams }: Params) {
   const permissions = await checkPermissions(org, {
     post: { action: "iam:chat.post" },
   });
+  // Who a task made from a message may be given to, where the server
+  // holds tasks.
+  const people =
+    open && (await tasksServed()) ? await lookupCoworkPeople(org) : null;
 
   if (chats.status === "unreachable") {
     return (
@@ -205,6 +213,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
               mayPost={permissions.get("post") !== "denied"}
               nameOf={nameOf}
               me={me}
+              people={people}
               locale={locale}
               t={t}
             />
@@ -236,6 +245,7 @@ function Thread({
   profile,
   nameOf,
   me,
+  people,
   locale,
   t,
 }: {
@@ -254,6 +264,8 @@ function Thread({
   mayPost: boolean;
   nameOf: (grn: string) => string;
   me: string | null;
+  /** Null where messages are given no tasks. */
+  people: CoworkPerson[] | null;
   locale: Awaited<ReturnType<typeof readLocale>>;
   t: ReturnType<typeof translator>;
 }) {
@@ -264,6 +276,21 @@ function Thread({
       with: withGrn,
       ...(token ? { page: token } : {}),
     })}`;
+  const tasked = (list: React.ReactNode) =>
+    people && me ? (
+      <ChatTasks
+        // Another conversation keeps its own.
+        key={withGrn}
+        org={org}
+        person={me}
+        withGrn={withGrn}
+        people={people}
+      >
+        {list}
+      </ChatTasks>
+    ) : (
+      list
+    );
   return (
     <ThreadFrame
       // Another conversation starts with its profile closed.
@@ -284,28 +311,31 @@ function Thread({
           {t("chat.noMessages")}
         </p>
       ) : (
-        <ol className="flex flex-col gap-4">
-          {messages.map((message) => (
-            <li key={message.id} className="flex gap-3">
-              <MemberMark kind="person" name={nameOf(message.sender)} />
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <p className="flex items-baseline gap-2">
-                  <span className="font-semibold">
-                    {message.sender === me
-                      ? t("chat.you")
-                      : nameOf(message.sender)}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    <LocalTime value={message.sentAt} locale={locale} />
-                  </span>
-                </p>
-                <div className="wrap-anywhere">
-                  <Markdown text={message.body} />
+        tasked(
+          <ol className="flex flex-col gap-4">
+            {messages.map((message) => (
+              <li key={message.id} className="flex gap-3">
+                <MemberMark kind="person" name={nameOf(message.sender)} />
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <p className="flex items-baseline gap-2">
+                    <span className="font-semibold">
+                      {message.sender === me
+                        ? t("chat.you")
+                        : nameOf(message.sender)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      <LocalTime value={message.sentAt} locale={locale} />
+                    </span>
+                  </p>
+                  <div className="wrap-anywhere">
+                    <Markdown text={message.body} />
+                  </div>
+                  <MessageTasks id={message.id} body={message.body} />
                 </div>
-              </div>
-            </li>
-          ))}
-        </ol>
+              </li>
+            ))}
+          </ol>,
+        )
       )}
       {pageToken && (
         <Link href={thread()} className="text-sm underline">

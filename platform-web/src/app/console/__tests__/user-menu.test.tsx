@@ -67,11 +67,14 @@ describe("user menu", () => {
   it("signs the user out", async () => {
     const user = userEvent.setup();
     renderMenu("Alice");
+    localStorage.setItem("garam.unsent.draft.task-1", "{}");
 
     await user.click(screen.getByRole("button", { name: "Your account" }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
     expect(loggedOut).toHaveBeenCalled();
+    // What was written of a task leaves with the person.
+    expect(localStorage.getItem("garam.unsent.draft.task-1")).toBeNull();
   });
 
   it("drops the comments written and not sent as the person signs out", async () => {

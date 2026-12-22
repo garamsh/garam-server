@@ -6,6 +6,7 @@ import {
   createCoworkPort,
   LIVE_MS,
 } from "@/features/orgs/api/cowork-port";
+import { createTaskPort } from "@/features/orgs/api/cowork-tasks";
 import { en } from "@/lib/messages/en";
 import { coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -465,5 +466,18 @@ describe("what # offers", () => {
     expect(await port().findPages!("pla")).toEqual([
       { id: "p1", name: "Plan" },
     ]);
+  });
+});
+
+describe("a page that is no task", () => {
+  it("is handed to the shared screens as not found", async () => {
+    route("get", `${PAGE}/task`, () =>
+      problem(400, "invalid_request", "no task", { reason: "cowork.task" }),
+    );
+
+    await expect(createTaskPort("acme").getTask("p1")).rejects.toMatchObject({
+      status: 404,
+      code: "cowork.task",
+    });
   });
 });

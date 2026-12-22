@@ -23,10 +23,10 @@ export function useCoworkEnv(
   people: readonly CoworkPerson[],
   teams: CoworkTeam[],
   page?: Pick<CoworkEnv, "titleOf"> & Pick<CoworkPort, "findPages">,
-  // The marks offered over chosen words, and the comments where the
-  // server serves them, with who is signed in. `mentions` offers the
-  // people after @ where there is no page to offer # from.
-  extra?: Pick<CoworkEnv, "marks"> & {
+  // The marks offered over chosen words, and the tasks and comments
+  // where the server serves them, with who is signed in. `mentions`
+  // offers the people after @ where there is no page to offer # from.
+  extra?: Pick<CoworkEnv, "marks" | "tasks"> & {
     comments?: CommentEnv;
     signedIn?: SignedIn;
     mentions?: boolean;
@@ -62,6 +62,7 @@ export function useCoworkEnv(
       // A page's body is markdown, which keeps neither.
       omit: ["canvas", "file"],
       ...(extra?.marks && { marks: extra.marks }),
+      tasks: extra?.tasks,
       comments: extra?.comments,
       signedIn: extra?.signedIn,
     };

@@ -773,6 +773,10 @@ function refusedBody(body: z.infer<typeof PolicyWrite>["body"]) {
 export const COWORK_PLAN_ID = "c0ffee00-0000-4000-8000-00000000plan";
 
 export const handlers = [
+  // A server that holds no tasks, until a test says one does.
+  http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+    problem(404, "not_found", "no such route"),
+  ),
   ...routes.map(({ path, body }) =>
     http.get(`${API_URL}/v1${path}`, () => HttpResponse.json(body)),
   ),

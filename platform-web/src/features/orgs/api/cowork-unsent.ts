@@ -2,6 +2,7 @@ import type { ReplyStore } from "@garam/design/cowork/port/port.ts";
 import { forgetUnsent } from "@garam/design/cowork/window/unsent.ts";
 
 import { forgetSends, noteBox } from "./cowork-sends";
+import { forgetKept } from "./task-storage";
 
 const PREFIX = "garam-cowork-unsent:";
 
@@ -27,10 +28,15 @@ export const replyStore: ReplyStore = {
 export function dropUnsent() {
   forgetUnsent();
   forgetSends();
-  const kept = Array.from({ length: localStorage.length }, (_, i) =>
-    localStorage.key(i),
-  );
-  for (const key of kept) {
-    if (key?.startsWith(PREFIX)) localStorage.removeItem(key);
+  try {
+    forgetKept();
+    const kept = Array.from({ length: localStorage.length }, (_, i) =>
+      localStorage.key(i),
+    );
+    for (const key of kept) {
+      if (key?.startsWith(PREFIX)) localStorage.removeItem(key);
+    }
+  } catch {
+    // A browser that keeps nothing for this site has nothing to drop.
   }
 }

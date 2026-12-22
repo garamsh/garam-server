@@ -13,6 +13,7 @@ import type { components } from "@garam/platform-sdk-ts/api";
 import {
   CommentListParser,
   CommentShape,
+  servesPageComments,
   SharedPageParser,
 } from "./cowork-sharing";
 
@@ -64,6 +65,11 @@ async function reply<T>(run: () => Promise<T>): Promise<CommentReply<T>> {
       code: api?.reason?.code,
     };
   }
+}
+
+/** Whether a page of an organization takes conversations. */
+export async function commentsServedOn(org: string, page: string) {
+  return servesPageComments(Id.parse(org), Id.parse(page));
 }
 
 export async function readComments(

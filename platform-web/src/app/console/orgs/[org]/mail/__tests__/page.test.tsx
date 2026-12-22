@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import OrgMailPage from "@/app/console/orgs/[org]/mail/page";
 import { API_URL } from "@/testing/mocks/handlers";
+import { answerTasks } from "@/testing/mocks/cowork-tasks";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
@@ -35,6 +36,7 @@ function answer(list: unknown[]) {
 
 describe("the mail an administrator sent to every member", () => {
   it("lists this organization's mail, newest first, and none of another's", async () => {
+    // A server with no tasks: the mail alone, and no empty Inbox.
     language.value = "en";
     answer([
       mail("m2", "acme", "Office closed"),
@@ -53,6 +55,7 @@ describe("the mail an administrator sent to every member", () => {
     expect(within(items[0]).getByText(/See you Monday/)).toBeInTheDocument();
     expect(screen.queryByText("Globex only")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("pages to older mail by the token the page answered, and back to the newest", async () => {
@@ -117,6 +120,22 @@ describe("the mail an administrator sent to every member", () => {
     expect(
       screen.queryByText("No one has mailed every member yet."),
     ).toBeNull();
+  });
+
+  it("is the Inbox's notices where the server holds tasks", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([mail("m1", "acme", "Welcome")]);
+
+    await renderServerComponent(
+      OrgMailPage({
+        ...params,
+        searchParams: Promise.resolve({ tab: "notices" }),
+      }),
+    );
+
+    expect(screen.getByRole("tab", { name: /Tasks/ })).toBeInTheDocument();
+    expect(screen.getByText("Welcome")).toBeInTheDocument();
   });
 
   it("is in Korean", async () => {

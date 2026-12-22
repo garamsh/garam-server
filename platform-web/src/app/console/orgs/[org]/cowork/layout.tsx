@@ -39,7 +39,7 @@ export default async function CoworkLayout({
   const { org } = await params;
   const [tree, pins, roots, people, teams, permissions, timeZone] =
     await Promise.all([
-      lookupCoworkPageTree(org),
+      lookupCoworkPageTree(org, { withoutTasks: true }),
       lookupCoworkPinnedPages(org),
       lookupCoworkRootPages(org),
       lookupCoworkPeople(org),

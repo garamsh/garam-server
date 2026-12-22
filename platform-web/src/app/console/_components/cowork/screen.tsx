@@ -58,6 +58,8 @@ import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportMenu } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
+import { useWebTasks } from "../tasks/task-env";
+import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
 import { notify } from "./toasts";
 
@@ -78,6 +80,8 @@ export interface CoworkScreenProps {
   sharing: CoworkSharing | null;
   backlinks: WirePage[];
   pinned: boolean;
+  /** Whether the server holds tasks (ADR-0377). */
+  tasks: boolean;
 }
 
 type ListedView = Exclude<ViewType, "list">;
@@ -129,10 +133,17 @@ export function CoworkScreen(props: CoworkScreenProps) {
   const port = usePort(org, timeZone);
   const page = useMemo(
     () => ({
-      findPages: port.findPages,
+      findPages: async (query: string) => {
+        const found = await port.findPages!(query);
+        if (!props.tasks) return found;
+        const pickable = withoutTasks(readTree(tree, timeZone));
+        return found.filter(
+          (one) => !tree.some((w) => w.id === one.id) || pickable[one.id],
+        );
+      },
       titleOf: (id: string) => tree.find((w) => w.id === id)?.title,
     }),
-    [port, tree],
+    [port, tree, timeZone, props.tasks],
   );
   const id = props.page.id;
   const [openAt, openComment] = useOpenAt(props.comment);
@@ -141,14 +152,18 @@ export function CoworkScreen(props: CoworkScreenProps) {
   const marks = useMemo(
     () => ({
       t: formatWords,
-      findPages: (query: string) =>
-        tree
+      // A task is left out wherever a page is picked.
+      findPages: (query: string) => {
+        const pickable = props.tasks && withoutTasks(readTree(tree, timeZone));
+        return tree
+          .filter((w) => !pickable || pickable[w.id])
           .filter((w) => w.title.toLowerCase().includes(query.toLowerCase()))
           .sort((a, b) => Date.parse(b.changedAt) - Date.parse(a.changedAt))
           .slice(0, 5)
-          .map((w) => ({ id: w.id, title: w.title })),
+          .map((w) => ({ id: w.id, title: w.title }));
+      },
     }),
-    [formatWords, tree],
+    [formatWords, tree, timeZone, props.tasks],
   );
   const person = props.people.find((p) => p.you)?.id;
   const commentPort = useMemo(
@@ -159,13 +174,15 @@ export function CoworkScreen(props: CoworkScreenProps) {
     props.commentsServed ? commentPort : undefined,
     goToComment,
   );
+  const tasks = useWebTasks(org, person ?? "", props.tasks ? port : undefined);
   const extra = useMemo(
     () => ({
+      ...tasks,
       marks,
       comments,
       signedIn: person ? { person, org } : undefined,
     }),
-    [marks, comments, person, org],
+    [tasks, marks, comments, person, org],
   );
   const env = useCoworkEnv(props.people, props.teams, page, extra);
   return (
@@ -185,6 +202,7 @@ function Screen({
   sharing,
   backlinks,
   pinned,
+  tasks,
   port,
   viewer,
   openAt,
@@ -286,6 +304,8 @@ function Screen({
     if (pages[of]) pages[of] = { ...pages[of], ...access };
   }
   pages[id] = current;
+  // A task is left out wherever a page is picked.
+  const choices = tasks ? withoutTasks(pages) : pages;
 
   // A list written over one that was not read would drop whom it named,
   // so sharing waits for every page the access here comes from.
@@ -822,7 +842,7 @@ function Screen({
       {versions.fault && <Refusal>{versions.fault.message}</Refusal>}
       {picking && (
         <Palette
-          pages={pages}
+          pages={choices}
           open
           picking
           close={() => setPicking(undefined)}

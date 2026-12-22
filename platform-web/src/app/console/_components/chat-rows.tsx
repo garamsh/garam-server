@@ -127,11 +127,9 @@ export function UnreadBadge({ count }: { count: number }) {
   const t = useTranslator();
   if (count <= 0) return null;
   return (
-    <span
-      aria-label={t("chat.unread", { count })}
-      className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums"
-    >
-      {count}
+    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums">
+      <span aria-hidden>{count}</span>
+      <span className="sr-only">{t("chat.unread", { count })}</span>
     </span>
   );
 }
