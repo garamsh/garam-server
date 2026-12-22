@@ -55,6 +55,25 @@ connector is `garamsh/garam-bot-operator`'s interface
   final. The token and its exchange are
   [machine-identity.md](./machine-identity.md) §A bot's delegated
   token, and the decision [authz.md](./authz.md) §A decision for a bot.
+- **Decided, not built: a bot manages the organization's other bots by
+  switches**
+  ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
+  A switch is a row of `bot_manage_switches`, off where there is none,
+  and goes with its bot. Making, changing, starting and stopping, giving
+  to and deleting a bot, and setting its switches, are each one
+  operation a person or a bot calls; a bot writes no declaration whole.
+  A bot is refused itself, a bot that holds what it does not unless a
+  switch of its own allows it, and anything it does not hold, read under
+  the organization's one lock, which every write that gives a bot
+  something takes first; what the policy service keeps is fenced by a
+  count beside it. A stop is a row garam keeps and a word it writes into
+  the declaration itself, so no client's write of one starts a bot. A
+  declaration a bot has changed takes no write that names no generation.
+  A task whose page somebody without the right has changed is held for a
+  bot that manages until somebody with it confirms it. A bot made by a
+  bot is the organization's, copies its maker's place and engine and
+  none of its tools, and keeps `made_by`. Thirty changes an hour count
+  for a line of bots. Until it is built no bot changes another.
 - **Decided, not built: every list of bots says which AI runs each**
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 8):
   the engine, the company and the model, read from a declared bot's
