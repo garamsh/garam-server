@@ -14,9 +14,12 @@
 # AFFECTED_EVERY, when set, selects every module with it as the reason:
 # a promotion into the branch releases are cut from runs them all.
 # AFFECTED_OUTPUT, when set, names a file the selection is appended to
-# as `ci=` and `suites=` lines, each a JSON list of the selected
-# modules defining that verb, in the form GitHub Actions reads from
-# $GITHUB_OUTPUT.
+# as `ci=` and `suites=` lines in the form GitHub Actions reads from
+# $GITHUB_OUTPUT. `ci` is a JSON list of the selected modules defining
+# that verb. `suites` is one of {"module", "target"} objects, a job
+# each: a module's `suites`, or, where its Makefile has a
+# `suites-parts` that prints the targets its suites split into, each of
+# those.
 
 set -eu
 
@@ -151,7 +154,13 @@ for m in $modules; do
 	reason="$(printf '%s' "$selected" | awk -F "$tab" -v m="$m" '$1 == m {print $2}')"
 	echo "  $m: $reason"
 	grep -q '^ci:' "$m/Makefile" && ci="$ci,\"$m\""
-	grep -q '^suites:' "$m/Makefile" && suites="$suites,\"$m\""
+	grep -q '^suites:' "$m/Makefile" || continue
+	targets=suites
+	if grep -q '^suites-parts:' "$m/Makefile"; then
+		targets="$(make -s --no-print-directory -C "$m" suites-parts)" || fail "make -C $m suites-parts failed"
+		test -n "$targets" || fail "make -C $m suites-parts named no target"
+	fi
+	for t in $targets; do suites="$suites,{\"module\":\"$m\",\"target\":\"$t\"}"; done
 done
 
 if test -n "${AFFECTED_OUTPUT:-}"; then

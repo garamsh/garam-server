@@ -44,6 +44,21 @@ type openBao struct {
 	caFile string
 	root   string
 	client *http.Client
+	// namespace is where call sends its requests; empty is the root.
+	namespace string
+}
+
+// inNamespace answers b within a new namespace of the test's own.
+func (b *openBao) inNamespace(t *testing.T) *openBao {
+	t.Helper()
+	suffix := make([]byte, 6)
+	_, err := rand.Read(suffix)
+	require.NoError(t, err)
+	within := *b
+	within.namespace = "garam-" + hex.EncodeToString(suffix)
+	b.call(t, b.root, http.MethodPost, "sys/namespaces/"+within.namespace, nil)
+	t.Cleanup(func() { b.call(t, b.root, http.MethodDelete, "sys/namespaces/"+within.namespace, nil) })
+	return &within
 }
 
 func newOpenBao(t *testing.T) *openBao {
@@ -82,7 +97,7 @@ func inContainer(t *testing.T, container, path string) []byte {
 	return out
 }
 
-// call sends one request under the root token and answers its data.
+// call sends one request under token and answers its data.
 func (b *openBao) call(t *testing.T, token, method, path string, body any) map[string]any {
 	t.Helper()
 	var payload io.Reader = http.NoBody
@@ -93,13 +108,8 @@ func (b *openBao) call(t *testing.T, token, method, path string, body any) map[s
 	}
 	req, err := http.NewRequest(method, b.addr+"/v1/"+path, payload)
 	require.NoError(t, err)
-	req.Header.Set("X-Vault-Token", token)
-	resp, err := b.client.Do(req)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	require.Less(t, resp.StatusCode, 300, "%s %s answered %d: %s", method, path, resp.StatusCode, raw)
+	status, raw := b.send(t, req, token)
+	require.Less(t, status, 300, "%s %s answered %d: %s", method, path, status, raw)
 	var answer struct {
 		Data map[string]any `json:"data"`
 		Auth map[string]any `json:"auth"`
@@ -111,6 +121,21 @@ func (b *openBao) call(t *testing.T, token, method, path string, body any) map[s
 		return answer.Auth
 	}
 	return answer.Data
+}
+
+// send makes req under token in b's namespace.
+func (b *openBao) send(t *testing.T, req *http.Request, token string) (int, []byte) {
+	t.Helper()
+	req.Header.Set("X-Vault-Token", token)
+	if b.namespace != "" {
+		req.Header.Set("X-Vault-Namespace", b.namespace)
+	}
+	resp, err := b.client.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, raw
 }
 
 // signingKey is a Transit mount of the test's own holding one

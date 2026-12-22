@@ -47,7 +47,7 @@ func newLockWorld(t *testing.T, name string) (liveWorld, *deadlocks) {
 	l.store = documentpg.New(connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
 		cfg.ConnConfig.Tracer = d
 		cfg.ConnConfig.RuntimeParams["deadlock_timeout"] = "50ms"
-	}), l.engine)
+	}), l.engine, spaceKeys(t))
 	l.page = l.make(t, "Plan", "", "one\n")
 	return l, d
 }
@@ -292,7 +292,7 @@ func TestCoworkHistory_ATakeBackTheEngineFailsChangesNothing(t *testing.T) {
 	was := l.set(t, bob, id, "status", "doing")
 
 	of := document.TakeBack{Principal: bob, Since: since, Grant: l.grant(t, id, false)}
-	version, kept, err := documentpg.New(l.w.pool, brokenEngine{l.engine}).TakeBack(ctx, l.w.org, ada, id, "", of)
+	version, kept, err := documentpg.New(l.w.pool, brokenEngine{l.engine}, spaceKeys(t)).TakeBack(ctx, l.w.org, ada, id, "", of)
 	require.ErrorIs(t, err, errEngine)
 	assert.Zero(t, version)
 	assert.Empty(t, kept)

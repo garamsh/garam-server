@@ -8,16 +8,19 @@ import {
   getOrg,
   hostedFor,
   listHostedOperators,
+  listModelRoutes,
   lookupAgentEvents,
   lookupAgents,
   lookupOperators,
   lookupPresence,
+  readBotDeclaration,
   readBotModelUsage,
   readBotPlugins,
   slugFromGrn,
   type BotPlugins as BotPluginsData,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
+import { checkPermissions } from "@/lib/permission-check";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
@@ -43,6 +46,7 @@ import { BotMenu } from "./_components/bot-menu";
 import { BotPlugins } from "./_components/bot-plugins";
 import { BotPorts } from "./_components/bot-ports";
 import { BotScreen } from "./_components/bot-screen";
+import { BotSettings } from "./_components/bot-settings";
 import { BotStatusCard } from "./_components/bot-status-card";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
@@ -86,6 +90,7 @@ export default async function AgentPage({ params }: Params) {
     readings,
     plugins,
     modelUsage,
+    settings,
   ] = await Promise.all([
     getOrg(org),
     lookupAgents(org),
@@ -96,6 +101,7 @@ export default async function AgentPage({ params }: Params) {
     access,
     readBotPlugins(org, agent),
     readBotModelUsage(org),
+    readSettings(org, agent),
   ]);
 
   const fallback = <PageHeader title={t("agentPage.title")} />;
@@ -193,6 +199,26 @@ export default async function AgentPage({ params }: Params) {
       ),
     },
   ];
+  if (settings !== null) {
+    tabs.push({
+      value: "settings",
+      label: t("orgBots.editTitle"),
+      content: (
+        // The tab already shows the title, so the part is only named by it.
+        <section
+          aria-label={t("orgBots.editTitle")}
+          className="rounded-xl border bg-card p-4"
+        >
+          <BotSettings
+            org={org}
+            bot={agent}
+            declaration={settings.declaration}
+            routes={settings.routes}
+          />
+        </section>
+      ),
+    });
+  }
   // An organization's bot declared on a cluster carries plugins
   // (garam-bot ADR 0098); a bot with no declaration has no such tab.
   if (plugins.status === "ok") {
@@ -334,6 +360,31 @@ export default async function AgentPage({ params }: Params) {
       <YourAccess readings={readings} />
     </>
   );
+}
+
+/**
+ * What the settings tab edits, or null where there is nothing to offer:
+ * the bot is declared nowhere the caller can read, or placing it on
+ * that instance is denied (iam:bot.place), which is what writing its
+ * declaration takes.
+ */
+async function readSettings(org: string, agent: string) {
+  const declaration = await readBotDeclaration(org, agent);
+  if (declaration === null) return null;
+  const [permissions, routes] = await Promise.all([
+    checkPermissions(org, {
+      edit: {
+        action: "iam:bot.place",
+        resource: { type: "instance", id: declaration.instance },
+      },
+    }),
+    listModelRoutes(org),
+  ]);
+  if (permissions.get("edit") === "denied") return null;
+  return {
+    declaration,
+    routes: routes.status === "ok" ? routes.data : null,
+  };
 }
 
 /** The workspaces a bot's cluster reported a plugin state of, by name. */

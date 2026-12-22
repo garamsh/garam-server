@@ -866,6 +866,18 @@ the generated Go §What a specification is authoritative for names, which
 a response set leaves as untouched as it leaves
 `platform/api/server.gen.go`.
 
+**An operation the description holds and garam does not build yet is
+left out of the generated server.** Garam's description is one file for
+every change that builds it, so the commit `platform/go.mod` pins can
+hold operations of a change that has not landed.
+`platform/api/oapi-codegen.yaml` lists those by operation, and the
+change that builds one takes it off. An operation on the list has no
+route. A part of a request to an operation garam does serve, that garam
+does not build, is refused with 501 where passing over it would do
+something else than was asked: a share of one page alone, a comment in a
+conversation or on some words, and the revision a copy is deleted over.
+`withoutTasks` leaves nothing out, since garam keeps no tasks.
+
 **Nor does it cover the two specifications against each other.**
 `BotProvisioningState` and `ProvisioningState` describe one stored
 value under two names, as `BotRuntimeState` and `RuntimeState` do. No

@@ -38,6 +38,10 @@ Accounts minted this way take the reserved `local-` prefix in the user
 identifier space, which a provider subject may not claim, so a password
 account and a provider account can never resolve to one user row.
 
+A signed-in person replaces their password from a browser session by
+giving the current one, and every other sign-in of the account ends
+([ADR-0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)).
+
 Anyone may register a password account, and joining an organization
 stays by invitation
 ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).

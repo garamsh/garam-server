@@ -16,7 +16,9 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam-server/platform/internal/workload"
@@ -50,7 +52,8 @@ var (
 	ErrBotAssertionRefused = errorx.New(errorx.KindInvalidArgument,
 		"the actor token is not a bot assertion of the device")
 	// ErrScopeRefused is a request with no scope, or one naming
-	// something that is no action of the audience's service (check 5).
+	// something that is no action of the audience's service, or at
+	// garam's own audience none of garamActions (check 5).
 	ErrScopeRefused = errorx.New(errorx.KindInvalidArgument,
 		"each scope is an action of the audience's service, and one is required")
 	// ErrDelegationsUnavailable is a process holding no issuer to sign
@@ -102,8 +105,9 @@ type botAssertion struct {
 // workload proves it as its registration records; the bot assertion is
 // the device's, for this endpoint, not replayed and names a key; a live
 // declaration places the bot on the instance; the audience is a
-// deployment of a service that declaration names; and each scope is an
-// action of that service. The owner is the bot's as the issuer reads
+// deployment of a service that declaration names, or garam's own; and
+// each scope is an action of that service, or at garam's own one of
+// garamActions (ADR-0382). The owner is the bot's as the issuer reads
 // it: the member who registered a registered bot while they are still
 // a member, and the organization for its declared bot. A refusal read
 // before the bot names the organization as the owner. The token is
@@ -157,20 +161,7 @@ func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (De
 		out.Owner = organization
 		return out, err
 	}
-	deployment, err := s.cfg.Deployments.Registered(ctx, s.cfg.Installations, organization, ex.Audience)
-	if errors.Is(err, app.ErrDeploymentNotFound) {
-		return out, ErrServiceAudienceRefused
-	}
-	if err != nil {
-		return out, err
-	}
-	if !slices.Contains(services, declaredService{Name: deployment.App(), Audience: deployment.Audience()}) {
-		return out, ErrServiceAudienceRefused
-	}
-	if err := identity.CheckOwnerLevel(out.Owner, deployment.Level()); err != nil {
-		return out, err
-	}
-	scope, err := actionsOf(deployment.App(), ex.Scope)
+	scope, err := s.scopeAt(ctx, organization, out.Owner, services, ex)
 	if err != nil {
 		return out, err
 	}
@@ -181,7 +172,7 @@ func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (De
 		return out, err
 	}
 	issued, err := s.cfg.Delegations.IssueDelegation(ctx, identity.Delegation{
-		Owner: out.Owner, Bot: bot, Audience: deployment.Audience(), Scope: scope,
+		Owner: out.Owner, Bot: bot, Audience: ex.Audience, Scope: scope,
 		ClientID: device.String(), KeyThumbprint: assertion.keyThumbprint, Lifetime: signer.MaxDelegationLifetime,
 	})
 	if err != nil {
@@ -191,6 +182,36 @@ func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (De
 	out.ExpiresIn = time.Duration(issued.ExpiresIn) * time.Second
 	out.ExpiresAt = now.Add(out.ExpiresIn)
 	return out, nil
+}
+
+// scopeAt answers the scope ex's token carries at its audience, where
+// the bot of owner whose declaration names services may reach it
+// (checks 4 and 5). Garam's own audience is read first, so no
+// deployment configured under that name is asked in its place.
+func (s *service) scopeAt(ctx context.Context, organization, owner grn.GRN, services []declaredService,
+	ex DelegationExchange) ([]string, error) {
+	if s.cfg.GaramAudience != "" && ex.Audience == s.cfg.GaramAudience {
+		// Garam's own routes check the key and ask with the actor
+		// (ADR-0374 decision 6).
+		if err := identity.CheckOwnerLevel(owner, app.LevelBound); err != nil {
+			return nil, err
+		}
+		return garamActionsOf(ex.Scope)
+	}
+	deployment, err := s.cfg.Deployments.Registered(ctx, s.cfg.Installations, organization, ex.Audience)
+	if errors.Is(err, app.ErrDeploymentNotFound) {
+		return nil, ErrServiceAudienceRefused
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(services, declaredService{Name: deployment.App(), Audience: deployment.Audience()}) {
+		return nil, ErrServiceAudienceRefused
+	}
+	if err := identity.CheckOwnerLevel(owner, deployment.Level()); err != nil {
+		return nil, err
+	}
+	return actionsOf(deployment.App(), ex.Scope)
 }
 
 // proveWorkload answers nil where ex's workload proof verifies against
@@ -292,6 +313,26 @@ func (s *service) placedServices(ctx context.Context, device, bot grn.GRN) ([]de
 		return nil, ErrBotNotPlaced
 	}
 	return declaration.Object.services()
+}
+
+// garamActions are the actions a cluster's bot may be signed a token
+// for at garam's own routes (ADR-0382 decision 2). Each is listed by
+// name: another iam action is refused until it is added here.
+var garamActions = []string{message.ActionSend, document.ActionRead, document.ActionWrite}
+
+// garamActionsOf answers scope's names, each one of garamActions, or
+// ErrScopeRefused where scope names none or anything else.
+func garamActionsOf(scope string) ([]string, error) {
+	names := strings.Fields(scope)
+	if len(names) == 0 {
+		return nil, ErrScopeRefused
+	}
+	for _, name := range names {
+		if !slices.Contains(garamActions, name) {
+			return nil, ErrScopeRefused
+		}
+	}
+	return names, nil
 }
 
 // actionsOf answers scope's names, each an action the catalogue holds

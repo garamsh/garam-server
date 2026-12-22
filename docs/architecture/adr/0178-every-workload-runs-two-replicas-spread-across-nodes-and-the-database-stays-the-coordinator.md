@@ -3,7 +3,11 @@
 > Status: accepted; not built (#2015); builds goal #2012 and
 > supersedes the "replica safety above one is not established"
 > position of
-> [deployment-contract.md](../deployment-contract.md) §Not established
+> [deployment-contract.md](../deployment-contract.md) §Not established;
+> superseded in part by
+> [ADR-0379](./0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)
+> (item 5 and §Version skew during a rollout, for the one upgrade of the
+> api that begins the Cowork's sealing)
 > Date: 2026-11-21
 
 Drafted for #2015 under goal #2012, "with one Node lost, garam keeps

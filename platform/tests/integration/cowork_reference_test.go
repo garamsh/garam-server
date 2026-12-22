@@ -18,7 +18,7 @@ import (
 func TestCoworkReferences_BacklinksHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkrefs")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada := w.owner.String()
 
 	target, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Deploy recovery"})

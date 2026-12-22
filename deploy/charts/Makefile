@@ -279,7 +279,7 @@ chart-replicas:
 		../../tooling/chart-replicas.sh
 
 chart-owner-files:
-	@CHART_DIR='$(CHART_DIR)' HELM='$(HELM)' CHART_FULL_VALUES='$(CHART_FULL_VALUES)' \
+	@CHART_DIR='$(CHART_DIR)' HELM='$(HELM)' CHART_FULL_VALUES='$(CHART_FULL_VALUES)' CHART_DEFAULT_VALUES='$(CHART_DEFAULT_VALUES)' \
 		../../tooling/chart-owner-files.sh
 
 # The cluster's key-material procedure, which the chart's README names

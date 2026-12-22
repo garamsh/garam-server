@@ -322,6 +322,7 @@ func TestCoworkVersions_EveryChangeOfAStatusIsKeptOnItsOwn(t *testing.T) {
 	l.set(t, bob, id, "status", "waiting")
 	require.Less(t, len(l.versions(t, id)), 8, "the versions were taken together")
 
+	require.NoError(t, l.store.Unseal(ctx), "what a change took is read in plaintext")
 	rows, err := l.w.pool.Query(ctx, `
 		SELECT by_grn, coalesce(convert_from(note, 'UTF8'), ''), convert_from(was, 'UTF8')::jsonb -> 'properties' ->> 'status', at
 		FROM cowork_changes WHERE node_id = $1::uuid AND was IS NOT NULL

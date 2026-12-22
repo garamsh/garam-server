@@ -14,10 +14,10 @@ context=${1:?usage: $0 <kubectl context>}
 kubectl="kubectl --context $context -n $namespace"
 
 # A Secret holding everything is kept rather than replaced. Every
-# message signing key in the database is sealed under the
-# key-encryption key that was there when it was created, so a second
-# bring-up that generated a new one would leave them all unopenable
-# (ADR-0016, ADR-0104).
+# message signing key and every Cowork space key in the database is
+# sealed under the key-encryption key that was there when it was
+# created, so a second bring-up that generated a new one would leave
+# them all unopenable (ADR-0016, ADR-0104, ADR-0379).
 if $kubectl get secret "$secret" -o jsonpath='{.data.server-root\.pem}' 2>/dev/null | grep -q .; then
   echo "$secret: present, kept — a new key-encryption key would orphan every sealed key"
   exit 0

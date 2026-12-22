@@ -17,7 +17,7 @@ import (
 
 // lockBlocks locks a page read and changed by its blocks, with its Yjs
 // state.
-func (s *Store) lockBlocks(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string) (document.Node, document.LiveState, error) {
+func (s *Store) lockBlocks(ctx context.Context, q *queries, org grn.GRN, id, reach string) (document.Node, document.LiveState, error) {
 	n, err := lockLive(ctx, q, org, id, reach)
 	if errors.Is(err, document.ErrNotLive) || (err == nil && n.Kind != document.NodePage) {
 		err = document.ErrNoBlocks
@@ -25,7 +25,7 @@ func (s *Store) lockBlocks(ctx context.Context, q *db.Queries, org grn.GRN, id, 
 	if err != nil {
 		return document.Node{}, document.LiveState{}, err
 	}
-	st, err := s.live(ctx, q, n)
+	st, err := s.live(ctx, q, org, n)
 	return n, st, err
 }
 
@@ -34,7 +34,7 @@ func (s *Store) lockBlocks(ctx context.Context, q *db.Queries, org grn.GRN, id, 
 func (s *Store) Blocks(ctx context.Context, org grn.GRN, id, reach string) (int, []document.Block, error) {
 	var version int
 	var blocks []document.Block
-	err := s.tx(ctx, org, "read blocks", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "read blocks", func(q *queries) error {
 		n, st, err := s.lockBlocks(ctx, q, org, id, reach)
 		if err != nil {
 			return err
@@ -50,7 +50,7 @@ func (s *Store) Blocks(ctx context.Context, org grn.GRN, id, reach string) (int,
 func (s *Store) EditBlocks(ctx context.Context, org grn.GRN, editor, id, reach string, bot bool, edits []document.PageEdit) ([]document.EditAnswer, time.Duration, error) {
 	var answers []document.EditAnswer
 	var wait time.Duration
-	err := s.tx(ctx, org, "edit page", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "edit page", func(q *queries) error {
 		cur, st, err := s.lockBlocks(ctx, q, org, id, reach)
 		if err != nil {
 			return err
@@ -90,7 +90,7 @@ func (s *Store) EditBlocks(ctx context.Context, org grn.GRN, editor, id, reach s
 			if err := fits(ctx, q, org, int64(len(done.Update))); err != nil {
 				return err
 			}
-			if _, err := s.keepLive(ctx, q, pid, st, editor, done.Update); err != nil {
+			if _, err := s.keepLive(ctx, q, org, pid, st, editor, done.Update); err != nil {
 				return err
 			}
 		}
@@ -108,7 +108,7 @@ func (s *Store) EditBlocks(ctx context.Context, org grn.GRN, editor, id, reach s
 }
 
 // botWait is how long bot waits before it writes the page again.
-func botWait(ctx context.Context, q *db.Queries, pid pgtype.UUID, bot string) (time.Duration, error) {
+func botWait(ctx context.Context, q *queries, pid pgtype.UUID, bot string) (time.Duration, error) {
 	ago, err := q.SinceEditorWrote(ctx, db.SinceEditorWroteParams{NodeID: pid, EditorGrn: bot})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
@@ -136,7 +136,7 @@ func causes(edits []document.PageEdit, answers []document.EditAnswer) (document.
 
 // mark marks blocks as being written by bot, and tells the page's
 // streams.
-func mark(ctx context.Context, q *db.Queries, pid pgtype.UUID, bot string, blocks []string) error {
+func mark(ctx context.Context, q *queries, pid pgtype.UUID, bot string, blocks []string) error {
 	if err := q.DeletePastBlockMarks(ctx, pid); err != nil {
 		return pgxerr.Classify(err, "forget past marks", nil, nil)
 	}
@@ -150,7 +150,7 @@ func mark(ctx context.Context, q *db.Queries, pid pgtype.UUID, bot string, block
 
 // marksOf answers the blocks of a page bots are writing now, one mark
 // for the blocks of a bot that end together.
-func marksOf(ctx context.Context, q *db.Queries, pid pgtype.UUID) ([]document.WritingMark, error) {
+func marksOf(ctx context.Context, q *queries, pid pgtype.UUID) ([]document.WritingMark, error) {
 	rows, err := q.BlockMarks(ctx, pid)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the marks", nil, nil)
@@ -168,10 +168,10 @@ func marksOf(ctx context.Context, q *db.Queries, pid pgtype.UUID) ([]document.Wr
 
 // AdmitBotWrite implements document.EditStore.
 func (s *Store) AdmitBotWrite(ctx context.Context, org grn.GRN, bot string) error {
-	return admitBotWrite(ctx, s.q, org, bot)
+	return admitBotWrite(ctx, s.reads(), org, bot)
 }
 
-func admitBotWrite(ctx context.Context, q *db.Queries, org grn.GRN, bot string) error {
+func admitBotWrite(ctx context.Context, q *queries, org grn.GRN, bot string) error {
 	n, err := q.AdmitBotWrite(ctx, db.AdmitBotWriteParams{OrgGrn: org.String(), BotGrn: bot, Max: document.BotWritesPerMinute})
 	if err != nil {
 		return pgxerr.Classify(err, "count the bot's writes", nil, nil)

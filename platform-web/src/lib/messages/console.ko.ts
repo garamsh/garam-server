@@ -23,6 +23,19 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.sessions.pageTitle": "세션 — garam",
   "console.sessions.subject": "내 세션",
 
+  // The password form on that page.
+  "console.password.title": "비밀번호 바꾸기",
+  "console.password.current": "지금 비밀번호",
+  "console.password.new": "새 비밀번호",
+  "console.password.hint": "15자 이상. 다른 세션은 로그아웃됩니다.",
+  "console.password.submit": "비밀번호 바꾸기",
+  "console.password.changing": "바꾸는 중…",
+  "console.password.changed": "비밀번호를 바꿨습니다.",
+  "console.password.wrong": "지금 비밀번호가 틀렸습니다.",
+  "console.password.length": "새 비밀번호는 15자 이상 128자 이하여야 합니다.",
+  "console.password.none": "비밀번호가 없는 계정입니다.",
+  "console.password.tooMany": "시도가 너무 많습니다. 잠시 뒤에 다시 하세요.",
+
   // The "Your access" panel (your-access.tsx, access-reading.ts).
   "console.access.title": "내 접근 권한",
   "console.access.everything": "모든 것을 할 수 있습니다.",

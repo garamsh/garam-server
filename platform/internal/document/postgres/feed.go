@@ -13,7 +13,10 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // LiveChannel is the Postgres LISTEN/NOTIFY channel a kept update is
@@ -52,7 +55,7 @@ type liveAnnouncement struct {
 // an editor, of a bot's whole write and of another process alike.
 type Feed struct {
 	pool *pgxpool.Pool
-	q    *db.Queries
+	keys *seal.Keyring
 
 	mu        sync.Mutex
 	followers map[string]map[*follower]struct{}
@@ -64,10 +67,10 @@ type follower struct {
 
 var _ document.LiveFeed = (*Feed)(nil)
 
-// NewFeed constructs a Feed over pool. Receive must run for it to
-// deliver.
-func NewFeed(pool *pgxpool.Pool) *Feed {
-	return &Feed{pool: pool, q: db.New(pool), followers: map[string]map[*follower]struct{}{}}
+// NewFeed constructs a Feed over pool, which opens the updates with
+// keys. Receive must run for it to deliver.
+func NewFeed(pool *pgxpool.Pool, keys *seal.Keyring) *Feed {
+	return &Feed{pool: pool, keys: keys, followers: map[string]map[*follower]struct{}{}}
 }
 
 // Follow implements document.LiveFeed.
@@ -182,7 +185,7 @@ func (f *Feed) tell(ctx context.Context, a liveAnnouncement, id pgtype.UUID) {
 	case a.Page != "":
 		f.deliver(a.Node, document.LiveEvent{Page: &document.PageChange{ID: a.Page, Version: a.Version}})
 	case a.Writing != "":
-		marks, err := marksOf(ctx, f.q, id)
+		marks, err := marksOf(ctx, newQueries(db.New(f.pool), f.keys), id)
 		if err != nil {
 			slog.WarnContext(ctx, "live feed: marks not read", slog.String("error", err.Error()))
 			return
@@ -193,11 +196,25 @@ func (f *Feed) tell(ctx context.Context, a liveAnnouncement, id pgtype.UUID) {
 			}
 		}
 	default:
-		data, err := f.q.LiveUpdateAt(ctx, db.LiveUpdateAtParams{NodeID: id, Revision: a.Revision})
+		data, err := f.update(ctx, id, a.Revision)
 		if err != nil {
 			slog.WarnContext(ctx, "live feed: update not read", slog.String("error", err.Error()))
 			return
 		}
 		f.deliver(a.Node, document.LiveEvent{Update: data, Revision: a.Revision})
 	}
+}
+
+// update reads the update the page id kept at revision.
+func (f *Feed) update(ctx context.Context, id pgtype.UUID, revision int64) ([]byte, error) {
+	q := newQueries(db.New(f.pool), f.keys)
+	r, err := q.LiveUpdateAt(ctx, db.LiveUpdateAtParams{NodeID: id, Revision: revision})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a live update", nil, nil)
+	}
+	org, err := grn.Parse(r.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	return q.openLive(ctx, org, id, colLiveUpdate, revision, r.KeyVersion, r.Data, r.DataSealed)
 }

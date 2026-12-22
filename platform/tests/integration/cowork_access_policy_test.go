@@ -19,6 +19,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
@@ -105,7 +106,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskSessions{owner: w.user("ada")}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(regs, orgs, noPersonalBots{}))
+		identity.WithBotOwners(regs, orgs, noPersonalBots{}), identity.WithDevices(apppg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
 
@@ -117,7 +118,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithIdentity(issuer).
 		WithPolicyRelay(&listedPolicies{}).
 		WithOrgEvents(orgeventpg.New(p)).
-		WithCowork(documentpg.New(p, yjsEngine(t)))
+		WithCowork(documentpg.New(p, yjsEngine(t), spaceKeys(t)))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},
@@ -419,7 +420,7 @@ func TestDocumentAccess_ABotsMemoryIsTheBotsAndItsOwnersAlone(t *testing.T) {
 	// owner's alone; the forbid is what holds where the default role or
 	// a share would reach the page another way, so it is asked of the
 	// service directly.
-	remembered, err := documentpg.New(w.pool, yjsEngine(t)).Remember(context.Background(), orgRootGRN("acme"), w.bot.GRN,
+	remembered, err := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)).Remember(context.Background(), orgRootGRN("acme"), w.bot.GRN,
 		document.NodeDraft{Title: "Lesson", Kind: document.NodePage})
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
@@ -451,7 +452,7 @@ func TestDocumentAccess_AnAccessSentAgainIsHeldAsItWas(t *testing.T) {
 	secret := w.page("Secret", "page")
 	id := secret["id"].(string)
 	w.listOnly(id, "bob")
-	_, err := documentpg.New(w.pool, yjsEngine(t)).Remember(ctx, orgRootGRN("acme"), w.bot.GRN,
+	_, err := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)).Remember(ctx, orgRootGRN("acme"), w.bot.GRN,
 		document.NodeDraft{Title: "Lesson", Kind: document.NodePage})
 	require.NoError(t, err)
 	settled := func() {

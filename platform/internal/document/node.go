@@ -70,6 +70,10 @@ var (
 	ErrNodeBody = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.body", "this kind of page keeps no body", nil)
 	ErrIntoSelf = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.into_itself", "a page does not move into itself or a page under it", nil)
 	ErrQuery    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.query", fmt.Sprintf("a search is 1 to %d characters", MaxSearchRunes), nil)
+	// ErrServerProperty is a write of a value a task's moves alone write
+	// (garam ADR-0377), whatever the writer may do on the page.
+	ErrServerProperty = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.server_property",
+		"next, requested_by and origin are set by a task's moves alone", nil)
 	ErrReserved = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.reserved",
 		"the bots' memory is kept by garam: it is not made, moved, renamed or deleted, "+
 			"nothing is filed in it here, and what is in the trash is restored before it is changed", nil)
@@ -466,12 +470,20 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 	return d, nil
 }
 
+// serverProperties are the built-in properties no write of a page's
+// values may name (garam ADR-0377).
+var serverProperties = []cowork.PropertyID{cowork.PropertyNext, cowork.PropertyRequestedBy, cowork.PropertyOrigin}
+
 // checkValues applies a patch of values over cur by the properties
-// defs: null clears one, and anything else is checked by its kind. cur
-// is not changed.
+// defs: null clears one, and anything else is checked by its kind. A
+// patch that names one of serverProperties is ErrServerProperty. cur is
+// not changed.
 func checkValues(defs cowork.Defined, cur Properties, patch map[string]json.RawMessage) (Properties, error) {
 	raws := make(map[cowork.PropertyID]json.RawMessage, len(patch))
 	for k, v := range patch {
+		if slices.Contains(serverProperties, cowork.PropertyID(k)) {
+			return nil, ErrServerProperty
+		}
 		raws[cowork.PropertyID(k)] = v
 	}
 	next, err := defs.Patch(cur.Values(defs), raws)

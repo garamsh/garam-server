@@ -409,13 +409,13 @@ func TestLoginPassword_ReportsAVerifierItCouldNotUpgrade(t *testing.T) {
 		f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword)).Code)
 	alice := grn.New("root", user.ServiceType, "local-alice")
 
-	require.NoError(t, f.credentials.Replace(testCtx(t), alice, supersededVerifier(t, registeredPassword)))
+	require.NoError(t, f.credentials.Replace(testCtx(t), alice, f.credentials.held(alice), supersededVerifier(t, registeredPassword)))
 	require.Equal(t, http.StatusOK,
 		f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code)
 	require.NotContains(t, reported.String(), "password verifier not upgraded",
 		"an upgrade that worked is not reported")
 
-	require.NoError(t, f.credentials.Replace(testCtx(t), alice, supersededVerifier(t, registeredPassword)))
+	require.NoError(t, f.credentials.Replace(testCtx(t), alice, f.credentials.held(alice), supersededVerifier(t, registeredPassword)))
 	f.credentials.refuseReplace()
 	require.Equal(t, http.StatusOK,
 		f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code,
@@ -438,7 +438,7 @@ func TestLoginPassword_UpgradesASupersededVerifier(t *testing.T) {
 
 	alice := grn.New("root", user.ServiceType, "local-alice")
 	superseded := supersededVerifier(t, registeredPassword)
-	require.NoError(t, f.credentials.Replace(testCtx(t), alice, superseded))
+	require.NoError(t, f.credentials.Replace(testCtx(t), alice, f.credentials.held(alice), superseded))
 	require.False(t, f.credentials.held(alice).AtCurrentPolicy())
 
 	require.Equal(t, http.StatusOK,

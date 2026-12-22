@@ -33,7 +33,7 @@ func newAccessFeed(t *testing.T) *accessFeed {
 	seedWithFeedOn(t, p)
 	org, err := grn.Parse(outboxOrg)
 	require.NoError(t, err)
-	return &accessFeed{t: t, pool: p, store: documentpg.New(p, yjsEngine(t)), org: org, owner: outboxUser}
+	return &accessFeed{t: t, pool: p, store: documentpg.New(p, yjsEngine(t), spaceKeys(t)), org: org, owner: outboxUser}
 }
 
 // document is the GRN of a page of the seeded organization.

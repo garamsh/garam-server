@@ -140,7 +140,7 @@ func TestCoworkAccess_APublicLinkOpensUnderNoRestrictionItWasNotMadeUnder(t *tes
 func TestCoworkAccess_ACopyIsReadWhileBothAreActiveInOneOrganization(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkcopy")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada, bob := w.owner.String(), w.sender.String()
 	_, err := store.PutCopy(ctx, ada, "n-1", document.CopyWrite{Name: "Diary", Body: "day one\n"})
 	require.NoError(t, err)
