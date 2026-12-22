@@ -137,6 +137,10 @@ describe("editing a declared bot's settings", () => {
           ...object,
           spec: {
             ...object.spec,
+            permissions: {
+              ...object.spec.permissions,
+              tools: [{ name: "search" }, { name: "hub" }],
+            },
             agent: {
               ...object.spec.agent,
               auth: "apiKey",
@@ -151,12 +155,15 @@ describe("editing a declared bot's settings", () => {
   });
 
   it.each([
-    ["no permissions", undefined],
-    ["tools of its own", { tools: [{ name: "search" }] }],
-    ["the task tools an earlier form wrote", { tools: [{ name: "hub" }] }],
+    ["no permissions", undefined, { tools: [{ name: "hub" }] }],
+    [
+      "the task tool already, as it was written",
+      { tools: [{ name: "hub", server: "mine" }, { name: "search" }] },
+      { tools: [{ name: "hub", server: "mine" }, { name: "search" }] },
+    ],
   ])(
-    "writes back a bot declaring %s as it was, adding no tool",
-    async (_, permissions) => {
+    "gives the task tools to a bot declaring %s",
+    async (_, permissions, written) => {
       const sent = serveDeclaration(3, {
         ...object,
         spec: { ...object.spec, permissions },
@@ -169,9 +176,29 @@ describe("editing a declared bot's settings", () => {
       expect(sent).toHaveLength(1);
       expect(
         (sent[0] as { object: typeof object }).object.spec.permissions,
-      ).toEqual(permissions);
+      ).toEqual(written);
     },
   );
+
+  it("adds no task tools where the connector gives every bot them", async () => {
+    const sent = serveDeclaration();
+    server.use(
+      http.get(DECLARATION.replace(/declarations\/.*$/, "report"), () =>
+        HttpResponse.json({
+          lastContactAt: null,
+          report: { connector: { hub: true } },
+        }),
+      ),
+    );
+    const form = renderForm();
+
+    await saveWithApiKey(form);
+
+    expect(await form.findByRole("status")).toHaveTextContent("Saved.");
+    expect(
+      (sent[0] as { object: typeof object }).object.spec.permissions,
+    ).toEqual(object.spec.permissions);
+  });
 
   it("keeps the accounts after the one it edits", async () => {
     const sent = serveDeclaration();

@@ -36,11 +36,14 @@ export function BotPlugins({
   bot,
   initial,
   catalog,
+  garamTools,
 }: {
   org: string;
   bot: string;
   initial: BotPluginsData;
   catalog: PluginCatalogEntry[];
+  /** Its cluster says it gives every bot the garam tools. */
+  garamTools: boolean;
 }) {
   const t = useTranslator();
   const [plugins, setPlugins] = useState(initial);
@@ -84,7 +87,7 @@ export function BotPlugins({
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <p className="text-muted-foreground">{t("botPlugins.description")}</p>
-      <p>{t("botPlugins.garamTools")}</p>
+      {garamTools && <p>{t("botPlugins.garamTools")}</p>}
       {plugins.restartRequired && (
         <Banner
           tone="warn"

@@ -6,7 +6,9 @@ import { z } from "zod";
 import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
+import { connectorServesHub } from "./apps";
 import { DeclarationParser, declarationPath } from "./declaration";
+import { withTaskTool } from "./task-tool";
 
 /**
  * What the settings form has to show: nothing yet, a form filled short
@@ -91,13 +93,18 @@ export async function editBot(
       delete agent.paidKeys;
       delete agent.accounts;
     }
+    const served = await connectorServesHub(org, installation, instance);
     await garamFetchAuthenticated(path, z.unknown(), {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         object: {
           ...current.object,
-          spec: { ...spec, agent },
+          spec: {
+            ...spec,
+            agent,
+            ...(served ? {} : { permissions: withTaskTool(spec.permissions) }),
+          },
         },
       } satisfies components["schemas"]["DeclarationWrite"]),
     });
