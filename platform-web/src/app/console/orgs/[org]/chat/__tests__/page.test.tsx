@@ -9,6 +9,7 @@ import {
   API_URL,
   aliceMembership,
   answerPermissionChecks,
+  botConnectorInstallation,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
@@ -18,8 +19,11 @@ const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
 }));
+vi.mock("@/lib/time-zone-server", () => ({ readTimeZone: async () => "UTC" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+  unstable_rethrow: (await original<typeof import("next/navigation")>())
+    .unstable_rethrow,
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -27,6 +31,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   useRouter: () => ({ refresh: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const ALICE = "grn:root/iam/user/alice";
@@ -122,7 +127,9 @@ describe("the organization's Chat", () => {
     answer({ conversations: [], unread: 0 });
     await render();
 
-    expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "New chat" }),
+    ).toBeInTheDocument();
     // An empty list has nothing to choose from, so it is not asked.
     expect(
       screen.queryByText("Choose a chat from the list."),
@@ -152,13 +159,13 @@ describe("the organization's Chat", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("leaves the list of chats to the list column and counts what is unread over all", async () => {
+  it("asks to choose a chat, and lists them for a phone, which has no menu on screen", async () => {
     answer({
       conversations: [
         {
           with: ENG,
           group: true,
-          last: message("1", BOT, ENG, "build is green"),
+          last: message("1", BOT, ENG, "**build** is green"),
           unread: 2,
         },
       ],
@@ -166,14 +173,12 @@ describe("the organization's Chat", () => {
     });
     await render();
 
-    expect(
-      screen.queryByRole("navigation", { name: "Chat list" }),
-      "the column carries the list (ADR-0276)",
-    ).toBeNull();
-    expect(screen.queryByText("build is green")).toBeNull();
-    expect(screen.getByRole("heading", { name: /Chat/ })).toHaveTextContent(
-      "5",
-    );
+    expect(screen.getByText("Choose a chat from the list.")).toBeVisible();
+    const list = screen.getByRole("navigation", { name: "Chat list" });
+    expect(list.parentElement).toHaveClass("md:hidden");
+    const row = within(list).getByRole("link");
+    expect(row).toHaveTextContent("build is green");
+    expect(within(row).getByText("2 unread")).toBeInTheDocument();
   });
 
   it("offers a new chat only with who the caller has not talked to", async () => {
@@ -244,7 +249,7 @@ describe("the organization's Chat", () => {
 
     const thread = screen.getByRole("region", { name: "Messages" });
     expect(within(thread).getByText("done").closest("strong")).not.toBeNull();
-    expect(thread.querySelector("img")).toBeNull();
+    expect(thread.querySelector('img[src="x"]')).toBeNull();
     expect(thread.textContent).toContain("<img src=x onerror=alert(1)>");
     expect(thread.querySelector('a[href^="javascript"]')).toBeNull();
     expect(within(thread).getByRole("link", { name: "docs" })).toHaveAttribute(
@@ -345,7 +350,9 @@ describe("the organization's Chat", () => {
     answer({ conversations: [], unread: 0 });
     await render();
 
-    expect(screen.getByRole("heading", { name: "채팅" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "새 채팅" }),
+    ).toBeInTheDocument();
     language.value = "en";
     expect(screen.getByRole("region", { name: "새 채팅" })).toBeInTheDocument();
   });
@@ -478,7 +485,7 @@ describe("the organization's Chat", () => {
     await render(CLUSTER_BOT);
 
     expect(
-      screen.getByRole("heading", { level: 2, name: "Researcher" }),
+      screen.getByRole("heading", { level: 1, name: "Researcher" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("textbox", { name: "Message Researcher" }),
@@ -730,5 +737,229 @@ describe("the organization's Chat", () => {
     expect(screen.getByText("release at five")).toBeInTheDocument();
     expect(screen.getByText(/A chat is with a bot/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  describe("with the caller's last message unanswered", () => {
+    const asked = (sentAt: string, to = CLUSTER_BOT) => ({
+      messages: [{ ...message("1", ALICE, to, "are you there"), sentAt }],
+      canPost: true,
+    });
+    const none = { conversations: [], unread: 0 };
+    const NOW = () => new Date().toISOString();
+    const LONG_AGO = "2026-12-13T09:00:00Z";
+
+    /** What the place says of the bot, and how it is declared. */
+    function answerBot(
+      status: "True" | "False",
+      agent: JsonBodyType,
+      reason = "Stopped",
+    ) {
+      answerClusterBots([clusterBot]);
+      const id = "decl-0123456789abcdef";
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+          HttpResponse.json([
+            { ...botConnectorInstallation, botHosting: true },
+          ]),
+        ),
+        http.get(`${API_URL}/v1/orgs/acme/bots/${id}/availability`, () =>
+          HttpResponse.json(
+            status === "True"
+              ? { status, reason: "Reporting" }
+              : { status, reason },
+          ),
+        ),
+        http.get(
+          `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c/declarations/${id}`,
+          () =>
+            HttpResponse.json({
+              id,
+              instance: "grn:acme/iam/instance/i-1a2b3c",
+              generation: 1,
+              object: { kind: "Bot", spec: { agent } },
+              createdAt: LONG_AGO,
+              updatedAt: LONG_AGO,
+            }),
+        ),
+      );
+    }
+
+    it("shows a working bot at a message just sent", async () => {
+      answer(none, asked(NOW()));
+      answerBot("True", { harness: "claude-code", paidKeys: true });
+      await render(CLUSTER_BOT);
+
+      expect(screen.getByText("Waiting for Researcher")).toBeInTheDocument();
+      expect(screen.queryByText(/No answer yet/)).toBeNull();
+    });
+
+    it("waits for a bot that is starting as for a working one", async () => {
+      answer(none, asked(NOW()));
+      answerBot("False", { paidKeys: true }, "Starting");
+      await render(CLUSTER_BOT);
+
+      expect(screen.getByText("Waiting for Researcher")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Send again" }),
+        "what is on its way is not sent twice",
+      ).toBeNull();
+    });
+
+    it("says a bot has no model where its declaration lets it use none", async () => {
+      answer(none, asked(NOW()));
+      answerBot("True", { harness: "claude-code" });
+      await render(CLUSTER_BOT);
+
+      expect(
+        screen.getByText("No answer yet. This bot has no model set."),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Send again" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: "Bot settings" }),
+        "a cluster's bot has no page of its own to lead to",
+      ).toBeNull();
+    });
+
+    it("says no more than that no answer came where the server tells nothing", async () => {
+      answer(none, asked(LONG_AGO));
+      answerBot("True", { harness: "claude-code", paidKeys: true });
+      await render(CLUSTER_BOT);
+
+      expect(screen.getByText(/No answer yet/)).toHaveTextContent(
+        /^No answer yet\.$/,
+      );
+    });
+
+    it("says nothing under a message the bot answered", async () => {
+      answer(none, {
+        messages: [
+          message("1", ALICE, CLUSTER_BOT, "are you there"),
+          message("2", CLUSTER_BOT, ALICE, "yes"),
+        ],
+        canPost: true,
+      });
+      answerBot("False", {});
+      await render(CLUSTER_BOT);
+
+      expect(screen.queryByText(/No answer yet/)).toBeNull();
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("gives an offline bot's state as the reason", async () => {
+      answer(none, asked(NOW(), BOT), [], [bot(BOT, "Helper", "active")]);
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+          HttpResponse.json({ entries: [] }),
+        ),
+      );
+      await render(BOT);
+
+      expect(screen.getByText("No answer yet. Status: Offline.")).toBeVisible();
+    });
+  });
+
+  describe("read again while it is open", () => {
+    const said = (...bodies: string[]) => ({
+      messages: bodies.map((body, at) =>
+        message(String(at + 1), CLUSTER_BOT, ALICE, body),
+      ),
+      canPost: true,
+    });
+    const page = () =>
+      ChatPage({
+        params: Promise.resolve({ org: "acme" }),
+        searchParams: Promise.resolve({ with: CLUSTER_BOT }),
+      });
+
+    /** The place says the bot is working. */
+    const working = () => {
+      answerClusterBots([clusterBot]);
+      server.use(
+        http.get(
+          `${API_URL}/v1/orgs/acme/bots/decl-0123456789abcdef/availability`,
+          () => HttpResponse.json({ status: "True", reason: "Reporting" }),
+        ),
+      );
+    };
+
+    async function open() {
+      answer({ conversations: [], unread: 0 }, said("ready"));
+      working();
+      const view = await render(CLUSTER_BOT);
+      await userEvent.type(screen.getByRole("textbox"), "half written");
+      return { redraw: async () => view.rerender(await page()) };
+    }
+
+    it.each([
+      ["the messages answer 500", "/v1/orgs/acme/chat/messages", 500],
+      ["the messages answer 503", "/v1/orgs/acme/chat/messages", 503],
+      ["the session answers 500", "/v1/me", 500],
+      ["the session answers 503", "/v1/me", 503],
+      ["a list throws", "/v1/orgs/acme/chat/bots", 422],
+    ])(
+      "keeps what is on show and what is being written where %s, and goes on after it",
+      async (_, path, status) => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { redraw } = await open();
+        server.use(
+          http.get(`${API_URL}${path}`, () => problem(status, "x", "down")),
+        );
+        await redraw();
+
+        expect(screen.getByText("ready")).toBeVisible();
+        expect(screen.getByRole("textbox")).toHaveValue("half written");
+        expect(screen.queryByRole("alert")).toBeNull();
+
+        server.resetHandlers();
+        answer({ conversations: [], unread: 0 }, said("ready", "and done"));
+        working();
+        await redraw();
+        expect(screen.getByText("and done")).toBeVisible();
+        expect(screen.getByRole("textbox")).toHaveValue("half written");
+        vi.restoreAllMocks();
+      },
+    );
+
+    it("shows a newer message where the list of chats was not read", async () => {
+      const { redraw } = await open();
+      answer({ conversations: [], unread: 0 }, said("ready", "and done"));
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme/chat`, () =>
+          problem(500, "internal", "down"),
+        ),
+      );
+      await redraw();
+
+      expect(screen.getByText("and done")).toBeVisible();
+      expect(screen.getByRole("textbox")).toHaveValue("half written");
+    });
+
+    it("keeps the bot's open profile where its lists were not read", async () => {
+      const { redraw } = await open();
+      await userEvent.click(screen.getByRole("button", { name: "Researcher" }));
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+          problem(503, "unavailable", "down"),
+        ),
+      );
+      await redraw();
+
+      expect(
+        screen.getByRole("complementary", { name: "Profile: Researcher" }),
+      ).toBeVisible();
+    });
+
+    it("says a refusal over what was on show", async () => {
+      const { redraw } = await open();
+      answer({ conversations: [], unread: 0 }, "denied");
+      await redraw();
+
+      expect(
+        screen.getByText("You can't view this organization's chat"),
+      ).toBeVisible();
+      expect(screen.queryByText("ready")).toBeNull();
+    });
   });
 });

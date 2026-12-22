@@ -57,7 +57,7 @@ function HoldersLine({ holders }: { holders: Holders }) {
               <MemberMark
                 kind={holder.type === "user" ? "person" : "agent"}
                 name={name}
-                className="size-5"
+                size={20}
               />
               <span className={holder.type === "bot" ? "font-mono" : ""}>
                 {name}

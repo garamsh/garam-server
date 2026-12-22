@@ -39,7 +39,11 @@ export {
   type BotModelUsageMonth,
 } from "./api/bot-model-usage";
 export { listModelRoutes, type ModelRoute } from "./api/model-routes";
-export { readBotDeclaration, type BotDeclaration } from "./api/declaration";
+export {
+  lacksModel,
+  readBotDeclaration,
+  type BotDeclaration,
+} from "./api/declaration";
 export {
   listConnectionProviders,
   listConnections,
@@ -228,6 +232,7 @@ export {
   type CoworkPerson,
   type CoworkTeam,
 } from "./api/cowork";
+export { tasksServed } from "./api/cowork-tasks-reads";
 export {
   getPublishedPage,
   lookupCoworkSharing,

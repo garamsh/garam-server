@@ -11,7 +11,11 @@ export function CodeBlock({ text }: { text: string }) {
   const { outcome, copy } = useCopy(text);
   return (
     <div className="relative">
-      <pre className="overflow-x-auto rounded-md border bg-muted p-3 pr-10 text-xs">
+      <pre
+        // A long line is scrolled to from the keyboard too.
+        tabIndex={0}
+        className="outline-none focus-visible:ring-3 focus-visible:ring-ring/50 overflow-x-auto rounded-md border bg-muted p-3 pr-10 text-xs touch:pr-11"
+      >
         <code>{text}</code>
       </pre>
       <button
@@ -19,7 +23,7 @@ export function CodeBlock({ text }: { text: string }) {
         aria-label={t("shared.copyCode")}
         title={t("shared.copyCode")}
         onClick={() => void copy()}
-        className="absolute top-1.5 right-1.5 rounded p-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="absolute top-1.5 right-1.5 rounded bg-muted p-1 touch:top-0 touch:right-0 touch:flex touch:size-11 touch:items-center touch:justify-center text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {outcome === "copied" ? <Check size={14} /> : <Copy size={14} />}
       </button>
