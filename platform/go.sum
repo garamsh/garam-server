@@ -140,6 +140,8 @@ github.com/garamsh/garam/bot/api v0.22.1-0.20261222062104-07248f8b7c12 h1:wemrBI
 github.com/garamsh/garam/bot/api v0.22.1-0.20261222062104-07248f8b7c12/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
 github.com/garamsh/garam/bot/api v0.22.1-0.20261222152143-fd71ddcb064f h1:Zu49BAl18Z3URU2Cd+Ns3w4GSkzZQyxqBRWOHUkmq7c=
 github.com/garamsh/garam/bot/api v0.22.1-0.20261222152143-fd71ddcb064f/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
+github.com/garamsh/garam/bot/api v0.22.1-0.20261222152505-9d3702c36fc1 h1:M6JXBqFoyVyRPi8wTXpLvjAPp2xfTnqVCwPobwpRUik=
+github.com/garamsh/garam/bot/api v0.22.1-0.20261222152505-9d3702c36fc1/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
 github.com/garamsh/garam/garam-cli v0.0.0-20261222062104-07248f8b7c12 h1:uIgsJFbjsUIVJ2cA9rTLwiWavrV/wuf/DS0Veg65ytc=
 github.com/garamsh/garam/garam-cli v0.0.0-20261222062104-07248f8b7c12/go.mod h1:K4EkyerL8KZJZ3EZaELEhgFpgDt2R1bEZOCCA4vz+Ok=
 github.com/garamsh/garam/lib/cowork v0.0.0-20261222062104-07248f8b7c12 h1:dAiUrqR8+NatV5xZ3YuYTL72OQhV6w+Pg2IdKXpVT20=
