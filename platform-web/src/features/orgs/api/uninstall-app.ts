@@ -33,7 +33,7 @@ export async function uninstallApp(
     installation: formData.get("installation"),
   });
   if (!parsed.success) {
-    return { status: "error", message: "Name the app to uninstall." };
+    return { status: "error", message: "Name the connector to uninstall." };
   }
 
   const { org, installation } = parsed.data;
@@ -47,6 +47,6 @@ export async function uninstallApp(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/apps`, "layout");
-  redirect(`/console/orgs/${org}/apps`);
+  revalidatePath(`/console/orgs/${org}/connectors`, "layout");
+  redirect(`/console/orgs/${org}/connectors`);
 }

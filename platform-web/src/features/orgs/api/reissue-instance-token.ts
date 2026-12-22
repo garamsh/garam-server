@@ -57,7 +57,7 @@ export async function reissueInstanceToken(
       { method: "POST" },
     );
     revalidatePath(
-      `/console/orgs/${org}/apps/${installation}/${instance}`,
+      `/console/orgs/${org}/connectors/services/${installation}/${instance}`,
       "layout",
     );
     return {

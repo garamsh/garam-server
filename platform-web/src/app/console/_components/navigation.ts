@@ -1,5 +1,4 @@
 import {
-  Blocks,
   Bot,
   FolderGit2,
   House,
@@ -9,7 +8,6 @@ import {
   MessagesSquare,
   Package,
   Plug,
-  Server,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -41,15 +39,23 @@ export type ConsoleSection = {
    * below it. A section whose identifiers may be `NEW_ITEM` itself has
    * no create page, so that segment stays an entry's.
    */
-  items?: {
-    /** Pages below an entry's own page, each a segment of its own. */
-    pages?: readonly ConsoleItemPage[];
-    /**
-     * Present where an entry holds entries of its own, each with a
-     * page of its own below the entry's.
-     */
-    children?: true;
-  };
+  items?: ConsoleItems;
+  /**
+   * Present on a section whose entries sit one level down, under one of
+   * these segments. A group has no page of its own.
+   */
+  groups?: readonly (ConsoleItems & { segment: string })[];
+};
+
+/** What sits below an entry's page. */
+export type ConsoleItems = {
+  /** Pages below an entry's own page, each a segment of its own. */
+  pages?: readonly ConsoleItemPage[];
+  /**
+   * Present where an entry holds entries of its own, each with a
+   * page of its own below the entry's.
+   */
+  children?: true;
 };
 
 /** A page below one entry's page, such as an operator's setup. */
@@ -150,39 +156,26 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     reads: ["iam:org.read"],
   },
   {
-    // The apps the organization connected, whose grants garam keeps
-    // sealed and renews (ADR-0342).
-    segment: "connections",
-    label: "nav.connections",
+    // What the organization's bots connect through (ADR-0387): the
+    // services they use and the clusters they run on, on one screen.
+    segment: "connectors",
+    label: "nav.connectors",
     icon: Plug,
-    reads: ["iam:org.read"],
-  },
-  {
-    // Where bots run: clusters, PCs and app instances on one list
-    // (ADR-0204). A cluster has a page of its own below it.
-    segment: "clusters",
-    label: "nav.places",
-    icon: Server,
-    reads: ["iam:operator.read", "iam:bot.read", "iam:app.read"],
-    // A cluster's identifier is typed, and `new` is one: registering
-    // stays on the list page rather than taking that segment
-    // (ADR-0074). `connect` is its setup and `keys` is reserved beside
-    // it; both sit below an identifier, so neither takes one
-    // (ADR-0074).
-    items: {
-      pages: [{ segment: "connect" }],
-    },
-  },
-  {
-    segment: "apps",
-    label: "nav.apps",
-    icon: Blocks,
-    reads: ["iam:app.read"],
-    // An installation is named by its app's slug, and each of its
-    // instances by the identifier garam minted (ADR-0192).
-    items: {
-      children: true,
-    },
+    reads: [
+      "iam:org.read",
+      "iam:operator.read",
+      "iam:bot.read",
+      "iam:app.read",
+    ],
+    groups: [
+      // A cluster's identifier is typed, and `connect` is its setup and
+      // `keys` reserved beside it; both sit below an identifier, so
+      // neither takes one (ADR-0074).
+      { segment: "clusters", pages: [{ segment: "connect" }] },
+      // An installation is named by its app's slug, and each of its
+      // instances by the identifier garam minted (ADR-0192).
+      { segment: "services", children: true },
+    ],
   },
   {
     segment: "permissions",
@@ -215,6 +208,8 @@ export type ConsoleLocation =
       kind: "org";
       org: string;
       section: ConsoleSection;
+      /** The section's group the entry sits under, where it has groups. */
+      group?: string;
       item?: string;
       itemPage?: ConsoleItemPage;
       /** The identifier of the entry below `item`, where the section nests entries. */
@@ -266,40 +261,37 @@ export function parseConsolePath(pathname: string): ConsoleLocation {
   const segment = segments.length >= 4 ? segments[3] : "";
   const section = CONSOLE_SECTIONS.find((item) => item.segment === segment);
   if (!section) return { kind: "unknown" };
-  if (segments.length === 7) {
-    // A product's order, which the maker reads below the product.
-    if (segment !== "products" || segments[5] !== "orders") {
-      return { kind: "unknown" };
-    }
-    return { kind: "org", org: segments[2], section, item: segments[4] };
+  const org = segments[2];
+  const below = segments.slice(4);
+  if (below.length === 0) return { kind: "org", org, section };
+  if (section.groups) {
+    const [name, ...rest] = below;
+    const group = section.groups.find((each) => each.segment === name);
+    const entry = group && entryLocation(group, rest);
+    return entry
+      ? { kind: "org", org, section, group: name, ...entry }
+      : { kind: "unknown" };
   }
-  if (segments.length === 6) {
-    if (section.items?.children) {
-      return {
-        kind: "org",
-        org: segments[2],
-        section,
-        item: segments[4],
-        child: segments[5],
-      };
-    }
-    const itemPage = section.items?.pages?.find(
-      (page) => page.segment === segments[5],
-    );
-    if (!itemPage) return { kind: "unknown" };
-    return {
-      kind: "org",
-      org: segments[2],
-      section,
-      item: segments[4],
-      itemPage,
-    };
+  // A product's order, which the maker reads below the product.
+  if (below.length === 3) {
+    return segment === "products" && below[1] === "orders"
+      ? { kind: "org", org, section, item: below[0] }
+      : { kind: "unknown" };
   }
-  if (segments.length === 5) {
-    if (!section.items) return { kind: "unknown" };
-    return { kind: "org", org: segments[2], section, item: segments[4] };
-  }
-  return { kind: "org", org: segments[2], section };
+  const entry = section.items && entryLocation(section.items, below);
+  return entry ? { kind: "org", org, section, ...entry } : { kind: "unknown" };
+}
+
+/** An entry's page, or one below it, out of the segments naming it. */
+function entryLocation(
+  items: ConsoleItems,
+  [item, below, ...more]: string[],
+): { item: string; itemPage?: ConsoleItemPage; child?: string } | undefined {
+  if (item === undefined || more.length > 0) return undefined;
+  if (below === undefined) return { item };
+  if (items.children) return { item, child: below };
+  const itemPage = items.pages?.find((page) => page.segment === below);
+  return itemPage && { item, itemPage };
 }
 
 /** The Store's pages below `/console/store` (ADR-0272). */

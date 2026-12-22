@@ -57,6 +57,6 @@ export const auditKo: Record<keyof typeof auditEn, string> = {
   "device.approve": "승인",
   "device.deny": "거부",
   "audit.system": "시스템",
-  "audit.showApps": "앱이 한 확인 {count}건 보기",
-  "audit.hideApps": "앱이 한 확인 숨기기",
+  "audit.showApps": "커넥터가 한 확인 {count}건 보기",
+  "audit.hideApps": "커넥터가 한 확인 숨기기",
 };

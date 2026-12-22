@@ -71,7 +71,7 @@ test.describe("Home", () => {
 
     // Admin is not offered to a member at all, so the page of one of its
     // sections does not draw its list either.
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/clusters`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/connectors`);
     await expect(
       page.getByRole("list", { name: "Admin", exact: true }),
     ).toHaveCount(0);
