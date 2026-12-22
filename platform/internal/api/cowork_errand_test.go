@@ -285,10 +285,10 @@ func (e errandFixture) at(route, id string) string {
 	return e.f.path(strings.NewReplacer("{page}", id, "{node}", id).Replace(route))
 }
 
-// TestErrandToken_ReachesItsListAndNoOtherRoute asks every route the API
-// has with a run's token. One that is added later is refused, or this
-// fails: a route the token does not reach answers as it does with no
-// credential, or that the token is not for it.
+// TestErrandToken_ReachesItsListAndNoOtherRoute asks every route the
+// API has with a run's token. One that is added later is refused, or
+// this fails: a route the token does not reach answers as it does with
+// no credential, or that the token is not for it.
 func TestErrandToken_ReachesItsListAndNoOtherRoute(t *testing.T) {
 	e := newErrandFixture(t)
 	mux := &patterns{ServeMux: http.NewServeMux()}

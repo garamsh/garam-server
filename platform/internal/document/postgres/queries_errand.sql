@@ -63,8 +63,8 @@ WHERE owner_grn = @owner_grn AND id = @id
 RETURNING *;
 
 -- name: HearErrand :one
--- A request in a run counts as a word of its key. It finds nothing where
--- the run is not the one at work.
+-- A request in a run counts as a word of its key. It finds nothing
+-- where the run is not the one at work.
 UPDATE cowork_errands e SET heard_at = now()
 FROM orgs o
 WHERE e.owner_grn = @owner_grn AND e.id = @id AND e.bot_grn = @bot_grn AND e.state = 'working' AND e.runs = @run

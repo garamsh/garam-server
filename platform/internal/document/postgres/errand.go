@@ -261,8 +261,8 @@ func runFrom(r db.CoworkErrand) (document.ErrandRun, error) {
 	return document.ErrandRun{Errand: e, Conversation: int(r.Conversation.Int32), Fresh: r.Fresh}, err
 }
 
-// TakeErrand implements document.ErrandStore. The session is held first,
-// as its end takes it before the errands.
+// TakeErrand implements document.ErrandStore. The session is held
+// first, as its end takes it before the errands.
 func (s *Store) TakeErrand(ctx context.Context, owner string, e document.Errand, by document.ErrandTaker) (document.ErrandRun, error) {
 	var run document.ErrandRun
 	session, err := nodeID(by.Session)

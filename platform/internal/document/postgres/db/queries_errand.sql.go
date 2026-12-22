@@ -243,8 +243,8 @@ type HearErrandParams struct {
 	UnheardSeconds int32
 }
 
-// A request in a run counts as a word of its key. It finds nothing where
-// the run is not the one at work.
+// A request in a run counts as a word of its key. It finds nothing
+// where the run is not the one at work.
 func (q *Queries) HearErrand(ctx context.Context, arg HearErrandParams) (CoworkErrand, error) {
 	row := q.db.QueryRow(ctx, hearErrand,
 		arg.OwnerGrn,

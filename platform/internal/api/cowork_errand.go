@@ -157,8 +157,8 @@ func (s *Server) ReleaseTaskFromMyBot(w http.ResponseWriter, r *http.Request, or
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// releaseUnread ends the caller's live errand on the page id, which they
-// may not read, and answers refused where they have none there.
+// releaseUnread ends the caller's live errand on the page id, which
+// they may not read, and answers refused where they have none there.
 func (s *Server) releaseUnread(r *http.Request, c *caller, id string, refused error) error {
 	owner := c.user.GRN.String()
 	live, err := s.cowork.LiveErrands(r.Context(), owner)

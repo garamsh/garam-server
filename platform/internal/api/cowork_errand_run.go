@@ -39,9 +39,9 @@ var errandKey = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 var errNotOfErrand = errorx.New(errorx.KindPermissionDenied, "it is not a page of the errand")
 
 // errandOf is the errand a token names, nil for an organization's bot,
-// which has none. A personal bot has no token without one. It is where the route is one an
-// errand's token reaches and the token's run is the one at work. The
-// request counts as a word of the run's key.
+// which has none. A personal bot has no token without one. It is where
+// the route is one an errand's token reaches and the token's run is the
+// one at work. The request counts as a word of the run's key.
 func (s *Server) errandOf(r *http.Request, a identity.Accepted) (*user.Errand, error) {
 	personal := botrecord.IsPersonal(a.Bot)
 	if !personal && a.Errand == "" {
@@ -93,8 +93,8 @@ func (s *Server) errandReadable(r *http.Request, owner grn.GRN, e user.Errand) (
 	return false, s.cowork.EndErrand(r.Context(), owner.String(), e.ID, document.ErrandUnreadable)
 }
 
-// endUnreadable ends each live errand of owner's on a page they may read
-// no more, and reports whether it ended any.
+// endUnreadable ends each live errand of owner's on a page they may
+// read no more, and reports whether it ended any.
 func (s *Server) endUnreadable(r *http.Request, owner grn.GRN) (bool, error) {
 	live, err := s.cowork.LiveErrands(r.Context(), owner.String())
 	ended := false

@@ -19,8 +19,8 @@ const errandDesk = "desk-0123456789abcdef"
 
 const errandLaptop = "laptop-0123456789abcdef"
 
-// runWorld is an errand world whose Scout is of the PC errandDesk, which is
-// signed in twice.
+// runWorld is an errand world whose Scout is of the PC errandDesk,
+// which is signed in twice.
 type runWorld struct {
 	errandWorld
 	desk, laptop string
@@ -59,8 +59,8 @@ func (w runWorld) hear(word document.ErrandWord) error {
 	return err
 }
 
-// taken is a new task of Bob's that Scout is at work on at the desk, and
-// what a token of its run says.
+// taken is a new task of Bob's that Scout is at work on at the desk,
+// and what a token of its run says.
 func (w runWorld) taken() (string, document.Errand, document.ErrandWord) {
 	w.t.Helper()
 	page, e := w.picked()

@@ -89,8 +89,8 @@ type Errand struct {
 	Heard time.Time
 }
 
-// At is the errand as the clock has it at now: one that waited too long,
-// or whose run was silent too long, has been stopped since then.
+// At is the errand as the clock has it at now: one that waited too
+// long, or whose run was silent too long, has been stopped since then.
 func (e Errand) At(now time.Time) Errand {
 	var end time.Time
 	switch e.State {

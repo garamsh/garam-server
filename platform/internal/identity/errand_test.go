@@ -37,9 +37,9 @@ func (s scoutRecord) GetPersonal(_ context.Context, g grn.GRN) (botrecord.Person
 
 func (scoutRecord) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) { return false, nil }
 
-// TestExchange_AnErrandsTokenIsForItsRunAlone holds ADR-0395 decision 12
-// at the exchange: a personal bot has a token only for the run its key
-// took, for garam itself, and for reading and writing pages.
+// TestExchange_AnErrandsTokenIsForItsRunAlone holds ADR-0395 decision
+// 12 at the exchange: a personal bot has a token only for the run its
+// key took, for garam itself, and for reading and writing pages.
 func TestExchange_AnErrandsTokenIsForItsRunAlone(t *testing.T) {
 	scout := grn.New(grn.RootOwner, "bot", "pb-scout")
 	d := newDesktop(t, ada)
