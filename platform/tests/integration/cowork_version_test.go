@@ -175,22 +175,22 @@ func TestCoworkVersions_ABotsEditARevertAndATakeBackReachAnOpenEditorWhoseUnsent
 			require.NoError(t, err)
 		}, "one\n\ntwo\n"},
 	} {
-		// The person types at the start of the first line and has not sent
-		// it when the change is made.
+		// The person types at the end of the first line and has not sent it
+		// when the change is made.
 		typed++
-		word := fmt.Sprintf("ada%d ", typed)
-		unsent, err := person.Edit([]document.Op{{Insert: word}})
+		word := fmt.Sprintf(" ada%d", typed)
+		unsent, err := person.Edit([]document.Op{{Retain: len("one")}, {Insert: word}})
 		require.NoError(t, err, s.name)
 		s.do()
 		require.NoError(t, person.Apply(nextUpdate(t, events).Update), s.name)
-		assert.Equal(t, word+s.want, textOf(t, person), "%s arrives and what was typed stands", s.name)
+		assert.Equal(t, "one"+word+strings.TrimPrefix(s.want, "one"), textOf(t, person), "%s arrives and what was typed stands", s.name)
 
 		pushed, err := l.store.PushLive(ctx, l.w.org, ada, id, unsent)
 		require.NoError(t, err, s.name)
 		assert.Equal(t, textOf(t, person), pushed.Node.Body, "%s: both sides hold the same", s.name)
 		nextUpdate(t, events)
 		// The typed word goes again, so each step begins as the first did.
-		gone, err := person.Edit([]document.Op{{Delete: len(word)}})
+		gone, err := person.Edit([]document.Op{{Retain: len("one")}, {Delete: len(word)}})
 		require.NoError(t, err)
 		_, err = l.store.PushLive(ctx, l.w.org, ada, id, gone)
 		require.NoError(t, err)

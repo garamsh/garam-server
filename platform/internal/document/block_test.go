@@ -81,6 +81,26 @@ func TestBlocks_AWholeBodyKeepsTheIDsOfTheLinesItKeeps(t *testing.T) {
 			from: "alpha\nbravo\ncharlie", to: "alpha\n## bravo\ncharlie",
 			same: map[string]string{"## bravo": "bravo"},
 		},
+		"a task put in above one that was ticked": {
+			from: "alpha\n- [ ] ship task 1", to: "alpha\n- [ ] ship task 2\n- [x] ship task 1",
+			same: map[string]string{"- [x] ship task 1": "- [ ] ship task 1"}, fresh: []string{"- [ ] ship task 2"},
+		},
+		"two lines both like the one that went": {
+			from: "alpha\n- [ ] ship task 1", to: "alpha\n- [ ] ship task 2\n- [x] ship task 3",
+			fresh: []string{"- [ ] ship task 2", "- [x] ship task 3"},
+		},
+		"two changed lines": {
+			from: "alpha\nthe first line here\nanother thing entirely",
+			to:   "alpha\nthe first line here now\nanother thing entirely now",
+			same: map[string]string{
+				"the first line here now":    "the first line here",
+				"another thing entirely now": "another thing entirely",
+			},
+		},
+		"a line split at a space that went": {
+			from: "alpha\nbravo golf\ncharlie", to: "alpha\nbravo\ngolf\ncharlie",
+			same: map[string]string{"bravo": "bravo golf"}, fresh: []string{"golf"},
+		},
 		"a line taken out": {
 			from: "alpha\nbravo\ncharlie", to: "alpha\ncharlie",
 			same: map[string]string{"charlie": "charlie"},

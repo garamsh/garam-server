@@ -1,9 +1,12 @@
 package document
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 
 	"github.com/sergi/go-diff/diffmatchpatch"
@@ -15,8 +18,9 @@ import (
 // A write of a whole body therefore keeps the breaks of the lines it
 // keeps. Which line of the new body is which of the old one is decided
 // as the shared editor decides it (garam's lib/design,
-// cowork/editor/markdown.ts, rereadMarkdown), so an editor and the
-// platform name the same line the same.
+// cowork/editor/markdown.ts, rereadMarkdown), and the first half of a
+// split and the first line of a join keep theirs, as an editor's own
+// Enter and Backspace leave them.
 
 // FirstBlock names the body's first line, which no line break opens.
 const FirstBlock = "first"
@@ -216,29 +220,27 @@ func BlocksChanged(from, to string) int {
 // match after the last one is taken instead, as the editor does.
 const largeMatch = 4_000_000
 
+// largeGap is how many pairs of changed lines are compared for how
+// alike they are. Past it they are lines of their own: the editor's own
+// bound is largeMatch, which one request may not cost a server.
+const largeGap = 250_000
+
 // pairLines answers, for each line of was, the line of now that is the
-// same one, or -1: a line that stands as it was, or one changed where it
-// stood.
+// same one, or -1: a line that stands as it was, one changed where it
+// stood, or the first line of a split or a join.
 func pairLines(was, now []string) []int {
 	pairs := commonLines(was, now)
 	next, from := 0, 0
-	// settle gives the changed lines before a line that stayed to the old
-	// ones there, each to the first it is like.
 	settle := func(i, j int) {
-		if (i-next)*(j-from) <= largeMatch {
-			for k := from; k < j; k++ {
-				for old := next; old < i; old++ {
-					if likeness(was[old], now[k]) >= 0.5 {
-						pairs[old], next = k, old+1
-						break
-					}
-				}
+		for k, at := range sameLines(was[next:i], now[from:j]) {
+			if at >= 0 {
+				pairs[next+k] = from + at
 			}
 		}
 		next, from = i+1, j+1
 	}
 	for i := range was {
-		if i >= next && pairs[i] >= 0 {
+		if pairs[i] >= 0 {
 			settle(i, pairs[i])
 		}
 	}
@@ -246,17 +248,196 @@ func pairLines(was, now []string) []int {
 	return pairs
 }
 
+// sameLines answers which of the changed lines now is which of the
+// lines was, as the editor's sameLinesOf does: first those that say the
+// same under another marker, then between those the ones most alike,
+// all in order. A line that could as well be another is left out: taken
+// for the wrong one, it would be overwritten by a change to that one.
+func sameLines(was, now []string) []int {
+	old, made := words(was, "was"), words(now, "now")
+	pairs := commonLines(old.keys, made.keys)
+	k, j := 0, 0
+	anchors := slices.Clone(pairs)
+	for x, y := range append(anchors, len(now)) {
+		if y < 0 {
+			continue
+		}
+		pairAlike(pairs, old.said, made.said, k, x, j, y)
+		k, j = x+1, y+1
+	}
+	pairHalves(pairs, was, now)
+	return pairs
+}
+
+// said is what lines say without their markers, and a key for each that
+// no empty line shares: those all say the same, so they say nothing.
+type said struct {
+	said [][]uint16
+	keys []string
+}
+
+func words(lines []string, side string) said {
+	out := said{said: make([][]uint16, len(lines)), keys: make([]string, len(lines))}
+	for i, line := range lines {
+		text := strings.TrimFunc(marker.ReplaceAllString(line, ""), isSpace)
+		out.said[i] = utf16.Encode([]rune(text))
+		out.keys[i] = text
+		if text == "" {
+			out.keys[i] = side + " " + strconv.Itoa(i) + "\n"
+		}
+	}
+	return out
+}
+
+// alike is how much of both lines is shared for one to be the other
+// changed, and ahead how far that is to be of any other line it may be
+// instead.
+const (
+	alike = 0.5
+	ahead = 0.2
+)
+
+// most is the most any pair of a line holds of the shorter of the two,
+// and the next to it.
+type most struct{ score, next float64 }
+
+func (m *most) note(part float64) {
+	if part > m.score {
+		m.score, m.next = part, m.score
+	} else {
+		m.next = max(m.next, part)
+	}
+}
+
+// rival is what another pair of the line holds, beside one of part.
+func (m most) rival(part float64) float64 {
+	if part == m.score {
+		return m.next
+	}
+	return m.score
+}
+
+// pairAlike pairs the lines of was from k to x with those of now from j
+// to y that are alike, the most alike first.
+func pairAlike(pairs []int, was, now [][]uint16, k, x, j, y int) {
+	if (x-k)*(y-j) > largeGap {
+		return
+	}
+	type match struct {
+		old, made   int
+		score, part float64
+	}
+	var found []match
+	olds, mades := make([]most, x-k), make([]most, y-j)
+	for a := k; a < x; a++ {
+		for b := j; b < y; b++ {
+			n := shared(was[a], now[b])
+			if n == 0 {
+				continue
+			}
+			part := float64(n) / float64(min(len(was[a]), len(now[b])))
+			olds[a-k].note(part)
+			mades[b-j].note(part)
+			score := float64(2*n) / float64(len(was[a])+len(now[b]))
+			if score >= alike {
+				found = append(found, match{a, b, score, part})
+			}
+		}
+	}
+	slices.SortStableFunc(found, func(a, b match) int { return cmp.Compare(b.score, a.score) })
+	for _, m := range found {
+		if m.score >= olds[m.old-k].rival(m.part)+ahead &&
+			m.score >= mades[m.made-j].rival(m.part)+ahead &&
+			inOrder(pairs[k:x], m.old-k, m.made) {
+			pairs[m.old] = m.made
+		}
+	}
+}
+
+// inOrder reports whether line old may be paired with made and cross no
+// pair there is.
+func inOrder(pairs []int, old, made int) bool {
+	if pairs[old] >= 0 {
+		return false
+	}
+	for i := old - 1; i >= 0; i-- {
+		if pairs[i] >= 0 {
+			if pairs[i] >= made {
+				return false
+			}
+			break
+		}
+	}
+	for i := old + 1; i < len(pairs); i++ {
+		if pairs[i] >= 0 {
+			return pairs[i] > made
+		}
+	}
+	return true
+}
+
+// pairHalves pairs a line split in two with its first half, and the
+// first of two lines joined with the line they made. Each half is as
+// like the whole as the other, so pairAlike takes neither.
+func pairHalves(pairs []int, was, now []string) {
+	if len(was)*len(now) > largeMatch {
+		return
+	}
+	taken := make([]bool, len(now))
+	for _, j := range pairs {
+		if j >= 0 {
+			taken[j] = true
+		}
+	}
+	free := func(i int) bool { return i < len(pairs) && pairs[i] < 0 }
+	open := func(j int) bool { return j < len(now) && !taken[j] }
+	wholes := map[string][]int{}
+	for j := range now {
+		if open(j) {
+			wholes[bare(now[j])] = append(wholes[bare(now[j])], j)
+		}
+		if open(j) && open(j+1) && !blank(now[j]) && !blank(now[j+1]) {
+			for _, whole := range joined(now[j], now[j+1]) {
+				wholes[whole] = append(wholes[whole], j)
+			}
+		}
+	}
+	take := func(i int, whole string) {
+		for _, j := range wholes[whole] {
+			if !taken[j] && inOrder(pairs, i, j) {
+				pairs[i], taken[j] = j, true
+				return
+			}
+		}
+	}
+	for i := range was {
+		if !free(i) {
+			continue
+		}
+		take(i, bare(was[i]))
+		if free(i) && free(i+1) && !blank(was[i]) && !blank(was[i+1]) {
+			for _, whole := range joined(was[i], was[i+1]) {
+				if free(i) {
+					take(i, whole)
+				}
+			}
+		}
+	}
+}
+
+// joined is what two lines say as one, with a space between or without.
+func joined(one, other string) [2]string {
+	return [2]string{bare(one) + bare(other), bare(one) + " " + bare(other)}
+}
+
+func bare(line string) string { return strings.TrimSuffix(line, "\r") }
+
+func blank(line string) bool { return strings.TrimFunc(line, isSpace) == "" }
+
 // commonLines pairs the lines of a longest run a and b have in common,
 // in order, a carriage return at the end of a line aside.
 func commonLines(a, b []string) []int {
-	bare := func(lines []string) []string {
-		out := make([]string, len(lines))
-		for i, l := range lines {
-			out[i] = strings.TrimSuffix(l, "\r")
-		}
-		return out
-	}
-	a, b = bare(a), bare(b)
+	a, b = bareLines(a), bareLines(b)
 	pairs := make([]int, len(a))
 	for i := range pairs {
 		pairs[i] = -1
@@ -314,21 +495,25 @@ func commonLines(a, b []string) []int {
 	return pairs
 }
 
-// marker is what a line of markdown opens with that is not its words.
-var marker = regexp.MustCompile(`^(#{1,3}|[-*]( \[[ x]\])?|\d+[.)]|>)[\s\p{Z}\x{feff}]`)
-
-// likeness is how much of the shorter of two lines the other begins and
-// ends with, their markers left out: from 0 to 1.
-func likeness(one, other string) float64 {
-	a := utf16.Encode([]rune(marker.ReplaceAllString(one, "")))
-	b := utf16.Encode([]rune(marker.ReplaceAllString(other, "")))
-	least := min(len(a), len(b))
-	if least == 0 {
-		if len(a) == len(b) {
-			return 1
-		}
-		return 0
+func bareLines(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = bare(l)
 	}
+	return out
+}
+
+// marker is what a line of markdown opens with that is not its words.
+var marker = regexp.MustCompile(`^(#{1,3}|[-*]( \[[ x]\])?|\d+[.)]|>)[\s\v\p{Z}\x{feff}]`)
+
+// isSpace is what the editor's language calls a space.
+func isSpace(r rune) bool {
+	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
+}
+
+// shared is how many characters two lines both begin and end with.
+func shared(a, b []uint16) int {
+	least := min(len(a), len(b))
 	head := 0
 	for head < least && a[head] == b[head] {
 		head++
@@ -337,5 +522,5 @@ func likeness(one, other string) float64 {
 	for tail < least-head && a[len(a)-1-tail] == b[len(b)-1-tail] {
 		tail++
 	}
-	return float64(head+tail) / float64(least)
+	return head + tail
 }
