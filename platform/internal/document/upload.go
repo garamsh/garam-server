@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"iter"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -227,7 +228,9 @@ type FileStore interface {
 	FilesUsage(ctx context.Context, org grn.GRN) (FilesUsage, error)
 	// HoldPiece takes one of the places a process has for a piece of by
 	// in memory, which release gives back, or refuses with a RetryError.
-	HoldPiece(way Way, org grn.GRN, by string) (release func(), err error)
+	// owner is who answers for by: a bot's owner, and by itself for a
+	// person.
+	HoldPiece(way Way, org grn.GRN, by, owner string) (release func(), err error)
 }
 
 // Way is which way a piece goes. Each has places of its own, so those
@@ -262,27 +265,37 @@ func NewHolder(n int) *Holder {
 	return h
 }
 
-// Hold implements FileStore's HoldPiece.
-func (h *Holder) Hold(way Way, org grn.GRN, by string) (release func(), err error) {
+// Hold implements FileStore's HoldPiece. A caller and its owner have a
+// share each in every organization together, so neither a person in
+// several nor their bots take more than one.
+func (h *Holder) Hold(way Way, org grn.GRN, by, owner string) (release func(), err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	p, o := &h.ways[way], org.String()
-	caller := o + " " + by
+	callers := []string{by}
+	if owner != by {
+		callers = append(callers, owner)
+	}
+	full := func(caller string) bool { return p.ofCallers[caller] >= MaxPiecesOfCaller }
 	switch {
-	case p.ofCallers[caller] >= MaxPiecesOfCaller || p.orgs[o] >= max(1, h.all/2):
+	case slices.ContainsFunc(callers, full) || p.orgs[o] >= max(1, h.all/2):
 		return nil, &RetryError{ErrPiecesShare, retryHeld}
 	case p.all >= h.all:
 		return nil, &RetryError{errPiecesHeld, retryHeld}
 	}
 	p.all++
 	p.orgs[o]++
-	p.ofCallers[caller]++
+	for _, caller := range callers {
+		p.ofCallers[caller]++
+	}
 	return func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		p.all--
 		give(p.orgs, o)
-		give(p.ofCallers, caller)
+		for _, caller := range callers {
+			give(p.ofCallers, caller)
+		}
 	}, nil
 }
 

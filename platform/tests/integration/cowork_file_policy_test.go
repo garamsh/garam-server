@@ -32,3 +32,57 @@ func TestDocumentAccess_ANewFileIsReadAsSoonAsItsUploadIsFinished(t *testing.T) 
 		assert.Equal(t, read["access"], again["access"])
 	}
 }
+
+// TestDocumentAccess_AFileIsDownloadedByWhoeverMayReadItsPageNow takes a
+// file as one the page alone is shared with, after that is taken away,
+// and from the trash.
+func TestDocumentAccess_AFileIsDownloadedByWhoeverMayReadItsPageNow(t *testing.T) {
+	w := newAccessWorld(t)
+	top := w.page("Secret", "page")["id"].(string)
+	status, out := w.as("ada", http.MethodPost, uploads, map[string]any{"name": "a.txt", "size": 2, "parent": top})
+	require.Equal(t, http.StatusCreated, status, out)
+	upload := out["id"].(string)
+	status, _, _ = w.do("ada", http.MethodPut, uploads+"/"+upload+"/parts/0", []byte("hi"))
+	require.Equal(t, http.StatusNoContent, status)
+	status, made := w.as("ada", http.MethodPost, uploads+"/"+upload+"/finish", nil)
+	require.Equal(t, http.StatusOK, status, made)
+	file := made["id"].(string)
+	w.listOnly(top)
+
+	ada, cy := w.user("ada"), w.user("cy")
+	alone := func(page string) {
+		t.Helper()
+		status, out := w.share(page, map[string]any{"shares": []map[string]any{
+			{"recipient": ada.String(), "role": "manage"},
+			{"recipient": cy.String(), "role": "view", "pageOnly": true},
+		}, "listedOnly": page == top})
+		require.Equal(t, http.StatusOK, status, out)
+	}
+	takes := func(who, why string) {
+		t.Helper()
+		g := w.download(who, file, "", nil)
+		require.Equal(t, http.StatusOK, g.status, "%s: %s", why, g.body)
+		assert.Equal(t, "hi", string(g.body), why)
+	}
+	refused := func(who, why string) {
+		t.Helper()
+		g := w.download(who, file, "", map[string]string{"Range": "bytes=0-0"})
+		assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, g.status, why)
+		assert.NotContains(t, string(g.body), "hi", why)
+	}
+
+	refused("cy", "not listed")
+	alone(top)
+	refused("cy", "the page above alone is shared, not the file under it")
+	alone(file)
+	takes("cy", "the file's page alone is shared")
+	w.listOnly(top)
+	status, out = w.share(file, map[string]any{"shares": []map[string]any{{"recipient": ada.String(), "role": "manage"}}})
+	require.Equal(t, http.StatusOK, status, out)
+	refused("cy", "taken away, at the next request")
+
+	status, out = w.as("ada", http.MethodDelete, nodes+"/"+file, nil)
+	require.Less(t, status, http.StatusMultipleChoices, out)
+	takes("ada", "from the trash, as the page is read there")
+	refused("cy", "nor from the trash")
+}

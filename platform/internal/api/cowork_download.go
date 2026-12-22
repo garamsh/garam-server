@@ -41,7 +41,7 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 			return
 		}
 	}
-	release, err := s.holdPiece(c, document.Receiving)
+	release, err := s.holdPiece(r, c, document.Receiving)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -54,7 +54,10 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 	}
 	tag := `"` + f.Tag + `"`
 	asked := byteRange{to: f.Size - 1}
-	if params.Range != nil && (params.IfRange == nil || *params.IfRange == tag) {
+	// A HEAD asks what the whole would be, and a range is a GET's (RFC
+	// 9110 section 14.2).
+	head := r.Method == http.MethodHead
+	if !head && params.Range != nil && (params.IfRange == nil || *params.IfRange == tag) {
 		var satisfiable bool
 		if asked, satisfiable = rangeOf(*params.Range, f.Size); !satisfiable {
 			h.Set("Accept-Ranges", "bytes")
@@ -78,6 +81,10 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		h.Set("Content-Range", "bytes "+strconv.FormatInt(asked.from, 10)+"-"+strconv.FormatInt(asked.to, 10)+
 			"/"+strconv.FormatInt(f.Size, 10))
 		w.WriteHeader(http.StatusPartialContent)
+	}
+	if head {
+		begin()
+		return
 	}
 	// The headers wait for the first piece, so a file that is not read
 	// at all is refused.

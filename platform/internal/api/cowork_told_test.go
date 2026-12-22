@@ -129,7 +129,7 @@ func (s tellingCowork) FinishUpload(context.Context, grn.GRN, string, string) (d
 
 func (s tellingCowork) CancelUpload(context.Context, grn.GRN, string, string) error { return nil }
 
-func (s tellingCowork) HoldPiece(document.Way, grn.GRN, string) (func(), error) {
+func (s tellingCowork) HoldPiece(document.Way, grn.GRN, string, string) (func(), error) {
 	return func() {}, nil
 }
 

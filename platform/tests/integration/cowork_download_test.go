@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"log/slog"
@@ -222,6 +223,9 @@ func TestCoworkFile_ASweepTakesWhatNoRowNames(t *testing.T) {
 	h, _, _ := filed(t, under, "a.txt", []byte("one"))
 	stray := "7b0c1c3e-4a0e-4c1c-9d2a-2f0a3b1d5e11"
 	require.NoError(t, under.Put(ctx, stray, []byte("x")))
+	// Not a name this server gives.
+	other := "-backup/" + stray
+	require.NoError(t, under.Put(ctx, other, []byte("x")))
 	sweep := func(before time.Time, remove bool) []string {
 		t.Helper()
 		var found []string
@@ -234,9 +238,25 @@ func TestCoworkFile_ASweepTakesWhatNoRowNames(t *testing.T) {
 	later := time.Now().Add(time.Hour)
 	assert.Empty(t, sweep(time.Now().Add(-time.Hour), true), "a younger one is left")
 	assert.Equal(t, []string{stray}, sweep(later, false))
-	assert.Len(t, objects(t, under), 2, "listing deletes nothing")
+	assert.Len(t, objects(t, under), 3, "listing deletes nothing")
 	assert.Equal(t, []string{stray}, sweep(later, true))
 	left := objects(t, under)
-	assert.Len(t, left, 1)
+	assert.Len(t, left, 2)
 	assert.NotContains(t, left, stray)
+	assert.Contains(t, left, other)
+}
+
+// TestCoworkFile_APrefixHoldsNoObjectOfAnother lists the store of the
+// stack under a prefix that another one starts with.
+func TestCoworkFile_APrefixHoldsNoObjectOfAnother(t *testing.T) {
+	ctx := context.Background()
+	prefix := "upload/" + rand.Text() + "/"
+	base, err := fileStoreAt(prefix)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = base.Delete(context.Background(), objects(t, base)) })
+	require.NoError(t, base.Put(ctx, "p-backup/a", []byte("x")))
+	require.NoError(t, base.Put(ctx, "p/b", []byte("x")))
+	under, err := fileStoreAt(prefix + "p")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"b"}, objects(t, under))
 }

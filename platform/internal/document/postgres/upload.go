@@ -58,8 +58,8 @@ func (s *Store) WithFiles(f Files) *Store {
 }
 
 // HoldPiece implements document.FileStore.
-func (s *Store) HoldPiece(way document.Way, org grn.GRN, by string) (release func(), err error) {
-	return s.held.Hold(way, org, by)
+func (s *Store) HoldPiece(way document.Way, org grn.GRN, by, owner string) (release func(), err error) {
+	return s.held.Hold(way, org, by, owner)
 }
 
 // FilesUsage implements document.FileStore.
@@ -502,7 +502,7 @@ func (s *Store) replaceFile(ctx context.Context, q *queries, org grn.GRN, by str
 	if err := takesFile(cur); err != nil {
 		return document.Node{}, err
 	}
-	if err := document.CheckVersion(cur, int(f.blob.OverVersion)); err != nil {
+	if err := q.sameFileAs(ctx, cur, int(f.blob.OverVersion)); err != nil {
 		return document.Node{}, err
 	}
 	next := cur
@@ -518,6 +518,28 @@ func (s *Store) replaceFile(ctx context.Context, q *queries, org grn.GRN, by str
 		return document.Node{}, err
 	}
 	return next, s.keep(ctx, q, org, cur, &next, write{kind: kindFile})
+}
+
+// sameFileAs refuses an upload over version, 0 for none named, where
+// the page's file is no longer the one it had there. A version that
+// moved for another reason, as a new title, is no conflict.
+func (q *queries) sameFileAs(ctx context.Context, cur document.Node, version int) error {
+	err := document.CheckVersion(cur, version)
+	if !errors.Is(err, document.ErrConflict) {
+		return err
+	}
+	of, err := q.VersionFile(ctx, db.VersionFileParams{NodeID: mustID(cur.ID), Version: int32(version)})
+	if err != nil {
+		return pgxerr.Classify(err, "read the file of a version", document.ErrConflict, nil)
+	}
+	was := ""
+	if of.Valid {
+		was = uuidString(of)
+	}
+	if was != cur.File.ID {
+		return document.ErrConflict
+	}
+	return nil
 }
 
 // putFile makes the finished file id the one of the page, in the place

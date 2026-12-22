@@ -33,7 +33,7 @@ func TestCoworkFileBounds_AnOrganizationHoldingItsShareStopsNoOther(t *testing.T
 	for _, way := range []document.Way{document.Sending, document.Receiving} {
 		for _, by := range []string{"one", "two"} {
 			for range document.MaxPiecesOfCaller {
-				release, err := h.store.HoldPiece(way, acme, by)
+				release, err := h.store.HoldPiece(way, acme, by, by)
 				require.NoError(t, err)
 				t.Cleanup(release)
 			}

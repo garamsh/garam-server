@@ -163,7 +163,7 @@ func (s *Server) PutCoworkUploadPart(w http.ResponseWriter, r *http.Request, org
 		writeError(w, cowork.ErrUploadPart)
 		return
 	}
-	release, err := s.holdPiece(c, document.Sending)
+	release, err := s.holdPiece(r, c, document.Sending)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -202,15 +202,27 @@ func allowBody(w http.ResponseWriter) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(pieceTime))
 }
 
-// holdPiece takes a place for a piece of c in memory.
-func (s *Server) holdPiece(c *caller, way document.Way) (release func(), err error) {
-	return s.cowork.HoldPiece(way, c.org, c.user.GRN.String())
+// holdPiece takes a place for a piece of c in memory, which counts
+// against whoever answers for c too: a bot's owner, the organization
+// for one it runs.
+func (s *Server) holdPiece(r *http.Request, c *caller, way document.Way) (release func(), err error) {
+	owner := c.user.OnBehalfOf
+	switch {
+	case !owner.IsZero():
+	case isRegisteredBot(c.user):
+		if owner, err = s.ownerOf(r, c); err != nil {
+			return nil, err
+		}
+	default:
+		owner = c.user.GRN
+	}
+	return s.cowork.HoldPiece(way, c.org, c.user.GRN.String(), owner.String())
 }
 
 // readFile reads a whole file c sends in one request, held to
 // document.MaxFileBytes by the store.
 func (s *Server) readFile(w http.ResponseWriter, r *http.Request, c *caller) (data []byte, release func(), err error) {
-	if release, err = s.holdPiece(c, document.Sending); err != nil {
+	if release, err = s.holdPiece(r, c, document.Sending); err != nil {
 		return nil, nil, err
 	}
 	allowBody(w)
@@ -233,14 +245,16 @@ func (s *Server) FinishCoworkUpload(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	release, err := s.holdPiece(c, document.Sending)
+	release, err := s.holdPiece(r, c, document.Sending)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	defer release()
 	ctx, raised := s.recording(r.Context())
 	n, err := s.cowork.FinishUpload(ctx, c.org, c.user.GRN.String(), id)
+	// The first piece is read no more, and the wait for the policy
+	// service holds no place.
+	release()
 	if err != nil {
 		writeError(w, err)
 		return

@@ -83,8 +83,8 @@ func (s *uploadCowork) FilesUsage(context.Context, grn.GRN) (document.FilesUsage
 	return s.usage, nil
 }
 
-func (s *uploadCowork) HoldPiece(way document.Way, org grn.GRN, by string) (func(), error) {
-	return s.held.Hold(way, org, by)
+func (s *uploadCowork) HoldPiece(way document.Way, org grn.GRN, by, owner string) (func(), error) {
+	return s.held.Hold(way, org, by, owner)
 }
 
 func newUploadFixture(t *testing.T) (*registrationFixture, *uploadCowork, string) {
@@ -168,7 +168,7 @@ func TestCoworkUpload_ARefusalSaysWhatAClientNeeds(t *testing.T) {
 func TestCoworkUpload_NoMorePartsThanAProcessHolds(t *testing.T) {
 	f, store, token := newUploadFixture(t)
 	store.size = 1
-	release, err := store.HoldPiece(document.Sending, grn.New(grn.RootOwner, "org", "elsewhere"), "someone")
+	release, err := store.HoldPiece(document.Sending, grn.New(grn.RootOwner, "org", "elsewhere"), "someone", "someone")
 	require.NoError(t, err)
 	send := func() *httptest.ResponseRecorder {
 		return f.bearerDo(t, http.MethodPut, f.path("/cowork/uploads/"+anyUpload+"/parts/0"), "x", token)
@@ -299,4 +299,67 @@ func TestCoworkFile_WhoAsksIsDecidedOnEveryRequest(t *testing.T) {
 	store.memory[liveID] = other.Grn
 	rec = f.bearerDo(t, http.MethodGet, at, "", token)
 	assert.Equal(t, http.StatusNotFound, rec.Code, "another bot's memory")
+}
+
+// TestCoworkFile_ADownloadTakesAPlaceOfItsCallerAndTheirOwner counts,
+// while a file is sent, the places left to whoever answers for the
+// caller.
+func TestCoworkFile_ADownloadTakesAPlaceOfItsCallerAndTheirOwner(t *testing.T) {
+	f, store, token := newUploadFixture(t)
+	store.size = 4
+	at := f.path("/cowork/nodes/" + liveID + "/file")
+	elsewhere := grn.New(grn.RootOwner, "org", "elsewhere")
+	member := userGRNOf("member-sub").String()
+	left := -1
+	store.pieces = func(yield func([]byte, error) bool) {
+		var held []func()
+		for {
+			release, err := store.held.Hold(document.Receiving, elsewhere, member, member)
+			if err != nil {
+				break
+			}
+			held = append(held, release)
+		}
+		left = len(held)
+		for _, release := range held {
+			release()
+		}
+		yield([]byte("data"), nil)
+	}
+	for who, get := range map[string]func() *httptest.ResponseRecorder{
+		"the member":       func() *httptest.ResponseRecorder { return f.do(t, http.MethodGet, at, "", f.member) },
+		"the member's bot": func() *httptest.ResponseRecorder { return f.bearerDo(t, http.MethodGet, at, "", token) },
+	} {
+		store.held = document.NewHolder(document.MaxPiecesHeld)
+		left = -1
+		rec := get()
+		require.Equal(t, http.StatusOK, rec.Code, "%s: %s", who, rec.Body.String())
+		assert.Equal(t, document.MaxPiecesOfCaller-1, left, "%s: one place is the download's", who)
+	}
+
+	for range document.MaxPiecesOfCaller {
+		_, err := store.held.Hold(document.Receiving, elsewhere, member, member)
+		require.NoError(t, err)
+	}
+	rec := f.bearerDo(t, http.MethodGet, at, "", token)
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, "the owner's share is the bot's too")
+	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+}
+
+// TestCoworkFile_AHeadReadsNoPiece asks what a download would say.
+func TestCoworkFile_AHeadReadsNoPiece(t *testing.T) {
+	f, store, token := newUploadFixture(t)
+	store.size = 4
+	store.pieces = func(func([]byte, error) bool) { t.Error("a piece was read") }
+	for _, ranged := range []string{"", "bytes=0-0"} {
+		req := httptest.NewRequest(http.MethodHead, "/v1"+f.path("/cowork/nodes/"+liveID+"/file"), nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Range", ranged)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusOK, rec.Code, ranged)
+		assert.Equal(t, "4", rec.Header().Get("Content-Length"), ranged)
+		assert.NotEmpty(t, rec.Header().Get("ETag"), ranged)
+		assert.Empty(t, rec.Body.Bytes(), ranged)
+	}
 }

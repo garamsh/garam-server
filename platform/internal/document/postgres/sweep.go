@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -58,28 +57,23 @@ func (s *Store) SweepFiles(ctx context.Context, before time.Time, remove bool, f
 	return sweep()
 }
 
-// unknownObjects are those of objects that no row names. One whose name
-// is not an ID is none this server made, and no row names it.
+// unknownObjects are those of objects named as this server names one
+// that no row names. Any other name is someone else's and is left.
 func (s *Store) unknownObjects(ctx context.Context, objects []blob.Object) ([]blob.Object, error) {
-	var ids []pgtype.UUID
+	ids := make([]pgtype.UUID, 0, len(objects))
+	named := make(map[pgtype.UUID]blob.Object, len(objects))
 	for _, o := range objects {
 		if id, err := nodeID(o.Name); err == nil && uuidString(id) == o.Name {
-			ids = append(ids, id)
+			ids, named[id] = append(ids, id), o
 		}
 	}
 	unknown, err := s.reads().UnknownObjects(ctx, ids)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read what the store's objects are of", nil, nil)
 	}
-	known := map[string]bool{}
-	for _, id := range ids {
-		known[uuidString(id)] = !slices.Contains(unknown, id)
-	}
-	var out []blob.Object
-	for _, o := range objects {
-		if !known[o.Name] {
-			out = append(out, o)
-		}
+	out := make([]blob.Object, len(unknown))
+	for i, id := range unknown {
+		out[i] = named[id]
 	}
 	return out, nil
 }

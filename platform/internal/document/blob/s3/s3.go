@@ -35,7 +35,8 @@ type Config struct {
 	Endpoint string
 	Region   string
 	Bucket   string
-	// Prefix is put before every name, as written.
+	// Prefix is the folder every name is in: a "/" is put after one
+	// that ends in none, so "prod" holds nothing of "prod-backup/".
 	Prefix    string
 	AccessKey string
 	SecretKey string
@@ -79,7 +80,11 @@ func New(cfg Config) (*Store, error) {
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
-	return &Store{client: client, bucket: cfg.Bucket, prefix: cfg.Prefix, timeout: timeout}, nil
+	prefix := cfg.Prefix
+	if prefix != "" && !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
+	}
+	return &Store{client: client, bucket: cfg.Bucket, prefix: prefix, timeout: timeout}, nil
 }
 
 // Put stores data under name.

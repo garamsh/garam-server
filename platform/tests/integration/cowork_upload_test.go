@@ -817,6 +817,20 @@ func TestCoworkUpload_AReplacementTakesTheNameOnlyWhereTheTitleWasOne(t *testing
 	assert.ErrorIs(t, err, document.ErrConflict)
 	require.NoError(t, w.store.CancelUpload(ctx, w.org, w.ada, u.ID))
 
+	u, err = w.store.StartUpload(ctx, w.org, w.ada, document.UploadDraft{Name: "c2.txt", Page: n.ID, Version: n.Version})
+	require.NoError(t, err)
+	renamed := "Notes"
+	n, err = w.store.ChangeNode(ctx, w.org, w.ada, n.ID, document.NodeChange{Title: &renamed, Version: n.Version})
+	require.NoError(t, err)
+	over, err := w.store.FinishUpload(ctx, w.org, w.ada, u.ID)
+	require.NoError(t, err, "the page moved on and its file did not")
+	assert.Equal(t, n.Version+1, over.Version)
+	assert.Equal(t, "Notes", over.Title)
+	assert.Equal(t, "c2.txt", over.File.Name)
+	title = "Minutes"
+	n, err = w.store.ChangeNode(ctx, w.org, w.ada, n.ID, document.NodeChange{Title: &title, Version: over.Version})
+	require.NoError(t, err)
+
 	n, err = w.store.PutFile(ctx, w.org, w.ada, n.ID, n.Version, []byte("whole"))
 	require.NoError(t, err)
 	assert.Empty(t, n.File.Name, "a file of one request has no name")
@@ -828,6 +842,35 @@ func TestCoworkUpload_AReplacementTakesTheNameOnlyWhereTheTitleWasOne(t *testing
 	require.ErrorAs(t, err, &large)
 	assert.EqualValues(t, document.MaxFileBytes, large.Limit)
 	assert.Zero(t, w.usage(t).Reserved)
+}
+
+// TestCoworkUpload_ANewPageWaitsForItsParent finishes under a page
+// that went to the trash, then under one that is gone: both refuse, and
+// what was sent stays until the upload lapses.
+func TestCoworkUpload_ANewPageWaitsForItsParent(t *testing.T) {
+	ctx := context.Background()
+	held := &watchedStore{Store: memory.New()}
+	w := newUploadWorld(t, "uploadparent", filesIn(held))
+	for name, c := range map[string]struct {
+		purged bool
+		want   error
+	}{"in the trash": {false, document.ErrTrashed}, "gone": {true, document.ErrUnknownParent}} {
+		parent, err := w.store.CreateNode(ctx, w.org, w.ada, document.NodeDraft{Title: "Papers", Kind: document.NodePage})
+		require.NoError(t, err, name)
+		u, err := w.store.StartUpload(ctx, w.org, w.ada, document.UploadDraft{Name: "a.bin", Parent: parent.ID, Size: 3})
+		require.NoError(t, err, name)
+		require.NoError(t, w.store.PutUploadPart(ctx, w.org, w.ada, u.ID, 0, []byte("abc")), name)
+		_, err = w.store.TrashNode(ctx, w.org, w.ada, parent.ID, nil)
+		require.NoError(t, err, name)
+		if c.purged {
+			require.NoError(t, w.store.PurgeNode(ctx, w.org, w.ada, parent.ID, true, nil), name)
+		}
+		_, err = w.store.FinishUpload(ctx, w.org, w.ada, u.ID)
+		assert.ErrorIs(t, err, c.want, name)
+		kept, err := w.store.Upload(ctx, w.org, w.ada, u.ID)
+		require.NoError(t, err, name)
+		assert.Equal(t, []int{0}, kept.Parts, name)
+	}
 }
 
 // TestCoworkUpload_AFileOfTheDatabaseGivesWayToOneOfTheStore replaces a
