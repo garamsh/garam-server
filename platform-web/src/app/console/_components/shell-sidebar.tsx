@@ -676,7 +676,7 @@ export function ShellTopBar(read: Props) {
             toPalette.current = false;
             event.preventDefault();
           }}
-          className="w-75 gap-0 bg-sidebar p-0"
+          className="gap-0 bg-sidebar p-0 data-[side=left]:w-75"
         >
           <SheetTitle className="sr-only">{t("shell.sidebar")}</SheetTitle>
           <SheetDescription className="sr-only">
