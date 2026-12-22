@@ -477,6 +477,11 @@ and not in the same place on every surface.
   `listOrgRegisteredBotAccess` (`GET /v1/orgs/{org}/registered-bot-access`,
   `iam:bot.register`) answers every registered bot's access log in one
   call ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)).
+- **A Cowork write answers a token that may not read only what it
+  sent.** A bot's token without `iam:document.read` is answered those
+  values, the ID and the version
+  ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)
+  decision 12).
 - **An organization's role links, guardrails and permits are relayed
   to the policy service.** `/v1/orgs/{org}/iam-policies` serves
   `createIamPolicy`, `listIamPolicies`, `getIamPolicy`,

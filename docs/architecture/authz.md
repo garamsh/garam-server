@@ -348,7 +348,12 @@ true of the platform.
   or a role on the organization gives more. A share can be of the page
   alone (`pageOnly`): its permit names the page by `==`, its principals
   are in listings of their own that pass on that page and not under it,
-  and it gives no `manage` and counts for none. Giving a task makes one
+  and it gives no `manage` and counts for none. It answers for what the
+  page says and its values: moving, deleting or restoring the page and
+  putting one under it ask with `reach` in the context, which it does
+  not answer (`cowork.page_only`). A move that would give the mover
+  `manage` on the page needs `manage` on it already
+  (`cowork.move_gains`). Giving a task makes one
   for an assignee, and for the owner of an assigned bot, where the
   service denies them the page, and asks `document.manage` of the giver
   first
