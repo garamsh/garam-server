@@ -220,6 +220,7 @@ export function withBuiltins(
     ...BUILTINS.filter((b) => shown(b.id)).map((b) => ({
       ...b,
       name: name(b.id),
+      builtin: true,
     })),
     ...sheet,
   ];

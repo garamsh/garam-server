@@ -328,13 +328,14 @@ on hosted runners.
   `make web-image-e2e` run with `IMAGE_BUILD_CACHE=gha`
   (`tooling/make/stack.mk`), on the runner's Docker
   switched to the containerd image store by
-  `tooling/enable-containerd-image-store.sh`, so a run reuses the
-  `go mod download` and `go build` layers an earlier run of the same
-  pull request wrote (#1519). GitHub restores a cache only from the
-  run's own ref and the default branch, and every cache here is written
-  on a `refs/pull/N/merge` ref, since both workflows run on pull
-  requests alone. A new promotion pull request therefore starts cold,
-  and `release.yml`'s tag run reads no cache (#1622). The server
+  `tooling/enable-containerd-image-store.sh`, and read the layers
+  `.github/workflows/cache.yml` writes (#1519). GitHub restores a cache
+  only from the run's own ref and its base or default branch, so that
+  workflow runs on every push to `dev` and is the one writer: a cache a
+  pull request writes serves no other, and each such write took the
+  others' room in the repository's 10 GB (garam-server#106). It writes
+  the Go, Cargo and pnpm caches `ci.yml` restores as well, and checks
+  nothing. `release.yml`'s tag run reads no cache (#1622). The server
   image's `go mod download` is tried three times, 10 and 20 seconds
   apart, so a transient proxy error costs a retry rather than the run
   (#1622).
@@ -2396,6 +2397,7 @@ ADRs:
   drawers three deep, each drawer a schema for what it holds, with a
   trash, the bots' memory, a version per change, scoped search and a
   size limit; extends 0277; accepted (#2881); superseded in part by 0356
+  and 0385
 - [0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)
   — an organization pins Cowork nodes, reads its whole tree at once, and
   the web console draws its Cowork as mockup 14 does: the tree, pins,
@@ -2995,6 +2997,17 @@ ADRs:
   read again while on show; a bot is drawn by its face; a message with
   no answer says why where the server tells, and can be sent again;
   amends 0276 and 0355; accepted
+- [0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)
+  — a Cowork file is sealed in pieces of 4 MiB, each bound to its place,
+  under a key of its own that the page's key seals, and kept in an
+  S3-compatible store; without a store no new file is taken; room is
+  reserved when an upload starts, and versions, the trash, unfinished
+  uploads and deleted files count until their objects are gone, seven
+  days after their rows; the console's cookies take `__Host-`; the
+  files in
+  `cowork_files` move one at a time and are read from either place;
+  pairs with garam's 0387; supersedes 0287, 0356 and 0379 in part;
+  accepted, not built
 - [0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
   — the report kept of a connected cluster is the one accepted last,
   whatever its `observedAt`, so one sent again renews its arrival;

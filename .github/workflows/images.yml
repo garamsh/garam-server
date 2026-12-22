@@ -61,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tooling/record-runner-image.sh
-      # The layer cache ci.yml's web-e2e states, one scope per image.
+      # The layer cache ci.yml's suites state, one scope per image.
       - run: tooling/enable-containerd-image-store.sh
       - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
       # One `make` call, so the four checks share one image-build; the
