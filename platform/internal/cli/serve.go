@@ -27,6 +27,7 @@ import (
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
@@ -47,6 +48,7 @@ import (
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/pluginregistry"
 )
@@ -210,7 +212,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	documents := documentpg.New(pool, yjsEngine, keys)
+	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
+		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
+	})
+	go documents.ClearFiles(ctx, coworkFilesClearedEvery)
 	unsealed, err := newUnsealedRows(obs.registry)
 	if err != nil {
 		return err
@@ -409,7 +414,21 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// error body reaches that refusal.
 		ErrorHandlerFunc: api.BindingError,
 	})
-	return o.recoverPanics(http.MaxBytesHandler(otelhttp.NewHandler(handler, serviceAPI), maxRequestBody))
+	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(handler, serviceAPI)))
+}
+
+// boundedAPIBodies bounds each request's body before a decoder allocates
+// for it: a Cowork file sent whole and a part of one at a byte past what
+// their routes take, which they refuse in their own words, and every
+// other at maxRequestBody.
+func boundedAPIBodies(next http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", http.MaxBytesHandler(next, maxRequestBody))
+	whole := http.MaxBytesHandler(next, document.MaxFileBytes+1)
+	mux.Handle("PUT /v1/orgs/{org}/cowork/pages/{page}/file", whole)
+	mux.Handle("PUT /v1/orgs/{org}/cowork/nodes/{node}/file", whole)
+	mux.Handle("PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}", http.MaxBytesHandler(next, cowork.PieceSize+1))
+	return mux
 }
 
 // envBool reads a boolean environment variable, taking the fallback

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"runtime/debug"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -135,10 +137,11 @@ func writeError(w http.ResponseWriter, err error) {
 // withholds of err is given to w to log.
 func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	status := wire.StatusOf(errorx.KindOf(err))
+	var size *document.FileSizeError
 	switch {
 	case errors.Is(err, errBodyTooLarge):
 		status = http.StatusRequestEntityTooLarge
-	case errors.Is(err, product.ErrFileSize):
+	case errors.Is(err, product.ErrFileSize), errors.As(err, &size):
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, product.ErrFileType):
 		status = http.StatusUnsupportedMediaType
@@ -149,6 +152,10 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	var exceeded *operator.Exceeded
 	if errors.As(err, &exceeded) {
 		w.Header().Set("Retry-After", strconv.Itoa(exceeded.RetryAfterSeconds()))
+	}
+	var retry *document.RetryError
+	if errors.As(err, &retry) {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(retry.After.Seconds())))))
 	}
 	// What a client reads is never the chain's own text unless this
 	// project wrote every part of it (wire.MessageOf): a driver error
@@ -186,15 +193,17 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	// channel is told from garam down by its own code the same way
 	// (garam root ADR-0343). A mail the mail service refused is told
 	// from garam down by its own code too, since no invitation stands
-	// after it (ADR-0359). No other 503 is built with a reason, and
-	// these four name no other.
+	// after it (ADR-0359), and a store of files that does not answer from
+	// the rest of the Cowork being down by its own (ADR-0385). No other
+	// 503 is built with a reason, and these five name no other.
 	reason, ok := errorx.ReasonOf(err)
 	notApplied := status == http.StatusServiceUnavailable &&
 		(reason.Code == policyfeed.ReasonChangeNotApplied ||
 			reason.Code == policyfeed.ReasonChangeRefused)
 	notConnected := status == http.StatusServiceUnavailable && reason.Code == livechannel.ReasonNotConnected
 	mailFailed := status == http.StatusServiceUnavailable && reason.Code == mail.ReasonFailed
-	if ok && (status < http.StatusInternalServerError || notApplied || notConnected || mailFailed) {
+	filesDown := status == http.StatusServiceUnavailable && reason.Code == document.ReasonFilesUnavailable
+	if ok && (status < http.StatusInternalServerError || notApplied || notConnected || mailFailed || filesDown) {
 		body.Reason = &reason.Code
 		if reason.Path != "" {
 			body.Path = &reason.Path
@@ -211,6 +220,14 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	// ADR-0377).
 	if code, _, coded := errorx.CodeOf(err); !ok && coded && status < http.StatusInternalServerError {
 		body.Reason = &code
+	}
+	if size != nil {
+		body.Limit = &size.Limit
+	}
+	var full *document.FilesFullError
+	if errors.As(err, &full) {
+		left := full.Usage.Left()
+		body.Left, body.Returning, body.ReturnsAt = &left, &full.Usage.Returning, full.Usage.ReturnsAt
 	}
 	if recorder, ok := w.(causeRecorder); ok && !disclosed {
 		recorder.RecordCause(err)

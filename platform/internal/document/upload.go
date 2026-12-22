@@ -1,0 +1,215 @@
+package document
+
+import (
+	"context"
+	"fmt"
+	"iter"
+	"strconv"
+	"time"
+
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// A file of a page is sent in parts, each sealed and kept as one object
+// of a store beside the database (ADR-0385, garam's ADR-0387).
+
+const (
+	// UploadLasts is how long after its last part an upload lapses.
+	UploadLasts = 24 * time.Hour
+	// MaxUploads is how many uploads a person or a bot has open at once
+	// in an organization.
+	MaxUploads = 20
+	// MaxPiecesHeld is how many pieces a process holds in memory at
+	// once, those sent and those read.
+	MaxPiecesHeld = 16
+	// retryHeld is how soon a caller past MaxPiecesHeld tries again.
+	retryHeld = 2 * time.Second
+)
+
+// ReasonFilesUnavailable is the code of a store that does not answer,
+// or that this process has no settings of while files are in one.
+const ReasonFilesUnavailable = "cowork.files_unavailable"
+
+// Sentinel errors.
+var (
+	ErrFilesUnconfigured = errorx.NewWithCode(errorx.KindFailedPrecondition, "cowork.files_unconfigured",
+		"this garam has no store for files", nil)
+	ErrFilesUnavailable = errorx.NewWithReason(errorx.KindUnavailable, errorx.Reason{Code: ReasonFilesUnavailable},
+		"the store of files does not answer")
+	ErrUploadUnknown    = errorx.NewWithCode(errorx.KindNotFound, "cowork.upload_unknown", "no such upload", nil)
+	ErrUploadIncomplete = errorx.NewWithCode(errorx.KindFailedPrecondition, "cowork.upload_incomplete",
+		"a part of the file was not sent", nil)
+	// ErrUploadTarget is a draft naming no one place for its file.
+	ErrUploadTarget = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.upload_target",
+		"an upload names a page and its version, or the page a new one goes under", nil)
+	ErrUploadSize = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.upload_size", "a file's size is not negative", nil)
+	ErrUploads    = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.uploads",
+		fmt.Sprintf("a person or a bot has at most %d uploads open at once in an organization", MaxUploads),
+		map[string]string{"max": strconv.Itoa(MaxUploads)})
+	errPartUnderWay = errorx.NewWithCode(errorx.KindAborted, "cowork.upload_part_busy", "the part is being sent already", nil)
+	errPiecesHeld   = errorx.New(errorx.KindUnavailable, "as many parts of files are under way as this process takes")
+)
+
+// RetryError is a refusal that passes, with when to try again.
+type RetryError struct {
+	error
+	After time.Duration
+}
+
+// Unwrap answers the refusal.
+func (e *RetryError) Unwrap() error { return e.error }
+
+// PartUnderWay refuses a part that another call is storing, or may
+// still be, for that long.
+func PartUnderWay(left time.Duration) error { return &RetryError{errPartUnderWay, left} }
+
+// coded is a refusal with its code, embedded under a name that leaves
+// Error a method.
+type coded = errorx.Error
+
+// FileSizeError is a file past the most one holds.
+type FileSizeError struct {
+	coded
+	Limit int64
+}
+
+// Unwrap answers the coded refusal.
+func (e *FileSizeError) Unwrap() error { return e.coded }
+
+// TooLarge refuses a file of more than limit bytes.
+func TooLarge(limit int64) error {
+	return &FileSizeError{Limit: limit, coded: errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.file_size",
+		fmt.Sprintf("a file is at most %d bytes", limit), map[string]string{"bytes": strconv.FormatInt(limit, 10)})}
+}
+
+// FilesFullError is an upload the organization's files have no room
+// for.
+type FilesFullError struct {
+	coded
+	Usage FilesUsage
+}
+
+// Unwrap answers the coded refusal.
+func (e *FilesFullError) Unwrap() error { return e.coded }
+
+// FilesFull refuses an upload that u leaves no room for.
+func FilesFull(u FilesUsage) error {
+	return &FilesFullError{Usage: u, coded: errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.files_full",
+		"the organization's files have no room for this one", nil)}
+}
+
+// FilesUsage is what an organization's files take, in bytes.
+type FilesUsage struct {
+	// Available is whether this garam has a store for files.
+	Available bool
+	// Used is of the files of pages, of versions and of the trash,
+	// Reserved of uploads not finished, each at its whole size, and
+	// Returning of what is deleted and not yet gone from the store.
+	Used, Reserved, Returning int64
+	// ReturnsAt is when the first of Returning comes back, nil where
+	// there is none.
+	ReturnsAt *time.Time
+	// Limit is the most all of them take, and FileLimit the most one
+	// file holds.
+	Limit, FileLimit int64
+}
+
+// Left is what a new file may take.
+func (u FilesUsage) Left() int64 { return max(0, u.Limit-u.Used-u.Reserved-u.Returning) }
+
+// UploadDraft is a file about to be sent: over the file of the page
+// Page as it stood at Version, or as a new page under Parent, or
+// at the top where that is empty.
+type UploadDraft struct {
+	Name    string
+	Size    int64
+	Parent  string
+	Page    string
+	Version int
+}
+
+// Check answers the draft with its name as it is kept.
+func (d UploadDraft) Check() (UploadDraft, error) {
+	name, err := Title(d.Name)
+	if err != nil || name == "" {
+		return UploadDraft{}, cowork.ErrTitle
+	}
+	d.Name = name
+	switch {
+	case d.Size < 0:
+		return UploadDraft{}, ErrUploadSize
+	case d.Page == "" && d.Version != 0, d.Page != "" && d.Parent != "":
+		return UploadDraft{}, ErrUploadTarget
+	case d.Page != "" && d.Version < 1:
+		return UploadDraft{}, ErrVersion
+	}
+	return d, nil
+}
+
+// Upload is a file being sent, or one sent.
+type Upload struct {
+	ID   string
+	Size int64
+	// Page is the page whose file it is, or will be. Until a new page is
+	// made, New is set and it goes under Parent.
+	Page   string
+	New    bool
+	Parent string
+	// Parts are the numbers of those kept, in order.
+	Parts     []int
+	ExpiresAt time.Time
+}
+
+// FileStore keeps the files of pages. An upload is reached by who
+// started it alone, and is ErrUploadUnknown to anyone else and once it
+// lapsed.
+type FileStore interface {
+	StartUpload(ctx context.Context, org grn.GRN, by string, d UploadDraft) (Upload, error)
+	Upload(ctx context.Context, org grn.GRN, by, id string) (Upload, error)
+	// PutUploadPart keeps one part, in the place of what was sent as it
+	// before. It goes on to its end where ctx is canceled, so a sender
+	// that leaves loses no part it had sent.
+	PutUploadPart(ctx context.Context, org grn.GRN, by, id string, part int, data []byte) error
+	// FinishUpload makes the page or its version once every part is
+	// kept, and answers the page again where it did before.
+	FinishUpload(ctx context.Context, org grn.GRN, by, id string) (Node, error)
+	CancelUpload(ctx context.Context, org grn.GRN, by, id string) error
+	// PutFile sends a whole file of at most MaxFileBytes over a version
+	// of a page, 0 for the latest. It is named by the page's title.
+	PutFile(ctx context.Context, org grn.GRN, editor, id string, version int, data []byte) (Node, error)
+	// File answers a page and the bytes of its file, piece after piece.
+	// An error is the last thing it yields.
+	File(ctx context.Context, org grn.GRN, id string) (Node, iter.Seq2[[]byte, error], error)
+	FilesUsage(ctx context.Context, org grn.GRN) (FilesUsage, error)
+	// HoldPiece takes one of the MaxPiecesHeld places for a piece in
+	// memory, which release gives back, or refuses with a RetryError.
+	HoldPiece() (release func(), err error)
+}
+
+// Holder bounds the pieces a process holds in memory.
+type Holder struct{ places chan struct{} }
+
+// NewHolder constructs a Holder of n places.
+func NewHolder(n int) *Holder { return &Holder{places: make(chan struct{}, n)} }
+
+// Hold implements FileStore's HoldPiece.
+func (h *Holder) Hold() (release func(), err error) {
+	select {
+	case h.places <- struct{}{}:
+		return func() { <-h.places }, nil
+	default:
+		return nil, &RetryError{errPiecesHeld, retryHeld}
+	}
+}
+
+// FileTitle is the title a page takes with a file named name in the
+// place of the file cur has: name, where the title is that file's name,
+// and its own otherwise.
+func FileTitle(cur Node, name string) string {
+	if name != "" && cur.File != nil && cur.File.Name != "" && cur.File.Name == cur.Title {
+		return name
+	}
+	return cur.Title
+}

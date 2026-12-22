@@ -3968,6 +3968,39 @@ type CoworkFieldKind string
 type CoworkFile struct {
 	Bytes     int    `json:"bytes"`
 	MediaType string `json:"mediaType"`
+
+	// Name The file's name, as its upload gave it; absent for a file kept without one, which the page's title names.
+	Name *string `json:"name,omitempty"`
+}
+
+// CoworkFileView defines model for CoworkFileView.
+type CoworkFileView struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+	Url       string    `json:"url"`
+}
+
+// CoworkFilesUsage What the organization's files sent in parts take, in bytes (ADR-0387). `used`, `reserved` and `returning` all count against `limit`.
+type CoworkFilesUsage struct {
+	// Available Whether an upload can be started; false where garam has no file store.
+	Available bool `json:"available"`
+
+	// FileLimit The most one file holds.
+	FileLimit int64 `json:"fileLimit"`
+
+	// Limit The most the organization's files take.
+	Limit int64 `json:"limit"`
+
+	// Reserved Held for uploads that are not finished, each at its whole size.
+	Reserved int64 `json:"reserved"`
+
+	// Returning Deleted and still counted; it comes back when the store has removed it.
+	Returning int64 `json:"returning"`
+
+	// ReturnsAt When the first of `returning` comes back; absent where there is none.
+	ReturnsAt *time.Time `json:"returnsAt,omitempty"`
+
+	// Used The files of pages, of versions and of the trash.
+	Used int64 `json:"used"`
 }
 
 // CoworkFilterOperator How a condition compares. A text takes `is`, `is_not`, `contains` and `does_not_contain`, ignoring case; a number `is`, `is_not` and the four comparisons; a checkbox `is`; a date `is`, `before`, `after`, `on_or_before` and `on_or_after`, by the time it covers in the query's time zone; a person, a status and a select `is` and `is_not`; people `contains` and `does_not_contain`. Every kind but a checkbox takes `is_empty` and `is_not_empty`, which carry no value (ADR-0363).
@@ -4763,6 +4796,12 @@ type CoworkQuestionConflict struct {
 	// Kind errorx kind, e.g. `not_found`, `permission_denied`.
 	Kind string `json:"kind"`
 
+	// Left The bytes the organization's files still have room for. Present with `cowork.files_full`.
+	Left *int64 `json:"left,omitempty"`
+
+	// Limit The most bytes one file holds. Present with `cowork.file_size`.
+	Limit *int64 `json:"limit,omitempty"`
+
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
@@ -4774,6 +4813,12 @@ type CoworkQuestionConflict struct {
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
 	Resource *string `json:"resource,omitempty"`
+
+	// Returning The bytes of deleted files that are still counted. Present with `cowork.files_full`.
+	Returning *int64 `json:"returning,omitempty"`
+
+	// ReturnsAt When the first of `returning` comes back. Present with `cowork.files_full` where `returning` is not 0.
+	ReturnsAt *time.Time `json:"returnsAt,omitempty"`
 
 	// Status The HTTP status code of this answer.
 	Status int `json:"status"`
@@ -5273,10 +5318,45 @@ type CoworkTodoRunReport struct {
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type CoworkTodoStatus string
 
+// CoworkUpload defines model for CoworkUpload.
+type CoworkUpload struct {
+	// ExpiresAt When it lapses unless another part is sent.
+	ExpiresAt time.Time `json:"expiresAt"`
+	Id        string    `json:"id"`
+
+	// PartSize The bytes of each part but the last. The file has `size` divided by `partSize`, rounded up, parts, and none where it is empty.
+	PartSize int `json:"partSize"`
+
+	// Parts The numbers of the parts kept, in order.
+	Parts []int `json:"parts"`
+	Size  int64 `json:"size"`
+}
+
+// CoworkUploadDraft A file about to be sent. Without `page` it becomes a new page, under `parent` or at the top, titled `name`. With `page` it replaces that page's file, written over `version`; `page` and `version` come together, and not with `parent` (400). A replaced page takes `name` as its title only where its title is the old file's name; any other title stays.
+type CoworkUploadDraft struct {
+	// Name The file's name, kept sealed with the file: the name it is saved under, and among text formats what picks its type.
+	Name string `json:"name"`
+
+	// Page The ID of the page of kind `file` whose file is replaced.
+	Page *string `json:"page,omitempty"`
+
+	// Parent The ID of the page the new page goes under.
+	Parent *string `json:"parent,omitempty"`
+
+	// Size The file's exact size in bytes, which its parts add up to.
+	Size int64 `json:"size"`
+
+	// Version The version the file was written over.
+	Version *int `json:"version,omitempty"`
+}
+
 // CoworkUsage defines model for CoworkUsage.
 type CoworkUsage struct {
 	Bytes int64 `json:"bytes"`
-	Limit int64 `json:"limit"`
+
+	// Files What the organization's files sent in parts take, in bytes (ADR-0387). `used`, `reserved` and `returning` all count against `limit`.
+	Files *CoworkFilesUsage `json:"files,omitempty"`
+	Limit int64             `json:"limit"`
 }
 
 // CoworkVersionName defines model for CoworkVersionName.
@@ -5538,6 +5618,12 @@ type Error struct {
 	// Kind errorx kind, e.g. `not_found`, `permission_denied`.
 	Kind string `json:"kind"`
 
+	// Left The bytes the organization's files still have room for. Present with `cowork.files_full`.
+	Left *int64 `json:"left,omitempty"`
+
+	// Limit The most bytes one file holds. Present with `cowork.file_size`.
+	Limit *int64 `json:"limit,omitempty"`
+
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
@@ -5546,6 +5632,12 @@ type Error struct {
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
 	Resource *string `json:"resource,omitempty"`
+
+	// Returning The bytes of deleted files that are still counted. Present with `cowork.files_full`.
+	Returning *int64 `json:"returning,omitempty"`
+
+	// ReturnsAt When the first of `returning` comes back. Present with `cowork.files_full` where `returning` is not 0.
+	ReturnsAt *time.Time `json:"returnsAt,omitempty"`
 
 	// Status The HTTP status code of this answer.
 	Status int `json:"status"`
@@ -7694,6 +7786,9 @@ type CoworkShareID = string
 // CoworkThreadOf defines model for coworkThreadOf.
 type CoworkThreadOf = string
 
+// CoworkUploadID defines model for coworkUpload.
+type CoworkUploadID = string
+
 // CoworkViewID defines model for coworkView.
 type CoworkViewID = string
 
@@ -8090,6 +8185,18 @@ type ListCoworkCommentsParams struct {
 type ExportCoworkNodeParams struct {
 	// Format The file the page is exported to.
 	Format CoworkExportFormat `form:"format" json:"format"`
+}
+
+// GetCoworkFileParams defines parameters for GetCoworkFile.
+type GetCoworkFileParams struct {
+	// Version The version of the page whose file is read; the latest where absent.
+	Version *int `form:"version,omitempty" json:"version,omitempty"`
+
+	// Range The bytes wanted, as RFC 9110 writes them.
+	Range *string `json:"Range,omitempty"`
+
+	// IfRange An `ETag` answered earlier. `Range` applies only while it still names the bytes.
+	IfRange *string `json:"If-Range,omitempty"`
 }
 
 // ListCoworkRoomMessagesParams defines parameters for ListCoworkRoomMessages.
@@ -8642,6 +8749,9 @@ type QueryCoworkViewJSONRequestBody = CoworkViewQuery
 
 // CreateCoworkTaskJSONRequestBody defines body for CreateCoworkTask for application/json ContentType.
 type CreateCoworkTaskJSONRequestBody = CoworkTaskDraft
+
+// StartCoworkUploadJSONRequestBody defines body for StartCoworkUpload for application/json ContentType.
+type StartCoworkUploadJSONRequestBody = CoworkUploadDraft
 
 // CreateGroupJSONRequestBody defines body for CreateGroup for application/json ContentType.
 type CreateGroupJSONRequestBody = GroupCreate
@@ -9405,7 +9515,7 @@ type ServerInterface interface {
 	ExportCoworkNode(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, params ExportCoworkNodeParams)
 	// GetCoworkFile Download a file node's file. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/file)
-	GetCoworkFile(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	GetCoworkFile(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, params GetCoworkFileParams)
 	// PutCoworkFile Keep a file in a file node. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/file)
 	//
@@ -9524,6 +9634,9 @@ type ServerInterface interface {
 	// PutCoworkPageFile Keep a file in a page of kind file. Requires `iam:document.write`.
 	// (PUT /v1/orgs/{org}/cowork/pages/{page}/file)
 	PutCoworkPageFile(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID, params PutCoworkPageFileParams)
+	// ViewCoworkFile Get an address that shows a page's file in isolation. Requires `iam:document.read`.
+	// (POST /v1/orgs/{org}/cowork/pages/{page}/file/view)
+	ViewCoworkFile(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
 	// PushCoworkPageLive Send an editor's Yjs update to a page or a canvas. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/pages/{page}/live/updates)
 	PushCoworkPageLive(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
@@ -9611,6 +9724,21 @@ type ServerInterface interface {
 	//
 	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetCoworkTree(w http.ResponseWriter, r *http.Request, org Org)
+	// StartCoworkUpload Start sending a file in parts. Requires `iam:document.write` on the page the file goes to.
+	// (POST /v1/orgs/{org}/cowork/uploads)
+	StartCoworkUpload(w http.ResponseWriter, r *http.Request, org Org)
+	// CancelCoworkUpload Give an upload up. Requires `iam:document.write` on the page the file goes to.
+	// (DELETE /v1/orgs/{org}/cowork/uploads/{upload})
+	CancelCoworkUpload(w http.ResponseWriter, r *http.Request, org Org, coworkUploadID CoworkUploadID)
+	// GetCoworkUpload Read an upload and the parts it holds. Requires `iam:document.write` on the page the file goes to.
+	// (GET /v1/orgs/{org}/cowork/uploads/{upload})
+	GetCoworkUpload(w http.ResponseWriter, r *http.Request, org Org, coworkUploadID CoworkUploadID)
+	// FinishCoworkUpload Make the page or its version from an upload. Requires `iam:document.write` on the page the file goes to.
+	// (POST /v1/orgs/{org}/cowork/uploads/{upload}/finish)
+	FinishCoworkUpload(w http.ResponseWriter, r *http.Request, org Org, coworkUploadID CoworkUploadID)
+	// PutCoworkUploadPart Send one part of a file. Requires `iam:document.write` on the page the file goes to.
+	// (PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part})
+	PutCoworkUploadPart(w http.ResponseWriter, r *http.Request, org Org, coworkUploadID CoworkUploadID, part int)
 	// GetCoworkUsage How much the organization's Cowork holds. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/usage)
 	GetCoworkUsage(w http.ResponseWriter, r *http.Request, org Org)
@@ -14750,8 +14878,64 @@ func (siw *ServerInterfaceWrapper) GetCoworkFile(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCoworkFileParams
+
+	// ------------- Optional query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Range" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Range")]; found {
+		var Range string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Range", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Range", valueList[0], &Range, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Range", Err: err})
+			return
+		}
+
+		params.Range = &Range
+
+	}
+
+	// ------------- Optional header parameter "If-Range" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Range")]; found {
+		var IfRange string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Range", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Range", valueList[0], &IfRange, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Range", Err: err})
+			return
+		}
+
+		params.IfRange = &IfRange
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCoworkFile(w, r, org, coworkNodeID)
+		siw.Handler.GetCoworkFile(w, r, org, coworkNodeID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16100,6 +16284,41 @@ func (siw *ServerInterfaceWrapper) PutCoworkPageFile(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ViewCoworkFile operation middleware
+func (siw *ServerInterfaceWrapper) ViewCoworkFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "page" -------------
+	var coworkPageID CoworkPageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ViewCoworkFile(w, r, org, coworkPageID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PushCoworkPageLive operation middleware
 func (siw *ServerInterfaceWrapper) PushCoworkPageLive(w http.ResponseWriter, r *http.Request) {
 
@@ -17103,6 +17322,181 @@ func (siw *ServerInterfaceWrapper) GetCoworkTree(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCoworkTree(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartCoworkUpload operation middleware
+func (siw *ServerInterfaceWrapper) StartCoworkUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartCoworkUpload(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelCoworkUpload operation middleware
+func (siw *ServerInterfaceWrapper) CancelCoworkUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "upload" -------------
+	var coworkUploadID CoworkUploadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "upload", r.PathValue("upload"), &coworkUploadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "upload", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelCoworkUpload(w, r, org, coworkUploadID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCoworkUpload operation middleware
+func (siw *ServerInterfaceWrapper) GetCoworkUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "upload" -------------
+	var coworkUploadID CoworkUploadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "upload", r.PathValue("upload"), &coworkUploadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "upload", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCoworkUpload(w, r, org, coworkUploadID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishCoworkUpload operation middleware
+func (siw *ServerInterfaceWrapper) FinishCoworkUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "upload" -------------
+	var coworkUploadID CoworkUploadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "upload", r.PathValue("upload"), &coworkUploadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "upload", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishCoworkUpload(w, r, org, coworkUploadID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutCoworkUploadPart operation middleware
+func (siw *ServerInterfaceWrapper) PutCoworkUploadPart(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "upload" -------------
+	var coworkUploadID CoworkUploadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "upload", r.PathValue("upload"), &coworkUploadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "upload", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "part" -------------
+	var part int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "part", r.PathValue("part"), &part, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "part", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutCoworkUploadPart(w, r, org, coworkUploadID, part)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24112,6 +24506,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/export", wrapper.ExportCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/bot-read-checks", wrapper.CheckCoworkBotRead)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/published/{token}", wrapper.GetPublishedCoworkPage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/uploads", wrapper.StartCoworkUpload)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/uploads/{upload}", wrapper.CancelCoworkUpload)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/uploads/{upload}", wrapper.GetCoworkUpload)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}", wrapper.PutCoworkUploadPart)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/uploads/{upload}/finish", wrapper.FinishCoworkUpload)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages", wrapper.ListCoworkPages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages", wrapper.CreateCoworkPage)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}", wrapper.TrashCoworkPage)
@@ -24131,6 +24530,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/versions/{version}/name", wrapper.NameCoworkPageVersion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/live/updates", wrapper.PushCoworkPageLive)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/file", wrapper.PutCoworkPageFile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/file/view", wrapper.ViewCoworkFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/backlinks", wrapper.ListCoworkPageBacklinks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/room/meetings", wrapper.StartCoworkPageMeeting)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/room/meetings/{meeting}/action-items", wrapper.AddCoworkPageActionItem)

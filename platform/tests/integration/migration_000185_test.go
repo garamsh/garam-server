@@ -49,7 +49,7 @@ func TestMigration000185_APageKeepsItsPastAndIsReadBackFromTheUpgradeOn(t *testi
 	execSQL(t, p, `INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn) VALUES ($1, 5, $2, $3)`, page, update, ada)
 
 	// The store is that of the last migration.
-	require.NoError(t, m.Migrate(188))
+	require.NoError(t, m.Migrate(189))
 	store := documentpg.New(p, engine, spaceKeys(t))
 	ctx := t.Context()
 	may := liveWorld{store: store, w: registrationWorld{org: org, pool: p}}

@@ -96,6 +96,9 @@ type table struct {
 	// resize brings the size kept of a page or a copy the rows of
 	// another table belong to up to date.
 	resize func(ctx context.Context, q *queries, id pgtype.UUID) error
+	// stays is that a row is never in plaintext: Unseal leaves it, and
+	// the server before the sealing reads no file of the store.
+	stays bool
 }
 
 func resizeNode(ctx context.Context, q *queries, id pgtype.UUID) error {
@@ -150,6 +153,13 @@ var sealedTables = []table{
 	resizing(onNode("cowork_files", "node_id", "t.node_id", "0", "''",
 		column{"media_type", colFileMedia, asText}, column{"data", colFileData, asBytes},
 	), "n, t, b", resizeNode),
+	// By its own organization: a file has no page until its upload
+	// finishes, and its key is to be kept from the start of it.
+	{
+		name: "cowork_blobs", from: "cowork_blobs t", lock: "t", stays: true,
+		owner: "t.org_grn", page: "t.page_id", key: "t.id", sub: "0", row: "t.id::text",
+		columns: []column{{"file_key", colBlobKey, asGiven}, {"name", colBlobName, asGiven}, {"media_type", colBlobType, asGiven}},
+	},
 	onNode("cowork_live_states", "node_id", "t.node_id", "0", "t.revision::text", column{"state", colLiveState, asBytes}),
 	onNode("cowork_live_updates", "node_id", "t.node_id", "t.revision", "t.revision::text", column{"data", colLiveUpdate, asBytes}),
 	onNode("cowork_live_checkpoints", "node_id", "t.node_id", "t.revision", "t.revision::text", column{"state", colCheckpoint, asGiven}),
@@ -434,6 +444,9 @@ func (s *Store) Unsealed(ctx context.Context) (map[string]int64, error) {
 func (s *Store) count(ctx context.Context, condition string) (map[string]int64, error) {
 	out := map[string]int64{}
 	for _, t := range sealedTables {
+		if t.stays {
+			continue
+		}
 		by, err := s.owners(ctx, t, condition)
 		if err != nil {
 			return nil, err
@@ -667,8 +680,9 @@ const (
 	unsealPause  = time.Second
 )
 
-// Unseal writes every sealed row back in plaintext, so that the server
-// before the sealing can read them (ADR-0356 decision 11), and answers
+// Unseal writes every sealed row but a file's back in plaintext, so
+// that the server before the sealing can read them (ADR-0356 decision
+// 11), and answers
 // an error while a row is left sealed. No process may serve the api
 // meanwhile: it would go on sealing what it writes, and seal the rest
 // again once this returns.
@@ -691,7 +705,7 @@ func (s *Store) Unseal(ctx context.Context) error {
 	for pass := 1; ; pass++ {
 		for _, k := range keys {
 			for _, t := range sealedTables {
-				if t.person != k.owner.Person {
+				if t.person != k.owner.Person || t.stays {
 					continue
 				}
 				if _, err := s.rewrite(ctx, t, k.owner, k.Version, true); err != nil {

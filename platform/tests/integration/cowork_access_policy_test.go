@@ -25,6 +25,7 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
@@ -120,7 +121,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithIdentity(issuer).
 		WithPolicyRelay(&listedPolicies{}).
 		WithOrgEvents(orgeventpg.New(p)).
-		WithCowork(documentpg.New(p, yjsEngine(t), spaceKeys(t)))
+		WithCowork(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New())))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},

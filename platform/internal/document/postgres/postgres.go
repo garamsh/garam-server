@@ -25,6 +25,8 @@ type Store struct {
 	pool   *pgxpool.Pool
 	engine document.Engine
 	keys   *seal.Keyring
+	files  Files
+	held   *document.Holder
 
 	mu sync.Mutex
 	// resting is until when this process leaves an older space key be
@@ -35,7 +37,7 @@ type Store struct {
 // New constructs a Postgres-backed store whose live editing runs on
 // engine and which seals with keys.
 func New(pool *pgxpool.Pool, engine document.Engine, keys *seal.Keyring) *Store {
-	return &Store{pool: pool, engine: engine, keys: keys, resting: map[keyNeed]time.Time{}}
+	return &Store{pool: pool, engine: engine, keys: keys, held: document.NewHolder(document.MaxPiecesHeld), resting: map[keyNeed]time.Time{}}
 }
 
 // reads answers the store's statements for one operation that runs

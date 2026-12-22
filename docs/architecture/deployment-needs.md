@@ -833,9 +833,11 @@ plaintext. In this order:
 
 ## Cowork file store
 
-`serve api` reads the settings of the store and reaches it once at
-start. No file is kept there yet (ADR-0385, and garam's ADR 0387). All
-of it is optional, and without it the rest of the Cowork is untouched.
+`serve api` keeps the files of the Cowork there, sealed (ADR-0385, and
+garam's ADR 0387). It reaches the store once at start and logs what it
+answered. All of it is optional: without it no new file is taken, one
+the store holds already answers 503 `cowork.files_unavailable`, and the
+rest of the Cowork is untouched.
 
 - **An S3-compatible store**: its endpoint, region, a bucket of garam's
   own with a key prefix, and a credential limited to putting, getting,
@@ -844,7 +846,21 @@ of it is optional, and without it the rest of the Cowork is untouched.
   bucket. It is addressed by path, and a checksum is sent only where an
   operation requires one. The port's tests run against RustFS 1.1.0.
 - **A backup of the bucket** beside the database's, since neither
-  restores a file alone.
+  restores a file alone. It runs after the database's backup has ended,
+  so that it holds the objects that backup names, and keeps deleted
+  objects at least as long as the database's backups are kept.
+- **Time to clear.** Every `serve api` process deletes once a minute the
+  uploads that lapsed and the objects that are due, seven days after
+  their file. While the store does not answer they stay counted against
+  their organization.
+- **The order.** The store is set once every `serve api` process is of
+  this release: one from before it says a file in the store is missing.
+- **Going back.** The release before runs beside the tables of 000189,
+  and a key a file needs is kept from it by a foreign key. Its sealing
+  then logs `the sealing goes past an owner` for a rotated key until the
+  newer release has sealed the files again. 000189 is taken back only
+  while the store holds nothing, and neither is any migration before it.
+  `garam cowork unseal` leaves the files as they are.
 
 ## Not established
 

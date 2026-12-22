@@ -77,8 +77,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = @org_grn AND n.parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid AND n.trashed_at IS NULL
   AND (n.position, n.id) > (@after_position::text, @after_id::uuid)
   AND NOT (@without_tasks::boolean AND EXISTS (
@@ -96,8 +98,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = @org_grn AND n.trashed_at IS NOT NULL
   AND (n.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM cowork_nodes p WHERE p.id = n.parent_id AND p.trashed_at IS NOT NULL))
 ORDER BY n.trashed_at DESC, n.id
@@ -108,21 +112,21 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = @org_grn AND n.id = @id;
 
 -- name: LockNode :one
 -- A page locked to be changed. The lock lets a write of another page
 -- that names this one go on, which FOR UPDATE does not: a page's rows
--- name the page above it.
+-- name the page above it. The file is left out: see NodeFile.
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce((SELECT f.media_type FROM cowork_files f WHERE f.node_id = n.id), '')::text AS media_type,
-       (SELECT f.media_type_sealed FROM cowork_files f WHERE f.node_id = n.id) AS media_type_sealed,
-       coalesce((SELECT f.key_version FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_key_version,
-       coalesce((SELECT coalesce(octet_length(f.data_sealed), octet_length(f.data)) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = @id
 FOR NO KEY UPDATE OF n;
@@ -253,9 +257,9 @@ ORDER BY id FOR UPDATE;
 UPDATE cowork_nodes SET position = @position WHERE org_grn = @org_grn AND id = @id;
 
 -- name: InsertNode :one
-INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size,
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size, file_id,
                           key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
-VALUES (@id, @org_grn, sqlc.narg('parent'), @position, '', @kind, @author_grn, @author_grn, 0,
+VALUES (@id, @org_grn, sqlc.narg('parent'), @position, '', @kind, @author_grn, @author_grn, 0, sqlc.narg('file_id'),
         @key_version, @title_sealed, @body_sealed, @properties_sealed, @sheet_sealed, @links_sealed)
 RETURNING id, created_at, changed_at;
 
@@ -272,11 +276,18 @@ RETURNING size;
 -- name: InsertNodeVersion :exec
 -- A version of a page. It is of now where at is null, and opened_at is
 -- set on an automatic one: the time given, or now where opens is set.
-INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, editor_grn, size, at, opened_at,
+-- Its file is the page's, unless an earlier server kept one in
+-- cowork_files since. A past version kept again has the file of the one
+-- its changes were taken into: a new file is a version none are.
+INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, editor_grn, size, at, opened_at, file_id,
                                   key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed)
 VALUES (@node_id, @version, @kind, '', sqlc.narg('parent'), '', '{}', @editor_grn, @size,
         coalesce(sqlc.narg('at')::timestamptz, clock_timestamp()),
         coalesce(sqlc.narg('opened_at')::timestamptz, CASE WHEN @opens::boolean THEN clock_timestamp() END),
+        (SELECT CASE WHEN n.version > @version
+                     THEN (SELECT v.file_id FROM cowork_node_versions v WHERE v.node_id = n.id AND v.version > @version ORDER BY v.version LIMIT 1)
+                     WHEN NOT EXISTS (SELECT 1 FROM cowork_files f WHERE f.node_id = n.id) THEN n.file_id END
+         FROM cowork_nodes n WHERE n.id = @node_id),
         @key_version, @title_sealed, @body_sealed, @properties_sealed, @sheet_sealed);
 
 -- name: SetNodeVersion :exec
@@ -522,7 +533,8 @@ WITH RECURSIVE mem AS (
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
   AND (@after_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
@@ -541,22 +553,12 @@ WITH RECURSIVE sub AS (
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n JOIN sub ON sub.id = n.id
 WHERE n.trashed_at IS NULL
 ORDER BY n.changed_at DESC, n.id DESC
 LIMIT @max;
-
--- name: PutNodeFile :exec
-INSERT INTO cowork_files (node_id, media_type, data, key_version, media_type_sealed, data_sealed)
-VALUES (@node_id, '', '', @key_version, @media_type_sealed, @data_sealed)
-ON CONFLICT (node_id) DO UPDATE SET media_type = '', data = '', key_version = EXCLUDED.key_version,
-    media_type_sealed = EXCLUDED.media_type_sealed, data_sealed = EXCLUDED.data_sealed;
-
--- name: TouchNodeFile :exec
-UPDATE cowork_nodes
-SET editor_grn = @editor_grn, version = version + 1, changed_at = now()
-WHERE id = @id;
 
 -- name: GetNodeFile :one
 SELECT f.data, f.data_sealed, f.key_version FROM cowork_files f JOIN cowork_nodes n ON n.id = f.node_id
@@ -582,8 +584,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM out_of_it)
 ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
@@ -593,8 +597,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE p.org_grn = @org_grn AND n.trashed_at IS NULL AND n.reserved IS NULL
 ORDER BY p.pinned_at;
 

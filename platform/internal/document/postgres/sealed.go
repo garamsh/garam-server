@@ -45,6 +45,10 @@ const (
 	colChangeNote = "cowork_changes.note"
 	colChangeWas  = "cowork_changes.was"
 
+	colBlobKey  = "cowork_blobs.file_key"
+	colBlobName = "cowork_blobs.name"
+	colBlobType = "cowork_blobs.media_type"
+
 	colFileMedia  = "cowork_files.media_type"
 	colFileData   = "cowork_files.data"
 	colLiveState  = "cowork_live_states.state"
@@ -399,20 +403,88 @@ func (q *queries) openNode(ctx context.Context, org grn.GRN, r db.GetNodeRow) (d
 }
 
 // openFileInfo reads what the file of the page id is, nil where it has
-// none.
+// none. One in the database is the page's before one in the store: a
+// file sent to the store deletes it, so an earlier server kept it since.
 func (q *queries) openFileInfo(ctx context.Context, org grn.GRN, id string, r db.GetNodeRow) (*document.FileInfo, error) {
-	if r.MediaType == "" && r.FileKeyVersion == 0 {
+	if r.MediaType != "" || r.FileKeyVersion != 0 {
+		media, err := q.openText(ctx, ofOrg(org), id, r.FileKeyVersion, seal.Place{Column: colFileMedia}, r.MediaType, r.MediaTypeSealed)
+		if err != nil {
+			return nil, err
+		}
+		size := int(r.FileBytes)
+		if r.FileKeyVersion > 0 {
+			size -= seal.Overhead
+		}
+		return &document.FileInfo{MediaType: media, Bytes: size}, nil
+	}
+	if !r.FileID.Valid {
 		return nil, nil
 	}
-	media, err := q.openText(ctx, ofOrg(org), id, r.FileKeyVersion, seal.Place{Column: colFileMedia}, r.MediaType, r.MediaTypeSealed)
+	return q.openBlobInfo(ctx, org, db.CoworkBlob{
+		ID: r.FileID, PageID: r.ID, KeyVersion: r.BlobKeyVersion, Name: r.BlobName, MediaType: r.BlobType, Size: r.BlobSize,
+	})
+}
+
+// blobValues are what the row of a file in the store keeps sealed, its
+// type nil until its upload finishes.
+type blobValues struct {
+	key         cowork.FileKey
+	name, media string
+}
+
+// sealBlob seals what the row of the file id of the page keeps.
+func (q *queries) sealBlob(ctx context.Context, org grn.GRN, id, page pgtype.UUID, v blobValues) (version int32, key, name, media []byte, err error) {
+	p, err := q.writePage(ctx, ofOrg(org), uuidString(page))
+	if err != nil {
+		return 0, nil, nil, nil, err
+	}
+	row := uuidString(id)
+	if key, err = p.Seal(seal.Place{Column: colBlobKey, Row: row}, v.key[:]); err != nil {
+		return 0, nil, nil, nil, err
+	}
+	if v.name != "" {
+		if name, err = sealText(p, seal.Place{Column: colBlobName, Row: row}, v.name); err != nil {
+			return 0, nil, nil, nil, err
+		}
+	}
+	if v.media != "" {
+		media, err = sealText(p, seal.Place{Column: colBlobType, Row: row}, v.media)
+	}
+	return p.Version(), key, name, media, err
+}
+
+// openBlobInfo reads what the finished file b is.
+func (q *queries) openBlobInfo(ctx context.Context, org grn.GRN, b db.CoworkBlob) (*document.FileInfo, error) {
+	name, err := q.blobName(ctx, org, b)
 	if err != nil {
 		return nil, err
 	}
-	size := int(r.FileBytes)
-	if r.FileKeyVersion > 0 {
-		size -= seal.Overhead
+	media, err := q.open(ctx, ofOrg(org), uuidString(b.PageID), b.KeyVersion,
+		value{at: seal.Place{Column: colBlobType, Row: uuidString(b.ID)}, sealed: b.MediaType})
+	if err != nil {
+		return nil, err
 	}
-	return &document.FileInfo{MediaType: media, Bytes: size}, nil
+	return &document.FileInfo{ID: uuidString(b.ID), Name: name, MediaType: string(media[0]), Bytes: int(b.Size)}, nil
+}
+
+func (q *queries) blobName(ctx context.Context, org grn.GRN, b db.CoworkBlob) (string, error) {
+	name, err := q.openGiven(ctx, org, uuidString(b.PageID), b.KeyVersion, seal.Place{Column: colBlobName, Row: uuidString(b.ID)}, b.Name)
+	return string(name), err
+}
+
+// blobKey answers the key the pieces of the file b are sealed under.
+func (q *queries) blobKey(ctx context.Context, org grn.GRN, b db.CoworkBlob) (cowork.FileKey, error) {
+	held, err := q.open(ctx, ofOrg(org), uuidString(b.PageID), b.KeyVersion,
+		value{at: seal.Place{Column: colBlobKey, Row: uuidString(b.ID)}, sealed: b.FileKey})
+	if err != nil {
+		return cowork.FileKey{}, err
+	}
+	var key cowork.FileKey
+	if len(held[0]) != len(key) {
+		return cowork.FileKey{}, errorx.New(errorx.KindDataLoss, "cowork: the key of a file is not one")
+	}
+	copy(key[:], held[0])
+	return key, nil
 }
 
 // openNodes reads pages off rows of a page query.
@@ -433,8 +505,12 @@ func (q *queries) insertNode(ctx context.Context, org grn.GRN, id, parent pgtype
 	if err != nil {
 		return db.InsertNodeRow{}, err
 	}
+	var file pgtype.UUID
+	if n.File != nil {
+		file = mustID(n.File.ID)
+	}
 	row, err := q.InsertNode(ctx, db.InsertNodeParams{
-		ID: id, OrgGrn: org.String(), Parent: parent, Position: n.Position, Kind: string(n.Kind), AuthorGrn: n.Author,
+		ID: id, FileID: file, OrgGrn: org.String(), Parent: parent, Position: n.Position, Kind: string(n.Kind), AuthorGrn: n.Author,
 		KeyVersion: c.version, TitleSealed: c.title, BodySealed: c.body, PropertiesSealed: c.properties, SheetSealed: c.sheet, LinksSealed: c.links,
 	})
 	return row, pgxerr.Classify(err, "create page", nil, nil)
@@ -678,24 +754,6 @@ func (q *queries) openVersion(ctx context.Context, org grn.GRN, id string, r db.
 		v.Body = string(held[3])
 	}
 	return v, nil
-}
-
-func (q *queries) putFile(ctx context.Context, org grn.GRN, id pgtype.UUID, media string, data []byte) error {
-	page, err := q.writePage(ctx, ofOrg(org), uuidString(id))
-	if err != nil {
-		return err
-	}
-	sealedMedia, err := sealText(page, seal.Place{Column: colFileMedia}, media)
-	if err != nil {
-		return err
-	}
-	sealed, err := page.Seal(seal.Place{Column: colFileData}, data)
-	if err != nil {
-		return err
-	}
-	return pgxerr.Classify(q.PutNodeFile(ctx, db.PutNodeFileParams{
-		NodeID: id, KeyVersion: page.Version(), MediaTypeSealed: sealedMedia, DataSealed: sealed,
-	}), "keep file", nil, nil)
 }
 
 func (q *queries) fileData(ctx context.Context, org grn.GRN, id pgtype.UUID) ([]byte, error) {

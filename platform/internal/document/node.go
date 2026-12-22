@@ -47,13 +47,14 @@ const MemoryTitle = ".memory"
 
 // The limits of the tree, beside MaxContentBytes for a body.
 const (
+	// MaxFileBytes is the most a file sent in one request holds.
 	MaxFileBytes   = 8 << 20
 	MaxSearchRunes = 200
 	// ChildrenPerPage is how many pages a list of children answers.
 	ChildrenPerPage = cowork.PageSize
 	SearchResults   = 50
 	// SpaceLimitBytes is what an organization's Cowork may hold: the
-	// bytes of its pages, their versions and their files.
+	// bytes of its pages, their versions and the files in the database.
 	SpaceLimitBytes = 1 << 30
 	// TreeNodes is the most pages a tree answers (ADR-0288).
 	TreeNodes = 2000
@@ -80,10 +81,8 @@ var (
 	ErrNotTrashed     = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_trashed", "only a page in the trash is restored or deleted for good", nil)
 	ErrTrashed        = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.trashed", "a page in the trash is restored before it is changed", nil)
 	ErrNotFile        = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.not_file", "only a file page keeps a file", nil)
-	ErrFileSize       = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.file_size",
-		fmt.Sprintf("a file is at most %d MiB", MaxFileBytes>>20), map[string]string{"mib": strconv.Itoa(MaxFileBytes >> 20)})
-	ErrNoFile = errorx.NewWithCode(errorx.KindNotFound, "cowork.no_file", "the file page has no file yet", nil)
-	ErrFull   = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.full",
+	ErrNoFile         = errorx.NewWithCode(errorx.KindNotFound, "cowork.no_file", "the file page has no file yet", nil)
+	ErrFull           = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.full",
 		fmt.Sprintf("the organization's Cowork holds at most %d GiB", SpaceLimitBytes>>30), map[string]string{"gib": strconv.Itoa(SpaceLimitBytes >> 30)})
 	// ErrPageFull is a page holding as many children as one query may
 	// open (ADR-0356 decision 5).
@@ -166,6 +165,12 @@ type Node struct {
 
 // FileInfo is what a file page's file is.
 type FileInfo struct {
+	// ID is the file's in the store of files, '' for one kept in the
+	// database.
+	ID string
+	// Name is what its upload called it, '' for one kept without a name,
+	// which the page's title names.
+	Name      string
 	MediaType string
 	Bytes     int
 }
@@ -266,6 +271,7 @@ type NodeStore interface {
 	ShareStore
 	VersionStore
 	TaskStore
+	FileStore
 	// Children answers a page of the children of the page parent, '' for
 	// the top, outside the trash, by position, after the cursor.
 	// withoutTasks leaves out each task, and everything under one.
@@ -321,11 +327,6 @@ type NodeStore interface {
 	// memory, the latest change first, after the cursor, with their
 	// bodies: what a search, a backlink read and the agenda open.
 	Scan(ctx context.Context, org grn.GRN, after Cursor, max int) ([]Node, error)
-	// PutFile replaces a file page's bytes over a version; one that is
-	// not the latest is ErrConflict, and 0 names none and writes over
-	// the latest.
-	PutFile(ctx context.Context, org grn.GRN, editor, id string, version int, data []byte) (Node, error)
-	File(ctx context.Context, org grn.GRN, id string) (Node, []byte, error)
 	// Usage answers the bytes the organization's Cowork holds.
 	Usage(ctx context.Context, org grn.GRN) (int64, error)
 	// Tree answers every page outside the trash and the memory, by

@@ -20,6 +20,10 @@ var coworkFileStoreEnv = []envName{
 	envCoworkS3AccessKeyFile, envCoworkS3SecretKeyFile,
 }
 
+// coworkFilesClearedEvery is how often lapsed uploads and the objects of
+// deleted files are cleared away (ADR-0385 decision 5).
+const coworkFilesClearedEvery = time.Minute
+
 // coworkFiles is what a deployment says about Cowork files (ADR-0385).
 type coworkFiles struct {
 	// Store is nil where the deployment names no store.

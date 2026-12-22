@@ -479,8 +479,27 @@ page nothing narrows, and that what a page says is sealed
   refused (`cowork.live_update`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
-- A file node keeps one file of up to 8 MiB, and the Cowork holds at most
-  1 GiB per organization.
+- A file node keeps one file, 500 MiB at most, and an organization's
+  files take 10 GiB, both settings. Each is sealed in pieces of 4 MiB
+  under a key of its own and kept in an S3-compatible store
+  (`platform/internal/document/postgres/upload.go`; ADR-0385, and
+  garam's ADR 0387). What pages say, and the files kept in the database
+  before there was a store, take at most 1 GiB beside that. Without a
+  store no file is taken, and those in the database are read as before.
+- A file is sent as an upload of numbered parts. Its room is held from
+  the start, and a part is kept as it arrives, so one that broke off
+  goes on from `getCoworkUpload`. It lapses 24 hours after its last
+  part. The page, or its version, is made when the upload finishes. A
+  person or a bot has 20 open at once in an organization, and a bot's
+  whole upload is one of its writes. Who sends is asked about at every
+  part.
+- A file goes with the last page and version that name it. Its room is
+  back once the store has deleted its objects: seven days later, a
+  setting, or at once for an upload given up. The rows in
+  `cowork_object_deletions` are those still to delete
+  (`000189_cowork_uploads.up.sql`).
+- Not built: ranges, the file of an earlier version, a revert that takes
+  a file back, and the move of the files in the database (ADR-0385).
 - Members with `iam:document.write` pin up to 20 nodes for the whole
   organization; a pin is no version, and a reserved node or one in the
   trash is not pinned

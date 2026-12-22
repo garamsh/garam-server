@@ -3,8 +3,11 @@ package cli
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +15,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam/lib/cowork"
 
 	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 )
@@ -134,4 +140,33 @@ func TestReachCoworkFileStore_SaysAStoreThatAnswersIsReached(t *testing.T) {
 	reachCoworkFileStore(context.Background(), slog.New(slog.NewTextHandler(&log, nil)), memory.New())
 	assert.Contains(t, log.String(), "level=INFO")
 	assert.NotContains(t, log.String(), "level=WARN")
+}
+
+// TestBoundedAPIBodies_AFileAndAPartAreReadPastTheListenersBound holds
+// that a Cowork file and a part of one reach their routes, and that no
+// other body does.
+func TestBoundedAPIBodies_AFileAndAPartAreReadPastTheListenersBound(t *testing.T) {
+	read := boundedAPIBodies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+		}
+	}))
+	const org = "/v1/orgs/acme/cowork"
+	for _, c := range []struct {
+		method, path string
+		size, want   int
+	}{
+		{http.MethodPut, org + "/uploads/u/parts/0", cowork.PieceSize, http.StatusOK},
+		{http.MethodPut, org + "/uploads/u/parts/0", cowork.PieceSize + 2, http.StatusRequestEntityTooLarge},
+		{http.MethodPut, org + "/pages/p/file", document.MaxFileBytes, http.StatusOK},
+		{http.MethodPut, org + "/nodes/p/file", document.MaxFileBytes, http.StatusOK},
+		{http.MethodPut, org + "/pages/p/file", document.MaxFileBytes + 2, http.StatusRequestEntityTooLarge},
+		{http.MethodPost, org + "/uploads", 2 * maxRequestBody, http.StatusRequestEntityTooLarge},
+		{http.MethodPost, org + "/pages", 2 * maxRequestBody, http.StatusRequestEntityTooLarge},
+		{http.MethodPost, org + "/pages", maxRequestBody, http.StatusOK},
+	} {
+		rec := httptest.NewRecorder()
+		read.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, bytes.NewReader(make([]byte, c.size))))
+		assert.Equal(t, c.want, rec.Code, "%s %s of %d", c.method, c.path, c.size)
+	}
 }

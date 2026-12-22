@@ -35,7 +35,8 @@ func newCoworkCommand() *cobra.Command {
 		Short: "Write every sealed row back in plaintext, before going back a release",
 		Long: "Write every sealed row back in plaintext, so that the release " +
 			"before the sealing can serve it and migration 000186 can be " +
-			"taken back.\n\n" +
+			"taken back. A file in the store of files stays sealed, and that " +
+			"release does not know it.\n\n" +
 			"Stop every `garam serve api` first: one that runs seals what it " +
 			"writes, and seals the rest again once this ends.",
 		Args: cobra.NoArgs,
@@ -43,7 +44,7 @@ func newCoworkCommand() *cobra.Command {
 			if err := store.Unseal(ctx); err != nil {
 				return err
 			}
-			_, err := fmt.Fprintln(out, "every cowork row is in plaintext")
+			_, err := fmt.Fprintln(out, "every cowork row but those of files in the store is in plaintext")
 			return err
 		}),
 	}

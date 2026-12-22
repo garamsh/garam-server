@@ -654,8 +654,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[]) AND n.trashed_at IS NULL
 `
 
@@ -693,6 +695,11 @@ type TaskPagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 // The pages ids of the organization outside the trash.
@@ -734,6 +741,11 @@ func (q *Queries) TaskPages(ctx context.Context, arg TaskPagesParams) ([]TaskPag
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
 		); err != nil {
 			return nil, err
 		}

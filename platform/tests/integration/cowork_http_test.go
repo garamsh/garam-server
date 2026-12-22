@@ -21,6 +21,7 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
+	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
@@ -39,6 +40,7 @@ type coworkHTTP struct {
 	server  *httptest.Server
 	tokens  map[string]string
 	version map[string]int
+	store   *documentpg.Store
 }
 
 func newCoworkHTTP(t *testing.T) *coworkHTTP {
@@ -57,7 +59,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 	acme, other := orgRootGRN("acme"), orgRootGRN("other")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(other, "other")))
-	h := &coworkHTTP{t: t, tokens: map[string]string{}}
+	h := &coworkHTTP{t: t, tokens: map[string]string{}, store: documentpg.New(p, yjsEngine(t), keys).WithFiles(filesIn(memory.New()))}
 	for name, in := range map[string]grn.GRN{"ada": acme, "bob": acme, "eve": other} {
 		who := grn.New(grn.RootOwner, user.ServiceType, name)
 		require.NoError(t, users.Create(ctx, user.New(who, name)))
@@ -72,7 +74,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{}).
-		WithCowork(documentpg.New(p, yjsEngine(t), keys))
+		WithCowork(h.store)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},

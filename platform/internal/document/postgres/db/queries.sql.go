@@ -645,8 +645,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = $1 AND n.id = $2
 `
 
@@ -684,6 +686,11 @@ type GetNodeRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 func (q *Queries) GetNode(ctx context.Context, arg GetNodeParams) (GetNodeRow, error) {
@@ -718,6 +725,11 @@ func (q *Queries) GetNode(ctx context.Context, arg GetNodeParams) (GetNodeRow, e
 		&i.MediaTypeSealed,
 		&i.FileKeyVersion,
 		&i.FileBytes,
+		&i.FileID,
+		&i.BlobKeyVersion,
+		&i.BlobName,
+		&i.BlobType,
+		&i.BlobSize,
 	)
 	return i, err
 }
@@ -1167,10 +1179,10 @@ func (q *Queries) InsertMemoryPage(ctx context.Context, arg InsertMemoryPagePara
 }
 
 const insertNode = `-- name: InsertNode :one
-INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size,
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size, file_id,
                           key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
-VALUES ($1, $2, $3, $4, '', $5, $6, $6, 0,
-        $7, $8, $9, $10, $11, $12)
+VALUES ($1, $2, $3, $4, '', $5, $6, $6, 0, $7,
+        $8, $9, $10, $11, $12, $13)
 RETURNING id, created_at, changed_at
 `
 
@@ -1181,6 +1193,7 @@ type InsertNodeParams struct {
 	Position         string
 	Kind             string
 	AuthorGrn        string
+	FileID           pgtype.UUID
 	KeyVersion       int32
 	TitleSealed      []byte
 	BodySealed       []byte
@@ -1203,6 +1216,7 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertN
 		arg.Position,
 		arg.Kind,
 		arg.AuthorGrn,
+		arg.FileID,
 		arg.KeyVersion,
 		arg.TitleSealed,
 		arg.BodySealed,
@@ -1216,11 +1230,15 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertN
 }
 
 const insertNodeVersion = `-- name: InsertNodeVersion :exec
-INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, editor_grn, size, at, opened_at,
+INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, editor_grn, size, at, opened_at, file_id,
                                   key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed)
 VALUES ($1, $2, $3, '', $4, '', '{}', $5, $6,
         coalesce($7::timestamptz, clock_timestamp()),
         coalesce($8::timestamptz, CASE WHEN $9::boolean THEN clock_timestamp() END),
+        (SELECT CASE WHEN n.version > $2
+                     THEN (SELECT v.file_id FROM cowork_node_versions v WHERE v.node_id = n.id AND v.version > $2 ORDER BY v.version LIMIT 1)
+                     WHEN NOT EXISTS (SELECT 1 FROM cowork_files f WHERE f.node_id = n.id) THEN n.file_id END
+         FROM cowork_nodes n WHERE n.id = $1),
         $10, $11, $12, $13, $14)
 `
 
@@ -1243,6 +1261,9 @@ type InsertNodeVersionParams struct {
 
 // A version of a page. It is of now where at is null, and opened_at is
 // set on an automatic one: the time given, or now where opens is set.
+// Its file is the page's, unless an earlier server kept one in
+// cowork_files since. A past version kept again has the file of the one
+// its changes were taken into: a new file is a version none are.
 func (q *Queries) InsertNodeVersion(ctx context.Context, arg InsertNodeVersionParams) error {
 	_, err := q.db.Exec(ctx, insertNodeVersion,
 		arg.NodeID,
@@ -1751,7 +1772,8 @@ WITH RECURSIVE sub AS (
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n JOIN sub ON sub.id = n.id
 WHERE n.trashed_at IS NULL
 ORDER BY n.changed_at DESC, n.id DESC
@@ -1793,6 +1815,11 @@ type ListMemoryPagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 // Every page under a bot's home page, with bodies, the latest change
@@ -1835,6 +1862,11 @@ func (q *Queries) ListMemoryPages(ctx context.Context, arg ListMemoryPagesParams
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
 		); err != nil {
 			return nil, err
 		}
@@ -1851,8 +1883,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE p.org_grn = $1 AND n.trashed_at IS NULL AND n.reserved IS NULL
 ORDER BY p.pinned_at
 `
@@ -1886,6 +1920,11 @@ type ListNodePinsRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePinsRow, error) {
@@ -1926,6 +1965,11 @@ func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePi
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
 		); err != nil {
 			return nil, err
 		}
@@ -2070,8 +2114,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = $1 AND n.parent_id IS NOT DISTINCT FROM $2::uuid AND n.trashed_at IS NULL
   AND (n.position, n.id) > ($3::text, $4::uuid)
   AND NOT ($5::boolean AND EXISTS (
@@ -2118,6 +2164,11 @@ type ListPageChildrenRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 // The children of a page, or of the top where parent is null, outside
@@ -2169,6 +2220,11 @@ func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenPara
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
 		); err != nil {
 			return nil, err
 		}
@@ -2185,8 +2241,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = $1 AND n.trashed_at IS NOT NULL
   AND (n.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM cowork_nodes p WHERE p.id = n.parent_id AND p.trashed_at IS NOT NULL))
 ORDER BY n.trashed_at DESC, n.id
@@ -2227,6 +2285,11 @@ type ListPageTrashRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 // The pages in the trash whose parent is not, the latest trashed first.
@@ -2268,6 +2331,11 @@ func (q *Queries) ListPageTrash(ctx context.Context, arg ListPageTrashParams) ([
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
 		); err != nil {
 			return nil, err
 		}
@@ -2291,8 +2359,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
-       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
 WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM out_of_it)
 ORDER BY n.position COLLATE "C", n.id
 LIMIT $2
@@ -2333,6 +2403,11 @@ type ListPageTreeRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 // Every page outside the trash and the bots' memory, with the memory
@@ -2376,6 +2451,11 @@ func (q *Queries) ListPageTree(ctx context.Context, arg ListPageTreeParams) ([]L
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
 		); err != nil {
 			return nil, err
 		}
@@ -3126,10 +3206,8 @@ const lockNode = `-- name: LockNode :one
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce((SELECT f.media_type FROM cowork_files f WHERE f.node_id = n.id), '')::text AS media_type,
-       (SELECT f.media_type_sealed FROM cowork_files f WHERE f.node_id = n.id) AS media_type_sealed,
-       coalesce((SELECT f.key_version FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_key_version,
-       coalesce((SELECT coalesce(octet_length(f.data_sealed), octet_length(f.data)) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.id = $2
 FOR NO KEY UPDATE OF n
@@ -3169,11 +3247,16 @@ type LockNodeRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 // A page locked to be changed. The lock lets a write of another page
 // that names this one go on, which FOR UPDATE does not: a page's rows
-// name the page above it.
+// name the page above it. The file is left out: see NodeFile.
 func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow, error) {
 	row := q.db.QueryRow(ctx, lockNode, arg.OrgGrn, arg.ID)
 	var i LockNodeRow
@@ -3206,6 +3289,11 @@ func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow
 		&i.MediaTypeSealed,
 		&i.FileKeyVersion,
 		&i.FileBytes,
+		&i.FileID,
+		&i.BlobKeyVersion,
+		&i.BlobName,
+		&i.BlobType,
+		&i.BlobSize,
 	)
 	return i, err
 }
@@ -3828,30 +3916,6 @@ func (q *Queries) PutLiveCheckpoint(ctx context.Context, arg PutLiveCheckpointPa
 	return err
 }
 
-const putNodeFile = `-- name: PutNodeFile :exec
-INSERT INTO cowork_files (node_id, media_type, data, key_version, media_type_sealed, data_sealed)
-VALUES ($1, '', '', $2, $3, $4)
-ON CONFLICT (node_id) DO UPDATE SET media_type = '', data = '', key_version = EXCLUDED.key_version,
-    media_type_sealed = EXCLUDED.media_type_sealed, data_sealed = EXCLUDED.data_sealed
-`
-
-type PutNodeFileParams struct {
-	NodeID          pgtype.UUID
-	KeyVersion      int32
-	MediaTypeSealed []byte
-	DataSealed      []byte
-}
-
-func (q *Queries) PutNodeFile(ctx context.Context, arg PutNodeFileParams) error {
-	_, err := q.db.Exec(ctx, putNodeFile,
-		arg.NodeID,
-		arg.KeyVersion,
-		arg.MediaTypeSealed,
-		arg.DataSealed,
-	)
-	return err
-}
-
 const putNodeShare = `-- name: PutNodeShare :exec
 INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by, page_only) VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role
@@ -4222,7 +4286,8 @@ WITH RECURSIVE mem AS (
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
+       NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
   AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
@@ -4267,6 +4332,11 @@ type ScanPagesRow struct {
 	MediaTypeSealed  []byte
 	FileKeyVersion   int32
 	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
 }
 
 // The pages outside the trash and the bots' memory, the latest change
@@ -4316,6 +4386,11 @@ func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPag
 			&i.MediaTypeSealed,
 			&i.FileKeyVersion,
 			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
 		); err != nil {
 			return nil, err
 		}
@@ -4701,22 +4776,6 @@ func (q *Queries) Subtree(ctx context.Context, arg SubtreeParams) ([]SubtreeRow,
 		return nil, err
 	}
 	return items, nil
-}
-
-const touchNodeFile = `-- name: TouchNodeFile :exec
-UPDATE cowork_nodes
-SET editor_grn = $1, version = version + 1, changed_at = now()
-WHERE id = $2
-`
-
-type TouchNodeFileParams struct {
-	EditorGrn string
-	ID        pgtype.UUID
-}
-
-func (q *Queries) TouchNodeFile(ctx context.Context, arg TouchNodeFileParams) error {
-	_, err := q.db.Exec(ctx, touchNodeFile, arg.EditorGrn, arg.ID)
-	return err
 }
 
 const trashedAtMoment = `-- name: TrashedAtMoment :one
