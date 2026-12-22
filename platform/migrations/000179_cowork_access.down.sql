@@ -164,6 +164,7 @@ ALTER TABLE policy_outbox ADD CONSTRAINT policy_outbox_set_aside_check CHECK (
 
 DROP FUNCTION policy_document_shut(uuid);
 DROP FUNCTION cowork_shares_an_org(text, text);
+DROP FUNCTION cowork_reach(uuid);
 DROP FUNCTION cowork_managers(uuid);
 DROP FUNCTION cowork_list_rank(uuid, text);
 DROP FUNCTION cowork_role_rank(text);

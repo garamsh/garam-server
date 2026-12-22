@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -40,8 +42,10 @@ type pageFacts struct {
 // service's answer to the document actions on the page, as the role
 // the strongest of them makes, and whether the page holds shares of
 // its own (ADR-0363 decision 9), with the sheet of the page above it,
-// which says what of its values it is shown with. The answers are asked
-// in batches.
+// which says what of its values it is shown with. A bot's delegated token
+// holds no action its scope does not name, as mayOn holds it to: only the
+// read is taken as given, the page being in the answer. The answers are
+// asked in batches.
 func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (map[string]pageFacts, error) {
 	out := make(map[string]pageFacts, len(nodes))
 	if len(nodes) == 0 {
@@ -67,7 +71,9 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 		for i, n := range chunk {
 			allowed := decisions[i*per : (i+1)*per]
 			role, _ := cowork.RoleFrom(func(a cowork.Action) bool {
-				return allowed[slices.Index(actions, a)].Allowed
+				inScope := c.user.OnBehalfOf.IsZero() || a == cowork.ActionRead ||
+					identity.RequireScope(c.user.Scope, documentActions[a]) == nil
+				return inScope && allowed[slices.Index(actions, a)].Allowed
 			})
 			out[n.ID] = pageFacts{access: apigen.CoworkPageAccess{Role: apigen.CoworkShareRole(role)}}
 		}
@@ -452,13 +458,23 @@ func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request,
 
 // writableUnder is the pages under the page id that a change to its sheet
 // would take a value from and the caller may write: the others keep the
-// value, and nothing in the answer says there is one (ADR-0373).
-func (s *Server) writableUnder(r *http.Request, c *caller, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) ([]string, error) {
-	ids, err := s.cowork.Unfitted(r.Context(), c.org, id, sheet)
-	if err != nil || len(ids) == 0 {
+// value, and nothing in the answer says there is one (ADR-0373). Each is
+// with the reach it had before the caller was asked.
+func (s *Server) writableUnder(r *http.Request, c *caller, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) (map[string]string, error) {
+	reach, err := s.cowork.Unfitted(r.Context(), c.org, id, sheet)
+	if err != nil || len(reach) == 0 {
 		return nil, err
 	}
-	return visible(s, r, c, org.ActionDocumentWrite, ids, func(id string) grn.GRN { return docOf(c.org, id) })
+	ids, err := visible(s, r, c, org.ActionDocumentWrite, slices.Sorted(maps.Keys(reach)),
+		func(id string) grn.GRN { return docOf(c.org, id) })
+	if err != nil {
+		return nil, err
+	}
+	writable := make(map[string]string, len(ids))
+	for _, id := range ids {
+		writable[id] = reach[id]
+	}
+	return writable, nil
 }
 
 // ChangeCoworkPageSheet replaces what a page says of its children.

@@ -96,6 +96,22 @@ LANGUAGE sql STABLE AS $$
           WHERE up.listed_only AND cowork_list_rank(up.id, o.user_grn) < cowork_role_rank('manage'))
 $$;
 
+-- Who the lists and shares of a page and of every page above it reach, as
+-- one value that is another once any of them changes: what a caller was
+-- asked about a page under holds while it is the same.
+CREATE FUNCTION cowork_reach(p_node uuid) RETURNS text
+LANGUAGE sql STABLE AS $$
+    WITH RECURSIVE up AS (
+        SELECT n.id, n.parent_id, n.listed_only, 1 AS depth FROM cowork_nodes n WHERE n.id = p_node
+        UNION ALL
+        SELECT n.id, n.parent_id, n.listed_only, up.depth + 1 FROM up JOIN cowork_nodes n ON n.id = up.parent_id
+    )
+    SELECT md5(coalesce(string_agg(up.id || ' ' || up.listed_only || ' ' || coalesce((
+        SELECT string_agg(s.recipient_grn || ' ' || s.role, ' ' ORDER BY s.recipient_grn)
+        FROM cowork_shares s WHERE s.node_id = up.id), ''), '|' ORDER BY up.depth), ''))
+    FROM up
+$$;
+
 ALTER TABLE policy_outbox DROP CONSTRAINT policy_outbox_entity_type_check;
 
 ALTER TABLE policy_outbox ADD CONSTRAINT policy_outbox_entity_type_check
@@ -423,15 +439,22 @@ CREATE TRIGGER policy_outbox_org_default
     FOR EACH ROW EXECUTE FUNCTION policy_outbox_track_org_default();
 
 -- A member who leaves an organization takes their shares of its pages
--- with them, and a page shared only to those listed that is left with
--- nobody to manage it (cowork.no_manager) is given somebody: at the top,
--- or under no other such page, an owner of the organization, and under
--- another one who manages that one, since nobody holds more on a page
--- than the lists above it give. They are listed with manage, shared by
--- the organization itself, which is the record of it.
+-- with them. A page shared only to those listed whose list gave them
+-- manage, by name or through a team, and gives it to no member who stays
+-- is given somebody (cowork.no_manager), also where a list above it had
+-- held them lower: at the top, or under no other such page, an owner of
+-- the organization, and under another one who manages that one, since
+-- nobody holds more on a page than the lists above it give, or, where
+-- nobody does for now, whom its list gives manage. They are listed with
+-- manage, shared by the organization itself, which is the record of it.
+-- Every other page is left as it is: one a member who stays is listed to
+-- manage is theirs again once the lists above let them, and one the
+-- member who leaves was not listed to manage does not change hands
+-- because they go.
 CREATE FUNCTION cowork_keep_a_manager() RETURNS trigger
 LANGUAGE plpgsql VOLATILE AS $$
 DECLARE
+    v_theirs uuid[];
     v_page record;
     v_who text;
 BEGIN
@@ -439,6 +462,11 @@ BEGIN
     -- same lock, so two that leave together, or one that leaves while a
     -- list changes, each see what the other left.
     PERFORM pg_advisory_xact_lock(hashtextextended(OLD.org_grn, 0));
+
+    v_theirs := ARRAY(
+        SELECT n.id FROM cowork_nodes n
+        WHERE n.org_grn = OLD.org_grn AND n.listed_only
+          AND cowork_list_rank(n.id, OLD.user_grn) = cowork_role_rank('manage'));
 
     DELETE FROM cowork_shares s USING cowork_nodes n
     WHERE n.id = s.node_id AND n.org_grn = OLD.org_grn AND s.recipient_grn = OLD.user_grn;
@@ -453,15 +481,23 @@ BEGIN
             SELECT n.id, n.listed_only, CASE WHEN t.listed_only THEN t.id ELSE t.above END, t.depth + 1
             FROM tree t JOIN cowork_nodes n ON n.parent_id = t.id
         )
-        SELECT id, above FROM tree WHERE listed_only ORDER BY depth, id
+        SELECT id, above FROM tree WHERE id = ANY(v_theirs) ORDER BY depth, id
     LOOP
-        CONTINUE WHEN EXISTS (SELECT 1 FROM cowork_managers(v_page.id));
+        CONTINUE WHEN EXISTS (
+            SELECT 1 FROM org_members m
+            WHERE m.org_grn = OLD.org_grn AND cowork_list_rank(v_page.id, m.user_grn) = cowork_role_rank('manage'));
         SELECT m.user_grn INTO v_who FROM org_members m
         WHERE m.org_grn = OLD.org_grn
           AND CASE WHEN v_page.above IS NULL THEN m.role = 'owner'
                    ELSE m.user_grn IN (SELECT c.user_grn FROM cowork_managers(v_page.above) c) END
         ORDER BY m.suspended_at IS NOT NULL, m.created_at, m.user_grn
         LIMIT 1;
+        IF v_who IS NULL THEN
+            SELECT s.recipient_grn INTO v_who FROM cowork_shares s
+            WHERE s.node_id = v_page.above AND s.role = 'manage'
+            ORDER BY s.shared_at, s.recipient_grn
+            LIMIT 1;
+        END IF;
         CONTINUE WHEN v_who IS NULL;
         INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by)
         VALUES (v_page.id, v_who, 'manage', OLD.org_grn)

@@ -75,9 +75,10 @@ say.
    kept: the list of a page's shares answers the role as it was given,
    and `access.role`, and the `role` of what is shared with a caller, the
    role that is held. Raising the list above lets the share give what it
-   says. `access.role` is the page's: a delegated token of a scope that
-   only reads is still refused a write its bot's role would allow, and
-   the scope is the token's to tell.
+   says. For a bot that presents a delegated token `access.role` is what the
+   token may do: the strongest role each of whose actions both the page
+   allows and the token's scope names. It is `view` at the least, the page
+   being in the answer.
 
    Policies the platform writes carry the prefix `doc-`. Every
    policy ID `grn:<org>/policy/doc-…` is written by the platform with
@@ -132,31 +133,52 @@ say.
    `view` and `manage` join `comment` and `edit` as roles, and an empty
    role is `edit` (`cowork.ParseRole`).
 6. **`cowork.no_manager` and "only those listed".** A page that is
-   listed only has a manager: a member of the organization whom its list
+   listed only is managed by the members of the organization whom its list
    and the list of every restricted page above it give manage, by name or
    through a team. A role on the organization makes nobody one. Turning
-   "only those listed" on adds the caller with manage. A change that
-   would newly leave a restricted page, the one changed or one under it,
-   without a manager is refused whole, 400 `cowork.no_manager`: setting a
-   list, lowering a role on it, moving a page and deleting a team. The
-   answer does not name the page, which the caller may not read. The
-   change is refused and nobody is listed in its place, because the
-   caller would then be given a page its list keeps from them by lowering
-   somebody else.
+   "only those listed" on adds the caller with manage.
 
-   A member who leaves the organization is not refused. The database
-   gives each page they leave without a manager one, from the top down:
-   the oldest owner on a page under no other restricted one, and on a
-   page under one a member who manages that one, unsuspended before
-   suspended. It is a share whose `shared_by` is the organization.
+   - **The page that is changed keeps a manager.** A list that would leave
+     its own page with none is refused whole, 400 `cowork.no_manager`.
+   - **Taking access away is not refused for a page below.** Taking
+     somebody off a list above, lowering them there, turning "only those
+     listed" on above, and taking somebody out of a team go through
+     whatever is under the page. A page below that is left without a
+     manager keeps its own list as it is and is given to nobody. It has no
+     manager meanwhile, an owner of the organization included, and has its
+     managers again once the list above gives them manage or is lifted, or
+     somebody joins the team. A refusal would let anyone who makes a page
+     under another keep their access to that one, for a reason its manager
+     cannot see; giving the page to the manager above would hand them a
+     page that was kept from them, by lowering whoever holds it.
+   - **A move and a team's deletion are refused** with 400
+     `cowork.no_manager` where they would newly leave a restricted page
+     without a manager. A move puts somebody else's page where they do not
+     reach it, and a team's deletion takes the line itself off the lists,
+     so nothing would bring the manager back. For that reason a team is
+     not deleted either while it is the only one a restricted page's list
+     gives manage to, held lower by a list above or left without a member
+     as it may be. The refusal of a move tells the caller that there is a
+     page under the one they move that they may not see, and neither its
+     name nor how many there are. A restore only takes restrictions above a
+     page away or puts it back under those it had, so it leaves no page
+     without a manager; it is refused as decision 10 says.
+   - **A member who leaves the organization hands on what was theirs.**
+     The database goes over the restricted pages whose list gave the member
+     manage, by name or through a team, from the top down, those among them
+     that a list above had left with no manager. One whose list gives
+     manage to nobody who stays is given a manager: the oldest owner on a
+     page under no other restricted one, and on a page under one a member
+     who manages that one, unsuspended before suspended, or, where nobody
+     does for now, whom its list gives manage. It is a share whose
+     `shared_by` is the organization. No other page changes hands: the page
+     of a team that has no member stays as it is when somebody else leaves.
+   - **The trash counts.** A page in the trash keeps its list and its place
+     under the page above it, so a move is refused for it and a member who
+     leaves hands it on as if it stood.
 
-   What is not covered is as follows. A manager who is suspended is still
-   the manager, and holds nothing until the suspension ends. Taking the
-   last member out of a team that is the only manager of a page is not
-   refused. In both, nobody manages the page meanwhile, an owner of the
-   organization included, until the suspension is lifted or a member is
-   put in the team; the next member who leaves the organization also
-   gives a page a team left empty a manager.
+   A manager who is suspended is still the manager, and holds nothing
+   until the suspension ends.
 7. **The default role.** `orgs.cowork_default_role` is `view`, `comment`
    or `edit`, `edit` by default, set by `updateOrg` as
    `coworkDefaultRole`, which answers after the permit is written.
@@ -174,7 +196,7 @@ say.
    - A stream is asked `document.read` again at each keep-alive and is
      closed when the answer is no.
    - Deleting a team that is the one to manage a listed page is 400
-     `cowork.no_manager`; otherwise its shares go in the same
+     `cowork.no_manager` (decision 6); otherwise its shares go in the same
      transaction. A member's leaving locks those pages first.
    - A move or a restore that changes the restricted ancestors of a
      page asks `document.manage`; a restore to the top asks what
@@ -235,7 +257,11 @@ say.
      under the organization's lock, and refuse with
      `cowork.subtree_changed` where they are not the ones the caller was
      asked about. Setting a list, publishing, trashing and purging take
-     the same lock.
+     the same lock. So does whatever changes who is in the organization, a
+     team or a project, or deletes a team, a user or the organization, and
+     each takes it before any row: a list marks the people and bots it
+     names for the feed while it holds the lock, and those changes mark
+     the same ones.
    - A public link keeps the restricted pages its page was under when it
      was made (`cowork_publications.restricted`), and answers nothing
      while the page is under another. The trash takes the links of its
@@ -244,6 +270,10 @@ say.
      version of each page, in the pages under it that the editor may
      write. The others keep theirs: the editor cannot see that they are
      there, so the change is neither refused nor said to have left any.
+     Which pages those are is asked before the change, so the change takes
+     the organization's lock and leaves alone a page whose restrictions or
+     shares, or those of a page above it, are not the ones the editor was
+     asked about.
      A value no column reads is not shown and stands in the way of no
      save, and it is shown again once a column reads it.
    - A copy of a personal page is read while its owner and the reader are
@@ -259,6 +289,11 @@ say.
 
 ## Rejected alternatives
 
+- **Refuse a change of a list that leaves a page below without a
+  manager.** It was built so until the fifth review: a co-manager's
+  private page then kept them on the list above it for good.
+- **Give a page left without a manager to whoever manages the page above
+  it.** Lowering somebody would then be a way to read their pages.
 - **Refuse a share that gives more than the lists above it.** A list
   lowered later would leave the same share in place, so the cap has to
   hold in any case, and the refusal would tell the sharer a role on a
@@ -293,6 +328,9 @@ say.
 - ADR-0356 decision 9 says the owner sharing a bot's home with the
   organization narrows the home forbid to the memory page. No field of
   `CoworkShareList` says it, so the forbid stays on the whole home.
+- A restricted page can be without a manager while the list above it, or a
+  team that is empty, lets nobody manage it. Its readers read on as its
+  list and those above it say, and nobody changes its list until then.
 - `PermissionResourceType` has no `document`, so the permission check
   asks `iam:document.comment` on the organization only.
 - A memory page the platform creates for a bot reaches the service

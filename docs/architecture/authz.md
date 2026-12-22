@@ -334,11 +334,13 @@ true of the platform.
   alone. The role a principal holds on a page does not exceed the role
   given them by the list of the page, or of any page above it, that is
   listed only, whether a share of a page above or below, the default role
-  or a role on the organization gives more. No change to a list, a move or
-  a team's deletion leaves a page that is listed only without a member who
-  holds `document.manage` under that rule (`cowork.no_manager`); one whose
-  only manager is suspended, or whose managing team is emptied, has none
-  meanwhile. A restriction the service refuses for good leaves the page
+  or a role on the organization gives more. A page that is listed only
+  keeps a member who holds `document.manage` under that rule through a
+  change of its own list, a move and a team's deletion, which are refused
+  otherwise (`cowork.no_manager`). It has none while a list above it holds
+  its managers lower, its managing team is empty or its only manager is
+  suspended: taking access away is not refused for it, and nobody is
+  given it. A restriction the service refuses for good leaves the page
   and what is under it out of the service, which denies them to everyone.
   Not built: the owner
   sharing a bot's home with the organization does not narrow the home's

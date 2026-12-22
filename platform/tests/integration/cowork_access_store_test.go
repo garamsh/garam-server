@@ -2,6 +2,9 @@ package integration_test
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,6 +12,9 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // TestCoworkAccess_AMoveHoldsToTheRestrictionsItsCallerWasAskedAbout
@@ -207,4 +213,209 @@ func TestCoworkAccess_AMemberWhoLeavesIsReplacedFromTheTopDown(t *testing.T) {
 	execSQL(t, f.pool, `DELETE FROM org_members WHERE user_grn = $1`, lee)
 	assert.Equal(t, []string{f.owner}, managers(top.ID), "at the top it is an owner")
 	assert.Equal(t, []string{f.owner}, managers(low.ID), "who then manages what is under it")
+}
+
+// The members of the organization newLeavers makes, beside its owner.
+const (
+	leaverKim = outboxUser2
+	leaverLee = "grn:root/iam/user/lee"
+	leaverMoe = "grn:root/iam/user/moe"
+)
+
+func newLeavers(t *testing.T) *accessFeed {
+	t.Helper()
+	f := newAccessFeed(t)
+	execSQL(t, f.pool, `UPDATE org_members SET role = 'owner' WHERE user_grn = $1`, f.owner)
+	for _, who := range []string{leaverKim, leaverLee, leaverMoe} {
+		execSQL(t, f.pool, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'n', now(), now()) ON CONFLICT DO NOTHING`, who)
+		execSQL(t, f.pool, `INSERT INTO org_members (org_grn, user_grn, role, created_at) VALUES ($1, $2, 'member', now())`, outboxOrg, who)
+	}
+	return f
+}
+
+// leaves takes a member out of the organization as its routes do.
+func (f *accessFeed) leaves(who string) {
+	f.t.Helper()
+	g, err := grn.Parse(who)
+	require.NoError(f.t, err)
+	require.NoError(f.t, orgpg.New(f.pool).RemoveMember(context.Background(), f.org, g, ""))
+}
+
+// lists is who the list of a page gives which role, as "<name> <role>".
+func (f *accessFeed) lists(id string) []string {
+	f.t.Helper()
+	sharing, err := f.store.Sharing(context.Background(), f.org, id)
+	require.NoError(f.t, err)
+	out := []string{}
+	for _, s := range sharing.Shares {
+		out = append(out, s.Recipient[strings.LastIndex(s.Recipient, "/")+1:]+" "+string(s.Role))
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (f *accessFeed) team(id string, members ...string) string {
+	f.t.Helper()
+	team := "grn:acme/iam/group/" + id
+	execSQL(f.t, f.pool, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, $3, now(), now())`, team, outboxOrg, id)
+	for _, m := range members {
+		execSQL(f.t, f.pool, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, team, m)
+	}
+	return team
+}
+
+// setList restricts a page to the shares given and nobody else: who
+// restricts a page is put on its list, so the list is set once more.
+func (f *accessFeed) setList(id, by string, shares ...document.ShareDraft) {
+	f.t.Helper()
+	listed := true
+	for range 2 {
+		_, err := f.store.SetShares(context.Background(), f.org, by, id, shares, &listed)
+		require.NoError(f.t, err)
+	}
+}
+
+// TestCoworkAccess_WhatAMemberManagedIsHandedOnWhereAListAboveHeldThemLower
+// holds that the page of who leaves is handed on also where a list above
+// it had left it with no manager, standing or in the trash.
+func TestCoworkAccess_WhatAMemberManagedIsHandedOnWhereAListAboveHeldThemLower(t *testing.T) {
+	for name, trashed := range map[string]bool{"standing": false, "in the trash": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newLeavers(t)
+			top := f.page("Top", "")
+			low := f.page("Low", top.ID)
+			f.restrict(top.ID, leaverLee, leaverKim)
+			f.restrict(low.ID, leaverKim)
+			f.setList(top.ID, leaverLee, document.ShareDraft{Recipient: leaverLee, Role: document.RoleManage},
+				document.ShareDraft{Recipient: leaverKim, Role: document.RoleView})
+			require.Equal(t, []string{"kim manage"}, f.lists(low.ID), "lowered above, the page keeps its list")
+			if trashed {
+				_, err := f.store.TrashNode(ctx, f.org, leaverKim, low.ID, []string{low.ID})
+				require.NoError(t, err)
+			}
+			f.leaves(leaverKim)
+			if trashed {
+				_, err := f.store.RestoreNode(ctx, f.org, leaverLee, low.ID, document.NodeRestore{})
+				require.NoError(t, err)
+			}
+			assert.Equal(t, []string{"lee manage"}, f.lists(low.ID), "who manages the page above it has it")
+		})
+	}
+}
+
+// TestCoworkAccess_WhoLeavesHandsOnNoPageThatIsNotTheirs holds that a page
+// with no manager stays as it is where somebody it does not list goes, and
+// that one a member who stays is listed to manage stays theirs, held lower
+// above or not.
+func TestCoworkAccess_WhoLeavesHandsOnNoPageThatIsNotTheirs(t *testing.T) {
+	f := newLeavers(t)
+	empty := f.team("empty", leaverKim)
+	left := f.page("Left", "")
+	f.setList(left.ID, leaverKim, document.ShareDraft{Recipient: empty, Role: document.RoleManage})
+	execSQL(t, f.pool, `DELETE FROM group_members WHERE group_grn = $1`, empty)
+
+	top := f.page("Top", "")
+	both := f.page("Both", top.ID)
+	f.restrict(top.ID, f.owner, leaverKim, leaverLee)
+	f.restrict(both.ID, leaverKim, leaverLee)
+	f.setList(top.ID, f.owner, document.ShareDraft{Recipient: f.owner, Role: document.RoleManage},
+		document.ShareDraft{Recipient: leaverKim, Role: document.RoleView}, document.ShareDraft{Recipient: leaverLee, Role: document.RoleView})
+
+	f.leaves(leaverMoe)
+	assert.Equal(t, []string{"empty manage"}, f.lists(left.ID), "a stranger's leaving hands on nothing")
+	assert.Equal(t, []string{"kim manage", "lee manage"}, f.lists(both.ID))
+	f.leaves(leaverKim)
+	assert.Equal(t, []string{"empty manage"}, f.lists(left.ID), "nor does that of who is in the team no more")
+	assert.Equal(t, []string{"lee manage"}, f.lists(both.ID), "what lee is listed to manage is not given away")
+}
+
+// TestCoworkAccess_WhoManagedThroughATeamHandsItOn holds that a page whose
+// list gives manage to a team alone is handed on with the team's last
+// member, and, under a page nobody manages for now, to whom that one's
+// list gives manage, so it is not left to nobody for good.
+func TestCoworkAccess_WhoManagedThroughATeamHandsItOn(t *testing.T) {
+	f := newLeavers(t)
+	one, two := f.team("one", leaverKim), f.team("two", leaverLee)
+	top := f.page("Top", "")
+	f.setList(top.ID, leaverKim, document.ShareDraft{Recipient: one, Role: document.RoleManage})
+	under := f.page("Under", "")
+	f.setList(under.ID, leaverLee, document.ShareDraft{Recipient: two, Role: document.RoleManage}, document.ShareDraft{Recipient: leaverMoe, Role: document.RoleManage})
+	low := f.page("Low", under.ID)
+	f.setList(low.ID, leaverMoe, document.ShareDraft{Recipient: leaverMoe, Role: document.RoleManage})
+	f.setList(under.ID, leaverLee, document.ShareDraft{Recipient: two, Role: document.RoleManage}, document.ShareDraft{Recipient: leaverMoe, Role: document.RoleView})
+	execSQL(t, f.pool, `DELETE FROM group_members WHERE group_grn = $1`, two)
+
+	f.leaves(leaverKim)
+	assert.Contains(t, f.lists(top.ID), f.owner[strings.LastIndex(f.owner, "/")+1:]+" manage", "an owner has the page of the team")
+	f.leaves(leaverMoe)
+	assert.Equal(t, []string{"two manage"}, f.lists(low.ID), "the team above has it, whoever joins it")
+}
+
+// names is lists of a page, by the nickname-free end of each recipient.
+func (f *accessFeed) names(id string) []string { return f.lists(id) }
+
+// TestCoworkAccess_ASheetChangeKeepsTheValuesOfAPageRestrictedSince holds
+// that a page restricted, or shared otherwise, between the question and
+// the write keeps its value, on both ways a sheet changes, also where that
+// commits while the change waits.
+func TestCoworkAccess_ASheetChangeKeepsTheValuesOfAPageRestrictedSince(t *testing.T) {
+	ctx := context.Background()
+	f := newLeavers(t)
+	with := cowork.NewSheet()
+	with.Properties = []cowork.Definition{{ID: "points", Name: "Points", Kind: cowork.KindNumber}}
+	without := with
+	without.Properties = []cowork.Definition{}
+	for name, change := range map[string]func(board document.Node, writable map[string]string) error{
+		"page route": func(board document.Node, writable map[string]string) error {
+			_, err := f.store.ChangeSheet(ctx, f.org, f.owner, board.ID, without, board.Version, writable)
+			return err
+		},
+		"old route": func(board document.Node, writable map[string]string) error {
+			_, err := f.store.ChangeLegacy(ctx, f.org, f.owner, board.ID, document.LegacyChange{
+				Version: board.Version, Writable: writable, Sheet: func(*cowork.Sheet) cowork.Sheet { return without },
+			})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			board := f.page("Board", "")
+			board, err := f.store.ChangeSheet(ctx, f.org, f.owner, board.ID, with, board.Version, nil)
+			require.NoError(t, err)
+			card := func() document.Node {
+				n, err := f.store.CreateNode(ctx, f.org, f.owner, document.NodeDraft{Parent: board.ID, Title: "Card",
+					Properties: document.Properties{"points": json.RawMessage(`3`)}})
+				require.NoError(t, err)
+				return n
+			}
+			open, restricted, listed, during := card(), card(), card(), card()
+			f.restrict(listed.ID, f.owner, leaverKim)
+			f.restrict(during.ID, f.owner, leaverKim)
+			writable, err := f.store.Unfitted(ctx, f.org, board.ID, func(*cowork.Sheet) cowork.Sheet { return without })
+			require.NoError(t, err)
+			require.Len(t, writable, 4)
+
+			f.restrict(restricted.ID, leaverKim)
+			f.restrict(listed.ID, leaverKim)
+			held, err := f.pool.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = held.Rollback(ctx) }()
+			_, err = held.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, f.org.String())
+			require.NoError(t, err)
+			_, err = held.Exec(ctx, `DELETE FROM cowork_shares WHERE node_id = $1 AND recipient_grn = $2`, during.ID, f.owner)
+			require.NoError(t, err)
+			done := make(chan error, 1)
+			go func() { done <- change(board, writable) }()
+			f.waiting()
+			require.NoError(t, held.Commit(ctx))
+			require.NoError(t, <-done, "the change is made, and says nothing of the pages it leaves")
+
+			for id, want := range map[string]bool{open.ID: false, restricted.ID: true, listed.ID: true, during.ID: true} {
+				n, err := f.store.Node(ctx, f.org, id)
+				require.NoError(t, err)
+				_, kept := n.Properties["points"]
+				assert.Equal(t, want, kept, n.ID)
+			}
+		})
+	}
 }

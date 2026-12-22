@@ -71,12 +71,13 @@ var (
 		fmt.Sprintf("a page is shared with at most %d people and bots", MaxShares), map[string]string{"max": strconv.Itoa(MaxShares)})
 	ErrRole = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.role",
 		"a person or a team is given view, comment, edit or manage on a page, and a bot any but manage", nil)
-	// ErrNoManager is a change that would leave a page shared only to
-	// those listed with nobody to manage it (ADR-0363 decision 9), the
-	// page changed or one under it: who manages is who the lists of the
-	// page and of every such page above it all give manage (ADR-0373).
+	// ErrNoManager is a list that leaves its own page, shared only to
+	// those listed, with nobody to manage it (ADR-0363 decision 9), or a
+	// move that leaves the page moved or one under it so: who manages is
+	// who the lists of the page and of every such page above it all give
+	// manage (ADR-0373 decision 6).
 	ErrNoManager = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.no_manager",
-		"a page shared only to those listed, and each such page under it, keeps a person who can manage it: list one with manage on it and on the pages above it", nil)
+		"a page shared only to those listed keeps a person who can manage it: list one with manage on it and on the pages above it", nil)
 	ErrComment = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.comment",
 		fmt.Sprintf("a comment is 1 byte to %d KiB of text", MaxCommentBytes>>10), map[string]string{"kib": strconv.Itoa(MaxCommentBytes >> 10)})
 	// ErrUnknownShare is a share that does not exist or is not the
@@ -263,7 +264,8 @@ type ShareStore interface {
 	// SetShares makes shares who the page is shared with, by is who
 	// shares it, and listedOnly, where it is given, whether only those
 	// listed reach it. A page left shared only to those listed with no
-	// person to manage it, itself or one under it, is ErrNoManager.
+	// person to manage it is ErrNoManager; one under it that is left so is
+	// not asked about, and keeps its list.
 	SetShares(ctx context.Context, org grn.GRN, by, id string, shares []ShareDraft, listedOnly *bool) (Sharing, error)
 	// Own answers which of the pages ids hold access of their own: the
 	// ones shared with someone or shared only to those listed.

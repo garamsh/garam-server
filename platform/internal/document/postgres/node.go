@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"mime"
 	"path"
 	"slices"
@@ -699,6 +700,11 @@ func mustID(id string) pgtype.UUID {
 func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c document.LegacyChange) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "change page", func(q *db.Queries) error {
+		if c.Sheet != nil {
+			if err := q.LockMoves(ctx, org.String()); err != nil {
+				return pgxerr.Classify(err, "lock moves", nil, nil)
+			}
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
@@ -771,9 +777,12 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 // ChangeSheet implements document.NodeStore. The values the children
 // hold that the new properties no longer read are dropped from those
 // the editor may write.
-func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int, writable []string) (document.Node, error) {
+func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int, writable map[string]string) (document.Node, error) {
 	var next document.Node
 	err := s.tx(ctx, org, "change sheet", func(q *db.Queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
@@ -793,20 +802,31 @@ func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string,
 // values the properties of its sheet hold, and leaves a version by
 // editor of each one it takes a value from. Any other child keeps what
 // it has: it is shown none of it while no property defines it
-// (document.Shown), and has it again where one does.
-func refit(ctx context.Context, q *db.Queries, org grn.GRN, editor string, in document.Node, writable []string) error {
+// (document.Shown), and has it again where one does. A child whose reach
+// is another than the one writable was answered for keeps it too: it was
+// restricted, or shared otherwise, since. The organization's lock
+// (LockMoves) is held, so the reach stays as it is read.
+func refit(ctx context.Context, q *db.Queries, org grn.GRN, editor string, in document.Node, writable map[string]string) error {
 	pid, _ := nodeID(in.ID)
 	rows, err := q.ChildProperties(ctx, db.ChildPropertiesParams{OrgGrn: org.String(), Parent: pid})
 	if err != nil {
 		return pgxerr.Classify(err, "read children", nil, nil)
 	}
+	held, err := reaches(ctx, q, org, slices.Collect(maps.Keys(writable)))
+	if err != nil {
+		return err
+	}
 	for _, r := range rows {
+		id := uuidString(r.ID)
+		if reach, asked := writable[id]; !asked || held[id] != reach {
+			continue
+		}
 		props, err := decodeProperties(r.Properties)
 		if err != nil {
 			return err
 		}
 		kept := document.Fit(&in, props)
-		if len(kept) == len(props) || !slices.Contains(writable, uuidString(r.ID)) {
+		if len(kept) == len(props) {
 			continue
 		}
 		b, err := encode(kept)
@@ -826,8 +846,28 @@ func refit(ctx context.Context, q *db.Queries, org grn.GRN, editor string, in do
 	return nil
 }
 
+// reaches answers the reach of each of the pages ids, by its ID.
+func reaches(ctx context.Context, q *db.Queries, org grn.GRN, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	uuids := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		uuids[i] = mustID(id)
+	}
+	rows, err := q.NodesReach(ctx, db.NodesReachParams{OrgGrn: org.String(), Ids: uuids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who the pages reach", nil, nil)
+	}
+	for _, r := range rows {
+		out[uuidString(r.ID)] = r.Reach
+	}
+	return out, nil
+}
+
 // Unfitted implements document.NodeStore.
-func (s *Store) Unfitted(ctx context.Context, org grn.GRN, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) ([]string, error) {
+func (s *Store) Unfitted(ctx context.Context, org grn.GRN, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) (map[string]string, error) {
 	in, err := s.Node(ctx, org, id)
 	if err != nil {
 		return nil, err
@@ -838,17 +878,17 @@ func (s *Store) Unfitted(ctx context.Context, org grn.GRN, id string, sheet func
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read children", nil, nil)
 	}
-	var out []string
+	var ids []string
 	for _, r := range rows {
 		props, err := decodeProperties(r.Properties)
 		if err != nil {
 			return nil, err
 		}
 		if len(document.Fit(&in, props)) != len(props) {
-			out = append(out, uuidString(r.ID))
+			ids = append(ids, uuidString(r.ID))
 		}
 	}
-	return out, nil
+	return reaches(ctx, s.q, org, ids)
 }
 
 // ParentSheets implements document.NodeStore.

@@ -108,6 +108,13 @@ func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 			if err := q.LockGroupPages(ctx, g.String()); err != nil {
 				return 0, err
 			}
+			alone, err := q.GroupAloneIsListed(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if alone {
+				return 0, org.ErrGroupManagesPage
+			}
 			before, err := q.UnmanagedPages(ctx, g.String())
 			if err != nil {
 				return 0, err

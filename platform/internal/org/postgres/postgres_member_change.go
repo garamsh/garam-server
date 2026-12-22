@@ -191,6 +191,15 @@ func (s *Store) RemoveMember(ctx context.Context, orgGRN, userGRN grn.GRN, autho
 			}
 		}
 		q := db.New(tx)
+		// The membership goes first: what follows it reads the teams the
+		// member is in to tell the pages they managed through one
+		// (cowork_keep_a_manager).
+		n, err := q.RemoveOrgMember(ctx, db.RemoveOrgMemberParams{
+			OrgGrn: orgGRN.String(), UserGrn: userGRN.String(),
+		})
+		if err := classifyRows(n, err, op, org.ErrMemberNotFound); err != nil {
+			return err
+		}
 		if err := q.RemoveGroupMembershipsInOrg(ctx, db.RemoveGroupMembershipsInOrgParams{
 			OrgGrn: orgGRN.String(), MemberGrn: userGRN.String(),
 		}); err != nil {
@@ -201,10 +210,7 @@ func (s *Store) RemoveMember(ctx context.Context, orgGRN, userGRN grn.GRN, autho
 		}); err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
-		n, err := q.RemoveOrgMember(ctx, db.RemoveOrgMemberParams{
-			OrgGrn: orgGRN.String(), UserGrn: userGRN.String(),
-		})
-		return classifyRows(n, err, op, org.ErrMemberNotFound)
+		return nil
 	})
 }
 

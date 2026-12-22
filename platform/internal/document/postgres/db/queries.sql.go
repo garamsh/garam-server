@@ -2516,6 +2516,41 @@ func (q *Queries) NodeVersionBody(ctx context.Context, arg NodeVersionBodyParams
 	return body, err
 }
 
+const nodesReach = `-- name: NodesReach :many
+SELECT id, cowork_reach(id) AS reach FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type NodesReachParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type NodesReachRow struct {
+	ID    pgtype.UUID
+	Reach string
+}
+
+// Who the lists and shares of each page and of the pages above it reach.
+func (q *Queries) NodesReach(ctx context.Context, arg NodesReachParams) ([]NodesReachRow, error) {
+	rows, err := q.db.Query(ctx, nodesReach, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodesReachRow
+	for rows.Next() {
+		var i NodesReachRow
+		if err := rows.Scan(&i.ID, &i.Reach); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ownNodes = `-- name: OwnNodes :many
 SELECT n.id FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])
@@ -2629,6 +2664,18 @@ func (q *Queries) PageInsertPosition(ctx context.Context, arg PageInsertPosition
 	var i PageInsertPositionRow
 	err := row.Scan(&i.AfterPosition, &i.BeforePosition, &i.AfterFound)
 	return i, err
+}
+
+const pageManaged = `-- name: PageManaged :one
+SELECT EXISTS (SELECT 1 FROM cowork_managers($1::uuid))
+`
+
+// Whether a member manages the page (cowork.no_manager).
+func (q *Queries) PageManaged(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, pageManaged, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const participantName = `-- name: ParticipantName :one

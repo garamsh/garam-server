@@ -277,11 +277,13 @@ type NodeStore interface {
 	ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c LegacyChange) (Node, error)
 	// ChangeSheet replaces a page's sheet over a version.
 	// writable is as LegacyChange's.
-	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int, writable []string) (Node, error)
+	ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int, writable map[string]string) (Node, error)
 	// Unfitted answers the pages under the page id that hold a value the
 	// sheet would no longer define: the ones a change to it would take
 	// values from, so the caller asks which of them the editor may write.
-	Unfitted(ctx context.Context, org grn.GRN, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) ([]string, error)
+	// Each is with its reach, who the lists and shares of it and of the
+	// pages above it are for, which the change holds the answer to.
+	Unfitted(ctx context.Context, org grn.GRN, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) (map[string]string, error)
 	// ParentSheets answers the sheet of each of the pages ids, by its ID,
 	// nil for one with none.
 	ParentSheets(ctx context.Context, org grn.GRN, ids []string) (map[string]*cowork.Sheet, error)
@@ -490,11 +492,13 @@ type LegacyChange struct {
 	Version int
 	Patch   map[string]json.RawMessage
 	Sheet   func(cur *cowork.Sheet) cowork.Sheet
-	// Writable is the children the editor may write. A value the sheet
+	// Writable is the children the editor may write, each with the reach
+	// Unfitted answered it with before they were asked about. A value the sheet
 	// stops defining is erased, as a version, in those alone: any other
 	// child keeps it, out of sight, since the editor cannot see that it is
-	// there and was asked nothing about it.
-	Writable []string
+	// there and was asked nothing about it. So does one whose reach is
+	// another by the time the change is made.
+	Writable map[string]string
 }
 
 // CheckVersion refuses a write over version where cur has moved on:

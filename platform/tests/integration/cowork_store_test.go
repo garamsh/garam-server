@@ -3,6 +3,8 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -299,7 +301,7 @@ func TestCoworkStore_ASheetChangeDropsWhatItNoLongerReadsAndChildrenPage(t *test
 	sheet.Properties = []cowork.Definition{}
 	unfitted, err := store.Unfitted(ctx, w.org, board.ID, func(*cowork.Sheet) cowork.Sheet { return sheet })
 	require.NoError(t, err)
-	assert.Equal(t, []string{card.ID}, unfitted, "the card holds what the sheet would no longer read")
+	assert.Equal(t, []string{card.ID}, slices.Collect(maps.Keys(unfitted)), "the card holds what the sheet would no longer read")
 	before := card.Version
 	_, err = store.ChangeSheet(ctx, w.org, ada, board.ID, sheet, board.Version, unfitted)
 	require.NoError(t, err)

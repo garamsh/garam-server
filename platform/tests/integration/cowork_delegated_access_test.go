@@ -215,8 +215,7 @@ func TestDocumentAccess_ADelegatedTokenIsAskedAsTheBotAndItsOwnerOnEveryPath(t *
 		}
 	}
 	// The role a page says the bot holds is the lower of the bot's and of
-	// its owner's: ada, who may do anything, and the bot, who edits; and it
-	// is the page's, whatever the token's scope.
+	// its owner's: ada, who may do anything, and the bot, who edits.
 	for _, id := range ids {
 		assert.Equal(t, "edit", w.roleOfBot(id), "acting for a manager, an editor edits")
 	}

@@ -92,6 +92,20 @@ SELECT n.id FROM cowork_nodes n JOIN groups g ON g.org_grn = n.org_grn
 WHERE g.grn = @group_grn::text AND n.listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(n.id))
 ORDER BY n.id;
 
+-- name: GroupAloneIsListed :one
+-- Whether a page shared only to those listed has the group on its list
+-- with manage and no member of the organization otherwise, whatever the
+-- lists above it hold them to: the group's line is then all that says who
+-- the page is for.
+SELECT EXISTS (
+    SELECT 1 FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id
+    WHERE s.recipient_grn = @group_grn::text AND s.role = 'manage' AND n.listed_only
+      AND NOT EXISTS (
+          SELECT 1 FROM cowork_shares o
+              LEFT JOIN group_members g ON g.group_grn = o.recipient_grn
+              JOIN org_members m ON m.org_grn = n.org_grn AND m.user_grn IN (o.recipient_grn, g.member_grn)
+          WHERE o.node_id = n.id AND o.role = 'manage' AND o.recipient_grn <> s.recipient_grn));
+
 -- name: DeleteGroupShares :exec
 DELETE FROM cowork_shares WHERE recipient_grn = @group_grn::text;
 

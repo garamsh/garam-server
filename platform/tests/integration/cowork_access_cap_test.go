@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -55,7 +57,13 @@ func (w *accessWorld) roleOf(who, id string) string {
 // roleOfBot is the role a page answers the bot acting for ada.
 func (w *accessWorld) roleOfBot(id string) string {
 	w.t.Helper()
-	status, raw := w.asBot(http.MethodGet, pages+"/"+id, nil, "iam:document.read")
+	return w.roleOfBotAsking(id, "iam:document.read", "iam:document.comment", "iam:document.write", "iam:document.manage")
+}
+
+// roleOfBotAsking is roleOfBot with a token of the scope given.
+func (w *accessWorld) roleOfBotAsking(id string, scope ...string) string {
+	w.t.Helper()
+	status, raw := w.asBot(http.MethodGet, pages+"/"+id, nil, scope...)
 	if status == http.StatusNotFound {
 		return ""
 	}
@@ -243,43 +251,130 @@ func TestDocumentAccess_ABotIsHeldToTheListsAsAPersonIs(t *testing.T) {
 	assert.Equal(t, "view", w.roleOfBot(lowID), "nor does it hold more than its owner")
 }
 
-// TestDocumentAccess_AChangeThatLeavesNobodyToManageAPageIsRefused holds
-// ADR-0373 decision 6: a manager is who the lists of the page and of
-// every restricted page above it let manage, and a change that leaves a
-// restricted page without one is refused whole, not naming the page.
-func TestDocumentAccess_AChangeThatLeavesNobodyToManageAPageIsRefused(t *testing.T) {
+// TestDocumentAccess_AListThatLeavesItsOwnPageWithNobodyToManageItIsRefused
+// holds ADR-0373 decision 6 for the page that is changed: who manages it
+// is who its list and those of the restricted pages above it let manage.
+func TestDocumentAccess_AListThatLeavesItsOwnPageWithNobodyToManageItIsRefused(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("view")
 	top := w.page("Top", "page")["id"].(string)
-	low := w.child("Hidden budget", top)["id"].(string)
-	w.list(top, true, given{w.user("bob"), "manage"})
-	status, out := w.as("bob", http.MethodPut, nodes+"/"+low+"/sharing",
-		map[string]any{"listedOnly": true, "shares": w.shares([]given{{w.user("bob"), "manage"}})})
-	require.Equal(t, http.StatusOK, status, out)
-	require.Empty(t, w.roleOf("ada", low), "bob alone manages the lower page")
-
-	status, out = w.share(top, map[string]any{"listedOnly": true, "shares": w.shares([]given{
-		{w.user("ada"), "manage"}, {w.user("bob"), "edit"},
-	})})
-	assert.Equal(t, http.StatusBadRequest, status, "bob lowered above manages the lower page no more: %v", out)
-	assert.Contains(t, out["detail"], "keeps a person who can manage it")
-	assert.False(t, mentions(out, low) || mentions(out, "Hidden budget"), "a page ada cannot read is not named: %v", out)
-	assert.Equal(t, "manage", w.givenRole(top, w.user("bob")), "nothing of it is done")
-	assert.Equal(t, "manage", w.roleOf("bob", low))
-
-	// Once another manages the lower page too, bob is lowered.
-	status, out = w.as("bob", http.MethodPut, nodes+"/"+low+"/sharing", map[string]any{"listedOnly": true, "shares": w.shares([]given{
-		{w.user("bob"), "manage"}, {w.user("ada"), "manage"},
-	})})
-	require.Equal(t, http.StatusOK, status, out)
+	low := w.child("Low", top)["id"].(string)
 	w.list(top, true, given{w.user("bob"), "view"})
-	w.onlyViews("bob", low, "lowered above")
+	w.list(low, true, given{w.user("bob"), "manage"})
+	for name, id := range map[string]string{"the list gives nobody manage": top, "the one above holds who it gives lower": low} {
+		role := map[string]string{top: "edit", low: "manage"}[id]
+		status, out := w.share(id, map[string]any{"listedOnly": true, "shares": w.shares([]given{{w.user("bob"), role}})})
+		assert.Equal(t, http.StatusBadRequest, status, "%s: %v", name, out)
+		assert.Contains(t, out["detail"], "keeps a person who can manage it", name)
+		assert.Equal(t, "manage", w.roleOf("ada", id), "%s: nothing of it is done", name)
+	}
+}
 
-	// A list of the lower page whose only manager the one above holds
-	// lower is refused the same.
-	status, out = w.share(low, map[string]any{"listedOnly": true, "shares": w.shares([]given{{w.user("bob"), "manage"}})})
-	assert.Equal(t, http.StatusBadRequest, status, out)
-	assert.Contains(t, out["detail"], "keeps a person who can manage it")
+// ownPage is a page of bob's alone under top, which ada and bob manage:
+// ada, who manages the page above it, does not see it.
+func (w *accessWorld) ownPage(top string) string {
+	w.t.Helper()
+	status, out := w.as("bob", http.MethodPost, pages, map[string]any{"title": "Hidden budget", "parent": top})
+	require.Equal(w.t, http.StatusCreated, status, out)
+	id := out["id"].(string)
+	status, out = w.as("bob", http.MethodPut, nodes+"/"+id+"/sharing",
+		map[string]any{"listedOnly": true, "shares": w.shares([]given{{w.user("bob"), "manage"}})})
+	require.Equal(w.t, http.StatusOK, status, out)
+	require.Empty(w.t, w.roleOf("ada", id), "bob alone reads it")
+	return id
+}
+
+// TestDocumentAccess_TakingAccessAwayIsNotStoppedByAPageUnderIt holds
+// that a list above a page its only manager holds alone is lowered, left
+// without them and put up anew as if the page were not there: the page
+// goes to nobody, is manager-less meanwhile, and is theirs again once the
+// list above lets it.
+func TestDocumentAccess_TakingAccessAwayIsNotStoppedByAPageUnderIt(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	bob := func(role string) given { return given{w.user("bob"), role} }
+	for name, restrictedFirst := range map[string]bool{"a restricted page": true, "a page restricted only then": false} {
+		top := w.page("Top", "page")["id"].(string)
+		w.list(top, restrictedFirst, bob("manage"))
+		low := w.ownPage(top)
+
+		// list fails the case where the list is refused.
+		w.list(top, true, bob("view"))
+		assert.Equal(t, "view", w.roleOf("bob", low), "%s: bob is lowered under it too", name)
+		assert.Empty(t, w.roleOf("ada", low), "%s: and ada is given nothing", name)
+		w.list(top, true)
+		assert.Empty(t, w.roleOf("bob", low), "%s: off the list above, bob does not read it", name)
+		for _, who := range []string{"ada", "oli", "cy"} {
+			assert.Empty(t, w.roleOf(who, low), "%s: alone on the list above, %s does not read bob's page", name, who)
+		}
+		status, tree := w.as("ada", http.MethodGet, pages+"?parent="+top, nil)
+		require.Equal(t, http.StatusOK, status)
+		assert.False(t, mentions(tree, low), "%s: nor is it listed to ada", name)
+
+		w.list(top, true, bob("manage"))
+		assert.Equal(t, "manage", w.roleOf("bob", low), "%s: raised again, it is bob's again", name)
+		w.list(top, true)
+		w.list(top, false)
+		assert.Equal(t, "manage", w.roleOf("bob", low), "%s: and so with the restriction above lifted", name)
+	}
+}
+
+// TestDocumentAccess_TakingSomebodyOutOfATeamIsNotStoppedByAPage holds the
+// same for a team: its last member goes, the page it alone manages has no
+// manager and goes to nobody, and whoever joins the team manages it.
+func TestDocumentAccess_TakingSomebodyOutOfATeamIsNotStoppedByAPage(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	top := w.page("Top", "page")["id"].(string)
+	w.list(top, true, given{w.eng, "manage"}, given{w.user("dee"), "view"})
+	status, out := w.as("dee", http.MethodPost, pages, map[string]any{"title": "Hidden", "parent": top})
+	require.Equal(t, http.StatusCreated, status, out)
+	low := out["id"].(string)
+	// Who restricts a page is put on its list; the second change takes dee
+	// off it again.
+	for range 2 {
+		status, out = w.as("dee", http.MethodPut, nodes+"/"+low+"/sharing",
+			map[string]any{"listedOnly": true, "shares": w.shares([]given{{w.eng, "manage"}})})
+		require.Equal(t, http.StatusOK, status, out)
+	}
+
+	ctx, orgs := t.Context(), orgpg.New(w.pool)
+	settled := func() {
+		require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 20*time.Millisecond)
+	}
+	require.NoError(t, orgs.RemoveGroupMember(ctx, w.eng, w.user("dee")))
+	settled()
+	for _, who := range []string{"ada", "oli", "dee"} {
+		assert.Empty(t, w.roleOf(who, low), who)
+	}
+	status, out = w.as("ada", http.MethodDelete, "/v1/orgs/acme/groups/eng", nil)
+	assert.Equal(t, http.StatusBadRequest, status, "the team's line is all the list has, so the team stays: %v", out)
+	require.NoError(t, orgs.AddGroupMember(ctx, w.eng, w.user("cy")))
+	settled()
+	assert.Equal(t, "manage", w.roleOf("cy", low))
+}
+
+// TestDocumentAccess_AMoveThatLeavesAPageWithNobodyToManageItIsRefused
+// holds that a page is not moved where a page under it, in the trash
+// among them, has no manager, and that the refusal does not name it.
+func TestDocumentAccess_AMoveThatLeavesAPageWithNobodyToManageItIsRefused(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	for name, trashed := range map[string]bool{"standing": false, "in the trash": true} {
+		secret := w.page("Secret", "page")["id"].(string)
+		w.list(secret, true)
+		top := w.page("Top", "page")["id"].(string)
+		w.list(top, false, given{w.user("bob"), "manage"})
+		low := w.ownPage(top)
+		if trashed {
+			status, out := w.as("bob", http.MethodDelete, pages+"/"+low, nil)
+			require.Equal(t, http.StatusOK, status, out)
+		}
+		status, out := w.as("ada", http.MethodPost, pages+"/"+top+"/move", map[string]any{"parent": secret})
+		assert.Equal(t, http.StatusBadRequest, status, "%s: %v", name, out)
+		assert.Contains(t, out["detail"], "keeps a person who can manage it", name)
+		assert.False(t, mentions(out, low) || mentions(out, "Hidden budget"), "%s: %v", name, out)
+	}
 }
 
 // TestDocumentAccess_WhatIsSharedAnswersTheRoleHeldAndNotTheOneGiven
@@ -311,4 +406,25 @@ func TestDocumentAccess_WhatIsSharedAnswersTheRoleHeldAndNotTheOneGiven(t *testi
 	w.list(top, true, given{w.user("bob"), "view"})
 	list, one = roles()
 	assert.Equal(t, []string{"view", "view"}, []string{list, one})
+}
+
+// TestDocumentAccess_ADelegatedTokensRoleIsHeldToItsScope holds that the
+// role a page answers a bot is one it may act by: an action the token was
+// not asked for is none of it.
+func TestDocumentAccess_ADelegatedTokensRoleIsHeldToItsScope(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	page := w.page("Plans", "page")
+	id := page["id"].(string)
+	w.list(id, false, given{w.bot.GRN, "edit"})
+	const read, comment, write, manage = "iam:document.read", "iam:document.comment", "iam:document.write", "iam:document.manage"
+	assert.Equal(t, "view", w.roleOfBotAsking(id, read))
+	assert.Equal(t, "comment", w.roleOfBotAsking(id, read, comment))
+	assert.Equal(t, "edit", w.roleOfBotAsking(id, read, comment, write))
+	assert.Equal(t, "edit", w.roleOfBotAsking(id, read, comment, write, manage), "a scope gives no more than the page does")
+	assert.Equal(t, "view", w.roleOfBotAsking(id, read, write), "edit comments too, which this token does not")
+
+	status, raw := w.asBot(http.MethodPatch, pages+"/"+id, map[string]any{"version": versionOf(page), "title": "By the bot"}, write)
+	require.Equal(t, http.StatusOK, status, raw)
+	assert.Contains(t, raw, `"role":"view"`, "what a write answers shows the page, so its role is no less than view")
 }

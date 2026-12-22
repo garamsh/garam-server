@@ -255,25 +255,33 @@ func (s *Store) SetShares(ctx context.Context, org grn.GRN, by, id string, share
 				return pgxerr.Classify(err, "take back the public links", nil, nil)
 			}
 		}
-		if err := keepsManagers(ctx, q, org, pid, func() error {
-			if listed != was {
-				if err := q.SetNodeListedOnly(ctx, db.SetNodeListedOnlyParams{ID: pid, OrgGrn: org.String(), ListedOnly: listed}); err != nil {
-					return pgxerr.Classify(err, "share page", nil, nil)
-				}
-			}
-			if err := q.KeepNodeShares(ctx, db.KeepNodeSharesParams{NodeID: pid, Keep: ids}); err != nil {
+		if listed != was {
+			if err := q.SetNodeListedOnly(ctx, db.SetNodeListedOnlyParams{ID: pid, OrgGrn: org.String(), ListedOnly: listed}); err != nil {
 				return pgxerr.Classify(err, "share page", nil, nil)
 			}
-			for _, d := range shares {
-				if err := q.PutNodeShare(ctx, db.PutNodeShareParams{
-					NodeID: pid, RecipientGrn: d.Recipient, Role: string(d.Role), SharedBy: by,
-				}); err != nil {
-					return pgxerr.Classify(err, "share page", nil, nil)
-				}
+		}
+		if err := q.KeepNodeShares(ctx, db.KeepNodeSharesParams{NodeID: pid, Keep: ids}); err != nil {
+			return pgxerr.Classify(err, "share page", nil, nil)
+		}
+		for _, d := range shares {
+			if err := q.PutNodeShare(ctx, db.PutNodeShareParams{
+				NodeID: pid, RecipientGrn: d.Recipient, Role: string(d.Role), SharedBy: by,
+			}); err != nil {
+				return pgxerr.Classify(err, "share page", nil, nil)
 			}
-			return nil
-		}); err != nil {
-			return err
+		}
+		// The page itself keeps a manager. What is under it is not asked
+		// about: taking somebody's access away is never refused for a page
+		// the caller may not see, and that page keeps its own list, which
+		// holds again once this one lets it (ADR-0373 decision 6).
+		if listed {
+			managed, err := q.PageManaged(ctx, pid)
+			if err != nil {
+				return pgxerr.Classify(err, "read who manages the page", nil, nil)
+			}
+			if !managed {
+				return document.ErrNoManager
+			}
 		}
 		out, err = readSharing(ctx, q, org, pid)
 		return err

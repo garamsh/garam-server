@@ -96,6 +96,10 @@ WITH RECURSIVE sub AS (
 )
 SELECT id FROM sub WHERE listed_only ORDER BY id;
 
+-- name: PageManaged :one
+-- Whether a member manages the page (cowork.no_manager).
+SELECT EXISTS (SELECT 1 FROM cowork_managers(@id::uuid));
+
 -- name: UnmanagedWithin :many
 -- The pages shared only to those listed among a page and the pages under
 -- it that nobody manages (cowork.no_manager).
@@ -170,6 +174,10 @@ WHERE org_grn = @org_grn AND id = @id;
 
 -- name: ReadChildProperties :many
 SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id;
+
+-- name: NodesReach :many
+-- Who the lists and shares of each page and of the pages above it reach.
+SELECT id, cowork_reach(id) AS reach FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
 
 -- name: NodeSheets :many
 SELECT id, sheet FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
