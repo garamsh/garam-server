@@ -1,0 +1,226 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it, vi } from "vitest";
+
+import AgentPage from "@/app/console/orgs/[org]/agents/[agent]/page";
+import { BotSettings } from "@/app/console/orgs/[org]/agents/[agent]/_components/bot-settings";
+import { TooltipProvider } from "@garam/design/ui/tooltip";
+import type { BotDeclaration, ModelRoute } from "@/features/orgs";
+import {
+  API_URL,
+  answerPermissionChecks,
+  botConnectorInstallation,
+} from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
+import { renderServerComponent } from "@/testing/render";
+import { server } from "@/testing/setup";
+
+vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
+  usePathname: () => "/console/orgs/acme/agents/1c3d5e7f90a2b4c6",
+}));
+
+const BOT = "1c3d5e7f90a2b4c6";
+const DECLARATION = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c/declarations/${BOT}`;
+
+const route: ModelRoute = {
+  name: "anthropic",
+  instanceGrn: "grn:acme/iam/instance/i-1a2b3c",
+  instanceName: "garam",
+  hosts: ["api.anthropic.com"],
+  provider: "anthropic",
+  allowedModels: ["claude-sonnet-4-5"],
+  ready: { status: "True", reason: "Accepted" },
+};
+
+const declared: BotDeclaration = {
+  installation: "garam-bot-connector",
+  instance: "i-1a2b3c",
+  generation: 3,
+  harness: "claude-code",
+  auth: "subscription",
+};
+
+/** A declared object with members the console does not edit. */
+const object = {
+  apiVersion: "bot.garam.sh/v1alpha1",
+  kind: "Bot",
+  metadata: { namespace: "org-acme", name: "g10", labels: { team: "a" } },
+  spec: {
+    persona: { role: "Answers", instructions: "Be brief" },
+    permissions: { tools: ["search"] },
+    placement: { node: "n1" },
+    agent: {
+      harness: "claude-code",
+      auth: "subscription",
+      workerModel: "claude-sonnet-4-5",
+      effort: "high",
+    },
+    workspaces: [{ name: "main", env: [{ secretRef: "hidden-secret/key" }] }],
+    somethingNewer: { kept: true },
+  },
+};
+
+/** Answers the declaration at `generation`, recording each write of it. */
+function serveDeclaration(generation = 3, declaredObject: object = object) {
+  const sent: unknown[] = [];
+  const stored = {
+    id: BOT,
+    instance: "grn:acme/iam/instance/i-1a2b3c",
+    generation,
+    object: declaredObject,
+    createdAt: "2026-12-17T00:00:00Z",
+    updatedAt: "2026-12-17T00:00:00Z",
+  };
+  server.use(
+    http.get(DECLARATION, () => HttpResponse.json(stored)),
+    http.put(DECLARATION, async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json({ ...stored, generation: generation + 1 });
+    }),
+  );
+  return sent;
+}
+
+function renderForm(declaration = declared) {
+  const { container } = render(
+    <BotSettings
+      org="acme"
+      bot={BOT}
+      declaration={declaration}
+      routes={[route]}
+    />,
+  );
+  return within(container);
+}
+
+async function saveWithApiKey(form: ReturnType<typeof renderForm>) {
+  const user = userEvent.setup();
+  await user.click(form.getByRole("radio", { name: /API key/ }));
+  await user.click(form.getByRole("button", { name: "Save" }));
+}
+
+describe("editing a declared bot's settings", () => {
+  it("writes the key and account over the declaration and sends every other member back", async () => {
+    const sent = serveDeclaration();
+    const form = renderForm();
+
+    await saveWithApiKey(form);
+
+    expect(await form.findByRole("status")).toHaveTextContent("Saved.");
+    expect(sent).toEqual([
+      {
+        object: {
+          ...object,
+          spec: {
+            ...object.spec,
+            agent: {
+              ...object.spec.agent,
+              auth: "apiKey",
+              paidKeys: true,
+              accounts: ["anthropic"],
+              model: "claude-sonnet-4-5",
+            },
+          },
+        },
+      },
+    ]);
+  });
+
+  it("keeps the accounts after the one it edits", async () => {
+    const sent = serveDeclaration();
+    const form = renderForm({
+      ...declared,
+      auth: "apiKey",
+      accounts: ["anthropic", "spare"],
+    });
+
+    await userEvent.setup().click(form.getByRole("button", { name: "Save" }));
+
+    await form.findByRole("status");
+    expect(sent).toMatchObject([
+      { object: { spec: { agent: { accounts: ["anthropic", "spare"] } } } },
+    ]);
+  });
+
+  it("writes nothing where the declaration's generation moved, and offers to reload", async () => {
+    const sent = serveDeclaration(4);
+    const form = renderForm();
+
+    await saveWithApiKey(form);
+
+    expect(await form.findByRole("alert")).toHaveTextContent(
+      "Someone else changed this bot.",
+    );
+    expect(form.getByRole("link", { name: "Reload" })).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/agents/${BOT}`,
+    );
+    expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
+    expect(sent).toEqual([]);
+  });
+
+  it("says the server's refusal", async () => {
+    serveDeclaration();
+    server.use(
+      http.put(DECLARATION, () =>
+        problem(403, "permission_denied", "not allowed to place"),
+      ),
+    );
+    const form = renderForm();
+
+    await saveWithApiKey(form);
+
+    expect(await form.findByRole("alert")).not.toBeEmptyDOMElement();
+    expect(form.queryByRole("status")).not.toBeInTheDocument();
+  });
+});
+
+describe("the settings tab of a bot's page", () => {
+  function renderPage() {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+        HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
+      ),
+    );
+    return renderServerComponent(
+      AgentPage({ params: Promise.resolve({ org: "acme", agent: BOT }) }),
+      { wrapper: TooltipProvider },
+    );
+  }
+
+  it("shows the current settings and nothing else the declaration holds", async () => {
+    serveDeclaration();
+    await renderPage();
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "Edit settings" }));
+
+    expect(screen.getByRole("radio", { name: /Subscription/ })).toBeChecked();
+    expect(document.body.innerHTML).not.toContain("hidden-secret");
+  });
+
+  it("is not offered where placing the bot is denied", async () => {
+    serveDeclaration();
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:bot.place" ? "deny" : "allow",
+      ),
+    );
+    await renderPage();
+
+    expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "Edit settings" }),
+    ).not.toBeInTheDocument();
+  });
+});
