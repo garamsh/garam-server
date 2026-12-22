@@ -1,5 +1,12 @@
 "use client";
 
+import { BotAvatar } from "@garam/design/components/bot-avatar";
+import {
+  InboxDetailHead,
+  inboxHeadAction,
+  InboxInitial,
+  OrgBadge,
+} from "@garam/design/components/inbox";
 import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
 import type { Question, Task } from "@garam/design/cowork/port/model.ts";
 import {
@@ -9,6 +16,11 @@ import {
   type TaskPort,
 } from "@garam/design/cowork/port/port.ts";
 import { QuestionCard } from "@garam/design/cowork/task/question.tsx";
+import { TaskFrame } from "@garam/design/cowork/task/task-frame.tsx";
+import {
+  beginningOf,
+  TaskReply,
+} from "@garam/design/cowork/task/task-window.tsx";
 import { Button } from "@garam/design/ui/button";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,7 +39,6 @@ import { useCoworkEnv } from "../cowork/env";
 import { coworkHref } from "../cowork/links";
 import { useTaskComments } from "./task-comments";
 import { useWebTasks } from "./task-env";
-import { TaskReply } from "./task-reply";
 import { usePolled } from "./use-polled";
 
 /** How often the open task is read again. */
@@ -146,6 +157,21 @@ export function TaskPane({
   const found = usePolled(read, PANE_MS);
   const stands = found.data ?? seen;
   const task = typeof stands === "object" ? stands : undefined;
+  // What the page begins with, read again as the task moves.
+  const [beginning, setBeginning] = useState("");
+  const moved = task?.last.id;
+  useEffect(() => {
+    let current = true;
+    port.getPage(page).then(
+      (body) => current && setBeginning(beginningOf(body.blocks)),
+      // The card says what is asked without it.
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [port, page, moved]);
+  const [replyAt, setReplyAt] = useState<HTMLDivElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (takeFocus) title.current?.focus();
@@ -169,7 +195,7 @@ export function TaskPane({
 
   if (!task) {
     return (
-      <div className="flex flex-col items-start gap-2">
+      <div className="flex flex-col items-start gap-2 px-8 py-9 max-md:px-4">
         <p role="note" className="text-sm text-muted-foreground">
           {t(stands === "plain" ? "tasks.notTask" : "cowork.task.task.shut")}
         </p>
@@ -184,45 +210,40 @@ export function TaskPane({
   const problem = refused ?? failed;
   // The server drops it as its time passes.
   const later = task.later !== undefined;
+  // Who it waits for, and otherwise who asked for it.
+  const who =
+    task.stage === "waiting" ? (task.next ?? task.assignee) : task.requestedBy;
+  const name = who.name || t("tasks.unknownSender");
+  const organization = task.orgName || task.org;
+  // The open question that waits for this person, whose answer the box
+  // at the foot takes.
+  const mine = shown.find(
+    (q) => q.yours && !q.answer && q.withdrawnAt === undefined,
+  );
+  const replyTo = t("cowork.task.task.replyTo", { name });
 
   return (
     <CoworkProvider env={env}>
-      <article className="flex min-w-0 flex-col gap-4">
-        <h2
-          ref={title}
-          tabIndex={-1}
-          className="text-lg font-semibold wrap-anywhere"
+      <article className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <InboxDetailHead
+          avatar={
+            who.bot ? (
+              <BotAvatar botId={who.id} size={38} className="shrink-0" />
+            ) : (
+              <InboxInitial name={name} size="head" />
+            )
+          }
+          name={name}
+          affiliation={
+            organization !== name && <OrgBadge name={organization} />
+          }
         >
-          {task.title || t("tasks.untitled")}
-        </h2>
-        <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground wrap-anywhere">
-          <span>{t(`cowork.task.stage.${task.stage}`)}</span>
-          <span>{t("tasks.from", { name: task.requestedBy.name })}</span>
-          <span>{t("tasks.to", { name: task.assignee.name })}</span>
-        </p>
-        {shown.map((question) => (
-          <div
-            key={question.id}
-            className="min-w-0 rounded-xl border bg-card p-4 wrap-anywhere"
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className={inboxHeadAction}
           >
-            <QuestionCard
-              page={task.page}
-              question={question}
-              changed={found.refresh}
-            />
-          </div>
-        ))}
-        {/* Another answer to a question is a move, and has its box. */}
-        {asked && !shown.some((q) => q.yours && !q.answer) && (
-          <TaskReply page={task.page} />
-        )}
-        {problem && (
-          <p role="alert" className="text-xs text-destructive">
-            {t(`cowork.task.task.failed.${problem}`)}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm">
             <Link href={coworkHref(org, task.page)}>
               {t("tasks.openInCowork")}
             </Link>
@@ -234,6 +255,7 @@ export function TaskPane({
                 key={one}
                 variant="outline"
                 size="sm"
+                className={inboxHeadAction}
                 disabled={moving}
                 onClick={() =>
                   void move(() =>
@@ -249,8 +271,9 @@ export function TaskPane({
             ))}
           {(later || task.stage === "yours") && (
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
+              className={inboxHeadAction}
               disabled={moving}
               onClick={() =>
                 void move(() =>
@@ -270,6 +293,51 @@ export function TaskPane({
             >
               {t(later ? "tasks.resume" : "tasks.later")}
             </Button>
+          )}
+        </InboxDetailHead>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-9 max-md:px-4">
+          {beginning && (
+            <p className="mb-6 max-w-159 shrink-0 text-read wrap-anywhere whitespace-pre-line text-foreground/90">
+              {beginning}
+            </p>
+          )}
+          <div className="shrink-0 wrap-anywhere">
+            <TaskFrame
+              stage={task.stage}
+              title={task.title || t("tasks.untitled")}
+              state={t(`cowork.task.stage.${task.stage}`)}
+              headingRef={title}
+            >
+              {shown.map((question) => (
+                <QuestionCard
+                  key={question.id}
+                  page={task.page}
+                  question={question}
+                  changed={found.refresh}
+                  hug
+                  answerIn={
+                    question.yours
+                      ? {
+                          place: question.id === mine?.id ? replyAt : null,
+                          label: replyTo,
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+            </TaskFrame>
+          </div>
+          {problem && (
+            <p role="alert" className="mt-3 text-xs text-destructive">
+              {t(`cowork.task.task.failed.${problem}`)}
+            </p>
+          )}
+        </div>
+        <div className="shrink-0 px-8 pb-7 max-md:px-4">
+          {mine ? (
+            <div ref={setReplyAt} />
+          ) : (
+            asked && <TaskReply page={task.page} label={replyTo} tall />
           )}
         </div>
       </article>
