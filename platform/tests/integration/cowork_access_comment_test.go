@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 )
 
@@ -232,15 +233,19 @@ func TestDocumentAccess_AnEndedBotIsToldAndSaysNothing(t *testing.T) {
 	w.list(id, false, given{w.bot.GRN, "comment"})
 	base, bot := nodes+"/"+id+"/comments", w.bot.GRN.String()
 	mention := map[string]any{"body": "from ada [@Bot](person:" + bot + ")"}
-	scope := []string{"iam:document.read", "iam:document.comment"}
+	asked := w.toBot("iam:document.read", "iam:document.comment")
+	held, err := w.issue(asked)
+	require.NoError(t, err)
 	status, out := w.as("ada", http.MethodPost, base, mention)
 	require.Equal(t, http.StatusCreated, status, out)
 	require.NotContains(t, out, "unreached", "the control: it is active")
 	first := out["id"].(string)
-	status, raw := w.asBot(http.MethodPost, base, map[string]any{"body": "by the bot"}, scope...)
-	require.Equal(t, http.StatusCreated, status, raw)
+	status, raw := w.asHolding(held, http.MethodPost, base, map[string]any{"body": "by the bot"})
+	require.Equal(t, http.StatusCreated, status, "the control: the token is taken: %s", raw)
 
 	require.NoError(t, registrationpg.New(w.pool).End(context.Background(), w.bot.GRN))
+	_, err = w.issue(asked)
+	assert.ErrorIs(t, err, identity.ErrNotDelegable, "no other token is issued")
 	told := w.toldBot()
 	status, out = w.as("ada", http.MethodPost, base, mention)
 	require.Equal(t, http.StatusCreated, status, out)
@@ -254,8 +259,8 @@ func TestDocumentAccess_AnEndedBotIsToldAndSaysNothing(t *testing.T) {
 		{http.MethodGet, base, nil}, {http.MethodPost, base, map[string]any{"body": "still"}},
 		{http.MethodPatch, base + "/" + first, map[string]any{"resolved": true}}, {http.MethodDelete, base + "/" + first, nil},
 	} {
-		status, raw := w.asBot(c.method, c.path, c.body, scope...)
-		assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}, status, "%s: %s", c.method, raw)
+		status, raw := w.asHolding(held, c.method, c.path, c.body)
+		assert.Equal(t, http.StatusUnauthorized, status, "%s: %s", c.method, raw)
 		assert.NotContains(t, raw, "from ada")
 	}
 	assert.Equal(t, was, w.saidOn(id, false))

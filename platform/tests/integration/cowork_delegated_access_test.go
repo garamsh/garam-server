@@ -73,19 +73,45 @@ func (noPersonalBots) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, erro
 // token for ada's desktop, and answers the status and the body.
 func (w *accessWorld) asBot(method, path string, body any, scope ...string) (int, string) {
 	w.t.Helper()
-	return w.asDelegated(identity.Delegation{
+	return w.asDelegated(w.toBot(scope...), method, path, body)
+}
+
+// toBot is what a token of the bot ada registered is issued for, for
+// ada's desktop.
+func (w *accessWorld) toBot(scope ...string) identity.Delegation {
+	return identity.Delegation{
 		Owner: w.user("ada"), Bot: w.bot.GRN, Scope: scope, ClientID: "grn:acme/iam/instance/one", SessionID: "sid-desk",
-	}, method, path, body)
+	}
 }
 
 // asDelegated sends one call under a token issued as d says, with a
 // proof of its key, and answers the status and the body.
 func (w *accessWorld) asDelegated(d identity.Delegation, method, path string, body any) (int, string) {
 	w.t.Helper()
+	held, err := w.issue(d)
+	require.NoError(w.t, err)
+	return w.asHolding(held, method, path, body)
+}
+
+// heldToken is a delegated token with the key it is bound to.
+type heldToken struct {
+	token string
+	key   *dpoptest.Key
+}
+
+// issue issues a token as d says, bound to a key of its own.
+func (w *accessWorld) issue(d identity.Delegation) (heldToken, error) {
+	w.t.Helper()
 	key := dpoptest.NewKey(w.t)
 	d.Audience, d.KeyThumbprint, d.Lifetime = delegatedIdentifier, key.Thumbprint(w.t), signer.MaxDelegationLifetime
 	issued, err := w.issuer.IssueDelegation(context.Background(), d)
-	require.NoError(w.t, err)
+	return heldToken{token: issued.Token, key: key}, err
+}
+
+// asHolding sends one call under a token issued before, with a proof of
+// its key, and answers the status and the body.
+func (w *accessWorld) asHolding(held heldToken, method, path string, body any) (int, string) {
+	w.t.Helper()
 	var in io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -97,10 +123,10 @@ func (w *accessWorld) asDelegated(d identity.Delegation, method, path string, bo
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Authorization", dpop.TokenType+" "+issued.Token)
+	req.Header.Set("Authorization", dpop.TokenType+" "+held.token)
 	claims := dpoptest.Claims(method, delegatedIdentifier+strings.SplitN(path, "?", 2)[0], time.Now())
-	claims["ath"] = dpop.TokenHash(issued.Token)
-	req.Header.Set(dpop.Header, key.Sign(w.t, key.Header(w.t), claims))
+	claims["ath"] = dpop.TokenHash(held.token)
+	req.Header.Set(dpop.Header, held.key.Sign(w.t, held.key.Header(w.t), claims))
 	res, err := http.DefaultClient.Do(req)
 	require.NoError(w.t, err)
 	defer res.Body.Close()
