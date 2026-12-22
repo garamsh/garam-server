@@ -50,6 +50,12 @@
 # What each entry covers was read from github/docs at commit
 # 0dddeeb8cce75425f9ca0cdffd6a1cbd94926c07 and dependabot/dependabot-core
 # at commit 98786d7814bb4f7199ca3cdb08350b6180b82983.
+#
+# An entry that reaches several pins groups its updates into one pull request a week, as the
+# requirements of one go.mod edit adjacent lines and conflict anyway,
+# and each pull request costs a full run on runners two repositories
+# share. A bump that fails holds its group back until it is ignored or
+# fixed there.
 version: 2
 updates:
   # deploy/local/Dockerfile, Dockerfile.policy and
@@ -79,6 +85,10 @@ updates:
     directory: "/deploy/local"
     schedule:
       interval: "weekly"
+    groups:
+      images:
+        patterns:
+          - "*"
 
   # platform/tests/testprincipal/Dockerfile, the test image (ADR-0092),
   # whose build stage takes the golang base deploy/local/Dockerfile
@@ -91,6 +101,10 @@ updates:
     directory: "/platform/tests/testprincipal"
     schedule:
       interval: "weekly"
+    groups:
+      images:
+        patterns:
+          - "*"
 
   # deploy/local/docker-compose.yml's images — postgres, openbao
   # and the alpine policy-tls runs — which the entry above does not
@@ -107,6 +121,10 @@ updates:
     directory: "/deploy/local"
     schedule:
       interval: "weekly"
+    groups:
+      images:
+        patterns:
+          - "*"
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
@@ -131,6 +149,10 @@ updates:
       - "/.github/actions/setup"
     schedule:
       interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
 
   # platform/go.mod's requirements, the seven generator pins, the two
   # linter pins and the mutation tester among them.
@@ -168,6 +190,10 @@ updates:
     directory: "/platform"
     schedule:
       interval: "weekly"
+    groups:
+      go-modules:
+        patterns:
+          - "*"
     allow:
       - dependency-type: "direct"
       - dependency-name: "github.com/bufbuild/buf"
@@ -196,6 +222,10 @@ updates:
       - "/lib/policy-sdk-go"
     schedule:
       interval: "weekly"
+    groups:
+      go-modules:
+        patterns:
+          - "*"
 
   # policy/Cargo.toml's [workspace.dependencies], with the Cargo.lock
   # beside it.
@@ -214,6 +244,9 @@ updates:
       cedar:
         patterns:
           - "cedar-policy*"
+      crates:
+        patterns:
+          - "*"
 
   # The channel policy/rust-toolchain.toml pins. The ecosystem is read
   # from data/reusables/dependabot/supported-package-managers.md in
