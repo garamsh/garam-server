@@ -138,7 +138,22 @@ export function createCoworkPort(
 
   const titleOf = (id: string) => pages.get(id)?.title ?? "";
 
+  // Reads can be answered out of order: an older version than the one
+  // held says nothing new. It is taken only for a body where none is
+  // held, so that the version and the body written over it agree.
+  const stale = (wire: WirePage) =>
+    wire.version < (pages.get(wire.id)?.version ?? 0) &&
+    (wire.body === undefined || bodies.has(wire.id));
+
   function keep(wire: WirePage, order = 0): Page {
+    if (stale(wire)) {
+      return readPage(
+        pages.get(wire.id)!,
+        bodies.get(wire.id),
+        order,
+        timeZone,
+      );
+    }
     // A list leaves the body out: what was read of it stays.
     let body = bodies.get(wire.id);
     if (wire.body !== undefined) {
@@ -423,7 +438,7 @@ export function createCoworkPort(
 
     async findPages(query): Promise<Named[]> {
       if (!query.trim()) return [];
-      const found = taken(await reads.searchPages(org, query.trim()));
+      const found = taken(await actions.searchPages(org, query.trim()));
       return found.slice(0, 8).map((wire) => {
         const where = wire.parent && titleOf(wire.parent);
         return { id: wire.id, name: wire.title, ...(where && { where }) };

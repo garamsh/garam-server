@@ -71,4 +71,27 @@ describe("the Cowork reads in the browser", () => {
 
     await expect(read).resolves.toMatchObject({ ok: true });
   });
+
+  it("refuses a read once signed out, sending to sign in once", async () => {
+    server.use(
+      http.get("*/reads/cowork/:name", () =>
+        HttpResponse.json({ ok: false, status: 401 }, { status: 401 }),
+      ),
+    );
+    const assign = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      assign,
+    });
+
+    for (let read = 0; read < 2; read++) {
+      await expect(listQuestions("acme", "p-plan")).resolves.toMatchObject({
+        ok: false,
+        status: 401,
+      });
+    }
+
+    expect(assign).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
+  });
 });

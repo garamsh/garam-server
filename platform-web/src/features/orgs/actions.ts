@@ -1,4 +1,7 @@
 /** The orgs feature's Server Actions: what a client module may call. */
+import { ordering } from "./api/cowork-order";
+import * as coworkWrites from "./api/cowork-writes";
+
 export {
   acceptInvitation,
   type AcceptInvitationState,
@@ -185,13 +188,10 @@ export {
   giveWork,
   reportPresence,
 } from "./api/presence-writes";
-export {
-  changeCoworkBody,
-  pinCoworkNode,
-  purgeCoworkNode,
-  restoreCoworkNode,
-  unpinCoworkNode,
-} from "./api/cowork-writes";
+export { pinCoworkNode, unpinCoworkNode } from "./api/cowork-writes";
+// A read asked for after one of these is sent after it.
+export const { changeCoworkBody, purgeCoworkNode, restoreCoworkNode } =
+  ordering(coworkWrites);
 export { changeSharedPage } from "./api/cowork-sharing-writes";
 export {
   addProductItem,

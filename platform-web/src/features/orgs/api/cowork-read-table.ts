@@ -1,6 +1,7 @@
 // The Cowork reads a browser may ask for over GET, by name, each with
 // the arguments it takes. Each is the function a Server Action called,
-// run for the same session cookie.
+// run for the same session cookie. Search is not one of them: its words
+// would be left in the access logs of whatever an address passes.
 import "server-only";
 
 import { z } from "zod";
@@ -17,7 +18,6 @@ import {
   listPages,
   listVersions,
   queryView,
-  searchPages,
 } from "./cowork-pages";
 import {
   getTask,
@@ -28,7 +28,10 @@ import {
   listQuestions,
 } from "./cowork-tasks-reads";
 
-const Id = z.string().min(1).max(512);
+// An ID goes into the backend's path, where a dot segment would fold it
+// into another one.
+const inPath = (id: string) => id !== "." && id !== "..";
+const Id = z.string().min(1).max(512).refine(inPath);
 const Token = z.string().max(4096);
 const page = z.tuple([Id, Id]);
 const token = z.tuple([Token.optional()]);
@@ -65,7 +68,6 @@ const READS = {
   listVersions: read(page, listVersions),
   listPageBlocks: read(page, listPageBlocks),
   getSharing: read(page, getSharing),
-  searchPages: read(z.tuple([Id, z.string().max(1024)]), searchPages),
   getTask: read(page, getTask),
   listPageTasks: read(page, listPageTasks),
   listQuestions: read(page, listQuestions),
@@ -76,7 +78,7 @@ const READS = {
     z.tuple([
       z.union([z.object({ org: Id }), z.object({ share: Id })]),
       // A shared page is its own page, and is named by no other.
-      z.string().max(512),
+      z.string().max(512).refine(inPath),
       z.object({
         thread: Id.optional(),
         resolved: z.boolean().optional(),

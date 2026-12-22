@@ -240,8 +240,7 @@ page's. What the browser reads of Cowork it asks with a same-origin GET
 of `/reads/cowork/<name>`, so the reads go out side by side: the names
 are listed in `features/orgs/api/cowork-read-table.ts`, each runs for
 the session cookie, and writes stay Server Actions, which a browser
-sends one at a time; a read asked for while a write is out is sent after
-it, for ten seconds at most. A call for a page waits fifteen seconds at
+sends one at a time; a read asked for while a write is out is sent after it, for sixteen seconds at most. Search stays a Server Action too, so that its words are left in no access log. A call for a page waits fifteen seconds at
 most. Beside the screens are the web's own public link address and
 backlinks; its pin and its export are items of the page's ⋯, and a to-do
 is done from its status row. The port reads times in the browser's own

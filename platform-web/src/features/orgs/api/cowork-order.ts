@@ -3,8 +3,11 @@
 // for that write, so it answers what the write left; reads are not held
 // for one another.
 
-/** The longest a write holds reads back: one may never be answered. */
-export const HELD_MS = 10_000;
+/**
+ * The longest a write holds reads back, past the fifteen seconds a write
+ * is given: one may never be answered.
+ */
+export const HELD_MS = 16_000;
 
 const writing = new Set<Promise<void>>();
 

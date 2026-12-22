@@ -83,6 +83,14 @@ describe("GET /reads/cowork/[name]", () => {
     expect(response.status).toBe(400);
   });
 
+  it("refuses an ID that would fold the backend's path", async () => {
+    for (const id of [".", ".."]) {
+      const response = await ask("getPage", ["acme", id]);
+
+      expect(response.status).toBe(400);
+    }
+  });
+
   it("answers 401 where the backend takes no session", async () => {
     server.use(
       http.get(PAGE, () => problem(401, "unauthenticated", "sign in")),

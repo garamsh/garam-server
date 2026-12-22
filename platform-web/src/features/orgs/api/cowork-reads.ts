@@ -5,12 +5,32 @@
 import { withReturnPath } from "@garam/platform-sdk-ts/return-path";
 
 import { SIGN_IN_PATH } from "@/lib/sign-in-path";
+import { unsentCopy } from "@/lib/unsent-action";
 
 import type * as comments from "./cowork-comment-actions";
 import { afterWrites } from "./cowork-order";
 import type * as pages from "./cowork-pages";
 import type { CoworkReadName } from "./cowork-read-table";
 import type * as tasks from "./cowork-tasks-reads";
+
+// The browser is sent to sign in once for each time the session ends:
+// a person who stayed for what they had written is not asked again at
+// every read.
+let sentToSignIn = false;
+
+// Every read but `commentsServedOn` answers a reply, which can say it.
+function signedOut(name: CoworkReadName) {
+  if (!sentToSignIn) {
+    sentToSignIn = true;
+    const { pathname, search } = window.location;
+    window.location.assign(withReturnPath(SIGN_IN_PATH, pathname + search));
+  }
+  const message = unsentCopy("console.refusal.unauthenticated");
+  if (name === "commentsServedOn") {
+    throw Object.assign(new Error(message), { status: 401 });
+  }
+  return { ok: false, status: 401, message } as never;
+}
 
 async function ask(name: CoworkReadName, args: unknown[]): Promise<never> {
   // JSON has no `undefined`, so an argument left out is not sent.
@@ -22,15 +42,11 @@ async function ask(name: CoworkReadName, args: unknown[]): Promise<never> {
   const response = await fetch(`/reads/cowork/${name}?${query}`, {
     cache: "no-store",
   });
-  if (response.status === 401) {
-    const { pathname, search } = window.location;
-    window.location.assign(withReturnPath(SIGN_IN_PATH, pathname + search));
-    // The page is going: nothing is to be drawn of this read.
-    return new Promise<never>(() => {});
-  }
+  if (response.status === 401) return signedOut(name);
   if (!response.ok) {
     throw new Error(`the read ${name} was answered ${response.status}`);
   }
+  sentToSignIn = false;
   return (await response.json()) as never;
 }
 
@@ -47,7 +63,6 @@ export const listVersions = over<typeof pages.listVersions>("listVersions");
 export const listPageBlocks =
   over<typeof pages.listPageBlocks>("listPageBlocks");
 export const getSharing = over<typeof pages.getSharing>("getSharing");
-export const searchPages = over<typeof pages.searchPages>("searchPages");
 export const getTask = over<typeof tasks.getTask>("getTask");
 export const listPageTasks = over<typeof tasks.listPageTasks>("listPageTasks");
 export const listQuestions = over<typeof tasks.listQuestions>("listQuestions");
