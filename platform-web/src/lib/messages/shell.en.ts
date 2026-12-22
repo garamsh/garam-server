@@ -38,7 +38,7 @@ export const shellEn = {
   "shell.admin.teams": "Teams",
   "shell.admin.projects": "Projects",
   "shell.admin.permissions": "Permissions",
-  "shell.admin.clusters": "Clusters",
+  "shell.admin.clusters": "Bot clusters",
   "shell.admin.apps": "Apps",
   "shell.admin.connections": "App connections",
   "shell.admin.audit": "Access log",

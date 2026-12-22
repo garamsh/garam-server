@@ -44,17 +44,20 @@ const create = refuseUnsent(createInstance, "shared.unsentInstance");
  * `label` names the button and the dialog where a page calls the
  * instance something else, as Places calls a connector's instance a
  * cluster; `nameOnly` asks its name alone and leaves the kind and the
- * description unset (ADR-0354).
+ * description unset (ADR-0354). `lead` says at the top of the dialog
+ * what is being registered, where the name alone does not.
  */
 export function CreateInstanceDialog({
   org,
   installation,
   label = "apps.create.trigger",
+  lead,
   nameOnly = false,
 }: {
   org: string;
   installation: string;
   label?: MessageKey;
+  lead?: MessageKey;
   nameOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -74,6 +77,7 @@ export function CreateInstanceDialog({
           org={org}
           installation={installation}
           label={label}
+          lead={lead}
           nameOnly={nameOnly}
           onCancel={() => setOpen(false)}
           onDone={() => setOpen(false)}
@@ -91,6 +95,7 @@ function CreateForm({
   org,
   installation,
   label,
+  lead,
   nameOnly,
   onCancel,
   onDone,
@@ -98,6 +103,7 @@ function CreateForm({
   org: string;
   installation: string;
   label: MessageKey;
+  lead: MessageKey | undefined;
   nameOnly: boolean;
   onCancel: () => void;
   onDone: () => void;
@@ -111,8 +117,8 @@ function CreateForm({
       <form action={formAction} className="flex flex-col gap-5">
         <DialogHeader>
           <DialogTitle>{t(label)}</DialogTitle>
-          <DialogDescription className={cn(nameOnly && "sr-only")}>
-            {t("apps.create.description")}
+          <DialogDescription className={cn(nameOnly && !lead && "sr-only")}>
+            {t(lead ?? "apps.create.description")}
           </DialogDescription>
         </DialogHeader>
         <input type="hidden" name="org" value={org} />

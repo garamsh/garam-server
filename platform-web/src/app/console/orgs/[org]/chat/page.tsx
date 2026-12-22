@@ -267,9 +267,13 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     last?.sender === me
       ? last
       : undefined;
+  const declared =
+    chatBots.status === "ok"
+      ? chatBots.data.find((candidate) => candidate.grn === open)
+      : undefined;
   const noModel =
-    asked !== undefined && bot?.profile.place === "cluster"
-      ? await lacksModel(org, slugFromGrn(open))
+    asked !== undefined && declared !== undefined
+      ? await lacksModel(org, declared.instance, slugFromGrn(open))
       : false;
   const drawing = (
     <Pane t={t} thread>

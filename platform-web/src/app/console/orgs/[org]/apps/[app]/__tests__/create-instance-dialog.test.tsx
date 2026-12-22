@@ -74,10 +74,10 @@ describe("create cluster dialog", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: "Register a cluster" }),
+      await screen.findByRole("button", { name: "Register a bot cluster" }),
     );
     const dialog = within(
-      screen.getByRole("dialog", { name: "Register a cluster" }),
+      screen.getByRole("dialog", { name: "Register a bot cluster" }),
     );
     const name = dialog.getByLabelText(/^Name/);
     expect(name).toHaveFocus();

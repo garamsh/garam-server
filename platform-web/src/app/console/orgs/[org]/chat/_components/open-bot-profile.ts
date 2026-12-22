@@ -1,6 +1,5 @@
 import {
   agentDisplayName,
-  lookupBotAvailability,
   lookupOperators,
   lookupPresence,
   slugFromGrn,
@@ -13,8 +12,8 @@ import { BOT_STATUS } from "@garam/design/lib/bot-status";
 
 import { agentHealth, holderOf } from "../../../../_components/agent-status";
 import type { BotProfile } from "../../../../_components/bot-profile";
+import { clusterBotState } from "../../../../_components/bot-states";
 import { orgHref } from "../../../../_components/navigation";
-import { availabilityState } from "../../apps/[app]/[instance]/_components/declared-bot-state";
 
 const PRESENCE = {
   online: "ok",
@@ -32,7 +31,10 @@ type Reads = {
 /** The bot a chat is open with. */
 export type OpenBot = {
   profile: BotProfile;
-  /** Whether it is working, or on its way to: it is waited for. */
+  /**
+   * Whether it is waited for: it is working, on its way to, or, on a
+   * cluster, nothing says why it would not answer.
+   */
   answers: boolean;
   /** Whether what its state is told from was answered. */
   read: boolean;
@@ -65,9 +67,7 @@ export async function openBot(
       ? chatBots.data.find((bot) => bot.grn === grn)
       : undefined;
   if (cluster) {
-    const availability = await lookupBotAvailability(org, slugFromGrn(grn));
-    const state = availabilityState(availability, cluster.instanceName, t);
-    const told = availability !== "refused" && availability !== "unread";
+    const state = await clusterBotState(org, cluster, t);
     return {
       profile: {
         grn,
@@ -78,11 +78,11 @@ export async function openBot(
         placeName: cluster.instanceName,
         owner: null,
         chatHref: null,
-        settingsHref: null,
+        settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}?tab=settings`),
       },
-      answers: ANSWERS.has(state.tone),
-      read: availability !== "unread",
-      trouble: told && state.tone !== "ok" ? state.sentence : null,
+      answers: state.answers,
+      read: state.availability !== "unread",
+      trouble: state.told && state.tone !== "ok" ? state.sentence : null,
     };
   }
   const owned =

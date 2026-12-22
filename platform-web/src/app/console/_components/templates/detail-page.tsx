@@ -65,47 +65,49 @@ export function DetailPage({
   const main = (
     <>
       {summary}
-      <Tabs
-        defaultValue={
-          tabs.some((tab) => tab.value === defaultTab)
-            ? defaultTab
-            : tabs[0]?.value
-        }
-        className="gap-6"
-      >
-        {/* Scrolls sideways where the tabs outrun a narrow screen, rather
+      {tabs.length > 0 && (
+        <Tabs
+          defaultValue={
+            tabs.some((tab) => tab.value === defaultTab)
+              ? defaultTab
+              : tabs[0]?.value
+          }
+          className="gap-6"
+        >
+          {/* Scrolls sideways where the tabs outrun a narrow screen, rather
             than widening the page; the padding keeps the active tab's
             underline inside the scroll box. */}
-        <div className="overflow-x-auto border-b pb-0.5 [scrollbar-width:none]">
-          <TabsList variant="line" className="w-max min-w-full justify-start">
-            {tabs.map((tab) => (
-              <TabsTrigger
-                key={tab.value}
-                value={tab.value}
-                className="flex-none px-2"
-              >
-                {tab.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
-        {/* `forceMount` keeps what a person typed in a panel, a refusal
+          <div className="overflow-x-auto border-b pb-0.5 [scrollbar-width:none]">
+            <TabsList variant="line" className="w-max min-w-full justify-start">
+              {tabs.map((tab) => (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className="flex-none px-2"
+                >
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          {/* `forceMount` keeps what a person typed in a panel, a refusal
             and an inline outcome included, across a switch; it also
             leaves an inactive panel unhidden, so its state hides it. */}
-        {tabs.map((tab) => (
-          <TabsContent
-            key={tab.value}
-            value={tab.value}
-            forceMount
-            className="flex flex-col gap-6 data-[state=inactive]:hidden"
-          >
-            {tab.content}
-            {tab.value === last && dangerZone && dangerZone.length > 0 && (
-              <DangerZone actions={dangerZone} />
-            )}
-          </TabsContent>
-        ))}
-      </Tabs>
+          {tabs.map((tab) => (
+            <TabsContent
+              key={tab.value}
+              value={tab.value}
+              forceMount
+              className="flex flex-col gap-6 data-[state=inactive]:hidden"
+            >
+              {tab.content}
+              {tab.value === last && dangerZone && dangerZone.length > 0 && (
+                <DangerZone actions={dangerZone} />
+              )}
+            </TabsContent>
+          ))}
+        </Tabs>
+      )}
     </>
   );
   return (

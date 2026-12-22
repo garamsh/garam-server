@@ -11,19 +11,26 @@ import {
   listModelRoutes,
   lookupAgentEvents,
   lookupAgents,
+  lookupChatBots,
   lookupOperators,
   lookupPresence,
   readBotDeclaration,
+  readDeclarationOn,
   readBotModelUsage,
   readBotPlugins,
   slugFromGrn,
+  type BotDeclaration,
   type BotPlugins as BotPluginsData,
+  type ModelRoute,
 } from "@/features/orgs";
+import { StatusDot } from "@/components/status-dot";
+import { isGrnSegment } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import { clusterBotState } from "../../../../_components/bot-states";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { PresenceDot } from "../../../../_components/presence-dot";
@@ -40,6 +47,7 @@ import {
   readAccess,
 } from "../../../../_components/your-access";
 import { ExecutionPanel } from "../_components/execution-panel";
+import { usableRoutes } from "../_components/harness-routes";
 import { BotEventsCard } from "./_components/bot-events-card";
 import { BotModelUsageCard } from "./_components/bot-model-usage-card";
 import { BotMenu } from "./_components/bot-menu";
@@ -54,21 +62,28 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("agentPage.pageTitle") };
 }
 
-type Params = { params: Promise<{ org: string; agent: string }> };
+type Params = {
+  params: Promise<{ org: string; agent: string }>;
+  searchParams?: Promise<{ tab?: string }>;
+};
 
 /**
  * One bot: its one state with the two reports folded into it, beside it
  * its details with the generation garam last activated where the read
  * answers one (#1576), and the execution its hosted operator's control service
- * holds (#1170). garam holds no definition of an agent (ADR-0118), so
- * the agents list is where one is found, and an identifier it does not
- * name answers 404. The organization is read for itself, so one the
- * caller cannot read answers 404 (ADR-0011); inside it, a refused
- * agents list says so. A control service that is missing or unavailable
- * disables only the Execution tab.
+ * holds (#1170). A bot the organization declared on a cluster (ADR-0303)
+ * that no report names is found among the bots it may chat with, and
+ * carries none of what only a report says. An identifier neither list
+ * names answers 404, and a list that could not be read says so instead.
+ * The organization is read for itself, so one the caller cannot read
+ * answers 404 (ADR-0011); inside it, a refused agents list says so. A
+ * control service that is missing or unavailable disables only the
+ * Execution tab. `?tab=` names the tab open first.
  */
-export default async function AgentPage({ params }: Params) {
-  const { org, agent } = await params;
+export default async function AgentPage({ params, searchParams }: Params) {
+  const [{ org, agent }, query] = await Promise.all([params, searchParams]);
+  // Not an identifier at all, a whole GRN say: no read takes it.
+  if (!isGrnSegment(agent)) notFound();
   const locale = await readLocale();
   const t = translator(locale);
   const self = { type: "bot", id: agent } as const;
@@ -80,6 +95,22 @@ export default async function AgentPage({ params }: Params) {
       check: { action: "iam:bot.rename", resource: self },
     },
   ]);
+  const agentsRead = lookupAgents(org);
+  // Events are of a reported bot's record; asking them of another answers
+  // 404, which would take the page down.
+  const eventsRead = agentsRead.then((read) =>
+    read.status === "ok" &&
+    read.data.some((candidate) => slugFromGrn(candidate.grn) === agent)
+      ? lookupAgentEvents(org, agent)
+      : null,
+  );
+  // A declared bot's settings are read below, from the cluster it is on.
+  const recordSettingsRead = agentsRead.then((read) =>
+    read.status === "ok" &&
+    read.data.some((candidate) => slugFromGrn(candidate.grn) === agent)
+      ? readSettings(org, agent)
+      : null,
+  );
   const [
     organization,
     agents,
@@ -90,18 +121,18 @@ export default async function AgentPage({ params }: Params) {
     readings,
     plugins,
     modelUsage,
-    settings,
+    recordSettings,
   ] = await Promise.all([
     getOrg(org),
-    lookupAgents(org),
+    agentsRead,
     lookupOperators(org),
     listHostedOperators(org),
-    lookupAgentEvents(org, agent),
+    eventsRead,
     lookupPresence(org),
     access,
     readBotPlugins(org, agent),
     readBotModelUsage(org),
-    readSettings(org, agent),
+    recordSettingsRead,
   ]);
 
   const fallback = <PageHeader title={t("agentPage.title")} />;
@@ -129,76 +160,109 @@ export default async function AgentPage({ params }: Params) {
   const reported = agents.data.find(
     (candidate) => slugFromGrn(candidate.grn) === agent,
   );
-  if (reported === undefined) notFound();
-  const agentGrn = reported.grn;
+  let declared;
+  if (reported === undefined) {
+    const chatBots = await lookupChatBots(org);
+    if (chatBots.status !== "ok") {
+      return (
+        <>
+          {fallback}
+          {chatBots.status === "unreachable" ? (
+            <ApiUnreachable subject={t("agentPage.subject")} />
+          ) : (
+            <RefusedRead subject={t("agentPage.subject")} />
+          )}
+        </>
+      );
+    }
+    declared = chatBots.data.find((bot) => slugFromGrn(bot.grn) === agent);
+  }
+  const bot = reported ?? declared;
+  if (bot === undefined) notFound();
+  const settings = declared
+    ? await readSettings(org, agent, declared.instance)
+    : recordSettings;
+  const agentGrn = bot.grn;
   // What the organization calls it, or its identifier where it calls
   // it nothing (ADR-0119).
   const name = agentDisplayName({
-    name: reported.name ?? null,
+    name: bot.name ?? null,
     identifier: agent,
   });
   const decisions = accessDecisions(readings);
   const listed = operators.status === "ok" ? operators.data : [];
-  const holder = holderOf(
-    reported,
-    new Map(listed.map((operator) => [operator.grn, operator.name])),
-  );
+  const holder =
+    reported &&
+    holderOf(
+      reported,
+      new Map(listed.map((operator) => [operator.grn, operator.name])),
+    );
   // Its place has a page only where it is a cluster the caller can list.
   const place = listed.find(
-    (operator) => operator.grn === reported.assignment?.assigneeGrn,
+    (operator) => operator.grn === reported?.assignment?.assigneeGrn,
+  );
+  const usage = plugins.status === "ok" && (
+    <BotModelUsageCard
+      usage={modelUsage}
+      bot={agentGrn}
+      t={t}
+      locale={locale}
+    />
   );
 
-  const tabs: DetailTab[] = [
-    {
+  const tabs: DetailTab[] = [];
+  if (reported) {
+    tabs.push(
+      {
+        value: "overview",
+        label: t("agentPage.overview"),
+        content: (
+          <div className="flex flex-col gap-4">
+            <p className="text-muted-foreground">{origin(holder ?? null, t)}</p>
+            <BotEventsCard
+              events={events?.status === "ok" ? events.data : null}
+              t={t}
+            />
+            {usage}
+          </div>
+        ),
+      },
+      {
+        value: "execution",
+        label: t("agentPage.execution"),
+        content: (
+          <Section
+            className="rounded-xl border bg-card p-4"
+            title={t("agentPage.execution")}
+          >
+            {hosted.status === "ok" ? (
+              <ExecutionPanel
+                org={org}
+                agentGrn={agentGrn}
+                hosted={hostedFor(
+                  hosted.data,
+                  "iam:bot.execution-read",
+                  reported.assignment?.assigneeGrn,
+                )}
+              />
+            ) : (
+              <ControlNotice
+                operatorsHref={orgHref(org, "clusters")}
+                reason={hosted.reason}
+                fix={NO_FIX}
+              />
+            )}
+          </Section>
+        ),
+      },
+    );
+  } else if (usage) {
+    tabs.push({
       value: "overview",
       label: t("agentPage.overview"),
-      content: (
-        <div className="flex flex-col gap-4">
-          <p className="text-muted-foreground">{origin(holder, t)}</p>
-          <BotEventsCard
-            events={events.status === "ok" ? events.data : null}
-            t={t}
-          />
-          {plugins.status === "ok" && (
-            <BotModelUsageCard
-              usage={modelUsage}
-              bot={agentGrn}
-              t={t}
-              locale={locale}
-            />
-          )}
-        </div>
-      ),
-    },
-    {
-      value: "execution",
-      label: t("agentPage.execution"),
-      content: (
-        <Section
-          className="rounded-xl border bg-card p-4"
-          title={t("agentPage.execution")}
-        >
-          {hosted.status === "ok" ? (
-            <ExecutionPanel
-              org={org}
-              agentGrn={agentGrn}
-              hosted={hostedFor(
-                hosted.data,
-                "iam:bot.execution-read",
-                reported.assignment?.assigneeGrn,
-              )}
-            />
-          ) : (
-            <ControlNotice
-              operatorsHref={orgHref(org, "clusters")}
-              reason={hosted.reason}
-              fix={NO_FIX}
-            />
-          )}
-        </Section>
-      ),
-    },
-  ];
+      content: usage,
+    });
+  }
   if (settings !== null) {
     tabs.push({
       value: "settings",
@@ -209,12 +273,18 @@ export default async function AgentPage({ params }: Params) {
           aria-label={t("orgBots.editTitle")}
           className="rounded-xl border bg-card p-4"
         >
-          <BotSettings
-            org={org}
-            bot={agent}
-            declaration={settings.declaration}
-            routes={settings.routes}
-          />
+          {"declaration" in settings ? (
+            <BotSettings
+              org={org}
+              bot={agent}
+              declaration={settings.declaration}
+              routes={settings.routes}
+            />
+          ) : settings.unread === "forbidden" ? (
+            <RefusedRead subject={t("agentPage.settingsSubject")} />
+          ) : (
+            <ApiUnreachable subject={t("agentPage.settingsSubject")} />
+          )}
         </section>
       ),
     });
@@ -279,12 +349,22 @@ export default async function AgentPage({ params }: Params) {
       });
     }
   }
+  const state = declared && (await clusterBotState(org, declared, t));
+  // A working bot has its account, whatever the routes read now says.
+  const noRoute =
+    declared &&
+    state?.tone !== "ok" &&
+    settings !== null &&
+    "declaration" in settings
+      ? missingRoute(settings.declaration, settings.routes)
+      : null;
   return (
     <>
       <DetailPage
         name={name}
         status={
-          presence.status === "ok" ? (
+          // A declared bot's one state is in the summary below.
+          reported && presence.status === "ok" ? (
             <PresenceDot
               status={presence.data.get(agentGrn) ?? "offline"}
               label={t(
@@ -293,8 +373,10 @@ export default async function AgentPage({ params }: Params) {
             />
           ) : undefined
         }
+        // Renaming writes the bot's record, which a declared bot no
+        // report names has none of: its name is its declaration's.
         actions={
-          <>
+          reported && (
             <BotMenu
               org={org}
               agent={agent}
@@ -306,19 +388,50 @@ export default async function AgentPage({ params }: Params) {
                   : null
               }
             />
-          </>
+          )
         }
         summary={
-          <BotStatusCard
-            agent={reported}
-            holder={holder}
-            placeHref={
-              place && orgHref(org, `clusters/${slugFromGrn(place.grn)}`)
-            }
-            t={t}
-          />
+          reported ? (
+            <BotStatusCard
+              agent={reported}
+              holder={holder ?? null}
+              placeHref={
+                place && orgHref(org, `clusters/${slugFromGrn(place.grn)}`)
+              }
+              t={t}
+            />
+          ) : (
+            state && (
+              <section
+                aria-label={t("agentPage.status.label")}
+                className="flex flex-col gap-1 rounded-xl border bg-card p-4"
+              >
+                <StatusDot tone={state.tone} label={state.label} />
+                {state.sentence && <p>{state.sentence}</p>}
+                {state.clusterMessage && (
+                  <details>
+                    <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+                      {t("agentPage.clusterMessage")}
+                    </summary>
+                    <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                      {state.clusterMessage}
+                    </p>
+                  </details>
+                )}
+                {noRoute && (
+                  <p className="text-muted-foreground">
+                    {t("agentPage.noModelRoute", {
+                      harness: noRoute,
+                      place: declared!.instanceName,
+                    })}
+                  </p>
+                )}
+              </section>
+            )
+          )
         }
         tabs={tabs}
+        defaultTab={query?.tab}
         aside={
           <Section
             className="rounded-xl border bg-card p-4"
@@ -330,10 +443,12 @@ export default async function AgentPage({ params }: Params) {
                   {t("agentPage.runsOn")}
                 </dt>
                 <dd className="wrap-anywhere">
-                  {holder === null ? t("agentPage.nowhere") : holder.name}
+                  {declared?.instanceName ??
+                    holder?.name ??
+                    t("agentPage.nowhere")}
                 </dd>
               </div>
-              {reported.generation !== undefined && (
+              {reported?.generation !== undefined && (
                 <div>
                   <dt className="text-xs text-muted-foreground">
                     {t("agentPage.generation")}
@@ -357,34 +472,73 @@ export default async function AgentPage({ params }: Params) {
           </Section>
         }
       />
-      <YourAccess readings={readings} />
+      {/* Its one action is renaming, which a declared bot has not. */}
+      {reported && <YourAccess readings={readings} />}
     </>
   );
 }
 
+type Settings =
+  | { declaration: BotDeclaration; routes: ModelRoute[] | null }
+  | { unread: "forbidden" | "unreachable" };
+
 /**
  * What the settings tab edits, or null where there is nothing to offer:
- * the bot is declared nowhere the caller can read, or placing it on
- * that instance is denied (iam:bot.place), which is what writing its
- * declaration takes.
+ * the bot is declared nowhere, or placing it on that instance is denied
+ * (iam:bot.place), which is what writing its declaration takes. With
+ * `instanceGrn`, the instance the bot is known to be declared on, a
+ * declaration that could not be read is answered as `unread`.
  */
-async function readSettings(org: string, agent: string) {
-  const declaration = await readBotDeclaration(org, agent);
-  if (declaration === null) return null;
+async function readSettings(
+  org: string,
+  agent: string,
+  instanceGrn?: string,
+): Promise<Settings | null> {
+  let declaration;
+  let unread;
+  if (instanceGrn === undefined) {
+    declaration = await readBotDeclaration(org, agent);
+  } else {
+    const read = await readDeclarationOn(org, instanceGrn, agent);
+    if (read.status === "ok") declaration = read.data;
+    else unread = read.status;
+  }
+  const instance = instanceGrn
+    ? slugFromGrn(instanceGrn)
+    : declaration?.instance;
+  if (instance === undefined || (!declaration && !unread)) return null;
   const [permissions, routes] = await Promise.all([
     checkPermissions(org, {
       edit: {
         action: "iam:bot.place",
-        resource: { type: "instance", id: declaration.instance },
+        resource: { type: "instance", id: instance },
       },
     }),
     listModelRoutes(org),
   ]);
   if (permissions.get("edit") === "denied") return null;
+  if (!declaration) return { unread: unread! };
   return {
     declaration,
     routes: routes.status === "ok" ? routes.data : null,
   };
+}
+
+/**
+ * The harness of a bot that signs in with a key its place holds, where
+ * that place reported no model route of the harness's provider; null
+ * where there is one, or the routes could not be read. A cluster takes an
+ * absent `auth` as an API key (garam-bot AUTH-1).
+ */
+function missingRoute(
+  declaration: BotDeclaration,
+  routes: ModelRoute[] | null,
+): string | null {
+  if (routes === null || declaration.auth === "subscription") return null;
+  const harness = declaration.harness ?? "claude-code";
+  return usableRoutes(routes, declaration.instance, harness).length === 0
+    ? harness
+    : null;
 }
 
 /** The workspaces a bot's cluster reported a plugin state of, by name. */

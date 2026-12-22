@@ -25,13 +25,14 @@ export {
   lookupInstallations,
   lookupInstanceContact,
   lookupInstanceReport,
-  lookupWorkspaceClasses,
+  lookupPlaceReport,
   lookupInstances,
   type App,
   type DeclarationOutcome,
   type Installation,
   type Instance,
   type InstanceKey,
+  type RunningCondition,
 } from "./api/apps";
 export {
   readBotModelUsage,
@@ -42,6 +43,7 @@ export { listModelRoutes, type ModelRoute } from "./api/model-routes";
 export {
   lacksModel,
   readBotDeclaration,
+  readDeclarationOn,
   type BotDeclaration,
 } from "./api/declaration";
 export {

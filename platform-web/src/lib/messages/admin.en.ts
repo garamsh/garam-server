@@ -92,7 +92,7 @@ export const adminEn = {
   "admin.members.cancel": "Cancel invitation",
   "admin.overview.start": "Get started",
   "admin.overview.startInvite": "Invite a member",
-  "admin.overview.startCluster": "Register a cluster",
+  "admin.overview.startCluster": "Register a bot cluster",
   "admin.overview.startBot": "Make a bot",
   "admin.overview.startDone": "Done",
   "admin.members.chipAll": "All",

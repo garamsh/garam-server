@@ -3,16 +3,17 @@
 import type { placesEn } from "./places.en";
 
 export const placesKo: Record<keyof typeof placesEn, string> = {
-  "places.pageTitle": "클러스터 — garam",
+  "places.pageTitle": "봇 클러스터 — garam",
   "places.subject": "이 조직의 클러스터",
   "places.clustersSubject": "이 조직의 클러스터",
   "places.appsSubject": "이 조직의 앱 클러스터",
-  "places.register": "클러스터 등록",
-  "places.none.title": "아직 클러스터가 없습니다",
-  "places.none.body": "봇은 등록한 클러스터에서 실행됩니다.",
+  "places.register": "봇 클러스터 등록",
+  "places.lead":
+    "조직 봇이 실행되는 쿠버네티스 클러스터입니다. PC에서 봇을 쓰면 필요 없습니다.",
+  "places.none.title": "아직 봇 클러스터가 없습니다",
   "places.table": "클러스터",
   "places.search": "클러스터 검색",
-  "places.empty": "아직 클러스터가 없습니다",
+  "places.empty": "아직 봇 클러스터가 없습니다",
   "places.col.place": "클러스터",
   "places.col.kind": "종류",
   "places.col.status": "상태",

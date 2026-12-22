@@ -7,7 +7,10 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
     "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
   "orgBots.noKeyForEngine":
     "이 클러스터에는 {harness}용 모델 경로가 없습니다. 다른 엔진을 고르거나, 클러스터에 그 엔진용 경로를 등록하세요.",
-  "orgBots.place": "클러스터",
+  "orgBots.place": "어디서 실행",
+  "orgBots.placeOnly": "어디서 실행: {place}",
+  "orgBots.placeUnconnected": "{place} (연결된 적 없음)",
+  "orgBots.advancedSection": "고급",
   "orgBots.namespace": "네임스페이스",
   "orgBots.namespaceHint": "그 클러스터에서 봇이 도는 네임스페이스입니다.",
   "orgBots.name": "이름",

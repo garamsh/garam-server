@@ -138,7 +138,7 @@ describe("Admin's overview", () => {
     const links = within(start).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
       "Invite a member",
-      "Register a cluster",
+      "Register a bot cluster",
       "Make a bot",
     ]);
     expect(links[1]).toHaveAttribute("href", "/console/orgs/acme/clusters");
@@ -160,7 +160,7 @@ describe("Admin's overview", () => {
     // The default organization has one registered cluster.
     expect(
       within(
-        within(start).getByRole("link", { name: /Register a cluster/ }),
+        within(start).getByRole("link", { name: /Register a bot cluster/ }),
       ).getByText("Done"),
     ).toBeInTheDocument();
     expect(

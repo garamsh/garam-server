@@ -1,6 +1,9 @@
 import type { StatusTone } from "@/components/status-dot";
 import {
+  listInstanceBots,
   lookupBotAvailability,
+  lookupBotPlaces,
+  lookupInstanceReport,
   slugFromGrn,
   type ChatBot,
   type PresenceStatus,
@@ -9,7 +12,10 @@ import {
 } from "@/features/orgs";
 import type { Translate } from "@/lib/messages";
 
-import { availabilityState } from "../orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state";
+import {
+  availabilityState,
+  declaredBotState,
+} from "../orgs/[org]/apps/[app]/[instance]/_components/declared-bot-state";
 
 /** A bot's one state as a dot and its word, and the sentence behind it. */
 export type BotState = {
@@ -25,22 +31,103 @@ const PRESENCE_TONE = {
   offline: "neutral",
 } as const satisfies Record<PresenceStatus, StatusTone>;
 
+/** A cluster bot's state, with what its cluster said of a setup it refused. */
+export type ClusterBotState = BotState & {
+  clusterMessage: string | null;
+  /** Whether a message to it is waited for. */
+  answers: boolean;
+  /** garam's judgement as it was read. */
+  availability: Awaited<ReturnType<typeof lookupBotAvailability>>;
+  /** Whether the state is something known of the bot, not a read that failed. */
+  told: boolean;
+};
+
 /**
- * The state of a bot declared on a cluster: garam's judgement of it
- * (ADR-0197). Bots and People both say it, so one bot is one state on
- * both lists.
+ * What an organization's clusters made of the setups of its cluster
+ * bots. One reader serves a whole render, so a cluster's report is read
+ * once. It is null for a bot whose report says nothing of the setup now
+ * declared, or where a read it needs is refused or unanswered: the bot
+ * then has garam's judgement of it alone.
+ */
+export function reportedSetups(org: string) {
+  let places: ReturnType<typeof lookupBotPlaces> | undefined;
+  const reports = new Map<string, ReturnType<typeof lookupInstanceReport>>();
+  const lists = new Map<string, ReturnType<typeof listInstanceBots>>();
+  return async (bot: ChatBot) => {
+    const read = await (places ??= lookupBotPlaces(org));
+    if (read.status !== "ok") return null;
+    const instance = slugFromGrn(bot.instance);
+    const place = read.data.find((p) => p.instance === instance);
+    if (!place) return null;
+    let report = reports.get(instance);
+    if (!report) {
+      report = lookupInstanceReport(org, place.installation, instance);
+      reports.set(instance, report);
+    }
+    const reported = await report;
+    if (reported.status !== "ok") return null;
+    const id = slugFromGrn(bot.grn);
+    const outcomes = reported.data.outcomes.filter((o) => o.id === id);
+    if (outcomes.length === 0) return null;
+    // Only an outcome of the generation now declared says anything of it.
+    let list = lists.get(instance);
+    if (!list) {
+      list = listInstanceBots(org, place.installation, instance);
+      lists.set(instance, list);
+    }
+    const declared = await list;
+    if (declared.status !== "ok") return null;
+    const declaration = declared.data.find((d) => d.id === id);
+    const outcome = outcomes.find(
+      (o) => o.generation === declaration?.generation,
+    );
+    return declaration && outcome
+      ? { declaration, outcome, running: reported.data.running }
+      : null;
+  };
+}
+
+/**
+ * The state of a bot declared on a cluster: what its cluster made of the
+ * setup now declared and garam's judgement of the bot (ADR-0197). Bots,
+ * its page and the Chat profile all say it, so one bot is one state on
+ * each.
  */
 export async function clusterBotState(
   org: string,
   bot: ChatBot,
   t: Translate,
-): Promise<BotState> {
-  const state = availabilityState(
-    await lookupBotAvailability(org, slugFromGrn(bot.grn)),
-    bot.instanceName,
-    t,
-  );
-  return { tone: state.tone, label: state.label, sentence: state.sentence };
+  reportedSetup = reportedSetups(org),
+): Promise<ClusterBotState> {
+  const [availability, setup] = await Promise.all([
+    lookupBotAvailability(org, slugFromGrn(bot.grn)),
+    reportedSetup(bot),
+  ]);
+  const state = setup
+    ? declaredBotState(
+        setup.declaration,
+        [setup.outcome],
+        availability,
+        bot.instanceName,
+        t,
+        setup.running,
+      )
+    : availabilityState(availability, bot.instanceName, t);
+  return {
+    tone: state.tone,
+    label: state.label,
+    sentence: state.sentence,
+    clusterMessage:
+      (setup?.outcome.outcome !== "applied" && setup?.outcome.message) ||
+      state.detail ||
+      null,
+    answers: state.answers,
+    availability,
+    // A refused setup is known whatever became of the judgement's read.
+    told:
+      typeof availability === "object" ||
+      (setup !== null && setup.outcome.outcome !== "applied"),
+  };
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   aliceMembership,
   answerPermissionChecks,
   botConnectorInstallation,
+  fieldBot,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
@@ -511,6 +512,12 @@ describe("the organization's Chat", () => {
     expect(panel).toHaveFocus();
     expect(name).toHaveAttribute("aria-expanded", "true");
     expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
+    expect(
+      within(panel).getByRole("link", { name: "Settings" }),
+    ).toHaveAttribute(
+      "href",
+      `/console/orgs/acme/agents/${CLUSTER_BOT.split("/").at(-1)}?tab=settings`,
+    );
     // The conversation is already open: the panel does not lead to it.
     expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
 
@@ -752,7 +759,10 @@ describe("the organization's Chat", () => {
       agent: JsonBodyType,
       reason = "Stopped",
     ) {
-      answerClusterBots([clusterBot]);
+      // Declared on the place whose declaration is answered below.
+      answerClusterBots([
+        { ...clusterBot, instance: "grn:acme/iam/instance/i-1a2b3c" },
+      ]);
       const id = "decl-0123456789abcdef";
       server.use(
         http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
@@ -802,6 +812,58 @@ describe("the organization's Chat", () => {
         "what is on its way is not sent twice",
       ).toBeNull();
     });
+
+    it.each([
+      ["whose setup its cluster applied", [{ outcome: "applied" }]],
+      ["its cluster has not reported", []],
+    ])(
+      "waits at a message just sent for a bot %s, which reports no Available",
+      async (_, outcomes) => {
+        answer(none, asked(NOW()));
+        answerBot("True", { harness: "claude-code", paidKeys: true });
+        const id = "decl-0123456789abcdef";
+        const place = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c`;
+        server.use(
+          http.get(`${API_URL}/v1/orgs/acme/bots/${id}/availability`, () =>
+            HttpResponse.json({ status: "Unknown", reason: "NotReported" }),
+          ),
+          http.get(
+            `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
+            () => HttpResponse.json([fieldBot]),
+          ),
+          http.get(`${place}/report`, () =>
+            HttpResponse.json({
+              lastContactAt: LONG_AGO,
+              report: {
+                declarations: outcomes.map((o) => ({
+                  id,
+                  generation: 1,
+                  ...o,
+                })),
+              },
+            }),
+          ),
+          http.get(`${place}/declarations`, () =>
+            HttpResponse.json({
+              declarations: [
+                {
+                  id,
+                  instance: "grn:acme/iam/instance/i-1a2b3c",
+                  generation: 1,
+                  object: { kind: "Bot", metadata: { name: "researcher" } },
+                  createdAt: LONG_AGO,
+                  updatedAt: LONG_AGO,
+                },
+              ],
+            }),
+          ),
+        );
+        await render(CLUSTER_BOT);
+
+        expect(screen.getByText("Waiting for Researcher")).toBeInTheDocument();
+        expect(screen.queryByText(/No answer yet/)).toBeNull();
+      },
+    );
 
     it("says a bot has no model where its declaration lets it use none", async () => {
       answer(none, asked(NOW()));
