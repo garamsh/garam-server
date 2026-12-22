@@ -198,7 +198,8 @@ an open page again every five seconds. A read answered 403 or 404 closes
 the page: it leaves the screen and the port, and what was written on it
 and not kept is shown once, to copy or discard
 (`_components/cowork/closed-page.tsx`); any other failed read is tried
-again. A role on a
+again. A page lost after it was left says the same where its route answers
+not found or refused, to the tab that still holds the writing. A role on a
 page is the one the server says the reader has there (`access.role`); the
 share list says what was given. A page's comments are the shared
 screens' over `cowork-comments.ts`, on an organization's page and on one

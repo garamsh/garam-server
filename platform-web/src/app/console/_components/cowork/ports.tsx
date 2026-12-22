@@ -1,6 +1,11 @@
 "use client";
 
-import { dropAll, holdsAny } from "@garam/design/cowork/page/use-page.ts";
+import {
+  dropAll,
+  holdsAny,
+  lose,
+  stranded,
+} from "@garam/design/cowork/page/use-page.ts";
 import { useEffect, useMemo } from "react";
 
 import { createCoworkPort, type WebCoworkPort } from "@/features/orgs/actions";
@@ -39,6 +44,20 @@ export function usePort(
   timeZone: string,
 ): WebCoworkPort {
   return useMemo(() => portFor(user, org, timeZone), [user, org, timeZone]);
+}
+
+/**
+ * The organization's port that holds what was left unwritten on a page
+ * the reader is turned away from, or null where nothing was.
+ */
+export function strandedPort(org: string, id: string): WebCoworkPort | null {
+  for (const [key, { port }] of ports) {
+    const [, of] = JSON.parse(key) as [string, string, string];
+    if (of !== org) continue;
+    lose(port, id);
+    if (stranded(port).some((one) => one.id === id)) return port;
+  }
+  return null;
 }
 
 /** Forgets every port but `user`'s, with what each had not kept. */

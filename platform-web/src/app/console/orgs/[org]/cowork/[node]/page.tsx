@@ -18,6 +18,7 @@ import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
+import { UnlessUnwritten } from "../../../../_components/cowork/closed-page";
 import { CoworkScreen } from "../../../../_components/cowork/screen";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
@@ -63,7 +64,11 @@ export default async function CoworkNodePage({
     return said(<ApiUnreachable subject={t("cowork.subject")} />);
   }
   if (found.status === "forbidden" || tree.status === "forbidden") {
-    return said(<RefusedRead subject={t("cowork.subject")} />);
+    return said(
+      <UnlessUnwritten>
+        <RefusedRead subject={t("cowork.subject")} />
+      </UnlessUnwritten>,
+    );
   }
   if (found.status !== "ok") notFound();
 

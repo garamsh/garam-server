@@ -8,12 +8,14 @@ import {
 } from "@garam/design/cowork/page/use-page.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
-import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { WebCoworkPort } from "@/features/orgs/actions";
 import { useCopy } from "@/hooks/use-copy";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { strandedPort } from "./ports";
 import { forgetShellPage } from "./report";
 
 /**
@@ -23,25 +25,41 @@ import { forgetShellPage } from "./report";
  */
 export function ClosedPage({ port, id }: { port: WebCoworkPort; id: string }) {
   const t = useTranslator();
-  const [, setGivenUp] = useState(0);
+  // Held as state, so that giving one up draws the page again.
+  const of = () => stranded(port).filter((one) => one.id === id);
+  const [writing, setWriting] = useState(of);
   useEffect(() => forgetShellPage(id), [id]);
   return (
     <div className="flex flex-col gap-3 p-6">
       <Refusal>{t("cowork.closed")}</Refusal>
-      {stranded(port)
-        .filter((one) => one.id === id)
-        .map((one) => (
-          <Unkept
-            key={one.id}
-            written={one}
-            giveUp={() => {
-              discard(port, one.id);
-              setGivenUp((n) => n + 1);
-            }}
-          />
-        ))}
+      {writing.map((one) => (
+        <Unkept
+          key={one.id}
+          written={one}
+          giveUp={() => {
+            discard(port, one.id);
+            setWriting(of());
+          }}
+        />
+      ))}
     </div>
   );
+}
+
+/**
+ * What a page route answers where the reader may not have the page:
+ * `children`, or the closed page where this tab holds writing of theirs
+ * on it that was never kept.
+ */
+export function UnlessUnwritten({ children }: { children: React.ReactNode }) {
+  const { org, node: id } = useParams<{ org: string; node: string }>();
+  // The server answers for no tab, so it holds no one's writing.
+  const port = useSyncExternalStore(
+    () => () => {},
+    () => strandedPort(org, id),
+    () => null,
+  );
+  return port ? <ClosedPage key={id} port={port} id={id} /> : children;
 }
 
 function Unkept({
