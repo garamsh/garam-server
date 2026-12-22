@@ -182,7 +182,9 @@ describe("the organization's Chat", () => {
     const list = screen.getByRole("navigation", { name: "Chat list" });
     expect(list.parentElement).toHaveClass("md:hidden");
     const row = within(list).getByRole("link");
-    expect(row).toHaveTextContent("build is green");
+    expect(row).toHaveTextContent("Engineering");
+    // The mockup's phone list shows no words of a chat.
+    expect(row).not.toHaveTextContent("build is green");
     expect(within(row).getByText("2 unread")).toBeInTheDocument();
   });
 
