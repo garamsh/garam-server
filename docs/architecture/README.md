@@ -2981,7 +2981,7 @@ ADRs:
   identifier, compared whole, with no app's deployment and no service
   in its declaration; its scope is a list that holds
   `iam:message.send` alone, and every other check of the exchange
-  stands; amends 0362 decision 4; amended by 0388 (the list);
+  stands; amends 0362 decision 4; its list added to by 0388 and 0392;
   accepted
 - [0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
   — a conversation on a Cowork page is held to the Yjs IDs of the first
@@ -3008,3 +3008,15 @@ ADRs:
   mail for it; a cluster's exchange signs `iam:document.comment` too;
   builds garam's 0389; amends 0251 decision 8 and 0382 decision 2;
   accepted
+- [0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
+  — garam's side of garam ADR-0393: each of a bot's switches is a row
+  and a permit under the reserved prefix `manage-`; each act is an
+  operation of its own that a bot may call, asked of the owner and the
+  bot; what a bot gives and whom it changes is judged under the
+  organization's one lock, taken before any row by every write that
+  gives a bot something, with a count for what the policy service keeps;
+  five actions join `Iam`; a stop is garam's own and a word its place
+  applies; every change of a bot is recorded; a chat with a bot that
+  manages, a task given to it and a change of that task's page ask for
+  the same rights; a deleted bot is kept seven days; amends 0368
+  decision 3 and 0382 decision 2; accepted, not built

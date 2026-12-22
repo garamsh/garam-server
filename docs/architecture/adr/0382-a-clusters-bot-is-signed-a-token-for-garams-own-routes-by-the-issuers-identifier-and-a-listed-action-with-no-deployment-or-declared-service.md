@@ -3,6 +3,8 @@
 > Status: accepted; amends ADR-0362 decision 4; amended by
 > [ADR-0388](./0388-a-bot-mails-another-bot-of-its-organization-by-the-registered-bots-mail-routes-on-a-cluster-too-and-a-cluster-bots-token-may-comment.md)
 > (decision 2: the list holds `iam:document.comment` too)
+> and its list added to by
+> [ADR-0392](./0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
 > Date: 2026-12-22
 
 Append-only: once merged, the body below is not rewritten. A fact later
