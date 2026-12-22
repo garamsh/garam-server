@@ -76,6 +76,9 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 			if err := q.LockPages(ctx, g.String()); err != nil {
 				return 0, err
 			}
+			if err := q.LockPageRows(ctx, g.String()); err != nil {
+				return 0, err
+			}
 			return q.DeleteOrg(ctx, g.String())
 		})
 }
