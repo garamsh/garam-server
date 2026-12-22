@@ -252,6 +252,7 @@ export {
   isBuiltin,
   readProps,
   readTree,
+  UNTOUCHED_VIEW,
   withBuiltins,
   type Builtin,
   type WirePage,

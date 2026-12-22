@@ -1,0 +1,184 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { CoworkScreen } from "@/app/console/_components/cowork/screen";
+import type { WirePage } from "@/features/orgs/actions";
+import { coworkEn as en } from "@/lib/messages/cowork.en";
+import { LocaleProvider } from "@/lib/messages/locale-context";
+import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
+import { API_URL } from "@/testing/mocks/handlers";
+import { server } from "@/testing/setup";
+
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  usePathname: () => "/console/orgs/acme/cowork/p-new",
+}));
+
+const BASE = `${API_URL}/v1/orgs/acme/cowork`;
+const BOB = "grn:root/iam/user/bob";
+
+const unsorted = { filter: [], sort: [] };
+/** The sheet the server answers for a page nobody wrote one for. */
+const untouched = {
+  properties: [],
+  views: [
+    { id: "table", name: "table", layout: "table", ...unsorted },
+    {
+      id: "board",
+      name: "board",
+      layout: "board",
+      groupBy: "status",
+      ...unsorted,
+    },
+    {
+      id: "calendar",
+      name: "calendar",
+      layout: "calendar",
+      dateBy: "when",
+      ...unsorted,
+    },
+  ],
+} satisfies ReturnType<typeof coworkPage>["sheet"];
+const page = (over: Parameters<typeof coworkPage>[0]) =>
+  coworkPage({ body: "", sheet: untouched, ...over });
+
+const TOP = page({ id: "p-top", title: "Plans" });
+
+function open(id: string, pages: ReturnType<typeof coworkPage>[]) {
+  answerCowork(pages);
+  server.use(
+    http.get(`${BASE}/pages/:id/views/:view`, ({ params }) =>
+      HttpResponse.json({
+        pages: pages.filter((p) => p.parent === params.id),
+      }),
+    ),
+  );
+  const wires = pages as unknown as WirePage[];
+  render(
+    <LocaleProvider locale="en">
+      <CoworkScreen
+        org="acme"
+        page={wires.find((w) => w.id === id)!}
+        tree={wires}
+        people={[{ id: BOB, name: "Bob", bot: false, you: true, owner: false }]}
+        teams={[]}
+        timeZone="Asia/Seoul"
+        mayWrite
+        commentsServed={false}
+        sharing={null}
+        backlinks={[]}
+        pinned={false}
+        tasks={false}
+      />
+    </LocaleProvider>,
+  );
+  return screen.findByRole("textbox", { name: en["cowork.w.title"] });
+}
+
+const tab = () =>
+  screen.queryByRole("tab", { name: en["cowork.w.view.table"] });
+const names = () =>
+  screen.queryAllByRole("term").map((term) => term.textContent);
+
+beforeEach(() => {
+  // jsdom lays nothing out, so a range has no box of its own.
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+});
+
+describe("a page with nothing inside", () => {
+  it("shows no view and no table for the sheet the server answers it with", async () => {
+    await open("p-top", [TOP]);
+
+    expect(tab()).toBeNull();
+    expect(screen.queryByRole("columnheader")).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: new RegExp(en["cowork.w.addProperty"]),
+      }),
+    ).toBeNull();
+  });
+
+  it("shows the view once a page is inside it", async () => {
+    await open("p-top", [
+      TOP,
+      page({ id: "p-in", title: "In", parent: "p-top" }),
+    ]);
+
+    await waitFor(() => expect(tab()).toBeInTheDocument());
+  });
+
+  it("keeps a table put on it from the / menu, under an ID of its own", async () => {
+    const sheets: { views: { id: string; layout: string }[] }[] = [];
+    await open("p-top", [TOP]);
+    server.use(
+      http.put(`${BASE}/pages/p-top/sheet`, async ({ request }) => {
+        const { sheet } = (await request.json()) as { sheet: never };
+        sheets.push(sheet);
+        return HttpResponse.json({ ...TOP, sheet, version: 2 });
+      }),
+    );
+    const user = userEvent.setup();
+    const line = screen.getByRole("textbox", {
+      name: en["cowork.w.block.p"],
+    });
+    await user.click(line);
+    line.textContent = "/";
+    const range = document.createRange();
+    range.setStart(line.firstChild!, 1);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    line.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await user.click(
+      await screen.findByText(en["cowork.w.view.table"], { exact: true }),
+    );
+
+    await waitFor(() => expect(sheets).toHaveLength(1));
+    expect(sheets[0].views.map((v) => v.layout)).toEqual([
+      "table",
+      "board",
+      "calendar",
+    ]);
+    expect(sheets[0].views[0].id).not.toBe("table");
+    expect(tab()).toBeInTheDocument();
+  });
+});
+
+describe("a page's properties", () => {
+  const CHILD = { id: "p-in", title: "In", parent: "p-top" };
+
+  it("lists none without a value, and offers them to add", async () => {
+    await open("p-in", [TOP, page(CHILD)]);
+
+    expect(names()).toEqual([]);
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: new RegExp(en["cowork.w.addProperty"]),
+      }),
+    );
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual([
+      en["cowork.prop.status"],
+      en["cowork.prop.assignee"],
+      en["cowork.prop.due"],
+      en["cowork.prop.when"],
+      en["cowork.w.newProperty"],
+    ]);
+  });
+
+  it("lists the status and the assignee of a task", async () => {
+    await open("p-in", [
+      TOP,
+      page({ ...CHILD, properties: { status: "doing", assignee: BOB } }),
+    ]);
+
+    expect(names()).toEqual([
+      en["cowork.prop.status"],
+      en["cowork.prop.assignee"],
+    ]);
+  });
+});
