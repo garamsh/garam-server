@@ -189,10 +189,10 @@ page is the one the server says the reader has there (`access.role`); the
 share list says what was given. A page's comments are the shared
 screens' over `cowork-comments.ts`, on an organization's page and on one
 shared with the person, whose lines the shared editor draws read only,
-in the browser alone: the server draws the body's text. The shared
-page's head, its editing and the person's role follow the five-second
-read, and what is being written stays. `@` there offers the person and
-the page's owner. `?comment=` opens either page at a conversation
+in the browser alone: the server draws a wait. The shared page's head,
+its editing and the person's role follow the five-second read, and what
+is being written stays. `@` there offers the person and the page's
+owner. `?comment=` opens either page at a conversation
 (`_components/cowork/links.ts` builds the address). Where the server
 refuses the first read with 404 or 403 the console shows no comment, and
 the bubble the shared header always draws opens nothing; any other

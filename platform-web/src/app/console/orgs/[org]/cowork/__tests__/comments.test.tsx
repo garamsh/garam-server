@@ -390,6 +390,27 @@ describe("the comments of a page shared with me", () => {
     expect(field).toHaveValue("day two and mine");
   });
 
+  it("asks nobody to copy their words where the save is merged", async () => {
+    watchPolls();
+    sharedNow({ kind: "node", org: "acme", role: "edit" });
+    conversations(`${SHARE}/comments`);
+    await openShared();
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = within(screen.getByRole("alertdialog"));
+    const field = dialog.getByRole("textbox", { name: en["cowork.body"] });
+    await user.type(field, " and mine");
+
+    sharedNow({ kind: "node", org: "acme", role: "edit", version: 2 });
+    await poll();
+
+    // The head is outside the dialog, hidden from roles meanwhile.
+    await vi.waitFor(() =>
+      expect(screen.getByText(/Version 2/)).toBeInTheDocument(),
+    );
+    expect(dialog.queryByRole("alert")).toBeNull();
+  });
+
   it("offers the page's owner after @", async () => {
     sharedNow();
     conversations(`${SHARE}/comments`);

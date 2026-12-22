@@ -1,7 +1,7 @@
 import type { ReplyStore } from "@garam/design/cowork/port/port.ts";
 import { forgetUnsent } from "@garam/design/cowork/window/unsent.ts";
 
-import { forgetSends } from "./cowork-sends";
+import { forgetSends, noteBox } from "./cowork-sends";
 
 const PREFIX = "garam-cowork-unsent:";
 
@@ -14,9 +14,11 @@ export const replyStore: ReplyStore = {
     return localStorage.getItem(PREFIX + key) ?? "";
   },
   async keepReply(key, text) {
+    noteBox(key, text);
     localStorage.setItem(PREFIX + key, text);
   },
   async dropReply(key) {
+    noteBox(key, "");
     localStorage.removeItem(PREFIX + key);
   },
 };

@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
 // A test in Node: there is no document, as there is none where Next
 // draws a page before the browser has it.
 describe("a page with a body, drawn on the server", () => {
-  it("draws a shared page with its words", async () => {
+  it("draws a shared page without the body's Markdown", async () => {
     server.use(
       http.get(`${API_URL}/v1/me/cowork/shared/s-copy`, () =>
         HttpResponse.json({
@@ -33,7 +33,7 @@ describe("a page with a body, drawn on the server", () => {
           owner: "grn:root/iam/user/ada",
           ownerName: "Ada",
           name: "Diary",
-          body: "day one",
+          body: "# Head\n\n**plain**",
           version: 1,
           role: "comment",
           changedAt: "2026-12-13T09:00:00Z",
@@ -54,7 +54,9 @@ describe("a page with a body, drawn on the server", () => {
       }),
     );
 
-    expect(html).toContain("day one");
+    expect(html).toContain("Loading");
+    expect(html).not.toContain("# Head");
+    expect(html).not.toContain("**plain**");
   });
 
   // It holds its lines until the browser has the page, so the server

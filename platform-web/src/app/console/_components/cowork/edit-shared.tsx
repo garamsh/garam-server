@@ -29,12 +29,15 @@ export function EditShared({
   version,
   body,
   mayEdit,
+  merges,
 }: {
   share: string;
   name: string;
   version: number;
   body: string;
   mayEdit: boolean;
+  /** Whether a save over an earlier version is merged. */
+  merges: boolean;
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
@@ -72,7 +75,7 @@ export function EditShared({
               }}
             />
           </label>
-          {(!mayEdit || (written && written.over !== version)) && (
+          {(!mayEdit || (!merges && written && written.over !== version)) && (
             <p role="alert" className="text-sm text-destructive">
               {t(mayEdit ? "cowork.shared.moved" : "cowork.shared.noEdit")}
             </p>

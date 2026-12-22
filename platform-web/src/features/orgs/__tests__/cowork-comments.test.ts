@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { commentMethods } from "@/features/orgs/api/cowork-comments";
 import { createCoworkPort, LIVE_MS } from "@/features/orgs/api/cowork-port";
 import { forgetSends } from "@/features/orgs/api/cowork-sends";
+import { dropUnsent, replyStore } from "@/features/orgs/api/cowork-unsent";
 import { CALL_WAIT_MS, inTime } from "@/features/orgs/api/cowork-wait";
 import { coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -244,15 +245,28 @@ describe("a comment sent and not answered", () => {
     body: "Yes",
     at: AT,
   };
+  const spot = { quote: "alpha", version: 1, at: 0 };
 
   /** A write that is answered only when the test says, and the list. */
   function slow(before: object[] = []) {
-    const comments = [...before];
+    const comments: object[] = [...before];
+    const places = new Map<object, object>();
     const posts = { count: 0 };
     let answer = () => {};
     server.use(
       http.get(COMMENTS, () =>
-        HttpResponse.json({ comments, threads: [], version: 1, revision: 1 }),
+        HttpResponse.json({
+          comments,
+          threads: comments.map((first) => ({
+            id: (first as { id: string }).id,
+            first,
+            count: 1,
+            lastAt: AT,
+            place: places.get(first),
+          })),
+          version: 1,
+          revision: 1,
+        }),
       ),
       http.post(COMMENTS, async () => {
         posts.count++;
@@ -261,20 +275,30 @@ describe("a comment sent and not answered", () => {
       }),
     );
     const port = commentMethods({ org: "acme" }, writer);
-    const send = () => port.addComment("p1", { body: "Yes" });
+    const send = (place?: typeof spot) =>
+      port.addComment("p1", { body: "Yes", place });
     // Sends, and waits out the time a call may take.
-    const unanswered = async () => {
-      const sent = send().catch((error: unknown) => error);
+    const unanswered = async (place?: typeof spot) => {
+      const sent = send(place).catch((error: unknown) => error);
       await vi.waitFor(() => expect(posts.count).toBeGreaterThan(0));
       await vi.advanceTimersByTimeAsync(CALL_WAIT_MS);
       expect(await sent).toMatchObject({ status: 0 });
     };
+    // Sends, the conversation holding `made` before the time runs out.
+    const sendWhile = async (made: object[], place?: typeof spot) => {
+      const sent = send(place).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(posts.count).toBe(1));
+      comments.push(...made);
+      await vi.advanceTimersByTimeAsync(CALL_WAIT_MS);
+      return sent;
+    };
     return {
       comments,
+      places,
       posts,
-      port,
       send,
       unanswered,
+      sendWhile,
       answer: () => answer(),
     };
   }
@@ -307,17 +331,12 @@ describe("a comment sent and not answered", () => {
 
   it("is taken as sent where it is there as the time runs out", async () => {
     clock();
-    const { comments, posts, send } = slow();
-    const sent = send();
-    await vi.waitFor(() => expect(posts.count).toBe(1));
-    comments.push(kept);
+    const { sendWhile } = slow();
 
-    await vi.advanceTimersByTimeAsync(CALL_WAIT_MS);
-
-    await expect(sent).resolves.toMatchObject({ id: "c-9" });
+    expect(await sendWhile([kept])).toMatchObject({ id: "c-9" });
   });
 
-  it("takes the late answer of the first call", async () => {
+  it("takes the late answer of the first call, once", async () => {
     clock();
     const { posts, send, unanswered, answer } = slow();
     await unanswered();
@@ -325,13 +344,105 @@ describe("a comment sent and not answered", () => {
 
     await expect(send()).resolves.toMatchObject({ id: "c-9" });
     expect(posts.count).toBe(1);
+
+    const next = send();
+    await vi.waitFor(() => expect(posts.count).toBe(2));
+    answer();
+    await expect(next).resolves.toMatchObject({ id: "c-9" });
+  });
+
+  it.each([
+    ["emptied", () => replyStore.dropReply(`${writer} acme page/p1`)],
+    ["changed", () => replyStore.keepReply(`${writer} acme page/p1`, "No")],
+  ])("is posted anew once its box was %s", async (_, rewrite) => {
+    vi.stubGlobal("localStorage", storage());
+    clock();
+    const { posts, send, unanswered, answer } = slow();
+    await unanswered();
+    answer();
+    await rewrite();
+
+    const next = send();
+    await vi.waitFor(() => expect(posts.count).toBe(2));
+    answer();
+    await expect(next).resolves.toMatchObject({ id: "c-9" });
+    vi.unstubAllGlobals();
+  });
+
+  it("is not posted anew while the first is still on its way", async () => {
+    vi.stubGlobal("localStorage", storage());
+    clock();
+    const { posts, unanswered } = slow();
+    await unanswered();
+    await replyStore.dropReply(`${writer} acme page/p1`);
+
+    await unanswered();
+
+    expect(posts.count).toBe(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("is forgotten as the person signs out", async () => {
+    vi.stubGlobal("localStorage", storage());
+    clock();
+    const { posts, send, unanswered, answer } = slow();
+    await unanswered();
+    dropUnsent();
+
+    const next = send();
+    await vi.waitFor(() => expect(posts.count).toBe(2));
+    answer();
+    await expect(next).resolves.toMatchObject({ id: "c-9" });
+    vi.unstubAllGlobals();
   });
 
   it("is not taken for the same words said before", async () => {
     clock();
-    const { port, unanswered } = slow([{ ...kept, id: "c-1" }]);
-    await port.listComments("p1");
+    const { unanswered } = slow([{ ...kept, id: "c-1" }]);
 
     await unanswered();
   });
+
+  it("is not taken for another person's same words", async () => {
+    clock();
+    const { sendWhile } = slow();
+
+    expect(
+      await sendWhile([{ ...kept, author: "grn:root/iam/user/bob" }]),
+    ).toMatchObject({ status: 0 });
+  });
+
+  it("is not taken for one of two", async () => {
+    clock();
+    const { sendWhile } = slow();
+
+    expect(await sendWhile([kept, { ...kept, id: "c-10" }])).toMatchObject({
+      status: 0,
+    });
+  });
+
+  it.each([
+    ["at its place", { quote: "alpha", start: 0 }, { id: "c-9" }],
+    ["on the same words elsewhere", { quote: "alpha", start: 9 }, undefined],
+    ["on other words", { quote: "beta", start: 0 }, undefined],
+    ["on the whole page", undefined, undefined],
+  ])("is looked for %s", async (_, at, taken) => {
+    clock();
+    const { places, sendWhile } = slow();
+    const made = { ...kept };
+    if (at) places.set(made, at);
+
+    expect(await sendWhile([made], spot)).toMatchObject(taken ?? { status: 0 });
+  });
 });
+
+/** A browser's storage, which a test in Node has none of. */
+function storage() {
+  return {
+    length: 0,
+    key: () => null,
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {},
+  };
+}

@@ -167,6 +167,7 @@ export function SharedView(props: SharedViewProps) {
           version={wire.version}
           body={wire.body ?? ""}
           mayEdit={wire.role === "edit"}
+          merges={wire.kind === "node"}
         />
       </PageHeader>
       <p className="text-sm text-muted-foreground">
@@ -253,11 +254,14 @@ function SharedLines({
     go,
   });
   // The editor's lines are drawn in the browser alone: their IDs are made
-  // as the body is read, and would differ from the server's.
+  // as the body is read, and would differ from the server's. The body's
+  // Markdown is not shown meanwhile.
   const lines = !wire.body ? (
     <p className="text-sm text-muted-foreground">{t("cowork.noBody")}</p>
   ) : !hydrated ? (
-    <p className="text-sm whitespace-pre-wrap">{wire.body}</p>
+    <p role="status" className="text-sm text-muted-foreground">
+      {t("console.loading")}
+    </p>
   ) : (
     <Blocks
       page={page}

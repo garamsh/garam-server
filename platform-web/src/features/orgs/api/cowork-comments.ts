@@ -8,7 +8,7 @@ import type { components } from "@garam/platform-sdk-ts/api";
 
 import * as api from "./cowork-comment-actions";
 import type { CommentReply, CommentTarget } from "./cowork-comment-actions";
-import { sawComments, sendOnce } from "./cowork-sends";
+import { sendOnce } from "./cowork-sends";
 import { replyStore } from "./cowork-unsent";
 import { inTime } from "./cowork-wait";
 
@@ -78,9 +78,48 @@ function readList(wire: Schemas["CoworkCommentList"]): CommentList {
   };
 }
 
+/** A comment of a conversation, with where it was begun on the page. */
+interface Said {
+  comment: Schemas["CoworkComment"];
+  place?: Schemas["CoworkPlace"];
+}
+
 /**
- * The comment of `writer`'s that holds the draft's words and was not
- * there before, undefined where there is none or it cannot be read.
+ * What a draft would join: the comments of its thread, or the first of
+ * each conversation of the page. Undefined where it cannot all be read.
+ */
+async function readSaid(
+  target: CommentTarget,
+  page: string,
+  thread: string | undefined,
+): Promise<{ said: Said[]; version?: number } | undefined> {
+  const said: Said[] = [];
+  let version: number | undefined;
+  let after: string | undefined;
+  do {
+    const reply = await inTime(
+      api.readComments(target, page, { thread, after }),
+    ).catch(() => undefined);
+    if (!reply?.ok) return undefined;
+    const list = reply.value;
+    said.push(
+      ...(thread
+        ? list.comments.map((comment) => ({ comment }))
+        : (list.threads ?? []).map((t) => ({
+            comment: t.first,
+            place: t.place,
+          }))),
+    );
+    version = list.version;
+    after = list.nextPageToken;
+  } while (after);
+  return { said, version };
+}
+
+/**
+ * The comment this send made: the writer's, of the draft's words and at
+ * its place, that the conversation did not hold before. Undefined where
+ * that is not certain, as where there are two of them.
  */
 async function findSent(
   target: CommentTarget,
@@ -89,23 +128,26 @@ async function findSent(
   writer: string,
   known: ReadonlySet<string>,
 ): Promise<Schemas["CoworkComment"] | undefined> {
-  let after: string | undefined;
-  do {
-    const reply = await inTime(
-      api.readComments(target, page, { thread: draft.thread, after }),
-    ).catch(() => undefined);
-    if (!reply?.ok) return undefined;
-    const found = reply.value.comments.find(
-      (c) =>
-        c.author === writer &&
-        c.body === draft.body &&
-        (c.thread ?? c.id) === (draft.thread ?? c.id) &&
-        !known.has(c.id),
-    );
-    if (found) return found;
-    after = reply.value.nextPageToken;
-  } while (after);
-  return undefined;
+  const now = await readSaid(target, page, draft.thread);
+  if (!now) return undefined;
+  const { thread, place } = draft;
+  // A place is told apart only in the version it was chosen in.
+  const there = (at?: Schemas["CoworkPlace"]) =>
+    thread !== undefined ||
+    (place
+      ? now.version === place.version &&
+        at?.quote === place.quote &&
+        at.start !== undefined &&
+        at.start === place.at
+      : !at);
+  const found = now.said.filter(
+    ({ comment, place: at }) =>
+      comment.author === writer &&
+      comment.body === draft.body &&
+      !known.has(comment.id) &&
+      there(at),
+  );
+  return found.length === 1 ? found[0].comment : undefined;
 }
 
 /**
@@ -121,19 +163,25 @@ export function commentMethods(
   return {
     async listComments(page, options = {}) {
       const list = await taken(api.readComments(target, page, options));
-      sawComments(list.comments);
       return readList(list);
     },
     async addComment(page, draft) {
       const { thread, body, place } = draft;
+      const box = thread
+        ? `reply/${thread}`
+        : `${place ? "new" : "page"}/${page}`;
       const reply = await sendOnce(
-        JSON.stringify([writer, target, page, thread, body, place?.quote]),
+        JSON.stringify([writer, target, page, thread, body, place]),
+        { about: box, body },
         () => api.writeComment(target, page, draft),
+        async () => {
+          const held = writer && (await readSaid(target, page, thread));
+          return held ? new Set(held.said.map((s) => s.comment.id)) : undefined;
+        },
         async (known) =>
           writer ? findSent(target, page, draft, writer, known) : undefined,
       );
       if (!reply.ok) throw new CommentError(reply.status, reply.code);
-      sawComments([reply.value]);
       return readComment(reply.value, thread);
     },
     async changeComment(page, comment, body) {
