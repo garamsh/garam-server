@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -231,6 +232,9 @@ func TestCoworkDrawer_ATreeWithoutFilesHoldsEveryPage(t *testing.T) {
 		_, err := h.store.CreateNode(ctx, h.acme, "ada", document.NodeDraft{Title: title, Kind: kind, Parent: parent})
 		require.NoError(t, err)
 	}
+	// A new page goes ahead of its siblings, so the one made first is
+	// last among them.
+	add("deep", document.NodePage, drawer)
 	for i := range 2500 {
 		add("file "+strconv.Itoa(i), document.NodeFile, drawer)
 	}
@@ -240,9 +244,12 @@ func TestCoworkDrawer_ATreeWithoutFilesHoldsEveryPage(t *testing.T) {
 		add("page "+strconv.Itoa(i), document.NodePage, "")
 		want = append(want, "page "+strconv.Itoa(i))
 	}
-	add("deep", document.NodePage, drawer)
 
-	status, _, out := h.do("ada", http.MethodGet, coworkTree+"?withoutFiles=true", nil)
+	status, _, out := h.do("ada", http.MethodGet, coworkTree, nil)
+	require.Equal(t, http.StatusOK, status)
+	require.NotContains(t, drawerTitles(out), "deep", "past the tree's first 2,000")
+
+	status, _, out = h.do("ada", http.MethodGet, coworkTree+"?withoutFiles=true", nil)
 	require.Equal(t, http.StatusOK, status)
 	got := drawerTitles(out)
 	assert.Subset(t, got, want)
@@ -252,11 +259,100 @@ func TestCoworkDrawer_ATreeWithoutFilesHoldsEveryPage(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, out)
 	assert.Equal(t, []string{"deep"}, drawerTitles(out))
 
-	// The page made last is past the tree's first 2,000, and a search
-	// under the drawer finds it.
+	// A search under the drawer finds the page the whole tree does not
+	// hold.
 	status, _, out = h.do("ada", http.MethodGet, "/v1/orgs/acme/cowork/page-search?q=deep&under="+drawer, nil)
 	require.Equal(t, http.StatusOK, status, out)
 	assert.Contains(t, mustJSON(t, out), `"deep"`)
+}
+
+// TestCoworkDrawer_FilesUnderAPageAreLeftOutOfItsChildren holds that a
+// list of children without files keeps a file at the top with what is
+// under it, and leaves out each file under a page with what is under
+// that.
+func TestCoworkDrawer_FilesUnderAPageAreLeftOutOfItsChildren(t *testing.T) {
+	ctx := context.Background()
+	h := newCoworkHTTP(t)
+	add := func(title string, kind document.NodeKind, parent string) string {
+		t.Helper()
+		n, err := h.store.CreateNode(ctx, h.acme, "ada", document.NodeDraft{Title: title, Kind: kind, Parent: parent})
+		require.NoError(t, err)
+		return n.ID
+	}
+	children := func(parent string) []string {
+		t.Helper()
+		nodes, err := h.store.Children(ctx, h.acme, parent, document.Without{Files: true}, document.Cursor{}, 100)
+		require.NoError(t, err)
+		titles := []string{}
+		for _, n := range nodes {
+			titles = append(titles, n.Title)
+		}
+		return titles
+	}
+	drawer := add("Drawer", document.NodePage, "")
+	loose := add("loose", document.NodeFile, "")
+	add("under loose", document.NodePage, loose)
+	file := add("file", document.NodeFile, drawer)
+	inside := add("inside", document.NodePage, file)
+	add("further", document.NodePage, inside)
+
+	assert.ElementsMatch(t, []string{".memory", "Drawer", "loose"}, children(""))
+	assert.Equal(t, []string{"under loose"}, children(loose))
+	assert.Empty(t, children(drawer))
+	assert.Empty(t, children(file), "what is under a file under a page")
+	assert.Empty(t, children(inside), "and further down")
+}
+
+// TestCoworkDrawer_DescendantsAreOfTheOrganizationAsked holds that the
+// IDs under a page are not told to another organization.
+func TestCoworkDrawer_DescendantsAreOfTheOrganizationAsked(t *testing.T) {
+	ctx := context.Background()
+	h := newCoworkHTTP(t)
+	drawer := h.page("Drawer", "page")["id"].(string)
+	_, err := h.store.CreateNode(ctx, h.acme, "ada", document.NodeDraft{Title: "page", Kind: document.NodePage, Parent: drawer})
+	require.NoError(t, err)
+
+	under, err := h.store.Descendants(ctx, h.acme, drawer)
+	require.NoError(t, err)
+	assert.Len(t, under, 1)
+	under, err = h.store.Descendants(ctx, orgRootGRN("other"), drawer)
+	require.NoError(t, err)
+	assert.Empty(t, under)
+}
+
+// TestCoworkDrawer_ATreeWithoutFilesStaysQuickInALargeDrawer holds that
+// the files left out of the tree are not compared one by one with every
+// page: with 40,000 of them that took many times the limit here.
+func TestCoworkDrawer_ATreeWithoutFilesStaysQuickInALargeDrawer(t *testing.T) {
+	ctx := context.Background()
+	h := newCoworkHTTP(t)
+	drawer := h.page("Drawer", "page")["id"].(string)
+	file, err := h.store.CreateNode(ctx, h.acme, "ada", document.NodeDraft{Title: "file", Kind: document.NodeFile, Parent: drawer})
+	require.NoError(t, err)
+
+	// The copies keep the sealed title of the first, which a tree without
+	// files never opens.
+	p := pooled(t)
+	_, err = p.Exec(ctx, `INSERT INTO cowork_nodes
+		(org_grn, parent_id, position, title, kind, author_grn, editor_grn, size,
+		 key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
+		SELECT org_grn, parent_id, position || g, title, kind, author_grn, editor_grn, size,
+		 key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed
+		FROM cowork_nodes, generate_series(1, 40000) g WHERE id = $1`, file.ID)
+	require.NoError(t, err)
+	// The plan is chosen from these counts.
+	_, err = p.Exec(ctx, `ANALYZE cowork_nodes`)
+	require.NoError(t, err)
+
+	limited, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	nodes, err := h.store.Tree(limited, h.acme, document.Without{Files: true})
+	require.NoError(t, err)
+	titles := []string{}
+	for _, n := range nodes {
+		titles = append(titles, n.Title)
+	}
+	assert.ElementsMatch(t, []string{".memory", "Drawer"}, titles)
 }
 
 // TestCoworkDrawer_AViewSortsByWhatAPageIs holds that 450 pages sorted

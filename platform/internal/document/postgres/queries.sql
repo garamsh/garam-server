@@ -596,7 +596,10 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
-WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM out_of_it)
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL
+  -- NOT IN stops being hashed once the set outgrows work_mem, and the
+  -- read then grows with the square of the files left out.
+  AND NOT EXISTS (SELECT 1 FROM out_of_it o WHERE o.id = n.id)
 ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
 

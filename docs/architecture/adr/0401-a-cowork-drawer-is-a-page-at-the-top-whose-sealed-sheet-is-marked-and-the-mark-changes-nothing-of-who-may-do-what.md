@@ -48,7 +48,7 @@ A sheet's mark is told only to whoever can open the page, and the
 database cannot be asked which pages are drawers. A server of before
 this answers no `drawers`, and its clients offer none.
 
-`assignTaskToMyBot` and `releaseTaskFromMyBot`, which the pinned
-contract holds and garam ADR-0398 specifies, are not built: they are
-left out of the generated server, so each answers 404 as the contract
-says.
+While a rollout runs both, a write by a server of before this drops the
+mark, one of the title alone too: it writes the whole sheet again and
+reads no `drawer` in it. Marking the page again, or reverting that
+change, puts it back.
