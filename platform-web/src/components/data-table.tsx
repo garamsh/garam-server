@@ -8,6 +8,7 @@ import {
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
+  type ColumnDefTemplate,
   type RowData,
   type RowSelectionState,
   type SortingState,
@@ -61,6 +62,20 @@ function withoutGone<TData>(
   return Object.fromEntries(
     ids.filter((id) => held.has(id)).map((id) => [id, true]),
   );
+}
+
+/**
+ * A cell drawn by calling its function, not by mounting it as a
+ * component as `flexRender` does: a page declares its columns as it
+ * renders, so the functions are new each time, and a new component type
+ * remounts the cell and closes what it had open. A cell function
+ * therefore uses no hooks.
+ */
+function content<Props extends object>(
+  cell: ColumnDefTemplate<Props> | undefined,
+  props: Props,
+): React.ReactNode {
+  return typeof cell === "function" ? cell(props) : cell;
 }
 
 /**
@@ -324,10 +339,7 @@ export function DataTable<TData>({
                         cell.column.columnDef.meta?.className,
                       )}
                     >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext(),
-                      )}
+                      {content(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}
                 </TableRow>
