@@ -85,8 +85,8 @@ refuse() {
 #   - prerelease: `X.Y.Z-<identifiers>` as semver 2.0.0 writes one,
 #     without build metadata, which a registry tag cannot carry.
 #
-# A bare `X.Y.Z` is a release's (ADR-0039), and so is any `0.1.0-dev.*`
-# or `0.1.0-rc.*`, the forms a release takes until launch (ADR-0157).
+# A bare `X.Y.Z` is a release's (ADR-0039), and so is any `0.1.N-dev.*`
+# or `0.1.N-rc.*`, the pre-releases a release takes (ADR-0397).
 # In an IMMUTABLE repository a development push of one would take that
 # version from the release for good, so each is refused by name. Those
 # two lines are reserved whole, a number a release refuses included, so
@@ -103,8 +103,8 @@ if [ "$dev" = true ]; then
 	ident='([0-9]*[A-Za-z-][0-9A-Za-z-]*|0|[1-9][0-9]*)'
 	if printf '%s' "$devtag" | grep -Eq "^v?$num\\.$num\\.$num\$"; then
 		refuse "$devtag is a release version, which only a release tag through $workflow publishes (ADR-0039)"
-	elif printf '%s' "$devtag" | grep -Eq '^0\.1\.0-(dev|rc)\.'; then
-		refuse "$devtag is a release tag form, which only a v$devtag tag through $workflow publishes (ADR-0157)"
+	elif printf '%s' "$devtag" | grep -Eq '^0\.1\.(0|[1-9][0-9]*)-(dev|rc)\.'; then
+		refuse "$devtag is a release tag form, which only a v$devtag tag through $workflow publishes (ADR-0397)"
 	elif printf '%s' "$devtag" | grep -Eq '^[0-9a-f]{7,40}$'; then
 		case $revision in
 		"$devtag"*) ;;

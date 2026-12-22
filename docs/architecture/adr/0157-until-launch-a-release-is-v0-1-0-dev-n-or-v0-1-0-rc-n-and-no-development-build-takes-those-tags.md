@@ -1,7 +1,8 @@
 # ADR 0157: Until launch a release is `v0.1.0-dev.N` or `v0.1.0-rc.N`, and no development build takes those tags
 
 > Status: accepted; built in `.github/workflows/release.yml`,
-> `tooling/release-version.sh` and `tooling/image-build.sh`
+> `tooling/release-version.sh` and `tooling/image-build.sh`; the three
+> forms superseded in part by ADR-0397
 > Date: 2026-11-13
 
 Drafted for #1868, which reserves this number. The direction is the
