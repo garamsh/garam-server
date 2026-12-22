@@ -21,3 +21,18 @@ export function coworkHref(org: string, id?: string): string {
   const base = `/console/orgs/${org}/cowork`;
   return id ? `${base}/${encodeURIComponent(id)}` : base;
 }
+
+/** The page a conversation is on: an organization's, or one shared. */
+export type ConversationPage = { org: string; page: string } | { share: string };
+
+/**
+ * The address that opens a page at the conversation a comment is in. It
+ * holds IDs and no word of the page or the comment (ADR-0379).
+ */
+export function conversationHref(of: ConversationPage, comment: string): string {
+  const base =
+    "share" in of
+      ? `/console/shared/${encodeURIComponent(of.share)}`
+      : coworkHref(of.org, of.page);
+  return `${base}?comment=${encodeURIComponent(comment)}`;
+}
