@@ -126,7 +126,9 @@ updates:
   # re-pins by tag, which §Verify does not accept, and has to be moved
   # back to the commit before it merges.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/setup"
     schedule:
       interval: "weekly"
 

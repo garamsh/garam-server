@@ -5,14 +5,12 @@ name: ci
 # together only while the comment ends with that version, so a note
 # appended to one leaves it naming a version the SHA is not.
 
-# `pull_request` is the only trigger. A push to `main` re-ran what
-# the pull request's own run had just read — both read the merge
-# result, and six merges on 2026-09-01 produced six such runs at
-# three jobs each — so what it alone covered is a `main` that moved
-# between the two. Nothing mechanical covers that: AGENTS.md §Roles
-# binds the role that merges to cover it, and the mechanical
-# replacement is a required status check with "branches must be up
-# to date", a repository setting and so the account owner's.
+# A pull request runs what its change can affect (`changes` below), and
+# a push to `dev` that changes more than docs/ runs everything on what
+# landed, two pull requests verified apart included; docs.yml has the
+# push that changes docs/ alone. A push to `main` starts nothing: it
+# moves `main` to a commit of `dev` the promotion's run read (git.md
+# §Promotion).
 
 # `dev` is the default branch and every pull request but the
 # promotion pull request targets it (`docs/convention/git.md`
@@ -20,23 +18,29 @@ name: ci
 # verified on the forge before it lands (#1657). `goal/**` names the
 # goal branches a goal's pull requests merge into, so each of those is
 # verified the same way. A pull request into any other branch starts
-# nothing. images.yml does not name `goal/**`: the images are built
-# for a release.
+# nothing.
 
 on:
   pull_request:
     branches: [main, dev, "goal/**"]
+  push:
+    branches: [dev]
+    # No image and no suite reads docs/; docs.yml runs the gates that do.
+    paths:
+      - "**"
+      - "!docs/**"
 
 permissions: read-all
 
-# A push that supersedes a head cancels the run reading the old one.
-# `pull_request` is the only trigger, so `github.ref` is the pull
-# request's merge ref: one value per pull request, unchanged by a push
-# to it. `github.workflow` keeps this group apart from images.yml's, a
-# group being scoped to the repository.
+# A push that supersedes a pull request's head cancels the run reading
+# the old one: `github.ref` is its merge ref, one value per pull
+# request, unchanged by a push to it. On `dev` the run in progress
+# finishes, and of the merges that wait behind it the newest runs, whose
+# tree holds the others'. `github.workflow` keeps this group apart from
+# another workflow's, a group being scoped to the repository.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Which modules this change can affect, by the entry point a
@@ -47,12 +51,16 @@ jobs:
   # and `HEAD^1` names it. The event's `base.sha` is not that parent
   # once the base branch moved after the event: it is then absent from
   # the checkout, and git answers `Not a valid commit name` (#1733).
-  # A promotion into `main` runs every module (git.md §Promotion).
+  # A promotion into `main` runs every module (git.md §Promotion), as a
+  # push to `dev` does.
   changes:
     runs-on: ubuntu-24.04
     outputs:
       ci: ${{ steps.affected.outputs.ci }}
       suites: ${{ steps.affected.outputs.suites }}
+      stack-suites: ${{ steps.affected.outputs.stack-suites }}
+      images: ${{ steps.affected.outputs.images }}
+      sharded: ${{ steps.affected.outputs.sharded }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,14 +69,14 @@ jobs:
       - id: affected
         env:
           BASE: HEAD^1
-          AFFECTED_EVERY: ${{ github.base_ref == 'main' && 'a promotion into main runs every module' || '' }}
+          AFFECTED_EVERY: >-
+            ${{ github.event_name == 'push' && 'a push to dev runs every module'
+            || github.base_ref == 'main' && 'a promotion into main runs every module' || '' }}
         run: AFFECTED_OUTPUT="$GITHUB_OUTPUT" make affected BASE="$BASE"
 
-  # Each selected module's fast gate, `make -C <module> ci`. Both
-  # toolchains are set up for every module: the setup costs less than a
-  # second list of which needs which. Nothing here checks out garam:
-  # what the modules take from it is fetched at the version their
-  # go.mod or package.json pins (ADR-0333).
+  # Each selected module's fast gate, `make -C <module> ci`. Nothing
+  # here checks out garam: what the modules take from it is fetched at
+  # the version their go.mod or package.json pins (ADR-0333).
   ci:
     needs: changes
     if: needs.changes.outputs.ci != '[]'
@@ -81,48 +89,66 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tooling/record-runner-image.sh
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: platform/go.mod
-          cache: false
-      # cache.yml writes these on `dev`; a pull request only reads them.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ hashFiles('**/go.sum') }}
-          restore-keys: go-
-      - if: matrix.module == 'policy'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            policy/target
-          key: cargo-${{ hashFiles('policy/Cargo.lock', 'policy/**/Cargo.toml', 'policy/rust-toolchain.toml') }}
-          restore-keys: cargo-
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          package-json-file: package.json
-          install: false
-          node-version-file: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: platform-web/.nvmrc
-          # Only a web package installs into the pnpm store; in any
-          # other module the store's path never exists, and the
-          # post-job save fails the job on it.
-          cache: ${{ hashFiles(format('{0}/package.json', matrix.module)) != '' && 'pnpm' || '' }}
-          cache-dependency-path: pnpm-lock.yaml
+          module: ${{ matrix.module }}
       - env:
           MODULE: ${{ matrix.module }}
         run: make -C "$MODULE" ci
 
-  # Each selected module's suites, against the stack its `stack-up`
-  # names: `make -C <module> stack-up suites`, or a job for each part
-  # where the module splits them. A shard of the platform's
-  # `integration` leaves the names of the tests it ran, which
-  # `integration-shards-check` below reads.
+  # Each image a release publishes, and the test image (ADR-0092),
+  # unless docs/ alone changed: built once in the run, from what
+  # release.yml says it is built from, and checked. `make ci` proves the Go module and the web apps build,
+  # which is not that the images do — Next.js standalone output is where
+  # the two come apart (#760), and a failure during a release is the
+  # irreversible case (ADR-0039 §Consequences). The suites below run
+  # these same images, so none of them builds one.
+  #
+  # Neither toolchain is reached except through a Dockerfile, so the
+  # runner's own Docker and make are all this needs, with the python3
+  # platform/tests/image/web.sh reserves a host port through.
+  image:
+    needs: changes
+    if: needs.changes.outputs.images != '[]'
+    name: image (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.changes.outputs.images) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      # Read the layers from the GitHub Actions cache (#1519), which the
+      # run on `dev` writes for every pull request to read. The runtime
+      # action hands the build the cache's URL and token, which a `run:`
+      # step is not given.
+      - run: tooling/enable-containerd-image-store.sh
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+      - env:
+          IMAGE: ${{ matrix.image }}
+          IMAGE_BUILD_CACHE: ${{ github.event_name == 'push' && 'gha-write' || 'gha' }}
+        run: make image-check IMAGE="$IMAGE"
+      # No suite runs the test image.
+      - if: matrix.image != 'test'
+        env:
+          IMAGE: ${{ matrix.image }}
+          IMAGE_DIR: ${{ runner.temp }}/images
+        run: make image-save IMAGE="$IMAGE"
+      - if: matrix.image != 'test'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.image }}
+          path: ${{ runner.temp }}/images
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+          overwrite: true
+
+  # The selected modules' suites that need no image of this repository,
+  # a job for each target `make -C <module> suites-parts` names, so they
+  # wait for no build. A shard leaves the names of the tests it ran,
+  # which `shards-check` below reads.
   suites:
     needs: changes
     if: needs.changes.outputs.suites != '[]'
@@ -135,95 +161,111 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tooling/record-runner-image.sh
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: platform/go.mod
-          cache: false
-      # cache.yml writes these on `dev`; a pull request only reads them.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ hashFiles('**/go.sum') }}
-          restore-keys: go-
-      - if: matrix.suite.module == 'policy'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            policy/target
-          key: cargo-${{ hashFiles('policy/Cargo.lock', 'policy/**/Cargo.toml', 'policy/rust-toolchain.toml') }}
-          restore-keys: cargo-
-      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          package-json-file: package.json
-          install: false
-          node-version-file: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: platform-web/.nvmrc
-          # Only a web package installs into the pnpm store; in any
-          # other module the store's path never exists, and the
-          # post-job save fails the job on it.
-          cache: ${{ hashFiles(format('{0}/package.json', matrix.suite.module)) != '' && 'pnpm' || '' }}
-          cache-dependency-path: pnpm-lock.yaml
-      # Read the images' layers from the GitHub Actions cache (#1519),
-      # where cache.yml writes them. The runtime action hands the build
-      # the cache's URL and token, which a `run:` step is not given.
-      - run: tooling/enable-containerd-image-store.sh
-      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+          module: ${{ matrix.suite.module }}
       - env:
-          MODULE: ${{ matrix.suite.module }}
-          IMAGE_BUILD_CACHE: gha
-        run: make -C "$MODULE" stack-up
+          STACK: ${{ matrix.suite.stack }}
+        run: for verb in $STACK; do make -C deploy/local "$verb"; done
       - env:
           MODULE: ${{ matrix.suite.module }}
           TARGET: ${{ matrix.suite.target }}
-          INTEGRATION_RAN_DIR: ${{ runner.temp }}/integration-ran
+          SHARDS_RAN_ROOT: ${{ runner.temp }}/ran
         run: make -C "$MODULE" "$TARGET"
-      # A re-run of this job replaces what its first attempt left.
-      - if: startsWith(matrix.suite.target, 'integration-')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # A re-run of this job replaces what its first attempt left. A
+      # target that is no shard leaves no record.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ran-${{ matrix.suite.target }}
-          path: ${{ runner.temp }}/integration-ran
-          if-no-files-found: error
+          name: ran-${{ matrix.suite.module }}-${{ matrix.suite.target }}
+          path: ${{ runner.temp }}/ran
+          if-no-files-found: ignore
           retention-days: 1
           overwrite: true
 
-  # Fails unless the shards together ran every test the platform's
-  # integration suite declares, each once.
-  integration-shards-check:
-    needs: [changes, suites]
-    if: contains(needs.changes.outputs.suites, '"integration-')
+  # Those that run the stack on this repository's images, which are the
+  # ones `image` built and checked.
+  stack-suites:
+    needs: [changes, image]
+    if: needs.changes.outputs.stack-suites != '[]'
+    name: ${{ matrix.suite.target }} (${{ matrix.suite.module }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.changes.outputs.stack-suites) }}
+    env:
+      STACK_PREBUILT: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tooling/record-runner-image.sh
+      - uses: ./.github/actions/setup
+        with:
+          module: ${{ matrix.suite.module }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+      - env:
+          IMAGE_DIR: ${{ runner.temp }}/images
+          STACK: ${{ matrix.suite.stack }}
+        run: make image-load && for verb in $STACK; do make -C deploy/local "$verb"; done
+      - env:
+          MODULE: ${{ matrix.suite.module }}
+          TARGET: ${{ matrix.suite.target }}
+          SHARDS_RAN_ROOT: ${{ runner.temp }}/ran
+        run: make -C "$MODULE" "$TARGET"
+      # A re-run of this job replaces what its first attempt left. A
+      # target that is no shard leaves no record.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ran-${{ matrix.suite.module }}-${{ matrix.suite.target }}
+          path: ${{ runner.temp }}/ran
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
+
+  # Fails unless each sharded suite's shards together ran every test it
+  # declares, each once. One of the two jobs it reads is skipped when
+  # its list is empty, which a plain `needs` would skip this one for.
+  shards-check:
+    needs: [changes, suites, stack-suites]
+    if: >-
+      !cancelled() && needs.changes.outputs.sharded != '[]' && needs.changes.outputs.sharded != ''
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: tooling/record-runner-image.sh
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: platform/go.mod
+          module: platform-web
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: ran-integration-*
-          path: ${{ runner.temp }}/integration-ran
+          pattern: ran-*
+          path: ${{ runner.temp }}/ran
           merge-multiple: true
       - env:
-          INTEGRATION_RAN_DIR: ${{ runner.temp }}/integration-ran
-        run: make -C platform integration-shards-check
+          SHARDED: ${{ join(fromJSON(needs.changes.outputs.sharded), ' ') }}
+          SHARDS_RAN_ROOT: ${{ runner.temp }}/ran
+        run: make shards-check MODULES="$SHARDED"
 
   # The one check branch protection needs (#1661). It fails when a job
   # above failed or was cancelled, and when one was skipped although
-  # `changes` selected modules for it; a job is skipped rightly only
+  # `changes` selected something for it; a job is skipped rightly only
   # when its list is empty. alls-green reads every job's result from
   # `needs`.
   ci-ok:
     if: always()
-    needs: [changes, ci, suites, integration-shards-check]
+    needs: [changes, ci, image, suites, stack-suites, shards-check]
     runs-on: ubuntu-24.04
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          allowed-skips: ${{ needs.changes.outputs.ci == '[]' && 'ci,' || '' }}${{ needs.changes.outputs.suites == '[]' && 'suites,' || '' }}${{ !contains(needs.changes.outputs.suites, '"integration-') && 'integration-shards-check' || '' }}
+          allowed-skips: >-
+            ${{ needs.changes.outputs.ci == '[]' && 'ci,' || '' }}${{
+            needs.changes.outputs.images == '[]' && 'image,' || '' }}${{
+            needs.changes.outputs.suites == '[]' && 'suites,' || '' }}${{
+            needs.changes.outputs.stack-suites == '[]' && 'stack-suites,' || '' }}${{
+            needs.changes.outputs.sharded == '[]' && 'shards-check' || '' }}
           jobs: ${{ toJSON(needs) }}

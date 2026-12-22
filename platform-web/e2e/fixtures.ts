@@ -5,6 +5,7 @@ import {
   type Page,
 } from "@playwright/test";
 
+import { TIME_ZONE_COOKIE } from "../src/lib/time-zone";
 import { seedSignedInOrg, type Seed } from "./seed";
 
 /** Where the site is served, beside the console this suite drives. */
@@ -15,18 +16,33 @@ export const SITE_URL =
  * Plants `session` on the console's host alone, as the sign-in's
  * callback plants it: the cookie is host-only (ADR-0131), so the site
  * never reads it.
+ *
+ * The browser's time zone goes with it, as a visit before this one
+ * leaves it. Without it the console writes the cookie once its shell
+ * has hydrated and draws the page again (`TimeZoneSync`), which closes
+ * a dialog a test has opened from a table's row by then.
  */
 export async function holdSession(
   context: BrowserContext,
   consoleURL: string | undefined,
   session: string,
 ): Promise<void> {
+  const url = consoleURL ?? "http://console.garam.localhost:3000";
   await context.addCookies([
     {
       name: "garam_session",
       value: session,
-      url: consoleURL ?? "http://console.garam.localhost:3000",
+      url,
       httpOnly: true,
+      sameSite: "Lax",
+    },
+    {
+      name: TIME_ZONE_COOKIE,
+      // No project sets `timezoneId`, so the browser's is this process's.
+      value: encodeURIComponent(
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ),
+      url,
       sameSite: "Lax",
     },
   ]);

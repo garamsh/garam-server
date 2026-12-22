@@ -69,6 +69,12 @@ SELECT COALESCE(h.head, 0)::bigint AS head, COALESCE(h.purged_through, -1)::bigi
 FROM instances c LEFT JOIN bot_declaration_heads h ON h.instance_grn = c.grn
 WHERE c.grn = $1;
 
+-- What a person named the record and its organization (DECL-20).
+-- name: GetDeclarationPlace :one
+SELECT left(o.name, 256)::text AS organization, left(i.name, 256)::text AS cluster
+FROM instances i JOIN orgs o ON o.grn = i.org_grn
+WHERE i.grn = $1;
+
 -- name: GetLiveDeclaration :one
 SELECT * FROM bot_declarations WHERE instance_grn = $1 AND id = $2 AND NOT tombstoned;
 

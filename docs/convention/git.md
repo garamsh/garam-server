@@ -108,9 +108,9 @@ procedure.
 - **The PM promotes.** No other role moves `main`.
 - **Due** before any release, and at least after each verified
   milestone.
-- **The gate:** a PR from `dev` into `main`. `ci.yml` and `images.yml`
-  run on it as they run on every pull request into `dev`, and on it
-  every module runs. Every job of both passes on the head being
+- **The gate:** a PR from `dev` into `main`. `ci.yml` runs on it as it
+  runs on every pull request into `dev`, and on it every module runs
+  and every image is built. Every job of it passes on the head being
   promoted. A run that was never dispatched is handled as `AGENTS.md`
   §Roles states.
 - **The steps**, with `<n>` the promotion PR and `<head>` the commit
@@ -118,7 +118,7 @@ procedure.
   1. Open the PR with base `main` and head `dev`.
   2. Read `<head>` and the checks on it:
      `gh pr view <n> --json headRefOid,statusCheckRollup`. Every
-     `ci.yml` and `images.yml` job on `<head>` has passed.
+     `ci.yml` job on `<head>` has passed.
   3. Confirm `main` is still an ancestor of `<head>`:
      `gh api repos/garamsh/garam/compare/main...<head> --jq .behind_by`
      answers `0`.

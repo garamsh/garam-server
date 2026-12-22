@@ -119,6 +119,9 @@ type DeclarationPage struct {
 	Full    *bool    `json:"full,omitempty"`
 	More    *bool    `json:"more,omitempty"`
 
+	// Place What the server calls the record's organization and the record (DECL-20, release 0.19.0). Absent from a server of 0.18.0 or earlier; a client then names neither.
+	Place *Place `json:"place,omitempty"`
+
 	// TrustPolicy The organization's trusted signers for its clusters (DECL-17, release 0.11.0). Absent where the organization keeps none; a client then changes nothing on its cluster.
 	TrustPolicy *TrustPolicySpec `json:"trustPolicy,omitempty"`
 }
@@ -166,6 +169,12 @@ type KeyRotationRequest struct {
 	Proof string `json:"proof"`
 }
 
+// Place The names a person gave the record's organization, and the record. It holds no secret and no address.
+type Place struct {
+	Cluster      *string `json:"cluster,omitempty"`
+	Organization *string `json:"organization,omitempty"`
+}
+
 // PublicJwk The public half of an RSA key of at least 3072 bits. A member naming a private parameter (d, p, q, dp, dq, qi) is refused.
 type PublicJwk struct {
 	Alg any    `json:"alg,omitempty"`
@@ -210,7 +219,10 @@ type Report struct {
 			// Release The lowest release of interface 1's v1alpha1 that the CustomResourceDefinitions of the declared kinds carry, under bot.garam.sh/spec-release.v1alpha1 (interface 1 VER-1).
 			Release string `json:"release"`
 		} `json:"definitions,omitempty"`
-		Mode any `json:"mode"`
+
+		// Hub True where the client serves the tool `hub` to every Bot it applied from a declaration, declared or not (REP-17, release 0.19.0). A server reads a report without it as a client that serves it to the Bots that declare it.
+		Hub  *bool `json:"hub,omitempty"`
+		Mode any   `json:"mode"`
 
 		// Namespaces The watched namespaces whose claim names the client's release (CLAIM-2).
 		Namespaces []string `json:"namespaces"`

@@ -18,11 +18,13 @@
 # any other tag, before anything is built. The resulting references
 # are what a person pushes; this script pushes nothing.
 #
+# `--only <repository>` builds, or names, the one image published there.
+#
 # `--cache gha` reads each image's layers from the GitHub Actions cache,
 # scoped by repository, and loads the result into the image store
 # (#1519); `--cache gha-write` writes them there as well. A write takes
 # minutes and reaches no other pull request, so only the run on `dev`
-# makes one (.github/workflows/cache.yml).
+# makes one (.github/workflows/ci.yml).
 set -eu
 
 workflow=.github/workflows/release.yml
@@ -32,10 +34,11 @@ registry=
 devtag=
 dev=false
 cache=
+only=
 
 usage() {
 	echo "image-build: $1" >&2
-	echo 'usage: tooling/image-build.sh [--names] [--registry <host> [--tag <tag>]] [--cache gha|gha-write]' >&2
+	echo 'usage: tooling/image-build.sh [--names] [--registry <host> [--tag <tag>]] [--only <repository>] [--cache gha|gha-write]' >&2
 	exit 2
 }
 
@@ -50,6 +53,11 @@ while [ $# -gt 0 ]; do
 	--tag)
 		[ $# -gt 1 ] || usage '--tag takes a tag'
 		devtag=$2 dev=true
+		shift
+		;;
+	--only)
+		[ $# -gt 1 ] || usage '--only takes a repository'
+		only=$2
 		shift
 		;;
 	--cache)
@@ -164,6 +172,11 @@ images=$(awk '
 	echo "image-build: $workflow builds no image" >&2
 	exit 1
 }
+
+if [ -n "$only" ]; then
+	images=$(printf '%s\n' "$images" | awk -v only="$only" '$1 == only')
+	[ -n "$images" ] || refuse "$workflow builds no image into $only"
+fi
 
 # The reference an image takes: `<repository>:ci` for the check, and
 # that repository under the given registry for a development build,

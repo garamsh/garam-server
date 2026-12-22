@@ -65,6 +65,10 @@ type ReportConnector struct {
 	// (REP-12). garam reads it only to decide which fields of interface
 	// 1 it writes on the record.
 	Definitions *ReportDefinitions `json:"definitions,omitempty"`
+	// Hub is true where the connector serves the garam tools to every
+	// Bot, declared or not (REP-17). The web names `hub` in the
+	// declarations of a cluster whose report does not say so.
+	Hub bool `json:"hub,omitempty"`
 	// TrustPolicyAccess is the connector's right on its cluster's
 	// TrustPolicy, empty where the report names none (REP-13); Access
 	// reads it.

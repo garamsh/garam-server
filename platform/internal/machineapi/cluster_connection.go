@@ -151,6 +151,7 @@ type declarationPage struct {
 	// TrustPolicy is the organization's trusted signers, left out
 	// where it keeps none (DECL-17).
 	TrustPolicy *bot.TrustPolicy `json:"trustPolicy,omitempty"`
+	Place       bot.Place        `json:"place,omitzero"`
 }
 
 type change struct {
@@ -185,7 +186,7 @@ func (c *ClusterConnection) WatchDeclarations(w http.ResponseWriter, r *http.Req
 		return
 	}
 	out := declarationPage{Cursor: page.Cursor, Full: page.Full, More: page.More,
-		Changes: make([]change, 0, len(page.Changes)), TrustPolicy: page.TrustPolicy}
+		Changes: make([]change, 0, len(page.Changes)), TrustPolicy: page.TrustPolicy, Place: page.Place}
 	for _, ch := range page.Changes {
 		out.Changes = append(out.Changes, change{Op: ch.Op, ID: ch.ID, Generation: ch.Generation, Traceparent: ch.Traceparent, Object: ch.Object})
 	}

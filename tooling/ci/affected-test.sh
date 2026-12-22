@@ -31,15 +31,15 @@ printf 'packages:\n  - web\n' >"$repo/pnpm-workspace.yaml"
 printf 'module example.com/lib\n\ngo 1.27\n' >"$repo/lib/go.mod"
 printf 'module example.com/app\n\ngo 1.27\n\nrequire example.com/lib v0.0.0\n' >"$repo/app/go.mod"
 printf '{\n  "name": "web",\n  "private": true\n}\n' >"$repo/web/package.json"
-printf 'ci:\nsuites:\n' >"$repo/lib/Makefile"
+printf 'ci:\nsuites:\nsuites-parts:\n\t@echo suites db-up\n' >"$repo/lib/Makefile"
 printf 'ci:\n' >"$repo/app/Makefile"
-printf 'ci:\nsuites:\n' >"$repo/web/Makefile"
+printf 'ci:\nsuites:\nsuites-parts:\n\t@echo part-1of2 db-up backend-up\n\t@echo part-2of2 db-up backend-up\n' >"$repo/web/Makefile"
 printf 'ci:\n' >"$repo/tooling/Makefile"
 printf 'package lib\n' >"$repo/lib/lib.go"
 printf 'package main\n' >"$repo/app/main.go"
 printf 'export {};\n' >"$repo/web/index.ts"
 printf '# Docs\n' >"$repo/docs/README.md"
-printf 'all:\n' >"$repo/Makefile"
+printf 'IMAGE_CHECK_server := a\nIMAGE_CHECK_page := b\n' >"$repo/Makefile"
 
 git() { command git -C "$repo" -c user.name=test -c user.email=test@invalid "$@"; }
 git init -q
@@ -74,9 +74,9 @@ rm -f "$scratch/github-output"
 change app/main.go
 has '  app: changed (app/main.go)'
 has 'affected: 1 of 4 modules'
-has 'affected: ci=["app"] suites=[] written to '"$scratch/github-output"
-printf 'ci=["app"]\nsuites=[]\n' | cmp -s - "$scratch/github-output" \
-	|| fail "the output file holds other lines than ci=[\"app\"] and suites=[]: $(cat "$scratch/github-output")"
+has 'affected: images ["server","page"]'
+printf 'ci=["app"]\nsuites=[]\nstack-suites=[]\nimages=["server","page"]\nsharded=[]\n' | cmp -s - "$scratch/github-output" \
+	|| fail "the output file holds other lines than app's gate and every image: $(cat "$scratch/github-output")"
 
 cases=$((cases + 1))
 change lib/lib.go
@@ -86,24 +86,53 @@ has '  web: depends on lib'
 has 'affected: 3 of 4 modules'
 grep -q '^  tooling:' "$out" && fail "tooling was selected by a change to lib: $(cat "$out")"
 
-# A module's suites are one job, and a job for each part where it
-# names them.
+# A module's suites are a job for each line its suites-parts prints:
+# those whose stack runs this repository's images apart from the rest,
+# and a module split into shards named.
 cases=$((cases + 1))
-printf 'ci:\nsuites:\nsuites-parts:\n\t@echo part-1 part-2\n' >"$repo/web/Makefile"
+rm -f "$scratch/github-output"
+change web/index.ts
+cat >"$scratch/want" <<'WANT'
+ci=["web"]
+suites=[]
+stack-suites=[{"module":"web","target":"part-1of2","stack":"db-up backend-up"},{"module":"web","target":"part-2of2","stack":"db-up backend-up"}]
+images=["server","page"]
+sharded=["web"]
+WANT
+cmp -s "$scratch/want" "$scratch/github-output" || fail "web's own selection is wrong: $(cat "$scratch/github-output")"
+
+cases=$((cases + 1))
 rm -f "$scratch/github-output"
 change lib/lib.go
-grep -qxF 'suites=[{"module":"lib","target":"suites"},{"module":"web","target":"part-1"},{"module":"web","target":"part-2"}]' "$scratch/github-output" \
-	|| fail "the suites are not lib's one job and web's two parts: $(cat "$scratch/github-output")"
+grep -qxF 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]' "$scratch/github-output" \
+	|| fail "lib's suites are not one job on db-up: $(cat "$scratch/github-output")"
 
-# Parts that name nothing would run no suite and read as a pass.
+# A file moved from one module to another changes both.
 cases=$((cases + 1))
+printf 'package lib\n\nconst moved = "far enough to be read as one file renamed"\n' >"$repo/lib/moved.go"
+git add -A && git commit -qm 'a file to move'
+git mv lib/moved.go app/moved.go
+change
+has '  lib: changed (lib/moved.go)'
+has '  app: changed (app/moved.go)'
+
+# Parts that name nothing would run no suite and read as a pass, and
+# one naming no stack would run without what it needs.
+cases=$((cases + 1))
+cp "$repo/web/Makefile" "$scratch/web.mk"
 printf 'ci:\nsuites:\nsuites-parts:\n\t@true\n' >"$repo/web/Makefile"
 if (cd "$repo" && tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
 	fail "a suites-parts naming no target was not refused: $(cat "$out")"
 else
 	has 'affected: make -C web suites-parts named no target'
 fi
-printf 'ci:\nsuites:\n' >"$repo/web/Makefile"
+printf 'ci:\nsuites:\nsuites-parts:\n\t@echo part-1\n' >"$repo/web/Makefile"
+if (cd "$repo" && tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
+	fail "a part naming no stack was not refused: $(cat "$out")"
+else
+	has 'affected: make -C web suites-parts names no stack for part-1'
+fi
+cp "$scratch/web.mk" "$repo/web/Makefile"
 
 cases=$((cases + 1))
 change go.work
@@ -111,12 +140,40 @@ has '  lib: root file go.work'
 has '  app: root file go.work'
 has '  web: root file go.work'
 has '  tooling: root file go.work'
+has 'affected: images ["server","page"]'
 has 'affected: 4 of 4 modules'
 
 cases=$((cases + 1))
 change docs/README.md
-has 'affected: in no module, so selecting none: docs/README.md'
+has 'affected: in no module or image, so selecting only the gates that read them: docs/README.md'
 has 'affected: 0 of 4 modules'
+has 'affected: images []'
+
+# A module with a string naming a folder of docs/ reads what is in it:
+# its gate runs, and no suite, image or other module. A comment naming
+# one reads nothing.
+cases=$((cases + 1))
+mkdir -p "$repo/docs/adr"
+echo 'const dir = "docs/adr";' >"$repo/web/claims.ts"
+echo '// docs/adr says why' >"$repo/lib/doc.go"
+git add -A && git commit -qm 'a reader of docs/adr'
+rm -f "$scratch/github-output"
+change docs/adr/1.md
+has '  web: web/claims.ts reads docs/adr'
+has 'affected: 1 of 4 modules'
+printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\n' | cmp -s - "$scratch/github-output" \
+	|| fail "more or less than web's gate reads docs/adr: $(cat "$scratch/github-output")"
+rm -f "$scratch/github-output"
+change docs/adr/1.md web/index.ts
+grep -qF 'sharded=["web"]' "$scratch/github-output" || fail "a document beside web's own file dropped its suites: $(cat "$scratch/github-output")"
+has 'affected: 1 of 4 modules'
+
+# A file nothing places can be read by anything.
+cases=$((cases + 1))
+change NEW
+has '  app: NEW, which is in no module'
+has 'affected: images ["server","page"]'
+has 'affected: 4 of 4 modules'
 
 # The promotion into the branch releases are cut from: every module,
 # whatever changed.
@@ -125,6 +182,7 @@ change docs/README.md
 (cd "$repo" && AFFECTED_EVERY='a promotion into main' tooling/ci/affected.sh HEAD~1) >"$out" 2>&1 \
 	|| fail "the script failed on AFFECTED_EVERY: $(cat "$out")"
 has '  app: a promotion into main'
+has 'affected: images ["server","page"]'
 has 'affected: 4 of 4 modules'
 
 # A workspace module the table leaves out fails rather than going
@@ -153,7 +211,7 @@ change app/bundle/package.json
 has '  app/bundle: changed (app/bundle/package.json)'
 has '  app: depends on app/bundle'
 has 'affected: 2 of 5 modules'
-has 'affected: ci=["app"] suites=[] written to '"$scratch/github-output"
+grep -qxF 'ci=["app"]' "$scratch/github-output" || fail "other than app's gate was selected: $(cat "$scratch/github-output")"
 grep -q '^  app: changed' "$out" && fail "the nested module's file was counted as app's: $(cat "$out")"
 
 [ "$failed" -eq 0 ] || {

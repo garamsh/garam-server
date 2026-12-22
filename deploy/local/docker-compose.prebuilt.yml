@@ -1,0 +1,37 @@
+# Layered over docker-compose.yml when STACK_PREBUILT is set
+# (tooling/make/stack.mk): every service this repository builds runs the
+# image already in the local store, and one that is missing fails rather
+# than being built or pulled.
+services:
+  migrate:
+    build: !reset null
+    image: garam/server:ci
+    pull_policy: never
+  api:
+    build: !reset null
+    image: garam/server:ci
+    pull_policy: never
+  policy-feed:
+    build: !reset null
+    image: garam/server:ci
+    pull_policy: never
+  machine:
+    build: !reset null
+    image: garam/server:ci
+    pull_policy: never
+  policy-migrate:
+    build: !reset null
+    image: garam/policy:ci
+    pull_policy: never
+  policy:
+    build: !reset null
+    image: garam/policy:ci
+    pull_policy: never
+  web:
+    build: !reset null
+    image: garam/console:ci
+    pull_policy: never
+  site:
+    build: !reset null
+    image: garam/site:ci
+    pull_policy: never
