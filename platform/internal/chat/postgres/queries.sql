@@ -225,7 +225,7 @@ RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS mes
 
 -- name: ChatContext :one
 -- The name of the conversation person has with the bot, drawn the first
--- time it is asked for (ADR-0402), and whether the bot itself answered
+-- time it is asked for (ADR-0403), and whether the bot itself answered
 -- a turn of theirs before the one at message_seq.
 INSERT INTO bot_chat_contexts AS c (org_grn, bot_grn, person_grn)
 VALUES (@org_grn, @bot_grn, @person_grn)

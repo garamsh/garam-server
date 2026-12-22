@@ -1,4 +1,4 @@
-# ADR-0402: garam names the conversation a person has with a cluster bot at random and hands the name out with each chat turn
+# ADR-0403: garam names the conversation a person has with a cluster bot at random and hands the name out with each chat turn
 
 - Status: accepted
 - Date: 2026-12-23

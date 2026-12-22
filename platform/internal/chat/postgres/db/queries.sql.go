@@ -35,7 +35,7 @@ type ChatContextRow struct {
 }
 
 // The name of the conversation person has with the bot, drawn the first
-// time it is asked for (ADR-0402), and whether the bot itself answered
+// time it is asked for (ADR-0403), and whether the bot itself answered
 // a turn of theirs before the one at message_seq.
 func (q *Queries) ChatContext(ctx context.Context, arg ChatContextParams) (ChatContextRow, error) {
 	row := q.db.QueryRow(ctx, chatContext,

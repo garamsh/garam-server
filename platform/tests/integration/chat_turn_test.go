@@ -360,8 +360,9 @@ func TestChatTurns_APersonAndABotHaveOneNamedConversationThatNoOtherShares(t *te
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatcontexts")
 	store := chatpg.New(w.pool)
-	bot := placeClusterBot(t, w, "decl-chatcontexts-one")
-	other := placeClusterBot(t, w, "decl-chatcontexts-two")
+	instance := instancesOf(t, w.pool, installConnector(t, w), 1)[0]
+	bot := declareClusterBot(t, w, instance, "decl-chatcontexts-one")
+	other := declareClusterBot(t, w, instance, "decl-chatcontexts-two")
 	ada, ben := w.owner.String(), grnOf("user", "chatcontexts-ben").String()
 	cursors := map[string]string{}
 	ask := func(from string, to grn.GRN, answer bool) chat.Turn {

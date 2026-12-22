@@ -58,17 +58,33 @@ impl EntityStore {
         resource: &EntityUid,
     ) -> Result<EntitySlice, Error> {
         let rows = sqlx::query(
+            // Each step looks the keys it holds up one at a time: a join
+            // the planner may hash reads both tables whole, so one
+            // question would cost in proportion to every organization's
+            // entities. `OFFSET 0` keeps the subquery from being joined so.
             "WITH RECURSIVE reached (entity_type, entity_id) AS (
                  VALUES ($1::text, $2::text), ($3::text, $4::text)
                  UNION
-                 SELECT target_type, target_id
-                 FROM entity_references
-                 JOIN reached USING (entity_type, entity_id)
+                 SELECT next.target_type, next.target_id
+                 FROM reached
+                 CROSS JOIN LATERAL (
+                     SELECT target_type, target_id
+                     FROM entity_references
+                     WHERE entity_references.entity_type = reached.entity_type
+                       AND entity_references.entity_id = reached.entity_id
+                     OFFSET 0
+                 ) next
              )
-             SELECT entities.entity_type, entities.entity_id, entities.document
-             FROM entities
-             JOIN reached USING (entity_type, entity_id)
-             WHERE entities.document IS NOT NULL",
+             SELECT found.entity_type, found.entity_id, found.document
+             FROM reached
+             CROSS JOIN LATERAL (
+                 SELECT entity_type, entity_id, document
+                 FROM entities
+                 WHERE entities.entity_type = reached.entity_type
+                   AND entities.entity_id = reached.entity_id
+                 OFFSET 0
+             ) found
+             WHERE found.document IS NOT NULL",
         )
         .bind(principal.type_name().to_string())
         .bind(principal.id().unescaped())

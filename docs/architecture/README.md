@@ -3129,7 +3129,11 @@ ADRs:
   — a declared bot reports its own presence with its bot token,
   delegated or not, and no action is asked of it; supersedes in part
   ADR-0374 (decision 8); accepted
-- [0402](./adr/0402-garam-names-the-conversation-a-person-has-with-a-cluster-bot-at-random-and-hands-the-name-out-with-each-chat-turn.md)
+- [0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)
+  — a batch of questions reads and composes an organization's policies
+  once, keeps nothing past the request, and is decided several
+  questions at a time, answered in the order asked; accepted
+- [0403](./adr/0403-garam-names-the-conversation-a-person-has-with-a-cluster-bot-at-random-and-hands-the-name-out-with-each-chat-turn.md)
   — garam keeps a random name for the conversation of one person and one
   cluster bot and hands it out with each chat turn, so the bot continues
   it and no other's; accepted

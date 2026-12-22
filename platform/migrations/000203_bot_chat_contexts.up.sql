@@ -1,6 +1,6 @@
 -- garam's name of the conversation a person has with a bot placed on a
 -- cluster, which the bot's process continues from one chat turn to the
--- next (ADR-0402). It is drawn at random and kept here alone: neither
+-- next (ADR-0403). It is drawn at random and kept here alone: neither
 -- the person nor the bot chooses or is shown it. Deleting the row, as a
 -- deleted chat does, gives the next turn another name.
 CREATE TABLE bot_chat_contexts (

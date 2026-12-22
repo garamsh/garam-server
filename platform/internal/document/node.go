@@ -274,6 +274,7 @@ type NodeStore interface {
 	ShareStore
 	VersionStore
 	TaskStore
+	ErrandStore
 	FileStore
 	// Children answers a page of the children of the page parent, '' for
 	// the top, outside the trash, by position, after the cursor.
