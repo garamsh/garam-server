@@ -19,7 +19,9 @@ test.describe("console shell", () => {
         name: `${signedIn.orgName}, switch organization`,
       }),
     ).toBeVisible();
-    await expect(page.getByRole("list", { name: "Admin" })).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Teams", exact: true }),
+    ).toBeVisible();
   });
 
   test("unfolds Admin inside Admin alone, and holds the composer's pane to the window", async ({

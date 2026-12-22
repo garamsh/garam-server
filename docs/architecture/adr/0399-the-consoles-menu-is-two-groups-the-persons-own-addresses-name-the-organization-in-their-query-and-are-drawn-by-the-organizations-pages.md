@@ -1,4 +1,4 @@
-# ADR 0399: The console's menu is two groups, the person's own addresses name the organization in their query, and the proxy draws them with the organization's pages
+# ADR 0399: The console's menu is two groups, the person's own addresses name the organization in their query, and are drawn by the organization's pages
 
 > Status: accepted
 > Date: 2026-12-23
@@ -33,11 +33,12 @@ stand.
    `/console/chat`, `/console/inbox`, `/console/bots`,
    `/console/documents`. Chat and Inbox still show one organization's and
    name it in `?org=`; `/console/chat` with none goes to the chosen one.
-3. **The proxy keeps every old address working and draws the new ones.**
+3. **The proxy keeps every old address working, and the server's
+   rewrites draw the new ones.**
    `/console/orgs/{org}/chat` and `…/mail` redirect to the new address
    with `?org={org}`, `/console/shared…` to `/console/documents…`, and
-   the new addresses are rewritten to the page files that already draw
-   them.
+   `next.config.ts` rewrites the new addresses to the page files that
+   already draw them.
 4. **The chosen organization is the one last opened,** kept in a cookie
    read only against the caller's own list: an organization they left
    falls back to their first. A tab keeps the organization it was in, so
@@ -59,10 +60,15 @@ stand.
 - **The chosen organization from the cookie alone.** A second tab would
   change what the first shows on its next click.
 
+- **The rewrite in the proxy.** It is an absolute URL on the server's
+  own host name, which is not the public one, so the server asks itself
+  over HTTP, the proxy redirects the old path again, and the browser
+  loops.
+
 ## Consequences
 
 - An address of the upper group is drawn by a page whose file path says
-  otherwise, which `proxy.ts` is the one place to read.
+  otherwise, which `next.config.ts` is the one place to read.
 - Teams is Bots and People until the team screens replace them.
 - Chat and Inbox show one organization's until the screens of every
   organization are built.

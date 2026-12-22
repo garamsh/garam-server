@@ -1,6 +1,12 @@
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import {
+  getRewrittenUrl,
+  unstable_getResponseFromNextConfig,
+} from "next/experimental/testing/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import nextConfig from "../../next.config";
 
 import { config, proxy } from "@/proxy";
 import { RETURN_PATH_HEADER } from "@garam/platform-sdk-ts/return-path";
@@ -206,18 +212,57 @@ describe("the addresses of the menu's upper group", () => {
   });
 
   it.each([
-    ["/console/chat?org=acme&with=b", "/console/orgs/acme/chat"],
-    ["/console/inbox?org=acme", "/console/orgs/acme/mail"],
-    ["/console/documents", "/console/shared"],
-    ["/console/documents/s-1", "/console/shared/s-1"],
-  ])("draws %s with the page at %s", (from, page) => {
+    "/console/chat?org=acme&with=b",
+    "/console/inbox?org=acme",
+    "/console/documents",
+    "/console/documents/s-1",
+  ])("lets %s through for the server's rewrites", (from) => {
     const response = proxy(request(from, { signedIn: true }));
 
-    const rewritten = new URL(
-      response.headers.get("x-middleware-rewrite") ?? "http://none",
-    );
-    expect(rewritten.pathname).toBe(page);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
   });
+
+  it.each([
+    ["/console/documents", "/console/shared"],
+    ["/console/documents/s-1", "/console/shared/s-1"],
+  ])("draws %s with the page at %s", async (from, page) => {
+    const response = await unstable_getResponseFromNextConfig({
+      url: `http://localhost:3000${from}`,
+      nextConfig,
+    });
+
+    expect(new URL(getRewrittenUrl(response) ?? "http://none").pathname).toBe(
+      page,
+    );
+  });
+
+  // Next's test helper drops what a `has` condition captures, so what
+  // these two draw is read off the config; e2e follows them for real.
+  it.each([
+    ["/console/chat", "/console/orgs/:org/chat"],
+    ["/console/inbox", "/console/orgs/:org/mail"],
+  ])("draws %s naming an organization with %s", async (source, destination) => {
+    const rewrites = await nextConfig.rewrites?.();
+
+    expect(rewrites).toMatchObject({
+      beforeFiles: expect.arrayContaining([
+        expect.objectContaining({ source, destination }),
+      ]),
+    });
+  });
+
+  it.each(["/console/chat", "/console/chat?org=..%2Fx"])(
+    "leaves %s to its own page",
+    async (path) => {
+      const response = await unstable_getResponseFromNextConfig({
+        url: `http://localhost:3000${path}`,
+        nextConfig,
+      });
+
+      expect(getRewrittenUrl(response)).toBeNull();
+    },
+  );
 
   it.each([
     "/console/chat",

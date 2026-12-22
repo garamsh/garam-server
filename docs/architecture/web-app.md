@@ -173,7 +173,7 @@ field opens the command palette, its shortcut shown. Its foot holds the
 account by name (Sessions, Sign out), the Store and the app's settings
 (theme, language) (`user-menu.tsx`). Between them the menu is a tree in
 two groups
-([ADR-0399](./adr/0399-the-consoles-menu-is-two-groups-the-persons-own-addresses-name-the-organization-in-their-query-and-the-proxy-draws-them-with-the-organizations-pages.md),
+([ADR-0399](./adr/0399-the-consoles-menu-is-two-groups-the-persons-own-addresses-name-the-organization-in-their-query-and-are-drawn-by-the-organizations-pages.md),
 the web's part of garam ADR-0398): My space, with Chat, Inbox, My bots
 and My documents, and Organization, with Teams, Cowork and Admin, which
 a caller in no organization does not have. Teams holds Bots and People;
@@ -181,7 +181,7 @@ Admin lists Products to a member and every section to an owner or admin.
 The person's own pages are `/console/chat`, `/console/inbox`,
 `/console/bots` and `/console/documents`, the first two naming their
 organization in `?org=`; `proxy.ts` redirects the addresses of before to
-them and rewrites them to the page files. On a page of no organization
+them, and `next.config.ts` rewrites them to the page files. On a page of no organization
 the menu's lower group is the one this tab was last in, else the one a
 cookie says was last opened, else the caller's first.
 

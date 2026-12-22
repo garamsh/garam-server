@@ -49,28 +49,6 @@ function movedTo(url: URL): URL | null {
 }
 
 /**
- * The page file that draws one of the upper group's addresses, or null
- * where the address is its own page. `/console/chat` with no
- * organization is its own: it chooses one and comes back with it.
- */
-function drawnBy(url: URL): URL | null {
-  const [, area, first, second, ...more] = url.pathname.split("/");
-  if (area !== "console" || more.length > 0) return null;
-  const next = new URL(url);
-  if ((first === "chat" || first === "inbox") && !second) {
-    const org = url.searchParams.get("org");
-    if (!org || !SEGMENT.test(org)) return null;
-    next.pathname = `/console/orgs/${org}/${first === "chat" ? "chat" : "mail"}`;
-    return next;
-  }
-  if (first === "documents") {
-    next.pathname = second ? `/console/shared/${second}` : "/console/shared";
-    return next;
-  }
-  return null;
-}
-
-/**
  * Sends visitors without a session cookie to sign in before the console
  * shell renders. The session cookie is host-only (ADR-0131), so the
  * console signs in as the issuer's web client (garam ADR-0340), which
@@ -107,10 +85,7 @@ export function proxy(request: NextRequest) {
     // where the URL is not at hand; the path travels with the request.
     const headers = new Headers(request.headers);
     headers.set(RETURN_PATH_HEADER, pathname + search);
-    const page = drawnBy(request.nextUrl);
-    return page
-      ? NextResponse.rewrite(page, { request: { headers } })
-      : NextResponse.next({ request: { headers } });
+    return NextResponse.next({ request: { headers } });
   }
   return NextResponse.redirect(
     new URL(withReturnPath(SIGN_IN_PATH, pathname + search), request.url),
