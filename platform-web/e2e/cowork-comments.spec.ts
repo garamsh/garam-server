@@ -30,8 +30,12 @@ test("two people talk on a page and resolve the conversation", async ({
   await list.getByRole("button", { name: "Send", exact: true }).click();
   await expect(list.getByText("Is Monday firm?")).toBeVisible();
 
-  const kept = await readComments(signedIn, made.id);
-  const thread = kept.threads![0].id;
+  // The words still stand in the box until the comment is kept, so what
+  // the page shows does not say it has arrived.
+  await expect
+    .poll(async () => (await readComments(signedIn, made.id)).threads!.length)
+    .toBe(1);
+  const thread = (await readComments(signedIn, made.id)).threads![0].id;
 
   const other = await browser.newContext({ baseURL });
   await holdSession(other, baseURL, member.sessionToken);

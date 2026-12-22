@@ -48,7 +48,11 @@ export const readSharing = (seed: Seed, id: string) =>
 export const shareOnly = (
   seed: Seed,
   id: string,
-  shares: { recipient: string; role: "view" | "edit" }[],
+  shares: {
+    recipient: string;
+    role: "view" | "edit" | "manage";
+    pageOnly?: boolean;
+  }[],
 ) =>
   call<unknown>(seed, "PUT", `/nodes/${id}/sharing`, {
     shares,
