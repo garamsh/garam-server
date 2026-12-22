@@ -34,6 +34,7 @@ type uploadCowork struct {
 	usage   document.FilesUsage
 	held    *document.Holder
 	asked   int
+	panics  bool
 }
 
 func (s *uploadCowork) StartUpload(_ context.Context, _ grn.GRN, _ string, d document.UploadDraft) (document.Upload, error) {
@@ -61,6 +62,9 @@ func (s *uploadCowork) PutUploadPart(_ context.Context, _ grn.GRN, _, _ string, 
 }
 
 func (s *uploadCowork) FinishUpload(context.Context, grn.GRN, string, string) (document.Node, error) {
+	if s.panics {
+		panic("finish")
+	}
 	return s.file(), nil
 }
 
@@ -185,6 +189,28 @@ func TestCoworkUpload_NoMorePartsThanAProcessHolds(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, send().Code)
 	store.refuses = nil
 	assert.Equal(t, http.StatusNoContent, send().Code, "a refused one too")
+}
+
+// TestCoworkUpload_AFinishGivesItsPlaceBackOnce ends an upload that
+// succeeds and one that panics, with one place in this process.
+func TestCoworkUpload_AFinishGivesItsPlaceBackOnce(t *testing.T) {
+	f, store, token := newUploadFixture(t)
+	finish := func() {
+		f.bearerDo(t, http.MethodPost, f.path("/cowork/uploads/"+anyUpload+"/finish"), "", token)
+	}
+	onePlace := func(after string) {
+		elsewhere := grn.New(grn.RootOwner, "org", "elsewhere")
+		release, err := store.HoldPiece(document.Sending, elsewhere, "someone", "someone")
+		require.NoError(t, err, after)
+		defer release()
+		_, err = store.HoldPiece(document.Sending, elsewhere, "another", "another")
+		assert.Error(t, err, after)
+	}
+	finish()
+	onePlace("a finish")
+	store.panics = true
+	assert.Panics(t, finish)
+	onePlace("a finish that panicked")
 }
 
 // TestCoworkFile_AnAnswerThatBreaksEndsShort serves a file whose second
