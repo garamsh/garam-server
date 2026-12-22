@@ -144,8 +144,16 @@ browser's language, Korean or English, and the privacy page and the
 terms in their address's; the site's proxy resolves it per request
 and the root layout writes it to `<html lang>`
 ([ADR-0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md),
-`site-web/src/proxy.ts`). `/download` offers the newest release first,
-a button per package format, and folds the earlier ones.
+`site-web/src/proxy.ts`). `/download` leads with one command per
+system that registers garam's package repository and installs the app
+(garam's ADR-0376; `site-web/src/features/releases/repository.ts`), the
+system taken from the browser's own name where it gives one and Debian
+and Ubuntu otherwise, with the release files folded under it. The
+repositories appear with the first release tag, so the command is shown
+only while `https://dl.garam.sh/garam/rpm/garam.repo` answers 200,
+asked by the server and kept five minutes; otherwise the page is the
+file list, the newest release first, a button per package format, and
+the earlier ones folded.
 
 A signed-in visitor belonging to no organization, as a new account
 does, meets on `/console/orgs` the two ways into one side by side:
