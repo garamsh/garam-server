@@ -3087,7 +3087,7 @@ ADRs:
   other, five levels at most, and gives no role and is not told to the
   policy service; what a bot sends is bounded from the rows it wrote;
   who is gone is said only to who knew them; adds to 0278, 0351 decision
-  1, 0363 and 0382 decision 2; accepted, not built
+  1, 0363 and 0382 decision 2; accepted, decisions 15 to 17 built
 - [0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
   — garam's side of garam ADR-0398: what runs a participant holds a
   lease of 90 seconds and tells changes, a PC's in one request for all

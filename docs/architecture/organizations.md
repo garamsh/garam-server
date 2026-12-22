@@ -246,18 +246,30 @@ suspended member, or of a bot whose owner is suspended, is
 `suspended`. Adding a member to a
 team that holds a grant asks `iam:policy.attach` as well.
 
+**A team may stand under one other team of its organization**
+([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
+decisions 15 to 17). `groups.parent_grn` names it, null at the top, and
+at most five levels stand under one another. `createGroup` and
+`updateGroup` take `parent`, and ask `iam:group.update` of the team a
+team goes under beside what each asks already. Every write that sets a
+parent and every deletion of a team holds the organization's lock
+(`LockPages`), so two moves cannot close a circle together. A move
+writes the one row, and a deletion puts the teams directly beneath where
+the deleted one stood. A role, a grant or a share given to a team
+reaches its own members and nobody beneath it, and the policy service is
+not told of the tree. A team's `parent` and `path` are answered up to the
+first team the caller may not read: beneath that one, a team stands at
+the top for them.
+
 **Decided, not built: contacts**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)).
 An organization's people, bots and teams are answered as one directory:
 to a caller, its teams' members and the teams above, beneath and beside
-them, and by search the rest that its policies let it see. A team may
-stand under one other team, five levels at most: who may change both
-moves it, its address and grants stay, and deleting a team lifts those
-beneath it. A team gains an introduction and a contact, a member or a
-bot of it who receives the team's mail. An email address is never
-answered as a name. A member's bot is answered as its seat,
-`grn:<org>/iam/seat/<id>`, whose id is the registration's until seats
-are built and after.
+them, and by search the rest that its policies let it see. A team gains
+an introduction and a contact, a member or a bot of it who receives the
+team's mail. An email address is never answered as a name. A member's
+bot is answered as its seat, `grn:<org>/iam/seat/<id>`, whose id is the
+registration's until seats are built and after.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service

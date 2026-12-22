@@ -48,8 +48,66 @@ SELECT
     (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count;
 
 -- name: CreateGroup :exec
-INSERT INTO groups (grn, org_grn, name, roles, policies, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO groups (grn, org_grn, parent_grn, name, roles, policies, created_at, updated_at)
+VALUES (@grn, @org_grn, sqlc.narg('parent_grn'), @name, @roles, @policies, @created_at, @updated_at);
+
+-- name: GroupPlace :one
+-- What says whether the group may stand under the parent (ADR-0394
+-- decision 15): the level the parent stands at, 0 where the organization
+-- has no such group; how many levels the group and what hangs under it
+-- take, 0 where it is not made yet; and whether the parent is the group
+-- itself or beneath it. It is read under LockPages, which every write
+-- that changes the tree holds.
+WITH RECURSIVE above AS (
+    SELECT g.grn, g.org_grn, g.parent_grn, 1 AS level FROM groups g
+    WHERE g.org_grn = @org_grn AND g.grn = @parent_grn::text
+    UNION ALL
+    SELECT g.grn, g.org_grn, g.parent_grn, a.level + 1 FROM above a
+        JOIN groups g ON g.org_grn = a.org_grn AND g.grn = a.parent_grn
+), beneath AS (
+    SELECT g.grn, g.org_grn, 1 AS level FROM groups g
+    WHERE g.org_grn = @org_grn AND g.grn = @grn::text
+    UNION ALL
+    SELECT g.grn, g.org_grn, b.level + 1 FROM beneath b
+        JOIN groups g ON g.org_grn = b.org_grn AND g.parent_grn = b.grn
+)
+SELECT (SELECT count(*) FROM above)::int AS parent_level,
+       (SELECT COALESCE(max(level), 0) FROM beneath)::int AS height,
+       EXISTS (SELECT 1 FROM above WHERE above.grn = @grn::text) AS parent_beneath;
+
+-- name: MoveGroup :one
+-- One row: everything beneath the group names the team above it alone.
+UPDATE groups SET parent_grn = sqlc.narg('parent_grn'), updated_at = @updated_at WHERE grn = @grn
+RETURNING *;
+
+-- name: LiftGroupsBeneath :exec
+-- The groups directly beneath the group go to where it stands, before it
+-- is deleted.
+UPDATE groups c SET parent_grn = g.parent_grn, updated_at = @updated_at
+FROM groups g
+WHERE g.grn = @grn AND c.org_grn = g.org_grn AND c.parent_grn = g.grn;
+
+-- name: GroupsAbove :many
+-- Every group above each of those named, the nearest first.
+WITH RECURSIVE above AS (
+    SELECT g.grn AS of_grn, g.org_grn, g.parent_grn, 0 AS steps FROM groups g WHERE g.grn = ANY(@grns::text[])
+    UNION ALL
+    SELECT a.of_grn, g.org_grn, g.parent_grn, a.steps + 1 FROM above a
+        JOIN groups g ON g.org_grn = a.org_grn AND g.grn = a.parent_grn
+)
+SELECT a.of_grn, g.grn, g.name FROM above a
+    JOIN groups g ON g.org_grn = a.org_grn AND g.grn = a.parent_grn
+ORDER BY a.of_grn, a.steps;
+
+-- name: GroupsNear :many
+-- The groups directly above, beneath and beside each of those named, by
+-- name in each. Groups at the top stand beside one another.
+SELECT o.grn AS of_grn, n.grn, n.name,
+       (CASE WHEN n.grn = o.parent_grn THEN 'above' WHEN n.parent_grn = o.grn THEN 'beneath' ELSE 'beside' END)::text AS side
+FROM groups o JOIN groups n ON n.org_grn = o.org_grn AND n.grn <> o.grn
+    AND (n.grn = o.parent_grn OR n.parent_grn = o.grn OR n.parent_grn IS NOT DISTINCT FROM o.parent_grn)
+WHERE o.grn = ANY(@grns::text[])
+ORDER BY o.grn, n.name, n.grn;
 
 -- name: GetGroup :one
 SELECT * FROM groups WHERE grn = $1;
