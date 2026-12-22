@@ -161,6 +161,10 @@ IDs, and what a notice stores.
     changed.
 13. **A version names a cause's page only to who may read that page.**
     The rest of the cause is shown.
+    Listing and reading versions show a page's values as they were then,
+    those of a property taken away since among them, to who may read the
+    page; reading the page alone shows only what the sheet above it
+    defines now.
 14. **Pages are locked from the top down.** A write locks a page `FOR NO
     KEY UPDATE`, which lets the rows that name the page be written. Only
     a delete locks it `FOR UPDATE`.
