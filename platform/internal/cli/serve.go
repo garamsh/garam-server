@@ -114,6 +114,17 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 
+	// Cowork files are kept in a store of their own (ADR-0385). One that
+	// is down does not hold the start back, since every other page is
+	// served without it.
+	files, err := coworkFileSettings()
+	if err != nil {
+		return err
+	}
+	if files.Store != nil {
+		go reachCoworkFileStore(ctx, obs.logger, files.Store)
+	}
+
 	ttl, err := time.ParseDuration(envOr(envSessionTTL, "168h"))
 	if err != nil {
 		return errorx.Wrap(err, string(envSessionTTL), errorx.KindInvalidArgument)

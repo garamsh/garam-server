@@ -37,6 +37,9 @@ DB_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port postgres 5432 2>/dev/null | sed 's/
 # root token the dev server generated.
 OPENBAO_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port openbao 8200 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
 OPENBAO_CONTAINER = $(shell $(COMPOSE_LOCAL) ps -q openbao 2>/dev/null)
+# The dev RustFS `integration` keeps objects in (ADR-0385), and the
+# bucket rustfs-bucket makes in it; GARAM_RUSTFS_PORT moves it.
+RUSTFS_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port rustfs 9000 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
 # The policy service backend-up publishes on loopback, as compose
 # reports it (127.0.0.1, which its certificate names beside `policy`
 # and localhost); GARAM_POLICY_PORT moves it. POLICY_LOCAL_DIR is where the stack's

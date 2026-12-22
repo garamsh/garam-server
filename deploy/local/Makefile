@@ -9,14 +9,16 @@ include ../../tooling/make/stack.mk
 .PHONY: minikube-up minikube-down minikube-start minikube-images minikube-db
 .PHONY: minikube-secret minikube-migrate minikube-apps minikube-rebuild minikube-forward minikube-context
 
-# db-up starts postgres and the openbao `integration` signs against, and
+# db-up starts postgres, the openbao `integration` signs against and the
+# rustfs it keeps objects in, makes rustfs's bucket, and
 # creates the platform's test database beside
 # `garam` where absent: Postgres has no
 # CREATE DATABASE IF NOT EXISTS, so it asks psql first. Output and exit
 # status are read apart, because one non-zero status cannot tell a
 # failed query from a clean negative (#344).
 db-up:
-	$(COMPOSE_LOCAL) up -d --wait postgres openbao
+	$(COMPOSE_LOCAL) up -d --wait postgres openbao rustfs
+	$(COMPOSE_LOCAL) run --rm -T rustfs-bucket
 	@for db in $(TEST_DB_NAME); do \
 		present="$$($(COMPOSE_LOCAL) exec -T postgres psql -U garam -d postgres -tAc \
 			"SELECT 1 FROM pg_database WHERE datname='$$db'")" \
@@ -25,7 +27,7 @@ db-up:
 	done
 
 db-down:
-	$(COMPOSE_LOCAL) rm -sf postgres openbao
+	$(COMPOSE_LOCAL) rm -sf postgres openbao rustfs rustfs-bucket
 
 # db-prune drops the per-worktree databases db-up created for worktrees
 # that are gone. It is in no whole-set name and no workflow: a runner

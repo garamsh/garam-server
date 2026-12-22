@@ -69,6 +69,47 @@ services:
       timeout: 5s
       retries: 15
 
+  # The S3-compatible store the api keeps Cowork files in (ADR-0385),
+  # started by `make db-up` too for the integration suite that runs the
+  # store's port against it. Its credential is this stack's alone. The
+  # one-shot below makes the bucket and writes the credential files.
+  #
+  # Digest as well as tag, the digest of the multi-platform index, which
+  # Dependabot's docker-compose entry moves as it does postgres's.
+  rustfs:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    environment:
+      RUSTFS_ACCESS_KEY: garam
+      RUSTFS_SECRET_KEY: garam-local-store
+      RUSTFS_CONSOLE_ENABLE: "false"
+    ports:
+      - "127.0.0.1:${GARAM_RUSTFS_PORT:-29000}:9000"
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # One-shot: makes the bucket where absent, and writes the credential
+  # the api reads, owned by the account the api runs as and readable by
+  # it alone (ADR-0015). It runs the store's image for its curl.
+  rustfs-bucket:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    user: "0"
+    entrypoint: ["sh", "/rustfs-bucket.sh", "10001", "garam-cowork"]
+    environment:
+      RUSTFS_ACCESS_KEY: garam
+      RUSTFS_SECRET_KEY: garam-local-store
+    volumes:
+      - ./rustfs-bucket.sh:/rustfs-bucket.sh:ro
+      - rustfs-credential:/credential
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    restart: "no"
+
   # One-shot: applies pending migrations and exits. The servers wait for
   # it to succeed.
   migrate:
@@ -104,6 +145,13 @@ services:
       # Development's key the Cowork's space keys are wrapped under, in
       # the place of an OpenBao Transit key (ADR-0379).
       GARAM_COWORK_DEV_KEY_FILE: /machine-material/kek.hex
+      # Where Cowork files are kept (ADR-0385).
+      GARAM_COWORK_S3_ENDPOINT: http://rustfs:9000
+      GARAM_COWORK_S3_REGION: us-east-1
+      GARAM_COWORK_S3_BUCKET: garam-cowork
+      GARAM_COWORK_S3_PREFIX: cowork/
+      GARAM_COWORK_S3_ACCESS_KEY_FILE: /rustfs-credential/access-key
+      GARAM_COWORK_S3_SECRET_KEY_FILE: /rustfs-credential/secret-key
       # The issuer's public clients (garam ADR-0340): the console at
       # its own /auth/callback, and the desktop app on a loopback port.
       GARAM_IDENTITY_CLIENTS: >-
@@ -143,6 +191,7 @@ services:
       - policy-tls:/policy-tls:ro
       - policy-keys:/policy-keys:ro
       - machine-material:/machine-material:ro
+      - rustfs-credential:/rustfs-credential:ro
     # The api's delegated operation authority and the controller proof
     # are the policy service's decision, read current (ADR-0146), so the
     # api waits for a healthy service as the machine listener does, and
@@ -157,6 +206,8 @@ services:
       policy-keys:
         condition: service_completed_successfully
       machine-material:
+        condition: service_completed_successfully
+      rustfs-bucket:
         condition: service_completed_successfully
       policy:
         condition: service_healthy
@@ -429,6 +480,8 @@ services:
       retries: 10
 
 volumes:
+  rustfs-data:
+  rustfs-credential:
   postgres-data:
   policy-tls:
   policy-keys:

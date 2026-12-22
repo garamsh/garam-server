@@ -81,6 +81,16 @@ api:
       secretKey: client-secret
   # Identifiers of the right shape and no real team's: the render needs
   # none of Apple's values to be real, and no key is committed.
+  coworkFiles:
+    endpoint: https://store.garam.example
+    region: us-east-1
+    bucket: garam-cowork
+    prefix: cowork/
+    credentials:
+      secretName: garam-cowork-store
+    fileLimit: "104857600"
+    filesLimit: "1073741824"
+    keep: 240h
   apple:
     clientId: sh.garam.example.signin
     teamId: TEAM000000
