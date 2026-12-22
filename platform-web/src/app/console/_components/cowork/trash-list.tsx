@@ -51,16 +51,20 @@ export function TrashList({
   const hydrated = useHydrated();
   const t = useTranslator();
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    <div className="@container overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b bg-muted/50 text-left text-muted-foreground">
             <th className="px-4 py-2 font-medium">
               {t("cowork.column.title")}
             </th>
-            <th className="px-4 py-2 font-medium">{t("cowork.column.type")}</th>
-            <th className="px-4 py-2 font-medium">{t("cowork.column.from")}</th>
-            <th className="px-4 py-2 font-medium">
+            <th className="hidden px-4 py-2 font-medium @3xl:table-cell">
+              {t("cowork.column.type")}
+            </th>
+            <th className="hidden px-4 py-2 font-medium @3xl:table-cell">
+              {t("cowork.column.from")}
+            </th>
+            <th className="hidden px-4 py-2 font-medium @3xl:table-cell">
               {t("cowork.column.changed")}
             </th>
             <th className="px-4 py-2" />
@@ -69,10 +73,20 @@ export function TrashList({
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-b last:border-b-0">
-              <td className="px-4 py-3 font-medium">{row.title}</td>
-              <td className="px-4 py-3">{t(`cowork.type.${row.kind}`)}</td>
-              <td className="px-4 py-3">{row.from}</td>
-              <td className="px-4 py-3">
+              {/* The title gives up its width so the acts stay on screen. */}
+              <td
+                className="w-full max-w-0 truncate px-4 py-3 font-medium"
+                title={row.title}
+              >
+                {row.title}
+              </td>
+              <td className="hidden px-4 py-3 whitespace-nowrap @3xl:table-cell">
+                {t(`cowork.type.${row.kind}`)}
+              </td>
+              <td className="hidden max-w-48 truncate px-4 py-3 @3xl:table-cell">
+                {row.from}
+              </td>
+              <td className="hidden px-4 py-3 whitespace-nowrap @3xl:table-cell">
                 <LocalTime value={row.changedAt} locale={locale} />
               </td>
               <td className="px-4 py-3">

@@ -279,7 +279,7 @@ describe("a to-do's done button", () => {
     ["a to-do already done", "done", "edit"],
     ["a caller who may only view", "doing", "view"],
   ] as const)("is not on %s", async (_, status, role) => {
-    answer([{ ...todo(status), access: { role } }]);
+    answer([{ ...todo(status), access: { role, own: false } }]);
     await open("p-plan");
 
     await screen.findByRole("textbox", { name: "Title" });
