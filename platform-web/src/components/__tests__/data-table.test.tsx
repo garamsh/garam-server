@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import { DataTable, type ColumnDef } from "@/components/data-table";
@@ -241,5 +242,32 @@ describe("DataTable", () => {
       .filter((row) => row.hasAttribute("data-open"));
     expect(open).toHaveLength(1);
     expect(open[0]).toHaveTextContent("Alpha");
+  });
+
+  it("keeps what a cell holds when the columns are made again", async () => {
+    // A page read again hands the table new columns, whose cells are new
+    // functions, while a dialog a row opened is still on screen.
+    function Opener() {
+      const [open, setOpen] = useState(false);
+      return (
+        <button type="button" onClick={() => setOpen(true)}>
+          {open ? "Open" : "Closed"}
+        </button>
+      );
+    }
+    const table = () => (
+      <DataTable
+        label="Agents"
+        columns={[{ id: "act", header: "Act", cell: () => <Opener /> }]}
+        data={rows.slice(0, 1)}
+        empty="None"
+      />
+    );
+    const { rerender } = render(table());
+    await userEvent.click(screen.getByRole("button", { name: "Closed" }));
+
+    rerender(table());
+
+    expect(screen.getByRole("button", { name: "Open" })).toBeVisible();
   });
 });
