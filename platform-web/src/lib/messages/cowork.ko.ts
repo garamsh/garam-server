@@ -298,6 +298,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.view.table": "표",
   "cowork.w.view.board": "보드",
   "cowork.w.view.calendar": "캘린더",
+  "cowork.w.home": "Cowork 홈",
   "cowork.w.newPage": "새 페이지",
   "cowork.w.open": "열기",
   "cowork.w.botEdited": "{bot}가 고침 · {when}",

@@ -2402,7 +2402,9 @@ ADRs:
   — an organization pins Cowork nodes, reads its whole tree at once, and
   the web console draws its Cowork as mockup 14 does: the tree, pins,
   trash and memory in the list column, the root drawer as home;
-  extends 0287; accepted (#2884); superseded in part by 0356
+  extends 0287; accepted (#2884); superseded in part by 0356. The
+  column's trash and memory are on its Cowork row, as garam's ADR-0390
+  records
 - [0289](./adr/0289-the-desktop-inbox-holds-messages-in-a-thread-for-each-counterpart-and-notifications-and-chat-lists-only-the-bots-i-run.md)
   — the desktop's Inbox holds messages, a thread for each counterpart,
   and notifications that point to where something happened, what needs

@@ -99,7 +99,9 @@ test("what a reader had not kept when they left a page is still theirs after los
   await title.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" for Friday");
-  await page.getByRole("link", { name: "Trash" }).click();
+  const sidebar = page.getByRole("navigation");
+  await sidebar.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Trash" }).click();
   await expect(page).toHaveURL(/\/cowork\/trash$/);
 
   await shareOnly(signedIn, made.id, [

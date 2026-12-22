@@ -63,6 +63,7 @@ import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportDialog } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
+import { ViewActions } from "./view-actions";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
@@ -518,15 +519,9 @@ function Screen({
 
   const duplicate = () =>
     void run(async () => {
-      // A file's type is read from its title's ending, so the copy
-      // keeps it.
-      const [, stem = "", ending = ""] =
-        (ownWire.kind === "file" && /^(.+)(\.[^.]+)$/.exec(current.title)) ||
-        [];
-      const name = stem || titleOf(id);
       const made = await port.duplicatePage(
         id,
-        t("cowork.copyOf", { name }) + ending,
+        t("cowork.copyOf", { name: titleOf(id) }),
         current.blocks,
       );
       go(made.id);
@@ -767,7 +762,8 @@ function Screen({
           renameProp: (prop, to) => renameProp(parent, prop, to),
           removeProp: (prop) => removeProp(parent, prop),
           trash,
-          duplicate,
+          // A file page is not duplicated (ADR-0388).
+          ...(ownWire.kind !== "file" && { duplicate }),
           ...(ownWire.kind === "page" && { saveTemplate }),
           applyTemplate: () => {
             if (template) live.setBlocks(fromMarkdown(template, viewer));
@@ -924,6 +920,9 @@ function Screen({
         readOnly={!canEdit(role)}
       />
       {versions.fault && <Refusal>{versions.fault.message}</Refusal>}
+      {canEdit(role) && ownWire.kind === "page" && (
+        <ViewActions showView={showView} />
+      )}
       {picking && (
         <Palette
           pages={choices}
