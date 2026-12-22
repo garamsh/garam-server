@@ -35,6 +35,7 @@ ADR-0379, which follows the change that added it.
 - Databases
 - Secrets and key material
 - Cowork root key
+- Cowork file store
 - Not established
 
 ## What it is
@@ -825,6 +826,28 @@ plaintext. In this order:
    own tool: `migrate -path platform/migrations -database <url> goto
    <version>`. 000186 refuses while a row is sealed.
 4. Start the older release.
+
+## Cowork file store
+
+Not built: no process reads any of this yet
+([ADR-0385](./adr/0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md),
+and garam's ADR 0387 for the view host). What `serve api` will need, all
+of it optional:
+
+- **An S3-compatible store**: its endpoint, region, a bucket of garam's
+  own with a key prefix, and a credential limited to putting, getting,
+  deleting and listing objects under it. The bucket is private, with no
+  public address and no lifecycle rule that deletes. Without the store
+  no new file is taken in Cowork.
+- **A backup of the bucket** beside the database's. The two hold a file
+  together: neither restores one alone.
+- **A view host**: a public name that serves nothing else, with its
+  certificate, routed to `serve api` with its `Host` kept. It is not a
+  name the site, the console or the api answers at. Without it HTML and
+  SVG are shown as their source.
+- **The order.** The store is set after every `serve api` process is of
+  the release that reads it, since setting it starts the move of the
+  files in the database.
 
 ## Not established
 
