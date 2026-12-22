@@ -10,6 +10,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -111,6 +112,13 @@ func (s *Server) mayOn(r *http.Request, c *caller, id, action string) error {
 	target, err := documentGRN(c.org, id)
 	if err != nil {
 		return err
+	}
+	if !c.user.OnBehalfOf.IsZero() {
+		// A bot's delegated token is held to what it was asked for
+		// (ADR-0374 decision 2).
+		if err := identity.RequireScope(c.user.Scope, action); err != nil {
+			return err
+		}
 	}
 	allowed, err := s.allows(r, c, target, action)
 	if err != nil {

@@ -146,7 +146,7 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		return issued.Token
 	}
 	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, bot: botGRN, slug: slug, registered: active,
-		path: f.path("/cowork/nodes/plan/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
+		path: f.path("/cowork/nodes/" + planID + "/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
 		issue: func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") }}
 }
 
