@@ -55,6 +55,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   final. The token and its exchange are
   [machine-identity.md](./machine-identity.md) §A bot's delegated
   token, and the decision [authz.md](./authz.md) §A decision for a bot.
+- **Decided, not built: every list of bots says which AI runs each**
+  ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 8):
+  the engine, the company and the model, read from a declared bot's
+  declaration and its model route, and told by the PC for a registered
+  one. It is shown and decides nothing.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours, keeps no limit and no plan, and flags no
