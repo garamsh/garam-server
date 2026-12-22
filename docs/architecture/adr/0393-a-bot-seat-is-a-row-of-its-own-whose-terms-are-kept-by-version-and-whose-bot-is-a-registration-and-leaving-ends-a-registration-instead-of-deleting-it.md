@@ -46,19 +46,21 @@ are confirmed, how what is registered today moves, and what an installed
    words by version, `bot_seat_requests` each request and application,
    `bot_seat_teams` the teams it is in, `bot_seat_rights` what the last
    bot was given, and `bot_seat_moves` what happened.
-   - A seat has an identifier garam draws, its organization, its state,
-     its keeper, its introduction, its bot, the PC the bot runs on, the
-     current version and the version the bot's owner accepted. Its
-     address is `grn:<org>/iam/seat/<id>`, the seat's entry in the
+   - A seat has an identifier garam draws (one that is moved from a
+     registration has that one's, decision 12), its organization, its
+     state, its keeper, its introduction, its bot, the PC the bot runs
+     on, the current version and the version the bot's owner accepted.
+     Its address is `grn:<org>/iam/seat/<id>`, the seat's entry in the
      directory (garam-server ADR-0394, which is being written), made
      with the seat and retired with it. The type joins `lib/grn` and no
      entity of the policy schema, so no policy can name a seat. The
      entry of a bot that fills a seat is the seat's, and a bot that has
      left one is answered for by the seat it was in.
    - A row of terms is a version's name, job and instructions, who wrote
-     it, whether as an administrator, whether members may read it while
-     the seat is open, and when. It is never rewritten. The bounds are
-     those of a bot's name and SOUL, and 128 characters for a job.
+     it, and when. It is never rewritten. The bounds are those of a
+     bot's name and SOUL, and 128 characters for a job. Whether members
+     may read the instructions while the seat is open is a column of the
+     seat, and not of a version.
    - A request has an identifier, its seat, which side began it, the
      member, the version, the rights confirmed with it and by whom, and
      how it ended. One at most is live for a seat, by a partial unique
@@ -99,15 +101,18 @@ are confirmed, how what is registered today moves, and what an installed
    | accept, decline a request, accept or decline new terms, move to another PC | the caller is the member the request names, or whose bot fills it |
    | remove the bot | `iam:bot.register` on the bot, which an administrator and the owner hold |
    | list the seats with names, jobs, introductions, bots and AI | `iam:bot.read` on the organization |
-   | read the instructions of a seat | `iam:bot.register` on the organization, or being the member its live request names or whose bot fills it; of an open seat, membership where the version is one members may read |
+   | read the instructions of a seat | `iam:bot.register` on the organization, or being the member its live request names or whose bot fills it; of an open seat, membership where the seat shows them to members |
 
-   A version an administrator wrote may be read by members, and one a
-   member wrote may not until an administrator says so. Being the one a
-   request names is the request's own state, as being the one an
-   invitation names is. It gives no right on anything else. Every step
-   refuses a bot's token: a seat is agreed to by people. A suspended
-   member takes no step.
-
+   **Only `changeBotSeat` shows a seat's instructions to members, or
+   stops showing them.** `createBotSeat` starts with them shown unless
+   it says otherwise, and `applyForBotSeat` and the migration with them
+   not shown. No change of the terms touches it, so an administrator's
+   edit of what a member wrote shows nothing. A test edits such a text
+   as an administrator, opens the seat, and has another member refused
+   it. Being the one a request names is the request's own state, as
+   being the one an invitation names is. It gives no right on anything
+   else. Every step refuses a bot's token: a seat is agreed to by
+   people. A suspended member takes no step.
    **A seat an application made is deleted with it**, where that is
    declined, taken back or ended by its member's leaving before the seat
    was ever filled: its terms, its request and its address. The moves
@@ -142,6 +147,12 @@ are confirmed, how what is registered today moves, and what an installed
      confirmed team alone, and no decision reads `bot_seat_teams`. A
      test asks the policy service about a bot in a seat whose team was
      not confirmed, for each thing the team holds, and is denied.
+   - **Changing the teams of a filled seat changes `bot_seat_teams`
+     alone.** `changeBotSeat` neither gives the bot a row of
+     `group_members` nor takes one, and so asks nothing about the team.
+     A bot is put in a team, or out of it, by the team's own route and
+     what that asks. The answer names each team the seat and its bot
+     differ in.
    - The owner is the subject of every question about the bot, as now,
      so their rights are the ceiling.
 6. **A member reads what waits on them across organizations by
@@ -226,6 +237,11 @@ are confirmed, how what is registered today moves, and what an installed
     the roll gets its seat by the same statement when the API next
     starts. A `requested` row stays, though nothing new reads it, until
     the release after.
+    - **The seat of an active or a requested registration takes the
+      registration's identifier without `reg-` as its own, and draws
+      none.** The directory answers such a bot's address by that value
+      while there is no table of seats (garam-server ADR-0394 decision
+      14), so the address stays the same.
 13. **The organization's chat takes no message to a registered bot.**
     `postChatMessage` refuses it with `chat.bot_takes_messages`, the
     list of whom to chat with leaves it out, and the bot's four chat
@@ -233,22 +249,36 @@ are confirmed, how what is registered today moves, and what an installed
     such a bot as a member, for its roles, and hands it nothing.
 14. **The old routes answer 410, the one that reads a registration
     first.**
-    - **`getBotRegistration` answers 410 in a release of its own, before
-      the tables above.** It is being built apart. A server of the
-      release before it answers `ended` or a problem 404, a policy's
-      refusal among them, and one is met while Pods are replaced
-      (ADR-0178) and after a rollback. So the release with the seats
-      needs that one on every server first, and becomes the oldest that
-      may be rolled back to with it: the deployment notes say so.
-    - The other five leave the specification and their code with the
-      seats. One handler outside it answers all six with status 410, the
-      reason `app.update_needed` and a detail that says to update the
-      app. It asks nothing and reads nothing, before a session or a
-      policy is looked at, so no refusal comes in its place.
-    - **No release may answer one of them 404 or an `ended` while 0.1.0
-      is installed anywhere.** A test calls each with a session, with
-      none, and with one a policy refuses, and holds the status and the
-      detail.
+    - **Where `getBotRegistration` answers `ended` or a 404 today, it
+      answers 410, in a release of its own, before the tables above.** A
+      `requested` and an `active` registration are answered 200 as now
+      until the seats take the route's place: an administrator reads an
+      application's SOUL by it in 0.1.0 (`OrgRegistration` in garam's
+      `account/oversight.go`) and approves it, and a 410 to everything
+      would end approvals.
+    - The 410 has the reason `app.update_needed` and a detail. It
+      carries `registration_state: "ended"` to a caller who may read the
+      ended registration, and to nobody else. A policy's refusal and a
+      registration that is not there are one answer, as they are now.
+    - It is being built apart. A server of the release before it answers
+      `ended` or a problem 404, a policy's refusal among them, and one
+      is met while Pods are replaced (ADR-0178) and after a rollback. So
+      the release with the seats needs that one on every server first,
+      and becomes the oldest that may be rolled back to with it: the
+      deployment notes say so.
+    - All six leave the specification and their code with the seats. One
+      handler outside it then answers them with status 410, the reason
+      `app.update_needed` and a detail that says to update the app. It
+      asks nothing and reads nothing, before a session or a policy is
+      looked at, so no refusal comes in its place.
+    - **No release from the first on may answer `getBotRegistration`
+      with a 404 or an `ended`, nor, from the seats on, any of the six,
+      while 0.1.0 is installed anywhere.** A test of the first calls it
+      for a requested, an active, an ended and an unknown registration
+      and with a policy that refuses, and holds the status, the detail
+      and who is told of the end. A test of the second calls each of the
+      six with a session, with none, and with one a policy refuses, and
+      holds the status and the detail.
     - **The release is held until a 0.1.0 installed from its published
       package has been run against it** by garam ADR-0394 §What an
       installed 0.1.0 desktop meets.
@@ -290,8 +320,9 @@ are confirmed, how what is registered today moves, and what an installed
   goes.
 - An administrator reads by `bot_seat_moves` and `bot_seat_requests` who
   agreed to which text and confirmed which rights, and when.
-- 0.1.0 does not learn that a bot was approved from the first release
-  on. Its owner updates to go on.
+- 0.1.0 does not learn that a bot was ended from the first release on,
+  nor that one was approved from the seats on. Its owner updates to go
+  on.
 - A permit an organization wrote by hand for one bot is written again
   for the next.
 - The switches of garam ADR-0393 are kept by the bot's GRN, so the next

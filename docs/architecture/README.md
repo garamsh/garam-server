@@ -3020,5 +3020,6 @@ ADRs:
   empty waits at it; no action is added; leaving ends a registration; a
   bot's memory is answered to it and its owner alone; a bot's AI is
   shown in every list; the old registration routes answer 410, never
-  404, for the installed 0.1.0, the one that reads first and a release
-  before; amends 0251, 0276 and 0309 in part; accepted, not built
+  404, for the installed 0.1.0, and the one that reads does so for an
+  end or a 404 a release before; amends 0251, 0276 and 0309 in part;
+  accepted, not built
