@@ -3038,6 +3038,11 @@ ADRs:
   mail for it; a cluster's exchange signs `iam:document.comment` too;
   builds garam's 0389; amends 0251 decision 8 and 0382 decision 2;
   accepted
+- [0391](./adr/0391-a-final-release-is-the-last-candidates-images-under-a-second-tag.md)
+  — a final release at its newest candidate's commit copies the
+  candidate's image digests to its own tag and builds nothing, the
+  images stop carrying a version, and the digest keeps its signature
+  and provenance; would supersede 0039 in part; proposed, unbuilt
 - [0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)
   — garam's side of garam ADR-0393: each of a bot's switches is a row
   and a permit under the reserved prefix `manage-`; each act is an

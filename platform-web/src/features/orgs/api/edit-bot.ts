@@ -6,6 +6,7 @@ import { z } from "zod";
 import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
+import { connectorServesHub } from "./apps";
 import { DeclarationParser, declarationPath } from "./declaration";
 import { withTaskTool } from "./task-tool";
 
@@ -92,6 +93,7 @@ export async function editBot(
       delete agent.paidKeys;
       delete agent.accounts;
     }
+    const served = await connectorServesHub(org, installation, instance);
     await garamFetchAuthenticated(path, z.unknown(), {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -101,7 +103,7 @@ export async function editBot(
           spec: {
             ...spec,
             agent,
-            permissions: withTaskTool(spec.permissions),
+            ...(served ? {} : { permissions: withTaskTool(spec.permissions) }),
           },
         },
       } satisfies components["schemas"]["DeclarationWrite"]),

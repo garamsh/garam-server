@@ -33,7 +33,7 @@ func (s *Server) GetInstanceReport(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, reportToAPI(kept, contact))
+	writeJSON(w, http.StatusOK, withHub(reportToAPI(kept, contact), kept))
 }
 
 // reportToAPI is kept with the instance's last contact, which the app
@@ -90,6 +90,35 @@ func reportToAPI(kept bot.KeptReport, contact *time.Time) apigen.InstanceReportV
 	out.Routes = routesToAPI(r.Routes)
 	view.Report = out
 	return view
+}
+
+// hubReportView is an InstanceReportView whose connector also says
+// whether it serves the garam tools to every bot (REP-17). The pinned
+// api module's ReportConnector has no such member yet.
+type hubReportView struct {
+	apigen.InstanceReportView
+	Report *hubReport `json:"report"`
+}
+
+type hubReport struct {
+	*apigen.InstanceReport
+	Connector hubConnector `json:"connector"`
+}
+
+type hubConnector struct {
+	apigen.ReportConnector
+	Hub bool `json:"hub,omitempty"`
+}
+
+// withHub is view, saying so where kept's connector serves every bot.
+func withHub(view apigen.InstanceReportView, kept bot.KeptReport) any {
+	if kept.Report == nil || !kept.Report.Connector.Hub {
+		return view
+	}
+	return hubReportView{InstanceReportView: view, Report: &hubReport{
+		InstanceReport: view.Report,
+		Connector:      hubConnector{ReportConnector: view.Report.Connector, Hub: true},
+	}}
 }
 
 // optional is v as an optional member: absent where it is zero.

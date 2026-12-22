@@ -521,6 +521,13 @@ func TestClusterConnection_WatchAnswersThePageAsGaramKeptIt(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 	assert.Equal(t, map[string]any{"requireSignature": true, "notation": map[string]any{"identities": []any{"*"}}},
 		answer["trustPolicy"], "DECL-17: the organization's trusted signers")
+
+	clusters.page = bot.Page{Cursor: "c.2", Changes: []bot.Change{},
+		Place: bot.Place{Organization: "Acme", Cluster: "seoul-1"}}
+	status, answer, _ = connect(t, client, http.MethodGet, base+"/clusters/self/declarations", "cluster", "")
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, map[string]any{"organization": "Acme", "cluster": "seoul-1"}, answer["place"],
+		"DECL-20: what the organization and the cluster are called")
 }
 
 // TestClusterConnection_WatchAnswersAPurgedCursorGone holds DECL-6: a
