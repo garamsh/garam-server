@@ -105,3 +105,19 @@ export const AgendaParser = parserFor<Schemas["CoworkAgenda"]>()(
     nextPageToken: z.string().optional(),
   }),
 );
+
+export const RoomMessageListParser = parserFor<
+  Schemas["CoworkRoomMessageList"]
+>()(
+  z.object({
+    messages: z.array(
+      z.object({
+        id: z.string(),
+        sender: z.string(),
+        body: z.string(),
+        sentAt: z.string(),
+      }),
+    ),
+    nextPageToken: z.string().optional(),
+  }),
+);
