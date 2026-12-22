@@ -13,8 +13,9 @@ An install writes its `permit`s, an uninstall purges the policies
 naming what it removed, and an installation exchanges an app key's
 assertion for the issuer's token. `garam-bot-connector` is the one
 app, seeded by `platform/migrations/000088_apps.up.sql`. The console
-pages are built (`platform-web/src/app/console/orgs/[org]/apps`, under
-Organization in the sidebar): the apps an organization may install,
+pages are built (`platform-web/src/app/console/orgs/[org]/connectors`,
+under Admin in the sidebar, where an app is called a connector
+([ADR-0387](./adr/0387-clusters-apps-and-connections-are-one-connectors-screen-in-two-groups.md))): the apps an organization may install,
 installing with the requested actions and the scope shown first,
 an installation's instances with their last contact, a registration
 token shown once, key revocation, uninstalling, and the owner's grant

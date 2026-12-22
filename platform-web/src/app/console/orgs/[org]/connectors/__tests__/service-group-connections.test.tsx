@@ -1,0 +1,223 @@
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it, vi } from "vitest";
+
+import { ServiceGroup } from "@/app/console/orgs/[org]/connectors/_components/service-group";
+import { LocaleProvider } from "@/lib/messages/locale-context";
+import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
+import { renderServerComponent } from "@/testing/render";
+import { server } from "@/testing/setup";
+
+const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
+vi.mock("@/lib/locale-server", () => ({
+  readLocale: async () => language.value,
+}));
+
+const tracker = {
+  id: "tracker",
+  displayName: "Issue tracker",
+  scopes: ["issues:read"],
+  hosts: ["api.tracker.example"],
+};
+
+const connection = (
+  name: string,
+  status: "connected" | "reconnect_needed",
+  allowList: { allBots: boolean; bots: string[] },
+) => ({
+  name,
+  provider: "tracker",
+  scopes: ["issues:read"],
+  connectedBy: "grn:root/iam/user/sam",
+  connectedAt: "2026-12-13T09:00:00Z",
+  status,
+  allowList,
+});
+
+function answer(connections: unknown[]) {
+  server.use(
+    http.get(`${API_URL}/v1/orgs/acme/apps`, () => HttpResponse.json([])),
+    http.get(`${API_URL}/v1/orgs/acme/connections`, () =>
+      HttpResponse.json({ connections }),
+    ),
+    http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
+      HttpResponse.json({ providers: [tracker] }),
+    ),
+  );
+}
+
+const page = (search: Record<string, string> = {}) =>
+  ServiceGroup({
+    org: "acme",
+    connection: search.connection,
+    result: search.result,
+  });
+
+describe("the services group's connections", () => {
+  it("lists each connection with its status and the bots it serves, and no token", async () => {
+    language.value = "en";
+    answer([
+      connection("eng-tracker", "connected", { allBots: true, bots: [] }),
+      connection("ops-tracker", "reconnect_needed", {
+        allBots: false,
+        bots: [],
+      }),
+    ]);
+
+    await renderServerComponent(page());
+
+    const list = screen.getByRole("list", { name: "Services" });
+    const [eng, ops] = within(list).getAllByRole("listitem");
+    expect(within(eng).getByText("Connected")).toBeInTheDocument();
+    // The service is the row's title and the account's name is under it.
+    expect(
+      within(eng).getByRole("button", { name: "Issue tracker" }),
+    ).toHaveAccessibleDescription(
+      "eng-tracker · Every bot of the organization",
+    );
+    expect(within(ops).queryByText("Connected")).toBeNull();
+    expect(
+      within(ops).getByRole("button", { name: "Connect ops-tracker again" }),
+    ).toBeInTheDocument();
+    // A service already connected is not offered a second row.
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("note")).toBeNull();
+
+    await userEvent.click(
+      within(eng).getByRole("button", { name: "Issue tracker" }),
+    );
+    expect(within(eng).getByText("sam")).toBeInTheDocument();
+    expect(
+      within(eng).getByRole("button", { name: "Disconnect eng-tracker" }),
+    ).toBeInTheDocument();
+    expect(
+      within(eng).getByRole("button", { name: "Connect another account" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers connecting a service not yet connected, under its own name", async () => {
+    language.value = "en";
+    answer([]);
+
+    await renderServerComponent(page());
+    await userEvent.click(
+      screen.getByRole("button", { name: "Connect Issue tracker" }),
+    );
+
+    const dialog = screen.getByRole("dialog", {
+      name: "Connect Issue tracker",
+    });
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue(
+      "tracker",
+    );
+  });
+
+  it("leaves a name that only repeats the service's out of the line", async () => {
+    language.value = "en";
+    answer([connection("tracker", "connected", { allBots: true, bots: [] })]);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
+        HttpResponse.json({
+          providers: [{ ...tracker, displayName: "Tracker" }],
+        }),
+      ),
+    );
+
+    await renderServerComponent(page());
+
+    expect(
+      screen.getByRole("button", { name: "Tracker" }),
+    ).toHaveAccessibleDescription("Every bot of the organization");
+  });
+
+  it("says how a connect ended when garam sends the browser back", async () => {
+    language.value = "en";
+    answer([
+      connection("eng-tracker", "connected", { allBots: false, bots: [] }),
+    ]);
+
+    await renderServerComponent(
+      page({ connection: "eng-tracker", result: "connected" }),
+    );
+    expect(screen.getByText("eng-tracker is connected.")).toBeInTheDocument();
+    // Its row opens on the choice of bots the banner asks for.
+    expect(
+      screen.getByRole("button", { name: "Issue tracker" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    cleanup();
+
+    await renderServerComponent(
+      page({ connection: "eng-tracker", result: "denied" }),
+    );
+    expect(
+      screen.getByText("eng-tracker was not connected."),
+    ).toBeInTheDocument();
+    cleanup();
+
+    // A result garam never answers says nothing.
+    await renderServerComponent(
+      page({ connection: "eng-tracker", result: "<b>owned</b>" }),
+    );
+    expect(screen.queryByText(/owned/)).toBeNull();
+  });
+
+  it("offers no control to a member the server denies the change", async () => {
+    language.value = "en";
+    answer([
+      connection("eng-tracker", "connected", { allBots: true, bots: [] }),
+    ]);
+    server.use(answerPermissionChecks(() => "deny"));
+
+    await renderServerComponent(page());
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Issue tracker" }),
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("says a refused read instead of listing nothing", async () => {
+    language.value = "en";
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/apps`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/v1/orgs/acme/connections`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/connection-providers`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+
+    await renderServerComponent(page());
+
+    expect(
+      screen.getByText("You can't view this organization's connected services"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("words the page in Korean", async () => {
+    language.value = "ko";
+    answer([]);
+
+    // The client parts read the language the layout provides.
+    await renderServerComponent(page(), {
+      wrapper: ({ children }) => (
+        <LocaleProvider locale="ko">{children}</LocaleProvider>
+      ),
+    });
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "서비스" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "서비스" })).toHaveTextContent(
+      "Issue tracker",
+    );
+    expect(
+      screen.getByRole("button", { name: "Issue tracker 연결" }),
+    ).toBeInTheDocument();
+  });
+});

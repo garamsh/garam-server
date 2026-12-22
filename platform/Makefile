@@ -7,7 +7,7 @@ include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
 .PHONY: ci format lint test build gen check-gen stack-up suites suites-parts integration integration-shards-check
-.PHONY: policy-service e2e e2e-policy-service mutation
+.PHONY: policy-service e2e e2e-policy-service mutation compile-cache
 
 # A third tool directive on the terms go.mk states, and the only one no
 # whole-set name reaches: `mutation` is invoked by hand and by nothing
@@ -29,6 +29,16 @@ test:
 
 build:
 	$(go-build)
+
+# compile-cache compiles what the gate and the suites compile, tests and
+# the tools among them, and runs none of it: what it leaves is Go's own
+# build and module caches (.github/workflows/cache.yml).
+compile-cache:
+	go build ./...
+	go build tool
+	go vet ./...
+	go test -exec true ./...
+	go test -exec true -tags policyservice ./tests/integration/
 
 # gen regenerates everything derived from a source of truth: the
 # OpenAPI servers, sqlc queries, and mocks. The client of

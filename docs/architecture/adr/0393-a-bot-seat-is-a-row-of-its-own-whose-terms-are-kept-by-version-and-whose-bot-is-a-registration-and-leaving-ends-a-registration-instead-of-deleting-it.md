@@ -51,11 +51,12 @@ are confirmed, how what is registered today moves, and what an installed
      state, its keeper, its introduction, its bot, the PC the bot runs
      on, the current version and the version the bot's owner accepted.
      Its address is `grn:<org>/iam/seat/<id>`, the seat's entry in the
-     directory (garam-server ADR-0394, which is being written), made
-     with the seat and retired with it. The type joins `lib/grn` and no
-     entity of the policy schema, so no policy can name a seat. The
-     entry of a bot that fills a seat is the seat's, and a bot that has
-     left one is answered for by the seat it was in.
+     directory
+     ([ADR-0394](./0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)),
+     made with the seat and retired with it. The type joins `lib/grn`
+     and no entity of the policy schema, so no policy can name a seat.
+     The entry of a bot that fills a seat is the seat's, and a bot that
+     has left one is answered for by the seat it was in.
    - A row of terms is a version's name, job and instructions, who wrote
      it, and when. It is never rewritten. The bounds are those of a
      bot's name and SOUL, and 128 characters for a job. Whether members

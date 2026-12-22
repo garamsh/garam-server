@@ -173,6 +173,23 @@ elif ! grep -Fq -- 'build -t garam/server:ci -f deploy/local/Dockerfile .' "$log
 	fail "check build ran other arguments: $(cat "$log")"
 fi
 
+# `gha` reads the layer cache and writes nothing to it, and `gha-write`
+# does both; each image has the scope its repository names.
+cases=$((cases + 1))
+if ! run --cache gha; then
+	fail 'refused --cache gha'
+elif [ "$(grep -c -- '--cache-from type=gha,scope=garam/' "$log")" != 4 ] || grep -q -- '--cache-to' "$log"; then
+	fail "--cache gha did not read four scopes and write none: $(cat "$log")"
+fi
+cases=$((cases + 1))
+if ! run --cache gha-write; then
+	fail 'refused --cache gha-write'
+elif ! grep -Fq -- '--cache-from type=gha,scope=garam/policy --cache-to type=gha,mode=max,scope=garam/policy ' "$log" \
+	|| [ "$(grep -c -- '--cache-to' "$log")" != 4 ]; then
+	fail "--cache gha-write did not write four scopes: $(cat "$log")"
+fi
+refused '--cache takes gha or gha-write' --cache local
+
 [ "$failed" -eq 0 ] || {
 	echo "image-build-test: $failed of $cases cases failed" >&2
 	exit 1

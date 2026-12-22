@@ -71,7 +71,10 @@ export async function startConnection(
   // garam takes only https endpoints from its providers file; anything
   // else is not followed.
   if (authorization.protocol !== "https:") {
-    return { status: "error", message: "garam answered no app page to go to." };
+    return {
+      status: "error",
+      message: "garam answered no consent page to go to.",
+    };
   }
   redirect(authorization.toString());
 }
@@ -110,7 +113,7 @@ export async function deleteConnection(
   } catch (error) {
     return refusal(error);
   }
-  revalidatePath(`/console/orgs/${org}/connections`);
+  revalidatePath(`/console/orgs/${org}/connectors`);
   return { status: "idle" };
 }
 
@@ -155,6 +158,6 @@ export async function putConnectionAllowList(
   } catch (error) {
     return refusal(error);
   }
-  revalidatePath(`/console/orgs/${org}/connections`);
+  revalidatePath(`/console/orgs/${org}/connectors`);
   return { status: "saved" };
 }

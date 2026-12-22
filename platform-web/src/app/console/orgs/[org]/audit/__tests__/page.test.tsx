@@ -139,7 +139,7 @@ describe("audit page", () => {
 
     expect(screen.queryByRole("row", { name: /iam:bot\.host/ })).toBeNull();
     await user.click(
-      screen.getByRole("button", { name: "Show 1 checks made by apps" }),
+      screen.getByRole("button", { name: "Show 1 checks made by connectors" }),
     );
     expect(
       screen.getByRole("row", { name: /iam:bot\.host/ }),

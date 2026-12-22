@@ -46,6 +46,19 @@ describe("the message catalogue", () => {
     }
   });
 
+  // What bots connect through is a connector (ADR-0387); "app" names
+  // the desktop program alone.
+  it("calls nothing an app but the desktop program", () => {
+    const desktop = new Set(["agentPage.new.download"]);
+    const named = (catalogue: Record<string, string>, word: RegExp) =>
+      Object.entries(catalogue)
+        .filter(([key, text]) => !desktop.has(key) && word.test(text))
+        .map(([key]) => key);
+    // "앱" alone or before a particle, not inside a word such as 지갑.
+    expect(named(ko, /(^|[^가-힣])앱/)).toEqual([]);
+    expect(named(en, /\bapps?\b/i)).toEqual([]);
+  });
+
   it("keeps the same slots in both languages", () => {
     const slots = (text: string) => text.match(/\{\w+\}/g)?.sort() ?? [];
     for (const key of Object.keys(en) as (keyof typeof en)[]) {

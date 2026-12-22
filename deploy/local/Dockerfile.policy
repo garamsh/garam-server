@@ -7,7 +7,7 @@
 # Pulled from Google's mirror for the reasons deploy/local/Dockerfile
 # states. The tag's Rust version is policy/rust-toolchain.toml's, which
 # `make -C tooling check-toolchain` holds together.
-FROM mirror.gcr.io/library/rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS build
+FROM mirror.gcr.io/library/rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS toolchain
 
 # rust-toolchain.toml also names rustfmt and clippy, which this stage
 # does not run and rustup would fetch: this names the image's own
@@ -15,6 +15,28 @@ FROM mirror.gcr.io/library/rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6
 ENV RUSTUP_TOOLCHAIN=$RUST_VERSION CARGO_PROFILE_RELEASE_STRIP=true
 
 WORKDIR /src
+
+# The workspace with every source emptied: the manifests, the lockfile,
+# and the crate roots and build scripts cargo reads the targets off.
+FROM toolchain AS manifests
+COPY policy .
+RUN find . -type f ! -name Cargo.toml ! -name Cargo.lock \
+    ! -name rust-toolchain.toml ! -path './crates/*/src/lib.rs' \
+    ! -path './crates/*/src/main.rs' ! -path './crates/*/build.rs' -delete \
+  && find . -type d -empty -delete \
+  && for f in crates/*/src/lib.rs; do : > "$f"; done \
+  && for f in crates/*/src/main.rs crates/*/build.rs; do echo 'fn main() {}' > "$f"; done
+
+FROM toolchain AS build
+
+# The dependencies compile from those manifests alone, so this layer
+# survives source-only edits. The workspace's own crates are cleaned
+# from it: cargo compares times, and a source older than this layer
+# would otherwise ship as the empty crate built here.
+COPY --from=manifests /src .
+RUN cargo build --release --locked -p server \
+  && cargo clean --release --locked $(ls crates | sed 's/^/-p /')
+
 COPY policy .
 
 # musl links the binary statically, so scratch runs it. The migrations

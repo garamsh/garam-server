@@ -2,7 +2,8 @@
 
 > Status: accepted; amends
 > [ADR-0309](./0309-a-registered-bot-is-a-principal-of-its-organization-that-takes-roles-through-groups-and-projects-leads-as-a-person-does-and-is-shown-with-its-owner.md)
-> in part (decision 6)
+> in part (decision 6); a team standing under another added by
+> [ADR-0394](./0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
 > Date: 2026-12-21
 
 Decision (sauce, 2026-12-21, cupa summary). A team is a unit of its

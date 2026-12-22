@@ -16,6 +16,7 @@ export {
   type DirectoryAgent,
   type Reported,
 } from "./agent-directory";
+export { CONNECTOR } from "./connector-app";
 export {
   getApp,
   getInstallation,

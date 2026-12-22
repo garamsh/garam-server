@@ -76,7 +76,7 @@ export async function createInstance(
         } satisfies components["schemas"]["InstanceCreation"]),
       },
     );
-    revalidatePath(`/console/orgs/${org}/apps/${installation}`, "layout");
+    revalidatePath(`/console/orgs/${org}/connectors`, "layout");
     return {
       status: "created",
       name: created.instance.name,

@@ -111,7 +111,9 @@ describe("the sidebar's top and foot", () => {
       "href",
       "/console/store",
     );
-    expect(screen.getByRole("button", { name: "App settings" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Display settings" }),
+    ).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Your account" }),
     ).toHaveTextContent("sauce");
@@ -233,8 +235,7 @@ describe("the menu", () => {
       "Teams",
       "Permissions",
       "Access log",
-      "Bot clusters",
-      "Apps",
+      "Connectors",
       "Settings",
     ]);
     for (const heading of ["People", "Access", "Running", "Organization"]) {
@@ -256,11 +257,11 @@ describe("the menu", () => {
   });
 
   it("opens the entry the page on screen is inside, and marks the page", () => {
-    path.current = "/console/orgs/acme/clusters";
+    path.current = "/console/orgs/acme/connectors";
     renderSidebar("owner");
 
     expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Bot clusters" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Connectors" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -270,7 +271,7 @@ describe("the menu", () => {
     path.current = "/console/orgs/acme/overview";
     renderSidebar("admin", ["audit"]);
 
-    expect(screen.getByRole("link", { name: "Apps" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Connectors" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Access log" })).toBeNull();
   });
 

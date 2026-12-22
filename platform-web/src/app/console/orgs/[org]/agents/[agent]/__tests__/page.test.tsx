@@ -268,7 +268,7 @@ describe("agent page", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open clusters" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/clusters",
+      "/console/orgs/acme/connectors#bot-clusters",
     );
   });
 
@@ -324,7 +324,10 @@ describe("agent page", () => {
     expect(within(status).getByRole("group")).not.toHaveAttribute("open");
     expect(
       within(status).getByRole("link", { name: "Open Field cluster one" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/clusters/field-one");
+    ).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/connectors/clusters/field-one",
+    );
   });
 
   describe("details", () => {

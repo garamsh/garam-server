@@ -12,8 +12,11 @@ import { History } from "@garam/design/cowork/history/history.tsx";
 import { useVersions } from "@garam/design/cowork/history/use-versions.ts";
 import { LeaveDialog } from "@garam/design/cowork/page/leave-dialog.tsx";
 import type { MoreItem } from "@garam/design/cowork/page/more.ts";
-import { PageView } from "@garam/design/cowork/page/page-view.tsx";
-import { usePage } from "@garam/design/cowork/page/use-page.ts";
+import {
+  type PageActions,
+  PageView,
+} from "@garam/design/cowork/page/page-view.tsx";
+import { NotSaved, usePage } from "@garam/design/cowork/page/use-page.ts";
 import { Palette } from "@garam/design/cowork/palette/palette.tsx";
 import type {
   Block,
@@ -87,6 +90,9 @@ export interface CoworkScreenProps {
 }
 
 type ListedView = Exclude<ViewType, "list">;
+
+/** Another writer changed the views a template put first. */
+class ViewsChanged extends Error {}
 
 /** The sheet with the layout's view first, made where there is none. */
 function withView(
@@ -539,6 +545,46 @@ function Screen({
 
   const template = parentWire?.sheet.template;
 
+  // What a template that gathers the pages inside asks of this one: a
+  // table put first, and what puts the views back, which leaves views
+  // changed again since alone. Both wait for what was typed to be kept,
+  // since a view is written over the page's version too.
+  const gather: NonNullable<PageActions["starts"]>["gather"] = async (make) => {
+    let before: WireSheet["views"] = [];
+    let wrote = "";
+    const changeViews = (
+      change: (s: WireSheet) => WireSheet,
+      follow?: typeof make,
+    ) =>
+      live.afterSaves(async () => {
+        const next = await port.changeSheet(id, change);
+        wrote = JSON.stringify(port.wire(id)?.sheet);
+        reload();
+        return next;
+      }, follow);
+    await changeViews((s) => {
+      before = s.views;
+      return withView(s, "table", t("cowork.w.view.table"));
+    }, make);
+    const made = wrote;
+    const putBack = async () => {
+      try {
+        // Compared with the sheet as it is read to be written over.
+        await changeViews((s) => {
+          if (JSON.stringify(s) !== made) throw new ViewsChanged();
+          return { ...s, views: before };
+        });
+      } catch (error) {
+        if (error instanceof ViewsChanged) return;
+        if (error instanceof NotSaved) {
+          throw new Error(t("cowork.w.templateUnsaved"));
+        }
+        throw error;
+      }
+    };
+    return () => void run(putBack);
+  };
+
   const body = (blocks: Block[], readOnly: boolean) => {
     if (ownWire.kind === "canvas") {
       const content = ownWire.body ?? opened.body ?? "";
@@ -696,6 +742,10 @@ function Screen({
         actions={{
           go,
           setTitle: live.setTitle,
+          // A canvas and a file take no lines, so no template starts one.
+          ...(ownWire.kind === "page" && {
+            starts: { write: live.write, gather },
+          }),
           // A canvas and a file have no lines: writing any would replace
           // what they hold.
           setBlocks: (blocks) => {
@@ -800,7 +850,12 @@ function Screen({
                   const moved = s.properties.find((p) => p.id === prop);
                   if (!moved) return s;
                   const rest = s.properties.filter((p) => p.id !== prop);
-                  const at = rest.findIndex((p) => p.id === before);
+                  // The built-in columns stand first: before one of them
+                  // is first of the page's own.
+                  const at =
+                    before && isBuiltin(before)
+                      ? 0
+                      : rest.findIndex((p) => p.id === before);
                   rest.splice(at < 0 ? rest.length : at, 0, moved);
                   return { ...s, properties: rest };
                 }),

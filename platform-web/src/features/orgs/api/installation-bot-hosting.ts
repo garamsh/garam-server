@@ -31,7 +31,7 @@ function parse(formData: FormData) {
 
 const NAME_THE_APP: InstallationBotHostingState = {
   status: "error",
-  message: "Name the app.",
+  message: "Name the connector.",
 };
 
 /**
@@ -57,7 +57,7 @@ export async function grantInstallationBotHosting(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/apps/${installation}`, "layout");
+  revalidatePath(`/console/orgs/${org}/connectors`, "layout");
   return { status: "granted" };
 }
 
@@ -84,6 +84,6 @@ export async function withdrawInstallationBotHosting(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/apps/${installation}`, "layout");
+  revalidatePath(`/console/orgs/${org}/connectors`, "layout");
   return { status: "withdrawn" };
 }

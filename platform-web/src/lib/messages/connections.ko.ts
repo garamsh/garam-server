@@ -3,19 +3,24 @@
 import type { connectionsEn } from "./connections.en";
 
 export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
-  "connections.pageTitle": "앱 연결 — garam",
-  "connections.title": "앱 연결",
-  "connections.description":
-    "이 조직이 연결한 앱입니다. 이슈 트래커 같은 앱입니다.",
-  "connections.subject": "이 조직의 앱 연결",
-  "connections.none": "연결한 앱이 아직 없습니다.",
+  "connections.pageTitle": "커넥터 — garam",
+  "connections.title": "커넥터",
+  "connections.description": "봇이 쓰는 서비스와 봇이 도는 곳입니다.",
+  "connections.group": "서비스",
+  "connections.list": "서비스",
+  "connections.subject": "이 조직이 연결한 서비스",
+  "connections.empty": "연결하거나 설치할 서비스가 아직 없습니다.",
+  "connections.offered": "계정을 연결하면 봇이 씁니다.",
+  "connections.notConnected": "연결 안 됨",
+  "connections.connectNamed": "{name} 연결",
+  "connections.another": "다른 계정 연결",
   "connections.connected": "연결됨",
   "connections.reconnectNeeded": "다시 연결 필요",
   "connections.reconnectNeededHint":
-    "앱이 이 권한의 갱신을 거절했습니다. 누군가 다시 연결할 때까지 어떤 봇도 토큰을 받지 못합니다.",
-  "connections.provider": "앱",
+    "서비스가 이 권한의 갱신을 거절했습니다. 누군가 다시 연결할 때까지 어떤 봇도 토큰을 받지 못합니다.",
+  "connections.provider": "서비스",
   "connections.scopes": "범위",
-  "connections.noScopes": "앱의 기본값",
+  "connections.noScopes": "서비스의 기본값",
   "connections.connectedBy": "연결한 사람",
   "connections.connectedAt": "연결한 때",
   "connections.allowed": "토큰을 받는 봇",
@@ -36,24 +41,20 @@ export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
   "connections.disconnecting": "끊는 중…",
   "connections.disconnectLabel": "{name} 연결 끊기",
   "connections.reconnectLabel": "{name} 다시 연결",
-  "connections.formTitle": "앱 연결하기",
   "connections.name": "이름",
   "connections.nameHint":
-    "봇과 이 페이지가 연결을 부르는 이름입니다. 영문 소문자, 숫자, 하이픈만 씁니다. 같은 앱을 같은 이름으로 연결하면 다시 연결됩니다.",
-  "connections.chooseProvider": "앱",
+    "봇과 이 페이지가 연결을 부르는 이름입니다. 영문 소문자, 숫자, 하이픈만 씁니다. 같은 서비스를 같은 이름으로 연결하면 다시 연결됩니다.",
   "connections.connect": "연결",
-  "connections.connecting": "앱을 여는 중…",
+  "connections.connecting": "서비스를 여는 중…",
   "connections.invalid":
-    "이름은 영문 소문자, 숫자, 하이픈으로 적고 앱을 고르세요.",
-  "connections.noProviders":
-    "이 배포에서는 연결할 수 있는 앱이 없습니다. garam이 연결할 앱은 운영자가 정합니다.",
+    "이름은 영문 소문자, 숫자, 하이픈으로 적고 서비스를 고르세요.",
   "connections.result.connected": "{name}을(를) 연결했습니다.",
   "connections.result.connectedHint":
     "쓸 수 있는 봇을 고르기 전에는 어떤 봇도 토큰을 받지 못합니다.",
   "connections.result.denied": "{name}을(를) 연결하지 않았습니다.",
   "connections.result.deniedHint":
-    "앱에서 동의를 거절해서 아무것도 남기지 않았습니다.",
+    "서비스에서 동의를 거절해서 아무것도 남기지 않았습니다.",
   "connections.result.failed": "{name}을(를) 연결하지 못했습니다.",
   "connections.result.failedHint":
-    "앱의 응답을 마무리하지 못했거나 요청 시간이 지났습니다. 다시 시작하세요.",
+    "서비스의 응답을 마무리하지 못했거나 요청 시간이 지났습니다. 다시 시작하세요.",
 };

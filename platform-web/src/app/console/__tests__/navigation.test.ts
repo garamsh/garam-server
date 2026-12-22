@@ -27,14 +27,30 @@ describe("parseConsolePath", () => {
     "people",
     "agents",
     "projects",
-    "apps",
-    "clusters",
+    "connectors",
     "permissions",
     "audit",
   ])("reads the %s section", (segment) => {
     const location = parseConsolePath(`/console/orgs/acme/${segment}`);
 
     expect(location.kind === "org" && location.section.segment).toBe(segment);
+  });
+
+  it("reads an entry's page under a group, and nothing at the group itself", () => {
+    expect(
+      parseConsolePath("/console/orgs/acme/connectors/clusters/field-one"),
+    ).toMatchObject({
+      section: { segment: "connectors" },
+      group: "clusters",
+      item: "field-one",
+    });
+    // A group's list is on the section's own page.
+    expect(parseConsolePath("/console/orgs/acme/connectors/clusters")).toEqual({
+      kind: "unknown",
+    });
+    expect(
+      parseConsolePath("/console/orgs/acme/connectors/elsewhere/x"),
+    ).toEqual({ kind: "unknown" });
   });
 
   it("reads a team's own page, and the page that creates one", () => {
@@ -137,7 +153,7 @@ describe("the sections", () => {
 describe("an operator's setup page", () => {
   it("reads as a page of the operator, not as an identifier", () => {
     const location = parseConsolePath(
-      "/console/orgs/acme/clusters/field-one/connect",
+      "/console/orgs/acme/connectors/clusters/field-one/connect",
     );
 
     expect(location).toMatchObject({
@@ -150,7 +166,9 @@ describe("an operator's setup page", () => {
   it("reads a page no operator declares as unknown", () => {
     // Control: only the declared segment is a page of the operator.
     expect(
-      parseConsolePath("/console/orgs/acme/clusters/field-one/elsewhere"),
+      parseConsolePath(
+        "/console/orgs/acme/connectors/clusters/field-one/elsewhere",
+      ),
     ).toEqual({ kind: "unknown" });
   });
 });
@@ -158,7 +176,7 @@ describe("an operator's setup page", () => {
 describe("an installed app's instance page", () => {
   it("reads as an instance of the installation, not as a page of it", () => {
     const location = parseConsolePath(
-      "/console/orgs/acme/apps/garam-bot-connector/i-1a2b",
+      "/console/orgs/acme/connectors/services/garam-bot-connector/i-1a2b",
     );
 
     expect(location).toMatchObject({
@@ -171,7 +189,9 @@ describe("an installed app's instance page", () => {
   it("reads an instance's page deeper than that as unknown", () => {
     // Control: only the section's declared depth is a page.
     expect(
-      parseConsolePath("/console/orgs/acme/apps/garam-bot-connector/i-1a2b/x"),
+      parseConsolePath(
+        "/console/orgs/acme/connectors/services/garam-bot-connector/i-1a2b/x",
+      ),
     ).toEqual({ kind: "unknown" });
   });
 

@@ -10,8 +10,9 @@ import type { ControlBlock } from "./control-notice";
 
 /**
  * What a disabled control service panel shows: the reason, and a link
- * to the page that fixes it where one does. `operatorsHref` is the
- * organization's Operators list, which the calling page names.
+ * to the page that fixes it where one does. `operatorsHref` is the path
+ * the organization's cluster pages sit under, which the calling page
+ * names; their list is a group of the Connectors screen.
  */
 export function ControlNotice({
   operatorsHref,
@@ -19,6 +20,7 @@ export function ControlNotice({
   fix,
 }: { operatorsHref: string } & ControlBlock) {
   const t = useTranslator();
+  const listHref = operatorsHref.replace(/\/clusters$/, "#bot-clusters");
   return (
     <Banner
       tone="warn"
@@ -29,7 +31,7 @@ export function ControlNotice({
             <Link
               href={
                 fix.at === "operators"
-                  ? operatorsHref
+                  ? listHref
                   : `${operatorsHref}/${fix.identifier}`
               }
             >
