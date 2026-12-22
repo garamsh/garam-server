@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -16,18 +17,59 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// CreateGroup persists a new Group.
+// CreateGroup persists a new Group. One under a parent is placed under
+// the lock every change of the tree takes (LockPages), so the parent is
+// neither moved nor deleted between the check and the write.
 func (s *Store) CreateGroup(ctx context.Context, g *org.Group) error {
-	err := s.q.CreateGroup(ctx, db.CreateGroupParams{
+	const op = "create group"
+	if g.Parent.IsZero() {
+		return pgxerr.Classify(createGroup(ctx, s.q, g), op, nil, nil)
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.LockPages(ctx, g.Organization.String()); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if err := checkPlace(ctx, q, op, g.Organization, g.GRN, g.Parent); err != nil {
+			return err
+		}
+		return pgxerr.Classify(createGroup(ctx, q, g), op, nil, nil)
+	})
+}
+
+// checkPlace refuses a place of the group under parent that
+// org.GroupPlace refuses. The caller holds LockPages.
+func checkPlace(ctx context.Context, q *db.Queries, op string, orgGRN, group, parent grn.GRN) error {
+	row, err := q.GroupPlace(ctx, db.GroupPlaceParams{
+		OrgGrn: orgGRN.String(), ParentGrn: parent.String(), Grn: group.String(),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	return org.GroupPlace{
+		ParentLevel: int(row.ParentLevel), Height: int(row.Height), ParentBeneath: row.ParentBeneath,
+	}.Check()
+}
+
+func createGroup(ctx context.Context, q *db.Queries, g *org.Group) error {
+	return q.CreateGroup(ctx, db.CreateGroupParams{
 		Grn:       g.GRN.String(),
 		OrgGrn:    g.Organization.String(),
+		ParentGrn: grnText(g.Parent),
 		Name:      g.Name,
 		Roles:     strs(g.Roles),
 		Policies:  strs(g.Policies),
 		CreatedAt: pgxtype.Timestamptz(g.CreatedAt),
 		UpdatedAt: pgxtype.Timestamptz(g.UpdatedAt),
 	})
-	return pgxerr.Classify(err, "create group", nil, nil)
+}
+
+// grnText is a GRN as a nullable text, null where it is zero.
+func grnText(g grn.GRN) pgtype.Text {
+	if g.IsZero() {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: g.String(), Valid: true}
 }
 
 // GetGroup returns the Group with the given GRN, or ErrGroupNotFound.
@@ -84,7 +126,62 @@ func (s *Store) SearchGroups(ctx context.Context, orgGRN grn.GRN, n listfilter.N
 
 // UpdateGroup applies a GroupPatch and returns the updated Group.
 func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*org.Group, error) {
-	row, err := s.q.UpdateGroup(ctx, db.UpdateGroupParams{
+	if p.Parent == nil {
+		return updateGroup(ctx, s.q, g, p)
+	}
+	var out *org.Group
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		moved, err := moveGroup(ctx, q, g, *p.Parent)
+		if err != nil {
+			return err
+		}
+		out = moved
+		if p.Name == nil && p.Roles == nil && p.Policies == nil {
+			return nil
+		}
+		out, err = updateGroup(ctx, q, g, p)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// moveGroup puts the group under parent, or at the top where it is zero,
+// under the lock every change of the tree takes. It writes the group's
+// own row alone and no role of it, so the policy feed is told nothing
+// (ADR-0394 decision 17).
+func moveGroup(ctx context.Context, q *db.Queries, g, parent grn.GRN) (*org.Group, error) {
+	const op = "move group"
+	if err := q.LockGroupPages(ctx, g.String()); err != nil {
+		return nil, pgxerr.Classify(err, op, nil, nil)
+	}
+	row, err := q.GetGroup(ctx, g.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, org.ErrGroupNotFound, nil)
+	}
+	if !parent.IsZero() {
+		orgGRN, err := grn.Parse(row.OrgGrn)
+		if err != nil {
+			return nil, errorx.Wrap(err, "group row org grn", errorx.KindInternal)
+		}
+		if err := checkPlace(ctx, q, op, orgGRN, g, parent); err != nil {
+			return nil, err
+		}
+	}
+	row, err = q.MoveGroup(ctx, db.MoveGroupParams{
+		Grn: g.String(), ParentGrn: grnText(parent), UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, org.ErrGroupNotFound, nil)
+	}
+	return rowToGroup(row)
+}
+
+func updateGroup(ctx context.Context, q *db.Queries, g grn.GRN, p org.GroupPatch) (*org.Group, error) {
+	row, err := q.UpdateGroup(ctx, db.UpdateGroupParams{
 		Grn:       g.String(),
 		Name:      text(p.Name),
 		Roles:     p.Roles,
@@ -97,7 +194,74 @@ func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*
 	return rowToGroup(row)
 }
 
-// DeleteGroup removes the Group with the given GRN.
+// GroupsAbove returns the Groups each of those named stands under, the
+// nearest first.
+func (s *Store) GroupsAbove(ctx context.Context, groups ...grn.GRN) (map[grn.GRN][]org.GroupRef, error) {
+	rows, err := s.q.GroupsAbove(ctx, grnStrings(groups))
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list groups above", nil, nil)
+	}
+	out := map[grn.GRN][]org.GroupRef{}
+	for _, row := range rows {
+		of, ref, err := groupRef(row.OfGrn, row.Grn, row.Name)
+		if err != nil {
+			return nil, err
+		}
+		out[of] = append(out[of], ref)
+	}
+	return out, nil
+}
+
+// GroupsNear returns the Groups directly above, beneath and beside each
+// of those named.
+func (s *Store) GroupsNear(ctx context.Context, groups ...grn.GRN) (map[grn.GRN]org.NearGroups, error) {
+	rows, err := s.q.GroupsNear(ctx, grnStrings(groups))
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list groups near", nil, nil)
+	}
+	out := map[grn.GRN]org.NearGroups{}
+	for _, row := range rows {
+		of, ref, err := groupRef(row.OfGrn, row.Grn, row.Name)
+		if err != nil {
+			return nil, err
+		}
+		near := out[of]
+		switch row.Side {
+		case "above":
+			near.Above = &ref
+		case "beneath":
+			near.Beneath = append(near.Beneath, ref)
+		default:
+			near.Beside = append(near.Beside, ref)
+		}
+		out[of] = near
+	}
+	return out, nil
+}
+
+// groupRef reads a row that names one Group as standing near another.
+func groupRef(ofGRN, groupGRN, name string) (grn.GRN, org.GroupRef, error) {
+	of, err := grn.Parse(ofGRN)
+	if err != nil {
+		return grn.GRN{}, org.GroupRef{}, errorx.Wrap(err, "group row grn", errorx.KindInternal)
+	}
+	g, err := grn.Parse(groupGRN)
+	if err != nil {
+		return grn.GRN{}, org.GroupRef{}, errorx.Wrap(err, "group row grn", errorx.KindInternal)
+	}
+	return of, org.GroupRef{GRN: g, Name: name}, nil
+}
+
+func grnStrings(gs []grn.GRN) []string {
+	out := make([]string, len(gs))
+	for i, g := range gs {
+		out[i] = g.String()
+	}
+	return out
+}
+
+// DeleteGroup removes the Group with the given GRN and puts those
+// directly under it where it stood.
 func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete group", org.ErrGroupNotFound,
 		func(q *db.Queries) (int64, error) {
@@ -128,6 +292,10 @@ func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 			}
 			if slices.ContainsFunc(after, func(id pgtype.UUID) bool { return !slices.Contains(before, id) }) {
 				return 0, org.ErrGroupManagesPage
+			}
+			err = q.LiftGroupsBeneath(ctx, db.LiftGroupsBeneathParams{Grn: g.String(), UpdatedAt: pgxtype.Timestamptz(time.Now().UTC())})
+			if err != nil {
+				return 0, err
 			}
 			return q.DeleteGroup(ctx, g.String())
 		})
@@ -212,10 +380,17 @@ func rowToGroup(row db.Group) (*org.Group, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, "group row org grn", errorx.KindInternal)
 	}
+	var parent grn.GRN
+	if row.ParentGrn.Valid {
+		if parent, err = grn.Parse(row.ParentGrn.String); err != nil {
+			return nil, errorx.Wrap(err, "group row parent grn", errorx.KindInternal)
+		}
+	}
 	return &org.Group{
 		GRN:          g,
 		Name:         row.Name,
 		Organization: og,
+		Parent:       parent,
 		Roles:        row.Roles,
 		Policies:     row.Policies,
 		CreatedAt:    row.CreatedAt.Time,

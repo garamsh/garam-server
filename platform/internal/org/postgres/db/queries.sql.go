@@ -223,13 +223,14 @@ func (q *Queries) CountOtherActiveOwners(ctx context.Context, arg CountOtherActi
 }
 
 const createGroup = `-- name: CreateGroup :exec
-INSERT INTO groups (grn, org_grn, name, roles, policies, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO groups (grn, org_grn, parent_grn, name, roles, policies, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateGroupParams struct {
 	Grn       string
 	OrgGrn    string
+	ParentGrn pgtype.Text
 	Name      string
 	Roles     []string
 	Policies  []string
@@ -241,6 +242,7 @@ func (q *Queries) CreateGroup(ctx context.Context, arg CreateGroupParams) error 
 	_, err := q.db.Exec(ctx, createGroup,
 		arg.Grn,
 		arg.OrgGrn,
+		arg.ParentGrn,
 		arg.Name,
 		arg.Roles,
 		arg.Policies,
@@ -409,7 +411,7 @@ func (q *Queries) DeleteProject(ctx context.Context, grn string) (int64, error) 
 }
 
 const getGroup = `-- name: GetGroup :one
-SELECT grn, org_grn, name, roles, policies, created_at, updated_at FROM groups WHERE grn = $1
+SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn FROM groups WHERE grn = $1
 `
 
 func (q *Queries) GetGroup(ctx context.Context, grn string) (Group, error) {
@@ -423,6 +425,7 @@ func (q *Queries) GetGroup(ctx context.Context, grn string) (Group, error) {
 		&i.Policies,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ParentGrn,
 	)
 	return i, err
 }
@@ -532,6 +535,132 @@ func (q *Queries) GroupAloneIsListed(ctx context.Context, groupGrn string) (bool
 	return exists, err
 }
 
+const groupPlace = `-- name: GroupPlace :one
+WITH RECURSIVE above AS (
+    SELECT g.grn, g.org_grn, g.parent_grn, 1 AS level FROM groups g
+    WHERE g.org_grn = $2 AND g.grn = $3::text
+    UNION ALL
+    SELECT g.grn, g.org_grn, g.parent_grn, a.level + 1 FROM above a
+        JOIN groups g ON g.org_grn = a.org_grn AND g.grn = a.parent_grn
+), beneath AS (
+    SELECT g.grn, g.org_grn, 1 AS level FROM groups g
+    WHERE g.org_grn = $2 AND g.grn = $1::text
+    UNION ALL
+    SELECT g.grn, g.org_grn, b.level + 1 FROM beneath b
+        JOIN groups g ON g.org_grn = b.org_grn AND g.parent_grn = b.grn
+)
+SELECT (SELECT count(*) FROM above)::int AS parent_level,
+       (SELECT COALESCE(max(level), 0) FROM beneath)::int AS height,
+       EXISTS (SELECT 1 FROM above WHERE above.grn = $1::text) AS parent_beneath
+`
+
+type GroupPlaceParams struct {
+	Grn       string
+	OrgGrn    string
+	ParentGrn string
+}
+
+type GroupPlaceRow struct {
+	ParentLevel   int32
+	Height        int32
+	ParentBeneath bool
+}
+
+// What says whether the group may stand under the parent (ADR-0394
+// decision 15): the level the parent stands at, 0 where the organization
+// has no such group; how many levels the group and what hangs under it
+// take, 0 where it is not made yet; and whether the parent is the group
+// itself or beneath it. It is read under LockPages, which every write
+// that changes the tree holds.
+func (q *Queries) GroupPlace(ctx context.Context, arg GroupPlaceParams) (GroupPlaceRow, error) {
+	row := q.db.QueryRow(ctx, groupPlace, arg.Grn, arg.OrgGrn, arg.ParentGrn)
+	var i GroupPlaceRow
+	err := row.Scan(&i.ParentLevel, &i.Height, &i.ParentBeneath)
+	return i, err
+}
+
+const groupsAbove = `-- name: GroupsAbove :many
+WITH RECURSIVE above AS (
+    SELECT g.grn AS of_grn, g.org_grn, g.parent_grn, 0 AS steps FROM groups g WHERE g.grn = ANY($1::text[])
+    UNION ALL
+    SELECT a.of_grn, g.org_grn, g.parent_grn, a.steps + 1 FROM above a
+        JOIN groups g ON g.org_grn = a.org_grn AND g.grn = a.parent_grn
+)
+SELECT a.of_grn, g.grn, g.name FROM above a
+    JOIN groups g ON g.org_grn = a.org_grn AND g.grn = a.parent_grn
+ORDER BY a.of_grn, a.steps
+`
+
+type GroupsAboveRow struct {
+	OfGrn string
+	Grn   string
+	Name  string
+}
+
+// Every group above each of those named, the nearest first.
+func (q *Queries) GroupsAbove(ctx context.Context, grns []string) ([]GroupsAboveRow, error) {
+	rows, err := q.db.Query(ctx, groupsAbove, grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupsAboveRow
+	for rows.Next() {
+		var i GroupsAboveRow
+		if err := rows.Scan(&i.OfGrn, &i.Grn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const groupsNear = `-- name: GroupsNear :many
+SELECT o.grn AS of_grn, n.grn, n.name,
+       (CASE WHEN n.grn = o.parent_grn THEN 'above' WHEN n.parent_grn = o.grn THEN 'beneath' ELSE 'beside' END)::text AS side
+FROM groups o JOIN groups n ON n.org_grn = o.org_grn AND n.grn <> o.grn
+    AND (n.grn = o.parent_grn OR n.parent_grn = o.grn OR n.parent_grn IS NOT DISTINCT FROM o.parent_grn)
+WHERE o.grn = ANY($1::text[])
+ORDER BY o.grn, n.name, n.grn
+`
+
+type GroupsNearRow struct {
+	OfGrn string
+	Grn   string
+	Name  string
+	Side  string
+}
+
+// The groups directly above, beneath and beside each of those named, by
+// name in each. Groups at the top stand beside one another.
+func (q *Queries) GroupsNear(ctx context.Context, grns []string) ([]GroupsNearRow, error) {
+	rows, err := q.db.Query(ctx, groupsNear, grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupsNearRow
+	for rows.Next() {
+		var i GroupsNearRow
+		if err := rows.Scan(
+			&i.OfGrn,
+			&i.Grn,
+			&i.Name,
+			&i.Side,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const invitationExists = `-- name: InvitationExists :one
 SELECT EXISTS (
     SELECT 1 FROM invitations WHERE org_grn = $1 AND id = $2
@@ -548,6 +677,24 @@ func (q *Queries) InvitationExists(ctx context.Context, arg InvitationExistsPara
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const liftGroupsBeneath = `-- name: LiftGroupsBeneath :exec
+UPDATE groups c SET parent_grn = g.parent_grn, updated_at = $1
+FROM groups g
+WHERE g.grn = $2 AND c.org_grn = g.org_grn AND c.parent_grn = g.grn
+`
+
+type LiftGroupsBeneathParams struct {
+	UpdatedAt pgtype.Timestamptz
+	Grn       string
+}
+
+// The groups directly beneath the group go to where it stands, before it
+// is deleted.
+func (q *Queries) LiftGroupsBeneath(ctx context.Context, arg LiftGroupsBeneathParams) error {
+	_, err := q.db.Exec(ctx, liftGroupsBeneath, arg.UpdatedAt, arg.Grn)
+	return err
 }
 
 const listGroupGrants = `-- name: ListGroupGrants :many
@@ -623,7 +770,7 @@ func (q *Queries) ListGroupMembers(ctx context.Context, groupGrn string) ([]stri
 }
 
 const listGroups = `-- name: ListGroups :many
-SELECT grn, org_grn, name, roles, policies, created_at, updated_at FROM groups
+SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn FROM groups
 WHERE org_grn = $1 AND grn > $2
 ORDER BY grn
 LIMIT $3
@@ -652,6 +799,7 @@ func (q *Queries) ListGroups(ctx context.Context, arg ListGroupsParams) ([]Group
 			&i.Policies,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ParentGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -805,7 +953,7 @@ func (q *Queries) ListMemberAccess(ctx context.Context, arg ListMemberAccessPara
 }
 
 const listMemberGroups = `-- name: ListMemberGroups :many
-SELECT g.grn, g.org_grn, g.name, g.roles, g.policies, g.created_at, g.updated_at FROM groups g
+SELECT g.grn, g.org_grn, g.name, g.roles, g.policies, g.created_at, g.updated_at, g.parent_grn FROM groups g
 JOIN group_members m ON m.group_grn = g.grn
 WHERE g.org_grn = $1 AND m.member_grn = $2
   AND g.grn > $3
@@ -844,6 +992,7 @@ func (q *Queries) ListMemberGroups(ctx context.Context, arg ListMemberGroupsPara
 			&i.Policies,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ParentGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -1142,6 +1291,34 @@ func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error
 	return err
 }
 
+const moveGroup = `-- name: MoveGroup :one
+UPDATE groups SET parent_grn = $1, updated_at = $2 WHERE grn = $3
+RETURNING grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn
+`
+
+type MoveGroupParams struct {
+	ParentGrn pgtype.Text
+	UpdatedAt pgtype.Timestamptz
+	Grn       string
+}
+
+// One row: everything beneath the group names the team above it alone.
+func (q *Queries) MoveGroup(ctx context.Context, arg MoveGroupParams) (Group, error) {
+	row := q.db.QueryRow(ctx, moveGroup, arg.ParentGrn, arg.UpdatedAt, arg.Grn)
+	var i Group
+	err := row.Scan(
+		&i.Grn,
+		&i.OrgGrn,
+		&i.Name,
+		&i.Roles,
+		&i.Policies,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ParentGrn,
+	)
+	return i, err
+}
+
 const putGroupGrant = `-- name: PutGroupGrant :execrows
 INSERT INTO group_grants (group_grn, resource_grn, project_grn, role, granted_by, granted_at)
 SELECT g.grn, $1, p.grn, $2, $3, $4
@@ -1329,7 +1506,7 @@ func (q *Queries) RevokeInvitation(ctx context.Context, arg RevokeInvitationPara
 }
 
 const searchGroups = `-- name: SearchGroups :many
-SELECT grn, org_grn, name, roles, policies, created_at, updated_at FROM groups
+SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn FROM groups
 WHERE org_grn = $1
   AND (name ILIKE $2 OR grn ILIKE $3)
 ORDER BY grn
@@ -1361,6 +1538,7 @@ func (q *Queries) SearchGroups(ctx context.Context, arg SearchGroupsParams) ([]G
 			&i.Policies,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ParentGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -1509,7 +1687,7 @@ UPDATE groups SET
     policies   = coalesce($3::text[], policies),
     updated_at = $4
 WHERE grn = $5
-RETURNING grn, org_grn, name, roles, policies, created_at, updated_at
+RETURNING grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn
 `
 
 type UpdateGroupParams struct {
@@ -1537,6 +1715,7 @@ func (q *Queries) UpdateGroup(ctx context.Context, arg UpdateGroupParams) (Group
 		&i.Policies,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ParentGrn,
 	)
 	return i, err
 }
