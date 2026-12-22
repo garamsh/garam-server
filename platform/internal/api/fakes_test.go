@@ -1258,6 +1258,19 @@ func (s *fakePasswordCredentialStore) Replace(_ context.Context, userGRN grn.GRN
 	return nil
 }
 
+// Change writes over the verifier held. Ending the other sign-ins and
+// recording the change are the Postgres statement's, which the
+// integration tests exercise.
+func (s *fakePasswordCredentialStore) Change(_ context.Context, userGRN grn.GRN, held, fresh authn.Verifier, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.byUser[userGRN.String()] != held {
+		return authn.ErrPasswordRejected
+	}
+	s.byUser[userGRN.String()] = fresh
+	return nil
+}
+
 // refuseReplace stands in for a store that answered the read a sign-in
 // needed and is gone by the write that follows it.
 func (s *fakePasswordCredentialStore) refuseReplace() {

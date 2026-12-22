@@ -20,4 +20,9 @@ type PasswordCredentialStore interface {
 	// sign-in under parameters other than the current policy re-hashes
 	// without asking anyone to reset.
 	Replace(ctx context.Context, userGRN grn.GRN, v Verifier) error
+	// Change writes fresh over held, ends every sign-in of the user but
+	// the one the session keep belongs to, and records the change, all
+	// or nothing (ADR-0378). It answers ErrPasswordRejected where held
+	// is no longer the user's verifier.
+	Change(ctx context.Context, userGRN grn.GRN, held, fresh Verifier, keep string) error
 }

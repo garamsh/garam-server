@@ -11,6 +11,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const changePassword = `-- name: ChangePassword :execrows
+WITH changed AS (
+    UPDATE password_credentials SET verifier = $1, updated_at = now()
+    WHERE user_grn = $2::text AND verifier = $3
+    RETURNING user_grn
+), ended AS (
+    DELETE FROM sessions s USING changed
+    WHERE s.user_grn = changed.user_grn
+      AND coalesce(s.signed_in_from, s.id) IS DISTINCT FROM
+          (SELECT coalesce(k.signed_in_from, k.id) FROM sessions k WHERE k.id = $4)
+), approvals AS (
+    DELETE FROM device_authorizations d USING changed WHERE d.user_grn = changed.user_grn
+)
+INSERT INTO audit_account_events (subject_grn, change)
+SELECT user_grn, 'password_changed' FROM changed
+`
+
+type ChangePasswordParams struct {
+	Verifier string
+	UserGrn  string
+	Held     string
+	Keep     pgtype.UUID
+}
+
+// Changing a password is one statement, so the new verifier, the end of
+// every other sign-in and the event of it commit together or not at all
+// (ADR-0378). It writes only over the verifier the current password was
+// checked against, so of two changes on one password one changes. The
+// sign-in the kept session belongs to stays whole; a kept session that
+// is gone keeps nothing. A device sign-in approved and not yet redeemed
+// would open a session after this, so it goes too.
+func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changePassword,
+		arg.Verifier,
+		arg.UserGrn,
+		arg.Held,
+		arg.Keep,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const consumeOAuthState = `-- name: ConsumeOAuthState :one
 DELETE FROM oauth_states WHERE state_hash = $1 AND expires_at > now()
 RETURNING return_path

@@ -2923,3 +2923,5 @@ ADRs:
   owners and administrators as `repo.release` is; no action contains
   it; accepted, built in the policy service and the platform's role
   table; supersedes nothing
+- [0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)
+  — A person changes their own password from a browser session, and every other sign-in ends

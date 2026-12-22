@@ -5047,6 +5047,15 @@ type OwnershipTransfer struct {
 	To string `json:"to"`
 }
 
+// PasswordChange defines model for PasswordChange.
+type PasswordChange struct {
+	// CurrentPassword Sent on this request only. It is never returned by any endpoint, never logged, and never placed in an error message (ADR-0041).
+	CurrentPassword string `json:"currentPassword"`
+
+	// NewPassword At least 15 characters and at most 128 bytes, as at registration.
+	NewPassword string `json:"newPassword"`
+}
+
 // PasswordLogin defines model for PasswordLogin.
 type PasswordLogin struct {
 	// Password Sent on this request only. It is never returned by any endpoint, never logged, and never placed in an error message (ADR-0041).
@@ -5941,8 +5950,11 @@ type TrustPolicyView struct {
 // User defines model for User.
 type User struct {
 	// Grn Example: grn:garam/iam/user/117421510527410544321
-	Grn      string `json:"grn"`
-	Nickname string `json:"nickname"`
+	Grn string `json:"grn"`
+
+	// HasPassword Whether the account signs in with a password garam verifies. Answered by `GET /v1/me` alone.
+	HasPassword *bool  `json:"hasPassword,omitempty"`
+	Nickname    string `json:"nickname"`
 }
 
 // UserInfo OpenID Connect's UserInfo response (ADR-0340).
@@ -6608,6 +6620,9 @@ type ChangeCoworkSharedPageJSONRequestBody = CoworkSharedChange
 // CommentCoworkSharedPageJSONRequestBody defines body for CommentCoworkSharedPage for application/json ContentType.
 type CommentCoworkSharedPageJSONRequestBody = CoworkCommentDraft
 
+// ChangeMyPasswordJSONRequestBody defines body for ChangeMyPassword for application/json ContentType.
+type ChangeMyPasswordJSONRequestBody = PasswordChange
+
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
 
@@ -7153,6 +7168,9 @@ type ServerInterface interface {
 	// ListMyOrgMail Read the mail organizations sent to every member that reached the caller.
 	// (GET /v1/me/org-mail)
 	ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ListMyOrgMailParams)
+	// ChangeMyPassword Change the signed-in user's password.
+	// (PUT /v1/me/password)
+	ChangeMyPassword(w http.ResponseWriter, r *http.Request)
 	// GetMyPreferences Read the signed-in user's preferences.
 	// (GET /v1/me/preferences)
 	GetMyPreferences(w http.ResponseWriter, r *http.Request)
@@ -9023,6 +9041,20 @@ func (siw *ServerInterfaceWrapper) ListMyOrgMail(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyOrgMail(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeMyPassword operation middleware
+func (siw *ServerInterfaceWrapper) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeMyPassword(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18894,6 +18926,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sessions/{session}", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.Me)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/password", wrapper.ChangeMyPassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/preferences", wrapper.GetMyPreferences)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.UpdateMyPreferences)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/registry", wrapper.GetRegistry)
