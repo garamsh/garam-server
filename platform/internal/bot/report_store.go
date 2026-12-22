@@ -15,8 +15,9 @@ type ReportStore interface {
 	// PlacedDeclarationIDs answers which of ids a declaration of g
 	// holds, live or tombstoned (REP-8).
 	PlacedDeclarationIDs(ctx context.Context, g grn.GRN, ids []string) (map[string]bool, error)
-	// KeepReport replaces g's kept report with r where r was observed
-	// after it, and otherwise keeps the one there is (REP-5).
+	// KeepReport replaces g's kept report with r, whenever r was
+	// observed (REP-5), and renews its arrival. A record deleted
+	// meanwhile is app.ErrInstanceNotFound.
 	KeepReport(ctx context.Context, g grn.GRN, r Report) error
 	// KeepUsage keeps each of events g's connector reported once by its
 	// source and id, where it names a Bot declaration placed on g

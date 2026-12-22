@@ -23,7 +23,7 @@ connector is `garamsh/garam-bot-operator`'s interface
 | `DeclarationStore` | places, tombstones, reads and lists an instance's declarations, and answers a page of its log after a cursor; `Declare` checks a write before it reaches the store |
 | `Wakes` | the polls a process holds, by instance, which a write wakes |
 | `Report` | a connector's report as garam keeps it: the members the interface names, every `spec` and `status` kept as sent and read only for a Bot's condition `Available` and `connector.contactInterval` (ADR-0197) |
-| `ReportStore` | which identifiers an instance's declarations hold, and the instance's kept report, replaced only by one observed later |
+| `ReportStore` | which identifiers an instance's declarations hold, and the instance's kept report, the one accepted last |
 | `KeptReport` | what garam holds of an instance's reports: its latest, absent where there is none |
 | `Judge` | a bot's availability on the kept report, the place's last contact and garam's clock, in REP-11's order |
 | `AvailabilityStore` | the judgement kept for each bot, written only where status or reason changed |
@@ -170,7 +170,9 @@ connector is `garamsh/garam-bot-operator`'s interface
   a notification lost to a reconnect costs at most that long.
 - **An instance keeps its latest report, as untrusted display data**
   (ADR-0188). `report` on the machine listener answers 204, and
-  replaces the kept report only with one observed later. Before it is
+  keeps the report accepted last, whatever its `observedAt`
+  ([ADR-0386](./adr/0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)).
+  Before it is
   kept, garam drops:
   - each outcome and object naming an identifier no declaration of
     the instance holds, live or tombstoned;
@@ -364,6 +366,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   why the wake goes through Postgres: ADR-0187.
 - Why one report per instance, and why a tombstoned declaration's
   identifier still counts as placed: ADR-0188.
+- Why a report observed no later still replaces the kept one: ADR-0386.
 - Why availability is read from the report and aged by garam's clock,
   and why only a person and a bot read it so far: ADR-0197.
 - Why a start of a workspace the place stopped is a word in the Bot's

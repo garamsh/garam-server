@@ -270,9 +270,8 @@ type KeptReport struct {
 	Report   *Report
 }
 
-// Report keeps r as caller's report where it was observed after the one
-// kept, with only what names a declaration placed on caller (REP-5,
-// REP-8). A record deleted meanwhile is operator.ErrClientInvalid.
+// Report keeps r as caller's report in place of the one kept, with only
+// what names a declaration placed on caller (REP-5, REP-8). A record deleted meanwhile is operator.ErrClientInvalid.
 func (s *service) Report(ctx context.Context, caller grn.GRN, r Report) error {
 	if !app.IsInstanceGRN(caller) {
 		return operator.ErrClientInvalid
@@ -287,8 +286,8 @@ func (s *service) Report(ctx context.Context, caller grn.GRN, r Report) error {
 	kept := r.placedOn(caller, placed)
 	usage := kept.Usage
 	kept.Usage, kept.UsageDropped = nil, 0
-	// The usage is kept whether or not the report replaces the one kept:
-	// an event taken is a change of its own (REP-14).
+	// The usage is kept apart from the report, each event once, so a
+	// report sent again adds none (REP-14).
 	err = s.reports.KeepUsage(ctx, caller, usage)
 	if err == nil {
 		err = s.reports.KeepReport(ctx, caller, kept)

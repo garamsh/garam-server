@@ -1,6 +1,7 @@
 # ADR 0188: garam keeps a connected cluster's latest report as untrusted display data, and its last contact from its token
 
-> Status: accepted
+> Status: accepted; which report is kept is superseded by
+> [ADR-0386](./0386-the-report-garam-keeps-of-a-connected-cluster-is-the-one-it-accepted-last-whatever-its-observed-at.md)
 > Date: 2026-11-24
 
 Append-only: once merged, the body below is not rewritten. A fact later

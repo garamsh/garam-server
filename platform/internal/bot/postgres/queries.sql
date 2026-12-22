@@ -93,14 +93,14 @@ ORDER BY seq LIMIT sqlc.arg('max_rows');
 SELECT id FROM bot_declarations
 WHERE instance_grn = sqlc.arg('instance_grn') AND id = ANY(sqlc.arg('ids')::text[]);
 
--- A report replaces the kept one only where it was observed later
--- (REP-5); none answers zero rows.
--- name: KeepReport :execrows
+-- The report accepted last is the one kept, whatever its observedAt
+-- (REP-5): a connector sends an unchanged observation again, and each
+-- arrival renews received_at.
+-- name: KeepReport :exec
 INSERT INTO bot_reports (instance_grn, observed_at, received_at, report)
 VALUES (sqlc.arg('instance_grn'), sqlc.arg('observed_at'), now(), sqlc.arg('report'))
 ON CONFLICT (instance_grn) DO UPDATE
-SET observed_at = EXCLUDED.observed_at, received_at = EXCLUDED.received_at, report = EXCLUDED.report
-WHERE bot_reports.observed_at < EXCLUDED.observed_at;
+SET observed_at = EXCLUDED.observed_at, received_at = EXCLUDED.received_at, report = EXCLUDED.report;
 
 -- name: GetReport :one
 SELECT c.grn, r.report
