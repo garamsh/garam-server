@@ -19,7 +19,7 @@ export type BotPlace = "pc" | "cluster";
 export type BotProfile = {
   grn: string;
   name: string;
-  state: { tone: StatusTone; label: string };
+  state: { tone: StatusTone; label: string; working?: boolean };
   /** The sentence saying what makes the state so; none where it says all. */
   detail: string | null;
   place: BotPlace;

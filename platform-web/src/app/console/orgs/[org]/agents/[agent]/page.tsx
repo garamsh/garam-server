@@ -13,7 +13,8 @@ import {
   lookupAgents,
   lookupChatBots,
   lookupOperators,
-  lookupPresence,
+  lookupStatuses,
+  type FaceStatus,
   readBotDeclaration,
   readDeclarationOn,
   readBotModelUsage,
@@ -28,20 +29,29 @@ import { StatusDot } from "@/components/status-dot";
 import { isGrnSegment } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
+import { botStatus } from "@/lib/bot-status-words";
 import { translator, type Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
-import { clusterBotState } from "../../../../_components/bot-states";
+import {
+  clusterBotState,
+  shownState,
+  type ShownState,
+  presenceState,
+} from "../../../../_components/bot-states";
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
-import { PresenceDot } from "../../../../_components/presence-dot";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { Section } from "../../../../_components/section";
 import {
   DetailPage,
   type DetailTab,
 } from "../../../../_components/templates/detail-page";
-import { holderOf, type Holder } from "../../../../_components/agent-status";
+import {
+  holderOf,
+  reportedState,
+  type Holder,
+} from "../../../../_components/agent-status";
 import {
   YourAccess,
   accessDecisions,
@@ -129,7 +139,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
     lookupOperators(org),
     listHostedOperators(org),
     eventsRead,
-    lookupPresence(org),
+    lookupStatuses(org),
     access,
     readBotPlugins(org, agent),
     readBotModelUsage(org),
@@ -361,6 +371,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
     }
   }
   const state = declared && (await clusterBotState(org, declared, t));
+  const shown = state && shownState(state, presence, agentGrn, t);
   // A working bot has its account, whatever the routes read now says.
   const noRoute =
     declared &&
@@ -376,10 +387,11 @@ export default async function AgentPage({ params, searchParams }: Params) {
         status={
           // A declared bot's one state is in the summary below.
           reported && presence.status === "ok" ? (
-            <PresenceDot
-              status={presence.data.get(agentGrn) ?? "offline"}
-              label={t(
-                `people.presence.${presence.data.get(agentGrn) ?? "offline"}`,
+            <StatusDot
+              {...headState(
+                botStatus(reportedState(reported), t),
+                presence.data.get(agentGrn),
+                t,
               )}
             />
           ) : undefined
@@ -404,6 +416,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
         summary={
           reported ? (
             <BotStatusCard
+              presence={presence}
               agent={reported}
               holder={holder ?? null}
               placeHref={
@@ -418,7 +431,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
                 aria-label={t("agentPage.status.label")}
                 className="flex flex-col gap-1 rounded-xl border bg-card p-4"
               >
-                <StatusDot tone={state.tone} label={state.label} />
+                {shown && <StatusDot {...shown} />}
                 {state.sentence && <p>{state.sentence}</p>}
                 {state.clusterMessage && (
                   <details>
@@ -577,4 +590,18 @@ function screenWorkspacesOf(plugins: BotPluginsData): string[] {
 function origin(holder: Holder | null, t: Translate): string {
   if (holder === null) return t("agentPage.originNone");
   return t("agentPage.originBy", { name: holder.name });
+}
+
+/**
+ * A reported bot's presence as its page's header says it. One without an
+ * entry is offline, save one that is on, which stays "On".
+ */
+function headState(
+  state: ShownState,
+  status: FaceStatus | undefined,
+  t: ReturnType<typeof translator>,
+): ShownState {
+  return status === undefined && state.tone === "ok"
+    ? state
+    : presenceState(status ?? "offline", t);
 }

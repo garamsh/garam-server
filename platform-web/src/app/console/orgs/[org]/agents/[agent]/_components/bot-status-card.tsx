@@ -5,7 +5,7 @@ import { Time } from "@/components/time";
 import { botStatus } from "@/lib/bot-status-words";
 import { formatDuration } from "@/lib/format-time";
 import { withSlot } from "@/lib/messages/slot";
-import type { Agent } from "@/features/orgs";
+import type { Agent, lookupStatuses } from "@/features/orgs";
 import type { Translate } from "@/lib/messages";
 import { cn } from "@garam/design/lib/utils";
 import { Button } from "@garam/design/ui/button";
@@ -18,6 +18,7 @@ import {
   reportedState,
   type Holder,
 } from "../../../../../_components/agent-status";
+import { shownState } from "../../../../../_components/bot-states";
 
 /** Where the sentence has its time: split there, the element goes between. */
 const TIME_SLOT = "\u0000";
@@ -55,9 +56,11 @@ export function BotStatusCard({
   agent,
   holder,
   placeHref,
+  presence,
   t,
 }: {
   agent: Agent;
+  presence: Awaited<ReturnType<typeof lookupStatuses>>;
   holder: Holder | null;
   /** The page of the place it runs on, where that place has one. */
   placeHref: string | undefined;
@@ -78,7 +81,7 @@ export function BotStatusCard({
       )}
     >
       <div className="flex flex-col gap-1">
-        <StatusDot {...status} />
+        <StatusDot {...shownState(status, presence, agent.grn, t)} />
         <p>{botSentence(state, holder?.name ?? null, t)}</p>
         <p className="text-muted-foreground">
           <SinceLine since={since} lasted={lasted} t={t} />

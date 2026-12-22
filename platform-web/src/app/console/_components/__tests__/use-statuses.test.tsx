@@ -40,6 +40,16 @@ describe("the statuses a chat list shows", () => {
     expect(result.current("acme", "bot")).toBeUndefined();
   });
 
+  it("says nothing of a cluster's bot that is not listed, not offline", async () => {
+    server.mockImplementation(listed);
+    const { result } = renderHook(() => useStatuses(["acme"]));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(
+      result.current("acme", "grn:acme/iam/bot/decl-0123456789abcdef"),
+    ).toBeUndefined();
+    expect(result.current("acme", "grn:acme/iam/bot/1c3d5e7f")).toBe("offline");
+  });
+
   it("reads an organization once for two lists, and a slow one holds back no other", async () => {
     server.mockImplementation((address) =>
       address.endsWith("=slow") ? hangs() : listed(),
