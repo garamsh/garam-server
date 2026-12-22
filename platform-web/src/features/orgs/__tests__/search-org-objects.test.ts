@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { searchOrgObjects } from "@/features/orgs/api/search-org-objects";
 import { API_URL, COWORK_PLAN_ID } from "@/testing/mocks/handlers";
+import { coworkPage } from "@/testing/mocks/cowork";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
@@ -33,14 +34,14 @@ describe("searchOrgObjects", () => {
     if (found.status !== "ok") throw new Error("the search was unanswered");
 
     expect(found.cowork).toEqual({
-      nodes: [{ id: COWORK_PLAN_ID, name: "Launch plan", type: "page" }],
+      pages: [{ id: COWORK_PLAN_ID, title: "Launch plan", kind: "page" }],
       more: 0,
     });
   });
 
   it("keeps the rest of the search where Cowork is refused", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/cowork/search`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/cowork/page-search`, () =>
         problem(403, "permission_denied", "no"),
       ),
     );
@@ -48,30 +49,19 @@ describe("searchOrgObjects", () => {
     const found = await searchOrgObjects("acme", "eng");
     if (found.status !== "ok") throw new Error("the search was unanswered");
 
-    expect(found.cowork).toEqual({ nodes: [], more: 0 });
+    expect(found.cowork).toEqual({ pages: [], more: 0 });
     expect(
       found.found.find(({ kind }) => kind === "team")?.objects,
     ).toHaveLength(1);
   });
 
-  it("counts the Cowork nodes past the few it lists", async () => {
+  it("counts the Cowork pages past the few it lists", async () => {
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/cowork/search`, () =>
+      http.get(`${API_URL}/v1/orgs/acme/cowork/page-search`, () =>
         HttpResponse.json({
-          nodes: Array.from({ length: 7 }, (_, index) => ({
-            id: `n${index}`,
-            path: `p${index}`,
-            parent: "",
-            name: `Plan ${index}`,
-            type: "page",
-            properties: {},
-            author: "a",
-            editor: "a",
-            version: 1,
-            size: 0,
-            createdAt: "2026-01-02T03:04:05Z",
-            changedAt: "2026-01-02T03:04:05Z",
-          })),
+          pages: Array.from({ length: 7 }, (_, index) =>
+            coworkPage({ id: `n${index}`, title: `Plan ${index}` }),
+          ),
         }),
       ),
     );
@@ -79,7 +69,7 @@ describe("searchOrgObjects", () => {
     const found = await searchOrgObjects("acme", "plan");
     if (found.status !== "ok") throw new Error("the search was unanswered");
 
-    expect(found.cowork.nodes).toHaveLength(5);
+    expect(found.cowork.pages).toHaveLength(5);
     expect(found.cowork.more).toBe(2);
   });
 });

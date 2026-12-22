@@ -1,11 +1,13 @@
-import { z } from "zod";
-
-import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
+import { garamFetchAuthenticated, garamFetchEveryPage } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { getSession } from "@/features/auth";
+import { parseGrn } from "@/lib/grn";
 
+import { AgendaParser, PageListParser, PageParser } from "./cowork-page-shapes";
 import {
+  listGroupMembers,
+  lookupGroups,
   lookupOrgMembers,
   orgPath,
   refusableRead,
@@ -13,188 +15,97 @@ import {
 } from "./orgs";
 import { lookupRegisteredBots } from "./registered-bots";
 
-/** One node of an organization's Cowork (ADR-0287). */
-export type CoworkNode = components["schemas"]["CoworkNode"];
-export type CoworkNodeType = components["schemas"]["CoworkNodeType"];
-export type CoworkDrawer = components["schemas"]["CoworkDrawer"];
-export type CoworkNodeList = components["schemas"]["CoworkNodeList"];
-export type CoworkSchedule = components["schemas"]["CoworkSchedule"];
-export type CoworkTodo = components["schemas"]["CoworkTodo"];
-export type CoworkTodoStatus = components["schemas"]["CoworkTodoStatus"];
+type Schemas = components["schemas"];
 
-/** Where a to-do stands, in the order a board lays them out (ADR-0294). */
-export const COWORK_STATUSES = [
-  "planned",
-  "doing",
-  "waiting",
-  "done",
-] as const satisfies readonly CoworkTodoStatus[];
-
-export const COWORK_TYPES = [
-  "drawer",
-  "page",
-  "chat_room",
-  "schedule",
-  "todo",
-  "file",
-  "canvas",
-] as const satisfies readonly CoworkNodeType[];
-
-const Type = z.enum(COWORK_TYPES);
-const Field = z.object({
-  name: z.string(),
-  kind: z.enum(["text", "number", "date", "person", "select", "checkbox"]),
-  options: z.array(z.string()).optional(),
-});
-const Drawer = z.object({
-  fields: z.array(Field).optional(),
-  defaultType: Type.optional(),
-  template: z.string().optional(),
-  view: z.enum(["list", "table", "board", "calendar"]).optional(),
-});
-
-const Schedule = z.object({
-  start: z.string(),
-  end: z.string().optional(),
-  attendees: z.array(z.string()),
-  room: z.string().optional(),
-});
-const Todo = z.object({
-  assignee: z.string().optional(),
-  accountable: z.string(),
-  status: z.enum(COWORK_STATUSES),
-  due: z.string().optional(),
-  runs: z.array(
-    z.object({
-      bot: z.string(),
-      at: z.string(),
-      outcome: z.enum(["done", "failed"]),
-      note: z.string().optional(),
-    }),
-  ),
-});
-
-const Node = z.object({
-  id: z.string(),
-  path: z.string(),
-  parent: z.string(),
-  name: z.string(),
-  type: Type,
-  reserved: z.enum(["trash", "memory"]).optional(),
-  body: z.string().optional(),
-  properties: z.record(z.string(), z.unknown()),
-  drawer: Drawer.optional(),
-  schedule: Schedule.optional(),
-  todo: Todo.optional(),
-  trashedFrom: z.string().optional(),
-  file: z.object({ mediaType: z.string(), bytes: z.number() }).optional(),
-  author: z.string(),
-  editor: z.string(),
-  version: z.number(),
-  size: z.number(),
-  createdAt: z.string(),
-  changedAt: z.string(),
-});
-
-const NodeParser = parserFor<CoworkNode>()(Node);
-/** A page of Cowork nodes as garam answers one. */
-export const CoworkListParser = parserFor<CoworkNodeList>()(
-  z.object({ nodes: z.array(Node), nextPageToken: z.string().optional() }),
-);
+/** One page of an organization's Cowork (ADR-0356, ADR-0363). */
+export type CoworkPage = Schemas["CoworkPage"];
+export type CoworkPageKind = Schemas["CoworkPageKind"];
+export type CoworkPageList = Schemas["CoworkPageList"];
+export type CoworkAgenda = Schemas["CoworkAgenda"];
 
 const base = (org: string) => `/orgs/${orgPath(org)}/cowork`;
+const pagePath = (org: string, id: string) =>
+  `${base(org)}/pages/${encodeURIComponent(id)}`;
 
 /**
- * Every node of the organization's Cowork outside the trash and the
- * bots' memory, by path, without bodies (ADR-0288).
+ * The pages outside the trash and the bots' memory that the caller may
+ * read, a parent before its children, without bodies.
  */
-export function lookupCoworkTree(
+export function lookupCoworkPageTree(
   org: string,
-): Promise<RefusableRead<CoworkNodeList>> {
+): Promise<RefusableRead<CoworkPageList>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/tree`, CoworkListParser),
+    garamFetchAuthenticated(`${base(org)}/page-tree`, PageListParser),
   );
 }
 
-/** The organization's pinned nodes, first pinned first. */
-export function lookupCoworkPins(
+/** The organization's pinned pages, first pinned first. */
+export function lookupCoworkPinnedPages(
   org: string,
-): Promise<RefusableRead<CoworkNodeList>> {
+): Promise<RefusableRead<CoworkPageList>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/pins`, CoworkListParser),
+    garamFetchAuthenticated(`${base(org)}/pinned-pages`, PageListParser),
   );
 }
 
-/**
- * What a drawer holds, by name, a page at a time; `""` is the top and
- * `pageToken` the `nextPageToken` of the page before.
- */
-export function lookupCoworkChildren(
+/** The pages at the top of the Cowork, the bots' memory among them. */
+export function lookupCoworkRootPages(
   org: string,
-  parent: string,
-  pageToken?: string,
-): Promise<RefusableRead<CoworkNodeList>> {
-  const search = new URLSearchParams({
-    ...(parent ? { parent } : {}),
-    ...(pageToken ? { pageToken } : {}),
-  }).toString();
-  const query = search ? `?${search}` : "";
+): Promise<RefusableRead<CoworkPageList>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/nodes${query}`, CoworkListParser),
+    garamFetchEveryPage(
+      `${base(org)}/pages`,
+      PageListParser,
+      (found) => found.pages,
+    ).then((pages) => ({ pages })),
   );
 }
 
-/** One node with its body. */
-export function lookupCoworkNode(
+/** One page with its body. */
+export function lookupCoworkPage(
   org: string,
   id: string,
-): Promise<RefusableRead<CoworkNode>> {
-  return refusableRead(
-    garamFetchAuthenticated(
-      `${base(org)}/nodes/${encodeURIComponent(id)}`,
-      NodeParser,
-    ),
-  );
+): Promise<RefusableRead<CoworkPage>> {
+  return refusableRead(garamFetchAuthenticated(pagePath(org, id), PageParser));
 }
 
-/**
- * The nodes outside the trash and the bots' memory whose body links the
- * node, by path, without their bodies (ADR-0298).
- */
-export function lookupCoworkBacklinks(
+/** The pages whose body links the page, without their bodies. */
+export function lookupCoworkPageBacklinks(
   org: string,
   id: string,
-): Promise<RefusableRead<CoworkNodeList>> {
+): Promise<RefusableRead<CoworkPageList>> {
   return refusableRead(
-    garamFetchAuthenticated(
-      `${base(org)}/nodes/${encodeURIComponent(id)}/backlinks`,
-      CoworkListParser,
-    ),
+    garamFetchAuthenticated(`${pagePath(org, id)}/backlinks`, PageListParser),
   );
 }
 
 /**
- * The caller's schedules from the whole Cowork that are not over, the
- * earliest first: the ones they attend, and the ones they wrote for
- * nobody (ADR-0294).
+ * The pages the caller is to attend that meet the span from `from` to
+ * `to`, the earliest start first. The span is at most 92 days.
  */
 export function lookupMyCoworkSchedule(
   org: string,
-): Promise<RefusableRead<CoworkNodeList>> {
+  from: Date,
+  to: Date,
+): Promise<RefusableRead<CoworkAgenda>> {
+  const span = new URLSearchParams({
+    from: from.toISOString(),
+    to: to.toISOString(),
+  });
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/my-schedule`, CoworkListParser),
+    garamFetchAuthenticated(
+      `${base(org)}/agenda/scheduled?${span}`,
+      AgendaParser,
+    ),
   );
 }
 
-/**
- * The caller's to-dos from the whole Cowork that are not done, the
- * nearest due first: the ones assigned to them or that they answer for.
- */
+/** The pages the caller is to do and has not, the nearest due first. */
 export function lookupMyCoworkTodos(
   org: string,
-): Promise<RefusableRead<CoworkNodeList>> {
+): Promise<RefusableRead<CoworkAgenda>> {
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/my-todos`, CoworkListParser),
+    garamFetchAuthenticated(`${base(org)}/agenda/assigned`, AgendaParser),
   );
 }
 
@@ -204,6 +115,8 @@ export type CoworkPerson = {
   name: string;
   bot: boolean;
   you: boolean;
+  /** Whether they own the organization, and so manage every page. */
+  owner: boolean;
 };
 
 /**
@@ -225,12 +138,38 @@ export async function lookupCoworkPeople(org: string): Promise<CoworkPerson[]> {
       name: m.nickname ?? "",
       bot: false,
       you: m.userGrn === me,
+      owner: m.role === "owner",
     })),
     ...(bots.status === "ok" ? bots.data : []).map((b) => ({
       id: b.grn,
       name: b.name,
       bot: true,
       you: false,
+      owner: false,
     })),
   ];
+}
+
+/** A team a page may be shared with, and who is in it. */
+export interface CoworkTeam {
+  id: string;
+  name: string;
+  members: string[];
+}
+
+/** The organization's teams, none where they may not be read. */
+export async function lookupCoworkTeams(org: string): Promise<CoworkTeam[]> {
+  const groups = await lookupGroups(org);
+  if (groups.status !== "ok") return [];
+  return Promise.all(
+    groups.data.map(async ({ grn, name }) => {
+      const members = await listGroupMembers(org, parseGrn(grn)!.identifier);
+      return {
+        id: grn,
+        name,
+        members:
+          members.status === "ok" ? members.data.map((m) => m.memberGrn) : [],
+      };
+    }),
+  );
 }

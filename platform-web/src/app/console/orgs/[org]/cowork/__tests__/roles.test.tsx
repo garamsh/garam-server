@@ -1,0 +1,55 @@
+import { screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { dropPorts } from "@/app/console/_components/cowork/ports";
+import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
+import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
+import { answerPermissionChecks } from "@/testing/mocks/handlers";
+import { renderServerComponent } from "@/testing/render";
+import { server } from "@/testing/setup";
+
+vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  usePathname: () => "/console/orgs/acme/cowork/p-plan",
+}));
+
+/** Opens a page of this role for one the organization lets write nothing. */
+async function open(role: "edit" | "comment") {
+  answerCowork([
+    coworkPage({
+      id: "p-plan",
+      title: "Launch plan",
+      access: { role, own: false },
+    }),
+  ]);
+  server.use(answerPermissionChecks(() => "deny"));
+  await renderServerComponent(
+    CoworkNodePage({
+      params: Promise.resolve({ org: "acme", node: "p-plan" }),
+    }),
+  );
+  await screen.findByRole("textbox", { name: "Title" });
+}
+
+const title = () => screen.getByRole("textbox", { name: "Title" });
+
+afterEach(() => dropPorts());
+
+describe("a page's own role", () => {
+  it("writes a page given to edit", async () => {
+    await open("edit");
+
+    expect(title()).toHaveAttribute("contenteditable", "true");
+  });
+
+  it("does not write a page given to comment on", async () => {
+    await open("comment");
+
+    expect(title()).not.toHaveAttribute("contenteditable", "true");
+  });
+});

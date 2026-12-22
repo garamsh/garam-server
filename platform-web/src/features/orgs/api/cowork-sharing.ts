@@ -31,6 +31,7 @@ const Share = z.object({
   name: z.string(),
   bot: z.boolean(),
   role: Role,
+  pageOnly: z.boolean().optional(),
   by: z.string(),
   at: z.string(),
 });
@@ -64,7 +65,7 @@ const SharedPage = z.object({
   comments: z.array(Comment),
 });
 
-const SharingParser = parserFor<CoworkSharing>()(
+export const SharingParser = parserFor<CoworkSharing>()(
   z.object({
     shares: z.array(Share),
     listedOnly: z.boolean(),

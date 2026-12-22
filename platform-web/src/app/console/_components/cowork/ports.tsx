@@ -1,0 +1,74 @@
+"use client";
+
+import { dropAll, holdsAny } from "@garam/design/cowork/page/use-page.ts";
+import { useEffect, useMemo } from "react";
+
+import { createCoworkPort, type WebCoworkPort } from "@/features/orgs/actions";
+
+/**
+ * One port for each person and organization for as long as the tab
+ * runs. The shared screens leave an edit the server would not keep with
+ * the port it was written on, so a port that left with the Cowork route
+ * would lose it without a word.
+ */
+const ports = new Map<string, { user: string; port: WebCoworkPort }>();
+let signedIn: string | null = null;
+
+/** The person's port for the organization. */
+export function portFor(
+  user: string,
+  org: string,
+  timeZone: string,
+): WebCoworkPort {
+  // A server render answers many people and keeps nothing between them.
+  if (typeof window === "undefined") {
+    return createCoworkPort(org, { timeZone });
+  }
+  const key = JSON.stringify([user, org, timeZone]);
+  const found = ports.get(key) ?? {
+    user,
+    port: createCoworkPort(org, { timeZone }),
+  };
+  ports.set(key, found);
+  return found.port;
+}
+
+export function usePort(
+  user: string,
+  org: string,
+  timeZone: string,
+): WebCoworkPort {
+  return useMemo(() => portFor(user, org, timeZone), [user, org, timeZone]);
+}
+
+/** Forgets every port but `user`'s, with what each had not kept. */
+export function dropPorts(user?: string) {
+  for (const [key, held] of ports) {
+    if (held.user === user) continue;
+    dropAll(held.port);
+    ports.delete(key);
+  }
+}
+
+/**
+ * Stands with the console's shell: warns before the tab goes while
+ * anything is not kept, and drops what another person wrote here.
+ * Renders nothing.
+ */
+export function CoworkKeeper({ user }: { user: string | null }) {
+  useEffect(() => {
+    // Null where the server did not say who is signed in.
+    if (user !== null) {
+      if (signedIn !== null && signedIn !== user) dropPorts(user);
+      signedIn = user;
+    }
+    const warn = (event: BeforeUnloadEvent) => {
+      if ([...ports.values()].some(({ port }) => holdsAny(port))) {
+        event.preventDefault();
+      }
+    };
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [user]);
+  return null;
+}

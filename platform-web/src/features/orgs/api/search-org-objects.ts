@@ -9,7 +9,7 @@ import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import { slugFromGrn } from "@/lib/grn";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { CoworkListParser } from "./cowork";
+import { PageListParser } from "./cowork-page-shapes";
 import { GrnParser, orgPath } from "./orgs";
 
 /**
@@ -25,17 +25,17 @@ export type FoundKind = Exclude<
 /** One thing found: what it is, its name, and the identifier it is at. */
 export type FoundObject = { name: string; identifier: string };
 
-/** One Cowork node found: its name, its type and the id it opens at. */
-export type FoundNode = {
+/** One Cowork page found: its title, its kind and the id it opens at. */
+export type FoundPage = {
   id: string;
-  name: string;
-  type: components["schemas"]["CoworkNodeType"];
+  title: string;
+  kind: components["schemas"]["CoworkPageKind"];
 };
 
 /**
  * What a search answered: up to `PER_KIND` of each kind garam lets the
  * caller list, in the order its list gives them, and how many more
- * matched past that; and up to `PER_KIND` Cowork nodes whose name or
+ * matched past that; and up to `PER_KIND` Cowork pages whose title or
  * body holds what was typed, the latest changed first, none where the
  * caller may not read Cowork.
  */
@@ -43,7 +43,7 @@ export type ObjectSearch =
   | {
       status: "ok";
       found: { kind: FoundKind; objects: FoundObject[]; more: number }[];
-      cowork: { nodes: FoundNode[]; more: number };
+      cowork: { pages: FoundPage[]; more: number };
     }
   | { status: "unanswered" };
 
@@ -77,35 +77,36 @@ const OrgSearchParser = parserFor<components["schemas"]["OrgSearch"]>()(
 );
 
 /**
- * The Cowork nodes whose name or body holds the query (`searchCowork`);
+ * The Cowork pages whose title or body holds the query
+ * (`searchCoworkPages`);
  * none where Cowork is refused or does not answer, which leaves the
  * rest of the search standing.
  */
 async function searchCowork(
   org: string,
   query: string,
-): Promise<{ nodes: FoundNode[]; more: number }> {
+): Promise<{ pages: FoundPage[]; more: number }> {
   try {
     const answer = await garamFetchAuthenticated(
-      `/orgs/${orgPath(org)}/cowork/search?${new URLSearchParams({ q: query })}`,
-      CoworkListParser,
+      `/orgs/${orgPath(org)}/cowork/page-search?${new URLSearchParams({ q: query })}`,
+      PageListParser,
     );
     return {
-      nodes: answer.nodes
+      pages: answer.pages
         .slice(0, PER_KIND)
-        .map(({ id, name, type }) => ({ id, name, type })),
-      more: Math.max(0, answer.nodes.length - PER_KIND),
+        .map(({ id, title, kind }) => ({ id, title, kind })),
+      more: Math.max(0, answer.pages.length - PER_KIND),
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;
-    return { nodes: [], more: 0 };
+    return { pages: [], more: 0 };
   }
 }
 
 /**
  * Finds the organization's members, agents, teams and projects whose
  * name or identifier holds what was typed, case aside, and its Cowork
- * nodes by name or body,
+ * pages by title or body,
  * for the command palette (ADR-0113). garam matches them
  * (`searchOrg`), so only the first few of each kind cross to the web
  * server, and a page the palette is never searched on asks nothing.
