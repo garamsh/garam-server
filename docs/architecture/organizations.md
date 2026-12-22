@@ -48,6 +48,21 @@ of an org, and the groups of the org a member belongs to
 project is listed by its organization alone. Orgs grow by invitation and
 acceptance, not open signup.
 
+**Decided, not built: a member's bot comes in by a seat**
+([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)).
+A seat is the organization's: a name, a job and instructions kept by
+version, an address, teams, a keeper, and one member who is asked, has
+applied, or whose bot fills it. An administrator asks or approves under
+`iam:bot.register`, the member accepts on one PC, and that makes the
+registration below. Changed terms wait for the bot's owner. Removing the
+bot, or its owner's leaving, ends the registration and opens the seat.
+The seat stays in its teams, which gives no right; what the last bot was
+given is listed, and the next has of it what an administrator confirms
+where they ask or approve. Messages and tasks for an empty seat wait at
+it and go to the next bot with the open ones. The organization's chat
+will take no message to a registered bot. Until it is built, what
+follows is how a bot is registered.
+
 **A registered personal bot is a SOUL its owner hands the organization
 by a handshake, and nothing else of it crosses**
 ([ADR-0251](./adr/0251-a-registered-personal-bot-is-a-soul-its-owner-hands-an-organization-by-a-handshake-and-nothing-else-of-it-crosses.md)).
