@@ -5,7 +5,7 @@
 
 include ../tooling/make/stack.mk
 
-.PHONY: ci install format lint test build stack-up suites e2e
+.PHONY: ci install format lint test build stack-up suites suites-parts e2e shards-check
 
 ci: install format lint test build
 
@@ -85,15 +85,53 @@ stack-up:
 
 suites: install e2e
 
+# The same suite in shards CI runs side by side, each with the verb of
+# deploy/local that brings up what it needs (tooling/ci/affected.sh).
+E2E_SHARDS := 1of3 2of3 3of3
+
+suites-parts:
+	@printf '%s backend-up\n' $(E2E_SHARDS:%=e2e-%)
+
 # e2e drives the built app in a real browser against the backend
 # stack-up starts. It builds and serves the app itself, and the
 # site beside it, since a session signed in on one is read on the
 # other (ADR-0131). So it needs GARAM_API_URL — the real api here, not
 # `build`'s placeholder — the URL its seed script writes sessions
 # through, and the browser, which Playwright keeps outside the
-# lockfile.
-e2e:
+# lockfile. With STACK_PREBUILT set it serves both apps from their
+# images and builds neither.
+define e2e-needs
 	@test -n "$(API_HOST_ADDR)" || { echo "e2e: no api published on this host — run make -C platform-web stack-up" >&2; exit 1; }
 	@test -n '$(WEB_E2E_DATABASE_URL)' || { echo "e2e: no postgres published on this host — run make -C platform-web stack-up" >&2; exit 1; }
 	pnpm exec playwright install chromium
-	GARAM_API_URL=http://$(API_HOST_ADDR) GARAM_E2E_DATABASE_URL='$(WEB_E2E_DATABASE_URL)' pnpm e2e
+endef
+
+E2E_ENV = GARAM_API_URL=http://$(API_HOST_ADDR) GARAM_E2E_DATABASE_URL='$(WEB_E2E_DATABASE_URL)' \
+	$(if $(STACK_PREBUILT),GARAM_E2E_CONSOLE_IMAGE=garam/console:ci GARAM_E2E_SITE_IMAGE=garam/site:ci)
+
+e2e:
+	$(e2e-needs)
+	$(E2E_ENV) pnpm e2e
+
+# e2e-<k>of<n> runs one of Playwright's shards of the suite and leaves
+# the names it ran in SHARDS_RAN_DIR; shards-check fails unless the
+# shards recorded there ran every test the suite declares once. It
+# needs no stack: listing loads the specs, which only ask that a
+# database is named.
+E2E_REPORT = $(CURDIR)/test-results/$*.json
+
+.PHONY: $(E2E_SHARDS:%=e2e-%)
+$(E2E_SHARDS:%=e2e-%): e2e-%: install
+	$(e2e-needs)
+	@mkdir -p '$(SHARDS_RAN_DIR)'
+	@status=0; $(E2E_ENV) PLAYWRIGHT_JSON_OUTPUT_FILE='$(E2E_REPORT)' \
+		pnpm e2e --shard=$(subst of,/,$*) --reporter=$(if $(CI),github,list),json || status=$$?; \
+		node ../tooling/ci/playwright-tests.mjs '$(E2E_REPORT)' >'$(SHARDS_RAN_DIR)/$*' || exit 1; \
+		echo "e2e: shard $* ran $$(wc -l < '$(SHARDS_RAN_DIR)/$*') tests"; \
+		exit "$$status"
+
+shards-check: install
+	@declared="$$(mktemp -d)" && trap 'rm -rf "$$declared"' EXIT; \
+		GARAM_E2E_DATABASE_URL=postgres://listing-opens-none PLAYWRIGHT_JSON_OUTPUT_FILE="$$declared/list.json" pnpm e2e --list --reporter=json && \
+		node ../tooling/ci/playwright-tests.mjs "$$declared/list.json" > "$$declared/names" && \
+		../tooling/ci/shards-ran.sh "$$declared/names" '$(SHARDS_RAN_DIR)'

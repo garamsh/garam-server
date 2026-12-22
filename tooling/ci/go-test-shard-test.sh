@@ -69,16 +69,16 @@ refuses() {
 ran=$scratch/ran
 for k in 1 2 3; do passes "shard $k" "$script" run "${k}of3" "$ran" . -timeout 1m; done
 passes 'three shards' "$script" check "$ran" a_test.go
-grep -qxF 'go-test-shard: 3 shards ran each of the 4 tests declared in 1 files once' "$out" \
+grep -qxF 'shards-ran: 3 shards ran each of the 4 tests declared once' "$out" \
 	|| fail 'the count is not reported'
 
 mv "$ran/2of3" "$scratch/kept"
 refuses 'a shard left out' '  TestB' "$script" check "$ran" a_test.go
 cp "$scratch/kept" "$ran/2of3"
 cp "$scratch/kept" "$ran/again"
-refuses 'a test run twice' 'go-test-shard: 1 tests ran more than once:' "$script" check "$ran" a_test.go
+refuses 'a test run twice' 'shards-ran: 1 tests ran more often than declared:' "$script" check "$ran" a_test.go
 echo TestGone >"$ran/again"
-refuses 'a test no file declares' 'go-test-shard: 1 tests ran and are declared in no file given:' \
+refuses 'a test no file declares' 'shards-ran: 1 tests ran and are declared nowhere:' \
 	"$script" check "$ran" a_test.go
 rm "$ran/again"
 
@@ -96,7 +96,7 @@ refuses 'a shard with no test' 'go-test-shard: shard 6of6 has no test to run' \
 	"$script" run 6of6 "$scratch/empty" .
 refuses 'a shard past the last' 'go-test-shard: there is no shard 4of3' "$script" run 4of3 "$ran" .
 mkdir "$scratch/none"
-refuses 'no record at all' "go-test-shard: $scratch/none holds no shard's record" \
+refuses 'no record at all' "shards-ran: $scratch/none holds no shard's record" \
 	"$script" check "$scratch/none" a_test.go
 
 [ "$failed" -eq 0 ] || {

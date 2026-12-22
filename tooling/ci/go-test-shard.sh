@@ -77,28 +77,7 @@ check)
 	shift 2
 	# TestMain takes a *testing.M and is no test.
 	sed -nE '/\*testing\.M\)/!s/^func ((Test|Example|Fuzz)[A-Za-z0-9_]*)\(.*/\1/p' "$@" | sort >"$scratch/declared"
-	declared=$(wc -l <"$scratch/declared" | tr -d ' ')
-	test "$declared" -gt 0 || fail "the $# test files declare no test"
-	find "$dir" -type f >"$scratch/shards" || fail "cannot read $dir"
-	test -s "$scratch/shards" || fail "$dir holds no shard's record"
-	while read -r f; do cat "$f"; done <"$scratch/shards" | sort >"$scratch/ran"
-	uniq "$scratch/ran" >"$scratch/once"
-
-	failed=0
-	report() {
-		test -s "$1" || return 0
-		failed=1
-		echo "go-test-shard: $(wc -l <"$1" | tr -d ' ') tests $2:" >&2
-		indented "$1"
-	}
-	comm -23 "$scratch/declared" "$scratch/once" >"$scratch/missing"
-	uniq -d "$scratch/ran" >"$scratch/twice"
-	comm -13 "$scratch/declared" "$scratch/once" >"$scratch/unknown"
-	report "$scratch/missing" 'ran in no shard'
-	report "$scratch/twice" 'ran more than once'
-	report "$scratch/unknown" 'ran and are declared in no file given'
-	test "$failed" = 0 || exit 1
-	echo "go-test-shard: $(wc -l <"$scratch/shards" | tr -d ' ') shards ran each of the $declared tests declared in $# files once"
+	"$(dirname "$0")/shards-ran.sh" "$scratch/declared" "$dir"
 	;;
 *) fail 'usage: go-test-shard.sh run|check ...' ;;
 esac
