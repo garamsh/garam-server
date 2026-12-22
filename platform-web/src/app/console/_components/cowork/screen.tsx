@@ -63,6 +63,7 @@ import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportDialog } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
+import { ViewActions } from "./view-actions";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
@@ -518,15 +519,9 @@ function Screen({
 
   const duplicate = () =>
     void run(async () => {
-      // A file's type is read from its title's ending, so the copy
-      // keeps it.
-      const [, stem = "", ending = ""] =
-        (ownWire.kind === "file" && /^(.+)(\.[^.]+)$/.exec(current.title)) ||
-        [];
-      const name = stem || titleOf(id);
       const made = await port.duplicatePage(
         id,
-        t("cowork.copyOf", { name }) + ending,
+        t("cowork.copyOf", { name: titleOf(id) }),
         current.blocks,
       );
       go(made.id);
@@ -699,12 +694,15 @@ function Screen({
   }
 
   return (
-    <div className="flex min-h-full flex-col gap-3">
+    // The page takes the pane to its edges, as the prototype draws it.
+    <div data-fill className="flex min-h-full flex-1 flex-col gap-3">
       {publicLink && hydrated && (
-        <CopyField
-          label={t("cowork.publish.link")}
-          value={`${window.location.origin}${publicLink}`}
-        />
+        <div className="px-6 pt-3">
+          <CopyField
+            label={t("cowork.publish.link")}
+            value={`${window.location.origin}${publicLink}`}
+          />
+        </div>
       )}
       <LeaveDialog leaving={live.leaving} />
       <PageView
@@ -767,7 +765,8 @@ function Screen({
           renameProp: (prop, to) => renameProp(parent, prop, to),
           removeProp: (prop) => removeProp(parent, prop),
           trash,
-          duplicate,
+          // A file page is not duplicated (ADR-0388).
+          ...(ownWire.kind !== "file" && { duplicate }),
           ...(ownWire.kind === "page" && { saveTemplate }),
           applyTemplate: () => {
             if (template) live.setBlocks(fromMarkdown(template, viewer));
@@ -924,6 +923,7 @@ function Screen({
         readOnly={!canEdit(role)}
       />
       {versions.fault && <Refusal>{versions.fault.message}</Refusal>}
+      {ownWire.kind === "page" && <ViewActions showView={showView} />}
       {picking && (
         <Palette
           pages={choices}

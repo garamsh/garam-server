@@ -5,12 +5,11 @@ import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
-import { Brain, Pin, Plus, Trash2 } from "lucide-react";
+import { Pin } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { readTree } from "@/features/orgs/actions";
-import { Button } from "@garam/design/ui/button";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { IntentLink } from "../intent-link";
@@ -26,8 +25,8 @@ const ROW =
   "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium";
 
 /**
- * The organization's Cowork in the list column: the pins, the shared
- * page tree, and at the bottom the bots' memory and the trash.
+ * The organization's Cowork in the list column: the pins and the shared
+ * page tree (ADR-0390).
  */
 export function CoworkColumn({ onNavigate }: { onNavigate?: () => void }) {
   const shell = useShellCowork();
@@ -57,7 +56,7 @@ function Rows({
   shell: ShellCowork;
   onNavigate?: () => void;
 }) {
-  const { org, mayWrite, timeZone } = shell;
+  const { org, timeZone } = shell;
   const t = useTranslator();
   const router = useRouter();
   const location = parseConsolePath(usePathname());
@@ -68,8 +67,10 @@ function Rows({
   // tree says: no share list is read to draw it.
   const pages = useMemo(() => {
     const read = readTree(shell.tree, timeZone);
-    for (const { id, access } of shell.tree) {
-      if (access.own && read[id]) read[id] = { ...read[id], share: [] };
+    for (const { id, access, reserved } of shell.tree) {
+      // The bots' memory is no row of the tree (ADR-0390).
+      if (reserved === "memory") delete read[id];
+      else if (access.own && read[id]) read[id] = { ...read[id], share: [] };
     }
     return read;
   }, [shell.tree, timeZone]);
@@ -165,39 +166,6 @@ function Rows({
         onNewPage={(parent) => void create(parent)}
         onMove={(to) => void move(to)}
       />
-      {mayWrite && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-start"
-          onClick={() => void create(null)}
-        >
-          <Plus aria-hidden />
-          {t("cowork.w.newPage")}
-        </Button>
-      )}
-      <div className="flex flex-col gap-px">
-        {shell.memory && (
-          <IntentLink
-            href={coworkHref(org, shell.memory)}
-            onClick={onNavigate}
-            aria-current={shell.memory === current ? "page" : undefined}
-            className={ROW}
-          >
-            <Brain aria-hidden className="size-4" />
-            {t("cowork.memory")}
-          </IntentLink>
-        )}
-        <IntentLink
-          href={`${coworkHref(org)}/trash`}
-          onClick={onNavigate}
-          aria-current={current === "trash" ? "page" : undefined}
-          className={ROW}
-        >
-          <Trash2 aria-hidden className="size-4" />
-          {t("cowork.w.trash")}
-        </IntentLink>
-      </div>
     </div>
   );
 }

@@ -540,31 +540,21 @@ describe("duplicating a page", () => {
     });
   });
 
-  it("copies a file's bytes into the new page", async () => {
+  it("makes no page for a file, whose bytes a copy would not hold", async () => {
     const file = {
       kind: "file",
       body: undefined,
       file: { mediaType: "application/pdf", bytes: 5 },
     } as const;
-    server.use(
-      http.get(PAGE, () => HttpResponse.json(page(file))),
-      http.get(`${BASE}/nodes/p1/file`, () => new HttpResponse("bytes")),
-    );
-    route("post", `${BASE}/pages`, () => HttpResponse.json(copy(file)));
-    const put: { version: string | null; bytes: string }[] = [];
-    server.use(
-      http.put(`${BASE}/pages/p2/file`, async ({ request }) => {
-        put.push({
-          version: new URL(request.url).searchParams.get("version"),
-          bytes: await request.text(),
-        });
-        return HttpResponse.json(copy({ ...file, version: 2 }));
-      }),
+    server.use(http.get(PAGE, () => HttpResponse.json(page(file))));
+    const sent = route("post", `${BASE}/pages`, () =>
+      HttpResponse.json(copy(file)),
     );
 
-    await port().duplicatePage("p1", "a copy.pdf", []);
-
-    expect(put).toEqual([{ version: "1", bytes: "bytes" }]);
+    await expect(port().duplicatePage("p1", "a copy.pdf", [])).rejects.toThrow(
+      "not duplicated",
+    );
+    expect(sent).toEqual([]);
   });
 });
 

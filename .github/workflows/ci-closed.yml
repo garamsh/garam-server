@@ -1,0 +1,25 @@
+name: ci-closed
+
+# Closing or merging a pull request cancels the ci.yml run it left. This
+# run joins that run's concurrency group, and its one job is skipped, so
+# it takes no runner. It is a workflow of its own because a job skipped
+# in ci.yml would report ci-ok as passed for a head that failed it.
+on:
+  pull_request:
+    branches: [main, dev, "goal/**"]
+    types: [closed]
+
+permissions: {}
+
+# ci.yml's group: its name and the pull request's number. `github.ref`
+# would not do, since that of a merged pull request is the base branch.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  cancel-ci:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: exit 1

@@ -1,7 +1,10 @@
 # ADR 0354: The console's menu lists the desktop's four first, one button makes a bot or registers a cluster, settings fold the rest, and an empty part is left out
 
 > Status: accepted; amended by
-> [ADR-0355](./0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md) (Home's parts)
+> [ADR-0355](./0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md) (Home's parts);
+> its menu superseded by
+> [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+> and garam ADR-0398, not built
 > Date: 2026-12-21
 
 Drafted for garam#3189, the UI and UX review of the console. The

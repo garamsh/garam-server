@@ -235,6 +235,16 @@ describe("command palette", () => {
     ).toBeVisible();
   });
 
+  it("opens the Cowork's trash", async () => {
+    const user = userEvent.setup();
+    renderPalette();
+    await openPalette(user);
+
+    await user.click(screen.getByRole("option", { name: "Trash" }));
+
+    expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/cowork/trash");
+  });
+
   it("switches organization", async () => {
     const user = userEvent.setup();
     renderPalette();

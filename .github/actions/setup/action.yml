@@ -9,7 +9,9 @@ description: >-
 
 inputs:
   module:
-    description: The module's folder, from the repository root.
+    description: >-
+      The module's folder, from the repository root, or several apart by
+      a space. policy's caches are read for it alone.
     required: true
 
 runs:
@@ -46,9 +48,16 @@ runs:
     # setup-node's own pnpm cache saves as well, one for each pull
     # request that moves the lockfile.
     - id: store
-      if: hashFiles(format('{0}/package.json', inputs.module)) != ''
       shell: bash
-      run: echo "path=$(pnpm store path --silent)" >>"$GITHUB_OUTPUT"
+      env:
+        MODULES: ${{ inputs.module }}
+      run: |
+        for m in $MODULES; do
+          if test -f "$m/package.json"; then
+            echo "path=$(pnpm store path --silent)" >>"$GITHUB_OUTPUT"
+            break
+          fi
+        done
     - if: steps.store.outputs.path != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
