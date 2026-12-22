@@ -336,28 +336,45 @@ func TestBotStore_ReportsPresenceUnderTheFenceAndTheFloor(t *testing.T) {
 
 	read := func() (string, time.Time) {
 		var status string
-		var seen time.Time
+		var heard time.Time
 		require.NoError(t, p.QueryRow(ctx,
-			`SELECT status, seen_at FROM org_presence WHERE org_grn = $1 AND participant_grn = $2`,
-			acme.String(), held.String()).Scan(&status, &seen))
-		return status, seen
+			`SELECT s.status, r.heard_at FROM presence_states s JOIN presence_runners r USING (runner)
+			 WHERE s.org_grn = $1 AND s.participant_grn = $2`,
+			acme.String(), held.String()).Scan(&status, &heard))
+		return status, heard
 	}
 
-	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Online, fence))
-	status, seen := read()
+	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Doing{Status: presence.Online}, fence))
+	status, heard := read()
 	assert.Equal(t, "online", status)
 
-	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Online, fence))
+	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Doing{Status: presence.Online}, fence))
 	status, again := read()
 	assert.Equal(t, "online", status)
-	assert.True(t, again.Equal(seen), "a repeat under the floor moved the stamp")
+	assert.True(t, again.Equal(heard), "a repeat under the floor moved the stamp")
 
-	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Away, fence))
+	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Doing{Status: presence.AtWork}, fence))
 	status, _ = read()
-	assert.Equal(t, "online", status, "a change inside the change floor landed")
+	assert.Equal(t, "working", status, "a change is kept however soon it comes")
 
-	assert.ErrorIs(t, s.ReportPresence(ctx, held, assigned.Epoch+1, presence.Away, fence), bot.ErrStaleEpoch)
-	assert.ErrorIs(t, s.ReportPresence(ctx, grnOf("bot", "missing"), 1, presence.Away, tokenless(grnOf("bot", "missing"))), bot.ErrBotNotFound)
+	assert.ErrorIs(t, s.ReportPresence(ctx, held, assigned.Epoch+1, presence.Doing{Status: presence.Away}, fence), bot.ErrStaleEpoch)
+	assert.ErrorIs(t, s.ReportPresence(ctx, grnOf("bot", "missing"), 1, presence.Doing{Status: presence.Away}, tokenless(grnOf("bot", "missing"))), bot.ErrBotNotFound)
+
+	// A bot whose work is taken over is at work no longer.
+	atWork := func() {
+		_, err := p.Exec(ctx, `UPDATE presence_states SET status = 'working' WHERE participant_grn = $1`, held.String())
+		require.NoError(t, err)
+	}
+	atWork()
+	_, err = p.Exec(ctx, `UPDATE bot_executions SET lineage = gen_random_uuid() WHERE bot_grn = $1`, held.String())
+	require.NoError(t, err)
+	status, _ = read()
+	assert.Equal(t, "online", status, "a new lineage")
+	atWork()
+	_, err = s.Assign(ctx, held, operator)
+	require.NoError(t, err)
+	status, _ = read()
+	assert.Equal(t, "online", status, "a new epoch")
 }
 
 // TestBotStore_RefusesAPresenceReportWhoseTokenIsNotTheCurrentOne
@@ -392,13 +409,13 @@ func TestBotStore_RefusesAPresenceReportWhoseTokenIsNotTheCurrentOne(t *testing.
 	}{fence, bot.ErrExecutionTokenStale}
 	for name, tt := range refused {
 		t.Run(name, func(t *testing.T) {
-			assert.ErrorIs(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Online, tt.fence), tt.err)
+			assert.ErrorIs(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Doing{Status: presence.Online}, tt.fence), tt.err)
 		})
 	}
 
 	var rows int
-	require.NoError(t, p.QueryRow(ctx, `SELECT count(*) FROM org_presence WHERE participant_grn = $1`, held.String()).Scan(&rows))
+	require.NoError(t, p.QueryRow(ctx, `SELECT count(*) FROM presence_states WHERE participant_grn = $1`, held.String()).Scan(&rows))
 	assert.Zero(t, rows, "a refused report was recorded")
 
-	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Online, replaced), "control: the current token reports")
+	require.NoError(t, s.ReportPresence(ctx, held, assigned.Epoch, presence.Doing{Status: presence.Online}, replaced), "control: the current token reports")
 }

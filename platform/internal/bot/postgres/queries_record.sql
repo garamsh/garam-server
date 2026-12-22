@@ -104,19 +104,6 @@ WHERE bots.grn = sqlc.arg('grn')
       WHERE a.bot_grn = bots.grn AND a.epoch = sqlc.arg('epoch')
   );
 
--- ReportBotPresence keeps the bot's status in the organization's
--- presence, under the write floor ADR-0278 sets: a report of the same
--- status needs the last one older than same_before, and a change of
--- status older than changed_before. One the floor refuses changes
--- nothing.
--- name: ReportBotPresence :exec
-INSERT INTO org_presence (org_grn, participant_grn, status, seen_at)
-VALUES (sqlc.arg('org_grn'), sqlc.arg('who'), sqlc.arg('status'), sqlc.arg('seen_at'))
-ON CONFLICT (org_grn, participant_grn)
-DO UPDATE SET status = EXCLUDED.status, seen_at = EXCLUDED.seen_at
-WHERE (org_presence.status = EXCLUDED.status AND org_presence.seen_at <= sqlc.arg('same_before'))
-   OR (org_presence.status <> EXCLUDED.status AND org_presence.seen_at <= sqlc.arg('changed_before'));
-
 -- SearchBotsByOrg answers the org's bots whose name matches
 -- pattern, or whose GRN matches id_pattern, case aside, ordered by GRN.
 -- id_pattern is a LIKE pattern over the whole GRN that lib/grn builds,

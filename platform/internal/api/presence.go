@@ -59,17 +59,20 @@ func (s *Server) ListPresence(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	entries, err := s.presences.Entries(r.Context(), c.org)
+	entries, err := s.presences.Entries(r.Context(), c.org, time.Now().UTC())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	now := time.Now().UTC()
 	out := apigen.PresenceList{Entries: make([]apigen.PresenceEntry, 0, len(entries))}
 	for _, e := range entries {
-		out.Entries = append(out.Entries, apigen.PresenceEntry{
-			Who: e.Who, Status: apigen.PresenceStatus(e.Effective(now)), SeenAt: e.SeenAt,
-		})
+		status := e.Status
+		if status == presence.AtWork {
+			// A client of before refuses a word it does not know
+			// (ADR-0395 decision 4).
+			status = presence.Online
+		}
+		out.Entries = append(out.Entries, apigen.PresenceEntry{Who: e.Who, Status: apigen.PresenceStatus(status), SeenAt: e.SeenAt})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -92,8 +95,13 @@ func (s *Server) ReportPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	who := c.user.GRN.String()
-	if body.Who != nil && *body.Who != who {
+	current, err := s.currentSession(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	word := presence.PersonWord(c.org, c.user.GRN, current.session.ID, status)
+	if body.Who != nil && *body.Who != c.user.GRN.String() {
 		hosts, err := s.hostsBot(r, c, *body.Who)
 		if err != nil {
 			writeError(w, err)
@@ -103,9 +111,14 @@ func (s *Server) ReportPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 			writeError(w, presence.ErrParticipant)
 			return
 		}
-		who = *body.Who
+		bot, err := grn.Parse(*body.Who)
+		if err != nil {
+			writeError(w, presence.ErrParticipant)
+			return
+		}
+		word = presence.BotWord(c.org, bot, presence.Doing{Status: status})
 	}
-	if err := s.presences.Report(r.Context(), c.org, who, status, time.Now().UTC()); err != nil {
+	if err := s.presences.Report(r.Context(), word, time.Now().UTC()); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -143,7 +156,7 @@ func (s *Server) ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Requ
 		writeError(w, registration.ErrBotNotFound)
 		return
 	}
-	if err := s.presences.Report(r.Context(), o, held.String(), status, time.Now().UTC()); err != nil {
+	if err := s.presences.Report(r.Context(), presence.BotWord(o, held, presence.Doing{Status: status}), time.Now().UTC()); err != nil {
 		writeError(w, err)
 		return
 	}
