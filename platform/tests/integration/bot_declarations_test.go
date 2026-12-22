@@ -252,7 +252,7 @@ func TestBotDeclarations_AWriteWakesAPollOnAnyProcess(t *testing.T) {
 	defer stop()
 	otherWoken, stopOther := wakes.Subscribe(other)
 	defer stopOther()
-	go botpg.ListenDeclarations(ctx, botpg.New(p), wakes, func(error, time.Duration) {})
+	go func() { _ = botpg.ListenDeclarations(ctx, botpg.New(p), wakes) }()
 
 	// The listener's LISTEN may follow the first write, so the write is
 	// repeated until one is heard.

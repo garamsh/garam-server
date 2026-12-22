@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -280,66 +281,42 @@ func storedDeclaration(row db.BotDeclaration) (bot.Declaration, error) {
 	return d, nil
 }
 
-// ListenDeclarations wakes wakes' polls on each record a declaration
-// write announces, from any process, until ctx is done. It holds one
-// connection, and answers every failure by reconnecting after a delay
-// doubling up to relayReconnectMax; a write announced while none was
-// open is read at the poll's next recheck.
-func ListenDeclarations(ctx context.Context, s *Store, wakes *bot.Wakes, warn func(error, time.Duration)) {
-	s.relay(ctx, DeclarationChannel, storedGRN, wakes, warn)
+// DeclarationsListening is the channel on which a declaration write
+// announces its record, from any process, waking wakes' polls. A write
+// announced while nothing listened is read at the poll's next recheck.
+func DeclarationsListening(wakes *bot.Wakes) pglisten.Channel {
+	return waking(DeclarationChannel, storedGRN, wakes)
 }
 
-// ListenAvailability wakes wakes' polls on each bot a change of its
-// availability announces, as ListenDeclarations does for a record.
-func ListenAvailability(ctx context.Context, s *Store, wakes *bot.Wakes, warn func(error, time.Duration)) {
-	s.relay(ctx, AvailabilityChannel, grn.Parse, wakes, warn)
+// AvailabilityListening wakes wakes' polls on each bot a change of its
+// availability announces, as DeclarationsListening does for a record.
+func AvailabilityListening(wakes *bot.Wakes) pglisten.Channel {
+	return waking(AvailabilityChannel, grn.Parse, wakes)
 }
 
-func (s *Store) relay(ctx context.Context, channel string, parse func(string) (grn.GRN, error), wakes *bot.Wakes, warn func(error, time.Duration)) {
-	delay := relayReconnectMin
-	for {
-		connected, err := s.listen(ctx, channel, parse, wakes)
-		if ctx.Err() != nil {
-			return
-		}
-		if connected {
-			delay = relayReconnectMin
-		}
-		warn(err, delay)
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(delay):
-		}
-		delay = min(delay*2, relayReconnectMax)
-	}
+// ListenDeclarations hears DeclarationsListening alone until ctx is
+// done.
+func ListenDeclarations(ctx context.Context, s *Store, wakes *bot.Wakes) error {
+	return pglisten.Listen(ctx, s.pool, DeclarationsListening(wakes))
 }
 
-// The listener's reconnect delays, as the watch relay's.
-const (
-	relayReconnectMin = 100 * time.Millisecond
-	relayReconnectMax = 30 * time.Second
-)
+// ListenAvailability hears AvailabilityListening alone until ctx is
+// done.
+func ListenAvailability(ctx context.Context, s *Store, wakes *bot.Wakes) error {
+	return pglisten.Listen(ctx, s.pool, AvailabilityListening(wakes))
+}
 
-func (s *Store) listen(ctx context.Context, channel string, parse func(string) (grn.GRN, error), wakes *bot.Wakes) (bool, error) {
-	conn, err := s.pool.Acquire(ctx)
-	if err != nil {
-		return false, errorx.Wrap(err, "declarations listener: acquire", errorx.KindUnavailable)
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN "+channel); err != nil {
-		return false, errorx.Wrap(err, "declarations listener: listen", errorx.KindUnavailable)
-	}
-	for {
-		n, err := conn.Conn().WaitForNotification(ctx)
-		if err != nil {
-			return true, errorx.Wrap(err, "declarations listener: wait", errorx.KindUnavailable)
-		}
-		g, err := parse(n.Payload)
-		if err != nil {
-			return true, err
-		}
-		wakes.Wake(g)
+func waking(channel string, parse func(string) (grn.GRN, error), wakes *bot.Wakes) pglisten.Channel {
+	return pglisten.Channel{
+		Name: channel,
+		Notified: func(_ context.Context, payload string) error {
+			g, err := parse(payload)
+			if err != nil {
+				return err
+			}
+			wakes.Wake(g)
+			return nil
+		},
 	}
 }
 

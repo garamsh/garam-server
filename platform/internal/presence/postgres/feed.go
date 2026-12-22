@@ -2,14 +2,12 @@ package postgres
 
 import (
 	"context"
-	"log/slog"
 	"sync"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/presence"
-	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -18,14 +16,6 @@ import (
 // organization's GRN and nothing else. The trigger of the migration
 // that ends a replaced bot's work announces on it too.
 const Channel = "garam_presence"
-
-// How long Receive waits before reopening a connection: short at first,
-// because every open stream is told nothing until it reconnects, and
-// capped so a database that is down is not retried into an outage.
-const (
-	reconnectMin = 100 * time.Millisecond
-	reconnectMax = 30 * time.Second
-)
 
 // Feed tells the followers in this process of the organizations
 // something was said of, whichever process kept it.
@@ -63,50 +53,25 @@ func (f *Feed) Follow(org grn.GRN) (<-chan struct{}, func()) {
 	}
 }
 
-// Receive listens until ctx ends, reopening a connection that is lost.
-func (f *Feed) Receive(ctx context.Context) error {
-	delay := reconnectMin
-	for {
-		connected, err := f.receive(ctx)
-		if ctx.Err() != nil {
-			return errorx.Wrap(err, "presence feed: stopped", errorx.KindUnavailable)
-		}
-		if connected {
-			delay = reconnectMin
-		}
-		slog.WarnContext(ctx, "presence feed reconnecting",
-			slog.String("error", err.Error()),
-			slog.Duration("in", delay))
-		select {
-		case <-ctx.Done():
-			return errorx.Wrap(ctx.Err(), "presence feed: stopped", errorx.KindUnavailable)
-		case <-time.After(delay):
-		}
-		delay = min(delay*2, reconnectMax)
+// Listening is the channel the Feed tells from.
+func (f *Feed) Listening() pglisten.Channel {
+	return pglisten.Channel{
+		Name: Channel,
+		// What was announced while nothing listened is lost, so every
+		// follower reads again.
+		Connected: func() { f.tell("") },
+		Notified: func(_ context.Context, org string) error {
+			f.tell(org)
+			return nil
+		},
 	}
 }
 
-// receive holds one connection for as long as it lasts and reports
-// whether it was established.
-func (f *Feed) receive(ctx context.Context) (bool, error) {
-	conn, err := f.pool.Acquire(ctx)
-	if err != nil {
-		return false, errorx.Wrap(err, "presence feed: acquire", errorx.KindUnavailable)
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(ctx, "LISTEN "+Channel); err != nil {
-		return false, errorx.Wrap(err, "presence feed: listen", errorx.KindUnavailable)
-	}
-	// What was announced while nothing listened is lost, so every
-	// follower reads again.
-	f.tell("")
-	for {
-		n, err := conn.Conn().WaitForNotification(ctx)
-		if err != nil {
-			return true, errorx.Wrap(err, "presence feed: wait", errorx.KindUnavailable)
-		}
-		f.tell(n.Payload)
-	}
+// Receive listens for the Feed alone until ctx ends. A process that
+// listens to more than one channel gives Listening to pglisten.Listen
+// with the others.
+func (f *Feed) Receive(ctx context.Context) error {
+	return pglisten.Listen(ctx, f.pool, f.Listening())
 }
 
 // tell marks the followers of org changed, those of every organization

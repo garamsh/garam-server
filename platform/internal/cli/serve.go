@@ -42,6 +42,7 @@ import (
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -169,17 +170,11 @@ func serveAPI(cmd *cobra.Command) error {
 	// receiving runs where the streams are and nowhere else. Losing it
 	// leaves the live view dark and every durable path untouched
 	// (ADR-0022).
-	watches, err := watch.NewService(watchpg.New(pool), watchpg.NewRelay(pool), watch.Config{})
+	turnRelay := watchpg.NewRelay(pool)
+	watches, err := watch.NewService(watchpg.New(pool), turnRelay, watch.Config{})
 	if err != nil {
 		return err
 	}
-	go func() {
-		// A stopped relay is an error only when the stop was not asked
-		// for: shutdown cancels ctx.
-		if err := watches.Receive(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			obs.logger.Error("turn event relay stopped", slog.String("error", err.Error()))
-		}
-	}()
 
 	native, err := nativeClientIDs()
 	if err != nil {
@@ -205,9 +200,6 @@ func serveAPI(cmd *cobra.Command) error {
 	// A change of a bot's availability, written by the machine process,
 	// wakes the polls this one holds (ADR-0197).
 	availabilityWakes := bot.NewWakes()
-	go botpg.ListenAvailability(ctx, bots, availabilityWakes, func(err error, in time.Duration) {
-		obs.logger.Warn("availability listener reconnecting", slog.String("error", err.Error()), slog.Duration("in", in))
-	})
 	// Pages' and canvases' Yjs state runs on one engine in the process
 	// (ADR-0338).
 	yjsEngine, err := yjs.New()
@@ -223,23 +215,25 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	go documents.RunSealing(ctx, sealingEvery, sealing, unsealed.set)
-	// An update kept by any process reaches the streams open here over
-	// the feed's one connection; losing it leaves the streams without
-	// others' edits and every durable path untouched, and the editors'
-	// catch-up makes up for what was missed (ADR-0338).
+	// An update kept by any process reaches the streams open here
+	// (ADR-0338).
 	liveFeed := documentpg.NewFeed(pool, keys)
-	go func() {
-		if err := liveFeed.Receive(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			obs.logger.Error("live feed stopped", slog.String("error", err.Error()))
-		}
-	}()
 	presences := presencepg.New(pool)
 	// A change of presence kept by any process reaches the streams open
 	// here over the feed's one connection (ADR-0395 decision 4).
 	presenceFeed := presencepg.NewFeed(pool)
+	// What the other processes announce is heard over one connection of
+	// its own, outside the pool (ADR-0395 decision 4). Losing it leaves
+	// the live views and the streams without the others' news and every
+	// durable path untouched (ADR-0022, ADR-0338).
 	go func() {
-		if err := presenceFeed.Receive(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			obs.logger.Error("presence feed stopped", slog.String("error", err.Error()))
+		err := pglisten.Listen(ctx, pool,
+			turnRelay.Listening(watches.Deliver),
+			botpg.AvailabilityListening(availabilityWakes),
+			liveFeed.Listening(),
+			presenceFeed.Listening())
+		if err != nil && !errors.Is(err, context.Canceled) {
+			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
 		}
 	}()
 	presenceBoard := presence.NewBoard(presences, presenceFeed, presence.Gather)
