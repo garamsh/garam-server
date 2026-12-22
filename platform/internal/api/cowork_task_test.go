@@ -234,6 +234,9 @@ func (s *botCowork) Tasks(_ context.Context, org grn.GRN, _ string, ids []string
 }
 
 func (s *botCowork) Named(_ context.Context, q document.TaskQuery) ([]document.NamedTask, error) {
+	if err := s.downIn[q.Org]; err != nil {
+		return nil, err
+	}
 	out := []document.NamedTask{}
 	for id, n := range s.nodes {
 		t := document.TaskOf(n)
@@ -242,7 +245,13 @@ func (s *botCowork) Named(_ context.Context, q document.TaskQuery) ([]document.N
 			!q.From.IsZero() && at.Before(q.From) || !q.To.IsZero() && !at.Before(q.To) || q.After.ID != "" && !at.Before(q.After.At) {
 			continue
 		}
-		out = append(out, document.NamedTask{Org: s.org, Page: id, DoneAt: at})
+		in := s.org
+		if s.inOrg != nil {
+			if in = s.inOrg[id]; in != q.Org {
+				continue
+			}
+		}
+		out = append(out, document.NamedTask{Org: in, Page: id, DoneAt: at})
 	}
 	slices.SortFunc(out, func(a, b document.NamedTask) int { return b.DoneAt.Compare(a.DoneAt) })
 	if q.Max > 0 {

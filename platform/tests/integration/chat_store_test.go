@@ -160,9 +160,6 @@ func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 	assert.Equal(t, grnOf("group", "ops").String(), bobs[1].With)
 }
 
-// TestChatStore_AConversationOutlivesTheParticipantWhoLeft holds that a
-// bot or member who is no longer a participant leaves the conversation
-// readable to the other, which is how the store tells the API to read
 // TestChatStore_PartiesAreNamedAsTheOrganizationNamesThem holds that
 // whom a conversation is with is named, with their teams, by the
 // organization asked and no other.
@@ -193,6 +190,9 @@ func TestChatStore_PartiesAreNamedAsTheOrganizationNamesThem(t *testing.T) {
 	}
 }
 
+// TestChatStore_AConversationOutlivesTheParticipantWhoLeft holds that a
+// bot or member who is no longer a participant leaves the conversation
+// readable to the other, which is how the store tells the API to read
 // but not to write.
 func TestChatStore_AConversationOutlivesTheParticipantWhoLeft(t *testing.T) {
 	ctx := context.Background()
