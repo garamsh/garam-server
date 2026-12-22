@@ -165,10 +165,21 @@ func (d delegatedRead) post(t *testing.T, token string, proving *dpoptest.Key) *
 // send is a request the bot makes with token, proved by proving.
 func (d delegatedRead) send(t *testing.T, method, path, body, token string, proving *dpoptest.Key) *httptest.ResponseRecorder {
 	t.Helper()
+	return d.sendWith(t, method, path, body, token, proving, http.Header{})
+}
+
+// sendWith is send with header beside what every request carries. The
+// proof names the path without its query (RFC 9449 §4.2).
+func (d delegatedRead) sendWith(t *testing.T, method, path, body, token string, proving *dpoptest.Key, header http.Header) *httptest.ResponseRecorder {
+	t.Helper()
 	req := httptest.NewRequest(method, versioned(path), strings.NewReader(body))
+	for name, values := range header {
+		req.Header[name] = values
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", dpop.TokenType+" "+token)
-	claims := dpoptest.Claims(method, "https://garam.test/api"+versioned(path), time.Now())
+	served, _, _ := strings.Cut(versioned(path), "?")
+	claims := dpoptest.Claims(method, "https://garam.test/api"+served, time.Now())
 	claims["ath"] = dpop.TokenHash(token)
 	req.Header.Set(dpop.Header, proving.Sign(t, proving.Header(t), claims))
 	rec := httptest.NewRecorder()
