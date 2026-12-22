@@ -208,6 +208,18 @@ func (q *Queries) HoldMembership(ctx context.Context, arg HoldMembershipParams) 
 	return column_1, err
 }
 
+const identifierTaken = `-- name: IdentifierTaken :one
+SELECT EXISTS (SELECT 1 FROM bot_identifiers WHERE grn = $1)::boolean AS taken
+`
+
+// Whether a bot has or had the identifier (migration 000190).
+func (q *Queries) IdentifierTaken(ctx context.Context, grn string) (bool, error) {
+	row := q.db.QueryRow(ctx, identifierTaken, grn)
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
+}
+
 const insertRegisteredBot = `-- name: InsertRegisteredBot :exec
 INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
 VALUES ($1, $2, $3, $4, 'requested', $5, $6, 1)

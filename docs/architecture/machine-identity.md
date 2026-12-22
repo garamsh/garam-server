@@ -431,7 +431,8 @@ and its place's connector obtains its token. The claims are garam-bot's
   withdraws it.** Tombstoning its declaration or declaring another kind
   under its identifier, revoking the connector key it was minted
   under, registering the record again, and deleting the record each
-  delete it. A record's expired tokens are swept at its next exchange.
+  delete it. A record's expired tokens are swept at its next exchange,
+  and a token is live only while its bot is placed on the record.
 - **The resource side is reached by `pollBotMailbox` and
   `ackBotMailbox`**
   ([ADR-0194](./adr/0194-a-bots-process-long-polls-the-messages-addressed-to-its-grn-with-its-own-token-and-acknowledges-each-by-its-next-polls-cursor.md),
@@ -479,10 +480,14 @@ and `act` nested past four; the caller decides the audience. The
 machine listener's token endpoint issues one to a connected cluster's
 instance for a bot of its organization placed on it
 (`bot.MintDelegation`), an exchange told from the two older ones by
-`actor_token_type` `urn:ietf:params:oauth:token-type:jwt`. Its `sub`
-is the member who registered the bot while they are still a member,
-the organization for its declared bot, and the person for a personal
-bot whose record stands; a bot switched off is refused
+`actor_token_type` `urn:ietf:params:oauth:token-type:jwt`. Whose bot
+it is is read by the path that asks, and at each request the token is
+presented with: a cluster's from the declaration placed on the asking
+instance, so its `sub` is the organization and never a person
+(`identity.Issuer.DeclaredOwner`), and a desktop session's from the
+registration, the member who made it while they are still a member, or
+from a personal bot's record, its person
+(`identity.Issuer.RegisteredOwner`). A bot switched off is refused
 `invalid_request`
 ([ADR-0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)). Those two older exchanges
 still answer, and every other bot's tokens are §A declared bot's

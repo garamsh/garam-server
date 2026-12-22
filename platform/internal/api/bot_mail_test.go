@@ -126,6 +126,6 @@ func TestBotMail_ABotRefusedOrGoneSendsNothing(t *testing.T) {
 	token := b.issueDeclaredFor(t, message.ActionSend)
 	b.declared.live, b.f.fault = false, policydecision.ErrActorNotSubjects
 	rec = b.send(t, "POST", b.f.path("/registered-bots/"+b.slug+"/mail"), `{"body":"x"}`, token, b.proving)
-	assert.Equal(t, http.StatusForbidden, rec.Code, "a token of a bot whose declaration is gone")
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "a token of a bot whose declaration is gone")
 	assert.Empty(t, b.f.store.mail)
 }

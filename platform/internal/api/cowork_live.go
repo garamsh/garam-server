@@ -212,7 +212,7 @@ func (s *Server) stillCalls(r *http.Request, c *caller) bool {
 		return false
 	}
 	if isRegisteredBot(again) && s.issuer != nil {
-		_, err = s.issuer.OwnerOf(r.Context(), again.GRN)
+		_, err = s.issuer.RegisteredOwner(r.Context(), again.GRN)
 	}
 	return err == nil
 }

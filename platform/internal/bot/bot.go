@@ -53,10 +53,6 @@ var (
 	// ErrAudienceRefused answers an audience other than garam's, a name
 	// of the token endpoint.
 	ErrAudienceRefused = errorx.New(errorx.KindInvalidArgument, "a bot's token is for garam's audience alone")
-	// ErrDeclarationIDHeldByBot answers a declaration whose identifier
-	// names a bot record of the organization: declared bots and the
-	// bot records ADR-0179 renames share one identifier space.
-	ErrDeclarationIDHeldByBot = errorx.New(errorx.KindAlreadyExists, "the identifier names a bot the organization already holds")
 	// ErrBotTokenInvalid answers a bot token garam holds no live row
 	// for: malformed, never issued, expired, or revoked with its
 	// declaration, its key, its record or its installation's hosting.

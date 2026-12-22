@@ -151,10 +151,16 @@ expose a transient ID where a stable one is expected.
 
 An identifier is immutable and is not reused after its resource is
 deleted, so a name another service or an audit record stored never
-resolves to a different resource than it did. What enforces that rule
-is not yet decided.
+resolves to a different resource than it did. For a `bot` the
+platform's `bot_identifiers` enforces it
+([bot-records.md](./bot-records.md) §A bot garam declares). What
+enforces it for another type is not yet decided: an `operator`'s
+identifier, which its organization supplies, can be registered again
+after its deletion.
 
-One prefix is reserved. A `user` identifier beginning `local-` names an
+Two prefixes are reserved. A `bot` identifier beginning `reg-` is drawn
+by garam for a bot registered with the organization, and no declaration
+and no bot record takes one. A `user` identifier beginning `local-` names an
 account garam minted from a username and a password, and no sign-in
 provider's subject may claim one: a provider that asserts such a
 subject is refused rather than handed the account it names

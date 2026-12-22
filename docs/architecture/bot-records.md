@@ -153,12 +153,21 @@ on an instance by a declaration
 ([bots.md](./bots.md)) is an IAM principal of its own
 ([ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)):
 
-- **Its GRN is `grn:<org>/iam/bot/<declaration id>`.** It shares the
-  `iam/bot` identifier space with the bot records, so a declaration
-  whose identifier names an existing record's id is refused 409
-  (`bot.ErrDeclarationIDHeldByBot`), and the schema refuses a record
-  or a declaration under an identifier the other already holds
-  (migration 000100, ADR-0203).
+- **Its GRN is `grn:<org>/iam/bot/<declaration id>`.** Declared bots,
+  registered bots and bot records share the `iam/bot` identifier
+  space, and an identifier names one bot, for good. `bot_identifiers`
+  keeps which kind each is of: every one of the three tables takes the
+  identifier as its row is written, a second row is refused, and none
+  is given back when the bot goes (migration 000190). A declaration
+  under a taken identifier is answered 409
+  (`bot.ErrDeclarationTaken`), and a new one beginning `reg-`, which
+  garam draws for registrations, 400 whether or not such a bot exists.
+  A row stored before under another bot's identifier is listed in
+  `bot_identifier_conflicts` and answers as no bot; it can be deleted.
+- **Its declaration is read through one view.** `placed_bots` is the
+  live declarations whose identifier is a declared bot's, and every
+  read of a declared bot, its tokens, mail, chat, shares and policy
+  entity among them, goes through it.
 - **Its connector obtains its token** by an RFC 8693 exchange at the
   machine listener's token endpoint, with the connector's own token as
   the actor. The token lives at most an hour, is opaque, is held as a

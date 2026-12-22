@@ -117,20 +117,16 @@ func (s *delegationStore) IsInstallationLive(context.Context, grn.GRN) (bool, er
 }
 
 // delegationIssuer records what it was asked to sign, and answers a
-// bot's owner from owners, the organization where it holds none.
+// bot's organization as its owner.
 type delegationIssuer struct {
 	issued   []identity.Delegation
 	err      error
-	owners   map[grn.GRN]grn.GRN
 	ownerErr error
 }
 
-func (d *delegationIssuer) OwnerOf(_ context.Context, bot grn.GRN) (grn.GRN, error) {
+func (d *delegationIssuer) DeclaredOwner(_ context.Context, _, bot grn.GRN) (grn.GRN, error) {
 	if d.ownerErr != nil {
 		return grn.GRN{}, d.ownerErr
-	}
-	if owner, ok := d.owners[bot]; ok {
-		return owner, nil
 	}
 	return grn.Org(bot.Organization), nil
 }
@@ -740,20 +736,6 @@ func TestMintDelegation_IsUnavailableWithoutAnIssuer(t *testing.T) {
 	_, err := svc.MintDelegation(context.Background(), f.exchange(t))
 	assert.ErrorIs(t, err, bot.ErrDelegationsUnavailable)
 	assert.Empty(t, f.store.resolveHash, "nothing was read")
-}
-
-// TestMintDelegation_OwnsARegisteredBotByItsRegistrant holds the owner
-// the issuer reads for a registered bot as the token's subject.
-func TestMintDelegation_OwnsARegisteredBotByItsRegistrant(t *testing.T) {
-	f := newClusterFixture(t)
-	placed := bot.BotGRN(self.Organization, delegationBotID)
-	ada := grn.New(grn.RootOwner, "user", "ada")
-	f.issuer.owners = map[grn.GRN]grn.GRN{placed: ada}
-	got, err := f.svc.MintDelegation(context.Background(), f.exchange(t))
-	require.NoError(t, err)
-	assert.Equal(t, ada, got.Owner)
-	require.Len(t, f.issuer.issued, 1)
-	assert.Equal(t, ada, f.issuer.issued[0].Owner)
 }
 
 // TestMintDelegation_BindsTheKeyEachAssertionCarries holds cnf.jkt to
