@@ -62,10 +62,35 @@ const openPage = (token?: string, org?: string) =>
 const donePage = (token?: string, org?: string) =>
   answered(listMyDoneTasks(token, org));
 
+type Open = Awaited<ReturnType<typeof readOpen>>;
+
 // Every open task, a page after another: what the person's turn is must
-// not sit behind a button.
-async function readOpen(asked: ReadonlySet<string>) {
-  const read = await readEveryOrg(openPage, Infinity, asked);
+// not sit behind a button. `early` is given the first page where more
+// follow: pages come in the list's own order, so later rows go below.
+async function readOpen(
+  asked: ReadonlySet<string>,
+  early: (first: Open) => void,
+): Promise<{
+  tasks: Task[];
+  counts: Awaited<ReturnType<typeof openPage>>["counts"];
+  missed: Missed[];
+}> {
+  const page = async (token?: string, org?: string) => {
+    const read = await openPage(token, org);
+    if (
+      token === undefined &&
+      org === undefined &&
+      read.nextPageToken !== undefined
+    ) {
+      early({
+        tasks: read.tasks.map(taskModel),
+        counts: read.counts,
+        missed: [],
+      });
+    }
+    return read;
+  };
+  const read = await readEveryOrg(page, Infinity, asked);
   const tasks = merged(
     read.pages.flatMap((page) => page.tasks.map(taskModel)),
     read.alone.flatMap((part) =>
@@ -128,8 +153,11 @@ export function Inbox({
   // The organizations asked for again: held rather than state, so that
   // asking starts no read over and the rows there stay.
   const [asked] = useState(() => new Set<string>());
-  const readTasks = useCallback(() => readOpen(asked), [asked]);
+  // Drawn until the first read has every page.
+  const [first, setFirst] = useState<Open>();
+  const readTasks = useCallback(() => readOpen(asked, setFirst), [asked]);
   const open = usePolled(readTasks, INBOX_MS);
+  const tasks = open.data ?? first;
   const notices = useNotices(INBOX_MS, asked);
   const [selected, setSelected] = useState<Task>();
   const [hidden, setHidden] = useState(false);
@@ -142,7 +170,7 @@ export function Inbox({
       .find((row) => row.dataset.task === back)
       ?.focus();
   }, [back]);
-  const yours = open.data?.counts.yours ?? 0;
+  const yours = tasks?.counts.yours ?? 0;
   const unread = notices.data?.unread ?? 0;
 
   return (
@@ -177,7 +205,7 @@ export function Inbox({
         <TabsContent value="tasks" className="pb-2">
           <TaskList
             person={person}
-            open={open.data}
+            open={tasks}
             failed={!!open.failure}
             asked={asked}
             refresh={open.refresh}
@@ -243,7 +271,7 @@ function TaskList({
   select,
 }: {
   person: string;
-  open?: Awaited<ReturnType<typeof readOpen>>;
+  open?: Open;
   failed: boolean;
   asked: Set<string>;
   refresh: () => void;

@@ -450,6 +450,44 @@ describe("the menu's number", () => {
   });
 });
 
+describe("open tasks of more than one page", () => {
+  it("lists the first page while the next is on its way", async () => {
+    answerTasks([]);
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    const counts = {
+      yours: 2,
+      delivered: 0,
+      doing: 0,
+      waiting: 0,
+      done: 0,
+    };
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks`, async ({ request }) => {
+        if (new URL(request.url).search === "") {
+          return HttpResponse.json({
+            tasks: [coworkTask({ page: "p-review", title: "Review the plan" })],
+            counts,
+            nextPageToken: "next",
+          });
+        }
+        await held;
+        return HttpResponse.json({
+          tasks: [coworkTask({ page: "p-late", title: "The later one" })],
+          counts,
+        });
+      }),
+    );
+    inbox();
+    expect(await screen.findByText("Review the plan")).toBeInTheDocument();
+    expect(screen.queryByText("The later one")).toBeNull();
+
+    answer();
+    expect(await screen.findByText("The later one")).toBeInTheDocument();
+    expect(screen.getByText("Review the plan")).toBeInTheDocument();
+  });
+});
+
 describe("an organization the Inbox's lists are without", () => {
   const counts = { yours: 1, delivered: 0, doing: 0, waiting: 0, done: 0 };
   const none = { ...counts, yours: 0 };
