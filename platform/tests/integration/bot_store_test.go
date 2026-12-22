@@ -358,7 +358,6 @@ func TestBotStore_ReportsPresenceUnderTheFenceAndTheFloor(t *testing.T) {
 	status, _ = read()
 	assert.Equal(t, "working", status, "a change is kept however soon it comes")
 
-
 	assert.ErrorIs(t, s.ReportPresence(ctx, held, assigned.Epoch+1, presence.Doing{Status: presence.Away}, fence), bot.ErrStaleEpoch)
 	assert.ErrorIs(t, s.ReportPresence(ctx, grnOf("bot", "missing"), 1, presence.Doing{Status: presence.Away}, tokenless(grnOf("bot", "missing"))), bot.ErrBotNotFound)
 
