@@ -178,7 +178,7 @@ func serveAPI(cmd *cobra.Command) error {
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
-			identity.WithDevices(apppg.New(pool)))...)
+			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)))...)
 	if err != nil {
 		return err
 	}

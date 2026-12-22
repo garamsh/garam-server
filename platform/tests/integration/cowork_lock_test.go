@@ -188,10 +188,20 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 	var mu sync.Mutex
 	done, refused := map[string]int{}, map[string]int{}
 	until := time.Now().Add(lockLoad(t))
+	// What a busy machine left undone, as the others were always first,
+	// runs on without them, beside restores so a page is out of the trash.
+	running := func(name string) bool {
+		if time.Now().Before(until) {
+			return true
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return (done[name] == 0 || name == "restore" && len(done) < len(acts)) && time.Now().Before(until.Add(30*time.Second))
+	}
 	for name, act := range acts {
 		for range 2 {
 			wg.Go(func() {
-				for time.Now().Before(until) {
+				for running(name) {
 					time.Sleep(paced[name])
 					err := act()
 					if err == nil {

@@ -41,8 +41,10 @@ func (c *Client) Evaluate(
 	switch {
 	case err == nil:
 		return decision(resp), nil
-	case principalNotApplicable(err):
+	case refusedFor(err, principalNotApplicable):
 		return policydecision.Decision{Reasons: policydecision.Reasons{}}, nil
+	case refusedFor(err, actorNotSubjects):
+		return policydecision.Decision{}, policydecision.ErrActorNotSubjects
 	case errorx.KindOf(err) != errorx.KindUnknown:
 		// The question named no entity type: it was never asked.
 		return policydecision.Decision{}, err
@@ -171,7 +173,7 @@ func (c *Client) Evaluations(
 		// (ADR-0167).
 		_, err := c.evaluate(ctx, qs[i])
 		switch {
-		case principalNotApplicable(err):
+		case refusedFor(err, principalNotApplicable):
 			out[i] = policydecision.Decision{Reasons: policydecision.Reasons{}}
 		case err == nil, status.Code(err) == codes.InvalidArgument:
 			// Decided when asked alone, or refused for another cause:
@@ -194,24 +196,26 @@ func refused(d policydecision.Decision) bool {
 	return false
 }
 
-// causeReason and causeDomain name the refusal of a question whose
-// principal type the action does not apply to (ADR-0167).
+// The causes the service names a refusal by, in causeDomain:
+// principalNotApplicable is a question whose principal type the action
+// does not apply to (ADR-0167), and actorNotSubjects one whose actor is
+// not its subject's bot.
 const (
-	causeReason = "PRINCIPAL_NOT_APPLICABLE"
-	causeDomain = "garam.policy.v1"
+	principalNotApplicable = "PRINCIPAL_NOT_APPLICABLE"
+	actorNotSubjects       = "ACTOR_NOT_SUBJECTS"
+	causeDomain            = "garam.policy.v1"
 )
 
-// principalNotApplicable reports whether err is a refusal that names
-// that cause in an ErrorInfo detail. A refusal that names no cause, or
-// another, is not.
-func principalNotApplicable(err error) bool {
+// refusedFor reports whether err is a refusal that names cause in an
+// ErrorInfo detail. A refusal that names no cause, or another, is not.
+func refusedFor(err error, cause string) bool {
 	st, ok := status.FromError(err)
 	if !ok || st.Code() != codes.InvalidArgument {
 		return false
 	}
 	for _, d := range st.Details() {
 		if info, ok := d.(*errdetails.ErrorInfo); ok &&
-			info.GetReason() == causeReason && info.GetDomain() == causeDomain {
+			info.GetReason() == cause && info.GetDomain() == causeDomain {
 			return true
 		}
 	}

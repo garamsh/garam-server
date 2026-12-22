@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -37,12 +38,22 @@ func (s *Server) storeCall(r *http.Request) (*user.User, error) {
 
 // botStoreCall is storeCall for a route a registered bot calls as
 // itself: the person, or the bot whose credential the request carries
-// (ADR-0275).
+// (ADR-0275). A bot's delegated token is held to the actions it was
+// asked for, and none names an order a bot places as itself:
+// iam:product.order is a person's, for an organization. So no scope
+// admits one here (ADR-0374 decision 2).
 func (s *Server) botStoreCall(r *http.Request) (*user.User, error) {
 	if s.market == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "the Store is not configured")
 	}
-	return s.actor(r)
+	u, err := s.actor(r)
+	if err != nil {
+		return nil, err
+	}
+	if !u.OnBehalfOf.IsZero() {
+		return nil, identity.ErrInsufficientScope
+	}
+	return u, nil
 }
 
 func storeProductToAPI(o product.Offer, withIntro bool) apigen.StoreProduct {

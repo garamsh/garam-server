@@ -33,6 +33,21 @@ func (d devices) GetInstance(_ context.Context, g grn.GRN) (*app.Instance, error
 	return nil, app.ErrInstanceNotFound
 }
 
+func (d devices) ListKeys(_ context.Context, g grn.GRN) ([]app.Key, error) {
+	if d[g] {
+		return []app.Key{{Instance: g, KID: "k-1", State: app.KeyStateActive}}, nil
+	}
+	return nil, app.ErrInstanceNotFound
+}
+
+// keyedDevice is one instance holding keys.
+type keyedDevice struct {
+	devices
+	keys []app.Key
+}
+
+func (d keyedDevice) ListKeys(context.Context, grn.GRN) ([]app.Key, error) { return d.keys, nil }
+
 // acceptor is a bot token, the key it is bound to, and the issuer
 // reading it.
 type acceptor struct {
@@ -97,7 +112,7 @@ func TestAcceptDelegation_AcceptsTheBotsTokenBesideAProofOfItsKey(t *testing.T) 
 		AcceptDelegation(context.Background(), presenting(t, token, a.proof), botRoute, token)
 	require.NoError(t, err)
 	assert.Equal(t, identity.Accepted{Owner: ada, Bot: personsBot, ClientID: instance.String(), SessionID: "sid-cli",
-		Scope: []string{"codehub:repo.read"}, KeyThumbprint: a.proof.Thumbprint(t)}, got)
+		Scope: []string{"codehub:repo.read"}, KeyThumbprint: a.proof.Thumbprint(t), IssuedAt: noon}, got)
 }
 
 // TestAcceptDelegation_RefusesWhatIsNotTheBotsTokenForThisRoute holds
@@ -166,6 +181,49 @@ func TestAcceptDelegation_ReadsAClustersDeviceFromItsInstance(t *testing.T) {
 	_, err = a.issuer(t, liveSessions(), nil, botOwners()).
 		AcceptDelegation(context.Background(), presenting(t, token, a.proof), botRoute, token)
 	assert.ErrorIs(t, err, identity.ErrDelegationRefused, "no device records read")
+}
+
+// TestStillAccepted_ReadsTheKeyTheDeviceAskedWith holds the device
+// switch of a request held open: a cluster's key withdrawn since the
+// token was issued ends it, by hand or by a rotation, and one withdrawn
+// before does not; a desktop's session holds its key; and the token's
+// expiry alone ends neither.
+func TestStillAccepted_ReadsTheKeyTheDeviceAskedWith(t *testing.T) {
+	at := func(d time.Duration) *time.Time { v := noon.Add(d); return &v }
+	live := app.Key{KID: "k-live", State: app.KeyStateActive}
+	cluster := identity.Accepted{Owner: acme, Bot: orgBot, ClientID: instance.String(), IssuedAt: noon}
+	desktop := identity.Accepted{Owner: ada, Bot: personsBot, ClientID: instance.String(), SessionID: "sid-cli", IssuedAt: noon}
+	longAgo := cluster
+	longAgo.IssuedAt = noon.Add(-24 * time.Hour)
+	keyed := func(key string) *sessions {
+		s := sessionOf(ada, "sid-cli")
+		s.byToken["x"].Key = key
+		return s
+	}
+	for name, tc := range map[string]struct {
+		asked    identity.Accepted
+		sessions *sessions
+		keys     []app.Key
+		refused  bool
+	}{
+		"a cluster's live key":                {cluster, liveSessions(), []app.Key{live}, false},
+		"a token long past its expiry":        {longAgo, liveSessions(), []app.Key{live}, false},
+		"a key withdrawn since":               {cluster, liveSessions(), []app.Key{live, {State: app.KeyStateRevoked, RevokedAt: at(time.Minute)}}, true},
+		"a key withdrawn as it was signed":    {cluster, liveSessions(), []app.Key{live, {State: app.KeyStateRevoked, RevokedAt: at(-time.Second)}}, true},
+		"a key withdrawn before":              {cluster, liveSessions(), []app.Key{live, {State: app.KeyStateRevoked, RevokedAt: at(-time.Hour)}}, false},
+		"a rotation that ended since":         {cluster, liveSessions(), []app.Key{live, {State: app.KeyStateRevoked, RetiresAt: at(time.Minute)}}, true},
+		"a rotation that is not over":         {cluster, liveSessions(), []app.Key{live, {State: app.KeyStateRetiring, RetiresAt: at(time.Hour)}}, false},
+		"a desktop's session with its key":    {desktop, keyed("thumbprint"), nil, false},
+		"a desktop's session without its key": {desktop, keyed(""), nil, true},
+	} {
+		err := newAcceptor(t).issuer(t, tc.sessions, keyedDevice{devices{instance: true}, tc.keys}, botOwners()).
+			StillAccepted(context.Background(), tc.asked)
+		if tc.refused {
+			assert.ErrorIs(t, err, identity.ErrDelegationRefused, name)
+			continue
+		}
+		assert.NoError(t, err, name)
+	}
 }
 
 // TestAcceptDelegation_SpendsTheProofOnlyOnceTheRestHolds: a request

@@ -106,7 +106,8 @@ func newAccessWorld(t *testing.T) *accessWorld {
 
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskSessions{owner: w.user("ada")}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(regs, orgs, noPersonalBots{}), identity.WithDevices(apppg.New(p)))
+		identity.WithBotOwners(regs, orgs, noPersonalBots{}), identity.WithDevices(apppg.New(p)),
+		identity.WithPlacedBots(botpg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
 

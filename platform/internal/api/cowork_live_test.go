@@ -209,22 +209,25 @@ func (b switchedBots) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, erro
 // TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff holds
 // that a stream a bot opened with its delegated token, still allowed by
 // the policy, ends at the next keep-alive once the bot is switched off,
-// its owner suspended or the session of its device cut, and goes on
-// while none is.
+// its owner suspended, or the session or the key of its device taken,
+// and goes on while none is.
 func TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff(t *testing.T) {
 	prev := api.SetLiveKeepAlive(20 * time.Millisecond)
 	t.Cleanup(func() { api.SetLiveKeepAlive(prev) })
-	for name, turn := range map[string]func(t *testing.T, d delegatedRead, off, cut *atomic.Bool){
-		"the bot is switched off":     func(_ *testing.T, _ delegatedRead, off, _ *atomic.Bool) { off.Store(true) },
-		"the device's session is cut": func(_ *testing.T, _ delegatedRead, _, cut *atomic.Bool) { cut.Store(true) },
-		"the owner is suspended": func(t *testing.T, d delegatedRead, _, _ *atomic.Bool) {
+	const clusterKeyWithdrawn = "the cluster's key is withdrawn"
+	for name, turn := range map[string]func(t *testing.T, d delegatedRead, off, cut, unkeyed *atomic.Bool){
+		"the bot is switched off":     func(_ *testing.T, _ delegatedRead, off, _, _ *atomic.Bool) { off.Store(true) },
+		"the device's session is cut": func(_ *testing.T, _ delegatedRead, _, cut, _ *atomic.Bool) { cut.Store(true) },
+		"the desktop's key is taken":  func(_ *testing.T, _ delegatedRead, _, _, unkeyed *atomic.Bool) { unkeyed.Store(true) },
+		clusterKeyWithdrawn:           func(_ *testing.T, _ delegatedRead, _, _, unkeyed *atomic.Bool) { unkeyed.Store(true) },
+		"the owner is suspended": func(t *testing.T, d delegatedRead, _, _, _ *atomic.Bool) {
 			_, err := d.f.orgs.SuspendMember(testCtx(t), orgGRNOf(d.f.slug), userGRNOf("member-sub"), "")
 			require.NoError(t, err)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			off, cut := &atomic.Bool{}, &atomic.Bool{}
-			d := newDelegatedReadHolding(t, deskSession{cut: cut}, switchedBots{off: off})
+			off, cut, unkeyed := &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}
+			d := newDelegatedReadHolding(t, deskSession{cut: cut, unkeyed: unkeyed}, switchedBots{off: off})
 			feed := feedStub{events: make(chan document.LiveEvent, 4)}
 			d.f.server.WithLive(&liveStub{}, feed)
 			srv := httptest.NewServer(d.f.handler)
@@ -235,6 +238,9 @@ func TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff(t *testing.T)
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
 			require.NoError(t, err)
 			token := d.issue(t)
+			if name == clusterKeyWithdrawn {
+				token = d.issueCluster(t)
+			}
 			req.Header.Set("Authorization", dpop.TokenType+" "+token)
 			claims := dpoptest.Claims(http.MethodGet, "https://garam.test/api"+path, time.Now())
 			claims["ath"] = dpop.TokenHash(token)
@@ -248,7 +254,7 @@ func TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff(t *testing.T)
 			for range 3 {
 				require.True(t, lines.Scan(), "control: the stream is kept alive while every switch is on")
 			}
-			turn(t, d, off, cut)
+			turn(t, d, off, cut, unkeyed)
 			for lines.Scan() {
 			}
 			assert.NoError(t, lines.Err(), "the server ends the stream; the bot did not give up")

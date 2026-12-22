@@ -594,6 +594,10 @@ async fn an_actor_whose_bot_is_not_the_subjects_is_refused() {
             "{name}: {}",
             refused.message()
         );
+        assert!(
+            String::from_utf8_lossy(refused.details()).contains("ACTOR_NOT_SUBJECTS"),
+            "{name}: the cause is named beside the message"
+        );
     }
     // The controls: the subject's own bot, whether a member's or the
     // organization's.

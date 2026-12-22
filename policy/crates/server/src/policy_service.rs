@@ -190,7 +190,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     /// where the subject is that organization. A bot the store does not
     /// hold is nobody's, so the question is refused.
     async fn check_owner(&self, subject: &EntityRef<'_>, bot: &str) -> Result<(), ServiceError> {
-        const NOT_OWNED: ServiceError = ServiceError::Actor("its bot is not the subject's");
+        const NOT_OWNED: ServiceError = ServiceError::ActorNotSubjects;
         let uid = |entity_type: &str, id: &str| {
             EntityTypeName::from_str(entity_type)
                 .map(|name| EntityUid::from_type_name_and_id(name, EntityId::new(id)))

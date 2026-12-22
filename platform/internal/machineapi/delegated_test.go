@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
@@ -24,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	botreg "github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/grn"
@@ -37,6 +40,7 @@ var (
 	deskDev       = grn.New("acme", "instance", "one")
 	deskOtherPeer = grn.New(grn.RootOwner, "bot", "peer-2")
 	deskPeer      = grn.New(grn.RootOwner, "bot", "peer-1")
+	clusterPeer   = grn.New("acme", "bot", "decl-b")
 )
 
 type noRegistrations struct{}
@@ -88,6 +92,20 @@ type delegatedServer struct {
 	messages *messageService
 	events   *credentialEvents
 	policy   *decider
+	// clusterToken is the token of a bot an organization declares, for
+	// the organization, and declared whether its declaration is live.
+	clusterToken string
+	declared     *placedBot
+}
+
+// placedBot is the declaration of the organization's one bot.
+type placedBot struct{ live bool }
+
+func (d *placedBot) BotPlace(context.Context, grn.GRN) (grn.GRN, error) {
+	if !d.live {
+		return grn.GRN{}, bot.ErrBotNotFound
+	}
+	return connectedGRN, nil
 }
 
 func serveDelegated(t *testing.T, sessions deskSessions, off bool) delegatedServer {
@@ -99,10 +117,11 @@ func serveDelegated(t *testing.T, sessions deskSessions, off bool) delegatedServ
 func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...string) delegatedServer {
 	t.Helper()
 	signing := newMachineKey(t)
-	store := dpoptest.NewStore(nil)
+	store, declared := dpoptest.NewStore(nil), &placedBot{}
 	proofs := dpop.NewVerifier(store, nil)
 	issuer, err := identity.NewIssuer(garamIdentifier, signing, sessions, nil,
-		identity.WithDPoP(proofs), identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{off: off}))
+		identity.WithDPoP(proofs), identity.WithBotOwners(noRegistrations{}, noMembers{}, personalBots{off: off}),
+		identity.WithDevices(connectedInstances{}), identity.WithPlacedBots(declared))
 	require.NoError(t, err)
 	key := dpoptest.NewKey(t)
 	// The token is issued while everything stands and read after the
@@ -116,6 +135,11 @@ func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...
 		Lifetime: signer.MaxDelegationLifetime,
 	})
 	require.NoError(t, err)
+	cluster, err := signedBy.IssueDelegation(context.Background(), identity.Delegation{
+		Owner: clusterOwner, Bot: clusterBot, Audience: garamIdentifier, Scope: scope,
+		ClientID: connectedGRN.String(), KeyThumbprint: key.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime,
+	})
+	require.NoError(t, err)
 
 	messages, events := &messageService{}, &credentialEvents{}
 	recipient := deskPeer
@@ -124,10 +148,10 @@ func serveDelegatedWith(t *testing.T, sessions deskSessions, off bool, scope ...
 	srv := machineapi.NewServer(&botService{}, nil, messages, unwatched(t), nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
 		WithIdentity(issuer, nil).
-		WithSendPolicy(policy, holding(recipient, deskOtherPeer)).
+		WithSendPolicy(policy, holding(recipient, deskOtherPeer, clusterPeer)).
 		WithCredentialAudit(events)
 	base, client := serveTLS(t, srv, connectedGRN)
-	return delegatedServer{base: base, client: client, key: key, token: issued.Token,
+	return delegatedServer{base: base, client: client, key: key, token: issued.Token, clusterToken: cluster.Token, declared: declared,
 		messages: messages, events: events, policy: policy}
 }
 
@@ -268,4 +292,27 @@ func TestBotMailbox_ABotsTokenIsRefusedOnAnotherBotsMailbox(t *testing.T) {
 	status, _, _ := d.do(t, http.MethodPost, mailboxOf(deskBot), "", d.key)
 	assert.Equal(t, http.StatusNoContent, status, "control: its own mailbox")
 	require.Len(t, d.messages.calls, 1)
+}
+
+// TestPostMessage_ABotThePolicyServiceRefusesIsReadInGaramsRecords
+// holds the same at a message's send: 403 where the declaration of the
+// refused bot was deleted, and 503 where it is live or the service was
+// not reached.
+func TestPostMessage_ABotThePolicyServiceRefusesIsReadInGaramsRecords(t *testing.T) {
+	d := serveDelegated(t, deskSessions{}, false)
+	d.token = d.clusterToken
+	body := `{"recipient":"` + clusterPeer.String() + `","idempotencyKey":"k-1","body":"hello"}`
+
+	d.policy.err = policydecision.ErrActorNotSubjects
+	status, answer, _ := d.do(t, http.MethodPost, "/messages", body, d.key)
+	assert.Equal(t, http.StatusForbidden, status, "deleted: "+answer)
+
+	d.declared.live = true
+	status, answer, _ = d.do(t, http.MethodPost, "/messages", body, d.key)
+	assert.Equal(t, http.StatusServiceUnavailable, status, "not heard of: "+answer)
+
+	d.declared.live, d.policy.err = false, errors.New("policy service unreachable")
+	status, answer, _ = d.do(t, http.MethodPost, "/messages", body, d.key)
+	assert.Equal(t, http.StatusServiceUnavailable, status, "not reached: "+answer)
+	assert.Empty(t, d.messages.calls)
 }
