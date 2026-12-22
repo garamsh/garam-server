@@ -153,11 +153,11 @@ var sealedTables = []table{
 	onNode("cowork_live_states", "node_id", "t.node_id", "0", "t.revision::text", column{"state", colLiveState, asBytes}),
 	onNode("cowork_live_updates", "node_id", "t.node_id", "t.revision", "t.revision::text", column{"data", colLiveUpdate, asBytes}),
 	onNode("cowork_live_checkpoints", "node_id", "t.node_id", "t.revision", "t.revision::text", column{"state", colCheckpoint, asGiven}),
-	onNode("cowork_comments", "node_id", "t.id", "0", "t.id::text", column{"body", colComment, asText}),
+	onNode("cowork_comments", "node_id", "t.id", "0", "t.id::text", column{"body", colComment, asText}, column{"place", colPlace, asGiven}),
 	{
 		name: "cowork_comments", from: "cowork_comments t JOIN cowork_copies c ON c.id = t.copy_id", lock: "c, t",
 		owner: "c.owner_grn", person: true, page: "t.copy_id", key: "t.id", sub: "0", row: "t.id::text", resize: resizeCopy,
-		columns: []column{{"body", colComment, asText}},
+		columns: []column{{"body", colComment, asText}, {"place", colPlace, asGiven}},
 	},
 	onNode("cowork_room_messages", "room_id", "t.id", "0", "t.id::text", column{"body", colMessage, asText}),
 	onNode("cowork_runs", "node_id", "t.id", "0", "t.id::text", column{"note", colRunNote, asText}),
@@ -168,7 +168,7 @@ var sealedTables = []table{
 	{
 		name: "cowork_copies", from: "cowork_copies t", lock: "t",
 		owner: "t.owner_grn", person: true, page: "t.id", key: "t.id", sub: "0", row: "''", counted: 2,
-		beside:  " + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body))) FROM cowork_comments k WHERE k.copy_id = t.id), 0)",
+		beside:  " + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body)) + coalesce(octet_length(k.place), 0)) FROM cowork_comments k WHERE k.copy_id = t.id), 0)",
 		columns: []column{{"name", colCopyName, asText}, {"body", colCopyBody, asText}},
 	},
 }

@@ -2979,3 +2979,10 @@ ADRs:
   in its declaration; its scope is a list that holds
   `iam:message.send` alone, and every other check of the exchange
   stands; amends 0362 decision 4; accepted
+- [0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
+  — a conversation on a Cowork page is held to the Yjs IDs of the first
+  and last character of its words, and on a copy to offsets every write
+  of its body carries; the place is sealed in its first comment's row
+  with its body; the store says whom a comment tells and nobody asked
+  about, and the API asks the policy service and writes again; a bot's
+  mention asks `iam:message.send`; builds garam's ADR-0379; accepted

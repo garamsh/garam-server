@@ -156,7 +156,7 @@ func TestCoworkAccess_ACopyIsReadWhileBothAreActiveInOneOrganization(t *testing.
 		require.NoError(t, err)
 		_, one := store.SharedPage(ctx, bob, share)
 		_, change := store.ChangeShared(ctx, bob, share, "by bob\n", 99)
-		_, comment := store.CommentShared(ctx, bob, share, "nice")
+		_, comment := sayShared(ctx, store, bob, share, "nice")
 		if len(shared) == 1 {
 			require.NoError(t, one)
 			require.ErrorIs(t, change, document.ErrCopyVersion)

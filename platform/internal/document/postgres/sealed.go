@@ -51,6 +51,7 @@ const (
 	colLiveUpdate = "cowork_live_updates.data"
 	colCheckpoint = "cowork_live_checkpoints.state"
 	colComment    = "cowork_comments.body"
+	colPlace      = "cowork_comments.place"
 	colMessage    = "cowork_room_messages.body"
 	colRunNote    = "cowork_runs.note"
 	colWakeWho    = "cowork_wakes.who"
@@ -913,31 +914,69 @@ func (q *queries) openRoomMessage(ctx context.Context, org grn.GRN, room pgtype.
 	return document.RoomMessage{ID: id, Sender: r.SenderGrn, Body: body, SentAt: r.SentAt.Time}, err
 }
 
-// sealComment seals a comment on the page or the copy on, which owner
-// has, under an identifier of its own.
-func (q *queries) sealComment(ctx context.Context, owner seal.Owner, on pgtype.UUID, body string) (id pgtype.UUID, version int32, sealed []byte, err error) {
-	page, err := q.writePage(ctx, owner, uuidString(on))
-	if err != nil {
-		return pgtype.UUID{}, 0, nil, err
-	}
-	id = newID()
-	sealed, err = sealText(page, seal.Place{Column: colComment, Row: uuidString(id)}, body)
-	return id, page.Version(), sealed, err
+// saidRow is a comment as every query of one answers it.
+type saidRow = db.LockCommentRow
+
+// sealedComment is what a comment's row keeps sealed, under one version.
+type sealedComment struct {
+	version     int32
+	body, place []byte
 }
 
-// openComments reads the comments on the page or the copy on, turning
-// them from newest first into oldest first.
-func (q *queries) openComments(ctx context.Context, owner seal.Owner, on pgtype.UUID, rows []commentRow) ([]document.Comment, error) {
-	out := make([]document.Comment, len(rows))
-	for i, r := range rows {
-		id := uuidString(r.ID)
-		body, err := q.openText(ctx, owner, uuidString(on), r.KeyVersion, seal.Place{Column: colComment, Row: id}, r.Body, r.BodySealed)
-		if err != nil {
-			return nil, err
-		}
-		out[len(rows)-1-i] = document.Comment{ID: id, Author: r.AuthorGrn, Name: r.Name, Bot: r.Bot, Body: body, At: r.CreatedAt.Time}
+// size is the bytes the row counts.
+func (c sealedComment) size() int64 { return int64(len(c.body) + len(c.place)) }
+
+// sealComment seals the comment id on the page or the copy on, which
+// owner has, with the place of the conversation it began, nil for none.
+func (q *queries) sealComment(ctx context.Context, owner seal.Owner, on, id pgtype.UUID, body string, place *document.Place) (sealedComment, error) {
+	page, err := q.writePage(ctx, owner, uuidString(on))
+	if err != nil {
+		return sealedComment{}, err
 	}
-	return out, nil
+	out := sealedComment{version: page.Version()}
+	if out.body, err = sealText(page, seal.Place{Column: colComment, Row: uuidString(id)}, body); err != nil || place == nil {
+		return out, err
+	}
+	raw, err := encode(place)
+	if err != nil {
+		return sealedComment{}, err
+	}
+	out.place, err = page.Seal(seal.Place{Column: colPlace, Row: uuidString(id)}, raw)
+	return out, err
+}
+
+// openComment reads a comment on the page or the copy on off its row,
+// with the place of the conversation it began, nil where it has none or
+// the query left it out.
+func (q *queries) openComment(ctx context.Context, owner seal.Owner, on pgtype.UUID, r saidRow) (document.Comment, *document.Place, error) {
+	id := uuidString(r.ID)
+	values := []value{{seal.Place{Column: colComment, Row: id}, []byte(r.Body), r.BodySealed}}
+	if r.Place != nil {
+		values = append(values, value{seal.Place{Column: colPlace, Row: id}, r.Place, r.Place})
+	}
+	held, err := q.open(ctx, owner, uuidString(on), r.KeyVersion, values...)
+	if err != nil {
+		return document.Comment{}, nil, err
+	}
+	c := document.Comment{
+		ID: id, Thread: uuidString(r.ThreadID), Author: r.AuthorGrn, Name: r.Name, Bot: r.Bot, Body: string(held[0]),
+		At: r.CreatedAt.Time, Deleted: r.Deleted,
+	}
+	if r.EditedAt.Valid {
+		at := r.EditedAt.Time
+		c.EditedAt = &at
+	}
+	if r.ResolvedAt.Valid {
+		c.Resolved = &document.Resolution{By: r.ResolvedBy.String, Name: r.ResolvedName, At: r.ResolvedAt.Time}
+	}
+	if r.Place == nil {
+		return c, nil, nil
+	}
+	var place document.Place
+	if err := json.Unmarshal(held[1], &place); err != nil {
+		return document.Comment{}, nil, errorx.New(errorx.KindInternal, "read a comment's place")
+	}
+	return c, &place, nil
 }
 
 // sealCopy seals the name and the body of the copy id, which owner has.

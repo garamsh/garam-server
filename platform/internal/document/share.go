@@ -43,11 +43,6 @@ const (
 const (
 	// MaxShares is the most recipients one page has.
 	MaxShares = 50
-	// MaxCommentBytes is the longest comment.
-	MaxCommentBytes = 8 << 10
-	// PageComments is how many of a page's latest comments a read of it
-	// answers, oldest first.
-	PageComments = 200
 	// MaxSourceRunes is the longest node ID a PC names its page by.
 	MaxSourceRunes = 100
 	// PersonalLimitBytes is what a person's shared copies and their
@@ -86,8 +81,6 @@ var (
 	// page than they hold (ADR-0373).
 	ErrMoveGains = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.move_gains",
 		"moving this page there would let you manage it: ask someone who manages it to move it", nil)
-	ErrComment = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.comment",
-		fmt.Sprintf("a comment is 1 byte to %d KiB of text", MaxCommentBytes>>10), map[string]string{"kib": strconv.Itoa(MaxCommentBytes >> 10)})
 	// ErrUnknownShare is a share that does not exist or is not the
 	// caller's: the answer is the same.
 	ErrUnknownShare = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_share", "nothing is shared with you here", nil)
@@ -100,6 +93,10 @@ var (
 	// not its latest: the copy keeps no history to merge it against.
 	ErrCopyVersion = errorx.NewWithCode(errorx.KindAborted, "cowork.copy_version",
 		"the shared page changed since you read it: read it again and write over the latest", nil)
+	// ErrCopyComments is a deletion that names a revision of the copy's
+	// comments that is not the latest (garam ADR-0379).
+	ErrCopyComments = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.copy_comments",
+		"something was said on the shared page since you read its comments: read them again", nil)
 	ErrPersonalFull = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.personal_full",
 		fmt.Sprintf("shared personal pages hold at most %d MiB", PersonalLimitBytes>>20),
 		map[string]string{"mib": strconv.Itoa(PersonalLimitBytes >> 20)})
@@ -193,17 +190,6 @@ type Sharing struct {
 	Recipients  []Recipient
 }
 
-// Comment is one thing said about a shared page.
-type Comment struct {
-	ID     string
-	Author string
-	// Name is the author's nickname or the bot's name.
-	Name string
-	Bot  bool
-	Body string
-	At   time.Time
-}
-
 // Copy is the copy of a personal page kept here while it is shared.
 // Source is the page's node ID on its owner's PC.
 type Copy struct {
@@ -219,6 +205,8 @@ type Copy struct {
 	SyncedAt  time.Time
 	Shares    []Share
 	Comments  []Comment
+	// Said is the state of its comments.
+	Said CommentsState
 }
 
 // CopyWrite is what the owner's PC sends of a shared page: its name and
@@ -261,6 +249,8 @@ type SharedPage struct {
 	ChangedAt time.Time
 	SharedAt  time.Time
 	Comments  []Comment
+	// Said is the state of its comments.
+	Said CommentsState
 }
 
 // PublishedPage is a published page as anyone reads it.
@@ -274,6 +264,8 @@ type PublishedPage struct {
 // ShareStore keeps who pages are shared with, what is published, the
 // copies of shared personal pages and what is said about them.
 type ShareStore interface {
+	CommentStore
+
 	// Sharing answers who an organization's page is shared with.
 	Sharing(ctx context.Context, org grn.GRN, id string) (Sharing, error)
 	// SetShares makes shares who the page is shared with, by is who
@@ -302,11 +294,6 @@ type ShareStore interface {
 	// Published answers the page published at token, unless it is under a
 	// restriction it was not published under.
 	Published(ctx context.Context, token string) (PublishedPage, error)
-	// NodeComments answers the latest comments on an organization's page.
-	NodeComments(ctx context.Context, org grn.GRN, id string) ([]Comment, error)
-	// CommentNode says something about an organization's page.
-	CommentNode(ctx context.Context, org grn.GRN, author, id, body string) (Comment, error)
-
 	// Copies answers the owner's shared copies, without bodies, and the
 	// bytes they hold.
 	Copies(ctx context.Context, owner string) ([]Copy, int64, error)
@@ -314,12 +301,12 @@ type ShareStore interface {
 	Copy(ctx context.Context, owner, source string) (Copy, error)
 	// PutCopy makes the copy of the page source or brings it in step.
 	PutCopy(ctx context.Context, owner, source string, w CopyWrite) (Copy, error)
-	// DeleteCopy deletes a copy, which stops sharing its page.
-	DeleteCopy(ctx context.Context, owner, source string) error
+	// DeleteCopy deletes a copy, which stops sharing its page. Where kept
+	// is given it is the revision of the comments the owner has kept, and
+	// ErrCopyComments refuses one that is not the copy's.
+	DeleteCopy(ctx context.Context, owner, source string, kept *int64) error
 	// SetCopyShares makes shares who the copy is shared with.
 	SetCopyShares(ctx context.Context, owner, source string, shares []ShareDraft) (Copy, error)
-	// CommentCopy says something about a copy as its owner.
-	CommentCopy(ctx context.Context, owner, source, body string) (Comment, error)
 	// Recipients answers who the owner may share a personal page with:
 	// the people and active bots of the organizations the owner is in.
 	Recipients(ctx context.Context, owner string) ([]Recipient, error)
@@ -332,8 +319,6 @@ type ShareStore interface {
 	// ChangeShared writes a shared page's body as a recipient who may
 	// edit it, over version.
 	ChangeShared(ctx context.Context, recipient, share, body string, version int) (SharedPage, error)
-	// CommentShared says something about a shared page as its recipient.
-	CommentShared(ctx context.Context, recipient, share, body string) (Comment, error)
 }
 
 // ShareDrafts checks who a page is to be shared with: each once, at
@@ -434,14 +419,6 @@ func Managed(shares []ShareDraft) bool {
 		}
 	}
 	return false
-}
-
-// CommentBody checks a comment.
-func CommentBody(s string) (string, error) {
-	if strings.TrimSpace(s) == "" || len(s) > MaxCommentBytes || !text(s) {
-		return "", ErrComment
-	}
-	return s, nil
 }
 
 // CopySource checks the node ID a PC names its shared page by.

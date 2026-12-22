@@ -783,21 +783,6 @@ SELECT n.title, n.title_sealed, n.body, n.body_sealed, n.key_version, n.kind, (n
 FROM cowork_publications p JOIN cowork_nodes n ON n.id = p.node_id JOIN orgs o ON o.grn = n.org_grn
 WHERE p.token = @token;
 
--- name: ListNodeComments :many
--- The latest comments on a node, newest first; the store turns them.
-SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       k.body, k.body_sealed, k.key_version, k.created_at
-FROM cowork_comments k
-LEFT JOIN users u ON u.grn = k.author_grn
-LEFT JOIN registered_bots b ON b.grn = k.author_grn
-WHERE k.node_id = @node_id
-ORDER BY k.seq DESC LIMIT @max;
-
--- name: InsertNodeComment :one
-INSERT INTO cowork_comments (id, node_id, author_grn, body, key_version, body_sealed)
-VALUES (@id, @node_id, @author_grn, '', @key_version, @body_sealed)
-RETURNING id, created_at;
-
 -- name: ParticipantName :one
 -- A person's nickname or a bot's name, for what they just wrote.
 SELECT coalesce((SELECT u.nickname FROM users u WHERE u.grn = @grn), (SELECT b.name FROM registered_bots b WHERE b.grn = @grn), '')::text AS name,
@@ -836,10 +821,10 @@ SET name = '', body = '', key_version = @key_version, name_sealed = @name_sealed
 WHERE id = @id;
 
 -- name: RefreshCopySize :one
--- A copy's size: its name, body and comments.
+-- A copy's size: its name, body and comments with their places.
 UPDATE cowork_copies
 SET size = coalesce(octet_length(name_sealed), octet_length(name)) + coalesce(octet_length(body_sealed), octet_length(body))
-         + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body))) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
+         + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body)) + coalesce(octet_length(k.place), 0)) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
 WHERE cowork_copies.id = @id
 RETURNING size;
 
@@ -861,20 +846,6 @@ DELETE FROM cowork_shares WHERE copy_id = @copy_id AND NOT (recipient_grn = ANY(
 -- name: PutCopyShare :exec
 INSERT INTO cowork_shares (copy_id, recipient_grn, role, shared_by) VALUES (@copy_id, @recipient_grn, @role, @shared_by)
 ON CONFLICT (copy_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role;
-
--- name: ListCopyComments :many
-SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       k.body, k.body_sealed, k.key_version, k.created_at
-FROM cowork_comments k
-LEFT JOIN users u ON u.grn = k.author_grn
-LEFT JOIN registered_bots b ON b.grn = k.author_grn
-WHERE k.copy_id = @copy_id
-ORDER BY k.seq DESC LIMIT @max;
-
--- name: InsertCopyComment :one
-INSERT INTO cowork_comments (id, copy_id, author_grn, body, key_version, body_sealed)
-VALUES (@id, @copy_id, @author_grn, '', @key_version, @body_sealed)
-RETURNING id, created_at;
 
 -- name: CopyRecipients :many
 -- Who the owner may share a personal page with: the other members and

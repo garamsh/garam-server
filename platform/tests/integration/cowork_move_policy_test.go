@@ -33,9 +33,10 @@ func (w *accessWorld) inTrash(id string) bool {
 }
 
 // TestDocumentAccess_APageAloneIsWrittenAndNotMovedNorDeleted holds that
-// who has a page alone, by a task given to them, changes what it says and
-// nothing of where it stands or what is under it, and that who has what
-// is under it too does both (ADR-0381 decision 5).
+// who has a page alone, by a task given to them, changes what it says,
+// comments on it, and changes nothing of where it stands or what is
+// under it, and that who has what is under it too does both (ADR-0381
+// decision 5).
 func TestDocumentAccess_APageAloneIsWrittenAndNotMovedNorDeleted(t *testing.T) {
 	for name, listed := range map[string]bool{"open to all to view": false, "shared only to those listed": true} {
 		t.Run(name, func(t *testing.T) {
@@ -51,6 +52,10 @@ func TestDocumentAccess_APageAloneIsWrittenAndNotMovedNorDeleted(t *testing.T) {
 			require.Equal(t, http.StatusOK, status, out)
 			_, page := w.as("bob", http.MethodGet, pages+"/"+id, nil)
 			require.Equal(t, http.StatusOK, w.edit("bob", page), "control: bob writes it")
+			status, out = w.as("bob", http.MethodPost, nodes+"/"+id+"/comments", map[string]any{"body": "noted"})
+			assert.Equal(t, http.StatusCreated, status, "bob comments on it: %v", out)
+			status, out = w.as("bob", http.MethodPost, nodes+"/"+child+"/comments", map[string]any{"body": "noted"})
+			assert.NotEqual(t, http.StatusCreated, status, "and on nothing under it: %v", out)
 			under := w.roleOf("bob", child)
 
 			alone := func(what string, status int, out map[string]any) {

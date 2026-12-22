@@ -21,7 +21,7 @@ func countedBytes(t *testing.T, l liveWorld, when string) {
 		WHERE b.bytes IS DISTINCT FROM n.size
 			+ coalesce((SELECT sum(size) FROM cowork_node_versions WHERE node_id = n.id), 0)
 			+ coalesce((SELECT sum(coalesce(octet_length(body_sealed), octet_length(body))) FROM cowork_room_messages WHERE room_id = n.id), 0)
-			+ coalesce((SELECT sum(coalesce(octet_length(body_sealed), octet_length(body))) FROM cowork_comments WHERE node_id = n.id), 0)
+			+ coalesce((SELECT sum(coalesce(octet_length(body_sealed), octet_length(body)) + coalesce(octet_length(to_jsonb(k)->>'place') / 2 - 1, 0)) FROM cowork_comments k WHERE node_id = n.id), 0)
 			+ coalesce((SELECT sum(coalesce(octet_length(state_sealed), octet_length(state))) FROM cowork_live_states WHERE node_id = n.id), 0)
 			+ coalesce((SELECT sum(coalesce(octet_length(data_sealed), octet_length(data))) FROM cowork_live_updates WHERE node_id = n.id), 0)
 			+ coalesce((SELECT sum(octet_length(state)) FROM cowork_live_checkpoints WHERE node_id = n.id), 0)
@@ -61,7 +61,7 @@ func TestCoworkHistory_WhatAPageHoldsIsCountedAsItIsWritten(t *testing.T) {
 	require.NoError(t, err)
 	assert.Greater(t, after, before)
 
-	_, err = l.store.CommentNode(ctx, l.w.org, ada, id, "noted")
+	_, err = l.store.Comment(ctx, onPage(l.w.org, id), ada, onWords("noted", "TWO"), document.CommentTelling{})
 	require.NoError(t, err)
 	countedBytes(t, l, "a comment")
 	_, _, err = l.takeBack(t, ada, id, document.TakeBack{Principal: bob, Since: 2, Note: "undo"})

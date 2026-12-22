@@ -528,6 +528,11 @@ and not in the same place on every surface.
   on a parent object — a group's or project's members, an operator's
   keys — are not filtered: the
   parent's read is what decides them.
+- **A Cowork page's conversations are paged, its comments are not.**
+  The comment lists page through `threads`, the last said in first, and
+  carry the latest 200 `comments` on the first page alone. `threads` is
+  always there, `[]` where nobody said anything
+  ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)).
 - **A caller's own teams are one filtered list.** `listGroups` with
   `member=me` answers only the groups the signed-in caller belongs to,
   ordered, paged and filtered as the unfiltered list is, and authorized
@@ -881,8 +886,7 @@ hold operations of a change that has not landed.
 change that builds one takes it off. An operation on the list has no
 route. A part of a request to an operation garam does serve, that garam
 does not build, is refused with 501 where passing over it would do
-something else than was asked: a comment in a conversation or on some
-words, and the revision a copy is deleted over.
+something else than was asked.
 
 **Nor does it cover the two specifications against each other.**
 `BotProvisioningState` and `ProvisioningState` describe one stored
@@ -1123,3 +1127,6 @@ document owes an update.
 - [ADR-0186](./adr/0186-the-cluster-connection-routes-are-served-from-the-interfaces-own-specification-vendored-at-a-pinned-commit.md)
   — the paths under `/cluster-connection/v1alpha1/` are served from
   garam-bot-operator's specification, vendored at a pinned commit
+- [ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
+  — a comment on a Cowork page asks the policy service who reads the
+  page before it is written

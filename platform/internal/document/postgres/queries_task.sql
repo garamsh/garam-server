@@ -173,5 +173,5 @@ SELECT (
  OR @kind = 'room' AND EXISTS (
         SELECT 1 FROM cowork_room_messages rm WHERE rm.room_id = sqlc.narg('page')::uuid AND rm.id = sqlc.narg('id')::uuid)
  OR @kind = 'comment' AND EXISTS (
-        SELECT 1 FROM cowork_comments c WHERE c.node_id = sqlc.narg('page')::uuid AND c.id = sqlc.narg('id')::uuid)
+        SELECT 1 FROM cowork_comments c WHERE c.node_id = sqlc.narg('page')::uuid AND c.id = sqlc.narg('id')::uuid AND NOT c.deleted)
 )::boolean AS held;

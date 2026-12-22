@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -126,8 +127,47 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 			return err
 		},
 		"comment": func() error {
-			_, err := l.store.CommentNode(ctx, l.w.org, bob, one(all), "noted")
+			on := onPage(l.w.org, one(all))
+			begun, err := l.store.Comment(ctx, on, bob, document.CommentDraft{Body: "noted [@Ada](person:" + ada + ")"},
+				document.CommentTelling{Readers: map[string]bool{ada: true}})
+			if err != nil {
+				return err
+			}
+			_, err = l.store.Comment(ctx, on, bob, document.CommentDraft{Body: "so it is", Thread: begun.ID}, document.CommentTelling{})
 			return err
+		},
+		"list of the comments": func() error {
+			_, err := l.store.Comments(ctx, onPage(l.w.org, one(all)), openThreads)
+			return err
+		},
+		"comment on words": func() error {
+			id := one(all)
+			n, err := l.store.Node(ctx, l.w.org, id)
+			if err != nil || n.Body == "" {
+				return err
+			}
+			words := strings.SplitN(n.Body, "\n", 2)[0]
+			_, err = l.store.Comment(ctx, onPage(l.w.org, id), bob, onWords("these", words), document.CommentTelling{})
+			return err
+		},
+		"change of a comment": func() error {
+			return l.onComment(ctx, one(all), func(on document.CommentsOn, id string) error {
+				body := []string{"noted again", "noted again [@Ada](person:" + ada + ")"}[rand.IntN(2)]
+				_, err := l.store.ChangeComment(ctx, on, bob, id, document.CommentChange{Body: &body}, document.CommentTelling{Readers: map[string]bool{ada: true}})
+				return err
+			})
+		},
+		"resolve": func() error {
+			return l.onComment(ctx, one(all), func(on document.CommentsOn, id string) error {
+				resolved := rand.IntN(2) == 0
+				_, err := l.store.ChangeComment(ctx, on, ada, id, document.CommentChange{Resolved: &resolved}, document.CommentTelling{})
+				return err
+			})
+		},
+		"delete of a comment": func() error {
+			return l.onComment(ctx, one(all), func(on document.CommentsOn, id string) error {
+				return l.store.DeleteComment(ctx, on, ada, id, true)
+			})
 		},
 		"make": func() error {
 			_, err := l.store.CreateNode(ctx, l.w.org, bob, document.NodeDraft{Title: "New", Kind: document.NodePage, Parent: one(upper)})
@@ -179,11 +219,128 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 			return err
 		},
 	}
-	// What moves pages waits a little, so a revert that asked who may
+	// Comments, which are quick, wait a little so they do not hold every
+	// page always. What moves pages waits, so a revert that asked who may
 	// change them is not always too late, and most pages are out of the
 	// trash.
 	paced := map[string]time.Duration{"trash": 200 * time.Millisecond, "restore": 20 * time.Millisecond, "move": 100 * time.Millisecond, "make": 100 * time.Millisecond,
-		"share": 200 * time.Millisecond, "publish": 50 * time.Millisecond}
+		"share": 200 * time.Millisecond, "publish": 50 * time.Millisecond,
+		"comment": 30 * time.Millisecond, "comment on words": 30 * time.Millisecond, "list of the comments": 30 * time.Millisecond,
+		"change of a comment": 30 * time.Millisecond, "resolve": 30 * time.Millisecond, "delete of a comment": 30 * time.Millisecond}
+	l.together(t, seen, acts, paced)
+	countedBytes(t, l, "after the load")
+}
+
+// TestCoworkLocks_WhatIsDoneToCopiesTogetherMeetsNoDeadlock runs what is
+// written on shared personal pages, whom they are shared with and all
+// that is said on them, by their owner and by whom they are shared with,
+// at the same time, beside comments that tell the same people on a page.
+func TestCoworkLocks_WhatIsDoneToCopiesTogetherMeetsNoDeadlock(t *testing.T) {
+	ctx := context.Background()
+	l, seen := newLockWorld(t, "copylocks")
+	ada, bob := l.w.owner.String(), l.w.sender.String()
+	sources := []string{"n-1", "n-2"}
+	for _, source := range sources {
+		_, err := l.store.PutCopy(ctx, ada, source, document.CopyWrite{Name: "Diary", Body: "one\n"})
+		require.NoError(t, err)
+		_, err = l.store.SetCopyShares(ctx, ada, source, []document.ShareDraft{{Recipient: bob, Role: document.RoleEdit}})
+		require.NoError(t, err)
+	}
+	one := func(ids []string) string { return ids[rand.IntN(len(ids))] }
+	// onACopy runs fn on one of the copies, as its owner and as bob, whom
+	// it is shared with.
+	onACopy := func(fn func(c document.Copy, mine, bobs document.CommentsOn) error) error {
+		c, err := l.store.Copy(ctx, ada, one(sources))
+		if err != nil || len(c.Shares) == 0 {
+			return err
+		}
+		return fn(c, onCopy(ada, c.Source), document.CommentsOn{Recipient: bob, Share: c.Shares[0].ID})
+	}
+	// onSaid runs fn on the conversation on a copy that was last said in.
+	onSaid := func(fn func(mine, bobs document.CommentsOn, id string) error) error {
+		return onACopy(func(_ document.Copy, mine, bobs document.CommentsOn) error {
+			held, err := l.store.Comments(ctx, mine, openThreads)
+			if err != nil || len(held.Threads) == 0 {
+				return err
+			}
+			return fn(mine, bobs, held.Threads[0].First.ID)
+		})
+	}
+	acts := map[string]func() error{
+		"write of a copy": func() error {
+			return onACopy(func(c document.Copy, _, _ document.CommentsOn) error {
+				_, err := l.store.PutCopy(ctx, ada, c.Source, document.CopyWrite{Name: c.Name, Body: fmt.Sprintf("one\n%d\n", rand.IntN(1000)), Version: c.Version})
+				return err
+			})
+		},
+		"write of what is shared": func() error {
+			return onACopy(func(c document.Copy, _, bobs document.CommentsOn) error {
+				_, err := l.store.ChangeShared(ctx, bob, bobs.Share, fmt.Sprintf("%d\none\n", rand.IntN(1000)), c.Version)
+				return err
+			})
+		},
+		"share of a copy": func() error {
+			return onACopy(func(c document.Copy, _, _ document.CommentsOn) error {
+				role := []document.ShareRole{document.RoleComment, document.RoleEdit}[rand.IntN(2)]
+				_, err := l.store.SetCopyShares(ctx, ada, c.Source, []document.ShareDraft{{Recipient: bob, Role: role}})
+				return err
+			})
+		},
+		"comment on a copy": func() error {
+			return onACopy(func(_ document.Copy, mine, bobs document.CommentsOn) error {
+				begun, err := l.store.Comment(ctx, bobs, bob, onWords("these [@Ada](person:"+ada+")", "one"), document.CommentTelling{})
+				if err != nil {
+					return err
+				}
+				_, err = l.store.Comment(ctx, mine, ada, document.CommentDraft{Body: "so it is [@Bob](person:" + bob + ")", Thread: begun.ID}, document.CommentTelling{})
+				return err
+			})
+		},
+		"change of a comment on a copy": func() error {
+			return onSaid(func(_, bobs document.CommentsOn, id string) error {
+				body := []string{"these again", "these again [@Ada](person:" + ada + ")"}[rand.IntN(2)]
+				_, err := l.store.ChangeComment(ctx, bobs, bob, id, document.CommentChange{Body: &body}, document.CommentTelling{})
+				return err
+			})
+		},
+		"resolve on a copy": func() error {
+			return onSaid(func(mine, _ document.CommentsOn, id string) error {
+				resolved := rand.IntN(2) == 0
+				_, err := l.store.ChangeComment(ctx, mine, ada, id, document.CommentChange{Resolved: &resolved}, document.CommentTelling{})
+				return err
+			})
+		},
+		"delete of a comment on a copy": func() error {
+			return onSaid(func(mine, _ document.CommentsOn, id string) error {
+				return l.store.DeleteComment(ctx, mine, ada, id, true)
+			})
+		},
+		"list on a copy": func() error {
+			return onACopy(func(_ document.Copy, _, bobs document.CommentsOn) error {
+				_, err := l.store.Comments(ctx, bobs, openThreads)
+				return err
+			})
+		},
+		"comment on a page": func() error {
+			_, err := l.store.Comment(ctx, onPage(l.w.org, l.page.ID), bob, document.CommentDraft{Body: "noted [@Ada](person:" + ada + ")"},
+				document.CommentTelling{Readers: map[string]bool{ada: true}})
+			return err
+		},
+	}
+	paced := map[string]time.Duration{}
+	for name := range acts {
+		paced[name] = 10 * time.Millisecond
+	}
+	l.together(t, seen, acts, paced)
+	countedCopies(t, l, len(sources))
+	countedBytes(t, l, "after the load")
+}
+
+// together runs two of each act at the same time, waiting before each as
+// paced says, and holds that none meets a deadlock or fails but by a
+// refusal.
+func (l liveWorld) together(t *testing.T, seen *deadlocks, acts map[string]func() error, paced map[string]time.Duration) {
+	t.Helper()
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	done, refused := map[string]int{}, map[string]int{}
@@ -213,7 +370,7 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 					// Another got there first, which each refuses by name.
 					if k := errorx.KindOf(err); !assert.Contains(t, []errorx.Kind{
 						errorx.KindAborted, errorx.KindFailedPrecondition, errorx.KindInvalidArgument,
-						errorx.KindNotFound, errorx.KindAlreadyExists, errorx.KindPermissionDenied,
+						errorx.KindNotFound, errorx.KindAlreadyExists, errorx.KindPermissionDenied, errorx.KindResourceExhausted,
 					}, k, "%s: %v", name, err) {
 						return
 					}
@@ -230,7 +387,6 @@ func TestCoworkLocks_WhatIsDoneToATreeTogetherMeetsNoDeadlock(t *testing.T) {
 		assert.Positive(t, done[name], "%s was never done", name)
 	}
 	assert.Zero(t, seen.seen.Load(), "deadlocks")
-	countedBytes(t, l, "after the load")
 }
 
 // lockLoad is how long the load runs: longer where

@@ -44,6 +44,7 @@ type botCowork struct {
 	back    map[string]string
 	grants  []document.Grant
 	reaches []string
+	said    map[string]document.CommentsState
 	taskFake
 }
 
@@ -140,6 +141,10 @@ func (s *botCowork) Notices(_ context.Context, q document.NoticeQuery) ([]docume
 func (s *botCowork) ReadNotices(_ context.Context, who grn.GRN, read document.NoticesRead) error {
 	s.readBy, s.read = append(s.readBy, who), append(s.read, read)
 	return nil
+}
+
+func (s *botCowork) CommentsStates(context.Context, grn.GRN, []string) (map[string]document.CommentsState, error) {
+	return s.said, nil
 }
 
 func newBotCowork() *botCowork {
