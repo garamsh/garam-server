@@ -473,11 +473,28 @@ func VersionName(s string) (string, error) {
 // Grant is the pages a call that reaches past the page it names may
 // change: Pages, which the policy service was asked about, and Stamp,
 // what decided their access as it stood then (Writes). A page it does
-// not hold refuses the call.
+// not hold refuses the call. Tasks is, by page, whom the call gives its
+// task back to, with whom the page is shared for that.
 type Grant struct {
 	Pages map[string]bool
 	Stamp string
+	Tasks map[string]GivenBack
 }
+
+// GivenBack is a task a revert or a take-back gives back to To.
+type GivenBack struct {
+	To string
+	Given
+}
+
+// UnaskedError refuses a revert or a take-back that gives tasks back to
+// people its grant does not answer for: To is whom, by page.
+type UnaskedError struct{ To map[string]string }
+
+func (*UnaskedError) Error() string { return ErrGrant.Error() }
+
+// Unwrap makes it an ErrGrant.
+func (*UnaskedError) Unwrap() error { return ErrGrant }
 
 // Writes are the pages a revert or a take-back of a page may change,
 // itself among them, and what decides who may as it stands: the
@@ -563,10 +580,7 @@ type VersionStore interface {
 	TakeBack(ctx context.Context, org grn.GRN, editor, id, reach string, of TakeBack) (version int, kept []string, err error)
 	// NameVersion names a version of a page; an empty name takes it off.
 	NameVersion(ctx context.Context, org grn.GRN, id, reach string, version int, name string) (NodeVersion, error)
-	// Notices answers up to max of what others' changes tell the person
-	// user, the latest first, after the cursor. The title is the page's
-	// as it is now: the caller asks whether user may read it.
-	Notices(ctx context.Context, user grn.GRN, after Cursor, max int) ([]Notice, error)
+	NoticeStore
 }
 
 // NoticeKind is what a change to a page tells a person.
@@ -576,25 +590,34 @@ type NoticeKind string
 const (
 	// NoticeMentioned is a page that newly mentions them.
 	NoticeMentioned NoticeKind = "mentioned"
+	// NoticeReplied is a comment in a conversation they wrote in (garam
+	// ADR-0379). Comments alone tell it.
+	NoticeReplied NoticeKind = "replied"
 	// NoticeAssigned is a page whose values newly name them.
 	NoticeAssigned NoticeKind = "assigned"
-	// NoticeReview is an item put in review that they answer for, or
-	// that their bot put there.
+	// NoticeReview is an item in review that waits on them, that they
+	// answer for, or that their bot put there.
 	NoticeReview NoticeKind = "review"
-	// NoticeDone is an item done that they asked for. No change tells it
-	// yet: a page does not say who asked.
+	// NoticeDone is an item done that they asked for or answer for.
 	NoticeDone NoticeKind = "done"
 )
 
-// Notice is what someone else's change to a page tells a person, one
-// for each page and person: the latest.
+// Notice is what someone else's change tells a person or a bot: one for
+// each page and person, the latest, and one for each comment and whoever
+// it tells. On a page of an organization Org is set; on the copy of a
+// personal page Share is the reader's share of it, or, for its owner,
+// Page is its ID on their PC.
 type Notice struct {
 	ID, Page, Title string
 	Org             grn.GRN
 	OrgName         string
-	By, ByName      string
-	Kind            NoticeKind
-	At              time.Time
+	Share           string
+	// Comment is the comment it is of, '' for a change to the page.
+	Comment    string
+	By, ByName string
+	Kind       NoticeKind
+	At         time.Time
+	Read       bool
 }
 
 // Telling is whom a change tells one thing.
@@ -606,37 +629,32 @@ type Telling struct {
 }
 
 // Tells answers whom the change from before to after tells what, before
-// being nil for a new page: whom it newly mentions and names, and,
-// where it puts an item in review, whoever answers for the item, its
-// assignee where nobody else does, and the owner of the bot that put it
-// there. The editor is never told. Of two things told to one person the
-// later stands.
+// being nil for a new page: whom it newly mentions and names, and, where
+// the page is a task (garam ADR-0377), whoever a review newly waits on
+// and whoever asked for one that is done, each beside whoever answers
+// for it. An item put in review also tells the owner of the bot that put
+// it there. The editor is never told, and of two things told to one
+// person the later stands.
 func Tells(before *Node, after Node) []Telling {
-	mentioned, assigned := Telling{Kind: NoticeMentioned}, Telling{Kind: NoticeAssigned}
-	for _, w := range Wakes(before, after) {
-		if w.Reason == WakeMentioned {
-			mentioned.Whom = append(mentioned.Whom, w.Who)
-		} else {
-			assigned.Whom = append(assigned.Whom, w.Who)
-		}
+	var was Node
+	if before != nil {
+		was = *before
 	}
+	from, to := TaskOf(was), TaskOf(after)
+	entered := func(s cowork.Status) bool { return StatusOf(to) == s && (before == nil || StatusOf(from) != s) }
 	out := []Telling{}
-	for _, t := range []Telling{mentioned, assigned} {
-		if len(t.Whom) > 0 {
-			out = append(out, t)
+	tell := func(kind NoticeKind, owner bool, whom ...string) {
+		if whom = newly(nil, whom, after.Editor); owner || len(whom) > 0 {
+			out = append(out, Telling{Kind: kind, Whom: append([]string{}, whom...), Owner: owner})
 		}
 	}
-	inReview := func(n Node) bool { return n.Status() == string(cowork.StatusReview) }
-	if !inReview(after) || (before != nil && inReview(*before)) {
-		return out
+	tell(NoticeMentioned, false, newly(Mentions(was.Body), Mentions(after.Body), after.Editor)...)
+	tell(NoticeAssigned, false, newly(CalledOn(was), CalledOn(after), after.Editor)...)
+	switch review := entered(cowork.StatusReview); {
+	case review || StatusOf(to) == cowork.StatusReview && from.Next != to.Next:
+		tell(NoticeReview, review, to.Next, to.Accountable)
+	case entered(cowork.StatusDone):
+		tell(NoticeDone, false, to.RequestedBy, to.Accountable)
 	}
-	review := Telling{Kind: NoticeReview, Whom: []string{}, Owner: true}
-	answers := after.Built()[cowork.PropertyAccountable].String()
-	if answers == "" {
-		answers = after.Assignee()
-	}
-	if answers != "" && answers != after.Editor {
-		review.Whom = append(review.Whom, answers)
-	}
-	return append(out, review)
+	return out
 }

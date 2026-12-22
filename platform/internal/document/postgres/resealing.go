@@ -153,19 +153,22 @@ var sealedTables = []table{
 	onNode("cowork_live_states", "node_id", "t.node_id", "0", "t.revision::text", column{"state", colLiveState, asBytes}),
 	onNode("cowork_live_updates", "node_id", "t.node_id", "t.revision", "t.revision::text", column{"data", colLiveUpdate, asBytes}),
 	onNode("cowork_live_checkpoints", "node_id", "t.node_id", "t.revision", "t.revision::text", column{"state", colCheckpoint, asGiven}),
-	onNode("cowork_comments", "node_id", "t.id", "0", "t.id::text", column{"body", colComment, asText}),
+	onNode("cowork_comments", "node_id", "t.id", "0", "t.id::text", column{"body", colComment, asText}, column{"place", colPlace, asGiven}),
 	{
 		name: "cowork_comments", from: "cowork_comments t JOIN cowork_copies c ON c.id = t.copy_id", lock: "c, t",
 		owner: "c.owner_grn", person: true, page: "t.copy_id", key: "t.id", sub: "0", row: "t.id::text", resize: resizeCopy,
-		columns: []column{{"body", colComment, asText}},
+		columns: []column{{"body", colComment, asText}, {"place", colPlace, asGiven}},
 	},
 	onNode("cowork_room_messages", "room_id", "t.id", "0", "t.id::text", column{"body", colMessage, asText}),
 	onNode("cowork_runs", "node_id", "t.id", "0", "t.id::text", column{"note", colRunNote, asText}),
 	onNode("cowork_wakes", "node_id", "t.id", "0", "t.id::text", column{"who", colWakeWho, asText}),
+	onNode("cowork_task_moves", "node_id", "t.id", "0", "t.id::text", column{"said", colMoveSaid, asGiven}),
+	onNode("cowork_questions", "node_id", "t.id", "0", "t.id::text", column{"said", colQuestionSaid, asGiven}),
+	onNode("cowork_answers", "node_id", "t.question_id", "0", "t.question_id::text", column{"said", colAnswerSaid, asGiven}),
 	{
 		name: "cowork_copies", from: "cowork_copies t", lock: "t",
 		owner: "t.owner_grn", person: true, page: "t.id", key: "t.id", sub: "0", row: "''", counted: 2,
-		beside:  " + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body))) FROM cowork_comments k WHERE k.copy_id = t.id), 0)",
+		beside:  " + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body)) + coalesce(octet_length(k.place), 0)) FROM cowork_comments k WHERE k.copy_id = t.id), 0)",
 		columns: []column{{"name", colCopyName, asText}, {"body", colCopyBody, asText}},
 	},
 }
@@ -726,12 +729,16 @@ func (s *Store) Unseal(ctx context.Context) error {
 
 // RunSealing makes a pass at once and then every interval until ctx
 // ends, and hands report what is left in plaintext after each. Where
-// pass is not set it makes none and only reports.
+// pass is not set it makes none and only reports. Either way it takes
+// the tasks sealed before their index was kept into it.
 func (s *Store) RunSealing(ctx context.Context, every time.Duration, pass bool, report func(map[string]int64)) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	told := false
 	for {
+		if err := s.takeInTasks(ctx); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "the tasks sealed before their index are not all in it, and the next pass goes on", slog.String("error", err.Error()))
+		}
 		if pass {
 			if err := s.Seal(ctx); err != nil && ctx.Err() == nil {
 				slog.WarnContext(ctx, "the sealing of the cowork stopped and goes on at its next pass", slog.String("error", err.Error()))

@@ -380,3 +380,17 @@ say.
   it, opens no stream either: the opening is answered 401, and the
   caller asks for a new token once they are past. The end of a
   rotation's rollover counts as a withdrawal of the key it retired.
+- 2026-12-22 — A move asked `document.write` on the page and on where it
+  goes, and `document.manage` only where the restricted pages above it
+  changed. A page moved under one the mover manages gave them `manage`
+  on it and on what is under it, though they held it to edit. Such a
+  move now needs `document.manage` on the page and is refused with
+  `cowork.move_gains`. It holds for an ordinary share as for one of the
+  page alone. A move under a page the mover does not manage, one to the
+  top and one of a page shared only to those listed give the mover
+  nothing more, and are asked as before.
+- 2026-12-22 — A question on a page may carry `reach` in its context,
+  which says that it is of the page with what is under it
+  ([ADR-0381](./0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)
+  decision 5). A deletion asks the restricted pages under the page with
+  it too.

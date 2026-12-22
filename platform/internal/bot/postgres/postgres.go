@@ -40,12 +40,20 @@ func New(pool *pgxpool.Pool) *Store {
 // the database's time, and commits what fn wrote. An instance no row
 // holds is missing.
 func (s *Store) inTx(ctx context.Context, g grn.GRN, missing error, fn func(q *db.Queries, now time.Time) error) error {
+	return s.inTxAfter(ctx, g, missing, func(*db.Queries) error { return nil }, fn)
+}
+
+// inTxAfter is inTx with first run before the instance's row is held.
+func (s *Store) inTxAfter(ctx context.Context, g grn.GRN, missing error, first func(q *db.Queries) error, fn func(q *db.Queries, now time.Time) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
+	if err := first(q); err != nil {
+		return err
+	}
 	decided, err := q.HoldInstance(ctx, g.String())
 	if err != nil {
 		return pgxerr.Classify(err, "hold instance", missing, nil)

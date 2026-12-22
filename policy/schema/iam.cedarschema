@@ -258,14 +258,18 @@ namespace Iam {
   // writes and rewrites (ADR-0373), so an organization may keep its
   // members to view or comment; owners and administrators hold all four
   // and a registered bot reads, comments and writes.
+  //
+  // `reach` is there where the question is of the page together with what
+  // is under it, as moving or deleting it is (ADR-0381 decision 5). A
+  // share of the page alone holds only where it is absent.
   action "document.read"
     in ["role-owner", "role-admin", "role-member", "role-worker"]
-    appliesTo { principal: [User, Bot], resource: [Org, Document] };
+    appliesTo { principal: [User, Bot], resource: [Org, Document], context: { reach?: String } };
   action "document.comment", "document.write"
     in ["role-owner", "role-admin", "role-worker"]
-    appliesTo { principal: [User, Bot], resource: [Org, Document] };
+    appliesTo { principal: [User, Bot], resource: [Org, Document], context: { reach?: String } };
   action "document.manage" in ["role-owner", "role-admin"]
-    appliesTo { principal: [User], resource: [Org, Document] };
+    appliesTo { principal: [User], resource: [Org, Document], context: { reach?: String } };
   // Hosting bots: an installation holds it where its owner granted it,
   // by a permit on the installation itself, and only its instances are
   // a declaration's target or a bot exchange's actor (ADR-0192

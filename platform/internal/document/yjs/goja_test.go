@@ -1,7 +1,9 @@
 package yjs_test
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -53,4 +55,79 @@ func TestEngine_DiffAnswersWhatAStateVectorLacksAndPendingWhatWaits(t *testing.T
 
 	_, err = a.Diff([]byte{0xff, 0xff, 0xff})
 	assert.Error(t, err, "bytes that are not a state vector are refused")
+}
+
+// TestEngine_ACharacterIsFoundByItsIDWhereverItWent holds that an ID
+// names its character through what is typed around it and in a state
+// opened again, and that a deleted one answers where it stood.
+func TestEngine_ACharacterIsFoundByItsIDWhereverItWent(t *testing.T) {
+	e, err := yjs.New()
+	require.NoError(t, err)
+	d, err := e.Open(nil)
+	require.NoError(t, err)
+	defer d.Close()
+	edit := func(ops ...document.Op) {
+		t.Helper()
+		_, err := d.Edit(ops)
+		require.NoError(t, err)
+	}
+	edit(document.Op{Insert: "a 🌱 small boat\n"})
+	// "small" is at 5: the emoji takes two units.
+	ids, err := d.IDs([]int{5, 9})
+	require.NoError(t, err)
+	require.Len(t, ids, 2)
+	at := func(d document.LiveDoc) []int {
+		t.Helper()
+		out, err := d.Offsets(ids)
+		require.NoError(t, err)
+		return out
+	}
+	assert.Equal(t, []int{5, 10}, at(d), "a first one answers where it starts and a last one where it ends")
+	edit(document.Op{Insert: "xx"})
+	edit(document.Op{Retain: 9}, document.Op{Insert: "--"})
+	assert.Equal(t, []int{7, 14}, at(d))
+	state, err := d.State()
+	require.NoError(t, err)
+	again, err := e.Open(state)
+	require.NoError(t, err)
+	defer again.Close()
+	assert.Equal(t, []int{7, 14}, at(again))
+	edit(document.Op{Retain: 6}, document.Op{Delete: 9})
+	assert.Equal(t, []int{6, 6}, at(d), "both were deleted, where they stood")
+}
+
+// TestEngine_ManyPlacesAreFoundInOneWalk holds that the places of a page
+// with as many conversations as it holds, after many edits, are found in
+// a fraction of a second.
+func TestEngine_ManyPlacesAreFoundInOneWalk(t *testing.T) {
+	const places, edits = 500, 2000
+	e, err := yjs.New()
+	require.NoError(t, err)
+	d, err := e.Open(nil)
+	require.NoError(t, err)
+	defer d.Close()
+	_, err = d.Edit([]document.Op{{Insert: strings.Repeat("a line of a page\n", edits)}})
+	require.NoError(t, err)
+	// Each insertion splits the text once more.
+	split := make([]document.Op, 0, 2*edits)
+	for range edits {
+		split = append(split, document.Op{Insert: "+"}, document.Op{Retain: 17})
+	}
+	_, err = d.Edit(split)
+	require.NoError(t, err)
+	at := make([]int, 0, 2*places)
+	for i := range places {
+		at = append(at, i*60, i*60+9)
+	}
+	start := time.Now()
+	ids, err := d.IDs(at)
+	require.NoError(t, err)
+	found, err := d.Offsets(ids)
+	require.NoError(t, err)
+	took := time.Since(start)
+	for i := range places {
+		assert.Equal(t, []int{i * 60, i*60 + 10}, found[2*i:2*i+2])
+	}
+	t.Logf("%d places after %d edits: %v", places, edits, took)
+	assert.Less(t, took, 2*time.Second)
 }

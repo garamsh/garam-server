@@ -171,6 +171,11 @@ func TestCoworkLive_TheStreamWritesEachUpdateWithItsRevision(t *testing.T) {
 // next keep-alive instead of carrying the page's updates on.
 func TestCoworkLive_AStreamIsClosedWhenTheReaderLosesThePage(t *testing.T) {
 	f, _, _ := newLiveFixture(t)
+	var lost atomic.Bool
+	f.grants = func(q policydecision.Question) bool {
+		return !lost.Load() && q.Subject == userGRNOf("member-sub") && q.Action == org.ActionDocumentRead
+	}
+	delete(f.allowed, permission{userGRNOf("member-sub"), org.ActionDocumentRead})
 	prev := api.SetLiveKeepAlive(20 * time.Millisecond)
 	t.Cleanup(func() { api.SetLiveKeepAlive(prev) })
 	srv := httptest.NewServer(f.handler)
@@ -185,7 +190,7 @@ func TestCoworkLive_AStreamIsClosedWhenTheReaderLosesThePage(t *testing.T) {
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 
-	delete(f.allowed, permission{userGRNOf("member-sub"), org.ActionDocumentRead})
+	lost.Store(true)
 	_, err = io.Copy(io.Discard, res.Body)
 	assert.NoError(t, err, "the server ends the stream; the reader did not give up")
 	assert.NoError(t, ctx.Err(), "and it did so before the test's own deadline")

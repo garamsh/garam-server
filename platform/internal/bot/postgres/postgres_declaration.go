@@ -92,7 +92,10 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 // generation, in one transaction holding g's row.
 func (s *Store) Tombstone(ctx context.Context, g grn.GRN, id string) (bot.Declaration, error) {
 	var out bot.Declaration
-	err := s.inTx(ctx, g, bot.ErrDeclarationNotFound, func(q *db.Queries, now time.Time) error {
+	pages := func(q *db.Queries) error {
+		return pgxerr.Classify(q.LockInstancePages(ctx, g.String()), "lock pages", nil, nil)
+	}
+	err := s.inTxAfter(ctx, g, bot.ErrDeclarationNotFound, pages, func(q *db.Queries, now time.Time) error {
 		current, err := q.GetDeclarationForWrite(ctx, id)
 		if err != nil {
 			return pgxerr.Classify(err, "get declaration", bot.ErrDeclarationNotFound, nil)

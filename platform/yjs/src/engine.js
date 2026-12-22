@@ -65,6 +65,48 @@ globalThis.engine = {
     }
     return ids.join(" ");
   },
+  // idsAt answers the ID of the character at each of the offsets of the
+  // text, both written as a list with spaces between: what a relative
+  // position holds to. It throws on an offset past the text.
+  idsAt(handle, offsets) {
+    const at = offsets.split(" ").map(Number);
+    const order = at.map((_, i) => i).sort((a, b) => at[a] - at[b]);
+    const ids = [];
+    let index = 0;
+    let next = 0;
+    for (let item = doc(handle).getText(FIELD)._start; item && next < order.length; item = item.right) {
+      if (item.deleted || !(item.content instanceof Y.ContentString)) continue;
+      for (; next < order.length && at[order[next]] < index + item.length; next++)
+        ids[order[next]] = item.id.client + ":" + (item.id.clock + at[order[next]] - index);
+      index += item.length;
+    }
+    if (next < order.length) throw new Error("an offset is past the content");
+    return ids.join(" ");
+  },
+  // offsetsOf answers where the characters ids names stand now, in
+  // pairs: the first of a pair by the offset before it and the second by
+  // the one after it, as relative positions of association 0 and -1
+  // read. A deleted one answers where it stood, and one the text never
+  // held -1. The text is gone over once, however many are asked for.
+  offsetsOf(handle, ids) {
+    const wanted = new Map();
+    const at = ids.split(" ").map((id, i) => {
+      const [client, clock] = id.split(":").map(Number);
+      if (!wanted.has(client)) wanted.set(client, []);
+      wanted.get(client).push({ clock, i });
+      return -1;
+    });
+    let index = 0;
+    for (let item = doc(handle).getText(FIELD)._start; item; item = item.right) {
+      const live = !item.deleted && item.content instanceof Y.ContentString;
+      for (const w of wanted.get(item.id.client) || []) {
+        const within = w.clock - item.id.clock;
+        if (within >= 0 && within < item.length) at[w.i] = index + (live ? within + (w.i % 2) : 0);
+      }
+      if (live) index += item.length;
+    }
+    return at.join(" ");
+  },
   // takeBack replays updates over state and answers the update that
   // undoes the ones flagged in mine, keeping what the others did. The
   // replay collects no garbage, so text that was deleted can return.

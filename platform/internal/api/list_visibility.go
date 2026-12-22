@@ -26,6 +26,11 @@ const evaluationsPerCall = 1000
 // filtered as read, so it can come back shorter than its size with
 // more after it.
 func visible[T any](s *Server, r *http.Request, c *caller, action string, items []T, object func(T) grn.GRN) ([]T, error) {
+	return visibleIn(s, r, c, action, nil, items, object)
+}
+
+// visibleIn is visible of questions that carry a context.
+func visibleIn[T any](s *Server, r *http.Request, c *caller, action string, context map[string]string, items []T, object func(T) grn.GRN) ([]T, error) {
 	out := make([]T, 0, len(items))
 	for from := 0; from < len(items); from += evaluationsPerCall {
 		chunk := items[from:min(from+evaluationsPerCall, len(items))]
@@ -34,7 +39,7 @@ func visible[T any](s *Server, r *http.Request, c *caller, action string, items 
 			// A bot acting for its owner is asked as both (ADR-0374
 			// decision 4): what the owner may not see is not listed.
 			q := partiesOf(c.user)
-			q.Action, q.Resource, q.Probe = action, askedOn(object(it)), true
+			q.Action, q.Resource, q.Probe, q.Context = action, askedOn(object(it)), true, context
 			questions[i] = q
 		}
 		decisions, err := s.decisions.Evaluations(r.Context(), questions)

@@ -17,6 +17,7 @@ import (
 const (
 	pAda = "grn:garam:iam::user/ada"
 	pBob = "grn:garam:iam::user/bob"
+	pEve = "grn:garam:iam::user/eve"
 )
 
 // history changes a page's fields one change at a time and keeps each
@@ -198,7 +199,7 @@ func TestTells_WhomAChangeCallsOnAndWhoAnswersForAReview(t *testing.T) {
 	review := func(whom ...string) []document.Telling {
 		return []document.Telling{{Kind: document.NoticeReview, Whom: append([]string{}, whom...), Owner: true}}
 	}
-	assert.Equal(t, review(pAda), document.Tells(&before, after), "the assignee, where nobody else answers for it")
+	assert.Equal(t, review(), document.Tells(&before, after), "nobody it waits on and nobody who answers for it")
 	assert.Empty(t, document.Tells(&after, after), "an item in review already tells nobody again")
 
 	after = page("n", map[string]any{"assignee": pAda, "accountable": pBob, "status": "review"})
@@ -210,4 +211,21 @@ func TestTells_WhomAChangeCallsOnAndWhoAnswersForAReview(t *testing.T) {
 	after = before
 	after.Body = "for [@Bob](person:" + pBob + ") and [@me](person:" + pAda + ")"
 	assert.Equal(t, []document.Telling{{Kind: document.NoticeMentioned, Whom: []string{pBob}}}, document.Tells(&before, after))
+
+	asked := page("n", map[string]any{"assignee": pAda, "status": "review", "next": pBob, "requested_by": pBob})
+	asked.Editor = pAda
+	assert.Equal(t, review(pBob), document.Tells(&before, asked), "whoever a review waits on")
+	other := page("n", map[string]any{"assignee": pAda, "status": "review", "next": pEve, "requested_by": pBob})
+	other.Editor = pAda
+	assert.Equal(t, []document.Telling{{Kind: document.NoticeReview, Whom: []string{pEve}}}, document.Tells(&asked, other),
+		"it waits on somebody else now")
+	done := page("n", map[string]any{"assignee": pAda, "status": "done", "requested_by": pBob, "accountable": pEve})
+	done.Editor = pAda
+	assert.Equal(t, []document.Telling{{Kind: document.NoticeDone, Whom: []string{pBob, pEve}}}, document.Tells(&before, done))
+	assert.Empty(t, document.Tells(&done, done))
+
+	named := page("n", map[string]any{"assignee": pBob, "attendees": []string{pBob, pEve}})
+	named.Editor = pAda
+	assert.Equal(t, []document.Telling{{Kind: document.NoticeAssigned, Whom: []string{pBob, pEve}}}, document.Tells(nil, named),
+		"a new page tells whom it names, each once")
 }

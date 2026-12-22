@@ -104,7 +104,7 @@ func TestCoworkSealing_APassNotTurnedOnOnlyCounts(t *testing.T) {
 	left, err := w.store.Unsealed(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, kept, left, "nothing was sealed")
-	_, err = w.store.CommentNode(ctx, w.org, w.owner.String(), w.page, "written meanwhile")
+	_, err = say(ctx, w.store, w.org, w.owner.String(), w.page, "written meanwhile")
 	require.NoError(t, err)
 	assert.Empty(t, found(t, w.pool, "written meanwhile"))
 }
@@ -231,9 +231,9 @@ func TestCoworkSealing_TheRootKeyIsAskedOutsideEveryTransaction(t *testing.T) {
 	for name, call := range map[string]func(*documentpg.Store) error{
 		"a read":    func(s *documentpg.Store) error { _, err := s.Node(ctx, w.org, w.page); return err },
 		"a search":  func(s *documentpg.Store) error { _, err := s.Scan(ctx, w.org, document.Cursor{}, 10); return err },
-		"the tree":  func(s *documentpg.Store) error { _, err := s.Tree(ctx, w.org); return err },
+		"the tree":  func(s *documentpg.Store) error { _, err := s.Tree(ctx, w.org, false); return err },
 		"live":      func(s *documentpg.Store) error { _, err := s.JoinLive(ctx, w.org, w.page); return err },
-		"a comment": func(s *documentpg.Store) error { _, err := s.CommentNode(ctx, w.org, ada, w.page, "hi"); return err },
+		"a comment": func(s *documentpg.Store) error { _, err := say(ctx, s, w.org, ada, w.page, "hi"); return err },
 		"a memory":  func(s *documentpg.Store) error { _, err := s.SearchMemory(ctx, w.org, w.keeper, secret); return err },
 		"the first page of an organization": func(s *documentpg.Store) error {
 			_, err := s.CreateNode(ctx, fresh, ada, document.NodeDraft{Title: "x"})
@@ -325,7 +325,7 @@ func TestCoworkSealing_TheBytesCountedAreThoseKeptAtEveryStep(t *testing.T) {
 	w := newSealedWorld(t, "sealbytes")
 	l := liveWorld{w: w.registrationWorld, store: w.store}
 	for range 120 {
-		_, err := w.store.CommentNode(ctx, w.org, w.owner.String(), w.page, "noted")
+		_, err := say(ctx, w.store, w.org, w.owner.String(), w.page, "noted")
 		require.NoError(t, err)
 	}
 	sum := func() int { return countRows(t, w.pool, `SELECT sum(bytes) FROM cowork_page_bytes`) }
@@ -382,7 +382,7 @@ func TestCoworkSealing_ForgettingThePastAndWritesGoOnBesideAPass(t *testing.T) {
 			func() error { return l.store.ForgetPast(ctx) },
 			func() error {
 				for _, id := range pages {
-					if _, err := l.store.CommentNode(ctx, l.w.org, ada, id, "beside"); err != nil {
+					if _, err := say(ctx, l.store, l.w.org, ada, id, "beside"); err != nil {
 						return err
 					}
 				}

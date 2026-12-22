@@ -277,14 +277,25 @@ func (s *Server) StartCoworkPageMeeting(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	if err := s.mayStartMeeting(r, c, id, body.Parent); err != nil {
+	s.startMeeting(w, r, c, id, document.MeetingDraft{Page: page, Parent: body.Parent, NoteTaker: chatQuery(body.NoteTaker)})
+}
+
+// startMeeting starts a meeting whose page goes where the caller was
+// asked about, and is shared with whoever its values give it to.
+func (s *Server) startMeeting(w http.ResponseWriter, r *http.Request, c *caller, room string, d document.MeetingDraft) {
+	under, err := s.mayStartMeeting(r, c, room, d.Parent)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	d := document.MeetingDraft{Page: page, Parent: body.Parent, NoteTaker: chatQuery(body.NoteTaker)}
+	d.Parent = &under
 	ctx, raised := s.recording(r.Context())
-	m, err := s.cowork.StartMeeting(ctx, c.org, c.user.GRN.String(), id, d)
-	if err != nil {
+	var m document.Meeting
+	if err := s.giving(r, c, under, assigneeIn(d.Page.Properties), func(given document.Given) (err error) {
+		d.Page.Given = given
+		m, err = s.cowork.StartMeeting(ctx, c.org, c.user.GRN.String(), room, d)
+		return err
+	}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -334,33 +345,43 @@ func (s *Server) AddCoworkPageActionItem(w http.ResponseWriter, r *http.Request,
 		writeError(w, err)
 		return
 	}
-	under, err := s.mayAddActionItem(r, c, id, meeting, body.Parent)
+	n, err := s.addActionItem(r, c, id, meeting, document.ActionItem{Todo: todo, Parent: body.Parent})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	s.writePage(w, r, c, http.StatusCreated, n, saidOf(todo))
+}
+
+// addActionItem makes an action item of a meeting where the caller was
+// asked about, shared with whoever its values give it to.
+func (s *Server) addActionItem(r *http.Request, c *caller, room, meeting string, a document.ActionItem) (n document.Node, err error) {
+	under, err := s.mayAddActionItem(r, c, room, meeting, a.Parent)
+	if err != nil {
+		return n, err
+	}
+	a.Parent = &under
 	ctx, raised := s.recording(r.Context())
-	n, err := s.cowork.AddActionItem(ctx, c.org, c.user.GRN.String(), id, meeting, document.ActionItem{Todo: todo, Parent: &under})
-	if err != nil {
-		writeError(w, err)
-		return
+	if err := s.giving(r, c, under, assigneeIn(a.Todo.Properties), func(given document.Given) (err error) {
+		a.Todo.Given = given
+		n, err = s.cowork.AddActionItem(ctx, c.org, c.user.GRN.String(), room, meeting, a)
+		return err
+	}); err != nil {
+		return n, err
 	}
-	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
-		writeError(w, err)
-		return
-	}
-	s.writePage(w, r, c, http.StatusCreated, n)
+	return n, s.awaitRaised(r.Context(), raised, c.org.String())
 }
 
 // mayStartMeeting refuses unless the caller may write where the meeting
 // page goes: under the parent the draft names, or else under the
-// room's own parent, which the caller was never asked about.
-func (s *Server) mayStartMeeting(r *http.Request, c *caller, room string, parent *string) error {
+// room's own parent, which the caller was never asked about. It answers
+// where that is.
+func (s *Server) mayStartMeeting(r *http.Request, c *caller, room string, parent *string) (string, error) {
 	under, err := s.defaultParent(r, c, room, parent)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return s.mayUnder(r, c, under, org.ActionDocumentWrite)
+	return under, s.mayUnder(r, c, under, org.ActionDocumentWrite)
 }
 
 // mayAddActionItem refuses unless the caller may write the meeting page,

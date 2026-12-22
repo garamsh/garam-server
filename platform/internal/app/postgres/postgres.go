@@ -158,6 +158,9 @@ func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN) ([]grn.GRN, e
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
+	if err := q.LockInstancePages(ctx, g.String()); err != nil {
+		return nil, pgxerr.Classify(err, "lock pages", nil, nil)
+	}
 	n, err := q.LockInstallation(ctx, g.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "lock installation", nil, nil)
@@ -264,14 +267,23 @@ func (s *Store) UpdateInstance(ctx context.Context, g grn.GRN, patch app.Details
 
 // DeleteInstance removes the record under g.
 func (s *Store) DeleteInstance(ctx context.Context, g grn.GRN) error {
-	n, err := s.q.DeleteInstance(ctx, g.String())
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
+	if err := q.LockInstancePages(ctx, g.String()); err != nil {
+		return pgxerr.Classify(err, "lock pages", nil, nil)
+	}
+	n, err := q.DeleteInstance(ctx, g.String())
 	if err != nil {
 		return pgxerr.Classify(err, "delete instance", nil, nil)
 	}
 	if n == 0 {
 		return app.ErrInstanceNotFound
 	}
-	return nil
+	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
 }
 
 func optionalText(s *string) pgtype.Text {

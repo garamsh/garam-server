@@ -15,7 +15,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/cowork"
-	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -31,6 +30,8 @@ type botCowork struct {
 	edited         []document.PageEdit
 	answer         document.EditAnswer
 	notices        []document.Notice
+	readBy         []grn.GRN
+	read           []document.NoticesRead
 	// versions are those of every page, under the pages a revert or a
 	// take-back may change, and moved how often who may change them
 	// changes before one is made.
@@ -38,8 +39,13 @@ type botCowork struct {
 	trash    []document.Node
 	under    []string
 	moved    int
-	grants   []document.Grant
-	reaches  []string
+	// back is whom a revert or a take-back gives a page's task to, by
+	// the page, which each asks about before it is made.
+	back    map[string]string
+	grants  []document.Grant
+	reaches []string
+	said    map[string]document.CommentsState
+	taskFake
 }
 
 func (s *botCowork) MemoryOf(_ context.Context, _ grn.GRN, id string) (string, string, error) {
@@ -88,6 +94,11 @@ func (s *botCowork) take(reach string, g document.Grant) error {
 		s.moved--
 		return document.ErrGrant
 	}
+	for page, who := range s.back {
+		if g.Tasks[page].To != who {
+			return &document.UnaskedError{To: s.back}
+		}
+	}
 	return nil
 }
 
@@ -116,12 +127,28 @@ func (s *botCowork) EditBlocks(_ context.Context, _ grn.GRN, _, _, reach string,
 	return out, 0, nil
 }
 
-func (s *botCowork) Notices(context.Context, grn.GRN, document.Cursor, int) ([]document.Notice, error) {
-	return s.notices, nil
+// Notices answers the notices the test keeps, the latest first.
+func (s *botCowork) Notices(_ context.Context, q document.NoticeQuery) ([]document.Notice, error) {
+	out := []document.Notice{}
+	for _, n := range s.notices {
+		if (q.After.ID == "" || n.At.Before(q.After.At)) && !(q.Unread && n.Read) && len(out) < q.Max {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+func (s *botCowork) ReadNotices(_ context.Context, who grn.GRN, read document.NoticesRead) error {
+	s.readBy, s.read = append(s.readBy, who), append(s.read, read)
+	return nil
+}
+
+func (s *botCowork) CommentsStates(context.Context, grn.GRN, []string) (map[string]document.CommentsState, error) {
+	return s.said, nil
 }
 
 func newBotCowork() *botCowork {
-	return &botCowork{nodes: map[string]document.Node{}, memory: map[string]string{}}
+	return &botCowork{nodes: map[string]document.Node{}, memory: map[string]string{}, taskFake: newTaskFake()}
 }
 
 func (s *botCowork) Own(context.Context, grn.GRN, []string) (map[string]bool, error) {
@@ -135,12 +162,15 @@ func (s *botCowork) ParentSheets(context.Context, grn.GRN, []string) (map[string
 func (s *botCowork) Node(_ context.Context, _ grn.GRN, id string) (document.Node, error) {
 	n, ok := s.nodes[id]
 	if !ok || s.memory[id] != "" {
-		return document.Node{}, errorx.New(errorx.KindNotFound, "no such page")
+		return document.Node{}, document.ErrUnknownNode
 	}
 	return n, nil
 }
 
 func (s *botCowork) CreateNode(_ context.Context, _ grn.GRN, author string, d document.NodeDraft) (document.Node, error) {
+	if err := s.share(d.Given); err != nil {
+		return document.Node{}, err
+	}
 	n := document.Node{ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", len(s.nodes)+1), Title: d.Title, Kind: d.Kind, Parent: d.Parent,
 		Properties: d.Properties, Author: author, Editor: author, Version: 1}
 	if n.Kind == "" {
@@ -228,7 +258,7 @@ func newBotCoworkFixture(t *testing.T) (*registrationFixture, *botCowork, apigen
 	return f, store, bot, token
 }
 
-// TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn holds
+// TestCoworkBot_ABotWritesNodesAsItselfAndNoPageChangeWakesABot holds
 // that a registered bot makes and changes nodes with its own
 // credential, recorded as itself, and that a node which newly mentions
 // or assigns a registered bot mails that bot, and nobody else.
@@ -242,24 +272,14 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	page := decodeBody[apigen.CoworkPage](t, rec)
 	assert.Equal(t, bot.Grn, store.nodes[page.Id].Author, "the bot writes as itself")
 
-	require.Len(t, f.store.mail, 1, "the mentioned bot is woken, the writer not")
-	assert.Equal(t, other.Grn, f.store.mail[0].Bot.String())
-	assert.Equal(t, bot.Grn, f.store.mail[0].Person.String(), "the mail is from the writer")
-	assert.NotContains(t, f.store.mail[0].Body, "Plan", "a mail is kept in plaintext, so it names no title")
-	assert.Contains(t, f.store.mail[0].Body, "You are mentioned in Cowork page")
+	assert.Empty(t, f.store.mail, "a mention wakes no bot (garam ADR-0377)")
 
 	todo := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Ship"}`, f.member)
 	require.Equal(t, http.StatusCreated, todo.Code, todo.Body.String())
 	id := decodeBody[apigen.CoworkPage](t, todo).Id
 	rec = f.do(t, "PATCH", f.path("/cowork/pages/"+id+"/properties"), `{"version":1,"properties":{"assignee":"`+bot.Grn+`"}}`, f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	require.Len(t, f.store.mail, 2)
-	assert.Equal(t, bot.Grn, f.store.mail[1].Bot.String(), "the assigned bot is woken")
-	assert.Equal(t, "The page, Cowork page "+id+", names you.", f.store.mail[1].Body)
-
-	rec = f.do(t, "PATCH", f.path("/cowork/pages/"+id), `{"body":"still yours","version":2}`, f.member)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Len(t, f.store.mail, 2, "a bot already named is not woken again")
+	assert.Empty(t, f.store.mail, "nor does an assignment")
 
 	link := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Notes","kind":"page","body":"see [Plan](node:`+page.Id+`)"}`, f.member)
 	require.Equal(t, http.StatusCreated, link.Code, link.Body.String())

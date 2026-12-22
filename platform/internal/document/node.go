@@ -70,10 +70,6 @@ var (
 	ErrNodeBody = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.body", "this kind of page keeps no body", nil)
 	ErrIntoSelf = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.into_itself", "a page does not move into itself or a page under it", nil)
 	ErrQuery    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.query", fmt.Sprintf("a search is 1 to %d characters", MaxSearchRunes), nil)
-	// ErrServerProperty is a write of a value a task's moves alone write
-	// (garam ADR-0377), whatever the writer may do on the page.
-	ErrServerProperty = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.server_property",
-		"next, requested_by and origin are set by a task's moves alone", nil)
 	ErrReserved = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.reserved",
 		"the bots' memory is kept by garam: it is not made, moved, renamed or deleted, "+
 			"nothing is filed in it here, and what is in the trash is restored before it is changed", nil)
@@ -207,6 +203,9 @@ type NodeDraft struct {
 	Properties Properties
 	// Sheet is what the new page says of its children.
 	Sheet *cowork.Sheet
+	// Given is whom the page is shared with for the task its values make
+	// of it.
+	Given Given
 }
 
 // NodeChange is a change to a page's title and body: each field that
@@ -263,9 +262,11 @@ type NodeStore interface {
 	RoomStore
 	ShareStore
 	VersionStore
+	TaskStore
 	// Children answers a page of the children of the page parent, '' for
 	// the top, outside the trash, by position, after the cursor.
-	Children(ctx context.Context, org grn.GRN, parent string, after Cursor, limit int) ([]Node, error)
+	// withoutTasks leaves out each task, and everything under one.
+	Children(ctx context.Context, org grn.GRN, parent string, withoutTasks bool, after Cursor, limit int) ([]Node, error)
 	// AllChildren answers every child of parent outside the trash, with
 	// no body, for a view to filter and sort.
 	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
@@ -326,8 +327,9 @@ type NodeStore interface {
 	Usage(ctx context.Context, org grn.GRN) (int64, error)
 	// Tree answers every page outside the trash and the memory, by
 	// position, without bodies; the reserved page is in it, what it
-	// holds is not.
-	Tree(ctx context.Context, org grn.GRN) ([]Node, error)
+	// holds is not. withoutTasks leaves out each task and what is under
+	// it.
+	Tree(ctx context.Context, org grn.GRN, withoutTasks bool) ([]Node, error)
 	// Trail answers the titles of the pages from the top down to the
 	// page id, itself last.
 	Trail(ctx context.Context, org grn.GRN, id string) ([]string, error)
@@ -441,6 +443,12 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 		return NodeDraft{}, err
 	}
 	d.Title = title
+	if err := CheckNamed(d.Properties); err != nil {
+		return NodeDraft{}, err
+	}
+	if err := checkDeclared(d.Sheet); err != nil {
+		return NodeDraft{}, err
+	}
 	if d.Kind == "" {
 		d.Kind = NodePage
 	}
@@ -470,20 +478,12 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 	return d, nil
 }
 
-// serverProperties are the built-in properties no write of a page's
-// values may name (garam ADR-0377).
-var serverProperties = []cowork.PropertyID{cowork.PropertyNext, cowork.PropertyRequestedBy, cowork.PropertyOrigin}
-
 // checkValues applies a patch of values over cur by the properties
-// defs: null clears one, and anything else is checked by its kind. A
-// patch that names one of serverProperties is ErrServerProperty. cur is
-// not changed.
+// defs: null clears one, and anything else is checked by its kind. cur
+// is not changed.
 func checkValues(defs cowork.Defined, cur Properties, patch map[string]json.RawMessage) (Properties, error) {
 	raws := make(map[cowork.PropertyID]json.RawMessage, len(patch))
 	for k, v := range patch {
-		if slices.Contains(serverProperties, cowork.PropertyID(k)) {
-			return nil, ErrServerProperty
-		}
 		raws[cowork.PropertyID(k)] = v
 	}
 	next, err := defs.Patch(cur.Values(defs), raws)
@@ -521,6 +521,8 @@ type LegacyChange struct {
 	// there and was asked nothing about it. So does one whose reach is
 	// another by the time the change is made.
 	Writable map[string]string
+	// Given is whom the page is shared with for the task Patch gives.
+	Given Given
 }
 
 // CheckVersion refuses a write over version where cur has moved on:
@@ -548,6 +550,9 @@ func ApplyProperties(cur Node, in *Node, editor string, version int, patch map[s
 	if err := CheckVersion(cur, version); err != nil {
 		return Node{}, err
 	}
+	if err := CheckNamed(patch); err != nil {
+		return Node{}, err
+	}
 	props, err := checkValues(Defined(in), cur.Properties, patch)
 	if err != nil {
 		return Node{}, err
@@ -570,6 +575,9 @@ func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node,
 	}
 	if version != cur.Version {
 		return Node{}, ErrConflict
+	}
+	if err := checkDeclared(&sheet); err != nil {
+		return Node{}, err
 	}
 	if err := sheet.Check(cur.Sheet); err != nil {
 		return Node{}, err

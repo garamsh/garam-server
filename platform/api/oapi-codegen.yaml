@@ -6,37 +6,3 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # Operations garam's description holds and this server does not build
-  # yet: a page's tasks and questions (garam ADR-0377), conversations on
-  # a page (garam ADR-0379) and the notices both leave in the Inbox. The
-  # change that builds one takes it off this list; until then its route
-  # is not served.
-  exclude-operation-ids:
-    - answerCoworkQuestion
-    - changeBotCoworkSharedPageComment
-    - changeCoworkComment
-    - changeCoworkCopyComment
-    - changeCoworkSharedPageComment
-    - createCoworkTask
-    - deferCoworkTask
-    - deleteBotCoworkSharedPageComment
-    - deleteCoworkComment
-    - deleteCoworkCopyComment
-    - deleteCoworkSharedPageComment
-    - getCoworkTask
-    - listBotCoworkNotices
-    - listBotCoworkSharedPageComments
-    - listBotCoworkTasks
-    - listCoworkCopyComments
-    - listCoworkPageTasks
-    - listCoworkQuestions
-    - listCoworkSharedPageComments
-    - listCoworkTaskMoves
-    - listMyCoworkNotices
-    - listMyCoworkTasks
-    - listMyDoneCoworkTasks
-    - moveCoworkTask
-    - readBotCoworkNotices
-    - readMyCoworkNotices
-    - resumeCoworkTask
-    - withdrawCoworkQuestion

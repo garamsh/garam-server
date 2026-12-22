@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -132,13 +133,35 @@ func (l liveWorld) grant(t *testing.T, id string, under bool) document.Grant {
 func (l liveWorld) revert(t *testing.T, who, id string, to document.Revert) ([]document.Reverted, error) {
 	t.Helper()
 	to.Grant = l.grant(t, id, to.Under)
-	return l.store.Revert(context.Background(), l.w.org, who, id, "", to)
+	out, err := l.store.Revert(context.Background(), l.w.org, who, id, "", to)
+	if backTo(&to.Grant, err) {
+		return l.store.Revert(context.Background(), l.w.org, who, id, "", to)
+	}
+	return out, err
 }
 
 func (l liveWorld) takeBack(t *testing.T, who, id string, of document.TakeBack) (int, []string, error) {
 	t.Helper()
 	of.Grant = l.grant(t, id, false)
-	return l.store.TakeBack(context.Background(), l.w.org, who, id, "", of)
+	version, kept, err := l.store.TakeBack(context.Background(), l.w.org, who, id, "", of)
+	if backTo(&of.Grant, err) {
+		return l.store.TakeBack(context.Background(), l.w.org, who, id, "", of)
+	}
+	return version, kept, err
+}
+
+// backTo answers g for the tasks err was not asked about, each to
+// somebody who writes its page already.
+func backTo(g *document.Grant, err error) bool {
+	var unasked *document.UnaskedError
+	if !errors.As(err, &unasked) {
+		return false
+	}
+	g.Tasks = map[string]document.GivenBack{}
+	for page, to := range unasked.To {
+		g.Tasks[page] = document.GivenBack{To: to}
+	}
+	return true
 }
 
 func textOf(t *testing.T, d document.LiveDoc) string {
@@ -593,7 +616,7 @@ func TestCoworkVersions_AChangeTellsThePeopleItCallsOnOncePerPage(t *testing.T) 
 	l := newLiveWorld(t, "notices")
 	ada, bob, bot, id := l.w.owner, l.w.sender, l.bot(t).String(), l.page.ID
 	told := func(who grn.GRN) []string {
-		notices, err := l.store.Notices(ctx, who, document.Cursor{}, 10)
+		notices, err := l.store.Notices(ctx, document.NoticeQuery{Who: who, Max: 10})
 		require.NoError(t, err)
 		out := []string{}
 		for _, n := range notices {
@@ -615,16 +638,16 @@ func TestCoworkVersions_AChangeTellsThePeopleItCallsOnOncePerPage(t *testing.T) 
 	assert.Contains(t, told(bob)[0], "assigned", "nobody is told of what they did themselves")
 	l.set(t, bob.String(), id, "status", "doing")
 	l.set(t, bot, id, "status", "review")
-	assert.Equal(t, []string{"Plan review " + bot}, told(ada), "the owner of the bot that put it in review")
-	assert.Equal(t, []string{"Plan review " + bot}, told(bob), "and who answers for the item")
+	assert.Equal(t, []string{"Plan review " + bot}, told(ada), "whoever it waits on, who is the owner of the bot that put it there too")
+	assert.Equal(t, []string{"Plan assigned " + ada.String()}, told(bob), "it waits on whoever gave it, not on its assignee")
 
 	other := l.make(t, "Other", "", "[@Ada](person:"+ada.String()+")")
 	assert.Len(t, told(ada), 1, "her own page tells her nothing")
 	l.set(t, bob.String(), other.ID, "assignee", ada.String())
 	require.Equal(t, []string{"Other assigned " + bob.String(), "Plan review " + bot}, told(ada))
-	first, err := l.store.Notices(ctx, ada, document.Cursor{}, 1)
+	first, err := l.store.Notices(ctx, document.NoticeQuery{Who: ada, Max: 1})
 	require.NoError(t, err)
-	rest, err := l.store.Notices(ctx, ada, document.Cursor{At: first[0].At, ID: first[0].ID}, 10)
+	rest, err := l.store.Notices(ctx, document.NoticeQuery{Who: ada, After: document.Cursor{At: first[0].At, ID: first[0].ID}, Max: 10})
 	require.NoError(t, err)
 	require.Len(t, rest, 1)
 	assert.Equal(t, "Plan", rest[0].Title)

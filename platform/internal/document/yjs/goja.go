@@ -9,6 +9,7 @@ import (
 	crand "crypto/rand"
 	_ "embed"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -33,7 +34,7 @@ type Engine struct {
 var _ document.Engine = (*Engine)(nil)
 
 // functions are the functions the bundle defines on globalThis.engine.
-var functions = []string{"open", "close", "apply", "pending", "state", "stateVector", "diff", "text", "edit", "breaks", "takeBack"}
+var functions = []string{"open", "close", "apply", "pending", "state", "stateVector", "diff", "text", "edit", "breaks", "takeBack", "idsAt", "offsetsOf"}
 
 // New loads the bundle into a fresh runtime.
 func New() (*Engine, error) {
@@ -216,6 +217,44 @@ func (c *content) Breaks() ([]string, error) {
 		return nil, err
 	}
 	return strings.Fields(v.String()), nil
+}
+
+func (c *content) IDs(offsets []int) ([]string, error) {
+	c.e.mu.Lock()
+	defer c.e.mu.Unlock()
+	if len(offsets) == 0 {
+		return nil, nil
+	}
+	at := make([]string, len(offsets))
+	for i, o := range offsets {
+		at[i] = strconv.Itoa(o)
+	}
+	v, err := c.e.call("idsAt", c.handle, c.e.vm.ToValue(strings.Join(at, " ")))
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(v.String()), nil
+}
+
+func (c *content) Offsets(ends []string) ([]int, error) {
+	c.e.mu.Lock()
+	defer c.e.mu.Unlock()
+	if len(ends) == 0 {
+		return nil, nil
+	}
+	v, err := c.e.call("offsetsOf", c.handle, c.e.vm.ToValue(strings.Join(ends, " ")))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]int, 0, len(ends))
+	for _, at := range strings.Fields(v.String()) {
+		n, err := strconv.Atoi(at)
+		if err != nil {
+			return nil, errorx.Wrap(err, "yjs offsetsOf", errorx.KindInternal)
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 func (c *content) Edit(delta []document.Op) ([]byte, error) {

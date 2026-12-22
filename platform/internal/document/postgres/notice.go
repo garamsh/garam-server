@@ -1,0 +1,88 @@
+package postgres
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// commentPlace is a comment, on the page Node or on the copy Copy, never
+// both.
+type commentPlace struct {
+	comment, node, copy pgtype.UUID
+}
+
+// tellOfComment tells whom, people and bots, of a comment by writes, in
+// the transaction that writes it. Who may read the page is the caller's
+// to have asked. Told of the comment before, one is told anew only where
+// it now mentions them and did not.
+func tellOfComment(ctx context.Context, q *queries, at commentPlace, by string, kind document.NoticeKind, whom []string) error {
+	if len(whom) == 0 {
+		return nil
+	}
+	return pgxerr.Classify(q.PutCommentNotices(ctx, db.PutCommentNoticesParams{
+		NodeID: at.node, CopyID: at.copy, CommentID: at.comment, ByGrn: by, Kind: string(kind), Whom: whom,
+	}), "tell of a comment", nil, nil)
+}
+
+// takeBackNotices takes back what a comment told whom, everybody where
+// whom is nil. A comment deleted takes its notices with its row.
+func takeBackNotices(ctx context.Context, q *queries, comment pgtype.UUID, whom []string) error {
+	return pgxerr.Classify(q.DeleteCommentNotices(ctx, db.DeleteCommentNoticesParams{
+		CommentID: comment, AllTold: whom == nil, Whom: whom,
+	}), "take a comment's notices back", nil, nil)
+}
+
+// Notices implements document.NoticeStore.
+func (s *Store) Notices(ctx context.Context, ask document.NoticeQuery) ([]document.Notice, error) {
+	q := s.reads()
+	rows, err := q.ListNotices(ctx, db.ListNoticesParams{
+		Who: ask.Who.String(), Unread: ask.Unread,
+		BeforeID: ask.After.ID, Before: pgtype.Timestamptz{Time: ask.After.At, Valid: true}, Max: int32(ask.Max),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list notices", nil, nil)
+	}
+	out := make([]document.Notice, 0, len(rows))
+	for _, r := range rows {
+		n := document.Notice{
+			ID: uuidString(r.ID), OrgName: r.OrgName, Share: uuidString(r.ShareID), Comment: uuidString(r.CommentID),
+			By: r.ByGrn, ByName: r.ByName, Kind: document.NoticeKind(r.Kind), At: r.At.Time, Read: r.Read,
+		}
+		if r.NodeID.Valid {
+			n.Page = uuidString(r.NodeID)
+			if n.Org, err = grn.Parse(r.OrgGrn); err != nil {
+				return nil, errorx.Wrap(err, "stored notice", errorx.KindInternal)
+			}
+			n.Title, err = q.nodeTitle(ctx, n.Org, r.NodeID, r.KeyVersion, r.Title, r.TitleSealed)
+		} else {
+			if r.CopyOwner == ask.Who.String() {
+				n.Page, n.Share = r.CopySource, ""
+			}
+			n.Title, err = q.copyName(ctx, r.CopyOwner, r.CopyID, r.KeyVersion, r.Title, r.TitleSealed)
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// ReadNotices implements document.NoticeStore.
+func (s *Store) ReadNotices(ctx context.Context, who grn.GRN, read document.NoticesRead) error {
+	if err := read.Check(); err != nil {
+		return err
+	}
+	return s.plain(ctx, "mark notices read", func(q *queries) error {
+		return pgxerr.Classify(q.ReadNotices(ctx, db.ReadNoticesParams{
+			Who: who.String(), Ids: append([]string{}, read.IDs...), UpTo: read.UpTo,
+		}), "mark notices read", nil, nil)
+	})
+}

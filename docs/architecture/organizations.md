@@ -423,10 +423,35 @@ page nothing narrows, and that what a page says is sealed
     block; another bot's edit of the block within three minutes is told
     when to retry, and a person's is never refused. A bot writes at
     most 60 times a minute in an organization.
-  - Someone else's change that newly mentions or assigns a person, or
-    sets an item they answer for to `review`, is one item for each page
-    in their Inbox (`listMyOrgMail`). It keeps no title; the title is
-    opened for a person who may still read the page.
+  - Someone else's change that newly mentions or assigns a person, sets
+    an item they answer for to `review`, or finishes a task they asked
+    for is one notice for each page (`listMyCoworkNotices`), unread
+    until they mark it. It keeps no title; the title is opened for a
+    person who may still read the page.
+- A page with an assignee is a task
+  ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md),
+  `platform/internal/document/task.go`,
+  `platform/migrations/000187_cowork_tasks.up.sql`). The rules are
+  garam's `lib/cowork`.
+  - It changes by moves, and a status or an assignee set as a value or
+    by a revert is recorded as one. What it waits on (`next`), who asked
+    for it (`requested_by`) and what it is from (`origin`) are written
+    by the server alone.
+  - A question is sent with a move and is not changed. The first answer
+    stands. A change of the assignee takes back every open one.
+  - Moves, questions and answers are sealed under the page's key. The
+    index holds the principals of a task, when it last moved and when it
+    was done, and says neither which of them is the assignee nor any
+    other status.
+  - Giving a task shares its page alone with an assignee who may not
+    write it, and needs `document.manage` for that, in a revert and a
+    take-back too ([authz.md](./authz.md)). A task under no page is shared with its
+    maker and its assignee alone.
+  - The tasks that name a person in all their organizations are one
+    list, and their notices another. Both leave out a page they may not
+    read, and count without it. No change of a page wakes a bot, which
+    reads its own lists, and a task is no meeting whatever its `when`
+    holds.
 - A page's and a canvas's content is also Yjs state, kept beside the
   node and folded after 500 updates or ten minutes without one, the
   updates kept; the body stays its text. People
@@ -491,8 +516,8 @@ page nothing narrows, and that what a page says is sealed
   it alone writes and whoever holds `iam:bot.watch` on it reads; its
   owner holds that through the bot-owner role. A body links
   `[name](node:<id>)` and mentions `[@name](person:<GRN>)`;
-  `listCoworkBacklinks` answers the nodes linking one, and a write or a
-  meeting's start mails each registered bot it newly calls on; a to-do
+  `listCoworkBacklinks` answers the nodes linking one, and a meeting's
+  start mails each registered bot it calls on; a to-do
   a bot writes keeps its assignee accountable, the bot itself where it
   names no assignee
   ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md),
@@ -505,10 +530,11 @@ page nothing narrows, and that what a page says is sealed
   ([ADR-0298](./adr/0298-a-cowork-body-links-a-node-by-id-and-mentions-someone-by-id-as-markdown-links-typed-with-hash-and-at-and-every-node-lists-what-links-it.md),
   `platform/migrations/000128_cowork_backlinks.up.sql`).
 - A page, a schedule or a to-do is shared with up to 50 members or
-  active bots of the sharer's organizations, each to comment (the
+  active bots of the sharer's organizations, those an organization runs
+  itself among them, each to comment (the
   default) or to edit; an organization's page is also published at a
   public link (`/v1/published/{token}`, drawn in the console at
-  `/p/{token}`) until unpublished, and comments sit beside it. A
+  `/p/{token}`) until unpublished. A
   personal page is shared through a copy the person's PC keeps here
   while it is shared, counted against their limit (100 MiB for now)
   and deleted with the last share; recipients read, comment on and
@@ -517,6 +543,15 @@ page nothing narrows, and that what a page says is sealed
   sanitized HTML; a PDF is the HTML printed
   ([ADR-0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md),
   `platform/migrations/000129_cowork_sharing.up.sql`).
+- What is said about a page or a shared copy is conversations: a first
+  comment, on words of the page or on the page as a whole, with one
+  level of replies, open or resolved. The words are found again after
+  every edit, and where they are gone their quote stays. A comment
+  tells whom it mentions and a reply everyone else who wrote in the
+  conversation, people and bots, each only where they may read the
+  page; it mails nobody and wakes no bot
+  ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md),
+  `platform/migrations/000188_cowork_comments.up.sql`).
 
 ### Presence and work
 

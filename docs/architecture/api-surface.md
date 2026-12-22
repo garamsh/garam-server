@@ -471,10 +471,17 @@ and not in the same place on every surface.
   (`GET /v1/orgs/{org}/events`, `iam:event.read`) answers what happened beyond
   the audit, newest first and paged like any list; `sendOrgMail` (`POST /v1/orgs/{org}/mail`, `iam:mail.send`) keeps
   one mail for each member and answers how many it reached;
-  `listMyOrgMail` (`GET /v1/me/org-mail`) reads one's own;
+  `listMyOrgMail` (`GET /v1/me/org-mail`) reads one's own, and what
+  Cowork tells one is `listMyCoworkNotices`'s
+  ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md));
   `listOrgRegisteredBotAccess` (`GET /v1/orgs/{org}/registered-bot-access`,
   `iam:bot.register`) answers every registered bot's access log in one
   call ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)).
+- **A Cowork write answers a token that may not read only what it
+  sent.** A bot's token without `iam:document.read` is answered those
+  values, the ID and the version
+  ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)
+  decision 12).
 - **An organization's role links, guardrails and permits are relayed
   to the policy service.** `/v1/orgs/{org}/iam-policies` serves
   `createIamPolicy`, `listIamPolicies`, `getIamPolicy`,
@@ -521,6 +528,11 @@ and not in the same place on every surface.
   on a parent object — a group's or project's members, an operator's
   keys — are not filtered: the
   parent's read is what decides them.
+- **A Cowork page's conversations are paged, its comments are not.**
+  The comment lists page through `threads`, the last said in first, and
+  carry the latest 200 `comments` on the first page alone. `threads` is
+  always there, `[]` where nobody said anything
+  ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)).
 - **A caller's own teams are one filtered list.** `listGroups` with
   `member=me` answers only the groups the signed-in caller belongs to,
   ordered, paged and filtered as the unfiltered list is, and authorized
@@ -874,9 +886,7 @@ hold operations of a change that has not landed.
 change that builds one takes it off. An operation on the list has no
 route. A part of a request to an operation garam does serve, that garam
 does not build, is refused with 501 where passing over it would do
-something else than was asked: a share of one page alone, a comment in a
-conversation or on some words, and the revision a copy is deleted over.
-`withoutTasks` leaves nothing out, since garam keeps no tasks.
+something else than was asked.
 
 **Nor does it cover the two specifications against each other.**
 `BotProvisioningState` and `ProvisioningState` describe one stored
@@ -1117,3 +1127,6 @@ document owes an update.
 - [ADR-0186](./adr/0186-the-cluster-connection-routes-are-served-from-the-interfaces-own-specification-vendored-at-a-pinned-commit.md)
   — the paths under `/cluster-connection/v1alpha1/` are served from
   garam-bot-operator's specification, vendored at a pinned commit
+- [ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
+  — a comment on a Cowork page asks the policy service who reads the
+  page before it is written

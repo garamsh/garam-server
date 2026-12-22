@@ -132,6 +132,9 @@ func (s *Store) End(ctx context.Context, bot grn.GRN) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
+	if err := q.LockBotPages(ctx, bot.String()); err != nil {
+		return pgxerr.Classify(err, "lock pages", nil, nil)
+	}
 	if err := q.EndRegisteredBot(ctx, bot.String()); err != nil {
 		return pgxerr.Classify(err, "end registration", nil, nil)
 	}

@@ -15,6 +15,7 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // The cases here hold ADR-0380 against the real policy service: the
@@ -168,8 +169,15 @@ func TestDocumentAccess_ASuspendedMemberIsRefusedAPagesPastAndTheirInbox(t *test
 		status, out = w.as("bob", c.method, pages+"/"+id+c.path, c.body)
 		require.Equal(t, http.StatusOK, status, "control: %s: %v", c.path, out)
 	}
-	_, out = w.as("bob", http.MethodGet, "/v1/me/org-mail", nil)
-	require.True(t, mentions(out, "Merger"), "control: %v", out)
+	_, held := w.as("ada", http.MethodGet, pages+"/"+id, nil)
+	status, out = w.as("ada", http.MethodPatch, pages+"/"+id+"/properties",
+		map[string]any{"version": versionOf(held), "properties": map[string]any{"assignee": w.user("bob").String()}})
+	require.Equal(t, http.StatusOK, status, "the calls took the page back: %v", out)
+	w.mention(w.user("bob"), "Merger terms")
+	tasks, notices := w.inbox("bob")
+	require.True(t, mentions(tasks, "Merger"), "control: %v", tasks)
+	require.True(t, mentions(notices, "Merger terms"), "control: %v", notices)
+	require.Equal(t, float64(1), notices["unread"], "control")
 	_, before := w.as("ada", http.MethodGet, pages+"/"+id, nil)
 
 	_, err := orgpg.New(w.pool).SuspendMember(context.Background(), orgRootGRN("acme"), w.user("bob"), org.RoleMember)
@@ -181,8 +189,7 @@ func TestDocumentAccess_ASuspendedMemberIsRefusedAPagesPastAndTheirInbox(t *test
 		refused(t, status, c.path)
 		assert.False(t, mentions(out, "Merger"), "%v", out)
 	}
-	_, out = w.as("bob", http.MethodGet, "/v1/me/org-mail", nil)
-	assert.False(t, mentions(out, "Merger") || mentions(out, id), "%v", out)
+	w.emptyInbox("bob")
 	_, after := w.as("ada", http.MethodGet, pages+"/"+id, nil)
 	assert.Equal(t, before["version"], after["version"], "nothing was changed")
 }
@@ -225,23 +232,57 @@ func TestDocumentAccess_ABotsOwnerTakesItsMemoryBack(t *testing.T) {
 }
 
 // TestDocumentAccess_AnInboxItemGoesWithThePagesRead holds that a
-// page's title reaches the inbox only while its reader may read the
-// page.
+// page's title reaches the inbox, as a task or as a notice, and is
+// counted there, only while its reader may read the page.
 func TestDocumentAccess_AnInboxItemGoesWithThePagesRead(t *testing.T) {
 	w := newAccessWorld(t)
-	w.defaultRole("view")
+	w.defaultRole("edit")
 	page := w.page("Merger", "page")
 	id := page["id"].(string)
 	status, out := w.as("ada", http.MethodPatch, pages+"/"+id+"/properties",
 		map[string]any{"version": 1, "properties": map[string]any{"assignee": w.user("bob").String()}})
 	require.Equal(t, http.StatusOK, status, out)
-	status, out = w.as("bob", http.MethodGet, "/v1/me/org-mail", nil)
-	require.Equal(t, http.StatusOK, status, out)
-	assert.True(t, mentions(out, "You are named on Merger"), "%v", out)
+	named := w.mention(w.user("bob"), "Merger terms")
+	tasks, notices := w.inbox("bob")
+	assert.True(t, mentions(tasks, id), "%v", tasks)
+	assert.True(t, mentions(notices, named) && mentions(notices, "mentioned"), "%v", notices)
+	assert.False(t, mentions(notices, id), "what waits on bob is a task and no notice: %v", notices)
+	assert.Equal(t, float64(1), notices["unread"])
 
 	w.listOnly(id)
-	status, out = w.as("bob", http.MethodGet, "/v1/me/org-mail", nil)
-	require.Equal(t, http.StatusOK, status)
-	assert.False(t, mentions(out, "Merger"), "%v", out)
-	assert.False(t, mentions(out, id))
+	tasks, notices = w.inbox("bob")
+	assert.False(t, mentions(tasks, "Merger") || mentions(tasks, id), "%v", tasks)
+	assert.True(t, mentions(notices, named), "control: the other page is still read: %v", notices)
+	w.listOnly(named)
+	w.emptyInbox("bob")
+}
+
+// mention makes a page ada writes that names who, and answers its ID.
+func (w *accessWorld) mention(who grn.GRN, title string) string {
+	w.t.Helper()
+	status, out := w.as("ada", http.MethodPost, pages, map[string]any{"title": title, "body": "[@who](person:" + who.String() + ")\n"})
+	require.Equal(w.t, http.StatusCreated, status, out)
+	return out["id"].(string)
+}
+
+// inbox answers the open tasks and the notices of who.
+func (w *accessWorld) inbox(who string) (tasks, notices map[string]any) {
+	w.t.Helper()
+	status, tasks := w.as(who, http.MethodGet, "/v1/me/cowork/tasks", nil)
+	require.Equal(w.t, http.StatusOK, status, tasks)
+	status, notices = w.as(who, http.MethodGet, "/v1/me/cowork/notices", nil)
+	require.Equal(w.t, http.StatusOK, status, notices)
+	return tasks, notices
+}
+
+// emptyInbox holds that nothing is listed to who, nor counted.
+func (w *accessWorld) emptyInbox(who string) {
+	w.t.Helper()
+	tasks, notices := w.inbox(who)
+	assert.Empty(w.t, tasks["tasks"])
+	for name, n := range tasks["counts"].(map[string]any) {
+		assert.Zero(w.t, n, name)
+	}
+	assert.Empty(w.t, notices["notices"])
+	assert.Zero(w.t, notices["unread"])
 }
