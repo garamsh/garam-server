@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -153,11 +154,24 @@ func firstMove(n document.Node, t cowork.Task) document.Moved {
 
 // written answers what a write that is no move does to the page's task,
 // and leaves next as the rule does. at is the page, or the one a new
-// page goes under. The bots' memory keeps no tasks.
-func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, before, next *document.Node) (*document.TaskWrite, error) {
-	kept, w, err := document.Written(before, *next)
-	if err != nil || w == nil {
+// page goes under, and status says that the write names the status
+// itself. The bots' memory keeps no tasks.
+func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, before, next *document.Node, status bool) (*document.TaskWrite, error) {
+	kept, w, err := document.Written(before, *next, status)
+	if err != nil {
 		return nil, err
+	}
+	if w == nil {
+		// A task sealed before the index was kept is new to it.
+		now := document.TaskOf(kept)
+		if before == nil || !now.Is() {
+			return nil, nil
+		}
+		indexed, err := q.TaskIndexed(ctx, at)
+		if err != nil || indexed {
+			return nil, pgxerr.Classify(err, "read the task", nil, nil)
+		}
+		w = &document.TaskWrite{Was: now, Now: now}
 	}
 	if at.Valid {
 		if memory, err := underMemory(ctx, q, org, at); err != nil || memory {
@@ -187,17 +201,29 @@ func recordTask(ctx context.Context, q *queries, org grn.GRN, n document.Node, w
 				return err
 			}
 		}
-		if err := q.insertMove(ctx, org, pid, *w); err != nil {
+		if w.Given != nil {
+			if err := q.insertMove(ctx, org, pid, *w.Given, w.Given.Status); err != nil {
+				return err
+			}
+		}
+		if err := q.insertMove(ctx, org, pid, w.Move, document.StatusOf(w.Now)); err != nil {
 			return err
 		}
 	}
 	if !w.Now.Is() {
-		return pgxerr.Classify(q.DeleteTask(ctx, pid), "take the page off the tasks", nil, nil)
+		if err := q.DeleteTask(ctx, pid); err != nil {
+			return pgxerr.Classify(err, "take the page off the tasks", nil, nil)
+		}
+		// A page that is no task any more is the meeting it was.
+		return planWakes(ctx, q, org, n, false)
+	}
+	if err := q.DeleteNodeWakes(ctx, pid); err != nil {
+		return pgxerr.Classify(err, "forget a meeting's wakes", nil, nil)
 	}
 	if err := q.PutTask(ctx, db.PutTaskParams{NodeID: pid, Moved: moved, Done: w.Now.Status == cowork.StatusDone}); err != nil {
 		return pgxerr.Classify(err, "keep the task", nil, nil)
 	}
-	who := document.People(w.Now)
+	who := document.InboxesOf(w.Now)
 	if err := q.DropTaskPeople(ctx, db.DropTaskPeopleParams{NodeID: pid, Who: who}); err != nil {
 		return pgxerr.Classify(err, "keep whom the task names", nil, nil)
 	}
@@ -250,10 +276,11 @@ func (q *queries) insertQuestion(ctx context.Context, org grn.GRN, pid pgtype.UU
 		"keep the question", nil, nil)
 }
 
-func (q *queries) insertMove(ctx context.Context, org grn.GRN, pid pgtype.UUID, w document.TaskWrite) error {
-	id, m := newID(), w.Move
+// insertMove keeps m, which left the task at status.
+func (q *queries) insertMove(ctx context.Context, org grn.GRN, pid pgtype.UUID, m document.Moved, status cowork.Status) error {
+	id := newID()
 	version, held, err := q.sealSaid(ctx, org, pid, colMoveSaid, id, moveSaid{
-		Move: m.Kind, Status: document.StatusOf(w.Now), To: m.To, Note: m.Note, Question: m.Question,
+		Move: m.Kind, Status: status, To: m.To, Note: m.Note, Question: m.Question,
 	})
 	if err != nil {
 		return err
@@ -288,12 +315,53 @@ func (s *Store) keepTask(ctx context.Context, q *queries, org grn.GRN, cur, next
 	return s.keep(ctx, q, org, cur, &next, write{kind: kind, task: w})
 }
 
+// here refuses to share a page for a task with anybody who is no longer
+// in the organization, or a bot that is not active. The caller holds
+// LockMoves, under which whoever leaves loses their shares.
+func here(ctx context.Context, q *queries, org grn.GRN, given []document.ShareDraft) error {
+	ids := uniq(recipientIDs(given))
+	found, err := q.SharePrincipals(ctx, db.SharePrincipalsParams{OrgGrn: org.String(), Ids: ids})
+	if err != nil {
+		return pgxerr.Classify(err, "read the organization's participants", nil, nil)
+	}
+	if len(found) != len(ids) {
+		return document.ErrTaskOrg
+	}
+	return nil
+}
+
+// giveBack gives cur to to, whom a revert or a take-back puts back as
+// its assignee, by the answer grant holds for that. One it does not hold
+// is put in unasked.
+func giveBack(ctx context.Context, q *queries, org grn.GRN, by string, cur document.Node, to string, grant document.Grant, unasked map[string]string) error {
+	back, ok := grant.Tasks[cur.ID]
+	if !ok || back.To != to {
+		unasked[cur.ID] = to
+		return nil
+	}
+	if err := holdReach(ctx, q, org, cur.ID, back.Given); err != nil {
+		return err
+	}
+	return give(ctx, q, org, by, cur, back.Shares)
+}
+
+// allAsked refuses a call that met tasks it was not asked about.
+func allAsked(unasked map[string]string) error {
+	if len(unasked) == 0 {
+		return nil
+	}
+	return &document.UnaskedError{To: unasked}
+}
+
 // give shares the page pid by itself with whom a task on it goes to.
 func give(ctx context.Context, q *queries, org grn.GRN, by string, n document.Node, given []document.ShareDraft) error {
 	if len(given) == 0 {
 		return nil
 	}
 	if err := document.Shareable(n.Kind, n.TrashedAt != nil, false); err != nil {
+		return err
+	}
+	if err := here(ctx, q, org, given); err != nil {
 		return err
 	}
 	pid := mustID(n.ID)
@@ -405,6 +473,9 @@ func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []
 	pid := mustID(id)
 	if !document.Managed(listed) {
 		return document.ErrNoManager
+	}
+	if err := here(ctx, q, org, listed); err != nil {
+		return err
 	}
 	if err := q.SetNodeListedOnly(ctx, db.SetNodeListedOnlyParams{ID: pid, OrgGrn: org.String(), ListedOnly: true}); err != nil {
 		return pgxerr.Classify(err, "share the page of a task", nil, nil)
@@ -766,4 +837,64 @@ func keepAssignable(ctx context.Context, q *queries, org grn.GRN, cur document.N
 		return props, err
 	}
 	return withValue(props, string(cowork.PropertyAssignee), cur.Properties), nil
+}
+
+// unreadTasks is how many pages takeInTasks reads the names of at once.
+const unreadTasks = 100
+
+// takeInTasks takes the tasks among the pages sealed before the index of
+// tasks was kept into it, dated by their last change, each in a
+// transaction of its own. A page that does not open is logged and stays
+// for the next pass.
+func (s *Store) takeInTasks(ctx context.Context) error {
+	for after := zeroID; ; {
+		rows, err := s.reads().UnreadTasks(ctx, db.UnreadTasksParams{AfterID: after, Max: unreadTasks})
+		if err != nil {
+			return pgxerr.Classify(err, "read the pages not looked at", nil, nil)
+		}
+		for _, r := range rows {
+			after = r.NodeID
+			org, err := grn.Parse(r.OrgGrn)
+			if err != nil {
+				return errorx.Wrap(err, "stored organization", errorx.KindInternal)
+			}
+			if err := s.takeInTask(ctx, org, r.NodeID); errorx.IsKind(err, errorx.KindDataLoss) {
+				slog.ErrorContext(ctx, "a sealed page is not looked at for a task",
+					slog.String("node", uuidString(r.NodeID)), slog.String("error", err.Error()))
+			} else if err != nil {
+				return err
+			}
+		}
+		if len(rows) < unreadTasks {
+			return nil
+		}
+	}
+}
+
+func (s *Store) takeInTask(ctx context.Context, org grn.GRN, pid pgtype.UUID) error {
+	return s.tx(ctx, org, "take a task in", func(q *queries) error {
+		n, err := lock(ctx, q, org, uuidString(pid), "")
+		if err != nil && !errors.Is(err, document.ErrUnknownNode) {
+			return err
+		}
+		// The bots' memory keeps no tasks, and is unknown here.
+		if t := document.TaskOf(n); err == nil && t.Is() {
+			indexed, err := q.TaskIndexed(ctx, pid)
+			if err != nil {
+				return pgxerr.Classify(err, "read the task", nil, nil)
+			}
+			if !indexed {
+				if err := recordTask(ctx, q, org, n, &document.TaskWrite{Was: t, Now: t}); err != nil {
+					return err
+				}
+				if err := q.DateTask(ctx, pid); err != nil {
+					return pgxerr.Classify(err, "date the task", nil, nil)
+				}
+				if err := q.DateTaskPeople(ctx, pid); err != nil {
+					return pgxerr.Classify(err, "date the task", nil, nil)
+				}
+			}
+		}
+		return pgxerr.Classify(q.TaskRead(ctx, pid), "take a task in", nil, nil)
+	})
 }

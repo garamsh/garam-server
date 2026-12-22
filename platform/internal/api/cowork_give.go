@@ -85,6 +85,23 @@ func (s *Server) sharing(r *http.Request, c *caller, page, to string, role docum
 	return err
 }
 
+// givingBack answers, by page, with whom a page has to be shared for its
+// task to go back to whom to names, as giving does for a new assignee.
+func (s *Server) givingBack(r *http.Request, c *caller, to map[string]string) (map[string]document.GivenBack, error) {
+	out := make(map[string]document.GivenBack, len(to))
+	for page, who := range to {
+		if err := mayGiveTo(c, who); err != nil {
+			return nil, err
+		}
+		given, err := s.givenTo(r, c, page, who, document.RoleEdit)
+		if err != nil {
+			return nil, err
+		}
+		out[page] = document.GivenBack{To: who, Given: given}
+	}
+	return out, nil
+}
+
 // givenTo answers whom the page has to be shared with for to to hold
 // role on it: to, and its owner too where to is a member's bot, since
 // the policy service decides such a bot's call for both. Nobody is where

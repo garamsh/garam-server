@@ -473,11 +473,28 @@ func VersionName(s string) (string, error) {
 // Grant is the pages a call that reaches past the page it names may
 // change: Pages, which the policy service was asked about, and Stamp,
 // what decided their access as it stood then (Writes). A page it does
-// not hold refuses the call.
+// not hold refuses the call. Tasks is, by page, whom the call gives its
+// task back to, with whom the page is shared for that.
 type Grant struct {
 	Pages map[string]bool
 	Stamp string
+	Tasks map[string]GivenBack
 }
+
+// GivenBack is a task a revert or a take-back gives back to To.
+type GivenBack struct {
+	To string
+	Given
+}
+
+// UnaskedError refuses a revert or a take-back that gives tasks back to
+// people its grant does not answer for: To is whom, by page.
+type UnaskedError struct{ To map[string]string }
+
+func (*UnaskedError) Error() string { return ErrGrant.Error() }
+
+// Unwrap makes it an ErrGrant.
+func (*UnaskedError) Unwrap() error { return ErrGrant }
 
 // Writes are the pages a revert or a take-back of a page may change,
 // itself among them, and what decides who may as it stands: the

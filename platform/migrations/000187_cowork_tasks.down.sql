@@ -313,6 +313,8 @@ ALTER TABLE cowork_shares
     DROP COLUMN page_only,
     ADD CONSTRAINT cowork_shares_node_id_recipient_grn_key UNIQUE (node_id, recipient_grn);
 
+DROP TRIGGER cowork_shares_end_with_instance ON instances;
+DROP FUNCTION cowork_shares_end_with_instance();
 DROP TRIGGER cowork_shares_end_with_declaration ON bot_declarations;
 DROP TRIGGER cowork_shares_end_with_deleted_declaration ON bot_declarations;
 DROP TRIGGER cowork_shares_end_with_bot ON bots;
@@ -343,6 +345,7 @@ ALTER TABLE cowork_notices
     ADD CONSTRAINT cowork_notices_id_key UNIQUE (id),
     ADD CONSTRAINT cowork_notices_kind_check CHECK (kind IN ('mentioned', 'assigned', 'review', 'done'));
 
+DROP TABLE cowork_tasks_unread;
 DROP TABLE cowork_task_laters;
 DROP TABLE cowork_task_people;
 DROP TABLE cowork_tasks;

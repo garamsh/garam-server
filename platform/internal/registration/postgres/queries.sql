@@ -49,6 +49,11 @@ SET isolation = @isolation,
 WHERE grn = @grn AND state IN ('requested', 'active')
 RETURNING grn;
 
+-- name: LockBotPages :exec
+-- LockPages in internal/org for the organization of a bot: what is
+-- shared with it goes as it ends, under this lock.
+SELECT pg_advisory_xact_lock(hashtextextended(b.org_grn, 0)) FROM registered_bots b WHERE b.grn = @grn::text;
+
 -- name: EndRegisteredBot :exec
 UPDATE registered_bots SET state = 'ended', ended_at = now()
 WHERE grn = @grn AND state <> 'ended';

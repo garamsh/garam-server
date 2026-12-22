@@ -70,7 +70,8 @@ const grantTries = 3
 // granted runs do with the pages a revert or a take-back of the page id
 // may change that the policy service lets the caller write, each asked
 // on its own. do refuses a page that is not among them, and is run
-// again where their restrictions changed since they were asked about.
+// again where their restrictions changed since they were asked about, and
+// with whom the pages are shared for the tasks it gives back.
 func (s *Server) granted(r *http.Request, c *caller, id, reach string, under bool, do func(document.Grant) error) error {
 	var err error
 	for range grantTries {
@@ -86,7 +87,15 @@ func (s *Server) granted(r *http.Request, c *caller, id, reach string, under boo
 		for _, id := range may {
 			g.Pages[id] = true
 		}
-		if err = do(g); !errors.Is(err, document.ErrGrant) {
+		err = do(g)
+		var unasked *document.UnaskedError
+		if errors.As(err, &unasked) {
+			if g.Tasks, err = s.givingBack(r, c, unasked.To); err != nil {
+				return err
+			}
+			err = do(g)
+		}
+		if !errors.Is(err, document.ErrGrant) {
 			return err
 		}
 	}

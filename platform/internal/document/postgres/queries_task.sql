@@ -93,6 +93,26 @@ SELECT t.node_id, t.moved_at, t.done_at, l.until
 FROM cowork_tasks t LEFT JOIN cowork_task_laters l ON l.node_id = t.node_id AND l.user_grn = @who AND l.until > now()
 WHERE t.node_id = ANY(@ids::uuid[]);
 
+-- name: TaskIndexed :one
+SELECT EXISTS (SELECT 1 FROM cowork_tasks WHERE node_id = @node_id);
+
+-- name: UnreadTasks :many
+-- Pages sealed before the index was kept that nobody has looked at
+-- since, past one of them.
+SELECT u.node_id, n.org_grn FROM cowork_tasks_unread u JOIN cowork_nodes n ON n.id = u.node_id
+WHERE u.node_id > @after_id::uuid ORDER BY u.node_id LIMIT @max;
+
+-- name: TaskRead :exec
+DELETE FROM cowork_tasks_unread WHERE node_id = @node_id;
+
+-- name: DateTask :exec
+-- Dates a task that is new to the index by the last change of its page.
+UPDATE cowork_tasks t SET moved_at = n.changed_at, done_at = CASE WHEN t.done_at IS NOT NULL THEN n.changed_at END
+FROM cowork_nodes n WHERE t.node_id = @node_id AND n.id = t.node_id;
+
+-- name: DateTaskPeople :exec
+UPDATE cowork_task_people p SET moved_at = t.moved_at FROM cowork_tasks t WHERE p.node_id = @node_id AND t.node_id = p.node_id;
+
 -- name: OpenTasksNaming :many
 -- The tasks not done that name who, in every organization they are
 -- active in or in one, the latest move first.

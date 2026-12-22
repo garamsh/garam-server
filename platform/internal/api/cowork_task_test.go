@@ -238,7 +238,7 @@ func (s *botCowork) Named(_ context.Context, q document.TaskQuery) ([]document.N
 	for id, n := range s.nodes {
 		t := document.TaskOf(n)
 		at, done := s.doneAt[id]
-		if !slices.Contains(document.People(t), q.Who.String()) || done != q.Done ||
+		if !slices.Contains(document.InboxesOf(t), q.Who.String()) || done != q.Done ||
 			!q.From.IsZero() && at.Before(q.From) || !q.To.IsZero() && !at.Before(q.To) || q.After.ID != "" && !at.Before(q.After.At) {
 			continue
 		}
@@ -668,6 +668,15 @@ func TestListBotCoworkTasks_AreTheBotsAndItsOwnersToRead(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", path, "", f.reader).Code)
 	assert.JSONEq(t, `{"tasks":[],"counts":{"yours":0,"delivered":0,"doing":0,"waiting":0,"done":0}}`, f.bearerDo(t, "GET", path+"?done=true", "", token).Body.String())
+
+	done := give("Done")
+	f.task(t, "POST", "/cowork/pages/"+done+"/task/moves", `{"move":"finish","over":"`+store.last(done).ID+`"}`, f.reader, http.StatusOK)
+	store.opened = nil
+	l := decodeBody[apigen.CoworkTaskList](t, f.bearerDo(t, "GET", path, "", token))
+	assert.Equal(t, 1, l.Counts.Done)
+	assert.NotContains(t, store.opened, done, "a done task is counted beside the open ones and not opened")
+	l = decodeBody[apigen.CoworkTaskList](t, f.bearerDo(t, "GET", path+"?done=true", "", token))
+	require.Len(t, l.Tasks, 1, "control: it is on the list of the done ones")
 	assert.Empty(t, f.store.mail, "no bot is mailed of a task given to it")
 }
 

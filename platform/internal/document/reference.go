@@ -100,10 +100,11 @@ func CalledOn(n Node) []string {
 
 // Starts answers when a meeting begins: the start of its `when` value
 // where that holds a time of day (a day alone is none), and false for
-// a page that is no meeting.
+// a page that is no meeting. A task is none, whatever its `when`, so it
+// wakes no bot (garam ADR-0377 decision 12).
 func Starts(n Node) (time.Time, bool) {
 	when := n.Built()[cowork.PropertyWhen]
-	if when.Empty() || when.Date().Day {
+	if TaskOf(n).Is() || when.Empty() || when.Date().Day {
 		return time.Time{}, false
 	}
 	return when.Date().Start, true

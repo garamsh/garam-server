@@ -65,6 +65,26 @@ func (q *Queries) CoworkParty(ctx context.Context, arg CoworkPartyParams) (Cowor
 	return i, err
 }
 
+const dateTask = `-- name: DateTask :exec
+UPDATE cowork_tasks t SET moved_at = n.changed_at, done_at = CASE WHEN t.done_at IS NOT NULL THEN n.changed_at END
+FROM cowork_nodes n WHERE t.node_id = $1 AND n.id = t.node_id
+`
+
+// Dates a task that is new to the index by the last change of its page.
+func (q *Queries) DateTask(ctx context.Context, nodeID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, dateTask, nodeID)
+	return err
+}
+
+const dateTaskPeople = `-- name: DateTaskPeople :exec
+UPDATE cowork_task_people p SET moved_at = t.moved_at FROM cowork_tasks t WHERE p.node_id = $1 AND t.node_id = p.node_id
+`
+
+func (q *Queries) DateTaskPeople(ctx context.Context, nodeID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, dateTaskPeople, nodeID)
+	return err
+}
+
 const deleteTask = `-- name: DeleteTask :exec
 DELETE FROM cowork_tasks WHERE node_id = $1
 `
@@ -617,6 +637,17 @@ func (q *Queries) TaskIndex(ctx context.Context, arg TaskIndexParams) ([]TaskInd
 	return items, nil
 }
 
+const taskIndexed = `-- name: TaskIndexed :one
+SELECT EXISTS (SELECT 1 FROM cowork_tasks WHERE node_id = $1)
+`
+
+func (q *Queries) TaskIndexed(ctx context.Context, nodeID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, taskIndexed, nodeID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const taskPages = `-- name: TaskPages :many
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
@@ -703,6 +734,52 @@ func (q *Queries) TaskPages(ctx context.Context, arg TaskPagesParams) ([]TaskPag
 			&i.FileKeyVersion,
 			&i.FileBytes,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taskRead = `-- name: TaskRead :exec
+DELETE FROM cowork_tasks_unread WHERE node_id = $1
+`
+
+func (q *Queries) TaskRead(ctx context.Context, nodeID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, taskRead, nodeID)
+	return err
+}
+
+const unreadTasks = `-- name: UnreadTasks :many
+SELECT u.node_id, n.org_grn FROM cowork_tasks_unread u JOIN cowork_nodes n ON n.id = u.node_id
+WHERE u.node_id > $1::uuid ORDER BY u.node_id LIMIT $2
+`
+
+type UnreadTasksParams struct {
+	AfterID pgtype.UUID
+	Max     int32
+}
+
+type UnreadTasksRow struct {
+	NodeID pgtype.UUID
+	OrgGrn string
+}
+
+// Pages sealed before the index was kept that nobody has looked at
+// since, past one of them.
+func (q *Queries) UnreadTasks(ctx context.Context, arg UnreadTasksParams) ([]UnreadTasksRow, error) {
+	rows, err := q.db.Query(ctx, unreadTasks, arg.AfterID, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnreadTasksRow
+	for rows.Next() {
+		var i UnreadTasksRow
+		if err := rows.Scan(&i.NodeID, &i.OrgGrn); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

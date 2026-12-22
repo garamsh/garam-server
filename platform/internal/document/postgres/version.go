@@ -54,6 +54,11 @@ type write struct {
 	// task is what the write does to the page's task where it is a move,
 	// and nil where that follows from the values (document.Written).
 	task *document.TaskWrite
+	// status is that the write names the page's status itself, which is
+	// kept then where it gives the task to someone else.
+	status bool
+	// back gives the page's task back to whom putBack makes its assignee.
+	back func(cur document.Node, to string) error
 	// quiet tells nobody of the change.
 	quiet bool
 	// loses is which pages under the page a new sheet may take a value
@@ -70,7 +75,7 @@ func (s *Store) keep(ctx context.Context, q *queries, org grn.GRN, cur document.
 		return err
 	}
 	if w.task == nil {
-		if w.task, err = written(ctx, q, org, pid, &cur, next); err != nil {
+		if w.task, err = written(ctx, q, org, pid, &cur, next, w.status); err != nil {
 			return err
 		}
 	}
@@ -553,8 +558,8 @@ func lockChangeable(ctx context.Context, q *queries, org grn.GRN, id, reach stri
 }
 
 // putBack keeps next, cur with its content taken back, and what follows
-// from it: the children's values where the sheet changed, and the wakes
-// a meeting owes.
+// from it: the children's values where the sheet changed, whom its task
+// is given back to, and the wakes a meeting owes.
 func (s *Store) putBack(ctx context.Context, q *queries, org grn.GRN, cur document.Node, next *document.Node, w write) error {
 	w.quiet = true
 	next.Version = cur.Version + 1
@@ -573,6 +578,11 @@ func (s *Store) putBack(ctx context.Context, q *queries, org grn.GRN, cur docume
 	memory, err := underMemory(ctx, q, org, mustID(cur.ID))
 	if err != nil {
 		return err
+	}
+	if to := next.Assignee(); !memory && to != "" && to != cur.Assignee() {
+		if err := w.back(cur, to); err != nil {
+			return err
+		}
 	}
 	return planWakes(ctx, q, org, *next, memory)
 }
@@ -738,8 +748,15 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 			return err
 		}
 		w.loses = func(id string) bool { return may(id) == nil }
+		unasked := map[string]string{}
+		w.back = func(cur document.Node, to string) error {
+			return giveBack(ctx, q, org, editor, cur, to, of.Grant, unasked)
+		}
 		version = cur.Version + 1
-		return s.putBack(ctx, q, org, cur, &next, w)
+		if err := s.putBack(ctx, q, org, cur, &next, w); err != nil {
+			return err
+		}
+		return allAsked(unasked)
 	})
 	return version, kept, err
 }

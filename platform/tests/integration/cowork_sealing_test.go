@@ -87,12 +87,15 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	child, err := w.store.CreateNode(ctx, w.org, ada, document.NodeDraft{
 		Parent: page.ID, Title: secret + " child", Properties: document.Properties{
 			"area": json.RawMessage(`"` + secret + ` value"`), "assignee": value(t, cowork.Person(loa)),
-			"when": whenOf(t, later), "attendees": attendeesOf(t, grnOf("bot", secret).String()),
+			"when": whenOf(t, later), "attendees": attendeesOf(t, loa, grnOf("bot", secret).String()),
 		},
 	})
 	require.NoError(t, err)
 	w.child = child.ID
 	_, err = w.store.RecordRun(ctx, w.org, loa, child.ID, document.Run{At: later, Outcome: document.RunFailed, Note: secret + " note"})
+	require.NoError(t, err)
+	// With nobody it is assigned to the page is a meeting, which wakes.
+	_, err = w.store.SetProperties(ctx, w.org, ada, child.ID, 0, map[string]json.RawMessage{"assignee": json.RawMessage("null")})
 	require.NoError(t, err)
 
 	joined, err := w.store.JoinLive(ctx, w.org, page.ID)
@@ -680,7 +683,7 @@ func TestCoworkSealing_AWakeWaitsForItsKeyAndABrokenOneIsDropped(t *testing.T) {
 	ctx := context.Background()
 	w := newSealedWorld(t, "sealwake")
 	execSQL(t, w.pool, `UPDATE cowork_wakes SET at = now() - interval '1 second'`)
-	require.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`), "the attendee's and the assignee's")
+	require.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM cowork_wakes`), "the two attendees'")
 	root := &watchedRoot{Root: fileRoot(t)}
 	root.down.Store(true)
 	due, err := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)).TakeWakes(ctx, 10)
