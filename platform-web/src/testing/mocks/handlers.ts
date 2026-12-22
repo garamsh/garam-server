@@ -52,6 +52,8 @@ export const engineering: Group = {
   grn: "grn:acme/iam/group/eng",
   name: "Engineering",
   orgGrn: acme.grn,
+  parent: null,
+  path: [],
   roles: ["member"],
   grants: [],
 };

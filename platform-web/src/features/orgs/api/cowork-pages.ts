@@ -59,6 +59,7 @@ const VersionShape = z.object({
   editor: z.string(),
   authors: z.array(z.string()),
   causes: z.array(z.custom<Schemas["CoworkPageCause"]>()).optional(),
+  errands: z.array(z.custom<Schemas["CoworkErrandAuthor"]>()).optional(),
   at: z.string(),
 });
 const VersionParser = parserFor<Schemas["CoworkPageVersion"]>()(VersionShape);

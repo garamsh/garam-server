@@ -60,7 +60,9 @@ describe("the message catalogue", () => {
   });
 
   it("keeps the same slots in both languages", () => {
-    const slots = (text: string) => text.match(/\{\w+\}/g)?.sort() ?? [];
+    // Korean alone puts a particle after a name, in slots of its own.
+    const slots = (text: string) =>
+      text.match(/\{(?!(ga|eul|wa)\})\w+\}/g)?.sort() ?? [];
     for (const key of Object.keys(en) as (keyof typeof en)[]) {
       expect(slots(ko[key]), key).toEqual(slots(en[key]));
     }
