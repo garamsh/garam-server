@@ -20,6 +20,7 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { conversationHref, coworkHref } from "../cowork/links";
+import { RowsLoading } from "./rows-loading";
 import { usePolled } from "./use-polled";
 import { When } from "./when";
 
@@ -83,6 +84,7 @@ export function Notices({
           {t("tasks.noticesUnread")}
         </p>
       )}
+      {!data && !failure && <RowsLoading />}
       {data?.notices.length === 0 && (
         <p role="note" className="px-3 py-2 text-sm text-muted-foreground">
           {t("tasks.noNotices")}

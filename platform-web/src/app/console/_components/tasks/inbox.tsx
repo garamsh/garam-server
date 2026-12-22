@@ -34,6 +34,8 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { Notices, useNotices } from "./notices";
+import { partyOf } from "./party";
+import { RowsLoading } from "./rows-loading";
 import { TaskPane } from "./task-pane";
 import { usePolled } from "./use-polled";
 import { When } from "./when";
@@ -144,6 +146,7 @@ export function Inbox({
         </InboxHeading>
         <TabsContent value="tasks" className="pb-2">
           <TaskList
+            person={person}
             open={open.data}
             failed={!!open.failure}
             selected={selected && taskKey(selected)}
@@ -199,11 +202,13 @@ export function Inbox({
 // The open tasks under the stage each is at, in the order the server
 // answers them, and the done ones folded at the end.
 function TaskList({
+  person,
   open,
   failed,
   selected,
   select,
 }: {
+  person: string;
   open?: Awaited<ReturnType<typeof readOpen>>;
   failed: boolean;
   selected?: string;
@@ -213,12 +218,13 @@ function TaskList({
   const [donePages, setDonePages] = useState(0);
   const done = useDone(donePages);
 
-  const row = (task: Task, at: number | undefined, state: string) => (
+  const row = (task: Task, at: number | undefined, reason?: string) => (
     <li key={taskKey(task)}>
       <TaskRow
         task={task}
+        person={person}
         at={at}
-        state={state}
+        reason={reason}
         current={selected === taskKey(task)}
         select={() => select(task)}
       />
@@ -233,6 +239,7 @@ function TaskList({
           {t("tasks.unread")}
         </p>
       )}
+      {!open && !failed && <RowsLoading />}
       {open?.tasks.length === 0 && (
         <p role="note" className="px-3 py-2 text-sm text-muted-foreground">
           {t("tasks.noTasks")}
@@ -251,9 +258,14 @@ function TaskList({
               yours={stage === "yours"}
             />
             <ul aria-label={word} className="flex flex-col">
-              {of.map((one) =>
-                row(one, one.last.id ? one.last.at : undefined, word),
-              )}
+              {of.map((one) => {
+                const reason = reasonOf(one);
+                return row(
+                  one,
+                  one.last.id ? one.last.at : undefined,
+                  reason && t(reason),
+                );
+              })}
             </ul>
           </section>
         );
@@ -286,6 +298,7 @@ function TaskList({
               {t("tasks.unread")}
             </p>
           )}
+          {!done.data && !done.failure && <RowsLoading />}
           {done.data?.tasks.length === 0 && (
             <p role="note" className="px-3 py-2 text-sm text-muted-foreground">
               {t("tasks.noDone")}
@@ -299,7 +312,7 @@ function TaskList({
               const answer = one.answered?.answer;
               const words =
                 answer && ("label" in answer ? answer.label : answer.words);
-              return row(one, one.doneAt, words || t("cowork.task.stage.done"));
+              return row(one, one.doneAt, words);
             })}
           </ul>
           {done.data?.more && (
@@ -318,26 +331,38 @@ function TaskList({
   );
 }
 
-// Who it waits for, and otherwise who asked for it.
-const partyOf = (task: Task) =>
-  task.stage === "waiting" ? (task.next ?? task.assignee) : task.requestedBy;
+// Why a row asks for a look, where what the list is told says it.
+function reasonOf({ stage, questions, last }: Task) {
+  if (stage === "doing") return "tasks.row.working" as const;
+  if (stage !== "yours") return undefined;
+  if (questions > 0) return "tasks.row.decide" as const;
+  if (last.move === "return") return "tasks.row.check" as const;
+  if (last.move === "assign") return "tasks.row.new" as const;
+  return undefined;
+}
 
 function TaskRow({
   task,
+  person,
   at,
-  state,
+  reason,
   current,
   select,
 }: {
   task: Task;
+  person: string;
   at?: number;
-  state: string;
+  reason?: string;
   current: boolean;
   select: () => void;
 }) {
   const t = useTranslator();
-  const who = partyOf(task);
-  const name = who.name || t("tasks.unknownSender");
+  const who = partyOf(task, person);
+  // The person's own name is never said to them.
+  const self = who.id === person;
+  const name = self
+    ? t("cowork.task.task.myself")
+    : who.name || t("tasks.unknownSender");
   return (
     <button
       type="button"
@@ -356,9 +381,9 @@ function TaskRow({
         }
         title={task.title || t("tasks.untitled")}
         time={at !== undefined && <When value={new Date(at).toISOString()} />}
-        sender={name}
+        sender={self ? undefined : name}
         organization={task.orgName || task.org}
-        reason={state}
+        reason={reason}
       />
     </button>
   );

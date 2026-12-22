@@ -8,7 +8,7 @@ import {
   OrgBadge,
 } from "@garam/design/components/inbox";
 import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
-import type { Question, Task } from "@garam/design/cowork/port/model.ts";
+import type { Party, Question, Task } from "@garam/design/cowork/port/model.ts";
 import {
   codeOf,
   refusalOf,
@@ -37,6 +37,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { useCoworkEnv } from "../cowork/env";
 import { coworkHref } from "../cowork/links";
+import { otherOf, partyOf } from "./party";
 import { useTaskComments } from "./task-comments";
 import { useWebTasks } from "./task-env";
 import { usePolled } from "./use-polled";
@@ -178,6 +179,19 @@ export function TaskPane({
   }, [takeFocus]);
   const questions = useCallback(() => port.listQuestions(page), [port, page]);
   const { shown, failed, read: asked } = useQuestions(questions, task);
+  // The open questions that wait for this person.
+  const waiting = shown.filter(
+    (q) => q.yours && !q.answer && q.withdrawnAt === undefined,
+  );
+  const mine = waiting[0];
+  // Whose box stands at the foot: the question that waited as the task
+  // was first read, and the comment box once that one is gone or where
+  // none did. A box never moves from under its writer, so a question
+  // that comes later takes its answer under its own buttons.
+  const [foot, setFoot] = useState<string>();
+  if (asked && foot !== "comment" && !waiting.some((q) => q.id === foot)) {
+    setFoot(foot === undefined && mine ? mine.id : "comment");
+  }
 
   const [moving, setMoving] = useState(false);
   const [refused, setRefused] = useState<Refusal>();
@@ -210,17 +224,17 @@ export function TaskPane({
   const problem = refused ?? failed;
   // The server drops it as its time passes.
   const later = task.later !== undefined;
-  // Who it waits for, and otherwise who asked for it.
-  const who =
-    task.stage === "waiting" ? (task.next ?? task.assignee) : task.requestedBy;
-  const name = who.name || t("tasks.unknownSender");
   const organization = task.orgName || task.org;
-  // The open question that waits for this person, whose answer the box
-  // at the foot takes.
-  const mine = shown.find(
-    (q) => q.yours && !q.answer && q.withdrawnAt === undefined,
-  );
-  const replyTo = t("cowork.task.task.replyTo", { name });
+  // The person's own name is never said to them.
+  const nameOf = (party: Party) =>
+    party.id === person
+      ? t("cowork.task.task.myself")
+      : party.name || t("tasks.unknownSender");
+  const who = mine?.by ?? partyOf(task, person);
+  const name = nameOf(who);
+  const other = otherOf(task, person);
+  const replyTo = (party: Party) =>
+    t("cowork.task.task.replyTo", { name: nameOf(party) });
 
   return (
     <CoworkProvider env={env}>
@@ -316,11 +330,8 @@ export function TaskPane({
                   changed={found.refresh}
                   hug
                   answerIn={
-                    question.yours
-                      ? {
-                          place: question.id === mine?.id ? replyAt : null,
-                          label: replyTo,
-                        }
+                    question.id === foot
+                      ? { place: replyAt, label: replyTo(question.by) }
                       : undefined
                   }
                 />
@@ -334,10 +345,16 @@ export function TaskPane({
           )}
         </div>
         <div className="shrink-0 px-8 pb-7 max-md:px-4">
-          {mine ? (
-            <div ref={setReplyAt} />
+          {foot === "comment" ? (
+            <TaskReply
+              page={task.page}
+              label={
+                other.id === person ? t("cowork.comment.reply") : replyTo(other)
+              }
+              tall
+            />
           ) : (
-            asked && <TaskReply page={task.page} label={replyTo} tall />
+            foot && <div ref={setReplyAt} />
           )}
         </div>
       </article>

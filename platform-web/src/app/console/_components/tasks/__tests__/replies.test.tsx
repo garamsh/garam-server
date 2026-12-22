@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dropUnsent, keepCard } from "@/features/orgs/actions";
+import { dropUnsent, keepCard, TASK_CHANGED } from "@/features/orgs/actions";
 import { en } from "@/lib/messages/en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { coworkPage } from "@/testing/mocks/cowork";
@@ -206,6 +206,55 @@ describe.each([
     expect(within(at).queryAllByRole("textbox", { name: label })).toHaveLength(
       label === REPLY ? 0 : 1,
     );
+  });
+});
+
+describe("questions beside the list", () => {
+  const ask = (id: string, text: string, buttons: string[] = []) => ({
+    id,
+    text,
+    buttons: buttons.map((label) => ({ label, kind: "default" as const })),
+    by: bob,
+    at: "2026-01-02T03:04:05Z",
+    yours: true,
+  });
+
+  it("has a box for each, the second one's under its own", async () => {
+    const { tasks } = answer({ question: true });
+    tasks.tasks = [{ ...task, questions: 2 }];
+    tasks.questions["p-plan"] = [
+      ask("q1", "Ship it?", ["Yes"]),
+      ask("q2", "Which day?"),
+    ];
+    const pane = await openInInbox();
+    await within(pane).findByText("Which day?");
+
+    expect(await within(pane).findAllByRole("textbox")).toHaveLength(2);
+    await userEvent.type(
+      await boxIn(pane, en["cowork.task.question.otherwise"]),
+      "Monday",
+    );
+    expect(await boxIn(pane, REPLY_TO)).toHaveTextContent("");
+  });
+
+  it("leaves the box being written in as one arrives", async () => {
+    const { sent, tasks } = answer();
+    const pane = await openInInbox();
+    await userEvent.type(await boxIn(pane, REPLY_TO), "half");
+
+    tasks.tasks = [{ ...task, questions: 1 }];
+    tasks.questions["p-plan"] = [ask("q1", "Which day?")];
+    window.dispatchEvent(new Event(TASK_CHANGED));
+    await within(pane).findByText("Which day?");
+
+    const box = await boxIn(pane, REPLY_TO);
+    expect(box).toHaveTextContent("half");
+    await userEvent.type(box, " said");
+    await userEvent.click(within(pane).getByRole("button", { name: SEND }));
+    await waitFor(() => expect(sent).toEqual([{ body: "half said" }]));
+    expect(
+      await boxIn(pane, en["cowork.task.question.otherwise"]),
+    ).toHaveTextContent("");
   });
 });
 
