@@ -60,7 +60,12 @@ export function answerCowork(pages: CoworkPage[]) {
       HttpResponse.json({ shares: [], recipients: [], listedOnly: false }),
     ),
     http.get(`${BASE}/nodes/:id/comments`, () =>
-      HttpResponse.json({ comments: [] }),
+      HttpResponse.json({
+        comments: [],
+        threads: [],
+        version: 1,
+        revision: 0,
+      }),
     ),
     answerPermissionChecks(() => "allow"),
   );

@@ -177,9 +177,11 @@ four first, Chat, Inbox, Cowork and Bots, then Products and People set
 apart below them and, for an owner or admin, Admin at the bottom
 ([ADR-0354](./adr/0354-the-consoles-menu-lists-the-desktops-four-first-one-button-makes-a-bot-or-registers-a-cluster-settings-fold-the-rest-and-an-empty-part-is-left-out.md)), each with its icon from mockup 14's Lucide board
 ([ADR-0292](./adr/0292-a-spaces-menu-is-chat-inbox-cowork-and-bots-for-the-person-and-cowork-products-bots-and-people-for-an-organization-with-icons-from-one-lucide-set.md)).
-The web's Inbox is the mail the organization sent every member, under
-`…/mail`; Home belongs to no entry and is reached by the organization's
-name ([ADR-0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)). No floating Chats sits over the page. Documents is no
+The web's Inbox is under `…/mail`: the person's tasks and notices of
+every organization, with the mail the organization sent every member
+under the notices, and where the server holds no tasks that mail alone
+(garam ADR-0377). Home belongs to no entry and is reached by the
+organization's name ([ADR-0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)). No floating Chats sits over the page. Documents is no
 entry and no route: its documents are Cowork pages, canvases and drawers
 ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)),
 and a canvas is edited in Cowork with the desktop's Excalidraw editor
@@ -198,27 +200,44 @@ and not kept is shown once, to copy or discard
 (`_components/cowork/closed-page.tsx`); any other failed read is tried
 again. A role on a
 page is the one the server says the reader has there (`access.role`); the
-share list says what was given. It draws no task and no conversation of
-the shared screens: it gives them no port for either. The console asks no bot to
-write: the screens' bot actions take the person to Chat and say to ask
-there. What a person may do to a page, the console takes from that
-page's role alone; the organization's `iam:document.write` decides only
-who is offered a new page at the top and the pin. One port for each
-person and organization stands for as long as the tab does
-(`_components/cowork/ports.tsx`), so what the server has not kept
-outlives the route: the tab asks before it goes, and a sign-out or
-another person's sign-in drops it. The port takes a page's own access
-as read for a minute, so the screen and the list column ask once, and
-sends back with a grant whether it stops at its page. A call for a page
-waits fifteen seconds at most. Beside the screens
-are the web's own pin, export, public link address, comments and
-backlinks. A schedule's time, and the calendar day it
-stands on, are read in the reader's zone: the console writes the
-browser's IANA zone to the `garam-tz` cookie and draws the page again,
-and a server page reads it (`src/lib/time-zone-server.ts`), UTC until
-the browser has written it. A write's dialog opens on its first field,
-sends on Ctrl+Enter, and asks before Escape or Cancel drops what was
-written; dialogs, the palette and the menu sheet dim the page and open
+share list says what was given. A page's comments are the shared
+screens' over `cowork-comments.ts`, on an organization's page and on one
+shared with the person, whose lines the shared editor draws read only,
+in the browser alone: the server draws a wait. The shared page's head,
+its editing and the person's role follow the five-second read, and what
+is being written stays. `@` there offers the person and the page's
+owner. `?comment=` opens either page at a conversation
+(`_components/cowork/links.ts` builds the address). Where the server
+refuses the first read with 404 or 403 the console shows no comment, and
+the bubble the shared header always draws opens nothing; any other
+refusal the screens say. A comment sent and not answered is not posted
+again before the conversation is read for it (`cowork-sends.ts`). A
+reply not yet sent is kept in the browser until sign-out, and not where
+the session could not be read. A task made from a comment holds
+`comment/<page>/<comment>` and not its words, and none is made of a
+comment on a personal page's copy. A task's window in a chat and the
+task beside the Inbox list have a reply box, whose comment is about the
+task's page as a whole (`_components/tasks/task-comments.ts`); there is
+none where the server serves no conversations on that page or the person
+may not comment. The console asks no bot to write: the screens' bot
+actions take the person to Chat and say to ask there. What a person may
+do to a page, the console takes from that page's role alone; the
+organization's `iam:document.write` decides only who is offered a new
+page at the top and the pin. One port for each person and organization
+stands for as long as the tab does (`_components/cowork/ports.tsx`), so
+what the server has not kept outlives the route: the tab asks before it
+goes, and a sign-out or another person's sign-in drops it. The port
+takes a page's own access as read for a minute, so the screen and the
+list column ask once, and sends back with a grant whether it stops at
+its page. A call for a page waits fifteen seconds at most. Beside the
+screens are the web's own pin, export, public link address and
+backlinks. A schedule's time, and the calendar day it stands on, are
+read in the reader's zone: the console writes the browser's IANA zone to
+the `garam-tz` cookie and draws the page again, and a server page reads
+it (`src/lib/time-zone-server.ts`), UTC until the browser has written
+it. A write's dialog opens on its first field, sends on Ctrl+Enter, and
+asks before Escape or Cancel drops what was written; dialogs, the
+palette and the menu sheet dim the page and open
 in 120 ms, which `src/app/overlays.css` is authoritative for. A menu
 click keeps the screen on show: the organization's sections, Home and
 the store have no loading boundary, a console link prefetches its route
@@ -250,6 +269,27 @@ there, a place in `shell-menu.ts` and a route folder. Chat,
 Products and the Store are not entries: the platform has no API for them
 (§Not established). Overview's Recent lists the audit's records with the organization's
 events, and its header mails every member ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)). A member reads that mail on the Mail screen below People, which asks for no permission of its own ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)).
+
+A task is a Cowork page with an assignee and a state (garam ADR-0377),
+read and written over the server's task routes in
+`src/features/orgs/api/cowork-tasks*.ts` and drawn by
+`_components/tasks/`. It has its page's address and no other. A server
+that answers 404 to the person's task list serves no tasks: the console
+then draws no tabs, no number, no task line, window or message action.
+The Inbox lists tasks under the stage the server answers for each and
+opens one beside its line; the number on the menu is the server's count
+of the person's turn. The Inbox's pane offers Mark done and Reopen where
+the server offers that move; the other moves are the page's state's and
+the bots' tools'. The page tree and the top pages are asked for without
+tasks and a page picker leaves them out, while search, pins, backlinks
+and the trash hold them. A page nobody is assigned to any more is said
+to be no task. A chat message makes a task whose origin is that message
+and draws it as a card. An unsent draft, reply and the chat's cards are
+kept in the browser under the signed-in person, shown to nobody else and
+dropped at sign-out; a card names only the organization and the page,
+and reads the task each time, so it says nothing of one its reader may
+no longer open. The lists, an open task and a card in sight are read
+again while shown, and a failed read keeps what was read before.
 
 A list is left out of the menu and the palette where the server
 denies the caller every one of its reads. The organization's layout

@@ -230,12 +230,11 @@ export {
 } from "./api/cowork";
 export {
   getPublishedPage,
-  lookupCoworkComments,
   lookupCoworkSharing,
   lookupSharedPage,
+  servesPageComments,
+  servesSharedComments,
   lookupSharedWithMe,
-  type CoworkComment,
-  type CoworkCommentList,
   type CoworkPublishedPage,
   type CoworkRecipient,
   type CoworkShare,

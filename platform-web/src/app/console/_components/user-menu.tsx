@@ -37,6 +37,7 @@ import {
   type NotificationKind,
   type NotificationsState,
 } from "@/features/auth/actions";
+import { dropUnsent } from "@/features/orgs/actions";
 import { useTheme } from "@/hooks/use-theme";
 import { LOCALES, LOCALE_SYSTEM, isLocale } from "@/lib/locale";
 import { readLocaleChoice } from "@/lib/locale-client";
@@ -266,7 +267,13 @@ export function UserMenu({
           </IntentLink>
         </DropdownMenuItem>
         {/* What the person had not kept leaves with them. */}
-        <form action={logOut} onSubmit={() => dropPorts()}>
+        <form
+          action={logOut}
+          onSubmit={() => {
+            dropPorts();
+            dropUnsent();
+          }}
+        >
           <DropdownMenuItem asChild>
             <button type="submit" className="w-full">
               <LogOut />

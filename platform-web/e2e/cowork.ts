@@ -48,7 +48,11 @@ export const readSharing = (seed: Seed, id: string) =>
 export const shareOnly = (
   seed: Seed,
   id: string,
-  shares: { recipient: string; role: "view" | "edit" }[],
+  shares: {
+    recipient: string;
+    role: "view" | "edit" | "manage";
+    pageOnly?: boolean;
+  }[],
 ) =>
   call<unknown>(seed, "PUT", `/nodes/${id}/sharing`, {
     shares,
@@ -105,6 +109,12 @@ export const makePage = (
     properties?: Record<string, unknown>;
   },
 ) => call<Page>(seed, "POST", "/pages", draft);
+
+export const readComments = (seed: Seed, id: string) =>
+  call<{
+    comments: { id: string; thread?: string; body: string }[];
+    threads?: { id: string; first: { resolved?: object } }[];
+  }>(seed, "GET", `/nodes/${id}/comments`);
 
 /** Moves a page to the trash. */
 export const trash = (seed: Seed, id: string) =>

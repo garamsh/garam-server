@@ -1,6 +1,10 @@
 "use client";
 
-import type { CoworkEnv } from "@garam/design/cowork/env/env.tsx";
+import type {
+  CommentEnv,
+  CoworkEnv,
+  SignedIn,
+} from "@garam/design/cowork/env/env.tsx";
 import type { Word } from "@garam/design/cowork/env/words.ts";
 import type { CoworkPort } from "@garam/design/cowork/port/port.ts";
 import type { FormatWord } from "@garam/design/cowork/editor/format-bubble.tsx";
@@ -19,11 +23,26 @@ export function useCoworkEnv(
   people: readonly CoworkPerson[],
   teams: CoworkTeam[],
   page?: Pick<CoworkEnv, "titleOf"> & Pick<CoworkPort, "findPages">,
+  // The marks offered over chosen words, and the tasks and comments
+  // where the server serves them, with who is signed in. `mentions`
+  // offers the people after @ where there is no page to offer # from.
+  extra?: Pick<CoworkEnv, "marks" | "tasks"> & {
+    comments?: CommentEnv;
+    signedIn?: SignedIn;
+    mentions?: boolean;
+  },
 ): CoworkEnv {
   const translate = useTranslator();
   const lang = useLocale();
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const findPeople = async (query: string) =>
+      people
+        .map(({ id, name }) => ({ id, name: name || id }))
+        .filter((p) =>
+          p.name.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .slice(0, 8);
+    return {
       t: (word: Word, vars?: Record<string, string | number>) =>
         translate(`cowork.w.${word}`, vars),
       lang,
@@ -34,24 +53,20 @@ export function useCoworkEnv(
         bot,
       })),
       teams,
-      ...(page && {
-        titleOf: page.titleOf,
-        find: {
-          findPages: page.findPages,
-          findPeople: async (query: string) =>
-            people
-              .map(({ id, name }) => ({ id, name: name || id }))
-              .filter((p) =>
-                p.name.toLowerCase().includes(query.trim().toLowerCase()),
-              )
-              .slice(0, 8),
-        },
-      }),
+      ...(page
+        ? {
+            titleOf: page.titleOf,
+            find: { findPages: page.findPages, findPeople },
+          }
+        : extra?.mentions && { find: { findPeople } }),
       // A page's body is markdown, which keeps neither.
       omit: ["canvas", "file"],
-    }),
-    [translate, lang, people, teams, page],
-  );
+      ...(extra?.marks && { marks: extra.marks }),
+      tasks: extra?.tasks,
+      comments: extra?.comments,
+      signedIn: extra?.signedIn,
+    };
+  }, [translate, lang, people, teams, page, extra]);
 }
 
 export function useFormatWords() {

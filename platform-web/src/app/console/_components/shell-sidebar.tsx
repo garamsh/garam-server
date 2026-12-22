@@ -48,6 +48,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
 import { UnreadBadge } from "./chat-rows";
+import { YoursBadge } from "./tasks/yours-badge";
 import { OPEN_PALETTE, openPalette } from "./command-palette";
 import { CoworkColumn } from "./cowork/tree-column";
 import { useShellCowork } from "./cowork/report";
@@ -338,6 +339,7 @@ function EntryNode({
             // The count over every conversation, not the first page's.
             <UnreadBadge count={shell?.chats?.unread ?? 0} />
           )}
+          {entry.id === "inbox" && <YoursBadge />}
         </IntentLink>
         {sublist !== null && inside && !entry.expanded && (
           <ChevronRight

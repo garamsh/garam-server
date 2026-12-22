@@ -31,6 +31,7 @@ async function open(role: "edit" | "comment") {
   await renderServerComponent(
     CoworkNodePage({
       params: Promise.resolve({ org: "acme", node: "p-plan" }),
+      searchParams: Promise.resolve({}),
     }),
   );
   await screen.findByRole("textbox", { name: "Title" });

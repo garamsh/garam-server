@@ -2,7 +2,6 @@
 
 import { Blocks } from "@garam/design/cowork/blocks/blocks.tsx";
 import { Collection } from "@garam/design/cowork/collection/collection.tsx";
-import { FormatBubble } from "@garam/design/cowork/editor/format-bubble.tsx";
 import {
   fromMarkdown,
   toMarkdown,
@@ -45,13 +44,9 @@ import {
   type WebCoworkPort,
   type WirePage,
   type WireSheet,
+  commentMethods,
 } from "@/features/orgs/actions";
-import type {
-  CoworkComment,
-  CoworkPerson,
-  CoworkSharing,
-  CoworkTeam,
-} from "@/features/orgs";
+import type { CoworkPerson, CoworkSharing, CoworkTeam } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -59,11 +54,13 @@ import { accessOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
 import { ClosedPage } from "./closed-page";
-import { Comments } from "./comments";
+import { useCommentEnv, useGoToComment, useOpenAt } from "./comment-env";
 import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportMenu } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
+import { useWebTasks } from "../tasks/task-env";
+import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
 import { notify } from "./toasts";
 
@@ -77,11 +74,15 @@ export interface CoworkScreenProps {
   teams: CoworkTeam[];
   timeZone: string;
   mayWrite: boolean;
-  /** Null where the server did not let them be read. */
-  comments: CoworkComment[] | null;
+  /** Whether the server serves conversations (ADR-0379). */
+  commentsServed: boolean;
+  /** A comment the address names, to open the page at. */
+  comment?: string;
   sharing: CoworkSharing | null;
   backlinks: WirePage[];
   pinned: boolean;
+  /** Whether the server holds tasks (ADR-0377). */
+  tasks: boolean;
 }
 
 type ListedView = Exclude<ViewType, "list">;
@@ -131,7 +132,7 @@ function KindIcon({ kind }: { kind: WirePage["kind"] }) {
 /**
  * One page of the Cowork: the shared screens over the console's port
  * (ADR-0370), with what only the web has beside them: the pin, the
- * export, the public link's address, the comments and what links it.
+ * export, the public link's address and what links it.
  */
 export function CoworkScreen(props: CoworkScreenProps) {
   const { org, timeZone, tree } = props;
@@ -139,15 +140,61 @@ export function CoworkScreen(props: CoworkScreenProps) {
   const port = usePort(user, org, timeZone);
   const page = useMemo(
     () => ({
-      findPages: port.findPages,
+      findPages: async (query: string) => {
+        const found = await port.findPages!(query);
+        if (!props.tasks) return found;
+        const pickable = withoutTasks(readTree(tree, timeZone));
+        return found.filter(
+          (one) => !tree.some((w) => w.id === one.id) || pickable[one.id],
+        );
+      },
       titleOf: (id: string) => tree.find((w) => w.id === id)?.title,
     }),
-    [port, tree],
+    [port, tree, timeZone, props.tasks],
   );
-  const env = useCoworkEnv(props.people, props.teams, page);
+  const id = props.page.id;
+  const [openAt, openComment] = useOpenAt(props.comment);
+  const goToComment = useGoToComment({ org, page: id }, openComment);
+  const formatWords = useFormatWords();
+  const marks = useMemo(
+    () => ({
+      t: formatWords,
+      // A task is left out wherever a page is picked.
+      findPages: (query: string) => {
+        const pickable = props.tasks && withoutTasks(readTree(tree, timeZone));
+        return tree
+          .filter((w) => !pickable || pickable[w.id])
+          .filter((w) => w.title.toLowerCase().includes(query.toLowerCase()))
+          .sort((a, b) => Date.parse(b.changedAt) - Date.parse(a.changedAt))
+          .slice(0, 5)
+          .map((w) => ({ id: w.id, title: w.title }));
+      },
+    }),
+    [formatWords, tree, timeZone, props.tasks],
+  );
+  const person = props.people.find((p) => p.you)?.id;
+  const commentPort = useMemo(
+    () => ({ ...port, ...commentMethods({ org }, person) }),
+    [port, org, person],
+  );
+  const comments = useCommentEnv(
+    props.commentsServed ? commentPort : undefined,
+    goToComment,
+  );
+  const tasks = useWebTasks(org, person ?? "", props.tasks ? port : undefined);
+  const extra = useMemo(
+    () => ({
+      ...tasks,
+      marks,
+      comments,
+      signedIn: person ? { person, org } : undefined,
+    }),
+    [tasks, marks, comments, person, org],
+  );
+  const env = useCoworkEnv(props.people, props.teams, page, extra);
   return (
     <CoworkProvider env={env}>
-      <Screen {...props} port={port} viewer={env.viewer} />
+      <Screen {...props} port={port} viewer={env.viewer} openAt={openAt} />
     </CoworkProvider>
   );
 }
@@ -159,16 +206,20 @@ function Screen({
   people,
   timeZone,
   mayWrite,
-  comments,
   sharing,
   backlinks,
   pinned,
+  tasks,
   port,
   viewer,
-}: CoworkScreenProps & { port: WebCoworkPort; viewer: string }) {
+  openAt,
+}: CoworkScreenProps & {
+  port: WebCoworkPort;
+  viewer: string;
+  openAt?: { comment: string };
+}) {
   const t = useTranslator();
   const router = useRouter();
-  const formatWords = useFormatWords();
   const hydrated = useHydrated();
   const id = opened.id;
   const writes = useMemo(() => createItemWrites(port), [port]);
@@ -182,7 +233,6 @@ function Screen({
   const [items, setItems] = useState<Page[]>([]);
   const [days, setDays] = useState<Days>();
   const [columns, setColumns] = useState<string[]>();
-  const [chat, setChat] = useState(false);
   const [history, setHistory] = useState(false);
   const [preview, setPreview] = useState<Version | null>(null);
   const [picking, setPicking] = useState<{
@@ -268,6 +318,8 @@ function Screen({
     if (pages[of]) pages[of] = { ...pages[of], ...access };
   }
   pages[id] = current;
+  // A task is left out wherever a page is picked.
+  const choices = tasks ? withoutTasks(pages) : pages;
 
   // A list written over one that was not read would drop whom it named,
   // so sharing waits for every page the access here comes from.
@@ -610,8 +662,9 @@ function Screen({
         owner={people.find((p) => p.owner)?.id ?? ""}
         save={live.save}
         here={[]}
-        chats={comments?.length ?? 0}
-        chatOpen={chat}
+        chats={0}
+        chatOpen={false}
+        comments={{ saved: live.saved, reread: live.reread, openAt }}
         preview={preview}
         openHistory={(restoreFocus) => {
           focusBack.current = restoreFocus;
@@ -677,7 +730,8 @@ function Screen({
             }),
           retrySave: () => void live.retry(),
           resolveSave: live.resolve,
-          toggleChat: () => setChat((open) => !open),
+          // The page's comments open their own list.
+          toggleChat: () => {},
         }}
         body={body}
         inside={(readOnly) => (
@@ -789,29 +843,6 @@ function Screen({
           </ul>
         </nav>
       )}
-      {chat && comments && (
-        <div className="px-6">
-          <Comments
-            comments={comments}
-            target={{ org, id }}
-            mayComment={role !== null && role !== "view"}
-          />
-        </div>
-      )}
-      <FormatBubble
-        t={formatWords}
-        findPages={(query) =>
-          Object.values(pages)
-            .filter(
-              (p) =>
-                !p.trashed &&
-                p.title.toLowerCase().includes(query.toLowerCase()),
-            )
-            .sort((a, b) => b.at - a.at)
-            .slice(0, 5)
-            .map((p) => ({ id: p.id, title: p.title }))
-        }
-      />
       <History
         key={id}
         open={history}
@@ -829,7 +860,7 @@ function Screen({
       {versions.fault && <Refusal>{versions.fault.message}</Refusal>}
       {picking && (
         <Palette
-          pages={pages}
+          pages={choices}
           open
           picking
           close={() => setPicking(undefined)}

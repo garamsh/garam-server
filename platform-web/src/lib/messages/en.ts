@@ -7,6 +7,7 @@ import { auditEn } from "./audit.en";
 import { permissionsEn } from "./permissions.en";
 import { projectsEn } from "./projects.en";
 import { homeEn } from "./home.en";
+import { tasksEn } from "./tasks.en";
 import { teamsEn } from "./teams.en";
 import { orgsEn } from "./orgs.en";
 import { adminEn } from "./admin.en";
@@ -57,6 +58,7 @@ export const en = {
   ...orgBotsEn,
   ...modelRoutesEn,
   ...orgsEn,
+  ...tasksEn,
   ...teamsEn,
   ...homeEn,
   ...projectsEn,

@@ -34,13 +34,10 @@ test("in an organization that only views, a member writes a page given to edit a
   await page.goto(`${cowork}/${discussed.id}`);
   await expectHydrated(page);
   await expect(title).toHaveAttribute("aria-readonly", "true");
-  await page
-    .getByRole("button", { name: "Conversation about this page" })
-    .click();
-  const comments = page.getByRole("region", { name: "Comments" });
-  await comments
-    .getByRole("textbox", { name: "Write a comment" })
-    .fill("Too high");
-  await comments.getByRole("button", { name: "Comment" }).click();
-  await expect(comments.getByRole("listitem")).toContainText("Too high");
+  // The bubble's name ends with these words, after the count.
+  await page.getByRole("button", { name: /All comments$/ }).click();
+  const list = page.getByRole("dialog", { name: "All comments" });
+  await list.getByRole("textbox", { name: "Write a comment" }).fill("Too high");
+  await list.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(list.getByText("Too high")).toBeVisible();
 });

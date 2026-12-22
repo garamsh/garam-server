@@ -18,6 +18,22 @@ Element.prototype.setPointerCapture = () => {};
 Element.prototype.releasePointerCapture = () => {};
 Element.prototype.scrollIntoView = () => {};
 
+// Nor boxes of a range, by which the menu after @ is placed at the
+// caret.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+
+// jsdom lays nothing out; the marks of comments only need a
+// `ResizeObserver` to exist.
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
+
 // A wait gives up with its test, at Vitest's 5 s per-test budget, which
 // the worker count is sized against (#1528), rather than at Testing
 // Library's own 1 s. Each wait is for a condition its test needs, and

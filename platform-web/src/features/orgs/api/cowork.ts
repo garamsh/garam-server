@@ -29,13 +29,17 @@ const pagePath = (org: string, id: string) =>
 
 /**
  * The pages outside the trash and the bots' memory that the caller may
- * read, a parent before its children, without bodies.
+ * read, a parent before its children, without bodies. `withoutTasks`
+ * leaves out each task and what is under it, as a tree drawn beside the
+ * pages does (ADR-0377).
  */
 export function lookupCoworkPageTree(
   org: string,
+  { withoutTasks = false } = {},
 ): Promise<RefusableRead<CoworkPageList>> {
+  const query = withoutTasks ? "?withoutTasks=true" : "";
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/page-tree`, PageListParser),
+    garamFetchAuthenticated(`${base(org)}/page-tree${query}`, PageListParser),
   );
 }
 
@@ -48,13 +52,16 @@ export function lookupCoworkPinnedPages(
   );
 }
 
-/** The pages at the top of the Cowork, the bots' memory among them. */
+/**
+ * The pages at the top of the Cowork that are no task, the bots' memory
+ * among them.
+ */
 export function lookupCoworkRootPages(
   org: string,
 ): Promise<RefusableRead<CoworkPageList>> {
   return refusableRead(
     garamFetchEveryPage(
-      `${base(org)}/pages`,
+      `${base(org)}/pages?withoutTasks=true`,
       PageListParser,
       (found) => found.pages,
     ).then((pages) => ({ pages })),
