@@ -113,8 +113,8 @@ require (
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
 	github.com/garamsh/garam/garam-cli v0.0.0-20261222220836-2dd5d97b62fe // indirect
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261222155341-c8f4ef886ace // indirect
-	github.com/garamsh/garam/lib/session v0.0.0-20261222155341-c8f4ef886ace // indirect
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261222220836-2dd5d97b62fe // indirect
+	github.com/garamsh/garam/lib/session v0.0.0-20261222220836-2dd5d97b62fe // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-gremlins/gremlins v0.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

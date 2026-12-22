@@ -32,15 +32,6 @@ const relayed = "relayed to the policy service, which stores it in the call"
 // below until its author has read what its write raises in the outbox
 // (ADR-0165 item 1) and said whether it waits.
 var feedClassification = map[string]string{
-	"answerErrandQuestion": "writes nothing: this garam has no errands (ADR-0395)",
-	"askMyOwner":           "writes nothing: this garam has no errands (ADR-0395)",
-	"assignTaskToMyBot":    "writes nothing: this garam has no errands (ADR-0395)",
-	"endMyErrandRun":       "writes nothing: this garam has no errands (ADR-0395)",
-	"handBackToMyOwner":    "writes nothing: this garam has no errands (ADR-0395)",
-	"keepMyErrandRun":      "writes nothing: this garam has no errands (ADR-0395)",
-	"releaseTaskFromMyBot": "writes nothing: this garam has no errands (ADR-0395)",
-	"restartMyErrand":      "writes nothing: this garam has no errands (ADR-0395)",
-	"takeMyErrand":         "writes nothing: this garam has no errands (ADR-0395)",
 	// openapi.yaml, what waits. It and machine.yaml are garam's, read
 	// from the github.com/garamsh/garam/api module at the version go.mod
 	// pins (ADR-0333).

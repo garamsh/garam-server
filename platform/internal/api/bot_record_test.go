@@ -290,21 +290,6 @@ func TestPersonalBots_ABotIsOfThePCThatDeclaredIt(t *testing.T) {
 	}
 }
 
-// TestErrands_AreNotServed holds that this garam has no errands: their
-// routes are not found, whoever asks.
-func TestErrands_AreNotServed(t *testing.T) {
-	f := newPersonalFixture(t)
-	for _, route := range [][2]string{
-		{"PUT", "/orgs/acme/cowork/tasks/p1/errand"}, {"DELETE", "/orgs/acme/cowork/tasks/p1/errand"},
-		{"GET", "/me/errands?pc=desk-0123456789abcdef"}, {"GET", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/take"},
-		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/keep"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/end"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/restart"},
-		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/ask"},
-		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/hand-back"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/questions/q1/answer"},
-	} {
-		assert.Equal(t, http.StatusNotFound, f.do(t, route[0], route[1], "{}", f.member).Code, route)
-	}
-}
-
 // TestPersonalBots_APersonHoldsFifty holds botrecord.MaxPersonalBots
 // at the route: the fifty-first is 429.
 func TestPersonalBots_APersonHoldsFifty(t *testing.T) {
