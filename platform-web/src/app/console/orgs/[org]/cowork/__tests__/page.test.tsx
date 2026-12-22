@@ -334,6 +334,14 @@ describe("a page on the shared screens", () => {
     );
   });
 
+  it("takes the pane to its edges", async () => {
+    answer([PLAN]);
+    await open("p-plan");
+
+    const title = await screen.findByRole("textbox", { name: "Title" });
+    expect(title.closest("[data-fill]")).not.toBeNull();
+  });
+
   it("lists the views to a viewer, and shows the one picked", async () => {
     answer([{ ...PLAN, access: { role: "view", own: false } }]);
     server.use(answerPermissionChecks(() => "deny"));

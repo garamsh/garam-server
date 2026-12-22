@@ -694,12 +694,15 @@ function Screen({
   }
 
   return (
-    <div className="flex min-h-full flex-col gap-3">
+    // The page takes the pane to its edges, as the prototype draws it.
+    <div data-fill className="flex min-h-full flex-1 flex-col gap-3">
       {publicLink && hydrated && (
-        <CopyField
-          label={t("cowork.publish.link")}
-          value={`${window.location.origin}${publicLink}`}
-        />
+        <div className="px-6 pt-3">
+          <CopyField
+            label={t("cowork.publish.link")}
+            value={`${window.location.origin}${publicLink}`}
+          />
+        </div>
       )}
       <LeaveDialog leaving={live.leaving} />
       <PageView
