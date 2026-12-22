@@ -4,10 +4,12 @@
 --
 -- A page-only share has no form in the earlier model but one that gives
 -- what is under the page too, so while there is one this stops, and
--- whoever manages the page takes it off first. It stops too while a row
--- is sealed, as 000186's down does.
+-- whoever manages the page takes it off first. It stops too while the
+-- policy service has not been told that such a share is gone, since the
+-- earlier feed knows no such mark and the service would go on allowing
+-- it, and while a row is sealed, as 000186's down does.
 
-LOCK TABLE cowork_nodes, cowork_shares, cowork_notices, cowork_comments, cowork_copies,
+LOCK TABLE cowork_nodes, cowork_shares, policy_outbox, cowork_notices, cowork_comments, cowork_copies,
     cowork_task_moves, cowork_questions, cowork_answers IN ACCESS EXCLUSIVE MODE;
 
 DO $$
@@ -17,6 +19,9 @@ DECLARE
 BEGIN
     IF EXISTS (SELECT 1 FROM cowork_shares WHERE page_only) THEN
         RAISE EXCEPTION 'a page is shared by itself: the earlier model has no such share, and going back would give what is under the page';
+    END IF;
+    IF EXISTS (SELECT 1 FROM policy_outbox WHERE entity_type = 'Iam::DocumentAccess' AND entity_id LIKE 'page %') THEN
+        RAISE EXCEPTION 'the policy service has yet to be told of a share of a page by itself: run the feed until it has none left before going back';
     END IF;
     FOREACH t IN ARRAY ARRAY['cowork_task_moves', 'cowork_questions', 'cowork_answers'] LOOP
         EXECUTE format('SELECT count(*) FROM %I WHERE key_version > 0', t) INTO n;
@@ -28,8 +33,7 @@ END
 $$;
 
 DELETE FROM policy_outbox
-WHERE entity_type = 'Iam::DocumentAccess' AND entity_id LIKE 'page %'
-   OR entity_type = 'Iam::Listing' AND entity_id ~ '-page-(view|comment|edit)$';
+WHERE entity_type = 'Iam::Listing' AND entity_id ~ '-page-(view|comment|edit)$';
 
 CREATE OR REPLACE FUNCTION cowork_document_id(p_id text) RETURNS uuid
 LANGUAGE sql IMMUTABLE STRICT AS $$
