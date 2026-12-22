@@ -1479,7 +1479,7 @@ ADRs:
   so `tooling/image-build.sh` refuses them for a development build;
   from `v0.1.0` the form is `vX.Y.Z` again; accepted, built in
   `release.yml`; supersedes in part 0039's `vX.Y.Z`, 0071's bare
-  `X.Y.Z` and 0134's §Decision 3
+  `X.Y.Z` and 0134's §Decision 3; superseded in part by 0397
 - [0158](./adr/0158-garam-carries-no-gaon-operator-and-a-release-publishes-six-images.md)
   — garam carries no gaon operator and publishes none: a release
   publishes six images, all or none, and `ci.yml` builds the six;
@@ -3042,6 +3042,10 @@ ADRs:
   mail for it; a cluster's exchange signs `iam:document.comment` too;
   builds garam's 0389; amends 0251 decision 8 and 0382 decision 2;
   accepted
+- [0389](./adr/0389-an-unread-chat-is-a-dot-and-a-new-chat-is-chosen-in-a-dialog.md)
+  — an unread chat is a dot whose count a screen reader hears, and a
+  new chat is chosen in a dialog, its bots searched by name or place;
+  amends 0355; accepted
 - [0391](./adr/0391-a-final-release-is-the-last-candidates-images-under-a-second-tag.md)
   — a final release at its newest candidate's commit copies the
   candidate's image digests to its own tag and builds nothing, the
@@ -3100,6 +3104,11 @@ ADRs:
   readers may read all that was read; one switch turns errands off; adds
   to 0368, 0374 and 0381; supersedes 0278 and 0280 in part and 0354's
   menu; accepted, not built
+- [0397](./adr/0397-after-launch-a-release-is-v0-1-n-and-only-the-highest-is-latest.md)
+  — a release is `v0.1.N`, before it `v0.1.N-dev.M` or `v0.1.N-rc.M`,
+  and every other tag is refused; only the highest `v0.1.N` is latest;
+  no development build takes a `0.1.N-dev.*` or `-rc.*` tag;
+  supersedes 0157 in part; accepted
 - [0398](./adr/0398-an-operators-identifier-is-used-once.md)
   — an operator's identifier registers one operator, ever:
   `operator_identifiers` takes it as the record is written, neither the

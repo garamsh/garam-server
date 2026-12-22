@@ -8,20 +8,14 @@ import {
   Package,
   Plus,
   Receipt,
-  Search,
   Store,
   UserRound,
 } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
-import {
-  Fragment,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { cn } from "@garam/design/lib/utils";
+import { UnreadDot } from "@garam/design/components/unread-dot";
 import { Button } from "@garam/design/ui/button";
 import {
   Tooltip,
@@ -47,14 +41,14 @@ import { useLast } from "@/hooks/use-last";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
-import { UnreadBadge } from "./chat-rows";
 import { YoursBadge } from "./tasks/yours-badge";
-import { OPEN_PALETTE, openPalette } from "./command-palette";
+import { OPEN_PALETTE } from "./command-palette";
 import { CoworkRowActions } from "./cowork/row-actions";
 import { CoworkColumn } from "./cowork/tree-column";
 import { useShellCowork } from "./cowork/report";
 import { IntentLink } from "./intent-link";
 import {
+  chatHref,
   isUnknownOrg,
   orgHref,
   parseConsolePath,
@@ -63,6 +57,7 @@ import {
 import type { OrgRole } from "./org-role";
 import { useOrgShell } from "./org-shell";
 import { OrgTile } from "./org-tile";
+import { SearchButton } from "./search-button";
 import { PresenceBeat } from "./presence-beat";
 import {
   SHELL_MENU,
@@ -91,15 +86,6 @@ const ROW =
   "flex h-8 max-md:h-11 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors duration-150 hover:bg-sidebar-accent active:bg-sidebar-accent/70 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground has-data-[pending=true]:bg-sidebar-accent has-data-[pending=true]:font-medium has-data-[pending=true]:text-sidebar-accent-foreground";
 
 const ICON = "size-4 shrink-0 text-muted-foreground";
-
-/** "⌘" on a Mac and "Ctrl" elsewhere, read once the page runs. */
-function useModifier(): string {
-  return useSyncExternalStore(
-    () => () => {},
-    () => (/Mac|iPhone|iPad/u.test(navigator.platform) ? "⌘" : "Ctrl"),
-    () => "Ctrl",
-  );
-}
 
 /**
  * Whether the caller sees an entry: Admin to administrators alone, and
@@ -198,27 +184,6 @@ function OrgSwitcher({ orgs, onNavigate }: Props & Navigate) {
   );
 }
 
-/** The search field that opens the command palette, its shortcut shown. */
-function SearchButton() {
-  const t = useTranslator();
-  const modifier = useModifier();
-  return (
-    <div className="px-2 pb-2">
-      <button
-        type="button"
-        onClick={openPalette}
-        className="flex h-8 w-full items-center gap-2 rounded-md border bg-background max-md:h-11 px-2 text-sm text-muted-foreground shadow-xs outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <Search aria-hidden className="size-4" />
-        <span className="flex-1 text-left">{t("shell.search")}</span>
-        <kbd className="hidden rounded border bg-muted px-1.5 font-sans text-[0.6875rem] leading-5 md:inline">
-          {modifier} K
-        </kbd>
-      </button>
-    </div>
-  );
-}
-
 /** One list under an entry, then the lists one level down under it. */
 function ItemRow({
   item,
@@ -307,7 +272,8 @@ function EntryNode({
 }) {
   const t = useTranslator();
   const shell = useOrgShell();
-  const inChat = useSearchParams().has("with");
+  const openChat = useSearchParams().get("with");
+  const inChat = openChat !== null;
   const sublist = useSublist(entry, hidden);
   // The entry that holds the page on screen is the one unfolded.
   const open = entryOf(segment)?.id === entry.id;
@@ -344,16 +310,24 @@ function EntryNode({
         >
           <entry.icon aria-hidden className={ICON} />
           <span className="flex-1 truncate">{label}</span>
-          {entry.id === "chat" && !unfolded && (
+          {entry.id === "chat" && !unfolded && !!shell?.chats?.unread && (
             // The count over every conversation, not the first page's;
             // unfolded, each chat carries its own.
-            <UnreadBadge count={shell?.chats?.unread ?? 0} />
+            <UnreadDot
+              label={t("chat.unread", { count: shell.chats.unread })}
+            />
           )}
           {entry.id === "inbox" && <YoursBadge />}
         </IntentLink>
         {action && (
           <IntentLink
-            href={orgHref(org, action.segment)}
+            // Over the chat that is open, where leaving the dialog
+            // goes back to it.
+            href={
+              sublist === "chat" && openChat !== null
+                ? `${chatHref(org, openChat)}&new=1`
+                : orgHref(org, action.segment)
+            }
             onClick={onNavigate}
             aria-label={t(action.label)}
             title={t(action.label)}
@@ -598,6 +572,7 @@ export function ShellTopBar(read: Props) {
             size="icon"
             className="size-11"
             aria-label={t("shell.sidebar")}
+            data-sidebar-trigger=""
           >
             <Menu />
           </Button>

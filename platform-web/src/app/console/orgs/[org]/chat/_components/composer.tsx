@@ -1,10 +1,11 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 import {
   postChatMessage,
+  replyStore,
   type RegistrationState,
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -22,10 +23,13 @@ const initialState: RegistrationState = { status: "idle" };
  */
 export function Composer({
   org,
+  me,
   to,
   placeholder,
 }: {
   org: string;
+  /** Who writes; null where the session was not read. */
+  me: string | null;
   to: string;
   placeholder: string;
 }) {
@@ -33,12 +37,44 @@ export function Composer({
   const hydrated = useHydrated();
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState("");
+  // What is written and not sent is kept in this browser, for each
+  // chat of each person, and dropped at sign-out.
+  const key = me && `${me} ${org} chat/${to}`;
+  useEffect(() => {
+    if (!key) return;
+    let current = true;
+    replyStore.readReply(key).then(
+      (kept) => {
+        if (current && kept) setDraft((now) => now || kept);
+      },
+      // A browser that keeps nothing for this site kept nothing.
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [key]);
+  const keep = (text: string) => {
+    if (!key) return;
+    const done = text
+      ? replyStore.keepReply(key, text)
+      : replyStore.dropReply(key);
+    // Where the browser refuses, the words stay in the box alone.
+    done.catch(() => {});
+  };
   const [state, action, pending] = useActionState(
     async (was: RegistrationState, data: FormData) => {
       const answer = await postChatMessage(was, data);
       if (answer.status === "done") {
         // What was typed meanwhile stays.
-        setDraft((now) => (now === data.get("body") ? "" : now));
+        const sent = data.get("body");
+        setDraft((now) => (now === sent ? "" : now));
+        // The box may be gone by now, its chat left for another.
+        if (key) {
+          void replyStore.readReply(key).then((kept) => {
+            if (kept === sent) keep("");
+          });
+        }
       }
       return answer;
     },
@@ -54,17 +90,21 @@ export function Composer({
           {state.message}
         </p>
       )}
-      <div className="flex items-end gap-2 rounded-xl border bg-card p-2 focus-within:border-ring">
+      <div className="flex flex-col rounded-composer border bg-card py-2.5 pr-2.5 pl-3.5 shadow-xs focus-within:border-ring">
         <Textarea
           name="body"
           required
           maxLength={32768}
           rows={1}
+          variant="bare"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            keep(event.target.value);
+          }}
           aria-label={placeholder}
           placeholder={placeholder}
-          className="max-h-50 min-h-14 resize-none border-0 bg-transparent px-2 py-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="max-h-40 min-h-10"
           onKeyDown={(event) => {
             if (
               event.key === "Enter" &&
@@ -85,7 +125,7 @@ export function Composer({
           disabled={!sendable}
           aria-label={pending ? t("chat.sending") : t("chat.send")}
           title={t("chat.send")}
-          className="max-md:size-11"
+          className="self-end max-md:size-11"
         >
           <ArrowUp aria-hidden />
         </Button>
