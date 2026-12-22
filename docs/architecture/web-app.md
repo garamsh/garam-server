@@ -201,7 +201,8 @@ time, and the calendar day it stands on, are read in the reader's zone:
 the console writes the browser's IANA zone to the `garam-tz` cookie and
 draws the page again, and a server page reads it
 (`src/lib/time-zone-server.ts`), UTC until the browser has written it.
-A write's dialog opens on its first field, sends on Ctrl+Enter, and asks before Escape or Cancel drops what was
+A write's dialog opens on its first field, sends on Ctrl+Enter,
+and asks before Escape or Cancel drops what was
 written; dialogs, the palette and the menu sheet dim the page and open
 in 120 ms, which `src/app/overlays.css` is authoritative for. A menu
 click keeps the screen on show: the organization's sections, Home and
