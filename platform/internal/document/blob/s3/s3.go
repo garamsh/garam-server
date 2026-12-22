@@ -133,10 +133,21 @@ func (s *Store) Get(ctx context.Context, name string) (data []byte, err error) {
 
 // Delete removes the objects names name, a batch a request.
 func (s *Store) Delete(ctx context.Context, names []string) error {
+	var remain []string
+	var refused error
 	for batch := range slices.Chunk(names, deleteBatch) {
-		if err := s.deleteOnce(ctx, batch); err != nil {
+		err := s.deleteOnce(ctx, batch)
+		var some *blob.NotDeletedError
+		switch {
+		case errors.As(err, &some):
+			remain = append(remain, some.Names...)
+			refused = some.Unwrap()
+		case err != nil:
 			return err
 		}
+	}
+	if len(remain) > 0 {
+		return blob.NotDeleted(remain, refused)
 	}
 	return nil
 }
@@ -156,14 +167,17 @@ func (s *Store) deleteOnce(ctx context.Context, names []string) error {
 		return failed("delete", err)
 	}
 	var remain []string
+	first := ""
 	for _, e := range out.Errors {
 		if code := aws.ToString(e.Code); code != "NoSuchKey" {
-			remain = append(remain, code)
+			if len(remain) == 0 {
+				first = code
+			}
+			remain = append(remain, strings.TrimPrefix(aws.ToString(e.Key), s.prefix))
 		}
 	}
 	if len(remain) > 0 {
-		return errorx.New(errorx.KindUnavailable,
-			fmt.Sprintf("s3: delete: %d objects were not removed, the first answered %s", len(remain), remain[0]))
+		return blob.NotDeleted(remain, errorx.New(errorx.KindUnavailable, "s3: delete: the store answered "+first))
 	}
 	return nil
 }

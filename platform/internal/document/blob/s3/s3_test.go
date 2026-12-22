@@ -157,3 +157,21 @@ func TestNew_RefusesAnEndpointThatIsNotAPlainURL(t *testing.T) {
 		assert.NotContains(t, err.Error(), "pass@", endpoint)
 	}
 }
+
+// TestStore_NamesWhatADeletionLeft reads an answer that refuses one of
+// three, which the caller keeps on its list, and says one was gone.
+func TestStore_NamesWhatADeletionLeft(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = io.WriteString(w, `<?xml version="1.0"?><DeleteResult>
+			<Error><Key>p/two</Key><Code>AccessDenied</Code></Error>
+			<Error><Key>p/three</Key><Code>NoSuchKey</Code></Error></DeleteResult>`)
+	}))
+	defer srv.Close()
+	err := store(t, srv.URL, time.Second).Delete(context.Background(), []string{"one", "two", "three"})
+	var left *blob.NotDeletedError
+	require.ErrorAs(t, err, &left)
+	assert.Equal(t, []string{"two"}, left.Names)
+	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
+	assert.Contains(t, err.Error(), "AccessDenied")
+}

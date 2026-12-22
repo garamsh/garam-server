@@ -35,7 +35,8 @@ type Store interface {
 	// Get returns what name holds, or ErrNotFound.
 	Get(ctx context.Context, name string) ([]byte, error)
 	// Delete removes the objects names name. One already gone counts
-	// as removed; an error says that some may remain.
+	// as removed. An error says that some may remain, and a
+	// *NotDeletedError which of them do.
 	Delete(ctx context.Context, names []string) error
 	// List yields every object in the order of their names. An error
 	// is the last thing it yields.
