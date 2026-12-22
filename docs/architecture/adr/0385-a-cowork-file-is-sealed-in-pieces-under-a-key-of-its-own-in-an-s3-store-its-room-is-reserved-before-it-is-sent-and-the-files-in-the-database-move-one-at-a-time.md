@@ -59,8 +59,19 @@ counted, deleted and moved out of the database.
      store or to a disk.
    - **A file has a key of its own**, 32 random bytes, kept in its row
      sealed under the page's key as every other value of the page is.
-     A rotation or a `rewrap` then seals 32 bytes again and moves no
-     object.
+     A rotation then seals those 32 bytes again and moves no object. A
+     `rewrap` changes only how the space's key is wrapped, and seals no
+     value of a page again.
+   - **A space's key stays while a file needs it.** A file's row names
+     its organization and the version of the space's key it is sealed
+     under, with a foreign key to `cowork_space_keys` that refuses the
+     deletion of that version. The sealing finds the row by those two
+     and joins no page, since a file has none until its upload finishes.
+     The other sealed tables are found through their page, and a version
+     no row is found under is deleted ten minutes later: without this, a
+     rotation during an upload would leave a file nothing opens. An
+     organization's deletion takes its files' rows and its keys in one
+     statement, so the foreign key is `NO ACTION` and not `RESTRICT`.
    - **A piece is bound to its place.** It is AES-256-GCM with a random
      nonce, and the additional data names the file, the file's exact
      size, the piece's number, the count of pieces and the object's ID.
@@ -84,6 +95,10 @@ counted, deleted and moved out of the database.
      their whole size, and every object waiting to be deleted, until the
      store has confirmed it is gone. Sending and deleting over and over
      therefore fills an organization's own room and not the disk.
+   - **A bot's upload is one write** of the 60 a minute it has
+     ([ADR-0380](./0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)),
+     counted when it starts. Its parts, its finish and its cancel are
+     not counted: 500 MiB is 125 parts.
    - A refusal, `cowork.files_full`, says the room `left`, how much of
      deleted files is `returning` and when the first of it does, so a
      client can say that a deleted file's room comes back after seven
@@ -107,6 +122,12 @@ counted, deleted and moved out of the database.
      stored, are due at once. No page or version names them, so a
      restored database loses at most an upload to start again, and
      keeping them would hold room for nothing.
+   - **A piece still being written waits for the store's time limit.** A
+     cancel can overtake the call that stores a piece, and an object
+     deleted before it is there would stay with no row to name it. A
+     piece in the state `writing` is therefore due once the limit of
+     that call has passed, and is counted until its deletion is
+     confirmed.
    - **A piece sent again takes the place of the one before.** The
      earlier object is deleted before the new one is stored, and two
      sends of one piece do not run at once. A piece therefore never
@@ -146,24 +167,50 @@ counted, deleted and moved out of the database.
      since a browser refuses it there. The language and time zone
      cookies stay as they are: they decide words and hours alone.
      The view host is not set before this is served.
-8. **The files in the database move once a store is set.**
+   - **The names change in one release of the API and both webs.** The
+     web takes the session cookie's name from garam's TypeScript SDK and
+     the API holds its own, so an SDK taken up alone would sign everyone
+     in again and again. The SDK's change is a commit of its own in
+     garam, and only the change here that renames the API's cookie moves
+     the pinned SDK to it.
+8. **A version names its file, and a version that names none says
+   nothing about it.**
+   - A page and each of its versions hold the file's ID. Versions made
+     before this release, or by an earlier server after a rollback, hold
+     none. That is read as "not recorded" and never as "no file".
+   - Taking a page back to such a version takes its text and properties
+     back and **keeps the file it has now**. Read as no file, it would
+     drop the only name of the present file, whose bytes would go seven
+     days later.
+   - The file's ID is part of what makes two states of a page the same,
+     beside its type and size, when a page is taken back and when a
+     change is announced. Two files of one type and size are two files.
+9. **The files in the database move once a store is set.**
    - The upgrade reads both places and changes nothing. The operator
      sets the store after every `serve api` process is of that release,
      which starts the move. A process that has no store yet answers 503
      for a file in one, and never "no file".
    - Each `serve api` process takes one file at a time, opens it, seals
      and stores its pieces, reads them back, and then in one transaction
-     names the new file on the page and deletes the old row. A file
-     replaced meanwhile is left to the new one, and what was stored for
-     it is cleared as an unfinished upload is.
-   - A read looks for the page's file in the store and then in
-     `cowork_files`. The move therefore stops at any point with every
-     file readable, and the row left is the only record of what is still
-     to do. A moved file counts towards the files' limit even past it.
+     names the new file on the page and on the row of its current
+     version, and deletes the old row. A file replaced meanwhile is left
+     to the new one, and what was stored for it is cleared as an
+     unfinished upload is.
+   - A read looks for the page's file in `cowork_files` and then in the
+     store. A move and an upload delete the row there, so one that is
+     there is the latest: an earlier server wrote it after a rollback.
+     The move therefore stops at any point with every file readable, and
+     the row left is the only record of what is still to do. A moved
+     file counts towards the files' limit even past it.
    - `garam cowork status` and a gauge say how many are left. A later
      migration drops `cowork_files` and refuses to while a row is in it.
-   - A server from before this release says a moved file is missing. It
-     loses nothing, and the file is back with the newer server.
+   - A server from before this release says a moved file is missing, and
+     the file is back with the newer server. Two rules above are what
+     keep it meanwhile: the foreign key of decision 3 stops that server,
+     which does not know the files' rows, from deleting a key they need
+     after a rotation, and decision 8 keeps the file over the versions
+     it made. A version whose key is refused deletion stays until the
+     newer server has sealed its files again.
 
 ## Rejected alternatives
 
@@ -213,6 +260,8 @@ counted, deleted and moved out of the database.
 - A sweep finds objects no row names after ordinary use.
 - The gauge of files left in the database does not reach zero within a
   day of the store being set.
+- A version of a space's key stays long after a rotation, or a file does
+  not open for want of one.
 - A deployment asks for files without running a store.
 - A PDF or a video waits noticeably on 4 MiB pieces where it reads a
   few bytes.
