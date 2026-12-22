@@ -196,7 +196,7 @@ func TestDocumentAccess_ABotsOwnerTakesItsMemoryBack(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("edit")
 	ctx, acme := context.Background(), orgRootGRN("acme")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	was, now := "prefers mornings\n", "prefers evenings\n"
 	page, err := store.Remember(ctx, acme, w.bot.GRN, document.NodeDraft{Title: "Lesson", Body: &was})
 	require.NoError(t, err)

@@ -357,7 +357,9 @@ replaces the list below once its migrations land. Until then, the list
 below is the Cowork, except that access is decided per page by the
 policy service ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md), [authz.md](./authz.md)) and an
 organization's `coworkDefaultRole` is the role its members hold on a
-page nothing narrows. What it decides:
+page nothing narrows, and that what a page says is sealed
+([ADR-0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md),
+`platform/internal/document/seal`). What it decides:
 
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,
@@ -379,8 +381,12 @@ page nothing narrows. What it decides:
   changes since it are taken back, as new changes. This is built
   ([ADR-0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)),
   and the list below has it.
-- Rows written before it start at key version 0; a release seals them
-  and reports what is left, and a later migration refuses version 0.
+- Rows written before it start at key version 0; every `serve api`
+  process seals them and reports what is left, and a later migration
+  refuses version 0. That migration is not built, so a row at version 0
+  is still read.
+- While OpenBao cannot be reached, a space whose key a process has
+  opened goes on; anything else answers 503 and writes nothing.
 
 - A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
   or `canvas` at a path unique in the organization; a rename is a move.

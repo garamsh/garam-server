@@ -22,6 +22,7 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -41,6 +42,12 @@ type coworkHTTP struct {
 }
 
 func newCoworkHTTP(t *testing.T) *coworkHTTP {
+	t.Helper()
+	return newCoworkHTTPOver(t, spaceKeys(t))
+}
+
+// newCoworkHTTPOver is newCoworkHTTP with its pages sealed by keys.
+func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
@@ -65,7 +72,7 @@ func newCoworkHTTP(t *testing.T) *coworkHTTP {
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{}).
-		WithCowork(documentpg.New(p, yjsEngine(t)))
+		WithCowork(documentpg.New(p, yjsEngine(t), keys))
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},

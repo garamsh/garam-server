@@ -46,6 +46,15 @@ func policyFiles(t *testing.T) (caFile, keyFile string) {
 	return caFile, keyFile
 }
 
+// keyEncryptionKey writes a key the Cowork's space keys are wrapped
+// under.
+func keyEncryptionKey(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "kek.hex")
+	require.NoError(t, os.WriteFile(path, []byte(strings.Repeat("07", 32)), 0o600))
+	return path
+}
+
 // serveAPIEnv sets what `serve api` reads to a start that opens no
 // connection, with overrides applied over it.
 func serveAPIEnv(t *testing.T, overrides map[string]string) {
@@ -58,6 +67,9 @@ func serveAPIEnv(t *testing.T, overrides map[string]string) {
 		"GARAM_POLICY_TOKEN_ISSUER":     "https://garam.test",
 		"GARAM_DATABASE_URL":            unreachableDatabase,
 		"GARAM_HTTP_ADDR":               "",
+		"GARAM_COWORK_DEV_KEY_FILE":     keyEncryptionKey(t),
+		"GARAM_COWORK_SEALING":          "",
+		"GARAM_TRANSIT_ADDR":            "",
 		"GARAM_SESSION_TTL":             "",
 		"GARAM_COOKIE_SECURE":           "",
 		"GARAM_MACHINE_TOKEN_URL":       "",

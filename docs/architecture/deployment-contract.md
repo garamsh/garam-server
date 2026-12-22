@@ -11,6 +11,7 @@ what the binary enforces about key material, and what is not known.
 - What the binary enforces about key material
 - The key-encryption key cannot be regenerated
 - A Transit provider for message signing keys
+- The Cowork's root key
 - The message issuer is kept for the deployment's life
 - The migrate job
 - Termination
@@ -482,28 +483,32 @@ deployment supplies:
     next call and a file not yet written fails a claim rather than the
     start. garam logs in with nothing, so the auth role binding the
     machine workload's account to the policy, and whatever writes and
-    renews the file, are the deployment's. This is the form the chart
-    renders.
+    renews the file, are the deployment's.
   - **A workload identity file**, `GARAM_TRANSIT_IDENTITY_FILE`, for a
-    deployment with no process beside garam to write a token file
+    deployment with no process beside garam to write a token file, which
+    the chart renders for `serve api` by default as a projected token of
+    the pod's service account
     ([ADR-0152](./adr/0152-garam-may-log-in-to-openbao-with-a-workload-identity-file-beside-the-token-file.md)).
-    garam logs in to OpenBao's JWT auth method itself, at
+    garam logs in to OpenBao's JWT or Kubernetes auth method itself, at
     `GARAM_TRANSIT_AUTH_MOUNT` (default `jwt`) as
     `GARAM_TRANSIT_AUTH_ROLE`, which is required; holds the token it is
     given in memory alone; renews it with `renew-self` after two
     thirds of its lease inside the call that finds it due; and logs in
     again where renewal is refused or a call is answered 403 by a token
-    that had served before. The file is owner-only and owned by the
-    process's UID, is read once at start, so a start with it unreadable
+    that had served before. The file may be read by its owner and its
+    group alone, is owned by the process's UID or by root (ADR-0379
+    decision 11), is read once at start, so a start with it unreadable
     does not happen, and is read again at every login. The auth mount,
     its issuer and keys, and a role that binds the audience and grants
     the policy above and `auth/token/renew-self` (a role without it
     makes each lease end in a login) are the deployment's. The auth
     mount and role are refused beside a token file.
 
-  What writes and renews the identity file is the deployment's: the
-  chart renders the token-file form alone (ADR-0104), and no document
-  here names a writer for the login form.
+  In a cluster the kubelet writes and renews the identity file;
+  elsewhere what does is the deployment's.
+- **The namespace those are in**, `GARAM_TRANSIT_NAMESPACE`, where
+  OpenBao has one: garam sends it with every login, renewal and call,
+  and sends none where it is unset.
 
 **What the binary does with it:** the published set is read from
 Postgres and keeps being served while OpenBao is unreachable; a claim
@@ -519,6 +524,31 @@ current
 Transit key unable to sign there: claims are refused until the sealed
 key announced in its place begins two hours later, or at once after
 `garam retire-message-signing-key` retires it.
+
+## The Cowork's root key
+
+What a Cowork page says is sealed under a space key of its organization,
+and every space key is wrapped by one root key
+([ADR-0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)).
+`garam serve api` does not start without one: a Transit key, which is
+the only form the chart renders (`deploy/charts/garam/README.md` §The
+Cowork root key in OpenBao Transit), or in development the file
+`GARAM_COWORK_DEV_KEY_FILE` names. What the operator creates in OpenBao
+is [deployment-needs.md](./deployment-needs.md) §Cowork root key.
+
+- **Losing the root key loses every page.** Neither the database nor
+  garam holds a space key unwrapped, so the Transit key is backed up
+  with OpenBao and is never deleted.
+- **While OpenBao cannot be reached**, the spaces whose key a process
+  has opened go on being read and written, since it keeps opened keys in
+  memory. A process that started since, and a space it has not met,
+  answer 503 and write nothing. Readiness does not report it, and the
+  start does not reach it.
+- **No command moves the space keys to another root.** One wrapped by
+  the key file does not open under Transit, nor the reverse. The way
+  between them is `garam cowork unseal` under the old root with every
+  `serve api` stopped, an emptied `cowork_space_keys`, and a start under
+  the new one.
 
 ## The message issuer is kept for the deployment's life
 
@@ -931,6 +961,10 @@ that would assert one:
   — a deployment may hold its message signing keys in an OpenBao
   Transit key it supplies, and the authorities stay on the
   key-encryption key
+- [ADR-0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)
+  — the Cowork is sealed under space keys one root key wraps, an outage
+  refuses, the chart takes no root but a Transit key, and garam logs in
+  to OpenBao with its pod's identity
 - [ADR-0152](./adr/0152-garam-may-log-in-to-openbao-with-a-workload-identity-file-beside-the-token-file.md)
   — garam may hold the Transit token by logging in to OpenBao's JWT auth
   method with a workload identity file, beside the token file

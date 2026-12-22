@@ -1,0 +1,6 @@
+# The pod's login with no role. The render must refuse and name
+# api.transit.authRole.
+# expects: is required beside api.transit.identityFile
+api:
+  transit:
+    authRole: ""

@@ -333,7 +333,8 @@ func waitForProbe(t *testing.T, url string, logs *bytes.Buffer) {
 // names by GARAM_TEST_POLICY_ADDR, the root it verifies it by and the
 // key it trusts. It is the service the api's delivery loop feeds and the
 // one that answers a delegation, a mint and an approval, so what these
-// tests drive through the api is decided by it and by no stand-in.
+// tests drive through the api is decided by it and by no stand-in. The
+// key file is the other thing it refuses to start without.
 func apiPolicyEnv(t *testing.T) []string {
 	t.Helper()
 	get := func(name string) string {
@@ -341,7 +342,13 @@ func apiPolicyEnv(t *testing.T) []string {
 		require.NotEmpty(t, v, "%s names the stack's policy service; run make -C platform e2e", name)
 		return v
 	}
+	// The key the Cowork's space keys are wrapped under (ADR-0379), one
+	// for every start, so an api opens what one before it on the same
+	// database wrapped.
+	kekFile := filepath.Join(t.TempDir(), "cowork-kek.hex")
+	require.NoError(t, os.WriteFile(kekFile, bytes.Repeat([]byte("07"), 32), 0o600))
 	return []string{
+		"GARAM_COWORK_DEV_KEY_FILE=" + kekFile,
 		"GARAM_POLICY_ADDR=" + get("GARAM_TEST_POLICY_ADDR"),
 		"GARAM_POLICY_CA_FILE=" + get("GARAM_TEST_POLICY_CA"),
 		"GARAM_POLICY_SIGNING_KEY_FILE=" + get("GARAM_TEST_POLICY_KEY"),

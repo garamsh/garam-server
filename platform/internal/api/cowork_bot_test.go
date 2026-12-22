@@ -245,7 +245,7 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	require.Len(t, f.store.mail, 1, "the mentioned bot is woken, the writer not")
 	assert.Equal(t, other.Grn, f.store.mail[0].Bot.String())
 	assert.Equal(t, bot.Grn, f.store.mail[0].Person.String(), "the mail is from the writer")
-	assert.NotContains(t, f.store.mail[0].Body, "Plan", "a bot that cannot read the page is not told its title")
+	assert.NotContains(t, f.store.mail[0].Body, "Plan", "a mail is kept in plaintext, so it names no title")
 	assert.Contains(t, f.store.mail[0].Body, "You are mentioned in Cowork page")
 
 	todo := f.do(t, "POST", f.path("/cowork/pages"), `{"title":"Ship"}`, f.member)
@@ -255,7 +255,7 @@ func TestCoworkBot_ABotWritesNodesAsItselfAndWakesTheBotsTheyCallOn(t *testing.T
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, f.store.mail, 2)
 	assert.Equal(t, bot.Grn, f.store.mail[1].Bot.String(), "the assigned bot is woken")
-	assert.Contains(t, f.store.mail[1].Body, "names you")
+	assert.Equal(t, "The page, Cowork page "+id+", names you.", f.store.mail[1].Body)
 
 	rec = f.do(t, "PATCH", f.path("/cowork/pages/"+id), `{"body":"still yours","version":2}`, f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

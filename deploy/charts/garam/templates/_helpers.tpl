@@ -642,3 +642,84 @@ directory (`dest`) too.
                 path: {{ $live.bundle.key }}
 {{- end }}
 {{- end -}}
+
+{{/*
+How a workload reaches OpenBao's Transit (ADR-0104, ADR-0379): the
+settings both workloads share, the caller adding the variable that names
+its own key. The caller passes the values' map and its name.
+
+The token arrives one of two ways and never both. With identityFile the
+pod's service account token is projected there and garam logs in with
+it; with tokenFile something the deployment runs writes and renews the
+token itself. The binary refuses neither, both, and an auth role beside
+the token file, so the render refuses each first, naming the value.
+*/}}
+{{- define "garam.transitEnv" }}
+{{- $t := .transit }}
+{{- if and $t.identityFile $t.tokenFile }}
+{{- fail (printf "%s.tokenFile %s is refused beside %s.identityFile: they are two ways to hold the OpenBao token, so empty the other" .value $t.tokenFile .value) }}
+{{- end }}
+{{- if not (or $t.identityFile $t.tokenFile) }}
+{{- fail (printf "%s.identityFile or %s.tokenFile is required: one of the two gives garam its OpenBao token" .value .value) }}
+{{- end }}
+{{- if and $t.tokenFile $t.authRole }}
+{{- fail (printf "%s.authRole %s is refused beside %s.tokenFile, which logs in to nothing" .value $t.authRole .value) }}
+{{- end }}
+            - name: GARAM_TRANSIT_ADDR
+              value: {{ $t.address | quote }}
+{{- with $t.namespace }}
+            - name: GARAM_TRANSIT_NAMESPACE
+              value: {{ . | quote }}
+{{- end }}
+            - name: GARAM_TRANSIT_CA_FILE
+              value: {{ printf "/etc/garam/transit/%s" (required (printf "%s.caKey is required" .value) $t.caKey) | quote }}
+            - name: GARAM_TRANSIT_MOUNT
+              value: {{ required (printf "%s.mount is required" .value) $t.mount | quote }}
+{{- if $t.tokenFile }}
+            - name: GARAM_TRANSIT_TOKEN_FILE
+              value: {{ $t.tokenFile | quote }}
+{{- else }}
+            - name: GARAM_TRANSIT_IDENTITY_FILE
+              value: {{ $t.identityFile | quote }}
+            - name: GARAM_TRANSIT_AUTH_MOUNT
+              value: {{ required (printf "%s.authMount is required beside %s.identityFile: it names the auth method garam logs in to" .value .value) $t.authMount | quote }}
+            - name: GARAM_TRANSIT_AUTH_ROLE
+              value: {{ required (printf "%s.authRole is required beside %s.identityFile: it names the OpenBao role garam logs in as" .value .value) $t.authRole | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "garam.transitMounts" }}
+            - name: transit-ca
+              mountPath: /etc/garam/transit
+              readOnly: true
+{{- if .transit.identityFile }}
+            - name: transit-identity
+              mountPath: {{ dir .transit.identityFile }}
+              readOnly: true
+{{- end }}
+{{- end }}
+
+{{/*
+The root OpenBao is verified against is public, so it is projected as it
+is. The identity is a token of the pod's own service account for
+OpenBao's audience alone, which the kubelet writes 0640 to the pod's
+fsGroup and renews in place before it expires.
+*/}}
+{{- define "garam.transitVolumes" }}
+{{- $t := .transit }}
+        - name: transit-ca
+          secret:
+            secretName: {{ required (printf "%s.caSecretName is required: it names the Secret holding the root OpenBao's certificate is verified against" .value) $t.caSecretName }}
+            items:
+              - key: {{ $t.caKey }}
+                path: {{ $t.caKey }}
+{{- if $t.identityFile }}
+        - name: transit-identity
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: {{ base $t.identityFile }}
+                  audience: {{ required (printf "%s.identityAudience is required beside %s.identityFile: it is the audience the OpenBao role binds" .value .value) $t.identityAudience | quote }}
+                  expirationSeconds: {{ required (printf "%s.identityExpirationSeconds is required beside %s.identityFile" .value .value) $t.identityExpirationSeconds | int }}
+{{- end }}
+{{- end }}

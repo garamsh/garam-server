@@ -16,6 +16,7 @@ supplies.
 - Producing the Secrets for a cluster
 - Key material and secrets
 - Message signing keys in OpenBao Transit
+- The Cowork root key in OpenBao Transit
 - The policy service
 - Delivering the policy feed
 - The identity issuer
@@ -256,6 +257,11 @@ fails without them:
   `api.policy.tokenIssuer` is also what `policy serve` trusts as
   `POLICY_TOKEN_ISSUER`: one value renders both sides, so they cannot
   disagree.
+- `api.transit.address`, `api.transit.caSecretName` and
+  `api.transit.authRole` — the OpenBao whose Transit key wraps the
+  Cowork's space keys, and the role garam logs in to it as with the api
+  pod's service account (§The Cowork root key in OpenBao Transit). A
+  page is always sealed, so there is no default that does without it.
 - `machine.policy.signingKey.secretName` or
   `machine.policy.signingKeyFile` — the Secret the machine container's
   token signing key is copied from, or where in the container it is
@@ -486,10 +492,8 @@ or a name here that the source no longer reads.
 | `GARAM_ADAPTER_PLACEMENT_TOKEN_FILE` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_OUTBOX_DIR` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_SIGN_MESSAGES` | Same: the adapter's own deployment, which alone knows whether the runtime beside it accepts a signature (ADR-0101). |
+| `GARAM_COWORK_DEV_KEY_FILE` | Development's root key for the Cowork, in the place of OpenBao (ADR-0379). A deployment names `api.transit`, and the binary refuses the two set together. |
 | `GARAM_MIGRATIONS_DIR` | The migrations ship inside the image and the default resolves to them there. A value here could only point the Job away from them. |
-| `GARAM_TRANSIT_IDENTITY_FILE` | The login form of the Transit token (ADR-0152) is for a deployment with no process beside garam to write a token file, such as a MicroVM. A cluster has one, so the chart renders the token-file form alone (ADR-0104). |
-| `GARAM_TRANSIT_AUTH_MOUNT` | Same: it belongs to the login form, which the chart does not render. |
-| `GARAM_TRANSIT_AUTH_ROLE` | Same: it belongs to the login form, which the chart does not render. |
 
 Two things sit outside that comparison:
 
@@ -573,11 +577,11 @@ The Secret names are this section's proposal, as the discussion above
 agreed `garam-db`, `garam-policy-db` and the registry pull Secret only; a deployment
 that names another sets the value that reads it. The optional Google
 sign-in secret and the Transit token and CA are named by their own
-values (`api.google`, `machine.transit`) and produced by whoever owns
-those systems. So is Sign in with Apple's key, a Secret holding the
-team's `.p8` file under `api.apple.privateKey.key` (`AuthKey.p8` by
-default), named by `api.apple.privateKey.secretName` and produced by
-whoever holds the Apple developer account.
+values (`api.google`, `api.transit`, `machine.transit`) and produced by
+whoever owns those systems. So is Sign in with Apple's key, a Secret
+holding the team's `.p8` file under `api.apple.privateKey.key`
+(`AuthKey.p8` by default), named by `api.apple.privateKey.secretName`
+and produced by whoever holds the Apple developer account.
 The plugin registry credential key Secret, named by
 `api.pluginRegistryCredentialKey.secretName`, holds a hex-encoded
 32-byte key under `api.pluginRegistryCredentialKey.key`
@@ -730,9 +734,10 @@ OpenBao or Vault Transit key instead of sealing them under the
 key-encryption key
 ([ADR-0104](../../../docs/architecture/adr/0104-message-signing-keys-may-be-held-by-an-openbao-transit-provider-and-the-file-key-encryption-key-stays-the-default.md)).
 It is off while `machine.transit.address` is empty, and the render then
-carries none of its variables. Set, `caSecretName`, `tokenFile` and
-`signingKey` are required and the render refuses without each, naming
-it: garam refuses to start holding part of the setting. What the
+carries none of its variables. Set, `caSecretName`, `signingKey` and one
+of `identityFile` and `tokenFile` are required and the render refuses
+without each, naming it: garam refuses to start holding part of the
+setting. What the
 deployment owes OpenBao — the key, the policy and the auth role — is
 stated in
 `deployment-contract.md` §A Transit provider for message signing keys.
@@ -743,14 +748,57 @@ stated in
 - **The CA** is read from the Secret `caSecretName` names, under
   `caKey`, and projected as it is: it is public, so it is not copied to
   an owner-only file.
-- **The token is not in this chart.** `tokenFile` names where in the
-  machine container the binary reads it, on every call, and whatever
-  writes and renews it is the deployment's. The file is held to the
-  arrival rule above — owned by `image.server.runAsUser`, no group or
-  other bit — and replaced by renaming over it. `machine.podAnnotations`
-  is how a writer that injects itself into the pod, such as OpenBao
-  Agent's injector, is asked for; the chart renders no writer and no
-  volume for one.
+- **The namespace**, `namespace`, is the OpenBao namespace the mount and
+  the auth method are in. garam sends it with every login, renewal and
+  call, and sends none while it is empty.
+- **The token arrives one of two ways**, and the render refuses both and
+  neither.
+  - **garam logs in**, where `identityFile` is set. The chart projects a
+    token of the pod's own service account there, for `identityAudience`
+    alone and for `identityExpirationSeconds`, and garam presents it to
+    the auth method at `authMount` as `authRole`, which is then
+    required. The kubelet renews the file in place before it expires and
+    garam reads it at each login, holding the OpenBao token in memory
+    alone. The kubelet writes the file 0640 to the pod's `fsGroup`,
+    which is the one key file whose group may read it (ADR-0379
+    decision 11). The role in OpenBao binds the workload's account
+    (§Workload identities) and the same audience.
+  - **Something the deployment runs writes a token**, where `tokenFile`
+    is set, as the path the binary reads on every call. The file is held
+    to the arrival rule above — owned by `image.server.runAsUser`, no
+    group or other bit — and replaced by renaming over it.
+    `machine.podAnnotations` is how a writer that injects itself into
+    the pod, such as OpenBao Agent's injector, is asked for; the chart
+    renders no writer and no volume for one.
+
+  `machine.transit.identityFile` is empty by default and
+  `/run/garam/openbao/token` is the path `api.transit` uses.
+
+## The Cowork root key in OpenBao Transit
+
+`api.transit` names the Transit key every Cowork space key is wrapped
+under
+([ADR-0379](../../../docs/architecture/adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)).
+It is required: `serve api` does not start without a root key, and the
+key file `GARAM_COWORK_DEV_KEY_FILE` it takes instead in development is
+not a value of this chart. The values work as `machine.transit`'s do
+above, and the two may name one OpenBao. garam logs in with the api
+pod's service account by default, so `api.transit.authRole` is required
+and `api.serviceAccount.name` names an account no other workload runs
+as: with it empty the pod runs as the namespace's `default`, which every
+other pod without a name does too. A deployment that writes a token file
+empties `api.transit.identityFile` and sets `api.transit.tokenFile`.
+Give each workload its own role: the api's needs the Cowork key alone,
+and the machine listener's never needs it.
+
+`api.coworkSealing` is whether the rows written before the sealing are
+sealed. Set it to false for the first release over an api from before
+the sealing, which cannot read a sealed row, and back to true once no
+such pod is left.
+
+What the operator creates in OpenBao, the policy text and the auth role
+among them, and how the root key is rotated and the pages unsealed, are
+`docs/architecture/deployment-needs.md` §Cowork root key.
 
 ## The policy service
 
@@ -1066,7 +1114,10 @@ covered and fails when a count is zero:
   pod's account, in a pod that names a non-root `runAsUser` and an
   `fsGroup`, onto a memory-backed directory the process mounts
   read-only; the process of each copy with a file also reads the path
-  the copy wrote.
+  the copy wrote. It also reads how the OpenBao identity reaches api, in
+  the render of `ci/minimal-values.yaml`, and machine: a token for one
+  audience with an expiry, in a pod whose `fsGroup` is the group its
+  containers run in, mounted read-only where the process reads it.
 - `chart-key-material` — `cluster/key-material-test.sh`, which runs
   `cluster/key-material.sh` (§Producing the Secrets for a cluster)
   against a throwaway directory and holds the files it writes, their
@@ -1150,7 +1201,8 @@ what each is complete over is recorded here rather than inferred.
   whether a drain is refused, is not read, and a Node count the cluster
   lacks passes it.
 - `chart-owner-files` is complete over **the mode, owner and directory
-  of the ten copies** as the render states them:
+  of the ten copies, and the group and directory of the two OpenBao
+  identities**, as the render states them:
   the mode is what the copy's command installs and the owner is the
   account the copy runs as. It reads no running pod, so a runtime that
   ignored `fsGroup` would pass it.

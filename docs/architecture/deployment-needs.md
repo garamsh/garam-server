@@ -13,10 +13,11 @@ commit below, and those files have changed since.
 
 Every claim holds at commit
 `210b58da3bcdf9b4e3fd5346dca01a74f9d80e4e`, read from the files cited,
-and is not checked against any later one. The exception is the
-`GARAM_TRANSIT_*` entries for `serve machine`: they follow the change
+and is not checked against any later one. The exceptions are the
+`GARAM_TRANSIT_*` entries for `serve machine`, which follow the change
 of #1833 (ADR-0152), whose line numbers differ from that commit's in
-`machine.go` and `platform/internal/message/transit`.
+`machine.go` and `platform/internal/message/transit`; and what cites
+ADR-0379, which follows the change that added it.
 
 ## Contents
 
@@ -33,6 +34,7 @@ of #1833 (ADR-0152), whose line numbers differ from that commit's in
 - codehub as a caller
 - Databases
 - Secrets and key material
+- Cowork root key
 - Not established
 
 ## What it is
@@ -152,6 +154,11 @@ plaintext HTTP port (`serve.go:51-159`).
 |---|---|---|
 | `GARAM_DATABASE_URL` | yes | exit 1, "GARAM_DATABASE_URL is required" (`connect.go:17-27`) |
 | `GARAM_HTTP_ADDR` | no | `:8080` (`serve.go:153`) |
+| `GARAM_TRANSIT_ADDR` | yes, but in development | the root key the Cowork is sealed under; refused at start where neither this nor `GARAM_COWORK_DEV_KEY_FILE` is set, or both are (`cowork.go`, `coworkKeys`; ADR-0379) |
+| `GARAM_TRANSIT_COWORK_KEY`, `GARAM_TRANSIT_CA_FILE` | with the address | refused at start; the first is the Transit key's name, `cowork-root` |
+| `GARAM_TRANSIT_IDENTITY_FILE` or `GARAM_TRANSIT_TOKEN_FILE`; `GARAM_TRANSIT_AUTH_ROLE`, `GARAM_TRANSIT_AUTH_MOUNT`, `GARAM_TRANSIT_NAMESPACE`, `GARAM_TRANSIT_MOUNT` | as for `serve machine` | as for `serve machine`; the chart renders the identity file, a token of the pod's service account, unless told otherwise |
+| `GARAM_COWORK_DEV_KEY_FILE` | no | for development and tests alone, in the place of Transit: an owner-only hex key file (ADR-0379) |
+| `GARAM_COWORK_SEALING` | no | `true`; `false` leaves the rows written before the sealing as they are, while a server from before it still runs (§Cowork root key) |
 | `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
 | `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
 | `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up is counted against, so behind the site every sign-up shares one address's bound; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353) |
@@ -196,7 +203,10 @@ that only its owner may reach, whose owner is the process's uid
 (`policy_delivery.go:175`, `platform/internal/signer/signer.go:68-76`,
 `platform/internal/keyfile/keyfile.go:20-47`). Where set,
 `GARAM_MAIL_SMTP_PASSWORD_FILE`, the SMTP password, read through the same
-`keyfile` rules (`platform/internal/cli/mail.go`).
+`keyfile` rules (`platform/internal/cli/mail.go`). The Transit files
+are `serve machine`'s, by the same rules: the identity file is read at
+start and at each login, and the token file on every call, so a token
+file not yet written fails a request and not the start.
 
 **Listeners.** One: `GARAM_HTTP_ADDR`, HTTP, plaintext, no TLS. Callers
 are browsers through the site's and the console's `/api` proxy
@@ -219,13 +229,15 @@ process logs "shutdown abandoned work in flight" and still exits 0
 version when `serve api` starts, so what it does against a database not
 migrated is under §Not established.
 
-**Calls.** PostgreSQL (`GARAM_DATABASE_URL`), the policy service where
-configured, Google where configured, and, where `GARAM_LIVE_RELAY_PEER`
-is set, the `serve machine` replica `live_channels` names as a record's
-holder, over HTTP/2 and SPIFFE mutual TLS (ADR-0347). Where
-`GARAM_PREVIEW_HOST` is set, the same listener answers
-`*.preview.<host>` before the API's middleware. Where `GARAM_MAIL_SMTP_HOST` is set, it
-dials that host to send an invitation's mail, requiring STARTTLS, and an
+**Calls.** PostgreSQL (`GARAM_DATABASE_URL`), OpenBao's Transit
+(`encrypt`, `decrypt` and `rewrap` on the Cowork root key; ADR-0379),
+the policy service where configured, Google where configured, and, where
+`GARAM_LIVE_RELAY_PEER` is set, the `serve machine` replica
+`live_channels` names as a record's holder, over HTTP/2 and SPIFFE
+mutual TLS (ADR-0347). Where `GARAM_PREVIEW_HOST` is set, the same
+listener answers `*.preview.<host>` before the API's middleware. Where
+`GARAM_MAIL_SMTP_HOST` is set, it dials that host to send an
+invitation's mail, requiring STARTTLS, and an
 `sns.<region>.amazonaws.com` host over HTTPS for a signing certificate
 or a subscription confirmation (ADR-0359). It holds one session
 connection for `LISTEN`, from which a goroutine relays turn events
@@ -256,6 +268,7 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_TRANSIT_AUTH_ROLE` | with the identity file | refused without it, and beside the token file (`machine.go:449-456`) |
 | `GARAM_TRANSIT_AUTH_MOUNT` | no | `jwt`; refused beside the token file (`machine.go:449-451`) |
 | `GARAM_TRANSIT_MOUNT` | no | read with the address (`machine.go:422-462`) |
+| `GARAM_TRANSIT_NAMESPACE` | no | no `X-Vault-Namespace` is sent, which is OpenBao's root namespace; refused without the address |
 | `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; with the service-keys file or the JWKS URLs set it must end in `/oauth/token` (`identity.go:110-121`) |
 | `GARAM_IDENTITY_ISSUER` | no | issuer off (`identity.go:26-56`); the chart does not render it (`deploy/charts/garam/README.md:348`) |
 | `GARAM_POLICY_SIGNING_KEY_FILE` | no | issuer and principal exchange off; the exchange answers 503 |
@@ -283,9 +296,11 @@ owner's states the rule on what may stand in front of it.
     bits (`platform/internal/signer/signer.go:68-76`).
   - `GARAM_TRANSIT_TOKEN_FILE`: owner-only
     (`platform/internal/message/transit/tokens.go:44`).
-  - `GARAM_TRANSIT_IDENTITY_FILE`: owner-only, read at start
-    (`platform/internal/message/transit/transit.go:124`) and at each
-    login (`tokens.go:125`).
+  - `GARAM_TRANSIT_IDENTITY_FILE`: its group may read it, and root may
+    own it, which is how a kubelet projects one; refused where its group
+    can write it or any other user reach it (`keyfile.go`,
+    `ReadProjected`; ADR-0379). Read at start and at each login
+    (`platform/internal/message/transit/tokens.go`, `login`).
   - `GARAM_IDENTITY_SERVICE_KEYS_FILE`: public JWKS by service name,
     read at start and again on every authentication
     (`identity.go:65-100`); no mode is enforced.
@@ -604,10 +619,11 @@ enforces about key material.
 | `GOOGLE_CLIENT_SECRET` | `serve api` | environment |
 | `APPLE_PRIVATE_KEY_FILE` | `serve api` | owner-only PKCS#8 P-256 PEM (Apple's `.p8`) |
 | `GARAM_CA_KEY_FILE` | `serve machine` | owner-only hex file |
+| `GARAM_COWORK_DEV_KEY_FILE` | `serve api`, in development alone | owner-only hex file |
 | `GARAM_MACHINE_TLS_KEY_FILE` | `serve machine` | owner-only file |
 | `GARAM_POLICY_SIGNING_KEY_FILE` | `serve api`, `serve machine` | owner-only RSA PEM |
-| `GARAM_TRANSIT_TOKEN_FILE` | `serve machine` | owner-only file |
-| `GARAM_TRANSIT_IDENTITY_FILE` | `serve machine` | owner-only file |
+| `GARAM_TRANSIT_TOKEN_FILE` | `serve api`, `serve machine`, each its own | owner-only file |
+| `GARAM_TRANSIT_IDENTITY_FILE` | `serve api`, `serve machine`, each its own | file its owner and group alone may read |
 | `GARAM_SPIFFE_KEY_FILE` | `serve api`, `serve machine` | owner-only PEM key of the process's X.509-SVID, re-read at each handshake (ADR-0347) |
 | `POLICY_TLS_KEY_FILE` | `policy serve` | owner-only file |
 
@@ -630,6 +646,157 @@ servers holds the target. The first of these connections is built:
 `serve api` reaches `serve machine`'s live-channel relay over it
 (ADR-0347), from `GARAM_SPIFFE_*` and `GARAM_LIVE_RELAY_PEER`, which
 the chart renders from `liveChannel`.
+
+## Cowork root key
+
+What the operator does in OpenBao for `serve api`, once, before the
+release that seals the Cowork (ADR-0379). garam creates, configures and
+deletes nothing there. The names below are an example, an OpenBao
+namespace `garam`, a Kubernetes auth method at `kubernetes` and an api
+pod in the Kubernetes namespace `garam` under the service account
+`garam-api`; each is a value of the chart. An OpenBao without namespaces
+leaves the first line out, and `api.transit.namespace` empty.
+
+```sh
+export BAO_NAMESPACE=garam
+```
+
+1. **The key**, on the Transit mount `transit`:
+
+   ```sh
+   bao write -f transit/keys/cowork-root type=aes256-gcm96
+   ```
+
+   It is not exportable and `deletion_allowed` stays false. **Every page
+   is lost with it**, so the next step comes before any deploy.
+2. **A snapshot of OpenBao that holds the key**, stored where OpenBao's
+   backups go, taken by an operator of the root namespace:
+
+   ```sh
+   BAO_NAMESPACE= bao operator raft snapshot save openbao.snap
+   ```
+
+   That is for OpenBao on its raft storage; another storage's own backup
+   takes its place. The key made in step 1 is in no earlier one, and
+   `serve api` wraps space keys under it as soon as it starts.
+3. **The policy**, named `garam-cowork`, exactly:
+
+   ```hcl
+   path "transit/encrypt/cowork-root" {
+     capabilities = ["update"]
+   }
+
+   path "transit/decrypt/cowork-root" {
+     capabilities = ["update"]
+   }
+
+   path "transit/rewrap/cowork-root" {
+     capabilities = ["update"]
+   }
+   ```
+
+   `platform/tests/integration/cowork_sealing_test.go` runs garam under
+   a token that holds these three, logged in to within a namespace.
+4. **The role** that binds the api pod's service account to the policy:
+
+   ```sh
+   bao write auth/kubernetes/role/garam-api \
+     bound_service_account_names=garam-api \
+     bound_service_account_namespaces=garam \
+     audience=openbao \
+     token_policies=garam-cowork \
+     token_ttl=1h
+   ```
+
+   `audience` is `api.transit.identityAudience`: the projected token
+   names it alone, so a role without it refuses the login. For the same
+   reason OpenBao reviews the token with an identity of its own that may
+   create a `TokenReview`, and not with garam's token. OpenBao's
+   `default` policy, which a role grants unless told not to, lets garam
+   renew its token; without it each hour ends in a login. The service
+   account is the api's own. Where `api.serviceAccount.name` is empty
+   the pod runs as the namespace's `default`, and the role would admit
+   every pod that does. `serve machine` has another role and never this
+   policy.
+5. **The chart's values**, then the deploy:
+
+   ```yaml
+   api:
+     serviceAccount:
+       name: garam-api
+       create: true
+     coworkSealing: false
+     transit:
+       address: https://openbao-active.openbao.svc.cluster.local:8200
+       namespace: garam
+       mount: transit
+       coworkKey: cowork-root
+       caSecretName: garam-openbao-ca
+       authMount: kubernetes
+       authRole: garam-api
+   ```
+
+   `caSecretName` is a Secret with OpenBao's CA under `ca.crt`, and the
+   certificate names the address's host. `coworkSealing` is for the
+   next step.
+6. **The sealing, once every older api pod is gone.** A server from
+   before this release cannot read a sealed row: it shows an empty page
+   or an error. Its writes over one are refused by the database and
+   answer an error. With `api.coworkSealing: false` the new pods seal
+   what they write and leave every other row as it is. After the rollout
+   has ended and no older pod is left, set `api.coworkSealing: true`,
+   the default, and deploy again. Keep the rollout short: what a new pod
+   writes is sealed from its first minute, and an older pod shows that
+   empty too.
+
+A deployment with its own way to write a token sets
+`api.transit.identityFile: ""` and `api.transit.tokenFile` instead. That
+file is owner-only and owned by the process's uid, and what writes it
+renews it.
+
+**Rotating.** The root key is rotated in OpenBao by an operator, whose
+own token allows it, and garam's keys are then wrapped again. The
+snapshot comes between the two: a key wrapped under a version that no
+snapshot holds is lost with OpenBao. A one-off Job with the api pod's
+image, settings, mounts and service account runs each `garam` command
+here:
+
+```sh
+bao write -f transit/keys/cowork-root/rotate
+BAO_NAMESPACE= bao operator raft snapshot save openbao.snap
+garam cowork rewrap
+```
+
+Once `rewrap` ends, `min_decryption_version` may be raised to the new
+version. `garam cowork rotate` gives every space a new key instead, or
+one space with `--owner <GRN>`; `serve api` seals the rows again and
+deletes the old keys, and `garam cowork status` shows how far it is.
+
+**A key that does not open.** `garam cowork status` ends its line with
+`does not open: data_loss`, and `serve api` logs `the sealing goes past
+an owner` with the GRN. That owner's pages answer an error and its rows
+stay as they are; every other owner's go on. `rewrap` leaves the key as
+it was, names it, and ends with an error. The row's `wrapped` is put
+back from a database backup, or the root key's version it names from a
+snapshot.
+
+**After the release.** `garam cowork status` prints 0 rows for every
+table once the sealing is on and has reached the rows written before it,
+as the metric `garam_cowork_unsealed_rows` does. Their plaintext stays
+in PostgreSQL's dead tuples until `VACUUM FULL` or a repack of the
+`cowork_` tables, and in the write-ahead log and the backups until those
+expire.
+
+**Going back a release.** In this order:
+
+1. Scale `serve api` to 0. One that runs seals the rows again.
+2. Run `garam cowork unseal`. It ends with an error while a row is left
+   sealed.
+3. Take the schema back to the last migration the older release ships.
+   `garam migrate` only goes up, so an operator runs golang-migrate's
+   own tool: `migrate -path platform/migrations -database <url> goto
+   <version>`. 000186 refuses while a row is sealed.
+4. Start the older release.
 
 ## Not established
 

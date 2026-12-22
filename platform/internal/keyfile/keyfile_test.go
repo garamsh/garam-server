@@ -50,6 +50,38 @@ func TestRead_RefusesAFileReadableBeyondItsOwner(t *testing.T) {
 	}
 }
 
+// TestReadProjected_TakesAGroupsReadingAndNothingMore holds the two
+// rules apart on one file each: a projected identity token may be read
+// by its group, which Read refuses, and by nobody else, nor written.
+func TestReadProjected_TakesAGroupsReadingAndNothingMore(t *testing.T) {
+	for _, mode := range []os.FileMode{0o600, 0o400, 0o640, 0o440} {
+		read, err := keyfile.ReadProjected(writeFile(t, "a token", mode))
+		require.NoErrorf(t, err, "mode %04o", mode)
+		assert.Equal(t, []byte("a token"), read)
+	}
+	for _, mode := range []os.FileMode{0o644, 0o604, 0o641, 0o660, 0o620, 0o650, 0o602} {
+		_, err := keyfile.ReadProjected(writeFile(t, "a token", mode))
+		require.Errorf(t, err, "mode %04o", mode)
+		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument))
+	}
+	_, err := keyfile.Read(writeFile(t, "a key", 0o640))
+	require.Error(t, err, "a key is still its owner's alone")
+}
+
+// TestReadProjected_RootMayOwnTheFileAndNoOtherUser holds the owner
+// half without the privilege a file of another user takes: a kubelet
+// leaves the token root's where a pod's containers run as several
+// users.
+func TestReadProjected_RootMayOwnTheFileAndNoOtherUser(t *testing.T) {
+	const self, other = 65532, 1000
+	assert.Empty(t, keyfile.Projected(0o640, self, self))
+	assert.Empty(t, keyfile.Projected(0o640, 0, self))
+	assert.NotEmpty(t, keyfile.Projected(0o640, other, self))
+	assert.NotEmpty(t, keyfile.Projected(0o644, 0, self))
+	assert.Empty(t, keyfile.OwnerOnly(0o600, self, self))
+	assert.NotEmpty(t, keyfile.OwnerOnly(0o600, 0, self), "a key of root's is not the process's")
+}
+
 // TestRead_RefusesAMissingFile asserts the refusal beside the accepted
 // case, so what fails is the absent file rather than the directory it
 // was looked for in: both paths are in the one tmpdir, and only the

@@ -3,6 +3,9 @@
 // database or memory (ADR-0104). Each garam signing key is one version
 // of that key: rotating it makes the next, and signing names the
 // version, so a version made by anyone else never signs in its place.
+//
+// The same connection wraps the Cowork's space keys under a second key,
+// which Root holds (ADR-0356 decision 7).
 package transit
 
 import (
@@ -46,6 +49,10 @@ const keyType = "ecdsa-p256"
 type Settings struct {
 	// Address is OpenBao's https base URL.
 	Address string
+	// Namespace is the OpenBao namespace the mounts are in, sent with
+	// every login, renewal and Transit call. Empty, none is sent, which
+	// is the root namespace.
+	Namespace string
 	// CAFile names the PEM root OpenBao's certificate is verified
 	// against; the system roots are not consulted.
 	CAFile string
@@ -54,32 +61,38 @@ type Settings struct {
 	// effect on the next one. Exactly one of TokenFile and IdentityFile
 	// is set.
 	TokenFile string
-	// IdentityFile names the owner-only file holding the workload
-	// identity token garam logs in with, to the JWT auth method at
-	// AuthMount under AuthRole. It is read at each login and the
-	// OpenBao token that follows is held in memory, renewed before it
-	// lapses and obtained again where renewal is refused.
+	// IdentityFile names the file holding the workload identity token
+	// garam logs in with, to the JWT or Kubernetes auth method at
+	// AuthMount under AuthRole. Its group may read it, which is how a
+	// kubelet projects one (keyfile.ReadProjected). It is read at each
+	// login and the OpenBao token that follows is held in memory,
+	// renewed before it lapses and obtained again where renewal is
+	// refused.
 	IdentityFile string
-	// AuthMount is the JWT auth method's mount, DefaultAuthMount when
+	// AuthMount is the auth method's mount, DefaultAuthMount when
 	// empty. It is set with IdentityFile only.
 	AuthMount string
-	// AuthRole is the JWT auth role garam logs in as. It is set with
+	// AuthRole is the auth role garam logs in as. It is set with
 	// IdentityFile only, and there it is required.
 	AuthRole string
 	// Mount is the Transit mount, DefaultMount when empty.
 	Mount string
-	// Key is the name of the ecdsa-p256 key messages are signed under.
+	// Key is the name of the Transit key: for New, the ecdsa-p256 key
+	// messages are signed under, and for NewRoot, the aes256-gcm96 key
+	// that wraps the Cowork's space keys.
 	Key string
 }
 
-// Custodian is a message.Custodian over one Transit key.
-type Custodian struct {
-	base   *url.URL
+// transitKey reaches one Transit key under the token garam holds.
+type transitKey struct {
+	bao    *openBao
 	mount  string
 	key    string
 	tokens tokenSource
-	client *http.Client
 }
+
+// Custodian is a message.Custodian over one Transit key.
+type Custodian struct{ *transitKey }
 
 // Compile-time check that Custodian holds message signing keys.
 var _ message.Custodian = (*Custodian)(nil)
@@ -87,10 +100,21 @@ var _ message.Custodian = (*Custodian)(nil)
 // New parses settings into a Custodian. It reads the CA file and
 // reaches nothing remote, so a start never waits on OpenBao.
 func New(s Settings) (*Custodian, error) {
+	key, err := newTransitKey(s)
+	if err != nil {
+		return nil, err
+	}
+	return &Custodian{transitKey: key}, nil
+}
+
+func newTransitKey(s Settings) (*transitKey, error) {
 	base, err := url.Parse(s.Address)
 	if err != nil || base.Scheme != "https" || base.Host == "" || base.User != nil ||
 		base.RawQuery != "" || base.Fragment != "" || base.Opaque != "" {
 		return nil, errorx.New(errorx.KindInvalidArgument, "transit: address must be an https URL")
+	}
+	if s.Namespace != "" && !pathSegments(s.Namespace) {
+		return nil, errorx.New(errorx.KindInvalidArgument, "transit: namespace must be a path with no empty, '.' or '..' segment")
 	}
 	mount := s.Mount
 	if mount == "" {
@@ -121,7 +145,7 @@ func New(s Settings) (*Custodian, error) {
 		}
 		// The identity is read at each login; reading it here refuses a
 		// start where it could never be, and keeps nothing of it.
-		if _, err := keyfile.Read(s.IdentityFile); err != nil {
+		if _, err := keyfile.ReadProjected(s.IdentityFile); err != nil {
 			return nil, errorx.Wrap(err, "transit: identity file", errorx.KindInvalidArgument)
 		}
 	}
@@ -133,17 +157,17 @@ func New(s Settings) (*Custodian, error) {
 	if !roots.AppendCertsFromPEM(root) {
 		return nil, errorx.New(errorx.KindInvalidArgument, "transit: no certificate in the CA file")
 	}
-	client := &http.Client{
+	bao := &openBao{base: base, namespace: s.Namespace, client: &http.Client{
 		Timeout:   callTimeout,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}},
 		// A redirect would carry the token to wherever it points.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	}}
 	var tokens tokenSource = fileTokens{path: s.TokenFile}
 	if s.IdentityFile != "" {
-		tokens = &loginTokens{client: client, base: base, mount: authMount, role: s.AuthRole, file: s.IdentityFile, now: time.Now}
+		tokens = &loginTokens{bao: bao, mount: authMount, role: s.AuthRole, file: s.IdentityFile, now: time.Now}
 	}
-	return &Custodian{base: base, mount: mount, key: s.Key, tokens: tokens, client: client}, nil
+	return &transitKey{bao: bao, mount: mount, key: s.Key, tokens: tokens}, nil
 }
 
 // pathSegments reports whether p is a relative path of ordinary
@@ -275,7 +299,7 @@ func (s *versionSigner) Sign(ctx context.Context, input []byte) ([]byte, error) 
 // answers as a server error and a rotation defers; any other refusal
 // is garam's misconfiguration. The token travels in its header alone
 // and is never part of an error.
-func (c *Custodian) call(ctx context.Context, op, path string, body, out any) error {
+func (c *transitKey) call(ctx context.Context, op, path string, body, out any) error {
 	token, err := c.tokens.Token(ctx, op)
 	if err != nil {
 		return err
@@ -295,34 +319,14 @@ func (c *Custodian) call(ctx context.Context, op, path string, body, out any) er
 
 // send makes one request under token, and sets forbidden where
 // OpenBao answered 403.
-func (c *Custodian) send(ctx context.Context, op, path, token string, body, out any, forbidden *bool) error {
-	var payload io.Reader = http.NoBody
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return errorx.Wrap(err, "transit: "+op, errorx.KindInternal)
-		}
-		payload = bytes.NewReader(encoded)
-	}
-	endpoint := c.base.JoinPath("v1", c.mount, path)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), payload)
+func (c *transitKey) send(ctx context.Context, op, path, token string, body, out any, forbidden *bool) error {
+	status, raw, err := c.bao.post(ctx, op, c.mount+"/"+path, token, body)
 	if err != nil {
-		return errorx.Wrap(err, "transit: "+op, errorx.KindInternal)
+		return err
 	}
-	req.Header.Set("X-Vault-Token", token)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return errorx.Wrap(err, "transit: "+op+": unreachable", errorx.KindUnavailable)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
-	if err != nil {
-		return errorx.Wrap(err, "transit: "+op+": answer", errorx.KindUnavailable)
-	}
-	if resp.StatusCode != http.StatusOK {
-		*forbidden = resp.StatusCode == http.StatusForbidden
-		return refusal(op, resp.StatusCode, raw)
+	if status != http.StatusOK {
+		*forbidden = status == http.StatusForbidden
+		return refusal(op, status, raw)
 	}
 	var answer struct {
 		Data json.RawMessage `json:"data"`
@@ -336,7 +340,51 @@ func (c *Custodian) send(ctx context.Context, op, path, token string, body, out 
 	return nil
 }
 
-// refusal names a status Transit answered and the errors it gave.
+// openBao is the server every request goes to: Transit's, a login's and
+// a renewal's alike.
+type openBao struct {
+	base      *url.URL
+	namespace string
+	client    *http.Client
+}
+
+// post sends one request and answers its status and body, under token
+// where there is one. A server that cannot be reached is unavailable.
+func (b *openBao) post(ctx context.Context, op, path, token string, body any) (int, []byte, error) {
+	var payload io.Reader = http.NoBody
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return 0, nil, errorx.Wrap(err, "transit: "+op, errorx.KindInternal)
+		}
+		payload = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.base.JoinPath("v1", path).String(), payload)
+	if err != nil {
+		return 0, nil, errorx.Wrap(err, "transit: "+op, errorx.KindInternal)
+	}
+	if token != "" {
+		req.Header.Set("X-Vault-Token", token)
+	}
+	if b.namespace != "" {
+		req.Header.Set("X-Vault-Namespace", b.namespace)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := b.client.Do(req)
+	if err != nil {
+		return 0, nil, errorx.Wrap(err, "transit: "+op+": unreachable", errorx.KindUnavailable)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	if err != nil {
+		return 0, nil, errorx.Wrap(err, "transit: "+op+": answer", errorx.KindUnavailable)
+	}
+	return resp.StatusCode, raw, nil
+}
+
+// refusal names a status Transit answered and the errors it gave. A 400
+// to a ciphertext is about that ciphertext: it was changed, or wrapped
+// under another key or a version no longer held.
 func refusal(op string, status int, raw []byte) error {
 	var answer struct {
 		Errors []string `json:"errors"`
@@ -346,8 +394,11 @@ func refusal(op string, status int, raw []byte) error {
 		msg += ": " + strings.Join(answer.Errors, "; ")
 	}
 	kind := errorx.KindInternal
-	if status == http.StatusTooManyRequests || status >= http.StatusInternalServerError {
+	switch {
+	case status == http.StatusTooManyRequests || status >= http.StatusInternalServerError:
 		kind = errorx.KindUnavailable
+	case status == http.StatusBadRequest && (op == opDecrypt || op == opRewrap):
+		kind = errorx.KindDataLoss
 	}
 	return errorx.New(kind, msg)
 }

@@ -109,6 +109,18 @@ api:
     signingKey:
       secretName: garam-policy-signing-key
       key: signing.pem
+  # The Cowork root key under a mount and a name of its own, with a
+  # token file an injector writes in place of the pod's own login, which
+  # the minimal file renders.
+  transit:
+    address: https://openbao.garam.example:8200
+    namespace: garam
+    mount: garam/transit
+    coworkKey: garam-cowork-root
+    caSecretName: garam-openbao-ca
+    caKey: openbao.crt
+    identityFile: ""
+    tokenFile: /vault/secrets/token
   podAnnotations:
     vault.hashicorp.com/agent-inject: "true"
 # The issuer turned on, so it renders on api and machine alike, with the
@@ -180,14 +192,17 @@ machine:
   trustedProxies:
     - 10.0.0.0/8
     - 192.0.2.7
-  # The message signing keys in Transit, with an injector's annotation
-  # putting the token file in the pod (ADR-0104). The minimal file
-  # leaves both unset, so each branch renders on both sides.
+  # The message signing keys in Transit (ADR-0104), logged in to with
+  # the machine pod's own service account in a namespace, and an
+  # injector's annotation on the pod. The minimal file leaves both
+  # unset, so each branch renders on both sides.
   transit:
     address: https://openbao.garam.example:8200
+    namespace: garam
     signingKey: garam-message-signing
     caSecretName: garam-openbao-ca
-    tokenFile: /vault/secrets/token
+    identityFile: /run/garam/openbao/token
+    authRole: garam-machine
   podAnnotations:
     vault.hashicorp.com/agent-inject: "true"
 web:

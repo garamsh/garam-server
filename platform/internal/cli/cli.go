@@ -1,6 +1,6 @@
 // Package cli owns the cobra command tree for the garam server binary
-// (ADR-0003, ADR-0017): `serve api`, `serve machine`,
-// `migrate`, `probe` and `adapter`. The user commands a person signs in
+// (ADR-0003, ADR-0017): `serve api`, `serve machine`, `migrate`,
+// `probe`, `cowork` and `adapter`. The user commands a person signs in
 // with are garam-cli's (ADR-0132). Commands are constructed here;
 // cmd/garam only executes the root.
 //
@@ -69,6 +69,17 @@
 //	GARAM_CA_KEY_FILE      hex-encoded key-encryption key the message
 //	                       signing keys are sealed under, readable by its
 //	                       owner alone (required for serve machine)
+//	GARAM_COWORK_DEV_KEY_FILE  hex-encoded key serve api and garam
+//	                       cowork wrap the Cowork's space keys under in
+//	                       development and tests, readable by its owner
+//	                       alone. Exactly one of it and
+//	                       GARAM_TRANSIT_ADDR is required (ADR-0379)
+//	GARAM_COWORK_SEALING   whether serve api seals the rows written
+//	                       before the sealing, or under an older space
+//	                       key (default true). False while a release
+//	                       from before the sealing still runs, which
+//	                       cannot read a sealed row; what is written is
+//	                       sealed either way (ADR-0379)
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -97,6 +108,9 @@
 //	                       the token file and the identity file are
 //	                       required; unset, none of GARAM_TRANSIT_* may
 //	                       be
+//	GARAM_TRANSIT_NAMESPACE  the OpenBao namespace the mounts are in,
+//	                       sent with every login, renewal and call
+//	                       (unset, none is sent: the root namespace)
 //	GARAM_TRANSIT_CA_FILE  the PEM root OpenBao's certificate is verified
 //	                       against; the system roots are not consulted
 //	GARAM_TRANSIT_TOKEN_FILE  the token garam presents to OpenBao,
@@ -105,15 +119,21 @@
 //	                       deployment's. Not with the identity file
 //	GARAM_TRANSIT_IDENTITY_FILE  the workload identity token garam logs
 //	                       in to OpenBao with, readable by its owner
-//	                       alone and read at each login; garam holds the
-//	                       OpenBao token in memory and renews it itself
-//	                       (ADR-0152). Needs GARAM_TRANSIT_AUTH_ROLE
-//	GARAM_TRANSIT_AUTH_MOUNT  the JWT auth method's mount (default
-//	                       "jwt"); with the identity file only
-//	GARAM_TRANSIT_AUTH_ROLE  the JWT auth role garam logs in as; with the
+//	                       and its group alone and read at each login;
+//	                       garam holds the OpenBao token in memory and
+//	                       renews it itself (ADR-0152, ADR-0379). Needs
+//	                       GARAM_TRANSIT_AUTH_ROLE
+//	GARAM_TRANSIT_AUTH_MOUNT  the mount of the JWT or Kubernetes auth
+//	                       method (default "jwt"); with the identity file
+//	                       only
+//	GARAM_TRANSIT_AUTH_ROLE  the auth role garam logs in as; with the
 //	                       identity file only
 //	GARAM_TRANSIT_SIGNING_KEY  the ecdsa-p256 Transit key messages are
 //	                       signed under
+//	GARAM_TRANSIT_COWORK_KEY  the aes256-gcm96 Transit key the space
+//	                       keys that seal the Cowork are wrapped under
+//	                       (ADR-0379; serve api and garam cowork, which
+//	                       take it in place of the signing key)
 //	GARAM_TRANSIT_MOUNT    the Transit mount (default "transit")
 //	GARAM_MACHINE_TOKEN_URL  absolute https URL of the machine listener's
 //	                       /oauth/token, which an operator's assertion
@@ -212,7 +232,7 @@ func NewRootCommand() *cobra.Command {
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(),
-		newAppCommand())
+		newAppCommand(), newCoworkCommand())
 	silenceUsageOnRun(root)
 	return root
 }
@@ -277,6 +297,8 @@ const (
 	envApplePrivateKeyFile       envName = "APPLE_PRIVATE_KEY_FILE"
 	envAppleRedirectURL          envName = "APPLE_REDIRECT_URL"
 	envCAKeyFile                 envName = "GARAM_CA_KEY_FILE"
+	envCoworkDevKeyFile          envName = "GARAM_COWORK_DEV_KEY_FILE"
+	envCoworkSealing             envName = "GARAM_COWORK_SEALING"
 	envBotAccessTokenLifetime    envName = "GARAM_BOT_ACCESS_TOKEN_LIFETIME"
 	envInstanceRegistrationLimit envName = "GARAM_INSTANCE_REGISTRATION_LIMIT"
 	envPluginRegistryPrefix      envName = "GARAM_PLUGIN_REGISTRY_PREFIX"
@@ -309,9 +331,11 @@ const (
 	envMachineIssuer             envName = "GARAM_MACHINE_ISSUER"
 	envMachineTokenURL           envName = "GARAM_MACHINE_TOKEN_URL"
 	envTransitAddr               envName = "GARAM_TRANSIT_ADDR"
+	envTransitNamespace          envName = "GARAM_TRANSIT_NAMESPACE"
 	envTransitCAFile             envName = "GARAM_TRANSIT_CA_FILE"
 	envTransitTokenFile          envName = "GARAM_TRANSIT_TOKEN_FILE"
 	envTransitSigningKey         envName = "GARAM_TRANSIT_SIGNING_KEY"
+	envTransitCoworkKey          envName = "GARAM_TRANSIT_COWORK_KEY"
 	envTransitMount              envName = "GARAM_TRANSIT_MOUNT"
 	envTransitIdentityFile       envName = "GARAM_TRANSIT_IDENTITY_FILE"
 	envTransitAuthMount          envName = "GARAM_TRANSIT_AUTH_MOUNT"

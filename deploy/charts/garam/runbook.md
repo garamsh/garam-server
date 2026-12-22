@@ -113,6 +113,10 @@ Between two releases, `v0.1.0-dev.N` to `v0.1.0-dev.M`:
 Each case starts from `kubectl -n garam get pods` and ends at the check
 named.
 
+- **Going back past the sealing of the Cowork.** `helm rollback` alone
+  starts an api that cannot read a sealed page. Follow
+  `docs/architecture/deployment-needs.md` §Cowork root key, "Going back
+  a release", first.
 - **A lost Pod.** `kubectl -n garam delete pod <pod>` replaces it, as
   the Deployment owns it. Within the Deployment's readiness probes
   (README §The policy service for the policy service's) the new Pod is

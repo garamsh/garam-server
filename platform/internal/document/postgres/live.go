@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -21,7 +20,7 @@ var _ document.LiveStore = (*Store)(nil)
 
 // lockLive locks a page or a canvas the call reaches and that is
 // neither reserved, a bot's home page nor in the trash, and reads it.
-func lockLive(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string) (document.Node, error) {
+func lockLive(ctx context.Context, q *queries, org grn.GRN, id, reach string) (document.Node, error) {
 	n, err := lock(ctx, q, org, id, reach)
 	if err != nil {
 		return document.Node{}, err
@@ -37,7 +36,7 @@ func lockLive(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string)
 
 // live reads the Yjs state of n, which q's transaction holds locked,
 // making it from n's body where it has none yet.
-func (s *Store) live(ctx context.Context, q *db.Queries, n document.Node) (document.LiveState, error) {
+func (s *Store) live(ctx context.Context, q *queries, org grn.GRN, n document.Node) (document.LiveState, error) {
 	pid, _ := nodeID(n.ID)
 	row, err := q.LiveState(ctx, pid)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -45,25 +44,27 @@ func (s *Store) live(ctx context.Context, q *db.Queries, n document.Node) (docum
 		if err != nil {
 			return document.LiveState{}, err
 		}
-		if err := q.InsertLiveState(ctx, db.InsertLiveStateParams{NodeID: pid, State: seed}); err != nil {
-			return document.LiveState{}, pgxerr.Classify(err, "keep the live state", nil, nil)
+		if err := q.insertLiveState(ctx, org, pid, seed); err != nil {
+			return document.LiveState{}, err
 		}
 		return document.LiveState{State: seed}, nil
 	}
 	if err != nil {
 		return document.LiveState{}, pgxerr.Classify(err, "read the live state", nil, nil)
 	}
-	ups, err := q.LiveUpdates(ctx, db.LiveUpdatesParams{NodeID: pid, After: row.Revision, Through: math.MaxInt64})
+	ups, err := q.liveUpdates(ctx, org, pid, row.Revision, math.MaxInt64)
 	if err != nil {
-		return document.LiveState{}, pgxerr.Classify(err, "read the live updates", nil, nil)
+		return document.LiveState{}, err
 	}
-	st := document.LiveState{State: row.State, Revision: row.Revision, Updates: make([][]byte, len(ups))}
+	st := document.LiveState{Revision: row.Revision, Updates: make([][]byte, len(ups))}
+	if st.State, err = q.openLive(ctx, org, pid, colLiveState, row.Revision, row.KeyVersion, row.State, row.StateSealed); err != nil {
+		return document.LiveState{}, err
+	}
 	for i, u := range ups {
-		st.Updates[i] = u.Data
-		st.Revision = u.Revision
+		st.Updates[i], st.Revision = u.data, u.revision
 	}
-	if n := len(ups); n > 0 && time.Since(ups[n-1].At.Time) > document.FoldIdle {
-		return s.fold(ctx, q, pid, st)
+	if n := len(ups); n > 0 && time.Since(ups[n-1].at) > document.FoldIdle {
+		return s.fold(ctx, q, org, pid, st)
 	}
 	return st, nil
 }
@@ -71,18 +72,16 @@ func (s *Store) live(ctx context.Context, q *db.Queries, n document.Node) (docum
 // fold takes st's updates into its state. The updates stay, and the
 // state they came after does where none was kept near it: a version is
 // read from the two.
-func (s *Store) fold(ctx context.Context, q *db.Queries, id pgtype.UUID, st document.LiveState) (document.LiveState, error) {
-	if err := q.InsertLiveCheckpoint(ctx, db.InsertLiveCheckpointParams{
-		NodeID: id, Revision: st.Revision - int64(len(st.Updates)), State: st.State, Every: document.FoldAfter,
-	}); err != nil {
-		return document.LiveState{}, pgxerr.Classify(err, "keep the state folded", nil, nil)
+func (s *Store) fold(ctx context.Context, q *queries, org grn.GRN, id pgtype.UUID, st document.LiveState) (document.LiveState, error) {
+	if err := q.insertLiveCheckpoint(ctx, org, id, st.Revision-int64(len(st.Updates)), st.State); err != nil {
+		return document.LiveState{}, err
 	}
 	folded, err := document.Fold(s.engine, st)
 	if err != nil {
 		return document.LiveState{}, err
 	}
-	if err := q.FoldLiveState(ctx, db.FoldLiveStateParams{NodeID: id, State: folded, Revision: st.Revision}); err != nil {
-		return document.LiveState{}, pgxerr.Classify(err, "fold the live state", nil, nil)
+	if err := q.foldLiveState(ctx, org, id, st.Revision, folded); err != nil {
+		return document.LiveState{}, err
 	}
 	return document.LiveState{State: folded, Revision: st.Revision}, nil
 }
@@ -90,10 +89,10 @@ func (s *Store) fold(ctx context.Context, q *db.Queries, id pgtype.UUID, st docu
 // keepLive keeps update as the next of st's, by editor, and folds the
 // updates into the state once there are document.FoldAfter of them. It
 // answers the revision the update was kept at.
-func (s *Store) keepLive(ctx context.Context, q *db.Queries, id pgtype.UUID, st document.LiveState, editor string, update []byte) (int64, error) {
+func (s *Store) keepLive(ctx context.Context, q *queries, org grn.GRN, id pgtype.UUID, st document.LiveState, editor string, update []byte) (int64, error) {
 	rev := st.Revision + 1
-	if err := q.InsertLiveUpdate(ctx, db.InsertLiveUpdateParams{NodeID: id, Revision: rev, Data: update, EditorGrn: editor}); err != nil {
-		return 0, pgxerr.Classify(err, "keep the live update", nil, nil)
+	if err := q.insertLiveUpdate(ctx, org, id, rev, editor, update); err != nil {
+		return 0, err
 	}
 	if err := announce(ctx, q, liveAnnouncement{Node: uuidString(id), Revision: rev}); err != nil {
 		return 0, err
@@ -102,13 +101,13 @@ func (s *Store) keepLive(ctx context.Context, q *db.Queries, id pgtype.UUID, st 
 	if len(st.Updates) < document.FoldAfter {
 		return rev, nil
 	}
-	_, err := s.fold(ctx, q, id, st)
+	_, err := s.fold(ctx, q, org, id, st)
 	return rev, err
 }
 
 // announce tells every process a stream may be open in what happened,
 // when the transaction commits.
-func announce(ctx context.Context, q *db.Queries, a liveAnnouncement) error {
+func announce(ctx context.Context, q *queries, a liveAnnouncement) error {
 	payload, err := json.Marshal(a)
 	if err != nil {
 		return errorx.Wrap(err, "announce the change", errorx.KindInternal)
@@ -119,12 +118,12 @@ func announce(ctx context.Context, q *db.Queries, a liveAnnouncement) error {
 // JoinLive implements document.LiveStore.
 func (s *Store) JoinLive(ctx context.Context, org grn.GRN, id string) (document.LiveSync, error) {
 	var out document.LiveSync
-	err := s.tx(ctx, org, "join live", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "join live", func(q *queries) error {
 		n, err := lockLive(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		st, err := s.live(ctx, q, n)
+		st, err := s.live(ctx, q, org, n)
 		if err != nil {
 			return err
 		}
@@ -141,12 +140,12 @@ func (s *Store) JoinLive(ctx context.Context, org grn.GRN, id string) (document.
 // LiveSince implements document.LiveStore.
 func (s *Store) LiveSince(ctx context.Context, org grn.GRN, id string, vector []byte) (document.LiveSync, error) {
 	var out document.LiveSync
-	err := s.tx(ctx, org, "read live", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "read live", func(q *queries) error {
 		n, err := lockLive(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		st, err := s.live(ctx, q, n)
+		st, err := s.live(ctx, q, org, n)
 		if err != nil {
 			return err
 		}
@@ -166,12 +165,12 @@ func (s *Store) LiveSince(ctx context.Context, org grn.GRN, id string, vector []
 // page's automatic version (ADR-0380).
 func (s *Store) PushLive(ctx context.Context, org grn.GRN, editor, id string, update []byte) (document.LivePush, error) {
 	var out document.LivePush
-	err := s.tx(ctx, org, "push live", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "push live", func(q *queries) error {
 		cur, err := lockLive(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		st, err := s.live(ctx, q, cur)
+		st, err := s.live(ctx, q, org, cur)
 		if err != nil {
 			return err
 		}
@@ -183,7 +182,7 @@ func (s *Store) PushLive(ctx context.Context, org grn.GRN, editor, id string, up
 			if err := fits(ctx, q, org, int64(len(update))); err != nil {
 				return err
 			}
-			rev, err := s.keepLive(ctx, q, mustID(cur.ID), st, editor, update)
+			rev, err := s.keepLive(ctx, q, org, mustID(cur.ID), st, editor, update)
 			out = document.LivePush{Node: cur, Revision: rev}
 			return err
 		}
@@ -204,12 +203,12 @@ func (s *Store) Writing(ctx context.Context, org grn.GRN, id string) ([]document
 	if _, err := s.Node(ctx, org, id); err != nil {
 		return nil, err
 	}
-	return marksOf(ctx, s.q, mustID(id))
+	return marksOf(ctx, s.reads(), mustID(id))
 }
 
 // CheckLive implements document.LiveStore.
 func (s *Store) CheckLive(ctx context.Context, org grn.GRN, id string) error {
-	return s.tx(ctx, org, "check live", func(q *db.Queries) error {
+	return s.tx(ctx, org, "check live", func(q *queries) error {
 		_, err := lockLive(ctx, q, org, id, "")
 		return err
 	})

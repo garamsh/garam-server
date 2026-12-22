@@ -75,6 +75,46 @@ func (q *Queries) AdmitBotWrite(ctx context.Context, arg AdmitBotWriteParams) (i
 	return result.RowsAffected(), nil
 }
 
+const allSpaceKeys = `-- name: AllSpaceKeys :many
+SELECT owner_grn, (user_grn IS NOT NULL)::boolean AS person, version, wrapped, emptied_at
+FROM cowork_space_keys ORDER BY owner_grn, version DESC
+`
+
+type AllSpaceKeysRow struct {
+	OwnerGrn  string
+	Person    bool
+	Version   int32
+	Wrapped   string
+	EmptiedAt pgtype.Timestamptz
+}
+
+// Every version of every owner's key, an owner's latest first.
+func (q *Queries) AllSpaceKeys(ctx context.Context) ([]AllSpaceKeysRow, error) {
+	rows, err := q.db.Query(ctx, allSpaceKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AllSpaceKeysRow
+	for rows.Next() {
+		var i AllSpaceKeysRow
+		if err := rows.Scan(
+			&i.OwnerGrn,
+			&i.Person,
+			&i.Version,
+			&i.Wrapped,
+			&i.EmptiedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const announceLive = `-- name: AnnounceLive :exec
 SELECT pg_notify('garam_live_update', $1::text)
 `
@@ -119,8 +159,29 @@ func (q *Queries) BlockMarks(ctx context.Context, nodeID pgtype.UUID) ([]BlockMa
 	return items, nil
 }
 
+const botHome = `-- name: BotHome :one
+SELECT h.id FROM cowork_nodes h
+WHERE h.org_grn = $1 AND h.parent_id = $2 AND h.author_grn = $3
+ORDER BY h.created_at, h.id LIMIT 1
+`
+
+type BotHomeParams struct {
+	OrgGrn string
+	Memory pgtype.UUID
+	BotGrn string
+}
+
+// A bot's home page under the bots' memory (ADR-0295, ADR-0356
+// decision 10): the one page there whose author is the bot.
+func (q *Queries) BotHome(ctx context.Context, arg BotHomeParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, botHome, arg.OrgGrn, arg.Memory, arg.BotGrn)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const changesOfVersion = `-- name: ChangesOfVersion :many
-SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, marker, at
+SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, marker, at
 FROM cowork_changes c
 WHERE c.node_id = $1 AND c.version <= $2
   AND c.version > coalesce((SELECT max(v.version) FROM cowork_node_versions v WHERE v.node_id = $1 AND v.version < $2), 0)
@@ -144,6 +205,7 @@ type ChangesOfVersionRow struct {
 	CausePrincipal pgtype.Text
 	Note           []byte
 	Was            []byte
+	KeyVersion     int32
 	Marker         bool
 	At             pgtype.Timestamptz
 }
@@ -170,6 +232,7 @@ func (q *Queries) ChangesOfVersion(ctx context.Context, arg ChangesOfVersionPara
 			&i.CausePrincipal,
 			&i.Note,
 			&i.Was,
+			&i.KeyVersion,
 			&i.Marker,
 			&i.At,
 		); err != nil {
@@ -184,7 +247,7 @@ func (q *Queries) ChangesOfVersion(ctx context.Context, arg ChangesOfVersionPara
 }
 
 const childProperties = `-- name: ChildProperties :many
-SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id FOR NO KEY UPDATE
+SELECT id, properties, properties_sealed, key_version FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id FOR NO KEY UPDATE
 `
 
 type ChildPropertiesParams struct {
@@ -193,8 +256,10 @@ type ChildPropertiesParams struct {
 }
 
 type ChildPropertiesRow struct {
-	ID         pgtype.UUID
-	Properties []byte
+	ID               pgtype.UUID
+	Properties       []byte
+	PropertiesSealed []byte
+	KeyVersion       int32
 }
 
 func (q *Queries) ChildProperties(ctx context.Context, arg ChildPropertiesParams) ([]ChildPropertiesRow, error) {
@@ -206,7 +271,12 @@ func (q *Queries) ChildProperties(ctx context.Context, arg ChildPropertiesParams
 	var items []ChildPropertiesRow
 	for rows.Next() {
 		var i ChildPropertiesRow
-		if err := rows.Scan(&i.ID, &i.Properties); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Properties,
+			&i.PropertiesSealed,
+			&i.KeyVersion,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -452,6 +522,29 @@ func (q *Queries) DeletePublication(ctx context.Context, arg DeletePublicationPa
 	return err
 }
 
+const deleteSpaceKey = `-- name: DeleteSpaceKey :exec
+DELETE FROM cowork_space_keys WHERE owner_grn = $1::text AND version = $2
+`
+
+type DeleteSpaceKeyParams struct {
+	OwnerGrn string
+	Version  int32
+}
+
+func (q *Queries) DeleteSpaceKey(ctx context.Context, arg DeleteSpaceKeyParams) error {
+	_, err := q.db.Exec(ctx, deleteSpaceKey, arg.OwnerGrn, arg.Version)
+	return err
+}
+
+const deleteWakes = `-- name: DeleteWakes :exec
+DELETE FROM cowork_wakes WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) DeleteWakes(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWakes, ids)
+	return err
+}
+
 const endMeeting = `-- name: EndMeeting :one
 UPDATE cowork_meetings SET ended_at = now() WHERE id = $1 RETURNING ended_at
 `
@@ -463,76 +556,31 @@ func (q *Queries) EndMeeting(ctx context.Context, id pgtype.UUID) (pgtype.Timest
 	return ended_at, err
 }
 
-const ensureBotHome = `-- name: EnsureBotHome :one
-WITH mem AS (SELECT m.id FROM cowork_nodes m WHERE m.org_grn = $1 AND m.reserved = 'memory'),
-made AS (
-    INSERT INTO cowork_nodes (org_grn, parent_id, position, title, kind, author_grn, editor_grn, size)
-    SELECT $1, mem.id, $2, $3, 'page', $4, $4, octet_length($3::text) FROM mem
-    WHERE NOT EXISTS (SELECT 1 FROM cowork_nodes h WHERE h.parent_id = mem.id AND h.title = $3)
-    RETURNING id
-)
-SELECT id FROM made
-UNION ALL
-SELECT h.id FROM cowork_nodes h JOIN mem ON h.parent_id = mem.id WHERE h.title = $3 AND h.org_grn = $1
-LIMIT 1
-`
-
-type EnsureBotHomeParams struct {
-	OrgGrn   string
-	Position string
-	Title    string
-	BotGrn   string
-}
-
-// A bot's home page under the bots' memory (ADR-0295, ADR-0356
-// decision 10), made the first time it is reached and kept from then
-// on. The title is the bot's identifier.
-func (q *Queries) EnsureBotHome(ctx context.Context, arg EnsureBotHomeParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, ensureBotHome,
-		arg.OrgGrn,
-		arg.Position,
-		arg.Title,
-		arg.BotGrn,
-	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const ensureMemoryPage = `-- name: EnsureMemoryPage :exec
-
-INSERT INTO cowork_nodes (org_grn, parent_id, position, title, kind, reserved, author_grn, editor_grn, size)
-VALUES ($1, NULL, '0', '.memory', 'page', 'memory', 'garam', 'garam', 7)
-ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING
-`
-
-// Cowork pages (ADR-0356). A page's size is the bytes its row keeps:
-// body, properties, sheet and file, each written as it is stored.
-// The top page the bots' memory is kept under, made with the first
-// page an organization writes and kept from then on.
-func (q *Queries) EnsureMemoryPage(ctx context.Context, orgGrn string) error {
-	_, err := q.db.Exec(ctx, ensureMemoryPage, orgGrn)
-	return err
-}
-
 const foldLiveState = `-- name: FoldLiveState :exec
-UPDATE cowork_live_states SET state = $1, revision = $2 WHERE node_id = $3
+UPDATE cowork_live_states SET state = '', key_version = $1, state_sealed = $2, revision = $3
+WHERE node_id = $4
 `
 
 type FoldLiveStateParams struct {
-	State    []byte
-	Revision int64
-	NodeID   pgtype.UUID
+	KeyVersion  int32
+	StateSealed []byte
+	Revision    int64
+	NodeID      pgtype.UUID
 }
 
 // The state takes in every update through revision.
 func (q *Queries) FoldLiveState(ctx context.Context, arg FoldLiveStateParams) error {
-	_, err := q.db.Exec(ctx, foldLiveState, arg.State, arg.Revision, arg.NodeID)
+	_, err := q.db.Exec(ctx, foldLiveState,
+		arg.KeyVersion,
+		arg.StateSealed,
+		arg.Revision,
+		arg.NodeID,
+	)
 	return err
 }
 
 const getCopy = `-- name: GetCopy :one
-SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+SELECT id, owner_grn, source, name, body, key_version, name_sealed, body_sealed, true::boolean AS has_body, version, editor_grn, size, changed_at, synced_at
 FROM cowork_copies WHERE owner_grn = $1 AND source = $2
 `
 
@@ -542,16 +590,20 @@ type GetCopyParams struct {
 }
 
 type GetCopyRow struct {
-	ID        pgtype.UUID
-	OwnerGrn  string
-	Source    string
-	Name      string
-	Body      string
-	Version   int32
-	EditorGrn string
-	Size      int64
-	ChangedAt pgtype.Timestamptz
-	SyncedAt  pgtype.Timestamptz
+	ID         pgtype.UUID
+	OwnerGrn   string
+	Source     string
+	Name       string
+	Body       string
+	KeyVersion int32
+	NameSealed []byte
+	BodySealed []byte
+	HasBody    bool
+	Version    int32
+	EditorGrn  string
+	Size       int64
+	ChangedAt  pgtype.Timestamptz
+	SyncedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) GetCopy(ctx context.Context, arg GetCopyParams) (GetCopyRow, error) {
@@ -563,6 +615,10 @@ func (q *Queries) GetCopy(ctx context.Context, arg GetCopyParams) (GetCopyRow, e
 		&i.Source,
 		&i.Name,
 		&i.Body,
+		&i.KeyVersion,
+		&i.NameSealed,
+		&i.BodySealed,
+		&i.HasBody,
 		&i.Version,
 		&i.EditorGrn,
 		&i.Size,
@@ -573,9 +629,11 @@ func (q *Queries) GetCopy(ctx context.Context, arg GetCopyParams) (GetCopyRow, e
 }
 
 const getNode = `-- name: GetNode :one
-SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet, n.links, n.trashed_at,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = $1 AND n.id = $2
 `
@@ -586,25 +644,34 @@ type GetNodeParams struct {
 }
 
 type GetNodeRow struct {
-	ID         pgtype.UUID
-	ParentID   pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Reserved   pgtype.Text
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	TrashedAt  pgtype.Timestamptz
-	AuthorGrn  string
-	EditorGrn  string
-	Version    int32
-	Size       int64
-	CreatedAt  pgtype.Timestamptz
-	ChangedAt  pgtype.Timestamptz
-	MediaType  string
-	FileBytes  int32
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
 }
 
 func (q *Queries) GetNode(ctx context.Context, arg GetNodeParams) (GetNodeRow, error) {
@@ -621,6 +688,13 @@ func (q *Queries) GetNode(ctx context.Context, arg GetNodeParams) (GetNodeRow, e
 		&i.Properties,
 		&i.Sheet,
 		&i.Links,
+		&i.KeyVersion,
+		&i.TitleSealed,
+		&i.BodySealed,
+		&i.PropertiesSealed,
+		&i.SheetSealed,
+		&i.LinksSealed,
+		&i.HasBody,
 		&i.TrashedAt,
 		&i.AuthorGrn,
 		&i.EditorGrn,
@@ -629,13 +703,15 @@ func (q *Queries) GetNode(ctx context.Context, arg GetNodeParams) (GetNodeRow, e
 		&i.CreatedAt,
 		&i.ChangedAt,
 		&i.MediaType,
+		&i.MediaTypeSealed,
+		&i.FileKeyVersion,
 		&i.FileBytes,
 	)
 	return i, err
 }
 
 const getNodeFile = `-- name: GetNodeFile :one
-SELECT f.media_type, f.data FROM cowork_files f JOIN cowork_nodes n ON n.id = f.node_id
+SELECT f.data, f.data_sealed, f.key_version FROM cowork_files f JOIN cowork_nodes n ON n.id = f.node_id
 WHERE n.org_grn = $1 AND f.node_id = $2
 `
 
@@ -645,19 +721,21 @@ type GetNodeFileParams struct {
 }
 
 type GetNodeFileRow struct {
-	MediaType string
-	Data      []byte
+	Data       []byte
+	DataSealed []byte
+	KeyVersion int32
 }
 
 func (q *Queries) GetNodeFile(ctx context.Context, arg GetNodeFileParams) (GetNodeFileRow, error) {
 	row := q.db.QueryRow(ctx, getNodeFile, arg.OrgGrn, arg.NodeID)
 	var i GetNodeFileRow
-	err := row.Scan(&i.MediaType, &i.Data)
+	err := row.Scan(&i.Data, &i.DataSealed, &i.KeyVersion)
 	return i, err
 }
 
 const getNodeVersion = `-- name: GetNodeVersion :one
-SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet, v.editor_grn, v.name, v.at
+SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
+       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = $1 AND v.node_id = $2 AND v.version = $3
 `
@@ -669,16 +747,22 @@ type GetNodeVersionParams struct {
 }
 
 type GetNodeVersionRow struct {
-	Version    int32
-	Kind       string
-	Title      string
-	ParentID   pgtype.UUID
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	EditorGrn  string
-	Name       []byte
-	At         pgtype.Timestamptz
+	Version          int32
+	Kind             string
+	Title            string
+	ParentID         pgtype.UUID
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	HasBody          bool
+	EditorGrn        string
+	Name             []byte
+	At               pgtype.Timestamptz
 }
 
 func (q *Queries) GetNodeVersion(ctx context.Context, arg GetNodeVersionParams) (GetNodeVersionRow, error) {
@@ -692,6 +776,12 @@ func (q *Queries) GetNodeVersion(ctx context.Context, arg GetNodeVersionParams) 
 		&i.Body,
 		&i.Properties,
 		&i.Sheet,
+		&i.KeyVersion,
+		&i.TitleSealed,
+		&i.BodySealed,
+		&i.PropertiesSealed,
+		&i.SheetSealed,
+		&i.HasBody,
 		&i.EditorGrn,
 		&i.Name,
 		&i.At,
@@ -717,23 +807,26 @@ func (q *Queries) GetPublication(ctx context.Context, nodeID pgtype.UUID) (GetPu
 }
 
 const getPublished = `-- name: GetPublished :one
-SELECT n.title, n.body, n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
+SELECT n.title, n.title_sealed, n.body, n.body_sealed, n.key_version, n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
        n.id AS page_id, n.org_grn, n.parent_id, o.name AS org_name, n.changed_at, p.restricted
 FROM cowork_publications p JOIN cowork_nodes n ON n.id = p.node_id JOIN orgs o ON o.grn = n.org_grn
 WHERE p.token = $1
 `
 
 type GetPublishedRow struct {
-	Title      string
-	Body       string
-	Kind       string
-	Trashed    bool
-	PageID     pgtype.UUID
-	OrgGrn     string
-	ParentID   pgtype.UUID
-	OrgName    string
-	ChangedAt  pgtype.Timestamptz
-	Restricted []pgtype.UUID
+	Title       string
+	TitleSealed []byte
+	Body        string
+	BodySealed  []byte
+	KeyVersion  int32
+	Kind        string
+	Trashed     bool
+	PageID      pgtype.UUID
+	OrgGrn      string
+	ParentID    pgtype.UUID
+	OrgName     string
+	ChangedAt   pgtype.Timestamptz
+	Restricted  []pgtype.UUID
 }
 
 // A published page, while it is a page outside the trash.
@@ -742,7 +835,10 @@ func (q *Queries) GetPublished(ctx context.Context, token string) (GetPublishedR
 	var i GetPublishedRow
 	err := row.Scan(
 		&i.Title,
+		&i.TitleSealed,
 		&i.Body,
+		&i.BodySealed,
+		&i.KeyVersion,
 		&i.Kind,
 		&i.Trashed,
 		&i.PageID,
@@ -856,10 +952,10 @@ func (q *Queries) InRoom(ctx context.Context, arg InRoomParams) (bool, error) {
 }
 
 const insertChange = `-- name: InsertChange :exec
-INSERT INTO cowork_changes (id, node_id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, at)
+INSERT INTO cowork_changes (id, node_id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, at)
 SELECT $1, v.node_id, v.version, $2, $3, $4, $5, $6,
-       $7, $8, $9, $10, v.at
-FROM cowork_node_versions v WHERE v.node_id = $11 AND v.version = $12
+       $7, $8, $9, $10, $11, v.at
+FROM cowork_node_versions v WHERE v.node_id = $12 AND v.version = $13
 `
 
 type InsertChangeParams struct {
@@ -873,6 +969,7 @@ type InsertChangeParams struct {
 	CausePrincipal pgtype.Text
 	Note           []byte
 	Was            []byte
+	KeyVersion     int32
 	NodeID         pgtype.UUID
 	Version        int32
 }
@@ -890,45 +987,51 @@ func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) erro
 		arg.CausePrincipal,
 		arg.Note,
 		arg.Was,
+		arg.KeyVersion,
 		arg.NodeID,
 		arg.Version,
 	)
 	return err
 }
 
-const insertCopy = `-- name: InsertCopy :one
-INSERT INTO cowork_copies (owner_grn, source, name, body, editor_grn) VALUES ($1, $2, $3, $4, $1)
-RETURNING id
+const insertCopy = `-- name: InsertCopy :exec
+INSERT INTO cowork_copies (id, owner_grn, source, name, body, editor_grn, key_version, name_sealed, body_sealed)
+VALUES ($1, $2, $3, '', '', $2, $4, $5, $6)
 `
 
 type InsertCopyParams struct {
-	OwnerGrn string
-	Source   string
-	Name     string
-	Body     string
+	ID         pgtype.UUID
+	OwnerGrn   string
+	Source     string
+	KeyVersion int32
+	NameSealed []byte
+	BodySealed []byte
 }
 
-func (q *Queries) InsertCopy(ctx context.Context, arg InsertCopyParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, insertCopy,
+func (q *Queries) InsertCopy(ctx context.Context, arg InsertCopyParams) error {
+	_, err := q.db.Exec(ctx, insertCopy,
+		arg.ID,
 		arg.OwnerGrn,
 		arg.Source,
-		arg.Name,
-		arg.Body,
+		arg.KeyVersion,
+		arg.NameSealed,
+		arg.BodySealed,
 	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	return err
 }
 
 const insertCopyComment = `-- name: InsertCopyComment :one
-INSERT INTO cowork_comments (copy_id, author_grn, body) VALUES ($1, $2, $3)
+INSERT INTO cowork_comments (id, copy_id, author_grn, body, key_version, body_sealed)
+VALUES ($1, $2, $3, '', $4, $5)
 RETURNING id, created_at
 `
 
 type InsertCopyCommentParams struct {
-	CopyID    pgtype.UUID
-	AuthorGrn string
-	Body      string
+	ID         pgtype.UUID
+	CopyID     pgtype.UUID
+	AuthorGrn  string
+	KeyVersion int32
+	BodySealed []byte
 }
 
 type InsertCopyCommentRow struct {
@@ -937,24 +1040,31 @@ type InsertCopyCommentRow struct {
 }
 
 func (q *Queries) InsertCopyComment(ctx context.Context, arg InsertCopyCommentParams) (InsertCopyCommentRow, error) {
-	row := q.db.QueryRow(ctx, insertCopyComment, arg.CopyID, arg.AuthorGrn, arg.Body)
+	row := q.db.QueryRow(ctx, insertCopyComment,
+		arg.ID,
+		arg.CopyID,
+		arg.AuthorGrn,
+		arg.KeyVersion,
+		arg.BodySealed,
+	)
 	var i InsertCopyCommentRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
 }
 
 const insertLiveCheckpoint = `-- name: InsertLiveCheckpoint :exec
-INSERT INTO cowork_live_checkpoints (node_id, revision, state)
-SELECT $1, $2, $3
+INSERT INTO cowork_live_checkpoints (node_id, revision, state, key_version)
+SELECT $1, $2, $3, $4
 WHERE NOT EXISTS (SELECT 1 FROM cowork_live_checkpoints c
-                  WHERE c.node_id = $1 AND c.revision > $2::bigint - $4::bigint)
+                  WHERE c.node_id = $1 AND c.revision > $2::bigint - $5::bigint)
 `
 
 type InsertLiveCheckpointParams struct {
-	NodeID   pgtype.UUID
-	Revision int64
-	State    []byte
-	Every    int64
+	NodeID     pgtype.UUID
+	Revision   int64
+	State      []byte
+	KeyVersion int32
+	Every      int64
 }
 
 // Keeps the state a fold goes on from: the first there is, and then one
@@ -964,43 +1074,47 @@ func (q *Queries) InsertLiveCheckpoint(ctx context.Context, arg InsertLiveCheckp
 		arg.NodeID,
 		arg.Revision,
 		arg.State,
+		arg.KeyVersion,
 		arg.Every,
 	)
 	return err
 }
 
 const insertLiveState = `-- name: InsertLiveState :exec
-INSERT INTO cowork_live_states (node_id, state, revision) VALUES ($1, $2, 0)
+INSERT INTO cowork_live_states (node_id, state, revision, key_version, state_sealed) VALUES ($1, '', 0, $2, $3)
 `
 
 type InsertLiveStateParams struct {
-	NodeID pgtype.UUID
-	State  []byte
+	NodeID      pgtype.UUID
+	KeyVersion  int32
+	StateSealed []byte
 }
 
 func (q *Queries) InsertLiveState(ctx context.Context, arg InsertLiveStateParams) error {
-	_, err := q.db.Exec(ctx, insertLiveState, arg.NodeID, arg.State)
+	_, err := q.db.Exec(ctx, insertLiveState, arg.NodeID, arg.KeyVersion, arg.StateSealed)
 	return err
 }
 
 const insertLiveUpdate = `-- name: InsertLiveUpdate :exec
-INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn)
-VALUES ($1, $2, $3, $4)
+INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn, key_version, data_sealed)
+VALUES ($1, $2, '', $3, $4, $5)
 `
 
 type InsertLiveUpdateParams struct {
-	NodeID    pgtype.UUID
-	Revision  int64
-	Data      []byte
-	EditorGrn string
+	NodeID     pgtype.UUID
+	Revision   int64
+	EditorGrn  string
+	KeyVersion int32
+	DataSealed []byte
 }
 
 func (q *Queries) InsertLiveUpdate(ctx context.Context, arg InsertLiveUpdateParams) error {
 	_, err := q.db.Exec(ctx, insertLiveUpdate,
 		arg.NodeID,
 		arg.Revision,
-		arg.Data,
 		arg.EditorGrn,
+		arg.KeyVersion,
+		arg.DataSealed,
 	)
 	return err
 }
@@ -1035,23 +1149,64 @@ func (q *Queries) InsertMeeting(ctx context.Context, arg InsertMeetingParams) (I
 	return i, err
 }
 
+const insertMemoryPage = `-- name: InsertMemoryPage :exec
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, reserved, author_grn, editor_grn, size,
+                          key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
+VALUES ($1, $2, NULL, '0', '', 'page', 'memory', 'garam', 'garam', $3,
+        $4, $5, $6, $7, $8, $9)
+ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING
+`
+
+type InsertMemoryPageParams struct {
+	ID               pgtype.UUID
+	OrgGrn           string
+	Size             int64
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+}
+
+// The top page the bots' memory is kept under, made with the first
+// page an organization writes and kept from then on.
+func (q *Queries) InsertMemoryPage(ctx context.Context, arg InsertMemoryPageParams) error {
+	_, err := q.db.Exec(ctx, insertMemoryPage,
+		arg.ID,
+		arg.OrgGrn,
+		arg.Size,
+		arg.KeyVersion,
+		arg.TitleSealed,
+		arg.BodySealed,
+		arg.PropertiesSealed,
+		arg.SheetSealed,
+		arg.LinksSealed,
+	)
+	return err
+}
+
 const insertNode = `-- name: InsertNode :one
-INSERT INTO cowork_nodes (org_grn, parent_id, position, title, kind, body, properties, sheet, links, author_grn, editor_grn, size)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, 0)
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size,
+                          key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
+VALUES ($1, $2, $3, $4, '', $5, $6, $6, 0,
+        $7, $8, $9, $10, $11, $12)
 RETURNING id, created_at, changed_at
 `
 
 type InsertNodeParams struct {
-	OrgGrn     string
-	Parent     pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	AuthorGrn  string
+	ID               pgtype.UUID
+	OrgGrn           string
+	Parent           pgtype.UUID
+	Position         string
+	Kind             string
+	AuthorGrn        string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
 }
 
 type InsertNodeRow struct {
@@ -1062,16 +1217,18 @@ type InsertNodeRow struct {
 
 func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertNodeRow, error) {
 	row := q.db.QueryRow(ctx, insertNode,
+		arg.ID,
 		arg.OrgGrn,
 		arg.Parent,
 		arg.Position,
-		arg.Title,
 		arg.Kind,
-		arg.Body,
-		arg.Properties,
-		arg.Sheet,
-		arg.Links,
 		arg.AuthorGrn,
+		arg.KeyVersion,
+		arg.TitleSealed,
+		arg.BodySealed,
+		arg.PropertiesSealed,
+		arg.SheetSealed,
+		arg.LinksSealed,
 	)
 	var i InsertNodeRow
 	err := row.Scan(&i.ID, &i.CreatedAt, &i.ChangedAt)
@@ -1079,14 +1236,17 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) (InsertN
 }
 
 const insertNodeComment = `-- name: InsertNodeComment :one
-INSERT INTO cowork_comments (node_id, author_grn, body) VALUES ($1, $2, $3)
+INSERT INTO cowork_comments (id, node_id, author_grn, body, key_version, body_sealed)
+VALUES ($1, $2, $3, '', $4, $5)
 RETURNING id, created_at
 `
 
 type InsertNodeCommentParams struct {
-	NodeID    pgtype.UUID
-	AuthorGrn string
-	Body      string
+	ID         pgtype.UUID
+	NodeID     pgtype.UUID
+	AuthorGrn  string
+	KeyVersion int32
+	BodySealed []byte
 }
 
 type InsertNodeCommentRow struct {
@@ -1095,89 +1255,85 @@ type InsertNodeCommentRow struct {
 }
 
 func (q *Queries) InsertNodeComment(ctx context.Context, arg InsertNodeCommentParams) (InsertNodeCommentRow, error) {
-	row := q.db.QueryRow(ctx, insertNodeComment, arg.NodeID, arg.AuthorGrn, arg.Body)
+	row := q.db.QueryRow(ctx, insertNodeComment,
+		arg.ID,
+		arg.NodeID,
+		arg.AuthorGrn,
+		arg.KeyVersion,
+		arg.BodySealed,
+	)
 	var i InsertNodeCommentRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
 }
 
 const insertNodeVersion = `-- name: InsertNodeVersion :exec
-INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, sheet, editor_grn, at, opened_at, size)
-SELECT n.id, n.version, $1, n.title, n.parent_id, n.body, n.properties, n.sheet, $2, clock_timestamp(),
-       coalesce($3::timestamptz, CASE WHEN $4::boolean THEN clock_timestamp() END),
-       octet_length(n.title) + octet_length(n.body) + octet_length(n.properties::text) + coalesce(octet_length(n.sheet::text), 0)
-FROM cowork_nodes n WHERE n.id = $5
+INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, editor_grn, size, at, opened_at,
+                                  key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed)
+VALUES ($1, $2, $3, '', $4, '', '{}', $5, $6,
+        coalesce($7::timestamptz, clock_timestamp()),
+        coalesce($8::timestamptz, CASE WHEN $9::boolean THEN clock_timestamp() END),
+        $10, $11, $12, $13, $14)
 `
 
 type InsertNodeVersionParams struct {
-	Kind      string
-	EditorGrn string
-	OpenedAt  pgtype.Timestamptz
-	Opens     bool
-	NodeID    pgtype.UUID
+	NodeID           pgtype.UUID
+	Version          int32
+	Kind             string
+	Parent           pgtype.UUID
+	EditorGrn        string
+	Size             int64
+	At               pgtype.Timestamptz
+	OpenedAt         pgtype.Timestamptz
+	Opens            bool
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
 }
 
-// The page's row as its current version. opened_at is set on an
-// automatic one: the time given, or now where opens is set.
+// A version of a page. It is of now where at is null, and opened_at is
+// set on an automatic one: the time given, or now where opens is set.
 func (q *Queries) InsertNodeVersion(ctx context.Context, arg InsertNodeVersionParams) error {
 	_, err := q.db.Exec(ctx, insertNodeVersion,
+		arg.NodeID,
+		arg.Version,
 		arg.Kind,
+		arg.Parent,
 		arg.EditorGrn,
+		arg.Size,
+		arg.At,
 		arg.OpenedAt,
 		arg.Opens,
-		arg.NodeID,
+		arg.KeyVersion,
+		arg.TitleSealed,
+		arg.BodySealed,
+		arg.PropertiesSealed,
+		arg.SheetSealed,
 	)
 	return err
 }
 
 const insertNodeWake = `-- name: InsertNodeWake :exec
-INSERT INTO cowork_wakes (node_id, who, at) VALUES ($1, $2, $3)
-ON CONFLICT (node_id, who) WHERE who <> '' DO UPDATE SET at = EXCLUDED.at
+INSERT INTO cowork_wakes (id, node_id, who, at, key_version, who_sealed) VALUES ($1, $2, '', $3, $4, $5)
 `
 
 type InsertNodeWakeParams struct {
-	NodeID pgtype.UUID
-	Who    string
-	At     pgtype.Timestamptz
+	ID         pgtype.UUID
+	NodeID     pgtype.UUID
+	At         pgtype.Timestamptz
+	KeyVersion int32
+	WhoSealed  []byte
 }
 
 func (q *Queries) InsertNodeWake(ctx context.Context, arg InsertNodeWakeParams) error {
-	_, err := q.db.Exec(ctx, insertNodeWake, arg.NodeID, arg.Who, arg.At)
-	return err
-}
-
-const insertPastVersion = `-- name: InsertPastVersion :exec
-INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, sheet, editor_grn, at, size)
-SELECT $1, $2, 'edit', p.title, $3, p.body, p.properties, p.sheet, $4, $5,
-       octet_length(p.title) + octet_length(p.body) + octet_length(p.properties::text) + coalesce(octet_length(p.sheet::text), 0)
-FROM (SELECT $6::text AS title, $7::text AS body, $8::jsonb AS properties,
-             $9::jsonb AS sheet) p
-`
-
-type InsertPastVersionParams struct {
-	NodeID     pgtype.UUID
-	Version    int32
-	ParentID   pgtype.UUID
-	EditorGrn  string
-	At         pgtype.Timestamptz
-	Title      string
-	Body       string
-	Properties []byte
-	Sheet      []byte
-}
-
-// A version later changes were taken over, kept again as it was.
-func (q *Queries) InsertPastVersion(ctx context.Context, arg InsertPastVersionParams) error {
-	_, err := q.db.Exec(ctx, insertPastVersion,
+	_, err := q.db.Exec(ctx, insertNodeWake,
+		arg.ID,
 		arg.NodeID,
-		arg.Version,
-		arg.ParentID,
-		arg.EditorGrn,
 		arg.At,
-		arg.Title,
-		arg.Body,
-		arg.Properties,
-		arg.Sheet,
+		arg.KeyVersion,
+		arg.WhoSealed,
 	)
 	return err
 }
@@ -1210,14 +1366,17 @@ func (q *Queries) InsertPublication(ctx context.Context, arg InsertPublicationPa
 }
 
 const insertRoomMessage = `-- name: InsertRoomMessage :one
-INSERT INTO cowork_room_messages (room_id, sender_grn, body) VALUES ($1, $2, $3)
+INSERT INTO cowork_room_messages (id, room_id, sender_grn, body, key_version, body_sealed)
+VALUES ($1, $2, $3, '', $4, $5)
 RETURNING id, seq, sent_at
 `
 
 type InsertRoomMessageParams struct {
-	RoomID    pgtype.UUID
-	SenderGrn string
-	Body      string
+	ID         pgtype.UUID
+	RoomID     pgtype.UUID
+	SenderGrn  string
+	KeyVersion int32
+	BodySealed []byte
 }
 
 type InsertRoomMessageRow struct {
@@ -1227,37 +1386,73 @@ type InsertRoomMessageRow struct {
 }
 
 func (q *Queries) InsertRoomMessage(ctx context.Context, arg InsertRoomMessageParams) (InsertRoomMessageRow, error) {
-	row := q.db.QueryRow(ctx, insertRoomMessage, arg.RoomID, arg.SenderGrn, arg.Body)
+	row := q.db.QueryRow(ctx, insertRoomMessage,
+		arg.ID,
+		arg.RoomID,
+		arg.SenderGrn,
+		arg.KeyVersion,
+		arg.BodySealed,
+	)
 	var i InsertRoomMessageRow
 	err := row.Scan(&i.ID, &i.Seq, &i.SentAt)
 	return i, err
 }
 
 const insertRun = `-- name: InsertRun :exec
-INSERT INTO cowork_runs (node_id, seq, bot, at, outcome, note)
-SELECT n.id, coalesce((SELECT max(m.seq) FROM cowork_runs m WHERE m.node_id = n.id), 0) + 1, $1, $2, $3, $4
-FROM cowork_nodes n WHERE n.org_grn = $5 AND n.id = $6
+INSERT INTO cowork_runs (id, node_id, seq, bot, at, outcome, key_version, note_sealed)
+SELECT $1, n.id, coalesce((SELECT max(m.seq) FROM cowork_runs m WHERE m.node_id = n.id), 0) + 1, $2, $3, $4, $5, $6
+FROM cowork_nodes n WHERE n.org_grn = $7 AND n.id = $8
 `
 
 type InsertRunParams struct {
-	Bot     string
-	At      pgtype.Timestamptz
-	Outcome string
-	Note    string
-	OrgGrn  string
-	NodeID  pgtype.UUID
+	ID         pgtype.UUID
+	Bot        string
+	At         pgtype.Timestamptz
+	Outcome    string
+	KeyVersion int32
+	NoteSealed []byte
+	OrgGrn     string
+	NodeID     pgtype.UUID
 }
 
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 	_, err := q.db.Exec(ctx, insertRun,
+		arg.ID,
 		arg.Bot,
 		arg.At,
 		arg.Outcome,
-		arg.Note,
+		arg.KeyVersion,
+		arg.NoteSealed,
 		arg.OrgGrn,
 		arg.NodeID,
 	)
 	return err
+}
+
+const insertSpaceKey = `-- name: InsertSpaceKey :execrows
+INSERT INTO cowork_space_keys (org_grn, user_grn, version, wrapped)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (owner_grn, version) DO NOTHING
+`
+
+type InsertSpaceKeyParams struct {
+	OrgGrn  pgtype.Text
+	UserGrn pgtype.Text
+	Version int32
+	Wrapped string
+}
+
+func (q *Queries) InsertSpaceKey(ctx context.Context, arg InsertSpaceKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSpaceKey,
+		arg.OrgGrn,
+		arg.UserGrn,
+		arg.Version,
+		arg.Wrapped,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const joinableParticipants = `-- name: JoinableParticipants :many
@@ -1364,7 +1559,7 @@ func (q *Queries) KeptVersionUntil(ctx context.Context, arg KeptVersionUntilPara
 }
 
 const listChanges = `-- name: ListChanges :many
-SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, marker, at
+SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, marker, at
 FROM cowork_changes
 WHERE node_id = $1 AND version > $2 AND version <= $3
 ORDER BY version, seq
@@ -1388,6 +1583,7 @@ type ListChangesRow struct {
 	CausePrincipal pgtype.Text
 	Note           []byte
 	Was            []byte
+	KeyVersion     int32
 	Marker         bool
 	At             pgtype.Timestamptz
 }
@@ -1415,6 +1611,7 @@ func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]Lis
 			&i.CausePrincipal,
 			&i.Note,
 			&i.Was,
+			&i.KeyVersion,
 			&i.Marker,
 			&i.At,
 		); err != nil {
@@ -1429,22 +1626,26 @@ func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]Lis
 }
 
 const listCopies = `-- name: ListCopies :many
-SELECT id, owner_grn, source, name, ''::text AS body, version, editor_grn, size, changed_at, synced_at
+SELECT id, owner_grn, source, name, ''::text AS body, key_version, name_sealed, NULL::bytea AS body_sealed, false::boolean AS has_body, version, editor_grn, size, changed_at, synced_at
 FROM cowork_copies WHERE owner_grn = $1
-ORDER BY name, source
+ORDER BY source
 `
 
 type ListCopiesRow struct {
-	ID        pgtype.UUID
-	OwnerGrn  string
-	Source    string
-	Name      string
-	Body      string
-	Version   int32
-	EditorGrn string
-	Size      int64
-	ChangedAt pgtype.Timestamptz
-	SyncedAt  pgtype.Timestamptz
+	ID         pgtype.UUID
+	OwnerGrn   string
+	Source     string
+	Name       string
+	Body       string
+	KeyVersion int32
+	NameSealed []byte
+	BodySealed []byte
+	HasBody    bool
+	Version    int32
+	EditorGrn  string
+	Size       int64
+	ChangedAt  pgtype.Timestamptz
+	SyncedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) ListCopies(ctx context.Context, ownerGrn string) ([]ListCopiesRow, error) {
@@ -1462,6 +1663,10 @@ func (q *Queries) ListCopies(ctx context.Context, ownerGrn string) ([]ListCopies
 			&i.Source,
 			&i.Name,
 			&i.Body,
+			&i.KeyVersion,
+			&i.NameSealed,
+			&i.BodySealed,
+			&i.HasBody,
 			&i.Version,
 			&i.EditorGrn,
 			&i.Size,
@@ -1480,7 +1685,7 @@ func (q *Queries) ListCopies(ctx context.Context, ownerGrn string) ([]ListCopies
 
 const listCopyComments = `-- name: ListCopyComments :many
 SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       k.body, k.created_at
+       k.body, k.body_sealed, k.key_version, k.created_at
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
 LEFT JOIN registered_bots b ON b.grn = k.author_grn
@@ -1494,12 +1699,14 @@ type ListCopyCommentsParams struct {
 }
 
 type ListCopyCommentsRow struct {
-	ID        pgtype.UUID
-	AuthorGrn string
-	Name      string
-	Bot       bool
-	Body      string
-	CreatedAt pgtype.Timestamptz
+	ID         pgtype.UUID
+	AuthorGrn  string
+	Name       string
+	Bot        bool
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
+	CreatedAt  pgtype.Timestamptz
 }
 
 func (q *Queries) ListCopyComments(ctx context.Context, arg ListCopyCommentsParams) ([]ListCopyCommentsRow, error) {
@@ -1517,6 +1724,8 @@ func (q *Queries) ListCopyComments(ctx context.Context, arg ListCopyCommentsPara
 			&i.Name,
 			&i.Bot,
 			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -1578,7 +1787,7 @@ func (q *Queries) ListCopyShares(ctx context.Context, copyID pgtype.UUID) ([]Lis
 }
 
 const listMeetings = `-- name: ListMeetings :many
-SELECT m.id, m.room_id, m.page_id, p.title, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
+SELECT m.id, m.room_id, m.page_id, p.title, p.title_sealed, p.key_version, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
        m.started_at, m.ended_at
 FROM cowork_meetings m JOIN cowork_nodes p ON p.id = m.page_id
 WHERE m.room_id = $1
@@ -1592,14 +1801,16 @@ type ListMeetingsParams struct {
 }
 
 type ListMeetingsRow struct {
-	ID        pgtype.UUID
-	RoomID    pgtype.UUID
-	PageID    pgtype.UUID
-	Title     string
-	NoteTaker string
-	StartedBy string
-	StartedAt pgtype.Timestamptz
-	EndedAt   pgtype.Timestamptz
+	ID          pgtype.UUID
+	RoomID      pgtype.UUID
+	PageID      pgtype.UUID
+	Title       string
+	TitleSealed []byte
+	KeyVersion  int32
+	NoteTaker   string
+	StartedBy   string
+	StartedAt   pgtype.Timestamptz
+	EndedAt     pgtype.Timestamptz
 }
 
 // A room's meetings, the one on now first, then the latest started.
@@ -1617,6 +1828,8 @@ func (q *Queries) ListMeetings(ctx context.Context, arg ListMeetingsParams) ([]L
 			&i.RoomID,
 			&i.PageID,
 			&i.Title,
+			&i.TitleSealed,
+			&i.KeyVersion,
 			&i.NoteTaker,
 			&i.StartedBy,
 			&i.StartedAt,
@@ -1638,9 +1851,10 @@ WITH RECURSIVE sub AS (
     UNION ALL
     SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = $2
 )
-SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet, n.links, n.trashed_at,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       ''::text AS media_type, 0::integer AS file_bytes
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes
 FROM cowork_nodes n JOIN sub ON sub.id = n.id
 WHERE n.trashed_at IS NULL
 ORDER BY n.changed_at DESC, n.id DESC
@@ -1654,25 +1868,34 @@ type ListMemoryPagesParams struct {
 }
 
 type ListMemoryPagesRow struct {
-	ID         pgtype.UUID
-	ParentID   pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Reserved   pgtype.Text
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	TrashedAt  pgtype.Timestamptz
-	AuthorGrn  string
-	EditorGrn  string
-	Version    int32
-	Size       int64
-	CreatedAt  pgtype.Timestamptz
-	ChangedAt  pgtype.Timestamptz
-	MediaType  string
-	FileBytes  int32
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
 }
 
 // Every page under a bot's home page, with bodies, the latest change
@@ -1697,6 +1920,13 @@ func (q *Queries) ListMemoryPages(ctx context.Context, arg ListMemoryPagesParams
 			&i.Properties,
 			&i.Sheet,
 			&i.Links,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.LinksSealed,
+			&i.HasBody,
 			&i.TrashedAt,
 			&i.AuthorGrn,
 			&i.EditorGrn,
@@ -1705,6 +1935,8 @@ func (q *Queries) ListMemoryPages(ctx context.Context, arg ListMemoryPagesParams
 			&i.CreatedAt,
 			&i.ChangedAt,
 			&i.MediaType,
+			&i.MediaTypeSealed,
+			&i.FileKeyVersion,
 			&i.FileBytes,
 		); err != nil {
 			return nil, err
@@ -1719,7 +1951,7 @@ func (q *Queries) ListMemoryPages(ctx context.Context, arg ListMemoryPagesParams
 
 const listNodeComments = `-- name: ListNodeComments :many
 SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       k.body, k.created_at
+       k.body, k.body_sealed, k.key_version, k.created_at
 FROM cowork_comments k
 LEFT JOIN users u ON u.grn = k.author_grn
 LEFT JOIN registered_bots b ON b.grn = k.author_grn
@@ -1733,12 +1965,14 @@ type ListNodeCommentsParams struct {
 }
 
 type ListNodeCommentsRow struct {
-	ID        pgtype.UUID
-	AuthorGrn string
-	Name      string
-	Bot       bool
-	Body      string
-	CreatedAt pgtype.Timestamptz
+	ID         pgtype.UUID
+	AuthorGrn  string
+	Name       string
+	Bot        bool
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
+	CreatedAt  pgtype.Timestamptz
 }
 
 // The latest comments on a node, newest first; the store turns them.
@@ -1757,6 +1991,8 @@ func (q *Queries) ListNodeComments(ctx context.Context, arg ListNodeCommentsPara
 			&i.Name,
 			&i.Bot,
 			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -1770,34 +2006,45 @@ func (q *Queries) ListNodeComments(ctx context.Context, arg ListNodeCommentsPara
 }
 
 const listNodePins = `-- name: ListNodePins :many
-SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet, n.links, n.trashed_at,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE p.org_grn = $1 AND n.trashed_at IS NULL AND n.reserved IS NULL
 ORDER BY p.pinned_at
 `
 
 type ListNodePinsRow struct {
-	ID         pgtype.UUID
-	ParentID   pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Reserved   pgtype.Text
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	TrashedAt  pgtype.Timestamptz
-	AuthorGrn  string
-	EditorGrn  string
-	Version    int32
-	Size       int64
-	CreatedAt  pgtype.Timestamptz
-	ChangedAt  pgtype.Timestamptz
-	MediaType  string
-	FileBytes  int32
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
 }
 
 func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePinsRow, error) {
@@ -1820,6 +2067,13 @@ func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePi
 			&i.Properties,
 			&i.Sheet,
 			&i.Links,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.LinksSealed,
+			&i.HasBody,
 			&i.TrashedAt,
 			&i.AuthorGrn,
 			&i.EditorGrn,
@@ -1828,6 +2082,8 @@ func (q *Queries) ListNodePins(ctx context.Context, orgGrn string) ([]ListNodePi
 			&i.CreatedAt,
 			&i.ChangedAt,
 			&i.MediaType,
+			&i.MediaTypeSealed,
+			&i.FileKeyVersion,
 			&i.FileBytes,
 		); err != nil {
 			return nil, err
@@ -1895,7 +2151,8 @@ func (q *Queries) ListNodeShares(ctx context.Context, nodeID pgtype.UUID) ([]Lis
 }
 
 const listNodeVersions = `-- name: ListNodeVersions :many
-SELECT v.version, v.kind, v.title, v.parent_id, ''::text AS body, v.properties, v.sheet, v.editor_grn, v.name, v.at
+SELECT v.version, v.kind, v.title, v.parent_id, ''::text AS body, v.properties, v.sheet,
+       v.key_version, v.title_sealed, NULL::bytea AS body_sealed, v.properties_sealed, v.sheet_sealed, false::boolean AS has_body, v.editor_grn, v.name, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = $1 AND v.node_id = $2
 ORDER BY v.version DESC
@@ -1907,16 +2164,22 @@ type ListNodeVersionsParams struct {
 }
 
 type ListNodeVersionsRow struct {
-	Version    int32
-	Kind       string
-	Title      string
-	ParentID   pgtype.UUID
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	EditorGrn  string
-	Name       []byte
-	At         pgtype.Timestamptz
+	Version          int32
+	Kind             string
+	Title            string
+	ParentID         pgtype.UUID
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	HasBody          bool
+	EditorGrn        string
+	Name             []byte
+	At               pgtype.Timestamptz
 }
 
 func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsParams) ([]ListNodeVersionsRow, error) {
@@ -1936,6 +2199,12 @@ func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsPara
 			&i.Body,
 			&i.Properties,
 			&i.Sheet,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.HasBody,
 			&i.EditorGrn,
 			&i.Name,
 			&i.At,
@@ -1951,7 +2220,7 @@ func (q *Queries) ListNodeVersions(ctx context.Context, arg ListNodeVersionsPara
 }
 
 const listNotices = `-- name: ListNotices :many
-SELECT k.id, k.node_id, n.title, n.org_grn, o.name AS org_name, k.by_grn, coalesce(b.name, u.nickname, '')::text AS by_name, k.kind, k.at
+SELECT k.id, k.node_id, n.title, n.title_sealed, n.key_version, n.org_grn, o.name AS org_name, k.by_grn, coalesce(b.name, u.nickname, '')::text AS by_name, k.kind, k.at
 FROM cowork_notices k
 JOIN cowork_nodes n ON n.id = k.node_id
 JOIN orgs o ON o.grn = n.org_grn
@@ -1972,15 +2241,17 @@ type ListNoticesParams struct {
 }
 
 type ListNoticesRow struct {
-	ID      pgtype.UUID
-	NodeID  pgtype.UUID
-	Title   string
-	OrgGrn  string
-	OrgName string
-	ByGrn   string
-	ByName  string
-	Kind    string
-	At      pgtype.Timestamptz
+	ID          pgtype.UUID
+	NodeID      pgtype.UUID
+	Title       string
+	TitleSealed []byte
+	KeyVersion  int32
+	OrgGrn      string
+	OrgName     string
+	ByGrn       string
+	ByName      string
+	Kind        string
+	At          pgtype.Timestamptz
 }
 
 // What others' changes tell a person, the latest first, of the pages
@@ -2003,6 +2274,8 @@ func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]Lis
 			&i.ID,
 			&i.NodeID,
 			&i.Title,
+			&i.TitleSealed,
+			&i.KeyVersion,
 			&i.OrgGrn,
 			&i.OrgName,
 			&i.ByGrn,
@@ -2021,9 +2294,11 @@ func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]Lis
 }
 
 const listPageChildren = `-- name: ListPageChildren :many
-SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet, n.links, n.trashed_at,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = $1 AND n.parent_id IS NOT DISTINCT FROM $2::uuid AND n.trashed_at IS NULL
   AND (n.position, n.id) > ($3::text, $4::uuid)
@@ -2040,25 +2315,34 @@ type ListPageChildrenParams struct {
 }
 
 type ListPageChildrenRow struct {
-	ID         pgtype.UUID
-	ParentID   pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Reserved   pgtype.Text
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	TrashedAt  pgtype.Timestamptz
-	AuthorGrn  string
-	EditorGrn  string
-	Version    int32
-	Size       int64
-	CreatedAt  pgtype.Timestamptz
-	ChangedAt  pgtype.Timestamptz
-	MediaType  string
-	FileBytes  int32
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
 }
 
 // The children of a page, or of the top where parent is null, outside
@@ -2090,6 +2374,13 @@ func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenPara
 			&i.Properties,
 			&i.Sheet,
 			&i.Links,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.LinksSealed,
+			&i.HasBody,
 			&i.TrashedAt,
 			&i.AuthorGrn,
 			&i.EditorGrn,
@@ -2098,6 +2389,8 @@ func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenPara
 			&i.CreatedAt,
 			&i.ChangedAt,
 			&i.MediaType,
+			&i.MediaTypeSealed,
+			&i.FileKeyVersion,
 			&i.FileBytes,
 		); err != nil {
 			return nil, err
@@ -2111,9 +2404,11 @@ func (q *Queries) ListPageChildren(ctx context.Context, arg ListPageChildrenPara
 }
 
 const listPageTrash = `-- name: ListPageTrash :many
-SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet, n.links, n.trashed_at,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = $1 AND n.trashed_at IS NOT NULL
   AND (n.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM cowork_nodes p WHERE p.id = n.parent_id AND p.trashed_at IS NOT NULL))
@@ -2127,25 +2422,34 @@ type ListPageTrashParams struct {
 }
 
 type ListPageTrashRow struct {
-	ID         pgtype.UUID
-	ParentID   pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Reserved   pgtype.Text
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	TrashedAt  pgtype.Timestamptz
-	AuthorGrn  string
-	EditorGrn  string
-	Version    int32
-	Size       int64
-	CreatedAt  pgtype.Timestamptz
-	ChangedAt  pgtype.Timestamptz
-	MediaType  string
-	FileBytes  int32
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
 }
 
 // The pages in the trash whose parent is not, the latest trashed first.
@@ -2169,6 +2473,13 @@ func (q *Queries) ListPageTrash(ctx context.Context, arg ListPageTrashParams) ([
 			&i.Properties,
 			&i.Sheet,
 			&i.Links,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.LinksSealed,
+			&i.HasBody,
 			&i.TrashedAt,
 			&i.AuthorGrn,
 			&i.EditorGrn,
@@ -2177,6 +2488,8 @@ func (q *Queries) ListPageTrash(ctx context.Context, arg ListPageTrashParams) ([
 			&i.CreatedAt,
 			&i.ChangedAt,
 			&i.MediaType,
+			&i.MediaTypeSealed,
+			&i.FileKeyVersion,
 			&i.FileBytes,
 		); err != nil {
 			return nil, err
@@ -2195,9 +2508,11 @@ WITH RECURSIVE mem AS (
     UNION ALL
     SELECT c.id FROM cowork_nodes c JOIN mem ON c.parent_id = mem.id
 )
-SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet, n.links, n.trashed_at,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
 ORDER BY n.position COLLATE "C", n.id
@@ -2210,25 +2525,34 @@ type ListPageTreeParams struct {
 }
 
 type ListPageTreeRow struct {
-	ID         pgtype.UUID
-	ParentID   pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Reserved   pgtype.Text
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	TrashedAt  pgtype.Timestamptz
-	AuthorGrn  string
-	EditorGrn  string
-	Version    int32
-	Size       int64
-	CreatedAt  pgtype.Timestamptz
-	ChangedAt  pgtype.Timestamptz
-	MediaType  string
-	FileBytes  int32
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
 }
 
 // Every page outside the trash and the bots' memory, with the memory
@@ -2254,6 +2578,13 @@ func (q *Queries) ListPageTree(ctx context.Context, arg ListPageTreeParams) ([]L
 			&i.Properties,
 			&i.Sheet,
 			&i.Links,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.LinksSealed,
+			&i.HasBody,
 			&i.TrashedAt,
 			&i.AuthorGrn,
 			&i.EditorGrn,
@@ -2262,6 +2593,8 @@ func (q *Queries) ListPageTree(ctx context.Context, arg ListPageTreeParams) ([]L
 			&i.CreatedAt,
 			&i.ChangedAt,
 			&i.MediaType,
+			&i.MediaTypeSealed,
+			&i.FileKeyVersion,
 			&i.FileBytes,
 		); err != nil {
 			return nil, err
@@ -2312,7 +2645,7 @@ func (q *Queries) ListRoomMembers(ctx context.Context, roomID pgtype.UUID) ([]Li
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT r.bot, r.at, r.outcome, r.note FROM cowork_runs r JOIN cowork_nodes n ON n.id = r.node_id
+SELECT r.id, r.bot, r.at, r.outcome, r.note, r.note_sealed, r.key_version FROM cowork_runs r JOIN cowork_nodes n ON n.id = r.node_id
 WHERE n.org_grn = $1 AND r.node_id = $2 ORDER BY r.seq
 `
 
@@ -2322,10 +2655,13 @@ type ListRunsParams struct {
 }
 
 type ListRunsRow struct {
-	Bot     string
-	At      pgtype.Timestamptz
-	Outcome string
-	Note    string
+	ID         pgtype.UUID
+	Bot        string
+	At         pgtype.Timestamptz
+	Outcome    string
+	Note       string
+	NoteSealed []byte
+	KeyVersion int32
 }
 
 func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error) {
@@ -2338,10 +2674,13 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 	for rows.Next() {
 		var i ListRunsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Bot,
 			&i.At,
 			&i.Outcome,
 			&i.Note,
+			&i.NoteSealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -2357,7 +2696,8 @@ const listSharedWith = `-- name: ListSharedWith :many
 SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node, s.node_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
-       coalesce(n.title, c.name)::text AS name, coalesce(n.version, c.version)::integer AS version,
+       coalesce(n.title, c.name)::text AS name, coalesce(n.title_sealed, c.name_sealed) AS name_sealed,
+       coalesce(n.key_version, c.key_version)::integer AS key_version, s.copy_id, coalesce(n.version, c.version)::integer AS version,
        coalesce(n.changed_at, c.changed_at)::timestamptz AS changed_at
 FROM cowork_shares s
 LEFT JOIN cowork_nodes n ON n.id = s.node_id
@@ -2379,18 +2719,21 @@ type ListSharedWithParams struct {
 }
 
 type ListSharedWithRow struct {
-	ID        pgtype.UUID
-	Role      string
-	SharedAt  pgtype.Timestamptz
-	IsNode    bool
-	NodeID    pgtype.UUID
-	OrgGrn    string
-	OrgName   string
-	OwnerGrn  string
-	OwnerName string
-	Name      string
-	Version   int32
-	ChangedAt pgtype.Timestamptz
+	ID         pgtype.UUID
+	Role       string
+	SharedAt   pgtype.Timestamptz
+	IsNode     bool
+	NodeID     pgtype.UUID
+	OrgGrn     string
+	OrgName    string
+	OwnerGrn   string
+	OwnerName  string
+	Name       string
+	NameSealed []byte
+	KeyVersion int32
+	CopyID     pgtype.UUID
+	Version    int32
+	ChangedAt  pgtype.Timestamptz
 }
 
 // The pages shared with a recipient, the latest shared first: a node
@@ -2417,9 +2760,50 @@ func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) 
 			&i.OwnerGrn,
 			&i.OwnerName,
 			&i.Name,
+			&i.NameSealed,
+			&i.KeyVersion,
+			&i.CopyID,
 			&i.Version,
 			&i.ChangedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSpaceKeys = `-- name: ListSpaceKeys :many
+
+SELECT version, wrapped FROM cowork_space_keys WHERE owner_grn = $1::text
+`
+
+type ListSpaceKeysRow struct {
+	Version int32
+	Wrapped string
+}
+
+// Cowork pages (ADR-0356). A page's size is the bytes its row keeps:
+// title, body, properties, sheet and file, each as it is stored.
+//
+// What a page says is written sealed alone (decision 7, ADR-0379): a
+// column and its _sealed pair are read together with the row's
+// key_version, at 0 the first in plaintext and past it the second, by
+// the functions of sealed.go. No statement here writes a plaintext
+// column anything but empty.
+func (q *Queries) ListSpaceKeys(ctx context.Context, ownerGrn string) ([]ListSpaceKeysRow, error) {
+	rows, err := q.db.Query(ctx, listSpaceKeys, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSpaceKeysRow
+	for rows.Next() {
+		var i ListSpaceKeysRow
+		if err := rows.Scan(&i.Version, &i.Wrapped); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2558,10 +2942,10 @@ func (q *Queries) ListedWithin(ctx context.Context, arg ListedWithinParams) ([]p
 }
 
 const liveCheckpoint = `-- name: LiveCheckpoint :one
-SELECT s.state, s.revision FROM (
-    SELECT l.state, l.revision FROM cowork_live_states l WHERE l.node_id = $1
+SELECT s.state, s.state_sealed, s.key_version, s.revision, s.kept FROM (
+    SELECT l.state, l.state_sealed, l.key_version, l.revision, false AS kept FROM cowork_live_states l WHERE l.node_id = $1
     UNION ALL
-    SELECT c.state, c.revision FROM cowork_live_checkpoints c WHERE c.node_id = $1
+    SELECT c.state, c.state, c.key_version, c.revision, true FROM cowork_live_checkpoints c WHERE c.node_id = $1
 ) s
 WHERE s.revision <= $2::bigint
 ORDER BY s.revision DESC LIMIT 1
@@ -2573,15 +2957,25 @@ type LiveCheckpointParams struct {
 }
 
 type LiveCheckpointRow struct {
-	State    []byte
-	Revision int64
+	State       []byte
+	StateSealed []byte
+	KeyVersion  int32
+	Revision    int64
+	Kept        bool
 }
 
-// The last state folded at a revision or before it.
+// The last state folded at a revision or before it, and whether it was
+// kept by a fold.
 func (q *Queries) LiveCheckpoint(ctx context.Context, arg LiveCheckpointParams) (LiveCheckpointRow, error) {
 	row := q.db.QueryRow(ctx, liveCheckpoint, arg.NodeID, arg.Revision)
 	var i LiveCheckpointRow
-	err := row.Scan(&i.State, &i.Revision)
+	err := row.Scan(
+		&i.State,
+		&i.StateSealed,
+		&i.KeyVersion,
+		&i.Revision,
+		&i.Kept,
+	)
 	return i, err
 }
 
@@ -2600,24 +2994,32 @@ func (q *Queries) LiveRevision(ctx context.Context, nodeID pgtype.UUID) (int64, 
 }
 
 const liveState = `-- name: LiveState :one
-SELECT state, revision FROM cowork_live_states WHERE node_id = $1
+SELECT state, state_sealed, key_version, revision FROM cowork_live_states WHERE node_id = $1
 `
 
 type LiveStateRow struct {
-	State    []byte
-	Revision int64
+	State       []byte
+	StateSealed []byte
+	KeyVersion  int32
+	Revision    int64
 }
 
 // A node's Yjs state as folded so far (ADR-0338).
 func (q *Queries) LiveState(ctx context.Context, nodeID pgtype.UUID) (LiveStateRow, error) {
 	row := q.db.QueryRow(ctx, liveState, nodeID)
 	var i LiveStateRow
-	err := row.Scan(&i.State, &i.Revision)
+	err := row.Scan(
+		&i.State,
+		&i.StateSealed,
+		&i.KeyVersion,
+		&i.Revision,
+	)
 	return i, err
 }
 
 const liveUpdateAt = `-- name: LiveUpdateAt :one
-SELECT data FROM cowork_live_updates WHERE node_id = $1 AND revision = $2
+SELECT u.data, u.data_sealed, u.key_version, n.org_grn FROM cowork_live_updates u JOIN cowork_nodes n ON n.id = u.node_id
+WHERE u.node_id = $1 AND u.revision = $2
 `
 
 type LiveUpdateAtParams struct {
@@ -2625,16 +3027,28 @@ type LiveUpdateAtParams struct {
 	Revision int64
 }
 
+type LiveUpdateAtRow struct {
+	Data       []byte
+	DataSealed []byte
+	KeyVersion int32
+	OrgGrn     string
+}
+
 // The update kept at a revision.
-func (q *Queries) LiveUpdateAt(ctx context.Context, arg LiveUpdateAtParams) ([]byte, error) {
+func (q *Queries) LiveUpdateAt(ctx context.Context, arg LiveUpdateAtParams) (LiveUpdateAtRow, error) {
 	row := q.db.QueryRow(ctx, liveUpdateAt, arg.NodeID, arg.Revision)
-	var data []byte
-	err := row.Scan(&data)
-	return data, err
+	var i LiveUpdateAtRow
+	err := row.Scan(
+		&i.Data,
+		&i.DataSealed,
+		&i.KeyVersion,
+		&i.OrgGrn,
+	)
+	return i, err
 }
 
 const liveUpdates = `-- name: LiveUpdates :many
-SELECT revision, data, editor_grn, at FROM cowork_live_updates
+SELECT revision, data, data_sealed, key_version, editor_grn, at FROM cowork_live_updates
 WHERE node_id = $1 AND revision > $2 AND revision <= $3 ORDER BY revision
 `
 
@@ -2645,10 +3059,12 @@ type LiveUpdatesParams struct {
 }
 
 type LiveUpdatesRow struct {
-	Revision  int64
-	Data      []byte
-	EditorGrn string
-	At        pgtype.Timestamptz
+	Revision   int64
+	Data       []byte
+	DataSealed []byte
+	KeyVersion int32
+	EditorGrn  string
+	At         pgtype.Timestamptz
 }
 
 // The updates kept after a revision and up to another, whoever made
@@ -2665,6 +3081,8 @@ func (q *Queries) LiveUpdates(ctx context.Context, arg LiveUpdatesParams) ([]Liv
 		if err := rows.Scan(
 			&i.Revision,
 			&i.Data,
+			&i.DataSealed,
+			&i.KeyVersion,
 			&i.EditorGrn,
 			&i.At,
 		); err != nil {
@@ -2679,7 +3097,7 @@ func (q *Queries) LiveUpdates(ctx context.Context, arg LiveUpdatesParams) ([]Liv
 }
 
 const lockCopy = `-- name: LockCopy :one
-SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+SELECT id, owner_grn, source, name, body, key_version, name_sealed, body_sealed, true::boolean AS has_body, version, editor_grn, size, changed_at, synced_at
 FROM cowork_copies WHERE owner_grn = $1 AND source = $2 FOR UPDATE
 `
 
@@ -2689,16 +3107,20 @@ type LockCopyParams struct {
 }
 
 type LockCopyRow struct {
-	ID        pgtype.UUID
-	OwnerGrn  string
-	Source    string
-	Name      string
-	Body      string
-	Version   int32
-	EditorGrn string
-	Size      int64
-	ChangedAt pgtype.Timestamptz
-	SyncedAt  pgtype.Timestamptz
+	ID         pgtype.UUID
+	OwnerGrn   string
+	Source     string
+	Name       string
+	Body       string
+	KeyVersion int32
+	NameSealed []byte
+	BodySealed []byte
+	HasBody    bool
+	Version    int32
+	EditorGrn  string
+	Size       int64
+	ChangedAt  pgtype.Timestamptz
+	SyncedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) LockCopy(ctx context.Context, arg LockCopyParams) (LockCopyRow, error) {
@@ -2710,6 +3132,10 @@ func (q *Queries) LockCopy(ctx context.Context, arg LockCopyParams) (LockCopyRow
 		&i.Source,
 		&i.Name,
 		&i.Body,
+		&i.KeyVersion,
+		&i.NameSealed,
+		&i.BodySealed,
+		&i.HasBody,
 		&i.Version,
 		&i.EditorGrn,
 		&i.Size,
@@ -2720,21 +3146,25 @@ func (q *Queries) LockCopy(ctx context.Context, arg LockCopyParams) (LockCopyRow
 }
 
 const lockCopyByID = `-- name: LockCopyByID :one
-SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+SELECT id, owner_grn, source, name, body, key_version, name_sealed, body_sealed, true::boolean AS has_body, version, editor_grn, size, changed_at, synced_at
 FROM cowork_copies WHERE id = $1 FOR UPDATE
 `
 
 type LockCopyByIDRow struct {
-	ID        pgtype.UUID
-	OwnerGrn  string
-	Source    string
-	Name      string
-	Body      string
-	Version   int32
-	EditorGrn string
-	Size      int64
-	ChangedAt pgtype.Timestamptz
-	SyncedAt  pgtype.Timestamptz
+	ID         pgtype.UUID
+	OwnerGrn   string
+	Source     string
+	Name       string
+	Body       string
+	KeyVersion int32
+	NameSealed []byte
+	BodySealed []byte
+	HasBody    bool
+	Version    int32
+	EditorGrn  string
+	Size       int64
+	ChangedAt  pgtype.Timestamptz
+	SyncedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) LockCopyByID(ctx context.Context, id pgtype.UUID) (LockCopyByIDRow, error) {
@@ -2746,6 +3176,10 @@ func (q *Queries) LockCopyByID(ctx context.Context, id pgtype.UUID) (LockCopyByI
 		&i.Source,
 		&i.Name,
 		&i.Body,
+		&i.KeyVersion,
+		&i.NameSealed,
+		&i.BodySealed,
+		&i.HasBody,
 		&i.Version,
 		&i.EditorGrn,
 		&i.Size,
@@ -2755,8 +3189,75 @@ func (q *Queries) LockCopyByID(ctx context.Context, id pgtype.UUID) (LockCopyByI
 	return i, err
 }
 
+const lockDueWakes = `-- name: LockDueWakes :many
+SELECT w.id, n.org_grn, w.node_id, w.who, w.who_sealed, w.key_version, w.at
+FROM cowork_wakes w JOIN cowork_nodes n ON n.id = w.node_id
+WHERE w.at <= now() ORDER BY w.at LIMIT $1 FOR UPDATE OF w SKIP LOCKED
+`
+
+type LockDueWakesRow struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	NodeID     pgtype.UUID
+	Who        string
+	WhoSealed  []byte
+	KeyVersion int32
+	At         pgtype.Timestamptz
+}
+
+// The wakes whose time came, held so that two processes never take one
+// (ADR-0295); one is deleted once it is opened.
+func (q *Queries) LockDueWakes(ctx context.Context, max int32) ([]LockDueWakesRow, error) {
+	rows, err := q.db.Query(ctx, lockDueWakes, max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockDueWakesRow
+	for rows.Next() {
+		var i LockDueWakesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.NodeID,
+			&i.Who,
+			&i.WhoSealed,
+			&i.KeyVersion,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockEmptiedSpaceKey = `-- name: LockEmptiedSpaceKey :one
+SELECT version FROM cowork_space_keys
+WHERE owner_grn = $1::text AND version = $2 AND emptied_at <= now() - make_interval(secs => $3::double precision)
+FOR UPDATE
+`
+
+type LockEmptiedSpaceKeyParams struct {
+	OwnerGrn    string
+	Version     int32
+	KeepSeconds float64
+}
+
+// A version no row was under for at least @keep_seconds, held against
+// the writers that hold it.
+func (q *Queries) LockEmptiedSpaceKey(ctx context.Context, arg LockEmptiedSpaceKeyParams) (int32, error) {
+	row := q.db.QueryRow(ctx, lockEmptiedSpaceKey, arg.OwnerGrn, arg.Version, arg.KeepSeconds)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
 const lockMeeting = `-- name: LockMeeting :one
-SELECT m.id, m.room_id, m.page_id, p.title, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
+SELECT m.id, m.room_id, m.page_id, p.title, p.title_sealed, p.key_version, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
        m.started_at, m.ended_at
 FROM cowork_meetings m JOIN cowork_nodes p ON p.id = m.page_id
 WHERE m.room_id = $1 AND m.id = $2
@@ -2769,14 +3270,16 @@ type LockMeetingParams struct {
 }
 
 type LockMeetingRow struct {
-	ID        pgtype.UUID
-	RoomID    pgtype.UUID
-	PageID    pgtype.UUID
-	Title     string
-	NoteTaker string
-	StartedBy string
-	StartedAt pgtype.Timestamptz
-	EndedAt   pgtype.Timestamptz
+	ID          pgtype.UUID
+	RoomID      pgtype.UUID
+	PageID      pgtype.UUID
+	Title       string
+	TitleSealed []byte
+	KeyVersion  int32
+	NoteTaker   string
+	StartedBy   string
+	StartedAt   pgtype.Timestamptz
+	EndedAt     pgtype.Timestamptz
 }
 
 func (q *Queries) LockMeeting(ctx context.Context, arg LockMeetingParams) (LockMeetingRow, error) {
@@ -2787,12 +3290,25 @@ func (q *Queries) LockMeeting(ctx context.Context, arg LockMeetingParams) (LockM
 		&i.RoomID,
 		&i.PageID,
 		&i.Title,
+		&i.TitleSealed,
+		&i.KeyVersion,
 		&i.NoteTaker,
 		&i.StartedBy,
 		&i.StartedAt,
 		&i.EndedAt,
 	)
 	return i, err
+}
+
+const lockMemoryPage = `-- name: LockMemoryPage :one
+SELECT id FROM cowork_nodes WHERE org_grn = $1 AND reserved = 'memory' FOR UPDATE
+`
+
+func (q *Queries) LockMemoryPage(ctx context.Context, orgGrn string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockMemoryPage, orgGrn)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockMoves = `-- name: LockMoves :exec
@@ -2813,10 +3329,13 @@ func (q *Queries) LockMoves(ctx context.Context, orgGrn string) error {
 }
 
 const lockNode = `-- name: LockNode :one
-SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet, n.links, n.trashed_at,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce((SELECT f.media_type FROM cowork_files f WHERE f.node_id = n.id), '')::text AS media_type,
-       coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
+       (SELECT f.media_type_sealed FROM cowork_files f WHERE f.node_id = n.id) AS media_type_sealed,
+       coalesce((SELECT f.key_version FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_key_version,
+       coalesce((SELECT coalesce(octet_length(f.data_sealed), octet_length(f.data)) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.id = $2
 FOR NO KEY UPDATE OF n
@@ -2828,25 +3347,34 @@ type LockNodeParams struct {
 }
 
 type LockNodeRow struct {
-	ID         pgtype.UUID
-	ParentID   pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Reserved   pgtype.Text
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	TrashedAt  pgtype.Timestamptz
-	AuthorGrn  string
-	EditorGrn  string
-	Version    int32
-	Size       int64
-	CreatedAt  pgtype.Timestamptz
-	ChangedAt  pgtype.Timestamptz
-	MediaType  string
-	FileBytes  int32
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
 }
 
 // A page locked to be changed. The lock lets a write of another page
@@ -2866,6 +3394,13 @@ func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow
 		&i.Properties,
 		&i.Sheet,
 		&i.Links,
+		&i.KeyVersion,
+		&i.TitleSealed,
+		&i.BodySealed,
+		&i.PropertiesSealed,
+		&i.SheetSealed,
+		&i.LinksSealed,
+		&i.HasBody,
 		&i.TrashedAt,
 		&i.AuthorGrn,
 		&i.EditorGrn,
@@ -2874,6 +3409,8 @@ func (q *Queries) LockNode(ctx context.Context, arg LockNodeParams) (LockNodeRow
 		&i.CreatedAt,
 		&i.ChangedAt,
 		&i.MediaType,
+		&i.MediaTypeSealed,
+		&i.FileKeyVersion,
 		&i.FileBytes,
 	)
 	return i, err
@@ -2897,15 +3434,34 @@ func (q *Queries) LockNodeToDelete(ctx context.Context, arg LockNodeToDeletePara
 }
 
 const lockPageForHistory = `-- name: LockPageForHistory :one
-SELECT id FROM cowork_nodes WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED
+SELECT org_grn FROM cowork_nodes WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED
 `
 
 // A page locked to forget its past, no row where a write holds it.
-func (q *Queries) LockPageForHistory(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+func (q *Queries) LockPageForHistory(ctx context.Context, id pgtype.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, lockPageForHistory, id)
-	var id_2 pgtype.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
+	var org_grn string
+	err := row.Scan(&org_grn)
+	return org_grn, err
+}
+
+const lockSpaceKey = `-- name: LockSpaceKey :one
+SELECT version, wrapped FROM cowork_space_keys WHERE owner_grn = $1::text
+ORDER BY version DESC LIMIT 1 FOR KEY SHARE
+`
+
+type LockSpaceKeyRow struct {
+	Version int32
+	Wrapped string
+}
+
+// The key an owner's writes seal under, held until the transaction ends
+// so that it is not deleted under what the transaction writes.
+func (q *Queries) LockSpaceKey(ctx context.Context, ownerGrn string) (LockSpaceKeyRow, error) {
+	row := q.db.QueryRow(ctx, lockSpaceKey, ownerGrn)
+	var i LockSpaceKeyRow
+	err := row.Scan(&i.Version, &i.Wrapped)
+	return i, err
 }
 
 const lockSubtree = `-- name: LockSubtree :many
@@ -2947,6 +3503,24 @@ func (q *Queries) LockSubtree(ctx context.Context, arg LockSubtreeParams) ([]pgt
 	return items, nil
 }
 
+const markSpaceKeyEmptied = `-- name: MarkSpaceKeyEmptied :exec
+UPDATE cowork_space_keys
+SET emptied_at = CASE WHEN $1::boolean THEN coalesce(emptied_at, now()) END
+WHERE owner_grn = $2::text AND version = $3 AND (emptied_at IS NULL) = $1::boolean
+`
+
+type MarkSpaceKeyEmptiedParams struct {
+	Empty    bool
+	OwnerGrn string
+	Version  int32
+}
+
+// When no row was left under the version, unset where one is.
+func (q *Queries) MarkSpaceKeyEmptied(ctx context.Context, arg MarkSpaceKeyEmptiedParams) error {
+	_, err := q.db.Exec(ctx, markSpaceKeyEmptied, arg.Empty, arg.OwnerGrn, arg.Version)
+	return err
+}
+
 const markTrashed = `-- name: MarkTrashed :exec
 UPDATE cowork_nodes
 SET editor_grn = $1, version = version + 1, changed_at = now()
@@ -2964,27 +3538,36 @@ func (q *Queries) MarkTrashed(ctx context.Context, arg MarkTrashedParams) error 
 	return err
 }
 
+const memoryPageID = `-- name: MemoryPageID :one
+SELECT id FROM cowork_nodes WHERE org_grn = $1 AND reserved = 'memory'
+`
+
+func (q *Queries) MemoryPageID(ctx context.Context, orgGrn string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, memoryPageID, orgGrn)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const movePage = `-- name: MovePage :exec
 UPDATE cowork_nodes
-SET parent_id = $1, position = $2, properties = $3, editor_grn = $4,
+SET parent_id = $1, position = $2, editor_grn = $3,
     version = version + 1, changed_at = now()
-WHERE org_grn = $5 AND id = $6
+WHERE org_grn = $4 AND id = $5
 `
 
 type MovePageParams struct {
-	Parent     pgtype.UUID
-	Position   string
-	Properties []byte
-	EditorGrn  string
-	OrgGrn     string
-	ID         pgtype.UUID
+	Parent    pgtype.UUID
+	Position  string
+	EditorGrn string
+	OrgGrn    string
+	ID        pgtype.UUID
 }
 
 func (q *Queries) MovePage(ctx context.Context, arg MovePageParams) error {
 	_, err := q.db.Exec(ctx, movePage,
 		arg.Parent,
 		arg.Position,
-		arg.Properties,
 		arg.EditorGrn,
 		arg.OrgGrn,
 		arg.ID,
@@ -3009,7 +3592,7 @@ func (q *Queries) NodeListedOnly(ctx context.Context, arg NodeListedOnlyParams) 
 }
 
 const nodeSheets = `-- name: NodeSheets :many
-SELECT id, sheet FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
+SELECT id, sheet, sheet_sealed, key_version FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
 `
 
 type NodeSheetsParams struct {
@@ -3018,8 +3601,10 @@ type NodeSheetsParams struct {
 }
 
 type NodeSheetsRow struct {
-	ID    pgtype.UUID
-	Sheet []byte
+	ID          pgtype.UUID
+	Sheet       []byte
+	SheetSealed []byte
+	KeyVersion  int32
 }
 
 func (q *Queries) NodeSheets(ctx context.Context, arg NodeSheetsParams) ([]NodeSheetsRow, error) {
@@ -3031,7 +3616,12 @@ func (q *Queries) NodeSheets(ctx context.Context, arg NodeSheetsParams) ([]NodeS
 	var items []NodeSheetsRow
 	for rows.Next() {
 		var i NodeSheetsRow
-		if err := rows.Scan(&i.ID, &i.Sheet); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sheet,
+			&i.SheetSealed,
+			&i.KeyVersion,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3078,11 +3668,12 @@ func (q *Queries) NodesReach(ctx context.Context, arg NodesReachParams) ([]Nodes
 }
 
 const openVersion = `-- name: OpenVersion :one
-SELECT v.kind, v.opened_at::timestamptz AS opened_at, coalesce(p.body, '')::text AS body_before
+SELECT v.kind, v.opened_at::timestamptz AS opened_at, coalesce(p.version, 0)::integer AS before,
+       coalesce(p.body, '')::text AS body_before, p.body_sealed, coalesce(p.key_version, 0)::integer AS key_version
 FROM cowork_node_versions v
-LEFT JOIN LATERAL (SELECT b.body FROM cowork_node_versions b WHERE b.node_id = v.node_id AND b.version < v.version
+LEFT JOIN LATERAL (SELECT b.version, b.body, b.body_sealed, b.key_version FROM cowork_node_versions b WHERE b.node_id = v.node_id AND b.version < v.version
                    ORDER BY b.version DESC LIMIT 1) p ON true
-WHERE v.node_id = $1 AND v.version = $2 AND v.name IS NULL
+WHERE v.node_id = $1 AND v.version = $2
   AND v.opened_at > clock_timestamp() - $3::double precision * interval '1 second'
 `
 
@@ -3095,7 +3686,10 @@ type OpenVersionParams struct {
 type OpenVersionRow struct {
 	Kind       string
 	OpenedAt   pgtype.Timestamptz
+	Before     int32
 	BodyBefore string
+	BodySealed []byte
+	KeyVersion int32
 }
 
 // The automatic version of a page later changes are still taken into,
@@ -3104,8 +3698,39 @@ type OpenVersionRow struct {
 func (q *Queries) OpenVersion(ctx context.Context, arg OpenVersionParams) (OpenVersionRow, error) {
 	row := q.db.QueryRow(ctx, openVersion, arg.NodeID, arg.Version, arg.LastsSeconds)
 	var i OpenVersionRow
-	err := row.Scan(&i.Kind, &i.OpenedAt, &i.BodyBefore)
+	err := row.Scan(
+		&i.Kind,
+		&i.OpenedAt,
+		&i.Before,
+		&i.BodyBefore,
+		&i.BodySealed,
+		&i.KeyVersion,
+	)
 	return i, err
+}
+
+const orgsWithoutSpaceKey = `-- name: OrgsWithoutSpaceKey :many
+SELECT o.grn FROM orgs o WHERE NOT EXISTS (SELECT 1 FROM cowork_space_keys k WHERE k.owner_grn = o.grn) ORDER BY o.grn
+`
+
+func (q *Queries) OrgsWithoutSpaceKey(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, orgsWithoutSpaceKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const ownNodes = `-- name: OwnNodes :many
@@ -3143,12 +3768,12 @@ func (q *Queries) OwnNodes(ctx context.Context, arg OwnNodesParams) ([]pgtype.UU
 
 const pageAncestors = `-- name: PageAncestors :many
 WITH RECURSIVE up AS (
-    SELECT p.id, p.parent_id, p.reserved, p.title, 1 AS depth FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
+    SELECT p.id, p.parent_id, p.reserved, p.title, p.title_sealed, p.key_version, 1 AS depth FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
     WHERE c.org_grn = $1 AND c.id = $2
     UNION ALL
-    SELECT p.id, p.parent_id, p.reserved, p.title, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+    SELECT p.id, p.parent_id, p.reserved, p.title, p.title_sealed, p.key_version, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
 )
-SELECT id, reserved, title FROM up ORDER BY depth
+SELECT id, reserved, title, title_sealed, key_version FROM up ORDER BY depth
 `
 
 type PageAncestorsParams struct {
@@ -3157,9 +3782,11 @@ type PageAncestorsParams struct {
 }
 
 type PageAncestorsRow struct {
-	ID       pgtype.UUID
-	Reserved pgtype.Text
-	Title    string
+	ID          pgtype.UUID
+	Reserved    pgtype.Text
+	Title       string
+	TitleSealed []byte
+	KeyVersion  int32
 }
 
 // The pages above a page, the nearest first.
@@ -3172,7 +3799,13 @@ func (q *Queries) PageAncestors(ctx context.Context, arg PageAncestorsParams) ([
 	var items []PageAncestorsRow
 	for rows.Next() {
 		var i PageAncestorsRow
-		if err := rows.Scan(&i.ID, &i.Reserved, &i.Title); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reserved,
+			&i.Title,
+			&i.TitleSealed,
+			&i.KeyVersion,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3378,34 +4011,48 @@ func (q *Queries) PutCopyShare(ctx context.Context, arg PutCopyShareParams) erro
 }
 
 const putLiveCheckpoint = `-- name: PutLiveCheckpoint :exec
-INSERT INTO cowork_live_checkpoints (node_id, revision, state) VALUES ($1, $2, $3)
+INSERT INTO cowork_live_checkpoints (node_id, revision, state, key_version) VALUES ($1, $2, $3, $4)
 ON CONFLICT (node_id, revision) DO NOTHING
 `
 
 type PutLiveCheckpointParams struct {
-	NodeID   pgtype.UUID
-	Revision int64
-	State    []byte
+	NodeID     pgtype.UUID
+	Revision   int64
+	State      []byte
+	KeyVersion int32
 }
 
 func (q *Queries) PutLiveCheckpoint(ctx context.Context, arg PutLiveCheckpointParams) error {
-	_, err := q.db.Exec(ctx, putLiveCheckpoint, arg.NodeID, arg.Revision, arg.State)
+	_, err := q.db.Exec(ctx, putLiveCheckpoint,
+		arg.NodeID,
+		arg.Revision,
+		arg.State,
+		arg.KeyVersion,
+	)
 	return err
 }
 
 const putNodeFile = `-- name: PutNodeFile :exec
-INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, $2, $3)
-ON CONFLICT (node_id) DO UPDATE SET media_type = EXCLUDED.media_type, data = EXCLUDED.data
+INSERT INTO cowork_files (node_id, media_type, data, key_version, media_type_sealed, data_sealed)
+VALUES ($1, '', '', $2, $3, $4)
+ON CONFLICT (node_id) DO UPDATE SET media_type = '', data = '', key_version = EXCLUDED.key_version,
+    media_type_sealed = EXCLUDED.media_type_sealed, data_sealed = EXCLUDED.data_sealed
 `
 
 type PutNodeFileParams struct {
-	NodeID    pgtype.UUID
-	MediaType string
-	Data      []byte
+	NodeID          pgtype.UUID
+	KeyVersion      int32
+	MediaTypeSealed []byte
+	DataSealed      []byte
 }
 
 func (q *Queries) PutNodeFile(ctx context.Context, arg PutNodeFileParams) error {
-	_, err := q.db.Exec(ctx, putNodeFile, arg.NodeID, arg.MediaType, arg.Data)
+	_, err := q.db.Exec(ctx, putNodeFile,
+		arg.NodeID,
+		arg.KeyVersion,
+		arg.MediaTypeSealed,
+		arg.DataSealed,
+	)
 	return err
 }
 
@@ -3464,24 +4111,8 @@ func (q *Queries) PutNotices(ctx context.Context, arg PutNoticesParams) error {
 	return err
 }
 
-const putVersionName = `-- name: PutVersionName :exec
-UPDATE cowork_node_versions SET name = $1, opened_at = NULL WHERE node_id = $2 AND version = $3
-`
-
-type PutVersionNameParams struct {
-	Name    []byte
-	NodeID  pgtype.UUID
-	Version int32
-}
-
-// Names a version, which closes it: later changes make their own.
-func (q *Queries) PutVersionName(ctx context.Context, arg PutVersionNameParams) error {
-	_, err := q.db.Exec(ctx, putVersionName, arg.Name, arg.NodeID, arg.Version)
-	return err
-}
-
 const readChildProperties = `-- name: ReadChildProperties :many
-SELECT id, properties FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id
+SELECT id, properties, properties_sealed, key_version FROM cowork_nodes WHERE org_grn = $1 AND parent_id = $2 ORDER BY id
 `
 
 type ReadChildPropertiesParams struct {
@@ -3490,8 +4121,10 @@ type ReadChildPropertiesParams struct {
 }
 
 type ReadChildPropertiesRow struct {
-	ID         pgtype.UUID
-	Properties []byte
+	ID               pgtype.UUID
+	Properties       []byte
+	PropertiesSealed []byte
+	KeyVersion       int32
 }
 
 func (q *Queries) ReadChildProperties(ctx context.Context, arg ReadChildPropertiesParams) ([]ReadChildPropertiesRow, error) {
@@ -3503,7 +4136,12 @@ func (q *Queries) ReadChildProperties(ctx context.Context, arg ReadChildProperti
 	var items []ReadChildPropertiesRow
 	for rows.Next() {
 		var i ReadChildPropertiesRow
-		if err := rows.Scan(&i.ID, &i.Properties); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Properties,
+			&i.PropertiesSealed,
+			&i.KeyVersion,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3516,8 +4154,8 @@ func (q *Queries) ReadChildProperties(ctx context.Context, arg ReadChildProperti
 
 const refreshCopySize = `-- name: RefreshCopySize :one
 UPDATE cowork_copies
-SET size = octet_length(name) + octet_length(body)
-         + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
+SET size = coalesce(octet_length(name_sealed), octet_length(name)) + coalesce(octet_length(body_sealed), octet_length(body))
+         + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body))) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
 WHERE cowork_copies.id = $1
 RETURNING size
 `
@@ -3532,8 +4170,10 @@ func (q *Queries) RefreshCopySize(ctx context.Context, id pgtype.UUID) (int64, e
 
 const refreshNodeSize = `-- name: RefreshNodeSize :one
 UPDATE cowork_nodes
-SET size = octet_length(title) + octet_length(body) + octet_length(properties::text) + coalesce(octet_length(sheet::text), 0)
-         + coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = cowork_nodes.id), 0)
+SET size = CASE WHEN key_version > 0
+                THEN octet_length(title_sealed) + octet_length(body_sealed) + octet_length(properties_sealed) + octet_length(sheet_sealed)
+                ELSE octet_length(title) + octet_length(body) + octet_length(properties::text) + coalesce(octet_length(sheet::text), 0) END
+         + coalesce((SELECT coalesce(octet_length(f.data_sealed), octet_length(f.data)) FROM cowork_files f WHERE f.node_id = cowork_nodes.id), 0)
 WHERE id = $1
 RETURNING size
 `
@@ -3584,8 +4224,32 @@ func (q *Queries) RevokeSubtreePublications(ctx context.Context, arg RevokeSubtr
 	return err
 }
 
+const rewrapSpaceKey = `-- name: RewrapSpaceKey :execrows
+UPDATE cowork_space_keys SET wrapped = $1 WHERE owner_grn = $2::text AND version = $3 AND wrapped = $4
+`
+
+type RewrapSpaceKeyParams struct {
+	Wrapped  string
+	OwnerGrn string
+	Version  int32
+	Was      string
+}
+
+func (q *Queries) RewrapSpaceKey(ctx context.Context, arg RewrapSpaceKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rewrapSpaceKey,
+		arg.Wrapped,
+		arg.OwnerGrn,
+		arg.Version,
+		arg.Was,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const roomMessages = `-- name: RoomMessages :many
-SELECT id, seq, sender_grn, body, sent_at FROM cowork_room_messages
+SELECT id, seq, sender_grn, body, body_sealed, key_version, sent_at FROM cowork_room_messages
 WHERE room_id = $1 AND ($2::bigint = 0 OR seq < $2)
 ORDER BY seq DESC LIMIT $3
 `
@@ -3597,11 +4261,13 @@ type RoomMessagesParams struct {
 }
 
 type RoomMessagesRow struct {
-	ID        pgtype.UUID
-	Seq       pgtype.Int8
-	SenderGrn string
-	Body      string
-	SentAt    pgtype.Timestamptz
+	ID         pgtype.UUID
+	Seq        pgtype.Int8
+	SenderGrn  string
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
+	SentAt     pgtype.Timestamptz
 }
 
 // A page of a room read newest first, one more than a page long, so the
@@ -3621,6 +4287,8 @@ func (q *Queries) RoomMessages(ctx context.Context, arg RoomMessagesParams) ([]R
 			&i.Seq,
 			&i.SenderGrn,
 			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
 			&i.SentAt,
 		); err != nil {
 			return nil, err
@@ -3677,12 +4345,13 @@ func (q *Queries) RoomParticipants(ctx context.Context, arg RoomParticipantsPara
 }
 
 const saidChanges = `-- name: SaidChanges :many
-SELECT version, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, at
+SELECT id, version, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, key_version, at
 FROM cowork_changes WHERE node_id = $1 AND (cause IS NOT NULL OR note IS NOT NULL)
 ORDER BY version, seq
 `
 
 type SaidChangesRow struct {
+	ID             pgtype.UUID
 	Version        int32
 	ByGrn          string
 	Cause          pgtype.Text
@@ -3691,6 +4360,7 @@ type SaidChangesRow struct {
 	CauseAt        pgtype.Timestamptz
 	CausePrincipal pgtype.Text
 	Note           []byte
+	KeyVersion     int32
 	At             pgtype.Timestamptz
 }
 
@@ -3705,6 +4375,7 @@ func (q *Queries) SaidChanges(ctx context.Context, nodeID pgtype.UUID) ([]SaidCh
 	for rows.Next() {
 		var i SaidChangesRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Version,
 			&i.ByGrn,
 			&i.Cause,
@@ -3713,6 +4384,7 @@ func (q *Queries) SaidChanges(ctx context.Context, nodeID pgtype.UUID) ([]SaidCh
 			&i.CauseAt,
 			&i.CausePrincipal,
 			&i.Note,
+			&i.KeyVersion,
 			&i.At,
 		); err != nil {
 			return nil, err
@@ -3731,9 +4403,10 @@ WITH RECURSIVE mem AS (
     UNION ALL
     SELECT c.id FROM cowork_nodes c JOIN mem ON c.parent_id = mem.id
 )
-SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet, n.links, n.trashed_at,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       ''::text AS media_type, 0::integer AS file_bytes
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes
 FROM cowork_nodes n
 WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
   AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
@@ -3750,25 +4423,34 @@ type ScanPagesParams struct {
 }
 
 type ScanPagesRow struct {
-	ID         pgtype.UUID
-	ParentID   pgtype.UUID
-	Position   string
-	Title      string
-	Kind       string
-	Reserved   pgtype.Text
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	TrashedAt  pgtype.Timestamptz
-	AuthorGrn  string
-	EditorGrn  string
-	Version    int32
-	Size       int64
-	CreatedAt  pgtype.Timestamptz
-	ChangedAt  pgtype.Timestamptz
-	MediaType  string
-	FileBytes  int32
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
 }
 
 // The pages outside the trash and the bots' memory, the latest change
@@ -3800,6 +4482,13 @@ func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPag
 			&i.Properties,
 			&i.Sheet,
 			&i.Links,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.LinksSealed,
+			&i.HasBody,
 			&i.TrashedAt,
 			&i.AuthorGrn,
 			&i.EditorGrn,
@@ -3808,6 +4497,8 @@ func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPag
 			&i.CreatedAt,
 			&i.ChangedAt,
 			&i.MediaType,
+			&i.MediaTypeSealed,
+			&i.FileKeyVersion,
 			&i.FileBytes,
 		); err != nil {
 			return nil, err
@@ -3818,6 +4509,41 @@ func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPag
 		return nil, err
 	}
 	return items, nil
+}
+
+const setNodeContent = `-- name: SetNodeContent :exec
+UPDATE cowork_nodes
+SET title = '', body = '', properties = '{}', sheet = NULL, links = '{}',
+    key_version = $1, title_sealed = $2, body_sealed = $3, properties_sealed = $4,
+    sheet_sealed = $5, links_sealed = $6
+WHERE org_grn = $7 AND id = $8
+`
+
+type SetNodeContentParams struct {
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	OrgGrn           string
+	ID               pgtype.UUID
+}
+
+// What a page says, written under one key version, its version and its
+// times as they were.
+func (q *Queries) SetNodeContent(ctx context.Context, arg SetNodeContentParams) error {
+	_, err := q.db.Exec(ctx, setNodeContent,
+		arg.KeyVersion,
+		arg.TitleSealed,
+		arg.BodySealed,
+		arg.PropertiesSealed,
+		arg.SheetSealed,
+		arg.LinksSealed,
+		arg.OrgGrn,
+		arg.ID,
+	)
+	return err
 }
 
 const setNodeListedOnly = `-- name: SetNodeListedOnly :exec
@@ -3832,6 +4558,43 @@ type SetNodeListedOnlyParams struct {
 
 func (q *Queries) SetNodeListedOnly(ctx context.Context, arg SetNodeListedOnlyParams) error {
 	_, err := q.db.Exec(ctx, setNodeListedOnly, arg.ListedOnly, arg.ID, arg.OrgGrn)
+	return err
+}
+
+const setNodeVersion = `-- name: SetNodeVersion :exec
+UPDATE cowork_node_versions
+SET title = '', body = '', properties = '{}', sheet = NULL, size = $1, opened_at = NULL,
+    key_version = $2, title_sealed = $3, body_sealed = $4, properties_sealed = $5,
+    sheet_sealed = $6, name = $7
+WHERE node_id = $8 AND version = $9
+`
+
+type SetNodeVersionParams struct {
+	Size             int64
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	Name             []byte
+	NodeID           pgtype.UUID
+	Version          int32
+}
+
+// Writes a version under one key version with its name, and closes it:
+// later changes make their own.
+func (q *Queries) SetNodeVersion(ctx context.Context, arg SetNodeVersionParams) error {
+	_, err := q.db.Exec(ctx, setNodeVersion,
+		arg.Size,
+		arg.KeyVersion,
+		arg.TitleSealed,
+		arg.BodySealed,
+		arg.PropertiesSealed,
+		arg.SheetSealed,
+		arg.Name,
+		arg.NodeID,
+		arg.Version,
+	)
 	return err
 }
 
@@ -4044,51 +4807,6 @@ func (q *Queries) Subtree(ctx context.Context, arg SubtreeParams) ([]SubtreeRow,
 	return items, nil
 }
 
-const takeDueWakes = `-- name: TakeDueWakes :many
-WITH taken AS (
-    DELETE FROM cowork_wakes w
-    WHERE w.id IN (
-        SELECT d.id FROM cowork_wakes d WHERE d.at <= now() ORDER BY d.at LIMIT $1 FOR UPDATE SKIP LOCKED
-    )
-    RETURNING w.node_id, w.who, w.at
-)
-SELECT n.org_grn, t.node_id, t.who, t.at FROM taken t JOIN cowork_nodes n ON n.id = t.node_id
-`
-
-type TakeDueWakesRow struct {
-	OrgGrn string
-	NodeID pgtype.UUID
-	Who    string
-	At     pgtype.Timestamptz
-}
-
-// The wakes whose time came, each deleted as it is taken, so that two
-// processes never take one (ADR-0295).
-func (q *Queries) TakeDueWakes(ctx context.Context, max int32) ([]TakeDueWakesRow, error) {
-	rows, err := q.db.Query(ctx, takeDueWakes, max)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []TakeDueWakesRow
-	for rows.Next() {
-		var i TakeDueWakesRow
-		if err := rows.Scan(
-			&i.OrgGrn,
-			&i.NodeID,
-			&i.Who,
-			&i.At,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const touchNodeFile = `-- name: TouchNodeFile :exec
 UPDATE cowork_nodes
 SET editor_grn = $1, version = version + 1, changed_at = now()
@@ -4213,24 +4931,27 @@ func (q *Queries) UnpinNode(ctx context.Context, arg UnpinNodeParams) error {
 
 const updateCopy = `-- name: UpdateCopy :exec
 UPDATE cowork_copies
-SET name = $1, body = $2, editor_grn = $3, version = version + 1, changed_at = now(),
-    synced_at = CASE WHEN $4::boolean THEN now() ELSE synced_at END
-WHERE id = $5
+SET name = '', body = '', key_version = $1, name_sealed = $2, body_sealed = $3,
+    editor_grn = $4, version = version + 1, changed_at = now(),
+    synced_at = CASE WHEN $5::boolean THEN now() ELSE synced_at END
+WHERE id = $6
 `
 
 type UpdateCopyParams struct {
-	Name      string
-	Body      string
-	EditorGrn string
-	Synced    bool
-	ID        pgtype.UUID
+	KeyVersion int32
+	NameSealed []byte
+	BodySealed []byte
+	EditorGrn  string
+	Synced     bool
+	ID         pgtype.UUID
 }
 
 // A new version of a copy; synced is set when its owner's PC sent it.
 func (q *Queries) UpdateCopy(ctx context.Context, arg UpdateCopyParams) error {
 	_, err := q.db.Exec(ctx, updateCopy,
-		arg.Name,
-		arg.Body,
+		arg.KeyVersion,
+		arg.NameSealed,
+		arg.BodySealed,
 		arg.EditorGrn,
 		arg.Synced,
 		arg.ID,
@@ -4240,31 +4961,35 @@ func (q *Queries) UpdateCopy(ctx context.Context, arg UpdateCopyParams) error {
 
 const updateNode = `-- name: UpdateNode :one
 UPDATE cowork_nodes
-SET title = $1, body = $2, properties = $3, sheet = $4, links = $5,
-    editor_grn = $6, version = $7, changed_at = now()
-WHERE org_grn = $8 AND id = $9
+SET title = '', body = '', properties = '{}', sheet = NULL, links = '{}',
+    key_version = $1, title_sealed = $2, body_sealed = $3, properties_sealed = $4,
+    sheet_sealed = $5, links_sealed = $6,
+    editor_grn = $7, version = $8, changed_at = now()
+WHERE org_grn = $9 AND id = $10
 RETURNING changed_at
 `
 
 type UpdateNodeParams struct {
-	Title      string
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	Links      []string
-	EditorGrn  string
-	Version    int32
-	OrgGrn     string
-	ID         pgtype.UUID
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	EditorGrn        string
+	Version          int32
+	OrgGrn           string
+	ID               pgtype.UUID
 }
 
 func (q *Queries) UpdateNode(ctx context.Context, arg UpdateNodeParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, updateNode,
-		arg.Title,
-		arg.Body,
-		arg.Properties,
-		arg.Sheet,
-		arg.Links,
+		arg.KeyVersion,
+		arg.TitleSealed,
+		arg.BodySealed,
+		arg.PropertiesSealed,
+		arg.SheetSealed,
+		arg.LinksSealed,
 		arg.EditorGrn,
 		arg.Version,
 		arg.OrgGrn,
@@ -4332,7 +5057,8 @@ func (q *Queries) VersionAuthors(ctx context.Context, nodeID pgtype.UUID) ([]Ver
 }
 
 const versionFrom = `-- name: VersionFrom :one
-SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet, v.editor_grn, v.name, v.at
+SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
+       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at
 FROM cowork_node_versions v WHERE v.node_id = $1 AND v.version >= $2
 ORDER BY v.version LIMIT 1
 `
@@ -4343,16 +5069,22 @@ type VersionFromParams struct {
 }
 
 type VersionFromRow struct {
-	Version    int32
-	Kind       string
-	Title      string
-	ParentID   pgtype.UUID
-	Body       string
-	Properties []byte
-	Sheet      []byte
-	EditorGrn  string
-	Name       []byte
-	At         pgtype.Timestamptz
+	Version          int32
+	Kind             string
+	Title            string
+	ParentID         pgtype.UUID
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	HasBody          bool
+	EditorGrn        string
+	Name             []byte
+	At               pgtype.Timestamptz
 }
 
 // The first version kept at version or after it.
@@ -4367,6 +5099,12 @@ func (q *Queries) VersionFrom(ctx context.Context, arg VersionFromParams) (Versi
 		&i.Body,
 		&i.Properties,
 		&i.Sheet,
+		&i.KeyVersion,
+		&i.TitleSealed,
+		&i.BodySealed,
+		&i.PropertiesSealed,
+		&i.SheetSealed,
+		&i.HasBody,
 		&i.EditorGrn,
 		&i.Name,
 		&i.At,

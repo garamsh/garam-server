@@ -1,0 +1,6 @@
+# No Transit key. The render must refuse and name
+# api.transit.coworkKey: garam refuses to start holding part of the
+# setting (ADR-0379), so the render refuses first.
+api:
+  transit:
+    coworkKey: ""

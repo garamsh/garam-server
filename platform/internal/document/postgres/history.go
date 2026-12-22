@@ -12,6 +12,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // historyPages is how many pages one read of those with a past to
@@ -41,9 +43,9 @@ func (s *Store) ForgetHistory(ctx context.Context, every time.Duration) {
 // own. A page a write holds, or whose text cannot be read, is left for
 // the next time.
 func (s *Store) ForgetPast(ctx context.Context) error {
-	after := zeroID
+	after, reads := zeroID, s.reads()
 	for {
-		pages, err := s.q.PagesPastHistory(ctx, db.PagesPastHistoryParams{
+		pages, err := reads.PagesPastHistory(ctx, db.PagesPastHistoryParams{
 			LastsSeconds: document.HistoryLasts.Seconds(), After: after, Max: historyPages,
 		})
 		if err != nil {
@@ -51,8 +53,10 @@ func (s *Store) ForgetPast(ctx context.Context) error {
 		}
 		for _, id := range pages {
 			after = id
-			if err := s.plain(ctx, "forget a page's past", func(q *db.Queries) error { return s.forget(ctx, q, id) }); err != nil {
-				if ctx.Err() != nil {
+			if err := s.plain(ctx, "forget a page's past", func(q *queries) error { return s.forget(ctx, q, id) }); err != nil {
+				// While the root key cannot be reached, no other page's past
+				// is read either.
+				if ctx.Err() != nil || errorx.IsKind(err, errorx.KindUnavailable) {
 					return err
 				}
 				slog.WarnContext(ctx, "a page's past was not forgotten",
@@ -68,11 +72,17 @@ func (s *Store) ForgetPast(ctx context.Context) error {
 // forget deletes a page's updates up to the last one past
 // document.HistoryLasts, and keeps the state they made, which the later
 // ones go on from.
-func (s *Store) forget(ctx context.Context, q *db.Queries, pid pgtype.UUID) error {
-	if _, err := q.LockPageForHistory(ctx, pid); errors.Is(err, pgx.ErrNoRows) {
+func (s *Store) forget(ctx context.Context, q *queries, pid pgtype.UUID) error {
+	owner, err := q.LockPageForHistory(ctx, pid)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
-	} else if err != nil {
+	}
+	if err != nil {
 		return pgxerr.Classify(err, "lock page", nil, nil)
+	}
+	org, err := grn.Parse(owner)
+	if err != nil {
+		return errorx.Wrap(err, "read whose page it is", errorx.KindInternal)
 	}
 	cut, err := q.HistoryCut(ctx, db.HistoryCutParams{NodeID: pid, LastsSeconds: document.HistoryLasts.Seconds()})
 	if err != nil {
@@ -85,7 +95,7 @@ func (s *Store) forget(ctx context.Context, q *db.Queries, pid pgtype.UUID) erro
 	if err != nil {
 		return pgxerr.Classify(err, "read the live state", nil, nil)
 	}
-	switch at, err := stateAt(ctx, q, pid, cut); {
+	switch at, err := stateAt(ctx, q, org, pid, cut); {
 	case errors.Is(err, document.ErrHistory) && cut <= held.Revision:
 		// A server from before updates were kept folded some away: what
 		// is left up to here leads to no later version.
@@ -97,12 +107,12 @@ func (s *Store) forget(ctx context.Context, q *db.Queries, pid pgtype.UUID) erro
 			return err
 		}
 		if cut > held.Revision {
-			err = q.FoldLiveState(ctx, db.FoldLiveStateParams{NodeID: pid, State: state, Revision: cut})
+			err = q.foldLiveState(ctx, org, pid, cut, state)
 		} else if cut < held.Revision {
-			err = q.PutLiveCheckpoint(ctx, db.PutLiveCheckpointParams{NodeID: pid, Revision: cut, State: state})
+			err = q.putLiveCheckpoint(ctx, org, pid, cut, state)
 		}
 		if err != nil {
-			return pgxerr.Classify(err, "keep the state a page's past made", nil, nil)
+			return err
 		}
 	}
 	if err := q.DeletePastUpdates(ctx, db.DeletePastUpdatesParams{NodeID: pid, Through: cut}); err != nil {
