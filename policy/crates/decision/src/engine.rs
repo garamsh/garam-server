@@ -9,7 +9,7 @@ use manifest::Manifests;
 use crate::decision::{Decision, Outcome, Reason};
 use crate::entity_source::{EntitySlice, EntitySource};
 use crate::error::Error;
-use crate::policy_source::{OrgGrn, OrgPolicies, PolicySource};
+use crate::policy_source::{OrgGrn, PolicySource};
 use crate::role_link::RoleLink;
 use crate::system_tier;
 
@@ -144,6 +144,11 @@ impl Engine {
         Ok(Policies(policies))
     }
 
+    /// Whether no organization `permit` reaches this principal.
+    pub(crate) fn holds_no_permit(principal: &EntityUid) -> bool {
+        NO_PERMIT.contains(&principal.type_name().to_string().as_str())
+    }
+
     /// Composes for one principal. No organization `permit` reaches an
     /// `Iam::Operator`, whose reach is its delegation alone (ADR-0146
     /// §A hosted operator's delegation), so its composition holds the
@@ -155,7 +160,7 @@ impl Engine {
         links: &[RoleLink],
         own: &[Policy],
     ) -> Result<Policies, Error> {
-        if !NO_PERMIT.contains(&principal.type_name().to_string().as_str()) {
+        if !Self::holds_no_permit(principal) {
             return self.compose(links, own);
         }
         let forbids: Vec<Policy> = own
@@ -185,7 +190,7 @@ impl Engine {
     /// Reads what a question needs from the service's own stores and
     /// decides it. No policy reaches a resource the store does not
     /// hold, and the system tier denies it.
-    pub async fn evaluate<P: PolicySource, E: EntitySource>(
+    pub async fn evaluate<P: PolicySource + Sync, E: EntitySource>(
         &self,
         policies: &P,
         entities: &E,
@@ -199,33 +204,10 @@ impl Engine {
             .slice(principal, resource)
             .await
             .map_err(Error::EntityRead)?;
-        let org_policies = match &slice.org {
-            Some(org) => policies.active(org).await.map_err(Error::PolicyRead)?,
-            None => OrgPolicies::default(),
-        };
-        // Named by the organization they came from: two organizations
-        // choose ids alone, and a shared id would fail the composition.
-        let sender_guardrails: Vec<Policy> = match self.sender_org(&request, &slice) {
-            Some(org) => policies
-                .active(&org)
-                .await
-                .map_err(Error::PolicyRead)?
-                .guardrails
-                .into_iter()
-                .map(|guardrail| {
-                    let id = PolicyId::new(format!("{org}/{}", guardrail.id()));
-                    guardrail.new_id(id)
-                })
-                .collect(),
-            None => Vec::new(),
-        };
-        let own = [
-            org_policies.guardrails.as_slice(),
-            org_policies.permits.as_slice(),
-            sender_guardrails.as_slice(),
-        ]
-        .concat();
-        let composed = self.compose_for(principal, &org_policies.links, &own)?;
+        let sender = self.sender_org(&request, &slice);
+        let composed = policies
+            .composed(self, principal, slice.org.as_ref(), sender.as_ref())
+            .await?;
         Ok(self.decide(&request, &composed, &slice.entities))
     }
 
