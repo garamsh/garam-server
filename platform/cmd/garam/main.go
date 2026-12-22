@@ -7,6 +7,11 @@ import (
 	"log/slog"
 	"os"
 
+	// The zone database is carried in the binary, so a time zone a
+	// request names is found in an image that holds none (a view's
+	// timeZone, ADR-0363).
+	_ "time/tzdata"
+
 	"github.com/garamsh/garam-server/platform/internal/cli"
 )
 

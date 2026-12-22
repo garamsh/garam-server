@@ -3,11 +3,14 @@ import type { Metadata } from "next";
 import { LocalTime } from "@/components/local-time";
 import Link from "next/link";
 
+import { getSession } from "@/features/auth";
 import { lookupMyOrgMail, slugFromGrn } from "@/features/orgs";
+import { tasksServed } from "@/features/orgs/actions";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
 
+import { Inbox } from "../../../_components/tasks/inbox";
 import { ListPage } from "../../../_components/templates/list-page";
 import { MailHeader } from "./_components/mail-header";
 
@@ -18,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams?: Promise<{ page?: string }>;
+  searchParams?: Promise<{ page?: string; tab?: string }>;
 };
 
 /**
@@ -31,23 +34,51 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const { org } = await params;
   // The page older than the one before it, by the token that page
   // answered.
-  const { page: older } = (await searchParams) ?? {};
+  const { page: older, tab } = (await searchParams) ?? {};
   const locale = await readLocale();
   const t = translator(locale);
-  const read = await lookupMyOrgMail(older);
+  const [read, served, session] = await Promise.all([
+    lookupMyOrgMail(older),
+    tasksServed(),
+    getSession(),
+  ]);
+  // Where the server holds tasks this is the person's Inbox, the
+  // organization's mail under its notices; elsewhere it is the mail.
+  const inbox = served && session.status === "signed-in";
+  const framed = (body: React.ReactNode, count?: number) =>
+    inbox ? (
+      <ListPage title={t("tasks.title")}>
+        <Inbox
+          person={session.user.grn}
+          initialTab={older || tab === "notices" ? "notices" : "tasks"}
+        >
+          <section
+            aria-label={t("orgMail.title")}
+            className="flex flex-col gap-4"
+          >
+            <h2 className="text-sm font-semibold text-muted-foreground">
+              {t("orgMail.title")}
+            </h2>
+            {body}
+          </section>
+        </Inbox>
+      </ListPage>
+    ) : (
+      <ListPage title={t("orgMail.title")} count={count}>
+        {body}
+      </ListPage>
+    );
 
   if (read.status !== "ok") {
-    return (
-      <ListPage title={t("orgMail.title")}>
-        <Banner
-          tone={read.status === "unreachable" ? "warn" : "info"}
-          title={t(
-            read.status === "unreachable"
-              ? "orgMail.unreachable"
-              : "orgMail.readRefused",
-          )}
-        />
-      </ListPage>
+    return framed(
+      <Banner
+        tone={read.status === "unreachable" ? "warn" : "info"}
+        title={t(
+          read.status === "unreachable"
+            ? "orgMail.unreachable"
+            : "orgMail.readRefused",
+        )}
+      />,
     );
   }
 
@@ -57,8 +88,8 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const olderHref = read.data.nextPageToken
     ? `${base}?${new URLSearchParams({ page: read.data.nextPageToken })}`
     : undefined;
-  return (
-    <ListPage title={t("orgMail.title")} count={mail.length}>
+  return framed(
+    <>
       {mail.length === 0 ? (
         <p role="note" className="text-muted-foreground">
           {t("orgMail.none")}
@@ -81,7 +112,10 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
       {(older || olderHref) && (
         <nav aria-label={t("orgMail.pages")} className="flex gap-4">
           {older && (
-            <Link className="underline" href={base}>
+            <Link
+              className="underline"
+              href={inbox ? `${base}?tab=notices` : base}
+            >
               {t("orgMail.newest")}
             </Link>
           )}
@@ -92,6 +126,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
           )}
         </nav>
       )}
-    </ListPage>
+    </>,
+    mail.length,
   );
 }

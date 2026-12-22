@@ -3,14 +3,22 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
+import type { CoworkPerson, CoworkTeam } from "@/features/orgs";
+import type { WirePage } from "@/features/orgs/actions";
+
 import { parseConsolePath } from "../navigation";
-import type { TreeNode } from "./types";
 
 /** What the Cowork route reported for the list column (ADR-0288). */
 export type ShellCowork = {
   org: string;
-  nodes: readonly TreeNode[];
-  pins: readonly TreeNode[];
+  /** Every page of the tree, without bodies. */
+  tree: WirePage[];
+  pins: WirePage[];
+  /** The bots' memory page, where the caller may read it. */
+  memory?: string;
+  people: CoworkPerson[];
+  teams: CoworkTeam[];
+  timeZone: string;
   mayWrite: boolean;
 };
 
@@ -22,6 +30,20 @@ const listeners = new Set<() => void>();
 function report(next: ShellCowork | null) {
   reported = next;
   for (const listener of listeners) listener();
+}
+
+/**
+ * Takes a page the reader may no longer read off the list column, until
+ * the route reports again.
+ */
+export function forgetShellPage(id: string) {
+  if (reported === null) return;
+  const others = (pages: WirePage[]) => pages.filter((page) => page.id !== id);
+  report({
+    ...reported,
+    tree: others(reported.tree),
+    pins: others(reported.pins),
+  });
 }
 
 function subscribe(listener: () => void): () => void {

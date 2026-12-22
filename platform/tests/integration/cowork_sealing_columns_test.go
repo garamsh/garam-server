@@ -1,0 +1,256 @@
+package integration_test
+
+import (
+	"context"
+	"encoding/json"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
+)
+
+// sealedInPlace are the columns of 000185, 000187 and 000188 that hold
+// their sealed values themselves (ADR-0379 decision 3).
+var sealedInPlace = []string{
+	"cowork_changes.note", "cowork_changes.was", "cowork_comments.place", "cowork_live_checkpoints.state", "cowork_node_versions.name",
+	"cowork_task_moves.said", "cowork_questions.said", "cowork_answers.said",
+}
+
+// readableColumns are the columns of the Cowork's tables that stay
+// readable, none of them what a person wrote: who, which, of what kind,
+// in what order, and the wrapped keys.
+var readableColumns = []string{
+	"cowork_answers.by_grn",
+	"cowork_block_marks.block", "cowork_block_marks.bot_grn",
+	"cowork_bot_writes.bot_grn", "cowork_bot_writes.org_grn",
+	"cowork_changes.by_grn", "cowork_changes.cause", "cowork_changes.cause_principal",
+	"cowork_comments.author_grn", "cowork_comments.resolved_by",
+	"cowork_copies.editor_grn", "cowork_copies.owner_grn", "cowork_copies.source",
+	"cowork_live_updates.editor_grn",
+	"cowork_meetings.note_taker", "cowork_meetings.started_by",
+	"cowork_node_versions.editor_grn", "cowork_node_versions.kind",
+	"cowork_nodes.author_grn", "cowork_nodes.editor_grn", "cowork_nodes.kind", "cowork_nodes.org_grn",
+	"cowork_nodes.position", "cowork_nodes.reserved",
+	"cowork_notices.bot_grn", "cowork_notices.by_grn", "cowork_notices.kind", "cowork_notices.user_grn",
+	"cowork_page_bytes.org_grn", "cowork_pins.org_grn",
+	"cowork_publications.org_grn", "cowork_publications.published_by", "cowork_publications.token",
+	"cowork_questions.by_grn",
+	"cowork_room_members.member_grn", "cowork_room_messages.sender_grn",
+	"cowork_runs.bot", "cowork_runs.outcome",
+	"cowork_shares.recipient_grn", "cowork_shares.role", "cowork_shares.shared_by",
+	"cowork_space_keys.org_grn", "cowork_space_keys.owner_grn", "cowork_space_keys.user_grn", "cowork_space_keys.wrapped",
+	"cowork_task_laters.user_grn", "cowork_task_moves.by_grn", "cowork_task_people.who_grn",
+}
+
+// TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
+// reads the schema. A column of a Cowork table that can hold text is
+// sealed, beside itself or in place, or is named above as readable, so
+// a column a migration adds fails here until somebody says which. Each
+// sealed one is filled by the world the other tests search, and is
+// written back by the unsealing.
+func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *testing.T) {
+	ctx := context.Background()
+	w := newSealedWorld(t, "sealcolumns")
+	rows, err := w.pool.Query(ctx, `SELECT table_name || '.' || column_name FROM information_schema.columns
+			JOIN information_schema.tables USING (table_schema, table_name)
+		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND table_name LIKE 'cowork\_%'
+		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`)
+	require.NoError(t, err)
+	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+
+	filled := func(column string) int {
+		table, name, _ := strings.Cut(column, ".")
+		return countRows(t, w.pool, `SELECT count(*) FROM `+pgx.Identifier{table}.Sanitize()+` WHERE `+pgx.Identifier{name}.Sanitize()+` IS NOT NULL`)
+	}
+	var beside, tables []string
+	for _, c := range columns {
+		table, _, _ := strings.Cut(c, ".")
+		switch {
+		case strings.HasSuffix(c, "_sealed"):
+			beside = append(beside, c)
+		case slices.Contains(sealedInPlace, c):
+		case slices.Contains(columns, c+"_sealed"):
+			tables = append(tables, table)
+			continue
+		default:
+			assert.Contains(t, readableColumns, c, "%s can hold text and is neither sealed nor named readable", c)
+			continue
+		}
+		tables = append(tables, table)
+		assert.Contains(t, sealedTables, table)
+		assert.Positive(t, filled(c), "the world fills %s", c)
+	}
+	assert.Subset(t, columns, append(slices.Clone(readableColumns), sealedInPlace...), "each column named is there")
+	assert.Subset(t, tables, sealedTables)
+	require.NoError(t, w.store.Unseal(ctx))
+	for _, c := range beside {
+		assert.Zero(t, filled(c), "%s is written back", c)
+	}
+}
+
+// TestCoworkSealing_AValueKeptOutOfSightIsSealed follows a value whose
+// property went from the sheet above by an editor who may not write its
+// page: it is kept through a revert, the trash and back, sealed at each
+// step, and is shown again once the property is.
+func TestCoworkSealing_AValueKeptOutOfSightIsSealed(t *testing.T) {
+	ctx := context.Background()
+	w := newSealedWorld(t, "sealhidden")
+	ada := w.owner.String()
+	value := func() string {
+		assert.Empty(t, found(t, w.pool, secret))
+		for _, table := range []string{"cowork_nodes", "cowork_node_versions", "cowork_changes"} {
+			assert.Zero(t, underVersion(t, w.pool, table, 0), table)
+		}
+		n, err := w.store.Node(ctx, w.org, w.child)
+		require.NoError(t, err)
+		return string(n.Properties["area"])
+	}
+	kept := value()
+	require.Contains(t, kept, secret)
+	top, err := w.store.Node(ctx, w.org, w.page)
+	require.NoError(t, err)
+	require.NotNil(t, top.Sheet)
+	sheet := *top.Sheet
+
+	bare := cowork.NewSheet()
+	asked, err := w.store.Unfitted(ctx, w.org, w.page, func(*cowork.Sheet) cowork.Sheet { return bare })
+	require.NoError(t, err)
+	assert.Contains(t, asked, w.child, "the values under it are read sealed")
+	top, err = w.store.ChangeSheet(ctx, w.org, ada, w.page, bare, top.Version, nil)
+	require.NoError(t, err)
+	require.Equal(t, kept, value(), "nobody said the editor may write the page")
+	above, err := w.store.ParentSheets(ctx, w.org, []string{w.page})
+	require.NoError(t, err)
+	require.NotNil(t, above[w.page])
+	assert.Empty(t, above[w.page].Properties)
+
+	title := secret + " child again"
+	child, err := w.store.Node(ctx, w.org, w.child)
+	require.NoError(t, err)
+	_, err = w.store.ChangeNode(ctx, w.org, ada, w.child, document.NodeChange{Title: &title, Version: child.Version})
+	require.NoError(t, err)
+	_, err = liveWorld{w: w.registrationWorld, store: w.store}.revert(t, ada, w.child, document.Revert{Version: 1, Note: secret})
+	require.NoError(t, err)
+	require.Equal(t, kept, value(), "a revert keeps it")
+	_, err = w.store.TrashNode(ctx, w.org, ada, w.child, nil)
+	require.NoError(t, err)
+	_, err = w.store.RestoreNode(ctx, w.org, ada, w.child, document.NodeRestore{})
+	require.NoError(t, err)
+	require.Equal(t, kept, value(), "and so does the trash")
+
+	_, err = w.store.ChangeSheet(ctx, w.org, ada, w.page, sheet, top.Version, nil)
+	require.NoError(t, err)
+	child, err = w.store.Node(ctx, w.org, w.child)
+	require.NoError(t, err)
+	assert.Equal(t, kept, string(document.Shown(&sheet, child.Properties)["area"]))
+	require.Equal(t, kept, value())
+}
+
+// TestCoworkSealing_WaitsForNoRowAnotherTransactionHolds holds an
+// organization's lock and one of its pages, as a move does. A rotation
+// and a pass end without them and leave that page, and so does an
+// unsealing, with an error; none waits with rows in hand.
+func TestCoworkSealing_WaitsForNoRowAnotherTransactionHolds(t *testing.T) {
+	w := newSealedWorld(t, "sealheld")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	tx, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, w.org.String())
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `SELECT 1 FROM cowork_nodes WHERE id = $1 FOR NO KEY UPDATE`, w.page)
+	require.NoError(t, err)
+	pages := func(version int) int {
+		return countRows(t, w.pool, `SELECT count(*) FROM cowork_nodes WHERE org_grn = $1 AND key_version = $2`, w.org.String(), version)
+	}
+
+	keys, err := w.store.SpaceKeys(ctx)
+	require.NoError(t, err)
+	for _, k := range keys {
+		_, err := w.store.Rotate(ctx, k)
+		require.NoError(t, err)
+	}
+	require.NoError(t, w.store.Seal(ctx))
+	assert.Equal(t, 1, pages(1), "the page held is left")
+	assert.Positive(t, pages(2))
+	err = w.store.Unseal(ctx)
+	assert.True(t, errorx.IsKind(err, errorx.KindFailedPrecondition), "%v", err)
+	assert.Equal(t, 1, pages(1))
+	assert.Zero(t, pages(2))
+
+	require.NoError(t, tx.Rollback(ctx))
+	require.NoError(t, w.store.Unseal(ctx))
+	assert.Zero(t, pages(1), "let go, it is written back")
+}
+
+// TestCoworkSealing_MeetsNoDeadlockWithWhatIsDoneToATree rotates,
+// seals and unseals while the tree's pages are moved, trashed, restored
+// and written.
+func TestCoworkSealing_MeetsNoDeadlockWithWhatIsDoneToATree(t *testing.T) {
+	ctx := context.Background()
+	l, seen := newLockWorld(t, "seallocks")
+	ada, root := l.w.owner.String(), l.page.ID
+	tops := []string{l.make(t, "Left", root, "one\n").ID, l.make(t, "Right", root, "one\n").ID}
+	var pages []string
+	for range 12 {
+		pages = append(pages, l.make(t, "Page", tops[0], "one\n").ID)
+	}
+	stop, done := make(chan struct{}), sync.WaitGroup{}
+	again := func(do func(id string) error) {
+		done.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				if err := do(pages[rand.IntN(len(pages))]); err != nil && errorx.KindOf(err) == errorx.KindInternal {
+					t.Errorf("a write beside the sealing: %v", err)
+				}
+			}
+		})
+	}
+	again(func(id string) error {
+		_, err := l.store.MoveNode(ctx, l.w.org, ada, id, document.NodeMove{Parent: tops[rand.IntN(2)]})
+		return err
+	})
+	again(func(id string) error {
+		_, err := l.store.SetProperties(ctx, l.w.org, ada, id, 0, map[string]json.RawMessage{"status": json.RawMessage(`"todo"`)})
+		return err
+	})
+	again(func(string) error {
+		if _, err := l.store.TrashNode(ctx, l.w.org, ada, tops[1], nil); err != nil {
+			return err
+		}
+		_, err := l.store.RestoreNode(ctx, l.w.org, ada, tops[1], document.NodeRestore{})
+		return err
+	})
+	for range 8 {
+		keys, err := l.store.SpaceKeys(ctx)
+		require.NoError(t, err)
+		_, err = l.store.Rotate(ctx, keys[0])
+		require.NoError(t, err)
+		require.NoError(t, l.store.Seal(ctx))
+	}
+	// What is written meanwhile is sealed, so the unsealing may not end.
+	if err := l.store.Unseal(ctx); err != nil {
+		assert.True(t, errorx.IsKind(err, errorx.KindFailedPrecondition), "%v", err)
+	}
+	close(stop)
+	done.Wait()
+	assert.Zero(t, seen.seen.Load(), "no statement was ended for a deadlock")
+	require.NoError(t, l.store.Unseal(ctx))
+	require.NoError(t, l.store.Seal(ctx))
+}

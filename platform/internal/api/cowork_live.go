@@ -7,15 +7,19 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
 // liveKeepAlive is how often a live stream with nothing on it writes a
 // comment, so a reader can tell it from a connection that is gone.
-const liveKeepAlive = 15 * time.Second
+var liveKeepAlive = 15 * time.Second
 
 // WithLive gives the server the Yjs state of the organizations' pages
 // and canvases and the feed of the updates kept to it (ADR-0338). A
@@ -28,8 +32,8 @@ func (s *Server) WithLive(store document.LiveStore, feed document.LiveFeed) *Ser
 
 // liveCall is what a live route reads before it acts: the member or bot
 // who may write the organization's documents.
-func (s *Server) liveCall(r *http.Request, orgSlug apigen.Org) (*caller, error) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
+func (s *Server) liveCall(r *http.Request, orgSlug apigen.Org, id string, action string) (*caller, error) {
+	c, err := s.coworkBotCallOn(r, orgSlug, action, id)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +45,7 @@ func (s *Server) liveCall(r *http.Request, orgSlug apigen.Org) (*caller, error) 
 
 // JoinCoworkLive answers a node's whole Yjs state and its revision.
 func (s *Server) JoinCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.liveCall(r, orgSlug)
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -54,9 +58,9 @@ func (s *Server) JoinCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 	writeJSON(w, http.StatusOK, apigen.CoworkLiveSync{Update: sync.Update, Revision: sync.Revision})
 }
 
-// PushCoworkLive merges an editor's Yjs update into a node.
-func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.liveCall(r, orgSlug)
+// PushCoworkPageLive merges an editor's Yjs update into a page.
+func (s *Server) PushCoworkPageLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentWrite)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -75,13 +79,22 @@ func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: nodeToAPI(pushed.Node, true), Revision: pushed.Revision})
+	if !tells(c.user) {
+		writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: said{}.page(pushed.Node), Revision: pushed.Revision})
+		return
+	}
+	a, err := s.accessOf(r, c, []document.Node{pushed.Node})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.CoworkPageLivePush{Page: pageToAPI(pushed.Node, a[pushed.Node.ID], true), Revision: pushed.Revision})
 }
 
 // CatchUpCoworkLive answers what a node holds that an editor's state
 // vector does not.
 func (s *Server) CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.liveCall(r, orgSlug)
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentRead)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -99,11 +112,16 @@ func (s *Server) CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, orgSl
 	writeJSON(w, http.StatusOK, apigen.CoworkLiveSync{Update: sync.Update, Revision: sync.Revision})
 }
 
-// StreamCoworkLive streams the updates kept to a node, for as long as
-// the caller holds the response open. It replays nothing: an editor
-// that was away reads what it missed through the catch-up.
+// StreamCoworkLive streams what happens to a node, for as long as the
+// caller holds the response open: the updates kept to it, the blocks
+// bots are writing, and the changes of its fields and of the pages
+// under it. It replays nothing: an editor that was away reads what it
+// missed through the catch-up.
 func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.liveCall(r, orgSlug)
+	c, err := s.liveCall(r, orgSlug, id, org.ActionDocumentRead)
+	if err == nil && !s.stillCalls(r, c) {
+		err = errorx.New(errorx.KindUnauthenticated, "the caller is no longer accepted")
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -121,11 +139,26 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	writing, err := s.live.Writing(r.Context(), c.org, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
+	for _, m := range writing {
+		if err := writeLiveEvent(w, document.LiveEvent{Writing: &m}); err != nil {
+			return
+		}
+	}
 	flusher.Flush()
 
+	// What was allowed when the stream opened may not be now: the share
+	// was taken, the page listed, the member suspended.
+	mayRead := func(page string) bool {
+		return s.mayOn(r.WithContext(policydecision.AsProbe(r.Context())), c, page, org.ActionDocumentRead) == nil
+	}
 	keepAlive := time.NewTicker(liveKeepAlive)
 	defer keepAlive.Stop()
 	for {
@@ -136,11 +169,22 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			if !open {
 				return
 			}
+			if e.Page != nil && !sameID(e.Page.ID, id) && !mayRead(e.Page.ID) {
+				// A page under it the caller may not read is not told of.
+				continue
+			}
 			if err := writeLiveEvent(w, e); err != nil {
 				return
 			}
 			flusher.Flush()
 		case <-keepAlive.C:
+			// A stream that is no longer allowed is closed.
+			if !mayRead(id) {
+				return
+			}
+			if !s.stillCalls(r, c) {
+				return
+			}
 			if _, err := io.WriteString(w, keepAliveComment); err != nil {
 				return
 			}
@@ -149,13 +193,70 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 }
 
-// writeLiveEvent frames one update as a server-sent event whose id is
-// its revision.
+// stillCalls reports whether what the stream was opened with is still
+// accepted as the same caller. A session is read again, so one signed out
+// or run out ends its streams, and so is a bot's credential, which stops
+// with the bot's registration, with the bot's switch and its owner's
+// suspension beside it. A delegated token's proof is spent and
+// cannot be asked again, so its three switches are: the bot is on, its
+// owner is not suspended and the device that asked still stands, with
+// the key it proved itself by.
+func (s *Server) stillCalls(r *http.Request, c *caller) bool {
+	if !c.user.OnBehalfOf.IsZero() {
+		return s.issuer != nil && s.issuer.StillAccepted(r.Context(), identity.Accepted{
+			Owner: c.user.OnBehalfOf, Bot: c.user.GRN, ClientID: c.user.DelegationDevice,
+			SessionID: c.user.DelegationSession, IssuedAt: c.user.DelegationIssuedAt}) == nil
+	}
+	again, err := s.actor(r)
+	if err != nil || again.GRN != c.user.GRN {
+		return false
+	}
+	if isRegisteredBot(again) && s.issuer != nil {
+		_, err = s.issuer.OwnerOf(r.Context(), again.GRN)
+	}
+	return err == nil
+}
+
+// sameID says whether two spellings name one page.
+func sameID(a, b string) bool {
+	x, errA := uuid.Parse(a)
+	y, errB := uuid.Parse(b)
+	return errA == nil && errB == nil && x == y
+}
+
+// liveWriting is the data of a `writing` event: the blocks a bot is
+// writing, and until when. It carries none of their text.
+type liveWriting struct {
+	By     string    `json:"by"`
+	Blocks []string  `json:"blocks"`
+	Until  time.Time `json:"until"`
+}
+
+// livePage is the data of a `page` event: a page whose fields or place
+// changed, the one streamed or one under it, and its version now.
+type livePage struct {
+	Page    string `json:"page"`
+	Version int    `json:"version"`
+}
+
+// writeLiveEvent frames what happened as a server-sent event. An
+// update's id is its revision; the others have none, since a reader
+// that missed one reads the page again.
 func writeLiveEvent(w io.Writer, e document.LiveEvent) error {
-	data, err := json.Marshal(apigen.CoworkLiveEvent{Update: e.Update, Revision: e.Revision})
+	name, id := "update", fmt.Sprintf("id: %d\n", e.Revision)
+	var what any = apigen.CoworkLiveEvent{Update: e.Update, Revision: e.Revision}
+	switch {
+	case e.Writing != nil:
+		name, id = "writing", ""
+		what = liveWriting{By: e.Writing.By, Blocks: e.Writing.Blocks, Until: e.Writing.Until}
+	case e.Page != nil:
+		name, id = "page", ""
+		what = livePage{Page: e.Page.ID, Version: e.Page.Version}
+	}
+	data, err := json.Marshal(what)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(w, "id: %d\nevent: update\ndata: %s\n\n", e.Revision, data)
+	_, err = fmt.Fprintf(w, "%sevent: %s\ndata: %s\n\n", id, name, data)
 	return err
 }

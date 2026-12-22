@@ -25,6 +25,7 @@ const (
 	codeForeignKey      = "23503" // 23503 foreign_key_violation
 	codeCheckViolation  = "23514" // 23514 check_violation
 	codeRaiseException  = "P0001" // P0001 raise_exception
+	codeDeadlock        = "40P01" // 40P01 deadlock_detected
 )
 
 // IsForeignKeyViolation reports whether err is postgres refusing a
@@ -38,6 +39,14 @@ const (
 func IsForeignKeyViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == codeForeignKey
+}
+
+// IsDeadlock reports whether err is postgres ending a transaction to
+// break a deadlock. The transaction did nothing, and is safe to run
+// again from its start.
+func IsDeadlock(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == codeDeadlock
 }
 
 // Classify maps a postgres driver error to an errorx error. op is the

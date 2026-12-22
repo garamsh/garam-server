@@ -126,6 +126,15 @@ SET name        = COALESCE(sqlc.narg('name'), name),
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
 
+-- name: LockInstancePages :exec
+-- LockPages in internal/org for the organization of an instance or an
+-- installation: what is shared with the bots declared on an instance
+-- goes with it, under this lock.
+SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0)) FROM (
+    SELECT i.org_grn FROM instances i WHERE i.grn = @grn::text AND i.org_grn IS NOT NULL
+    UNION SELECT n.org_grn FROM installations n WHERE n.grn = @grn::text AND n.org_grn IS NOT NULL
+) o;
+
 -- name: DeleteInstance :execrows
 DELETE FROM instances WHERE grn = $1;
 

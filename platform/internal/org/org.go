@@ -31,7 +31,12 @@ const (
 
 // Domain sentinel errors.
 var (
-	ErrOrgNotFound           = errorx.New(errorx.KindNotFound, "org not found")
+	ErrOrgNotFound = errorx.New(errorx.KindNotFound, "org not found")
+	// ErrGroupManagesPage is a team that is the one to manage a page
+	// shared only to those listed (ADR-0373): it is refused as the page
+	// is when the list is written without one, cowork.no_manager.
+	ErrGroupManagesPage = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.no_manager",
+		"a team that is the one to manage a page shared only to those listed is deleted after another person or team is made to manage it", nil)
 	ErrGroupNotFound         = errorx.New(errorx.KindNotFound, "group not found")
 	ErrProjectNotFound       = errorx.New(errorx.KindNotFound, "project not found")
 	ErrMemberNotFound        = errorx.New(errorx.KindNotFound, "org member not found")
@@ -89,13 +94,16 @@ type Organization struct {
 	Name      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// CoworkDefaultRole is the role every member holds on a Cowork page
+	// where no page says otherwise: view, comment or edit (ADR-0373).
+	CoworkDefaultRole string
 }
 
 // NewOrganization constructs an Organization with the given GRN and
 // name, stamping CreatedAt and UpdatedAt from one instant.
 func NewOrganization(g grn.GRN, name string) *Organization {
 	now := time.Now().UTC()
-	return &Organization{GRN: g, Name: name, CreatedAt: now, UpdatedAt: now}
+	return &Organization{GRN: g, Name: name, CreatedAt: now, UpdatedAt: now, CoworkDefaultRole: "edit"}
 }
 
 // Contents counts what this domain holds for one Organization that

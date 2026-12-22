@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,9 @@ import (
 // terms, so the routes are held against the store's contract. The
 // store's own tests hold the contract against Postgres.
 type memoryRegistrations struct {
+	// mu is held where a live stream asks about its bot while the test
+	// ends it.
+	mu          sync.Mutex
 	bots        []registration.Bot
 	mail        []registration.Mail
 	credentials map[string]grn.GRN
@@ -121,6 +125,8 @@ func (m *memoryRegistrations) placed(b *registration.Bot, changed bool) {
 }
 
 func (m *memoryRegistrations) End(_ context.Context, g grn.GRN) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	b := m.find(g)
 	if b == nil {
 		return registration.ErrBotNotFound
@@ -157,6 +163,8 @@ func (m *memoryRegistrations) ListAll(_ context.Context, o grn.GRN) ([]registrat
 }
 
 func (m *memoryRegistrations) Get(_ context.Context, g grn.GRN) (*registration.Bot, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if b := m.find(g); b != nil {
 		c := *b
 		return &c, nil
@@ -247,6 +255,8 @@ func (m *memoryRegistrations) IssueCredential(_ context.Context, g grn.GRN, hash
 }
 
 func (m *memoryRegistrations) Authenticate(_ context.Context, hash string) (grn.GRN, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	g, ok := m.credentials[hash]
 	if b := m.find(g); !ok || b == nil || b.State != registration.StateActive {
 		return grn.GRN{}, registration.ErrCredentialInvalid
@@ -339,6 +349,9 @@ type registrationFixture struct {
 	// grants, when set, allows a question beyond allowed and the owner
 	// role: a fixture built on this one grants through it.
 	grants func(policydecision.Question) bool
+	// fault, when set, is what the service answers in place of a
+	// decision.
+	fault error
 }
 
 func newRegistrationFixture(t *testing.T) *registrationFixture {
@@ -362,6 +375,9 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 		nobody: f.sessionCookieFor(t, "nobody-sub", "Nobody"),
 	}
 	f.answers(func(q policydecision.Question) (bool, error) {
+		if r.fault != nil {
+			return false, r.fault
+		}
 		if q.Probe && r.probe != nil {
 			return r.probe(q), nil
 		}

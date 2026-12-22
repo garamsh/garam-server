@@ -1,29 +1,37 @@
 package postgres
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"mime"
 	"path"
-	"strconv"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
-	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 var _ document.NodeStore = (*Store)(nil)
 
-// nodeID reads a node's identifier; one that is no UUID names no node.
+// zeroID is the ID no page has, which stands for "first" where a page
+// names the sibling it follows.
+var zeroID = pgtype.UUID{Valid: true}
+
+// nodeID reads a page's identifier; one that is no UUID names no page.
 func nodeID(id string) (pgtype.UUID, error) {
 	u, err := uuid.Parse(id)
 	if err != nil {
@@ -32,37 +40,17 @@ func nodeID(id string) (pgtype.UUID, error) {
 	return pgtype.UUID{Bytes: u, Valid: true}, nil
 }
 
-// nodeFromRow reads a node off a row of the node queries, which share
-// one shape.
-func nodeFromRow(r db.GetNodeRow) (document.Node, error) {
-	n := document.Node{
-		ID: uuidString(r.ID), Path: r.Path, Parent: r.Parent, Name: r.Name, Type: document.NodeType(r.Type),
-		Reserved: document.Reserved(r.Reserved.String), Body: r.Body,
-		Author: r.AuthorGrn, Editor: r.EditorGrn, Version: int(r.Version), Size: r.Size,
-		CreatedAt: r.CreatedAt.Time, ChangedAt: r.ChangedAt.Time,
+// parentID reads the identifier of the page a page is under: null for
+// the top, where id is empty.
+func parentID(id string, notFound error) (pgtype.UUID, error) {
+	if id == "" {
+		return pgtype.UUID{}, nil
 	}
-	if r.TrashedFrom.Valid {
-		from := r.TrashedFrom.String
-		n.TrashedFrom = &from
-	}
-	props, err := decodeProperties(r.Properties)
+	u, err := uuid.Parse(id)
 	if err != nil {
-		return document.Node{}, err
+		return pgtype.UUID{}, notFound
 	}
-	n.Properties = props
-	if n.Drawer, err = decodeDrawer(r.Drawer); err != nil {
-		return document.Node{}, err
-	}
-	if n.Schedule, err = decodeNullable[document.Schedule](r.Schedule); err != nil {
-		return document.Node{}, err
-	}
-	if n.Todo, err = decodeNullable[document.Todo](r.Todo); err != nil {
-		return document.Node{}, err
-	}
-	if r.MediaType != "" {
-		n.File = &document.FileInfo{MediaType: r.MediaType, Bytes: int(r.FileBytes)}
-	}
-	return n, nil
+	return pgtype.UUID{Bytes: u, Valid: true}, nil
 }
 
 func decodeProperties(b []byte) (document.Properties, error) {
@@ -71,166 +59,252 @@ func decodeProperties(b []byte) (document.Properties, error) {
 		return p, nil
 	}
 	if err := json.Unmarshal(b, &p); err != nil {
-		return nil, errorx.Wrap(err, "read node properties", errorx.KindInternal)
+		return nil, errorx.Wrap(err, "read page properties", errorx.KindInternal)
 	}
 	return p, nil
 }
 
-func decodeDrawer(b []byte) (*document.Drawer, error) { return decodeNullable[document.Drawer](b) }
-
-// decodeNullable reads a column that is null where the node has none of
-// what it keeps: a drawer, a schedule or a to-do.
-func decodeNullable[T any](b []byte) (*T, error) {
+// decodeSheet reads the sheet column, null or JSON's null where the
+// page never was given one.
+func decodeSheet(b []byte) (*cowork.Sheet, error) {
 	if len(b) == 0 {
 		return nil, nil
 	}
-	var v T
-	if err := json.Unmarshal(b, &v); err != nil {
-		return nil, errorx.Wrap(err, "read node", errorx.KindInternal)
+	var s *cowork.Sheet
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, errorx.Wrap(err, "read page sheet", errorx.KindInternal)
 	}
-	return &v, nil
+	return s, nil
 }
 
 func encode(v any) ([]byte, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return nil, errorx.Wrap(err, "write node", errorx.KindInternal)
+		return nil, errorx.Wrap(err, "write page", errorx.KindInternal)
 	}
 	return b, nil
 }
 
-// encodeNullable is a drawer, a schedule or a to-do as its column keeps
-// it: null where none.
-func encodeNullable[T any](v *T) ([]byte, error) {
-	if v == nil {
-		return nil, nil
-	}
-	return encode(v)
-}
+// columns are what a page's row keeps beside its title and body, as it
+// keeps them before they are sealed.
+type columns struct{ props, sheet []byte }
 
-// columns are what a node's row keeps beside its body, as it keeps them.
-type columns struct{ props, drawer, schedule, todo []byte }
-
-func encodeColumns(props document.Properties, d *document.Drawer, sc *document.Schedule, td *document.Todo) (columns, error) {
+func encodeColumns(props document.Properties, sheet *cowork.Sheet) (columns, error) {
 	var c columns
 	var err error
+	if props == nil {
+		props = document.Properties{}
+	}
 	if c.props, err = encode(props); err != nil {
 		return columns{}, err
 	}
-	if c.drawer, err = encodeNullable(d); err != nil {
-		return columns{}, err
-	}
-	if c.schedule, err = encodeNullable(sc); err != nil {
-		return columns{}, err
-	}
-	c.todo, err = encodeNullable(td)
+	c.sheet, err = encode(sheet)
 	return c, err
 }
 
-// size is the bytes the columns keep.
-func (c columns) size() int { return len(c.props) + len(c.drawer) + len(c.schedule) + len(c.todo) }
+// weight is the bytes the row of a page that says what n says keeps,
+// each value sealed.
+func weight(n document.Node) (int64, error) {
+	c, err := encodeColumns(n.Properties, n.Sheet)
+	return int64(len(n.Title) + len(n.Body) + len(c.props) + len(c.sheet) + 4*seal.Overhead), err
+}
 
-// roomAt refuses a schedule whose room is not a chat room of the
-// organization outside the trash.
-func roomAt(ctx context.Context, q *db.Queries, org grn.GRN, sc *document.Schedule) error {
-	if sc == nil || sc.Room == "" {
+// txTries is how often a transaction that lost its locks is run.
+const txTries = 5
+
+// errMoved is a page moved to another between the reading of where it
+// is and its lock.
+var errMoved = errorx.New(errorx.KindAborted, "the page was moved meanwhile")
+
+// again runs one transaction, and once more from its start each time
+// postgres ended it for a deadlock or a page moved under it, txTries
+// times at most. What run sets, a later run sets again.
+func again(run func() error) error {
+	for range txTries - 1 {
+		if err := run(); !pgxerr.IsDeadlock(err) && !errors.Is(err, errMoved) {
+			return err
+		}
+	}
+	return run()
+}
+
+// tx runs fn as plain does, with the bots' memory page made first.
+// Pages are locked by how deep they are and then by ID, and what locks
+// more than a page and the one it is under takes LockMoves before any
+// (ADR-0380).
+func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *queries) error) error {
+	return s.plain(ctx, what, func(q *queries) error {
+		if _, err := memoryPage(ctx, q, org); err != nil {
+			return err
+		}
+		return fn(q)
+	})
+}
+
+// memoryPage answers the page the bots' memory is kept under, made
+// where the organization has none yet.
+func memoryPage(ctx context.Context, q *queries, org grn.GRN) (pgtype.UUID, error) {
+	id, err := q.MemoryPageID(ctx, org.String())
+	if errors.Is(err, pgx.ErrNoRows) {
+		if err := q.insertMemoryPage(ctx, org); err != nil {
+			return pgtype.UUID{}, err
+		}
+		id, err = q.MemoryPageID(ctx, org.String())
+	}
+	return id, pgxerr.Classify(err, "read the memory page", nil, nil)
+}
+
+// ancestors answers the pages above id, the nearest first.
+func ancestors(ctx context.Context, q *queries, org grn.GRN, id pgtype.UUID) ([]db.PageAncestorsRow, error) {
+	rows, err := q.PageAncestors(ctx, db.PageAncestorsParams{OrgGrn: org.String(), ID: id})
+	return rows, pgxerr.Classify(err, "read the pages above", nil, nil)
+}
+
+// hidden refuses, as unknown, a page the call does not reach: a member
+// reaches nothing in the bots' memory, and a bot reaches only its home
+// page and what is under it. The memory page itself is the members'
+// tree's.
+func hidden(ctx context.Context, q *queries, org grn.GRN, n document.Node, reach string) error {
+	if n.Reserved != "" || n.Parent == "" {
+		if reach != "" {
+			return document.ErrUnknownNode
+		}
 		return nil
 	}
-	id, err := nodeID(sc.Room)
+	pid, err := nodeID(n.ID)
 	if err != nil {
-		return document.ErrRoom
+		return err
 	}
-	row, err := q.GetNode(ctx, db.GetNodeParams{OrgGrn: org.String(), ID: id})
+	above, err := ancestors(ctx, q, org, pid)
 	if err != nil {
-		return pgxerr.Classify(err, "read the room", document.ErrRoom, nil)
+		return err
 	}
-	if document.NodeType(row.Type) != document.NodeChatRoom || document.InTrash(row.Path) || document.InMemory(row.Path) {
-		return document.ErrRoom
+	inMemory, home := false, n.ID == reach
+	for _, a := range above {
+		inMemory = inMemory || a.Reserved.String == string(document.ReservedMemory)
+		home = home || (reach != "" && uuidString(a.ID) == reach)
+	}
+	switch {
+	case reach == "" && inMemory:
+		return document.ErrUnknownNode
+	case reach != "" && !(inMemory && home):
+		return document.ErrUnknownNode
 	}
 	return nil
 }
 
-// tx runs fn in one transaction, with the organization's reserved
-// drawers made first.
-func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *db.Queries) error) error {
-	t, err := s.pool.Begin(ctx)
-	if err != nil {
-		return pgxerr.Classify(err, "begin "+what, nil, nil)
-	}
-	defer func() { _ = t.Rollback(ctx) }()
-	q := s.q.WithTx(t)
-	if err := ensureReserved(ctx, q, org); err != nil {
-		return err
-	}
-	if err := fn(q); err != nil {
-		return err
-	}
-	if err := t.Commit(ctx); err != nil {
-		return pgxerr.Classify(err, "commit "+what, nil, nil)
-	}
-	return nil
-}
-
-func ensureReserved(ctx context.Context, q *db.Queries, org grn.GRN) error {
-	d, err := encode(document.DefaultDrawer())
-	if err != nil {
-		return err
-	}
-	return pgxerr.Classify(q.EnsureReservedNodes(ctx, db.EnsureReservedNodesParams{OrgGrn: org.String(), Drawer: d}),
-		"make the reserved drawers", nil, nil)
-}
-
-// drawerAt locks the drawer at p and answers what it says of its
-// children: nil for the top. A path in the bots' memory the call does
-// not reach (document.Reaches) is refused, and one that is not a drawer
-// is refused as one.
-func drawerAt(ctx context.Context, q *db.Queries, org grn.GRN, p, reach string) (*document.Drawer, error) {
-	if p == "" {
-		return nil, nil
-	}
-	if !document.Reaches(p, reach) {
-		return nil, document.ErrReserved
-	}
-	row, err := q.LockNodeAtPath(ctx, db.LockNodeAtPathParams{OrgGrn: org.String(), Path: p})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read drawer", document.ErrUnknownPath, nil)
-	}
-	if document.NodeType(row.Type) != document.NodeDrawer {
-		return nil, document.ErrNotDrawer
-	}
-	return decodeDrawer(row.Drawer)
-}
-
-// lock locks a node of the organization and reads it; one in the bots'
-// memory the call does not reach answers as unknown.
-func lock(ctx context.Context, q *db.Queries, org grn.GRN, id, reach string) (document.Node, error) {
+// lock locks a page of the organization and reads it; one the call
+// does not reach answers as unknown.
+func lock(ctx context.Context, q *queries, org grn.GRN, id, reach string) (document.Node, error) {
 	pid, err := nodeID(id)
 	if err != nil {
 		return document.Node{}, err
 	}
 	row, err := q.LockNode(ctx, db.LockNodeParams{OrgGrn: org.String(), ID: pid})
 	if err != nil {
-		return document.Node{}, pgxerr.Classify(err, "lock node", document.ErrUnknownNode, nil)
+		return document.Node{}, pgxerr.Classify(err, "lock page", document.ErrUnknownNode, nil)
 	}
-	n, err := nodeFromRow(db.GetNodeRow(row))
+	n, err := q.openNode(ctx, org, db.GetNodeRow(row))
 	if err != nil {
 		return document.Node{}, err
 	}
-	return n, hidden(n, reach)
+	// A write answers the page as it stands, with the runs it keeps.
+	if n.Runs, err = q.runs(ctx, org, pid); err != nil {
+		return document.Node{}, err
+	}
+	return n, hidden(ctx, q, org, n, reach)
 }
 
-// hidden refuses, as unknown, a node in the bots' memory the call does
-// not reach. The memory drawer itself is the tree's.
-func hidden(n document.Node, reach string) error {
-	if n.Reserved == "" && !document.Reaches(n.Path, reach) {
-		return document.ErrUnknownNode
+// lockUnder locks the page a page is under and then the page, and
+// answers both, the upper nil at the top. errMoved is a page that moved
+// while the upper one was locked.
+func lockUnder(ctx context.Context, q *queries, org grn.GRN, id string) (cur document.Node, in *document.Node, err error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return document.Node{}, nil, err
+	}
+	seen, err := readHeld(ctx, q, org, pid)
+	if err != nil {
+		return document.Node{}, nil, err
+	}
+	if seen.Parent != "" {
+		p, err := lock(ctx, q, org, seen.Parent, "")
+		if err != nil {
+			return document.Node{}, nil, err
+		}
+		in = &p
+	}
+	if cur, err = lock(ctx, q, org, id, ""); err != nil {
+		return document.Node{}, nil, err
+	}
+	if cur.Parent != seen.Parent {
+		return document.Node{}, nil, errMoved
+	}
+	return cur, in, nil
+}
+
+// lockInOrder locks the pages of ids that there are, the less deep
+// first and then by ID, as every transaction does. The caller holds
+// LockMoves and reads and refuses the pages after.
+func lockInOrder(ctx context.Context, q *queries, org grn.GRN, ids ...string) error {
+	type page struct {
+		id    pgtype.UUID
+		depth int
+	}
+	var pages []page
+	for _, id := range ids {
+		pid, err := nodeID(id)
+		if err != nil {
+			continue
+		}
+		up, err := ancestors(ctx, q, org, pid)
+		if err != nil {
+			return err
+		}
+		pages = append(pages, page{id: pid, depth: len(up)})
+	}
+	slices.SortFunc(pages, func(a, b page) int {
+		return cmp.Or(cmp.Compare(a.depth, b.depth), bytes.Compare(a.id.Bytes[:], b.id.Bytes[:]))
+	})
+	for _, p := range pages {
+		if _, err := q.LockNode(ctx, db.LockNodeParams{OrgGrn: org.String(), ID: p.id}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return pgxerr.Classify(err, "lock page", nil, nil)
+		}
 	}
 	return nil
 }
 
+// above locks and reads the page a page goes under, nil for the top: a
+// page the call does not reach, in the trash or of no such ID refuses.
+func above(ctx context.Context, q *queries, org grn.GRN, id, reach string) (*document.Node, error) {
+	if id == "" {
+		if reach != "" {
+			return nil, document.ErrReserved
+		}
+		return nil, nil
+	}
+	if _, err := parentID(id, document.ErrUnknownParent); err != nil {
+		return nil, err
+	}
+	p, err := lock(ctx, q, org, id, reach)
+	if err != nil {
+		if errors.Is(err, document.ErrUnknownNode) {
+			return nil, document.ErrUnknownParent
+		}
+		return nil, err
+	}
+	if p.TrashedAt != nil {
+		return nil, document.ErrTrashed
+	}
+	if p.Reserved != "" {
+		return nil, document.ErrReserved
+	}
+	return &p, nil
+}
+
 // fits refuses a write that would take the organization past its
 // Cowork's limit: grow is what the write adds.
-func fits(ctx context.Context, q *db.Queries, org grn.GRN, grow int64) error {
+func fits(ctx context.Context, q *queries, org grn.GRN, grow int64) error {
 	if grow <= 0 {
 		return nil
 	}
@@ -244,74 +318,140 @@ func fits(ctx context.Context, q *db.Queries, org grn.GRN, grow int64) error {
 	return nil
 }
 
-// freeName is name, or name with the lowest " (n)" that no node in the
-// drawer at parent has.
-func freeName(ctx context.Context, q *db.Queries, org grn.GRN, parent, name string) (string, error) {
-	for i := 1; ; i++ {
-		try := name
-		if i > 1 {
-			try = name + " (" + strconv.Itoa(i) + ")"
-		}
-		taken, err := q.PathTaken(ctx, db.PathTakenParams{OrgGrn: org.String(), Path: document.Join(parent, try)})
-		if err != nil {
-			return "", pgxerr.Classify(err, "read path", nil, nil)
-		}
-		if !taken {
-			return try, nil
-		}
+// checkRoom refuses a value of the built-in `room` that is not a chat
+// room of the organization outside the trash.
+func checkRoom(ctx context.Context, q *queries, org grn.GRN, props document.Properties) error {
+	raw, ok := props[string(cowork.PropertyRoom)]
+	if !ok {
+		return nil
 	}
-}
-
-// drawerHeight is how many levels of drawers a drawer at p holds below
-// it, 0 where it holds none.
-func drawerHeight(ctx context.Context, q *db.Queries, org grn.GRN, p string) (int, error) {
-	deepest, err := q.DrawerDepthUnder(ctx, db.DrawerDepthUnderParams{OrgGrn: org.String(), Path: p})
+	v, ok := cowork.Definitions(nil)[cowork.PropertyRoom].Parse(raw)
+	if !ok || v.String() == "" {
+		return nil
+	}
+	id, err := nodeID(v.String())
 	if err != nil {
-		return 0, pgxerr.Classify(err, "read drawer depth", nil, nil)
+		return document.ErrRoom
 	}
-	if deepest == 0 {
-		return 0, nil
+	row, err := q.GetNode(ctx, db.GetNodeParams{OrgGrn: org.String(), ID: id})
+	if err != nil {
+		return pgxerr.Classify(err, "read the room", document.ErrRoom, nil)
 	}
-	return int(deepest) - document.Depth(p), nil
+	if document.NodeKind(row.Kind) != document.NodeChatRoom || row.TrashedAt.Valid {
+		return document.ErrRoom
+	}
+	return nil
 }
 
-// version keeps the node's row as it now stands as its current version.
-func version(ctx context.Context, q *db.Queries, id pgtype.UUID, kind, editor string) error {
-	return pgxerr.Classify(q.InsertNodeVersion(ctx, db.InsertNodeVersionParams{NodeID: id, Kind: kind, EditorGrn: editor}),
-		"keep the version", nil, nil)
-}
-
-func refreshSize(ctx context.Context, q *db.Queries, id pgtype.UUID) (int64, error) {
+func refreshSize(ctx context.Context, q *queries, id pgtype.UUID) (int64, error) {
 	size, err := q.RefreshNodeSize(ctx, id)
-	return size, pgxerr.Classify(err, "count node size", nil, nil)
+	return size, pgxerr.Classify(err, "count page size", nil, nil)
+}
+
+// roomFor refuses a page under a page that holds as many children as
+// a query opens.
+func roomFor(ctx context.Context, q *queries, org grn.GRN, parent pgtype.UUID) error {
+	count, err := q.CountPageChildren(ctx, db.CountPageChildrenParams{OrgGrn: org.String(), Parent: parent})
+	if err != nil {
+		return pgxerr.Classify(err, "count children", nil, nil)
+	}
+	if count >= cowork.MaxChildren {
+		return document.ErrPageFull
+	}
+	return nil
+}
+
+// positionAt answers the position of a page that goes under parent
+// after the sibling after, first where after is empty, and where that
+// sits among the others. moving is the page being moved, which is not
+// one of the siblings it goes among.
+func positionAt(ctx context.Context, q *queries, org grn.GRN, parent pgtype.UUID, after string, moving pgtype.UUID) (position, from, to string, err error) {
+	afterID := zeroID
+	if after != "" {
+		if afterID, err = parentID(after, document.ErrUnknownAfter); err != nil {
+			return "", "", "", err
+		}
+		if afterID == moving {
+			return "", "", "", document.ErrUnknownAfter
+		}
+	}
+	row, err := q.PageInsertPosition(ctx, db.PageInsertPositionParams{
+		OrgGrn: org.String(), AfterID: afterID, Parent: parent, Moving: moving,
+	})
+	if err != nil {
+		return "", "", "", pgxerr.Classify(err, "read the siblings", nil, nil)
+	}
+	if after != "" && !row.AfterFound {
+		return "", "", "", document.ErrUnknownAfter
+	}
+	return document.PositionBetween(row.AfterPosition, row.BeforePosition), row.AfterPosition, row.BeforePosition, nil
 }
 
 // Children implements document.NodeStore.
-func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, f listfilter.Filter) ([]document.Node, error) {
-	return s.children(ctx, org, parent, f, "")
-}
-
-func (s *Store) children(ctx context.Context, org grn.GRN, parent string, f listfilter.Filter, reach string) ([]document.Node, error) {
+func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, withoutTasks bool, after document.Cursor, limit int) ([]document.Node, error) {
 	var out []document.Node
-	err := s.tx(ctx, org, "list nodes", func(q *db.Queries) error {
-		if _, err := drawerAt(ctx, q, org, parent, reach); err != nil {
+	err := s.tx(ctx, org, "list pages", func(q *queries) error {
+		pid, err := parentID(parent, document.ErrUnknownNode)
+		if err != nil {
 			return err
 		}
-		rows, err := q.ListNodeChildren(ctx, db.ListNodeChildrenParams{
-			OrgGrn: org.String(), Parent: parent, After: f.After.ID, Max: pgxtype.Rows(f.Limit),
-		})
-		if err != nil {
-			return pgxerr.Classify(err, "list nodes", nil, nil)
-		}
-		out = make([]document.Node, 0, len(rows))
-		for _, r := range rows {
-			n, err := nodeFromRow(db.GetNodeRow(r))
+		if parent != "" {
+			p, err := lock(ctx, q, org, parent, "")
 			if err != nil {
 				return err
 			}
-			out = append(out, n)
+			if p.Reserved != "" {
+				return document.ErrReserved
+			}
 		}
-		return nil
+		afterID := zeroID
+		if after.ID != "" {
+			if afterID, err = nodeID(after.ID); err != nil {
+				return err
+			}
+		}
+		rows, err := q.ListPageChildren(ctx, db.ListPageChildrenParams{
+			OrgGrn: org.String(), Parent: pid, WithoutTasks: withoutTasks,
+			AfterPosition: after.Position, AfterID: afterID, Max: int32(limit),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "list pages", nil, nil)
+		}
+		out, err = openNodes(ctx, q, org, rows, func(r db.ListPageChildrenRow) db.GetNodeRow { return db.GetNodeRow(r) })
+		return err
+	})
+	return out, err
+}
+
+// AllChildren implements document.NodeStore: the children a view opens,
+// at most as many as a page may hold.
+func (s *Store) AllChildren(ctx context.Context, org grn.GRN, parent string) ([]document.Node, error) {
+	var out []document.Node
+	var after document.Cursor
+	for {
+		batch, err := s.Children(ctx, org, parent, false, after, document.ChildrenPerPage)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, batch...)
+		if len(batch) < document.ChildrenPerPage || len(out) >= cowork.MaxChildren {
+			return out, nil
+		}
+		last := batch[len(batch)-1]
+		after = document.Cursor{Position: last.Position, ID: last.ID}
+	}
+}
+
+// Trash implements document.NodeStore.
+func (s *Store) Trash(ctx context.Context, org grn.GRN) ([]document.Node, error) {
+	var out []document.Node
+	err := s.tx(ctx, org, "list the trash", func(q *queries) error {
+		rows, err := q.ListPageTrash(ctx, db.ListPageTrashParams{OrgGrn: org.String(), Max: document.TreeNodes})
+		if err != nil {
+			return pgxerr.Classify(err, "list the trash", nil, nil)
+		}
+		out, err = openNodes(ctx, q, org, rows, func(r db.ListPageTrashRow) db.GetNodeRow { return db.GetNodeRow(r) })
+		return err
 	})
 	return out, err
 }
@@ -326,194 +466,161 @@ func (s *Store) node(ctx context.Context, org grn.GRN, id, reach string) (docume
 	if err != nil {
 		return document.Node{}, err
 	}
-	row, err := s.q.GetNode(ctx, db.GetNodeParams{OrgGrn: org.String(), ID: pid})
-	if err != nil {
-		return document.Node{}, pgxerr.Classify(err, "read node", document.ErrUnknownNode, nil)
-	}
-	n, err := nodeFromRow(row)
+	q := s.reads()
+	n, err := readHeld(ctx, q, org, pid)
 	if err != nil {
 		return document.Node{}, err
 	}
-	return n, hidden(n, reach)
+	if err := hidden(ctx, q, org, n, reach); err != nil {
+		return document.Node{}, err
+	}
+	runs, err := q.runs(ctx, org, pid)
+	n.Runs = runs
+	return n, err
 }
 
 // CreateNode implements document.NodeStore.
 func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d document.NodeDraft) (document.Node, error) {
-	return s.create(ctx, org, author, d, "", nil)
-}
-
-// create makes a node, with first run in the same transaction before
-// it.
-func (s *Store) create(ctx context.Context, org grn.GRN, author string, d document.NodeDraft, reach string, first func(q *db.Queries) error) (document.Node, error) {
 	var made document.Node
-	err := s.tx(ctx, org, "create node", func(q *db.Queries) error {
-		if first != nil {
-			if err := first(q); err != nil {
-				return err
-			}
+	err := s.tx(ctx, org, "create page", func(q *queries) error {
+		if err := holdReach(ctx, q, org, d.Parent, d.Given); err != nil {
+			return err
 		}
 		var err error
-		made, err = create(ctx, q, org, author, d, reach)
+		made, err = s.create(ctx, q, org, author, d, "", nil)
 		return err
 	})
 	return made, err
 }
 
-// create makes a node in the transaction of q, in the bots' memory
-// only in the drawer reach.
-func create(ctx context.Context, q *db.Queries, org grn.GRN, author string, d document.NodeDraft, reach string) (document.Node, error) {
-	parent, err := document.CleanPath(d.Parent)
+// create makes a page in the transaction of q, in the bots' memory
+// only under the home page reach. start makes it a task by a move, nil
+// where that follows from its values.
+func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author string, d document.NodeDraft, reach string, start func(document.Node) (document.Node, *document.TaskWrite, error)) (document.Node, error) {
+	in, err := above(ctx, q, org, d.Parent, reach)
 	if err != nil {
 		return document.Node{}, err
 	}
-	if document.InTrash(parent) {
-		return document.Node{}, document.ErrReserved
-	}
-	in, err := drawerAt(ctx, q, org, parent, reach)
+	d, err = d.Prepare(in)
 	if err != nil {
 		return document.Node{}, err
 	}
-	d, err = d.Prepare(in, author, time.Now())
+	if err := checkRoom(ctx, q, org, d.Properties); err != nil {
+		return document.Node{}, err
+	}
+	parent, err := parentID(d.Parent, document.ErrUnknownParent)
 	if err != nil {
 		return document.Node{}, err
 	}
-	if err := roomAt(ctx, q, org, d.Schedule); err != nil {
+	if err := roomFor(ctx, q, org, parent); err != nil {
 		return document.Node{}, err
 	}
-	p := document.Join(parent, d.Name)
-	if d.Type == document.NodeDrawer {
-		if err := document.CheckDrawerDepth(p, 0); err != nil {
-			return document.Node{}, err
-		}
-	}
-	cols, err := encodeColumns(d.Properties, d.Drawer, d.Schedule, d.Todo)
+	position, _, _, err := positionAt(ctx, q, org, parent, d.After, zeroID)
 	if err != nil {
 		return document.Node{}, err
 	}
-	if err := fits(ctx, q, org, int64(2*(len(*d.Body)+cols.size()))); err != nil {
-		return document.Node{}, err
-	}
-	row, err := q.InsertNode(ctx, db.InsertNodeParams{
-		OrgGrn: org.String(), Path: p, Parent: parent, Name: d.Name, Type: string(d.Type), Body: *d.Body,
-		Properties: cols.props, Drawer: cols.drawer, Schedule: cols.schedule, Todo: cols.todo, AuthorGrn: author,
-	})
-	if err != nil {
-		return document.Node{}, pgxerr.Classify(err, "create node", nil, document.ErrTaken)
-	}
-	size, err := refreshSize(ctx, q, row.ID)
-	if err != nil {
-		return document.Node{}, err
-	}
-	if err := version(ctx, q, row.ID, "create", author); err != nil {
-		return document.Node{}, err
-	}
+	id := newID()
 	made := document.Node{
-		ID: uuidString(row.ID), Path: p, Parent: parent, Name: d.Name, Type: d.Type, Body: *d.Body,
-		Properties: d.Properties, Drawer: d.Drawer, Schedule: d.Schedule, Todo: d.Todo,
-		Author: author, Editor: author, Version: 1, Size: size,
-		CreatedAt: row.CreatedAt.Time, ChangedAt: row.ChangedAt.Time,
+		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body,
+		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
 	}
-	return made, planWakes(ctx, q, made)
+	var task *document.TaskWrite
+	if start != nil {
+		made, task, err = start(made)
+	} else {
+		task, err = written(ctx, q, org, parent, nil, &made, true)
+	}
+	if err != nil {
+		return document.Node{}, err
+	}
+	bytes, err := weight(made)
+	if err != nil {
+		return document.Node{}, err
+	}
+	if err := fits(ctx, q, org, 2*bytes); err != nil {
+		return document.Node{}, err
+	}
+	row, err := q.insertNode(ctx, org, id, parent, made)
+	if err != nil {
+		return document.Node{}, err
+	}
+	made.CreatedAt, made.ChangedAt = row.CreatedAt.Time, row.ChangedAt.Time
+	if made.Size, err = refreshSize(ctx, q, id); err != nil {
+		return document.Node{}, err
+	}
+	if err := s.record(ctx, q, org, nil, made, write{kind: kindCreate}, unrevised); err != nil {
+		return document.Node{}, err
+	}
+	if err := recordTask(ctx, q, org, made, task); err != nil {
+		return document.Node{}, err
+	}
+	if err := give(ctx, q, org, author, made, d.Given.Shares); err != nil {
+		return document.Node{}, err
+	}
+	memory, err := underMemory(ctx, q, org, row.ID)
+	if err != nil {
+		return document.Node{}, err
+	}
+	return made, planWakes(ctx, q, org, made, memory)
 }
 
-// ChangeNode implements document.NodeStore. The node's row is locked
+// underMemory says whether the page id is under the bots' memory.
+func underMemory(ctx context.Context, q *queries, org grn.GRN, id pgtype.UUID) (bool, error) {
+	up, err := ancestors(ctx, q, org, id)
+	if err != nil {
+		return false, err
+	}
+	for _, a := range up {
+		if a.Reserved.String == string(document.ReservedMemory) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// ChangeNode implements document.NodeStore. The page's row is locked
 // while the change is merged, so two editors' changes are applied one
-// after the other and the second is merged into the first. A drawer
-// whose fields change keeps, in each of its children, the values its
-// fields still hold.
+// after the other and the second is merged into the first.
 func (s *Store) ChangeNode(ctx context.Context, org grn.GRN, editor, id string, c document.NodeChange) (document.Node, error) {
 	return s.change(ctx, org, editor, id, c, "")
 }
 
-// change changes a node the call reaches; the drawer reach itself is
+// change changes a page the call reaches; a bot's home page itself is
 // not changed.
 func (s *Store) change(ctx context.Context, org grn.GRN, editor, id string, c document.NodeChange, reach string) (document.Node, error) {
 	var next document.Node
-	err := s.tx(ctx, org, "change node", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "change page", func(q *queries) error {
 		cur, err := lock(ctx, q, org, id, reach)
 		if err != nil {
 			return err
 		}
-		next, err = s.changeHeld(ctx, q, org, editor, cur, c, reach)
+		if cur.ID == reach {
+			return document.ErrReserved
+		}
+		next, err = s.changeHeld(ctx, q, org, editor, cur, c)
 		return err
 	})
 	return next, err
 }
 
-// rewrite keeps next, a change to cur, in cur's row and as a version of
-// kind, with the time it changed and its new size.
-func rewrite(ctx context.Context, q *db.Queries, org grn.GRN, cur document.Node, next *document.Node, kind string) error {
-	cols, err := encodeColumns(next.Properties, next.Drawer, next.Schedule, next.Todo)
-	if err != nil {
-		return err
-	}
-	// The node's row takes its new size and a version of that size is
-	// kept beside it.
-	if err := fits(ctx, q, org, int64(2*(len(next.Body)+cols.size()))-cur.Size); err != nil {
-		return err
-	}
-	pid, _ := nodeID(cur.ID)
-	at, err := q.UpdateNode(ctx, db.UpdateNodeParams{
-		OrgGrn: org.String(), ID: pid, Body: next.Body, Properties: cols.props, Drawer: cols.drawer,
-		Schedule: cols.schedule, Todo: cols.todo, EditorGrn: next.Editor, Version: int32(next.Version),
-	})
-	if err != nil {
-		return pgxerr.Classify(err, "change node", document.ErrUnknownNode, nil)
-	}
-	next.ChangedAt = at.Time
-	if next.Size, err = refreshSize(ctx, q, pid); err != nil {
-		return err
-	}
-	return version(ctx, q, pid, kind, next.Editor)
-}
-
-// changeHeld changes cur, which q's transaction holds locked, where the
-// drawer reach is all it reaches; reach itself is not changed. A page's
-// or canvas's new body is made its Yjs state's by one update, so the
-// people editing it receive it (ADR-0338 decision 3).
-func (s *Store) changeHeld(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, c document.NodeChange, reach string) (document.Node, error) {
-	if cur.Reserved != "" || document.InTrash(cur.Path) || cur.Path == reach {
-		return document.Node{}, document.ErrReserved
-	}
-	in, err := drawerAt(ctx, q, org, cur.Parent, reach)
-	if err != nil {
-		return document.Node{}, err
-	}
-	pid, _ := nodeID(cur.ID)
+// changeHeld changes cur, which q's transaction holds locked.
+func (s *Store) changeHeld(ctx context.Context, q *queries, org grn.GRN, editor string, cur document.Node, c document.NodeChange) (document.Node, error) {
 	old := func(v int) (string, error) {
-		body, err := q.NodeVersionBody(ctx, db.NodeVersionBodyParams{NodeID: pid, Version: int32(v)})
-		err = pgxerr.Classify(err, "read the version", document.ErrVersion, nil)
-		// A version below the current one is missing only where an
-		// editor's later pushes took it over (ADR-0338 decision 5):
-		// what was read there has changed since.
-		if errors.Is(err, document.ErrVersion) && v < cur.Version {
+		was, err := s.versionAt(ctx, q, org, cur, v, nil)
+		// A version below the current one is missing only where the
+		// pushes of an editor took it over before each change was kept,
+		// or longer ago than the changes are: what was read there has
+		// changed since.
+		if errors.Is(err, document.ErrHistory) || errors.Is(err, document.ErrVersion) && v < cur.Version {
 			return "", document.ErrConflict
 		}
-		return body, err
+		return was.Body, err
 	}
-	next, err := document.ApplyNode(cur, in, editor, c, old)
+	next, err := document.ApplyNode(cur, editor, c, old)
 	if err != nil {
 		return document.Node{}, err
 	}
-	if c.Schedule != nil {
-		if err := roomAt(ctx, q, org, next.Schedule); err != nil {
-			return document.Node{}, err
-		}
-	}
-	if err := rewrite(ctx, q, org, cur, &next, "edit"); err != nil {
-		return document.Node{}, err
-	}
-	if next.Body != cur.Body {
-		if err := s.liveText(ctx, q, next); err != nil {
-			return document.Node{}, err
-		}
-	}
-	if c.Drawer != nil && next.Type == document.NodeDrawer {
-		if err := refit(ctx, q, org, next.Path, next.Drawer); err != nil {
-			return document.Node{}, err
-		}
-	}
-	return next, planWakes(ctx, q, next)
+	return next, s.keep(ctx, q, org, cur, &next, write{kind: kindEdit})
 }
 
 // planWakes keeps the wakes a meeting owes at its start, replacing what
@@ -521,10 +628,7 @@ func (s *Store) changeHeld(ctx context.Context, q *db.Queries, org grn.GRN, edit
 // start is still to come. A meeting in the bots' memory owes none.
 // What a later move or trash changes is read again when the wake is
 // taken, so nothing is planned for it here.
-func planWakes(ctx context.Context, q *db.Queries, n document.Node) error {
-	if n.Type != document.NodeSchedule {
-		return nil
-	}
+func planWakes(ctx context.Context, q *queries, org grn.GRN, n document.Node, inMemory bool) error {
 	pid, err := nodeID(n.ID)
 	if err != nil {
 		return err
@@ -533,329 +637,656 @@ func planWakes(ctx context.Context, q *db.Queries, n document.Node) error {
 		return pgxerr.Classify(err, "forget a meeting's wakes", nil, nil)
 	}
 	at, ok := document.Starts(n)
-	if !ok || !at.After(time.Now()) || document.InMemory(n.Path) {
+	if !ok || !at.After(time.Now()) || inMemory {
 		return nil
 	}
 	for _, who := range document.CalledOn(n) {
 		if _, err := grn.Parse(who); err != nil {
 			continue
 		}
-		err := q.InsertNodeWake(ctx, db.InsertNodeWakeParams{NodeID: pid, Who: who, At: pgtype.Timestamptz{Time: at, Valid: true}})
-		if err != nil {
-			return pgxerr.Classify(err, "plan a meeting's wake", nil, nil)
+		if err := q.insertWake(ctx, org, pid, who, pgtype.Timestamptz{Time: at, Valid: true}); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// refit keeps, in each child of the drawer at p, the values the
-// drawer's fields hold.
-func refit(ctx context.Context, q *db.Queries, org grn.GRN, p string, d *document.Drawer) error {
-	rows, err := q.ChildProperties(ctx, db.ChildPropertiesParams{OrgGrn: org.String(), Parent: p})
+// SetProperties implements document.NodeStore.
+func (s *Store) SetProperties(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage) (document.Node, error) {
+	return s.AssignPage(ctx, org, editor, id, over, patch, document.Given{})
+}
+
+// AssignPage implements document.TaskStore.
+func (s *Store) AssignPage(ctx context.Context, org grn.GRN, editor, id string, over int, patch map[string]json.RawMessage, given document.Given) (document.Node, error) {
+	var next document.Node
+	err := s.tx(ctx, org, "set properties", func(q *queries) error {
+		if err := holdReach(ctx, q, org, id, given); err != nil {
+			return err
+		}
+		cur, in, err := lockUnder(ctx, q, org, id)
+		if err != nil {
+			return err
+		}
+		if next, err = document.ApplyProperties(cur, in, editor, over, patch); err != nil {
+			return err
+		}
+		if err := checkRoom(ctx, q, org, next.Properties); err != nil {
+			return err
+		}
+		_, status := patch[string(cowork.PropertyStatus)]
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, status: status}); err != nil {
+			return err
+		}
+		if err := give(ctx, q, org, editor, cur, given.Shares); err != nil {
+			return err
+		}
+		memory, err := underMemory(ctx, q, org, mustID(cur.ID))
+		if err != nil {
+			return err
+		}
+		return planWakes(ctx, q, org, next, memory)
+	})
+	return next, err
+}
+
+func mustID(id string) pgtype.UUID {
+	pid, _ := nodeID(id)
+	return pid
+}
+
+// ChangeLegacy applies a deprecated node change's body, values and
+// sheet in one transaction, so a refused part leaves none of it. A
+// client's version guards the values and the sheet, which are replaced
+// whole, and the body, which is merged over it.
+func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string, c document.LegacyChange) (document.Node, error) {
+	var next document.Node
+	err := s.tx(ctx, org, "change page", func(q *queries) error {
+		if err := holdReach(ctx, q, org, id, c.Given); err != nil {
+			return err
+		}
+		if c.Sheet != nil {
+			if err := q.LockMoves(ctx, org.String()); err != nil {
+				return pgxerr.Classify(err, "lock moves", nil, nil)
+			}
+		}
+		cur, in, err := lockUnder(ctx, q, org, id)
+		if err != nil {
+			return err
+		}
+		if len(c.Patch) > 0 || c.Sheet != nil {
+			if err := document.CheckVersion(cur, c.Version); err != nil {
+				return err
+			}
+		}
+		next = cur
+		if c.Body != nil {
+			held, err := s.changeHeld(ctx, q, org, editor, next, document.NodeChange{Body: c.Body, Version: c.Version})
+			switch {
+			case err == nil:
+				next = held
+			case !errors.Is(err, document.ErrNoChange):
+				return err
+			}
+		}
+		if len(c.Patch) > 0 {
+			set, err := document.ApplyProperties(next, in, editor, 0, c.Patch)
+			switch {
+			case err == nil:
+				if err := checkRoom(ctx, q, org, set.Properties); err != nil {
+					return err
+				}
+				if err := s.keep(ctx, q, org, next, &set, write{kind: kindProperties}); err != nil {
+					return err
+				}
+				if err := give(ctx, q, org, editor, cur, c.Given.Shares); err != nil {
+					return err
+				}
+				next = set
+			case !errors.Is(err, document.ErrNoChange):
+				return err
+			}
+		}
+		if c.Sheet != nil {
+			set, err := document.ApplySheet(next, editor, c.Sheet(next.Sheet), next.Version)
+			switch {
+			case err == nil:
+				if err := s.keep(ctx, q, org, next, &set, write{kind: kindSheet}); err != nil {
+					return err
+				}
+				loses, err := answered(ctx, q, org, c.Writable)
+				if err != nil {
+					return err
+				}
+				if err := s.refit(ctx, q, org, set, write{loses: loses}); err != nil {
+					return err
+				}
+				next = set
+			case !errors.Is(err, document.ErrNoChange):
+				return err
+			}
+		}
+		if next.Version == cur.Version {
+			return document.ErrNoChange
+		}
+		memory, err := underMemory(ctx, q, org, mustID(cur.ID))
+		if err != nil {
+			return err
+		}
+		return planWakes(ctx, q, org, next, memory)
+	})
+	return next, err
+}
+
+// ChangeSheet implements document.NodeStore. The values the children
+// hold that the new properties no longer read are dropped from those
+// the editor may write.
+func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string, sheet cowork.Sheet, version int, writable map[string]string) (document.Node, error) {
+	var next document.Node
+	err := s.tx(ctx, org, "change sheet", func(q *queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
+		cur, err := lock(ctx, q, org, id, "")
+		if err != nil {
+			return err
+		}
+		if next, err = document.ApplySheet(cur, editor, sheet, version); err != nil {
+			return err
+		}
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindSheet}); err != nil {
+			return err
+		}
+		loses, err := answered(ctx, q, org, writable)
+		if err != nil {
+			return err
+		}
+		return s.refit(ctx, q, org, next, write{loses: loses})
+	})
+	return next, err
+}
+
+// answered is which children a caller asked about may lose a value: the
+// ones among writable, each while its reach is the one it was answered
+// for. One restricted or shared otherwise since keeps what it has. The
+// organization's lock (LockMoves) is held, so the reach stays as it is
+// read.
+func answered(ctx context.Context, q *queries, org grn.GRN, writable map[string]string) (func(id string) bool, error) {
+	held, err := reaches(ctx, q, org, slices.Collect(maps.Keys(writable)))
+	return func(id string) bool {
+		reach, asked := writable[id]
+		return asked && held[id] == reach
+	}, err
+}
+
+// refit keeps, in each child of the page in that with.loses names, the
+// values the properties of its sheet hold. A child that loses one
+// changed with the sheet, by who changed that and for what they did:
+// with is the write that changed it. Any other child keeps what it has:
+// it is shown none of it while no property defines it (document.Shown),
+// and has it again where one does.
+func (s *Store) refit(ctx context.Context, q *queries, org grn.GRN, in document.Node, with write) error {
+	rows, err := q.ChildProperties(ctx, db.ChildPropertiesParams{OrgGrn: org.String(), Parent: mustID(in.ID)})
 	if err != nil {
 		return pgxerr.Classify(err, "read children", nil, nil)
 	}
 	for _, r := range rows {
-		props, err := decodeProperties(r.Properties)
-		if err != nil {
-			return err
-		}
-		kept := d.Fit(props)
-		if len(kept) == len(props) {
+		id := uuidString(r.ID)
+		if with.loses == nil || !with.loses(id) {
 			continue
 		}
-		b, err := encode(kept)
+		held, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
 		if err != nil {
 			return err
 		}
-		if err := q.SetNodeProperties(ctx, db.SetNodePropertiesParams{ID: r.ID, Properties: b}); err != nil {
-			return pgxerr.Classify(err, "change child properties", nil, nil)
+		if len(document.Fit(&in, held)) == len(held) {
+			continue
 		}
-		if _, err := refreshSize(ctx, q, r.ID); err != nil {
+		cur, err := readHeld(ctx, q, org, r.ID)
+		if err != nil {
+			return err
+		}
+		next := cur
+		next.Properties, next.Editor, next.Version = document.Fit(&in, cur.Properties), in.Editor, cur.Version+1
+		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, why: with.why, quiet: true}); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// relocate moves cur and what it holds to name in the drawer at parent,
-// whose drawer is in, keeping the properties that drawer's fields hold,
-// and records it as a version of kind. trashedFrom is set on cur, and
-// cleared where nil.
-func relocate(ctx context.Context, q *db.Queries, org grn.GRN, editor string, cur document.Node, parent, name string, in *document.Drawer, kind string, trashedFrom *string) (document.Node, error) {
-	to := document.Join(parent, name)
-	if cur.Type == document.NodeDrawer {
-		height, err := drawerHeight(ctx, q, org, cur.Path)
+// reaches answers the reach of each of the pages ids, by its ID.
+func reaches(ctx context.Context, q *queries, org grn.GRN, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	uuids := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		uuids[i] = mustID(id)
+	}
+	rows, err := q.NodesReach(ctx, db.NodesReachParams{OrgGrn: org.String(), Ids: uuids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who the pages reach", nil, nil)
+	}
+	for _, r := range rows {
+		out[uuidString(r.ID)] = r.Reach
+	}
+	return out, nil
+}
+
+// Unfitted implements document.NodeStore.
+func (s *Store) Unfitted(ctx context.Context, org grn.GRN, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) (map[string]string, error) {
+	in, err := s.Node(ctx, org, id)
+	if err != nil {
+		return nil, err
+	}
+	next := sheet(in.Sheet)
+	in.Sheet = &next
+	q := s.reads()
+	rows, err := q.ReadChildProperties(ctx, db.ReadChildPropertiesParams{OrgGrn: org.String(), Parent: mustID(in.ID)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read children", nil, nil)
+	}
+	var ids []string
+	for _, r := range rows {
+		id := uuidString(r.ID)
+		props, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
 		if err != nil {
-			return document.Node{}, err
+			return nil, err
 		}
-		if err := document.CheckDrawerDepth(to, height); err != nil {
-			return document.Node{}, err
+		if len(document.Fit(&in, props)) != len(props) {
+			ids = append(ids, id)
 		}
 	}
-	props := cur.Properties
-	if !document.InTrash(to) {
-		props = in.Fit(cur.Properties)
+	return reaches(ctx, q, org, ids)
+}
+
+// ParentSheets implements document.NodeStore.
+func (s *Store) ParentSheets(ctx context.Context, org grn.GRN, ids []string) (map[string]*cowork.Sheet, error) {
+	out := map[string]*cowork.Sheet{}
+	uuids := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		if pid, err := nodeID(id); err == nil {
+			uuids = append(uuids, pid)
+		}
 	}
-	b, err := encode(props)
+	if len(uuids) == 0 {
+		return out, nil
+	}
+	q := s.reads()
+	rows, err := q.NodeSheets(ctx, db.NodeSheetsParams{OrgGrn: org.String(), Ids: uuids})
 	if err != nil {
-		return document.Node{}, err
+		return nil, pgxerr.Classify(err, "read the sheets above the pages", nil, nil)
 	}
-	if to != cur.Path {
-		if _, err := q.MoveSubtree(ctx, db.MoveSubtreeParams{
-			OrgGrn: org.String(), OldPath: cur.Path, NewPath: to, NewParent: parent, NewName: name,
-		}); err != nil {
-			return document.Node{}, pgxerr.Classify(err, "move node", nil, document.ErrTaken)
+	for _, r := range rows {
+		if out[uuidString(r.ID)], err = q.nodeSheet(ctx, org, r); err != nil {
+			return nil, err
 		}
 	}
+	return out, nil
+}
+
+// sameChain refuses unless the pages shared only to those listed among
+// the page pid and the pages above it are the ones checked, none for the
+// top: what a caller was asked about is what the write holds to. The
+// organization's lock (LockMoves) is held, so they stay so.
+func sameChain(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, checked []string) error {
+	var held []string
+	if pid.Valid {
+		rows, err := q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: pid})
+		if err != nil {
+			return pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
+		}
+		held = uuidStrings(rows)
+	}
+	return sameIDs(held, checked)
+}
+
+// sameIDs refuses unless held and checked name the same pages.
+func sameIDs(held, checked []string) error {
+	held, checked = slices.Clone(held), slices.Clone(checked)
+	slices.Sort(held)
+	slices.Sort(checked)
+	if !slices.Equal(held, checked) {
+		return document.ErrSubtreeChanged
+	}
+	return nil
+}
+
+// keepsManagers runs change and refuses it with ErrNoManager where it
+// leaves a page shared only to those listed, pid or one under it, with
+// nobody to manage it that had somebody before (ADR-0373 decision 6).
+func keepsManagers(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, change func() error) error {
+	params := db.UnmanagedWithinParams{OrgGrn: org.String(), ID: pid}
+	before, err := q.UnmanagedWithin(ctx, params)
+	if err != nil {
+		return pgxerr.Classify(err, "read who manages the pages", nil, nil)
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	after, err := q.UnmanagedWithin(ctx, params)
+	if err != nil {
+		return pgxerr.Classify(err, "read who manages the pages", nil, nil)
+	}
+	if slices.ContainsFunc(after, func(id pgtype.UUID) bool { return !slices.Contains(before, id) }) {
+		return document.ErrNoManager
+	}
+	return nil
+}
+
+// moveTo puts cur under parent, whose page is in, at position, keeping
+// the values the new parent's properties read.
+func (s *Store) moveTo(ctx context.Context, q *queries, org grn.GRN, editor string, cur document.Node, parent pgtype.UUID, in *document.Node, position, kind string) (document.Node, error) {
 	pid, _ := nodeID(cur.ID)
-	var from pgtype.Text
-	if trashedFrom != nil {
-		from = pgtype.Text{String: *trashedFrom, Valid: true}
+	if uuidString(parent) != cur.Parent {
+		fitted := cur
+		fitted.Properties = document.Fit(in, cur.Properties)
+		if err := q.setNodeContent(ctx, org, fitted); err != nil {
+			return document.Node{}, err
+		}
 	}
-	if err := q.MarkMoved(ctx, db.MarkMovedParams{OrgGrn: org.String(), ID: pid, TrashedFrom: from, Properties: b, EditorGrn: editor}); err != nil {
-		return document.Node{}, pgxerr.Classify(err, "move node", nil, nil)
+	if err := q.MovePage(ctx, db.MovePageParams{
+		OrgGrn: org.String(), ID: pid, Parent: parent, Position: position, EditorGrn: editor,
+	}); err != nil {
+		return document.Node{}, pgxerr.Classify(err, "move page", nil, nil)
 	}
-	size, err := refreshSize(ctx, q, pid)
-	if err != nil {
-		return document.Node{}, err
-	}
-	if err := version(ctx, q, pid, kind, editor); err != nil {
-		return document.Node{}, err
-	}
+	return s.recordHeld(ctx, q, org, cur, kind)
+}
+
+// readHeld reads a page back in the transaction that changed it.
+func readHeld(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) (document.Node, error) {
 	row, err := q.GetNode(ctx, db.GetNodeParams{OrgGrn: org.String(), ID: pid})
 	if err != nil {
-		return document.Node{}, pgxerr.Classify(err, "read node", document.ErrUnknownNode, nil)
+		return document.Node{}, pgxerr.Classify(err, "read page", document.ErrUnknownNode, nil)
 	}
-	n, err := nodeFromRow(row)
-	n.Size = size
-	return n, err
+	return q.openNode(ctx, org, row)
 }
 
 // MoveNode implements document.NodeStore.
 func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m document.NodeMove) (document.Node, error) {
 	var moved document.Node
-	err := s.tx(ctx, org, "move node", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "move page", func(q *queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
+		if err := lockInOrder(ctx, q, org, id, m.Parent); err != nil {
+			return err
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		if cur.Reserved != "" || document.InTrash(cur.Path) {
+		if cur.Reserved != "" {
 			return document.ErrReserved
 		}
-		parent, err := document.CleanPath(m.Parent)
+		if cur.TrashedAt != nil {
+			return document.ErrTrashed
+		}
+		in, err := above(ctx, q, org, m.Parent, "")
 		if err != nil {
 			return err
 		}
-		if document.InTrash(parent) {
-			return document.ErrReserved
+		pid, _ := nodeID(cur.ID)
+		parent, err := parentID(m.Parent, document.ErrUnknownParent)
+		if err != nil {
+			return err
 		}
-		if document.Within(parent, cur.Path) {
-			return document.ErrIntoItself
+		was, _ := parentID(cur.Parent, document.ErrUnknownParent)
+		if err := sameChain(ctx, q, org, was, m.Left); err != nil {
+			return err
 		}
-		name := cur.Name
-		if m.Name != "" {
-			if name, err = document.NodeName(m.Name); err != nil {
+		if err := sameChain(ctx, q, org, parent, m.Joined); err != nil {
+			return err
+		}
+		if m.Parent != "" {
+			if m.Parent == cur.ID {
+				return document.ErrIntoSelf
+			}
+			up, err := ancestors(ctx, q, org, mustID(m.Parent))
+			if err != nil {
+				return err
+			}
+			for _, a := range up {
+				if a.ID == pid {
+					return document.ErrIntoSelf
+				}
+			}
+		}
+		if m.Parent != cur.Parent {
+			if err := roomFor(ctx, q, org, parent); err != nil {
 				return err
 			}
 		}
-		if parent == cur.Parent && name == cur.Name {
-			return document.ErrNoChange
-		}
-		in, err := drawerAt(ctx, q, org, parent, "")
+		position, from, to, err := positionAt(ctx, q, org, parent, m.After, pid)
 		if err != nil {
 			return err
 		}
-		moved, err = relocate(ctx, q, org, editor, cur, parent, name, in, "move", nil)
+		if m.Parent == cur.Parent && cur.Position > from && (to == "" || cur.Position < to) {
+			return document.ErrNoChange
+		}
+		err = keepsManagers(ctx, q, org, pid, func() error {
+			moved, err = s.moveTo(ctx, q, org, editor, cur, parent, in, position, kindMove)
+			return err
+		})
+		if err != nil || m.Parent == cur.Parent {
+			return err
+		}
+		// A page that goes under a restricted page is no longer open to
+		// whoever holds its link: the public links of it and of what is
+		// under it are taken back, as they are where the page above is
+		// restricted, and a manager publishes again what is to be public.
+		if len(m.Joined) == 0 {
+			return nil
+		}
+		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "take back the public links", nil, nil)
+		}
+		moved, err = readHeld(ctx, q, org, pid)
 		return err
 	})
 	return moved, err
 }
 
 // TrashNode implements document.NodeStore.
-func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string) (document.Node, error) {
+func (s *Store) TrashNode(ctx context.Context, org grn.GRN, editor, id string, checked []string) (document.Node, error) {
 	var trashed document.Node
-	err := s.tx(ctx, org, "trash node", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "trash page", func(q *queries) error {
+		if err := lockWhole(ctx, q, org, id); err != nil {
+			return err
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		if cur.Reserved != "" || document.InTrash(cur.Path) {
+		if cur.Reserved != "" {
 			return document.ErrReserved
 		}
-		name, err := freeName(ctx, q, org, document.TrashPath, cur.Name)
-		if err != nil {
+		if cur.TrashedAt != nil {
+			return document.ErrTrashed
+		}
+		pid, _ := nodeID(cur.ID)
+		if err := sameListed(ctx, q, org, pid, checked); err != nil {
 			return err
 		}
-		trashed, err = relocate(ctx, q, org, editor, cur, document.TrashPath, name, nil, "trash", &cur.Parent)
+		if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: true, OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "trash page", nil, nil)
+		}
+		// A page in the trash is public to nobody, and one that comes back
+		// out of it is published again by who manages it then.
+		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "take back the public links", nil, nil)
+		}
+		if err := q.MarkTrashed(ctx, db.MarkTrashedParams{OrgGrn: org.String(), ID: pid, EditorGrn: editor}); err != nil {
+			return pgxerr.Classify(err, "trash page", nil, nil)
+		}
+		trashed, err = s.recordHeld(ctx, q, org, cur, kindTrash)
 		return err
 	})
 	return trashed, err
 }
 
-// RestoreNode implements document.NodeStore.
-func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string) (document.Node, error) {
+// RestoreNode implements document.NodeStore. A page whose parent is in
+// the trash too comes back at the top, last.
+func (s *Store) RestoreNode(ctx context.Context, org grn.GRN, editor, id string, asked document.NodeRestore) (document.Node, error) {
 	var restored document.Node
-	err := s.tx(ctx, org, "restore node", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "restore page", func(q *queries) error {
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		if cur.Parent != document.TrashPath || cur.TrashedFrom == nil {
+		if cur.TrashedAt == nil {
 			return document.ErrNotTrashed
 		}
-		parent := *cur.TrashedFrom
-		in, err := drawerAt(ctx, q, org, parent, "")
-		if err != nil {
-			// The drawer it was in is gone or is no drawer now: it
-			// comes back at the top.
-			if !errorx.IsKind(err, errorx.KindNotFound) && !errors.Is(err, document.ErrNotDrawer) {
-				return err
-			}
-			parent, in = "", nil
+		pid, _ := nodeID(cur.ID)
+		if err := lockSubtree(ctx, q, org, pid); err != nil {
+			return err
 		}
-		if parent != "" && cur.Type == document.NodeDrawer {
-			height, err := drawerHeight(ctx, q, org, cur.Path)
+		// A page that went to the trash before its links were taken back
+		// with it loses them on the way out.
+		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "take back the public links", nil, nil)
+		}
+		if cur.Parent != "" {
+			p, err := readHeld(ctx, q, org, mustID(cur.Parent))
 			if err != nil {
 				return err
 			}
-			if document.CheckDrawerDepth(document.Join(parent, cur.Name), height) != nil {
-				parent, in = "", nil
+			if p.TrashedAt != nil {
+				// Its parent stays where it is: the page leaves it.
+				if !asked.ToTop {
+					return document.ErrSubtreeChanged
+				}
+				if err := sameChain(ctx, q, org, mustID(cur.Parent), asked.Left); err != nil {
+					return err
+				}
+				return s.restoreAtTop(ctx, q, org, editor, cur, &restored)
 			}
 		}
-		name, err := freeName(ctx, q, org, parent, cur.Name)
-		if err != nil {
-			return err
+		if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: false, OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "restore page", nil, nil)
 		}
-		restored, err = relocate(ctx, q, org, editor, cur, parent, name, in, "restore", nil)
+		if err := q.MarkTrashed(ctx, db.MarkTrashedParams{OrgGrn: org.String(), ID: pid, EditorGrn: editor}); err != nil {
+			return pgxerr.Classify(err, "restore page", nil, nil)
+		}
+		restored, err = s.recordHeld(ctx, q, org, cur, kindRestore)
 		return err
 	})
 	return restored, err
 }
 
+// restoreAtTop takes cur and what it holds out of the trash and puts it
+// last at the top.
+func (s *Store) restoreAtTop(ctx context.Context, q *queries, org grn.GRN, editor string, cur document.Node, out *document.Node) error {
+	pid, _ := nodeID(cur.ID)
+	if err := roomFor(ctx, q, org, pgtype.UUID{}); err != nil {
+		return err
+	}
+	last, err := lastPosition(ctx, q, org, pgtype.UUID{})
+	if err != nil {
+		return err
+	}
+	if _, err := q.SetSubtreeTrashed(ctx, db.SetSubtreeTrashedParams{Trashed: false, OrgGrn: org.String(), ID: pid}); err != nil {
+		return pgxerr.Classify(err, "restore page", nil, nil)
+	}
+	moved, err := s.moveTo(ctx, q, org, editor, cur, pgtype.UUID{}, nil, last, kindRestore)
+	*out = moved
+	return err
+}
+
+// lastPosition answers a position after every child of parent.
+func lastPosition(ctx context.Context, q *queries, org grn.GRN, parent pgtype.UUID) (string, error) {
+	var last string
+	var after document.Cursor
+	for {
+		afterID := zeroID
+		if after.ID != "" {
+			afterID = mustID(after.ID)
+		}
+		rows, err := q.ListPageChildren(ctx, db.ListPageChildrenParams{
+			OrgGrn: org.String(), Parent: parent, AfterPosition: after.Position, AfterID: afterID, Max: document.ChildrenPerPage,
+		})
+		if err != nil {
+			return "", pgxerr.Classify(err, "read the siblings", nil, nil)
+		}
+		if len(rows) == 0 {
+			return document.PositionBetween(last, ""), nil
+		}
+		l := rows[len(rows)-1]
+		last, after = l.Position, document.Cursor{Position: l.Position, ID: uuidString(l.ID)}
+	}
+}
+
 // PurgeNode implements document.NodeStore.
-func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool) error {
-	return s.tx(ctx, org, "purge node", func(q *db.Queries) error {
+func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, privileged bool, checked []string) error {
+	return s.tx(ctx, org, "purge page", func(q *queries) error {
+		if err := lockWhole(ctx, q, org, id); err != nil {
+			return err
+		}
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		if cur.Reserved != "" || !document.InTrash(cur.Path) {
+		if cur.Reserved != "" || cur.TrashedAt == nil {
 			return document.ErrNotTrashed
 		}
 		if cur.Author != editor && !privileged {
 			return document.ErrNotYours
 		}
-		_, err = q.DeleteSubtree(ctx, db.DeleteSubtreeParams{OrgGrn: org.String(), Path: cur.Path})
-		return pgxerr.Classify(err, "purge node", nil, nil)
+		pid, _ := nodeID(cur.ID)
+		if err := sameListed(ctx, q, org, pid, checked); err != nil {
+			return err
+		}
+		if _, err := q.LockNodeToDelete(ctx, db.LockNodeToDeleteParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return pgxerr.Classify(err, "lock page", document.ErrUnknownNode, nil)
+		}
+		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
+		return pgxerr.Classify(err, "purge page", nil, nil)
 	})
 }
 
-func versionFromRow(r db.GetNodeVersionRow) (document.NodeVersion, error) {
-	props, err := decodeProperties(r.Properties)
-	if err != nil {
-		return document.NodeVersion{}, err
-	}
-	dr, err := decodeDrawer(r.Drawer)
-	if err != nil {
-		return document.NodeVersion{}, err
-	}
-	sc, err := decodeNullable[document.Schedule](r.Schedule)
-	if err != nil {
-		return document.NodeVersion{}, err
-	}
-	td, err := decodeNullable[document.Todo](r.Todo)
-	if err != nil {
-		return document.NodeVersion{}, err
-	}
-	return document.NodeVersion{
-		Version: int(r.Version), Kind: r.Kind, Path: r.Path, Body: r.Body, Properties: props, Drawer: dr,
-		Schedule: sc, Todo: td, Editor: r.EditorGrn, At: r.At.Time,
-	}, nil
-}
-
-// Versions implements document.NodeStore: newest first, without their
-// bodies.
-func (s *Store) Versions(ctx context.Context, org grn.GRN, id string) ([]document.NodeVersion, error) {
-	if _, err := s.Node(ctx, org, id); err != nil {
-		return nil, err
-	}
-	pid, _ := nodeID(id)
-	rows, err := s.q.ListNodeVersions(ctx, db.ListNodeVersionsParams{OrgGrn: org.String(), NodeID: pid})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list versions", nil, nil)
-	}
-	out := make([]document.NodeVersion, 0, len(rows))
-	for _, r := range rows {
-		v, err := versionFromRow(db.GetNodeVersionRow(r))
-		if err != nil {
+// Scan implements document.NodeStore.
+func (s *Store) Scan(ctx context.Context, org grn.GRN, after document.Cursor, max int) ([]document.Node, error) {
+	afterID := zeroID
+	if after.ID != "" {
+		var err error
+		if afterID, err = nodeID(after.ID); err != nil {
 			return nil, err
 		}
-		out = append(out, v)
 	}
-	return out, nil
-}
-
-// Version implements document.NodeStore.
-func (s *Store) Version(ctx context.Context, org grn.GRN, id string, v int) (document.NodeVersion, error) {
-	if _, err := s.Node(ctx, org, id); err != nil {
-		return document.NodeVersion{}, err
-	}
-	pid, _ := nodeID(id)
-	row, err := s.q.GetNodeVersion(ctx, db.GetNodeVersionParams{OrgGrn: org.String(), NodeID: pid, Version: int32(v)})
-	if err != nil {
-		return document.NodeVersion{}, pgxerr.Classify(err, "read version", document.ErrVersion, nil)
-	}
-	return versionFromRow(row)
-}
-
-// Search implements document.NodeStore.
-func (s *Store) Search(ctx context.Context, org grn.GRN, under, query string) ([]document.Node, error) {
-	return s.search(ctx, org, under, query, "")
-}
-
-func (s *Store) search(ctx context.Context, org grn.GRN, under, query, reach string) ([]document.Node, error) {
-	under, err := document.CleanPath(under)
-	if err != nil {
-		return nil, err
-	}
-	if !document.Reaches(under, reach) {
-		return nil, document.ErrReserved
-	}
-	rows, err := s.q.SearchNodes(ctx, db.SearchNodesParams{
-		OrgGrn: org.String(), Under: under, Query: query, Reach: reach, Max: document.SearchResults,
+	q := s.reads()
+	rows, err := q.ScanPages(ctx, db.ScanPagesParams{
+		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(max),
 	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "search nodes", nil, nil)
+		return nil, pgxerr.Classify(err, "scan pages", nil, nil)
 	}
-	out := make([]document.Node, 0, len(rows))
-	for _, r := range rows {
-		n, err := nodeFromRow(db.GetNodeRow(r))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, n)
-	}
-	return out, nil
+	return openNodes(ctx, q, org, rows, func(r db.ScanPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
 }
 
 // PutFile implements document.NodeStore. The file's media type is read
-// from the node's name.
-func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, data []byte) (document.Node, error) {
+// from the page's title.
+func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, over int, data []byte) (document.Node, error) {
 	if len(data) > document.MaxFileBytes {
 		return document.Node{}, document.ErrFileSize
 	}
 	var n document.Node
-	err := s.tx(ctx, org, "put file", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "put file", func(q *queries) error {
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		if cur.Type != document.NodeFile {
+		if cur.Kind != document.NodeFile {
 			return document.ErrNotFile
 		}
-		if document.InTrash(cur.Path) {
-			return document.ErrReserved
+		if cur.TrashedAt != nil {
+			return document.ErrTrashed
+		}
+		if err := document.CheckVersion(cur, over); err != nil {
+			return err
 		}
 		had := 0
 		if cur.File != nil {
@@ -864,28 +1295,18 @@ func (s *Store) PutFile(ctx context.Context, org grn.GRN, editor, id string, dat
 		if err := fits(ctx, q, org, int64(len(data)-had)); err != nil {
 			return err
 		}
-		media := mime.TypeByExtension(path.Ext(cur.Name))
+		media := mime.TypeByExtension(path.Ext(cur.Title))
 		if media == "" {
 			media = "application/octet-stream"
 		}
 		pid, _ := nodeID(cur.ID)
-		if err := q.PutNodeFile(ctx, db.PutNodeFileParams{NodeID: pid, MediaType: media, Data: data}); err != nil {
-			return pgxerr.Classify(err, "keep file", nil, nil)
+		if err := q.putFile(ctx, org, pid, media, data); err != nil {
+			return err
 		}
 		if err := q.TouchNodeFile(ctx, db.TouchNodeFileParams{ID: pid, EditorGrn: editor}); err != nil {
-			return pgxerr.Classify(err, "change node", nil, nil)
+			return pgxerr.Classify(err, "change page", nil, nil)
 		}
-		if _, err := refreshSize(ctx, q, pid); err != nil {
-			return err
-		}
-		if err := version(ctx, q, pid, "file", editor); err != nil {
-			return err
-		}
-		row, err := q.GetNode(ctx, db.GetNodeParams{OrgGrn: org.String(), ID: pid})
-		if err != nil {
-			return pgxerr.Classify(err, "read node", document.ErrUnknownNode, nil)
-		}
-		n, err = nodeFromRow(row)
+		n, err = s.recordHeld(ctx, q, org, cur, kindFile)
 		return err
 	})
 	return n, err
@@ -897,73 +1318,59 @@ func (s *Store) File(ctx context.Context, org grn.GRN, id string) (document.Node
 	if err != nil {
 		return document.Node{}, nil, err
 	}
-	if n.Type != document.NodeFile {
+	if n.Kind != document.NodeFile {
 		return document.Node{}, nil, document.ErrNotFile
 	}
 	pid, _ := nodeID(id)
-	row, err := s.q.GetNodeFile(ctx, db.GetNodeFileParams{OrgGrn: org.String(), NodeID: pid})
+	data, err := s.reads().fileData(ctx, org, pid)
 	if err != nil {
-		return document.Node{}, nil, pgxerr.Classify(err, "read file", document.ErrNoFile, nil)
+		return document.Node{}, nil, err
 	}
-	return n, row.Data, nil
+	return n, data, nil
 }
 
 // Usage implements document.NodeStore.
 func (s *Store) Usage(ctx context.Context, org grn.GRN) (int64, error) {
-	used, err := s.q.CoworkUsage(ctx, org.String())
+	used, err := s.reads().CoworkUsage(ctx, org.String())
 	return used, pgxerr.Classify(err, "read Cowork usage", nil, nil)
 }
 
 // Tree implements document.NodeStore.
-func (s *Store) Tree(ctx context.Context, org grn.GRN) ([]document.Node, error) {
+func (s *Store) Tree(ctx context.Context, org grn.GRN, withoutTasks bool) ([]document.Node, error) {
 	var out []document.Node
-	err := s.tx(ctx, org, "read node tree", func(q *db.Queries) error {
-		rows, err := q.ListNodeTree(ctx, db.ListNodeTreeParams{OrgGrn: org.String(), Max: document.TreeNodes})
+	err := s.tx(ctx, org, "read page tree", func(q *queries) error {
+		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{OrgGrn: org.String(), WithoutTasks: withoutTasks, Max: document.TreeNodes})
 		if err != nil {
-			return pgxerr.Classify(err, "read node tree", nil, nil)
+			return pgxerr.Classify(err, "read page tree", nil, nil)
 		}
-		out = make([]document.Node, 0, len(rows))
-		for _, r := range rows {
-			n, err := nodeFromRow(db.GetNodeRow(r))
-			if err != nil {
-				return err
-			}
-			out = append(out, n)
-		}
-		return nil
+		out, err = openNodes(ctx, q, org, rows, func(r db.ListPageTreeRow) db.GetNodeRow { return db.GetNodeRow(r) })
+		return err
 	})
 	return out, err
 }
 
 // Pins implements document.NodeStore.
 func (s *Store) Pins(ctx context.Context, org grn.GRN) ([]document.Node, error) {
-	rows, err := s.q.ListNodePins(ctx, org.String())
+	q := s.reads()
+	rows, err := q.ListNodePins(ctx, org.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read pins", nil, nil)
 	}
-	out := make([]document.Node, 0, len(rows))
-	for _, r := range rows {
-		n, err := nodeFromRow(db.GetNodeRow(r))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, n)
-	}
-	return out, nil
+	return openNodes(ctx, q, org, rows, func(r db.ListNodePinsRow) db.GetNodeRow { return db.GetNodeRow(r) })
 }
 
 // Pin implements document.NodeStore.
 func (s *Store) Pin(ctx context.Context, org grn.GRN, id string, on bool) error {
-	return s.tx(ctx, org, "pin node", func(q *db.Queries) error {
+	return s.tx(ctx, org, "pin page", func(q *queries) error {
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
 		pid, _ := nodeID(cur.ID)
 		if !on {
-			return pgxerr.Classify(q.UnpinNode(ctx, db.UnpinNodeParams{NodeID: pid, OrgGrn: org.String()}), "unpin node", nil, nil)
+			return pgxerr.Classify(q.UnpinNode(ctx, db.UnpinNodeParams{NodeID: pid, OrgGrn: org.String()}), "unpin page", nil, nil)
 		}
-		if cur.Reserved != "" || document.InTrash(cur.Path) {
+		if cur.Reserved != "" || cur.TrashedAt != nil {
 			return document.ErrReserved
 		}
 		count, err := q.CountNodePins(ctx, org.String())
@@ -973,83 +1380,105 @@ func (s *Store) Pin(ctx context.Context, org grn.GRN, id string, on bool) error 
 		if count >= document.MaxPins {
 			return document.ErrPins
 		}
-		return pgxerr.Classify(q.PinNode(ctx, db.PinNodeParams{NodeID: pid, OrgGrn: org.String()}), "pin node", nil, nil)
+		return pgxerr.Classify(q.PinNode(ctx, db.PinNodeParams{NodeID: pid, OrgGrn: org.String()}), "pin page", nil, nil)
 	})
 }
 
 // RecordRun implements document.NodeStore.
-func (s *Store) RecordRun(ctx context.Context, org grn.GRN, bot, id string, r document.TodoRun) (document.Node, error) {
-	var next document.Node
-	err := s.tx(ctx, org, "record run", func(q *db.Queries) error {
+func (s *Store) RecordRun(ctx context.Context, org grn.GRN, bot, id string, r document.Run) (document.Node, error) {
+	var n document.Node
+	err := s.tx(ctx, org, "record run", func(q *queries) error {
 		cur, err := lock(ctx, q, org, id, "")
 		if err != nil {
 			return err
 		}
-		if next, err = document.ApplyRun(cur, bot, r); err != nil {
+		run, err := document.ApplyRun(cur, bot, r)
+		if err != nil {
 			return err
 		}
-		return rewrite(ctx, q, org, cur, &next, "run")
-	})
-	return next, err
-}
-
-// MySchedule implements document.NodeStore.
-func (s *Store) MySchedule(ctx context.Context, org grn.GRN, me string, now time.Time) ([]document.Node, error) {
-	rows, err := s.q.ListMySchedule(ctx, db.ListMyScheduleParams{
-		OrgGrn: org.String(), Me: me, Now: pgtype.Timestamptz{Time: now, Valid: true}, Max: document.MyItems,
-	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read my schedule", nil, nil)
-	}
-	out := make([]document.Node, 0, len(rows))
-	for _, r := range rows {
-		n, err := nodeFromRow(db.GetNodeRow(r))
-		if err != nil {
-			return nil, err
+		pid, _ := nodeID(cur.ID)
+		if err := q.insertRun(ctx, org, pid, run); err != nil {
+			return err
 		}
-		out = append(out, n)
-	}
-	return out, nil
-}
-
-// MyTodos implements document.NodeStore.
-func (s *Store) MyTodos(ctx context.Context, org grn.GRN, me string) ([]document.Node, error) {
-	rows, err := s.q.ListMyTodos(ctx, db.ListMyTodosParams{OrgGrn: org.String(), Me: me, Max: document.MyItems})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read my to-dos", nil, nil)
-	}
-	out := make([]document.Node, 0, len(rows))
-	for _, r := range rows {
-		n, err := nodeFromRow(db.GetNodeRow(r))
-		if err != nil {
-			return nil, err
+		if err := q.TrimRuns(ctx, db.TrimRunsParams{OrgGrn: org.String(), NodeID: pid, Keep: document.MaxRuns}); err != nil {
+			return pgxerr.Classify(err, "trim runs", nil, nil)
 		}
-		out = append(out, n)
-	}
-	return out, nil
+		// A run is a version of the page, written by the bot.
+		n = cur
+		n.Editor, n.Version = bot, cur.Version+1
+		if err := s.keep(ctx, q, org, cur, &n, write{kind: kindRun}); err != nil {
+			return err
+		}
+		n.Runs, err = q.runs(ctx, org, pid)
+		return err
+	})
+	return n, err
 }
 
-// Backlinks implements document.NodeStore by the index of the nodes a
-// body links.
-func (s *Store) Backlinks(ctx context.Context, org grn.GRN, id string) ([]document.Node, error) {
-	if _, err := s.Node(ctx, org, id); err != nil {
+// Trail implements document.NodeStore.
+func (s *Store) Trail(ctx context.Context, org grn.GRN, id string) ([]string, error) {
+	n, err := s.Node(ctx, org, id)
+	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListNodeBacklinks(ctx, db.ListNodeBacklinksParams{
-		OrgGrn: org.String(), Target: id, Max: document.ChildrenPerPage,
-	})
+	q := s.reads()
+	up, err := ancestors(ctx, q, org, mustID(id))
 	if err != nil {
-		return nil, pgxerr.Classify(err, "list backlinks", nil, nil)
+		return nil, err
 	}
-	out := make([]document.Node, 0, len(rows))
-	for _, r := range rows {
-		n, err := nodeFromRow(db.GetNodeRow(r))
+	out := make([]string, 0, len(up)+1)
+	for i := len(up) - 1; i >= 0; i-- {
+		title, err := q.nodeTitle(ctx, org, up[i].ID, up[i].KeyVersion, up[i].Title, up[i].TitleSealed)
 		if err != nil {
 			return nil, err
 		}
-		if n.ID != id {
-			out = append(out, n)
-		}
+		out = append(out, title)
 	}
-	return out, nil
+	return append(out, n.Title), nil
+}
+
+// lockWhole takes the organization's lock and then the page id and every
+// page under it, in one order and the page itself among them, for a
+// delete: no page under it is restricted, moved in or made between what
+// the delete reads and what it takes, and two deletes that meet wait for
+// one another.
+func lockWhole(ctx context.Context, q *queries, org grn.GRN, id string) error {
+	pid, err := nodeID(id)
+	if err != nil {
+		return err
+	}
+	if err := q.LockMoves(ctx, org.String()); err != nil {
+		return pgxerr.Classify(err, "lock moves", nil, nil)
+	}
+	return lockSubtree(ctx, q, org, pid)
+}
+
+// sameListed refuses unless the pages shared only to those listed among
+// the page pid and the pages under it are the ones checked: the set a
+// caller was asked about is the set a delete takes, or it takes none.
+// The subtree is locked by then (lockWhole).
+func sameListed(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, checked []string) error {
+	rows, err := q.ListedWithin(ctx, db.ListedWithinParams{OrgGrn: org.String(), ID: pid})
+	if err != nil {
+		return pgxerr.Classify(err, "read the restrictions under the page", nil, nil)
+	}
+	return sameIDs(uuidStrings(rows), checked)
+}
+
+// lockSubtree locks the page pid and every page under it. A page made
+// under one of them while the first read waited is not in that read, so
+// it reads until two reads agree: the pages of the second were all
+// locked before it, and a locked page takes no page under it.
+func lockSubtree(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) error {
+	var locked []pgtype.UUID
+	for {
+		rows, err := q.LockSubtree(ctx, db.LockSubtreeParams{OrgGrn: org.String(), ID: pid})
+		if err != nil {
+			return pgxerr.Classify(err, "lock the pages under the page", nil, nil)
+		}
+		if slices.Equal(rows, locked) {
+			return nil
+		}
+		locked = rows
+	}
 }

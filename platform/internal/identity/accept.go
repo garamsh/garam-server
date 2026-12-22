@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/authn"
@@ -60,6 +61,9 @@ type Instances interface {
 	// GetInstance answers the instance under g, or
 	// app.ErrInstanceNotFound.
 	GetInstance(ctx context.Context, g grn.GRN) (*app.Instance, error)
+	// ListKeys answers every key g held, withdrawn ones included, or
+	// app.ErrInstanceNotFound.
+	ListKeys(ctx context.Context, g grn.GRN) ([]app.Key, error)
 }
 
 // WithDevices has the issuer read a cluster's instance when it accepts
@@ -84,6 +88,8 @@ type Accepted struct {
 	// KeyThumbprint is the thumbprint of the key the token is bound to
 	// and the proof was signed by.
 	KeyThumbprint string
+	// IssuedAt is `iat`, which a key withdrawn since is told by.
+	IssuedAt time.Time
 }
 
 // AcceptDelegation answers the bot's token a request to a route of
@@ -141,11 +147,82 @@ func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience stri
 		return signer.Claims{}, Accepted{}, ErrDelegationRefused
 	}
 	accepted := Accepted{Owner: owner, Bot: bot, ClientID: claims.ClientID, SessionID: claims.SessionID,
-		Scope: strings.Fields(claims.Scope), KeyThumbprint: proofKey}
+		Scope: strings.Fields(claims.Scope), KeyThumbprint: proofKey, IssuedAt: claims.IssuedAt.UTC()}
 	if err := i.readSwitches(ctx, owner, bot, claims.ClientID, claims.SessionID); err != nil {
 		return signer.Claims{}, accepted, err
 	}
 	return claims, accepted, nil
+}
+
+// withdrawalAllowance is how far before a token's `iat` a key's
+// withdrawal still ends it: the clocks of garam and its database
+// differ, `iat` is whole seconds, and a key may be withdrawn between
+// the check of its assertion and the signing of the token.
+const withdrawalAllowance = 5 * time.Second
+
+// StillAccepted reads again the three switches a delegated token was
+// accepted under: the bot is on and its owner still the owner, the
+// registrant not suspended, and the device and session that asked still
+// standing, with the key the device proved itself by. A request held
+// open past its acceptance, a stream, asks it each time it would
+// otherwise go on, as the proof that opened it is spent and cannot be
+// asked again. It does not read the token's expiry. A refusal is
+// [ErrDelegationRefused].
+func (i *Issuer) StillAccepted(ctx context.Context, a Accepted) error {
+	if i.botOwners == nil {
+		return errorx.New(errorx.KindUnavailable, "identity: no bot token is accepted here")
+	}
+	if err := i.readSwitches(ctx, a.Owner, a.Bot, a.ClientID, a.SessionID); err != nil {
+		return err
+	}
+	return i.readDeviceKey(ctx, a)
+}
+
+// readDeviceKey answers [ErrDelegationRefused] where the key the device
+// asked for the token with is withdrawn. A desktop's is its session's,
+// which holds one for as long as it stands. A cluster's token does not
+// say which of the instance's keys asked for it, so one withdrawn since
+// the token was issued ends it whichever it was: the connector asks for
+// another with the key it still holds.
+func (i *Issuer) readDeviceKey(ctx context.Context, a Accepted) error {
+	if a.SessionID != "" {
+		session, err := i.sessions.GetByID(ctx, a.SessionID)
+		switch {
+		case errors.Is(err, authn.ErrSessionNotFound):
+			return ErrDelegationRefused
+		case err != nil:
+			return err
+		case session.Key == "":
+			return ErrDelegationRefused
+		}
+		return nil
+	}
+	device, err := grn.Parse(a.ClientID)
+	if err != nil || i.instances == nil {
+		return ErrDelegationRefused
+	}
+	keys, err := i.instances.ListKeys(ctx, device)
+	if errors.Is(err, app.ErrInstanceNotFound) {
+		return ErrDelegationRefused
+	}
+	if err != nil {
+		return err
+	}
+	since := a.IssuedAt.Add(-withdrawalAllowance)
+	for _, key := range keys {
+		if key.State != app.KeyStateRevoked {
+			continue
+		}
+		// A key is withdrawn by hand, or by the end of a rotation.
+		at := key.RevokedAt
+		if at == nil {
+			at = key.RetiresAt
+		}
+		if at == nil || !at.Before(since) {
+			return ErrDelegationRefused
+		}
+	}
+	return nil
 }
 
 // readSwitches reads, at this request, what the token's issuing

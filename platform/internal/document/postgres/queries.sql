@@ -1,143 +1,528 @@
--- Cowork nodes (ADR-0287). A node's size is the bytes its row keeps:
--- body, properties, drawer and file, each written as it is stored.
+-- Cowork pages (ADR-0356). A page's size is the bytes its row keeps:
+-- title, body, properties, sheet and file, each as it is stored.
+--
+-- What a page says is written sealed alone (decision 7, ADR-0379): a
+-- column and its _sealed pair are read together with the row's
+-- key_version, at 0 the first in plaintext and past it the second, by
+-- the functions of sealed.go. No statement here writes a plaintext
+-- column anything but empty.
 
--- name: EnsureReservedNodes :exec
--- The trash and the bots' memory, made with the first node an
--- organization writes and kept from then on.
-INSERT INTO cowork_nodes (org_grn, path, parent, name, type, reserved, drawer, author_grn, editor_grn, size)
-SELECT @org_grn, r.path, '', r.path, 'drawer', r.reserved, d.drawer, 'garam', 'garam', octet_length(d.drawer::text)
-FROM (VALUES ('.trash', 'trash'), ('.memory', 'memory')) AS r (path, reserved), (SELECT @drawer::jsonb AS drawer) AS d
-ON CONFLICT (org_grn, path) DO NOTHING;
+-- name: ListSpaceKeys :many
+SELECT version, wrapped FROM cowork_space_keys WHERE owner_grn = @owner_grn::text;
 
--- name: ListNodeChildren :many
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+-- name: LockSpaceKey :one
+-- The key an owner's writes seal under, held until the transaction ends
+-- so that it is not deleted under what the transaction writes.
+SELECT version, wrapped FROM cowork_space_keys WHERE owner_grn = @owner_grn::text
+ORDER BY version DESC LIMIT 1 FOR KEY SHARE;
+
+-- name: InsertSpaceKey :execrows
+INSERT INTO cowork_space_keys (org_grn, user_grn, version, wrapped)
+VALUES (sqlc.narg('org_grn'), sqlc.narg('user_grn'), @version, @wrapped)
+ON CONFLICT (owner_grn, version) DO NOTHING;
+
+-- name: OrgsWithoutSpaceKey :many
+SELECT o.grn FROM orgs o WHERE NOT EXISTS (SELECT 1 FROM cowork_space_keys k WHERE k.owner_grn = o.grn) ORDER BY o.grn;
+
+-- name: AllSpaceKeys :many
+-- Every version of every owner's key, an owner's latest first.
+SELECT owner_grn, (user_grn IS NOT NULL)::boolean AS person, version, wrapped, emptied_at
+FROM cowork_space_keys ORDER BY owner_grn, version DESC;
+
+-- name: RewrapSpaceKey :execrows
+UPDATE cowork_space_keys SET wrapped = @wrapped WHERE owner_grn = @owner_grn::text AND version = @version AND wrapped = @was;
+
+-- name: MarkSpaceKeyEmptied :exec
+-- When no row was left under the version, unset where one is.
+UPDATE cowork_space_keys
+SET emptied_at = CASE WHEN @empty::boolean THEN coalesce(emptied_at, now()) END
+WHERE owner_grn = @owner_grn::text AND version = @version AND (emptied_at IS NULL) = @empty::boolean;
+
+-- name: LockEmptiedSpaceKey :one
+-- A version no row was under for at least @keep_seconds, held against
+-- the writers that hold it.
+SELECT version FROM cowork_space_keys
+WHERE owner_grn = @owner_grn::text AND version = @version AND emptied_at <= now() - make_interval(secs => @keep_seconds::double precision)
+FOR UPDATE;
+
+-- name: DeleteSpaceKey :exec
+DELETE FROM cowork_space_keys WHERE owner_grn = @owner_grn::text AND version = @version;
+
+-- name: MemoryPageID :one
+SELECT id FROM cowork_nodes WHERE org_grn = @org_grn AND reserved = 'memory';
+
+-- name: LockMemoryPage :one
+SELECT id FROM cowork_nodes WHERE org_grn = @org_grn AND reserved = 'memory' FOR UPDATE;
+
+-- name: InsertMemoryPage :exec
+-- The top page the bots' memory is kept under, made with the first
+-- page an organization writes and kept from then on.
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, reserved, author_grn, editor_grn, size,
+                          key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
+VALUES (@id, @org_grn, NULL, '0', '', 'page', 'memory', 'garam', 'garam', @size,
+        @key_version, @title_sealed, @body_sealed, @properties_sealed, @sheet_sealed, @links_sealed)
+ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING;
+
+-- name: ListPageChildren :many
+-- The children of a page, or of the top where parent is null, outside
+-- the trash, by position; (after_position, after_id) is the last one
+-- the page before ended at. without_tasks leaves out each task, and
+-- everything where the parent is one or is under one.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE @without_tasks::boolean AND c.id = sqlc.narg('parent')::uuid
+    UNION ALL
+    SELECT a.id, a.parent_id FROM up JOIN cowork_nodes a ON a.id = up.parent_id
+)
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE n.org_grn = @org_grn AND n.parent = @parent AND n.name > @after
-ORDER BY n.name
+WHERE n.org_grn = @org_grn AND n.parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid AND n.trashed_at IS NULL
+  AND (n.position, n.id) > (@after_position::text, @after_id::uuid)
+  AND NOT (@without_tasks::boolean AND EXISTS (
+      SELECT 1 FROM cowork_tasks t WHERE t.node_id = n.id OR t.node_id IN (SELECT up.id FROM up)))
+ORDER BY n.position COLLATE "C", n.id
+LIMIT @max;
+
+-- name: CountPageChildren :one
+SELECT count(*)::integer FROM cowork_nodes
+WHERE org_grn = @org_grn AND parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid;
+
+-- name: ListPageTrash :many
+-- The pages in the trash whose parent is not, the latest trashed first.
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NOT NULL
+  AND (n.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM cowork_nodes p WHERE p.id = n.parent_id AND p.trashed_at IS NOT NULL))
+ORDER BY n.trashed_at DESC, n.id
 LIMIT @max;
 
 -- name: GetNode :one
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
 WHERE n.org_grn = @org_grn AND n.id = @id;
 
 -- name: LockNode :one
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, n.body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+-- A page locked to be changed. The lock lets a write of another page
+-- that names this one go on, which FOR UPDATE does not: a page's rows
+-- name the page above it.
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
        coalesce((SELECT f.media_type FROM cowork_files f WHERE f.node_id = n.id), '')::text AS media_type,
-       coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
+       (SELECT f.media_type_sealed FROM cowork_files f WHERE f.node_id = n.id) AS media_type_sealed,
+       coalesce((SELECT f.key_version FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_key_version,
+       coalesce((SELECT coalesce(octet_length(f.data_sealed), octet_length(f.data)) FROM cowork_files f WHERE f.node_id = n.id), 0)::integer AS file_bytes
 FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = @id
-FOR UPDATE OF n;
+FOR NO KEY UPDATE OF n;
 
--- name: LockNodeAtPath :one
--- The drawer a node is written into, held so that it is neither moved
--- nor its fields changed while the write lasts.
-SELECT id, type, drawer FROM cowork_nodes WHERE org_grn = @org_grn AND path = @path FOR UPDATE;
+-- name: LockNodeToDelete :one
+-- A page locked to be deleted, against the writes that name it too.
+SELECT id FROM cowork_nodes WHERE org_grn = @org_grn AND id = @id FOR UPDATE;
 
--- name: PathTaken :one
-SELECT EXISTS (SELECT 1 FROM cowork_nodes WHERE org_grn = @org_grn AND path = @path)::boolean AS taken;
+-- name: PageAncestors :many
+-- The pages above a page, the nearest first.
+WITH RECURSIVE up AS (
+    SELECT p.id, p.parent_id, p.reserved, p.title, p.title_sealed, p.key_version, 1 AS depth FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
+    WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT p.id, p.parent_id, p.reserved, p.title, p.title_sealed, p.key_version, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT id, reserved, title, title_sealed, key_version FROM up ORDER BY depth;
 
--- name: DrawerDepthUnder :one
--- How many names the deepest drawer under the path has, 0 where none is.
-SELECT coalesce(max(array_length(string_to_array(path, '/'), 1)), 0)::integer AS depth
-FROM cowork_nodes
-WHERE org_grn = @org_grn AND type = 'drawer' AND starts_with(path, @path::text || '/');
+-- name: ListedAncestorShares :many
+-- The principals on the list of each page above a page that is shared only
+-- to those listed: one row for each, the ancestor's ID beside it. Whom the
+-- ancestor alone is shared with is not on it for what is under it. Who is in
+-- a team on the list is on it, a registered bot where its owner is in the
+-- team too, as the policy feed says it (policy_entity_state).
+WITH RECURSIVE up AS (
+    SELECT p.id, p.parent_id FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
+    WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT u.id AS ancestor, coalesce(s.recipient_grn, '')::text AS recipient_grn
+FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
+LEFT JOIN cowork_shares s ON s.node_id = u.id AND NOT s.page_only
+UNION
+SELECT u.id, m.member_grn
+FROM up u JOIN cowork_nodes n ON n.id = u.id AND n.listed_only
+JOIN cowork_shares s ON s.node_id = u.id AND NOT s.page_only
+JOIN group_members m ON m.group_grn = s.recipient_grn
+LEFT JOIN registered_bots b ON b.grn = m.member_grn
+WHERE b.grn IS NULL
+   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn);
+
+-- name: ListedChain :many
+-- The pages shared only to those listed among a page and the pages
+-- above it, the nearest first.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id, c.listed_only, 1 AS depth FROM cowork_nodes c
+    WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT p.id, p.parent_id, p.listed_only, up.depth + 1 FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT id FROM up WHERE listed_only ORDER BY depth;
+
+-- name: ListedWithin :many
+-- The pages shared only to those listed among a page and the pages
+-- under it, in the trash or not.
+WITH RECURSIVE sub AS (
+    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+SELECT id FROM sub WHERE listed_only ORDER BY id;
+
+-- name: PageManaged :one
+-- Whether a member manages the page (cowork.no_manager).
+SELECT EXISTS (SELECT 1 FROM cowork_managers(@id::uuid));
+
+-- name: UnmanagedWithin :many
+-- The pages shared only to those listed among a page and the pages under
+-- it that nobody manages (cowork.no_manager).
+WITH RECURSIVE sub AS (
+    SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT c.id, c.listed_only FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+SELECT id FROM sub WHERE listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(sub.id)) ORDER BY id;
+
+-- name: RevokeSubtreePublications :exec
+-- Takes a page and every page under it off their public links.
+WITH RECURSIVE sub AS (
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+DELETE FROM cowork_publications p USING sub WHERE p.node_id = sub.id AND p.org_grn = @org_grn;
+
+-- name: PageInsertPosition :one
+-- Where a page goes among the children of
+-- parent: after the sibling after_id, first where after_id is the zero
+-- UUID. before is the position of the sibling that follows, '' where
+-- none does.
+SELECT coalesce((SELECT a.position FROM cowork_nodes a WHERE a.org_grn = @org_grn AND a.id = @after_id), '')::text AS after_position,
+       coalesce((SELECT min(b.position COLLATE "C") FROM cowork_nodes b
+                 WHERE b.org_grn = @org_grn AND b.parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid
+                   AND b.id <> @moving::uuid
+                   AND (@after_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
+                        OR b.position COLLATE "C" > (SELECT a.position FROM cowork_nodes a WHERE a.org_grn = @org_grn AND a.id = @after_id))), '')::text AS before_position,
+       EXISTS (SELECT 1 FROM cowork_nodes a WHERE a.org_grn = @org_grn AND a.id = @after_id
+               AND a.parent_id IS NOT DISTINCT FROM sqlc.narg('parent')::uuid)::boolean AS after_found;
 
 -- name: InsertNode :one
-INSERT INTO cowork_nodes (org_grn, path, parent, name, type, body, properties, drawer, schedule, todo, author_grn, editor_grn, size)
-VALUES (@org_grn, @path, @parent, @name, @type, @body, @properties, sqlc.narg('drawer'), sqlc.narg('schedule'), sqlc.narg('todo'),
-        @author_grn, @author_grn, 0)
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size,
+                          key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
+VALUES (@id, @org_grn, sqlc.narg('parent'), @position, '', @kind, @author_grn, @author_grn, 0,
+        @key_version, @title_sealed, @body_sealed, @properties_sealed, @sheet_sealed, @links_sealed)
 RETURNING id, created_at, changed_at;
 
 -- name: RefreshNodeSize :one
--- A node's size, read off what its row and its file keep.
+-- A page's size, read off what its row and its file keep.
 UPDATE cowork_nodes
-SET size = octet_length(body) + octet_length(properties::text) + coalesce(octet_length(drawer::text), 0)
-         + coalesce(octet_length(schedule::text), 0) + coalesce(octet_length(todo::text), 0)
-         + coalesce((SELECT octet_length(f.data) FROM cowork_files f WHERE f.node_id = cowork_nodes.id), 0)
+SET size = CASE WHEN key_version > 0
+                THEN octet_length(title_sealed) + octet_length(body_sealed) + octet_length(properties_sealed) + octet_length(sheet_sealed)
+                ELSE octet_length(title) + octet_length(body) + octet_length(properties::text) + coalesce(octet_length(sheet::text), 0) END
+         + coalesce((SELECT coalesce(octet_length(f.data_sealed), octet_length(f.data)) FROM cowork_files f WHERE f.node_id = cowork_nodes.id), 0)
 WHERE id = @id
 RETURNING size;
 
 -- name: InsertNodeVersion :exec
-INSERT INTO cowork_node_versions (node_id, version, kind, path, body, properties, drawer, schedule, todo, editor_grn, size)
-SELECT n.id, n.version, @kind, n.path, n.body, n.properties, n.drawer, n.schedule, n.todo, @editor_grn,
-       octet_length(n.body) + octet_length(n.properties::text) + coalesce(octet_length(n.drawer::text), 0)
-       + coalesce(octet_length(n.schedule::text), 0) + coalesce(octet_length(n.todo::text), 0)
-FROM cowork_nodes n WHERE n.id = @node_id;
+-- A version of a page. It is of now where at is null, and opened_at is
+-- set on an automatic one: the time given, or now where opens is set.
+INSERT INTO cowork_node_versions (node_id, version, kind, title, parent_id, body, properties, editor_grn, size, at, opened_at,
+                                  key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed)
+VALUES (@node_id, @version, @kind, '', sqlc.narg('parent'), '', '{}', @editor_grn, @size,
+        coalesce(sqlc.narg('at')::timestamptz, clock_timestamp()),
+        coalesce(sqlc.narg('opened_at')::timestamptz, CASE WHEN @opens::boolean THEN clock_timestamp() END),
+        @key_version, @title_sealed, @body_sealed, @properties_sealed, @sheet_sealed);
 
--- name: NodeVersionBody :one
-SELECT body FROM cowork_node_versions WHERE node_id = @node_id AND version = @version;
+-- name: SetNodeVersion :exec
+-- Writes a version under one key version with its name, and closes it:
+-- later changes make their own.
+UPDATE cowork_node_versions
+SET title = '', body = '', properties = '{}', sheet = NULL, size = @size, opened_at = NULL,
+    key_version = @key_version, title_sealed = @title_sealed, body_sealed = @body_sealed, properties_sealed = @properties_sealed,
+    sheet_sealed = @sheet_sealed, name = sqlc.narg('name')
+WHERE node_id = @node_id AND version = @version;
+
+-- name: OpenVersion :one
+-- The automatic version of a page later changes are still taken into,
+-- where version is one: when it opened, its kind, and what the page
+-- said in the version before it.
+SELECT v.kind, v.opened_at::timestamptz AS opened_at, coalesce(p.version, 0)::integer AS before,
+       coalesce(p.body, '')::text AS body_before, p.body_sealed, coalesce(p.key_version, 0)::integer AS key_version
+FROM cowork_node_versions v
+LEFT JOIN LATERAL (SELECT b.version, b.body, b.body_sealed, b.key_version FROM cowork_node_versions b WHERE b.node_id = v.node_id AND b.version < v.version
+                   ORDER BY b.version DESC LIMIT 1) p ON true
+WHERE v.node_id = @node_id AND v.version = @version
+  AND v.opened_at > clock_timestamp() - sqlc.arg('lasts_seconds')::double precision * interval '1 second';
+
+-- name: DeleteNodeVersion :exec
+DELETE FROM cowork_node_versions WHERE node_id = @node_id AND version = @version;
+
+-- name: VersionFrom :one
+-- The first version kept at version or after it.
+SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
+       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at
+FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version >= @version
+ORDER BY v.version LIMIT 1;
+
+-- name: VersionAtMoment :one
+-- The version a page stood at at a moment, 0 where it was not made yet.
+SELECT greatest(
+    (SELECT coalesce(max(v.version), 0) FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.at <= @at),
+    (SELECT coalesce(max(c.version), 0) FROM cowork_changes c WHERE c.node_id = @node_id AND c.at <= @at))::integer AS version;
+
+-- name: KeptVersionUntil :one
+-- The last version kept at a version or before it, 0 where none is.
+SELECT coalesce(max(v.version), 0)::integer AS version FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version <= @version;
+
+-- name: TrashedAtMoment :one
+-- Whether the last of a page's own trips to the trash and out of it by
+-- a moment was one to it. No later change takes those versions over.
+SELECT coalesce((SELECT v.kind = 'trash' FROM cowork_node_versions v
+                 WHERE v.node_id = @node_id AND v.kind IN ('trash', 'restore') AND v.at <= @at
+                 ORDER BY v.version DESC LIMIT 1), false)::boolean AS trashed;
+
+-- name: PageAndChildren :many
+-- A page and the pages right under it, in the trash or not.
+SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND (c.id = @id OR c.parent_id = @id) ORDER BY c.id;
+
+-- name: AccessStamp :one
+-- One value that changes with the restrictions, the shares and the
+-- places of pages and of the pages above the page root.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @root
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT coalesce(md5(string_agg(concat_ws(' ', n.id, coalesce(n.parent_id::text, '-'), n.listed_only,
+           (SELECT string_agg(s.recipient_grn || '=' || s.role || CASE WHEN s.page_only THEN '=page' ELSE '' END, ',' ORDER BY s.recipient_grn, s.page_only) FROM cowork_shares s WHERE s.node_id = n.id)),
+           ';' ORDER BY n.id)), '')::text AS stamp
+FROM cowork_nodes n WHERE n.org_grn = @org_grn AND (n.id = ANY(@ids::uuid[]) OR n.id IN (SELECT id FROM up));
+
+-- name: InsertChange :exec
+-- One change to a page, at the time the version it made was kept.
+INSERT INTO cowork_changes (id, node_id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, at)
+SELECT @id, v.node_id, v.version, sqlc.narg('revision'), @by_grn, sqlc.narg('cause'), sqlc.narg('cause_page'), sqlc.narg('cause_version'),
+       sqlc.narg('cause_at'), sqlc.narg('cause_principal'), sqlc.narg('note'), sqlc.narg('was'), @key_version, v.at
+FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version = @version;
+
+-- name: ListChanges :many
+-- The changes that made the versions after one and up to another, the
+-- first first.
+SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, marker, at
+FROM cowork_changes
+WHERE node_id = @node_id AND version > @after_version AND version <= @through
+ORDER BY version, seq;
+
+-- name: VersionAuthors :many
+-- Whose changes each version of a page holds, those since the version
+-- before it, the first to change first.
+WITH v AS (
+    SELECT w.version, lag(w.version, 1, 0) OVER (ORDER BY w.version) AS after
+    FROM cowork_node_versions w WHERE w.node_id = @node_id
+)
+SELECT v.version, c.by_grn FROM v JOIN cowork_changes c
+    ON c.node_id = @node_id AND c.version > v.after AND c.version <= v.version AND NOT c.marker
+GROUP BY v.version, c.by_grn ORDER BY v.version, min(c.seq);
+
+-- name: SaidChanges :many
+-- The changes of a page whose writer said what they were for.
+SELECT id, version, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, key_version, at
+FROM cowork_changes WHERE node_id = @node_id AND (cause IS NOT NULL OR note IS NOT NULL)
+ORDER BY version, seq;
+
+-- name: ChangesOfVersion :many
+-- The changes a kept version holds: those since the one kept before it.
+SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, marker, at
+FROM cowork_changes c
+WHERE c.node_id = @node_id AND c.version <= @version
+  AND c.version > coalesce((SELECT max(v.version) FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version < @version), 0)
+ORDER BY version, seq;
+
+-- name: RevisionAt :one
+-- The live revision a page stood at in a version: 0, what its live text
+-- began at, where none of the changes up to it was one to that text.
+SELECT coalesce(max(revision), 0)::bigint AS revision FROM cowork_changes WHERE node_id = @node_id AND version <= @version;
+
+-- name: UnkeptVersions :one
+-- Whether changes after a version were made before each was kept.
+SELECT EXISTS (
+    SELECT 1 FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version > @version
+      AND NOT EXISTS (SELECT 1 FROM cowork_changes c WHERE c.node_id = v.node_id AND c.version = v.version AND NOT c.marker)
+)::boolean AS unkept;
+
+-- name: Subtree :many
+-- A page and the pages under it, in the trash or not, each after the
+-- page above it.
+WITH RECURSIVE sub AS (
+    SELECT r.id, 0 AS depth FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
+    UNION ALL
+    SELECT c.id, sub.depth + 1 FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+SELECT n.id, n.parent_id, n.version, n.trashed_at FROM sub JOIN cowork_nodes n ON n.id = sub.id
+ORDER BY sub.depth, n.position COLLATE "C", n.id
+LIMIT @max;
+
+-- name: SetPageTrashed :exec
+-- One page into the trash or out of it, with what is under it as it is.
+UPDATE cowork_nodes SET trashed_at = CASE WHEN @trashed::boolean THEN now() END WHERE org_grn = @org_grn AND id = @id;
 
 -- name: UpdateNode :one
 UPDATE cowork_nodes
-SET body = @body, properties = @properties, drawer = sqlc.narg('drawer'), schedule = sqlc.narg('schedule'),
-    todo = sqlc.narg('todo'), editor_grn = @editor_grn, version = @version, changed_at = now()
+SET title = '', body = '', properties = '{}', sheet = NULL, links = '{}',
+    key_version = @key_version, title_sealed = @title_sealed, body_sealed = @body_sealed, properties_sealed = @properties_sealed,
+    sheet_sealed = @sheet_sealed, links_sealed = @links_sealed,
+    editor_grn = @editor_grn, version = @version, changed_at = now()
 WHERE org_grn = @org_grn AND id = @id
 RETURNING changed_at;
 
 -- name: ChildProperties :many
-SELECT id, properties FROM cowork_nodes WHERE org_grn = @org_grn AND parent = @parent ORDER BY name FOR UPDATE;
+SELECT id, properties, properties_sealed, key_version FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id FOR NO KEY UPDATE;
 
--- name: SetNodeProperties :exec
+-- name: SetNodeContent :exec
+-- What a page says, written under one key version, its version and its
+-- times as they were.
 UPDATE cowork_nodes
-SET properties = @properties WHERE id = @id;
+SET title = '', body = '', properties = '{}', sheet = NULL, links = '{}',
+    key_version = @key_version, title_sealed = @title_sealed, body_sealed = @body_sealed, properties_sealed = @properties_sealed,
+    sheet_sealed = @sheet_sealed, links_sealed = @links_sealed
+WHERE org_grn = @org_grn AND id = @id;
 
--- name: MoveSubtree :execrows
--- The node at old_path takes new_path, new_parent and new_name, and
--- everything under it follows. Every SET reads the row as it was.
-UPDATE cowork_nodes
-SET path = @new_path::text || substr(path, char_length(@old_path::text) + 1),
-    parent = CASE WHEN path = @old_path::text THEN @new_parent::text
-                  ELSE @new_path::text || substr(parent, char_length(@old_path::text) + 1) END,
-    name = CASE WHEN path = @old_path::text THEN @new_name::text ELSE name END
-WHERE org_grn = @org_grn AND (path = @old_path::text OR starts_with(path, @old_path::text || '/'));
+-- name: ReadChildProperties :many
+SELECT id, properties, properties_sealed, key_version FROM cowork_nodes WHERE org_grn = @org_grn AND parent_id = @parent ORDER BY id;
 
--- name: MarkMoved :exec
+-- name: NodesReach :many
+-- Who the lists and shares of each page and of the pages above it reach.
+SELECT id, cowork_reach(id) AS reach FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
+-- name: NodeSheets :many
+SELECT id, sheet, sheet_sealed, key_version FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
+-- name: LockMoves :exec
+-- Serializes what changes where an organization's pages are and who the
+-- lists on them reach, until the end of the transaction: a move, a
+-- restriction, a list, a public link, the trash, a delete, and a member
+-- or a team that goes, which takes the same lock (cowork_keep_a_manager,
+-- LockGroupPages). Each then reads what it was asked about as it stands.
+-- Whatever locks more pages than one and the page it is under holds it
+-- too, so where the pages are stands while it locks them, from the top
+-- down.
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
+
+-- name: MovePage :exec
 UPDATE cowork_nodes
-SET trashed_from = sqlc.narg('trashed_from'), properties = @properties, editor_grn = @editor_grn,
+SET parent_id = sqlc.narg('parent'), position = @position, editor_grn = @editor_grn,
     version = version + 1, changed_at = now()
 WHERE org_grn = @org_grn AND id = @id;
 
--- name: DeleteSubtree :execrows
-DELETE FROM cowork_nodes
-WHERE org_grn = @org_grn AND (path = @path::text OR starts_with(path, @path::text || '/'));
+-- name: LockSubtree :many
+-- Locks a page and every page under it to be changed, each after the
+-- page above it: a page locked is neither restricted, moved nor given a
+-- page under it until the caller's transaction ends.
+WITH RECURSIVE sub AS (
+    SELECT r.id, 0 AS depth FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
+    UNION ALL
+    SELECT c.id, sub.depth + 1 FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+SELECT n.id FROM sub JOIN cowork_nodes n ON n.id = sub.id
+ORDER BY sub.depth, n.id
+FOR NO KEY UPDATE OF n;
+
+-- name: SetSubtreeTrashed :execrows
+-- A page and everything under it into the trash, or out of it where
+-- trashed is false. A page already in the trash keeps the time it went,
+-- and a page that went before its root did stays in the trash when the
+-- root comes out.
+WITH RECURSIVE sub AS (
+    SELECT r.id FROM cowork_nodes r WHERE r.org_grn = @org_grn AND r.id = @id
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+UPDATE cowork_nodes n
+SET trashed_at = CASE WHEN @trashed::boolean THEN coalesce(n.trashed_at, now()) END
+FROM sub WHERE n.id = sub.id AND n.org_grn = @org_grn
+  AND (@trashed::boolean OR n.trashed_at = (SELECT t.trashed_at FROM cowork_nodes t WHERE t.org_grn = @org_grn AND t.id = @id));
+
+-- name: MarkTrashed :exec
+UPDATE cowork_nodes
+SET editor_grn = @editor_grn, version = version + 1, changed_at = now()
+WHERE org_grn = @org_grn AND id = @id;
+
+-- name: DeleteNode :execrows
+DELETE FROM cowork_nodes WHERE org_grn = @org_grn AND id = @id;
 
 -- name: ListNodeVersions :many
-SELECT v.version, v.kind, v.path, ''::text AS body, v.properties, v.drawer, v.schedule, v.todo, v.editor_grn, v.at
+SELECT v.version, v.kind, v.title, v.parent_id, ''::text AS body, v.properties, v.sheet,
+       v.key_version, v.title_sealed, NULL::bytea AS body_sealed, v.properties_sealed, v.sheet_sealed, false::boolean AS has_body, v.editor_grn, v.name, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = @org_grn AND v.node_id = @node_id
 ORDER BY v.version DESC;
 
 -- name: GetNodeVersion :one
-SELECT v.version, v.kind, v.path, v.body, v.properties, v.drawer, v.schedule, v.todo, v.editor_grn, v.at
+SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
+       v.key_version, v.title_sealed, v.body_sealed, v.properties_sealed, v.sheet_sealed, true::boolean AS has_body, v.editor_grn, v.name, v.at
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = @org_grn AND v.node_id = @node_id AND v.version = @version;
 
--- name: SearchNodes :many
--- Nodes under the path under ('' for the whole space) whose name or body
--- holds the query, the latest change first. The bots' memory is
--- searched only in the bot's own drawer, reach, which a member has none
--- of, and the trash only when under is in it.
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+-- name: ScanPages :many
+-- The pages outside the trash and the bots' memory, the latest change
+-- first, that a search, a backlink read or the agenda opens (ADR-0356
+-- decisions 5 and 6): the server keeps no plaintext index of them.
+-- (after_at, after_id) is the last page a read opened.
+WITH RECURSIVE mem AS (
+    SELECT m.id FROM cowork_nodes m WHERE m.org_grn = @org_grn AND m.reserved = 'memory'
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN mem ON c.parent_id = mem.id
+)
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE n.org_grn = @org_grn AND n.reserved IS NULL
-  AND (n.search @@ websearch_to_tsquery('simple'::regconfig, @query::text) OR strpos(lower(n.name), lower(@query::text)) > 0)
-  AND (@under::text = '' OR n.path = @under::text OR starts_with(n.path, @under::text || '/'))
-  AND (NOT starts_with(n.path, '.memory/') OR (@reach::text <> '' AND starts_with(n.path, @reach::text || '/')))
-  AND (starts_with(@under::text, '.trash') OR NOT starts_with(n.path, '.trash/'))
-ORDER BY n.changed_at DESC, n.id
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes
+FROM cowork_nodes n
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
+  AND (@after_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
+       OR (n.changed_at, n.id) < (@after_at::timestamptz, @after_id::uuid))
+ORDER BY n.changed_at DESC, n.id DESC
+LIMIT @max;
+
+-- name: ListMemoryPages :many
+-- Every page under a bot's home page, with bodies, the latest change
+-- first: what a search of the bot's memory opens.
+WITH RECURSIVE sub AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.parent_id = @home
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id WHERE c.org_grn = @org_grn
+)
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes
+FROM cowork_nodes n JOIN sub ON sub.id = n.id
+WHERE n.trashed_at IS NULL
+ORDER BY n.changed_at DESC, n.id DESC
 LIMIT @max;
 
 -- name: PutNodeFile :exec
-INSERT INTO cowork_files (node_id, media_type, data) VALUES (@node_id, @media_type, @data)
-ON CONFLICT (node_id) DO UPDATE SET media_type = EXCLUDED.media_type, data = EXCLUDED.data;
+INSERT INTO cowork_files (node_id, media_type, data, key_version, media_type_sealed, data_sealed)
+VALUES (@node_id, '', '', @key_version, @media_type_sealed, @data_sealed)
+ON CONFLICT (node_id) DO UPDATE SET media_type = '', data = '', key_version = EXCLUDED.key_version,
+    media_type_sealed = EXCLUDED.media_type_sealed, data_sealed = EXCLUDED.data_sealed;
 
 -- name: TouchNodeFile :exec
 UPDATE cowork_nodes
@@ -145,38 +530,43 @@ SET editor_grn = @editor_grn, version = version + 1, changed_at = now()
 WHERE id = @id;
 
 -- name: GetNodeFile :one
-SELECT f.media_type, f.data FROM cowork_files f JOIN cowork_nodes n ON n.id = f.node_id
+SELECT f.data, f.data_sealed, f.key_version FROM cowork_files f JOIN cowork_nodes n ON n.id = f.node_id
 WHERE n.org_grn = @org_grn AND f.node_id = @node_id;
 
 -- name: CoworkUsage :one
-WITH o AS (SELECT @org_grn::text AS grn)
-SELECT (coalesce((SELECT sum(c.size) FROM cowork_nodes c, o WHERE c.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(v.size) FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(m.body)) FROM cowork_room_messages m JOIN cowork_nodes n ON n.id = m.room_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k JOIN cowork_nodes n ON n.id = k.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(l.state)) FROM cowork_live_states l JOIN cowork_nodes n ON n.id = l.node_id, o
-                  WHERE n.org_grn = o.grn), 0)
-      + coalesce((SELECT sum(octet_length(u.data)) FROM cowork_live_updates u JOIN cowork_nodes n ON n.id = u.node_id, o
-                  WHERE n.org_grn = o.grn), 0))::bigint AS bytes;
+-- The bytes the organization's pages hold: each page's are counted as
+-- its rows are written.
+SELECT coalesce(sum(b.bytes), 0)::bigint AS bytes FROM cowork_page_bytes b WHERE b.org_grn = @org_grn;
 
--- name: ListNodeTree :many
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+-- name: ListPageTree :many
+-- Every page outside the trash and the bots' memory, with the memory
+-- page itself, without bodies, parents before the pages under them by
+-- position. without_tasks leaves out each task and what is under it.
+WITH RECURSIVE out_of_it AS (
+    (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = @org_grn AND m.reserved = 'memory'
+     UNION ALL
+     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE @without_tasks::boolean AND c.org_grn = @org_grn)
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
+)
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE n.org_grn = @org_grn AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
-ORDER BY n.path COLLATE "C"
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM out_of_it)
+ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
 
 -- name: ListNodePins :many
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes
 FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE p.org_grn = @org_grn AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
+WHERE p.org_grn = @org_grn AND n.trashed_at IS NULL AND n.reserved IS NULL
 ORDER BY p.pinned_at;
 
 -- name: PinNode :exec
@@ -189,78 +579,45 @@ DELETE FROM cowork_pins WHERE node_id = @node_id AND org_grn = @org_grn;
 -- name: CountNodePins :one
 SELECT count(*)::integer FROM cowork_pins WHERE org_grn = @org_grn;
 
--- name: EnsureMemoryDrawer :exec
--- A bot's own drawer in the bots' memory (ADR-0295), made the first
--- time it is reached and kept from then on.
-INSERT INTO cowork_nodes (org_grn, path, parent, name, type, drawer, author_grn, editor_grn, size)
-SELECT @org_grn, @path, '.memory', @name, 'drawer', d.drawer, @bot_grn, @bot_grn, octet_length(d.drawer::text)
-FROM (SELECT @drawer::jsonb AS drawer) AS d
-ON CONFLICT (org_grn, path) DO NOTHING;
+-- name: BotHome :one
+-- A bot's home page under the bots' memory (ADR-0295, ADR-0356
+-- decision 10): the one page there whose author is the bot.
+SELECT h.id FROM cowork_nodes h
+WHERE h.org_grn = @org_grn AND h.parent_id = @memory AND h.author_grn = @bot_grn
+ORDER BY h.created_at, h.id LIMIT 1;
+
+-- name: ListRuns :many
+SELECT r.id, r.bot, r.at, r.outcome, r.note, r.note_sealed, r.key_version FROM cowork_runs r JOIN cowork_nodes n ON n.id = r.node_id
+WHERE n.org_grn = @org_grn AND r.node_id = @node_id ORDER BY r.seq;
+
+-- name: InsertRun :exec
+INSERT INTO cowork_runs (id, node_id, seq, bot, at, outcome, key_version, note_sealed)
+SELECT @id, n.id, coalesce((SELECT max(m.seq) FROM cowork_runs m WHERE m.node_id = n.id), 0) + 1, @bot, @at, @outcome, @key_version, @note_sealed
+FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = @node_id;
+
+-- name: TrimRuns :exec
+-- Keeps the latest keep runs of a page.
+DELETE FROM cowork_runs r USING cowork_nodes n WHERE n.id = r.node_id AND n.org_grn = @org_grn AND r.node_id = @node_id AND r.seq <= (SELECT coalesce(max(m.seq), 0) FROM cowork_runs m WHERE m.node_id = @node_id) - @keep::integer;
 
 -- name: DeleteNodeWakes :exec
 DELETE FROM cowork_wakes WHERE node_id = @node_id;
 
 -- name: InsertNodeWake :exec
-INSERT INTO cowork_wakes (node_id, who, at) VALUES (@node_id, @who, @at)
-ON CONFLICT (node_id, who) DO UPDATE SET at = EXCLUDED.at;
+INSERT INTO cowork_wakes (id, node_id, who, at, key_version, who_sealed) VALUES (@id, @node_id, '', @at, @key_version, @who_sealed);
 
--- name: TakeDueWakes :many
--- The wakes whose time came, each deleted as it is taken, so that two
--- processes never take one (ADR-0295).
-WITH taken AS (
-    DELETE FROM cowork_wakes w
-    WHERE (w.node_id, w.who) IN (
-        SELECT d.node_id, d.who FROM cowork_wakes d WHERE d.at <= now() ORDER BY d.at LIMIT @max FOR UPDATE SKIP LOCKED
-    )
-    RETURNING w.node_id, w.who, w.at
-)
-SELECT n.org_grn, t.node_id, t.who, t.at FROM taken t JOIN cowork_nodes n ON n.id = t.node_id;
+-- name: LockDueWakes :many
+-- The wakes whose time came, held so that two processes never take one
+-- (ADR-0295); one is deleted once it is opened. Those under a space key
+-- named beside its organization do not count, so that a key that does
+-- not open holds back no other's.
+SELECT w.id, n.org_grn, w.node_id, w.who, w.who_sealed, w.key_version, w.at
+FROM cowork_wakes w JOIN cowork_nodes n ON n.id = w.node_id
+WHERE w.at <= now()
+    AND (n.org_grn, w.key_version) NOT IN (SELECT unnest(@past_orgs::text[]), unnest(@past_versions::integer[]))
+ORDER BY w.at LIMIT @max FOR UPDATE OF w SKIP LOCKED;
 
--- My schedule and my to-dos (ADR-0294): the caller's own of the whole
--- space, outside the trash and the bots' memory.
-
--- name: ListMySchedule :many
--- The schedules me attends, or made naming no attendee, that are not
--- over by now, the earliest first.
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
-       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       ''::text AS media_type, 0::integer AS file_bytes
-FROM cowork_nodes n
-WHERE n.org_grn = @org_grn AND n.type = 'schedule'
-  AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
-  AND (n.schedule -> 'attendees' @> jsonb_build_array(@me::text)
-       OR (n.author_grn = @me::text AND n.schedule -> 'attendees' = '[]'::jsonb))
-  AND coalesce(n.schedule ->> 'end', n.schedule ->> 'start')::timestamptz >= @now::timestamptz
-ORDER BY (n.schedule ->> 'start')::timestamptz, n.id
-LIMIT @max;
-
--- name: ListMyTodos :many
--- The to-dos not done that are assigned to me or that me answers for,
--- the earliest due first and the undated last.
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
-       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       ''::text AS media_type, 0::integer AS file_bytes
-FROM cowork_nodes n
-WHERE n.org_grn = @org_grn AND n.type = 'todo'
-  AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
-  AND n.todo ->> 'status' <> 'done'
-  AND (n.todo ->> 'assignee' = @me::text OR n.todo ->> 'accountable' = @me::text)
-ORDER BY n.todo ->> 'due' NULLS LAST, n.changed_at DESC, n.id
-LIMIT @max;
-
--- name: ListNodeBacklinks :many
--- The nodes outside the trash and the bots' memory whose body links the
--- node target, by path, read by the index of the nodes a body links
--- (ADR-0298).
-SELECT n.id, n.path, n.parent, n.name, n.type, n.reserved, ''::text AS body, n.properties, n.drawer, n.schedule, n.todo, n.trashed_from,
-       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
-       coalesce(f.media_type, '')::text AS media_type, coalesce(octet_length(f.data), 0)::integer AS file_bytes
-FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id
-WHERE n.org_grn = @org_grn AND n.reserved IS NULL
-  AND cowork_node_links(n.body) @> ARRAY[@target::text]
-  AND NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
-ORDER BY n.path COLLATE "C"
-LIMIT @max;
+-- name: DeleteWakes :exec
+DELETE FROM cowork_wakes WHERE id = ANY(@ids::uuid[]);
 
 -- name: RoomParticipants :many
 -- Who of ids is a member or an active registered bot of the
@@ -311,14 +668,15 @@ SELECT EXISTS (
 )::boolean AS found;
 
 -- name: InsertRoomMessage :one
-INSERT INTO cowork_room_messages (room_id, sender_grn, body) VALUES (@room_id, @sender_grn, @body)
+INSERT INTO cowork_room_messages (id, room_id, sender_grn, body, key_version, body_sealed)
+VALUES (@id, @room_id, @sender_grn, '', @key_version, @body_sealed)
 RETURNING id, seq, sent_at;
 
 -- name: RoomMessages :many
 -- A page of a room read newest first, one more than a page long, so the
 -- store can tell whether an older page exists. before is a seq, 0 for
 -- the latest.
-SELECT id, seq, sender_grn, body, sent_at FROM cowork_room_messages
+SELECT id, seq, sender_grn, body, body_sealed, key_version, sent_at FROM cowork_room_messages
 WHERE room_id = @room_id AND (@before::bigint = 0 OR seq < @before)
 ORDER BY seq DESC LIMIT @max;
 
@@ -329,7 +687,7 @@ RETURNING id, started_at;
 
 -- name: ListMeetings :many
 -- A room's meetings, the one on now first, then the latest started.
-SELECT m.id, m.room_id, m.page_id, p.path, p.name, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
+SELECT m.id, m.room_id, m.page_id, p.title, p.title_sealed, p.key_version, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
        m.started_at, m.ended_at
 FROM cowork_meetings m JOIN cowork_nodes p ON p.id = m.page_id
 WHERE m.room_id = @room_id
@@ -337,7 +695,7 @@ ORDER BY (m.ended_at IS NULL) DESC, m.started_at DESC
 LIMIT @max;
 
 -- name: LockMeeting :one
-SELECT m.id, m.room_id, m.page_id, p.path, p.name, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
+SELECT m.id, m.room_id, m.page_id, p.title, p.title_sealed, p.key_version, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
        m.started_at, m.ended_at
 FROM cowork_meetings m JOIN cowork_nodes p ON p.id = m.page_id
 WHERE m.room_id = @room_id AND m.id = @id
@@ -352,50 +710,78 @@ UPDATE cowork_meetings SET ended_at = now() WHERE id = @id RETURNING ended_at;
 -- what users and registered_bots keep.
 
 -- name: ListNodeShares :many
-SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       s.role, s.shared_by, s.shared_at
+SELECT s.id, s.recipient_grn, coalesce(g.name, cowork_name(s.recipient_grn), '')::text AS name,
+       (grn_type(s.recipient_grn) = 'bot')::boolean AS bot, s.role, s.shared_by, s.shared_at, s.page_only
 FROM cowork_shares s
-LEFT JOIN users u ON u.grn = s.recipient_grn
-LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
+LEFT JOIN groups g ON g.grn = s.recipient_grn
 WHERE s.node_id = @node_id
-ORDER BY s.shared_at, s.recipient_grn;
+ORDER BY s.shared_at, s.recipient_grn, s.page_only;
+
+-- name: SharePrincipals :many
+-- Who of ids a page of the organization may be shared with: a member, an
+-- active bot or a team of it, with their name.
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
+    SELECT DISTINCT a.grn AS id, a.name AS name, a.bot AS bot FROM cowork_parties a
+    WHERE a.org_grn = @org_grn AND (a.active OR NOT a.bot) AND a.grn = ANY(@ids::text[])
+    UNION ALL
+    SELECT g.grn, g.name, false FROM groups g
+    WHERE g.org_grn = @org_grn AND g.grn = ANY(@ids::text[])
+) p;
+
+-- name: ShareRecipients :many
+-- Every member, active bot and team of the organization a page may be
+-- shared with, the people first, then the teams, by name.
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot, 0 AS rank
+    FROM org_members m JOIN users u ON u.grn = m.user_grn WHERE m.org_grn = @org_grn
+    UNION ALL
+    SELECT DISTINCT b.grn, b.name, true, 2 FROM cowork_parties b WHERE b.org_grn = @org_grn AND b.bot AND b.active
+    UNION ALL
+    SELECT g.grn, g.name, false, 1 FROM groups g WHERE g.org_grn = @org_grn
+) p
+ORDER BY p.rank, p.name, p.id
+LIMIT @max;
+
+-- name: NodeListedOnly :one
+SELECT listed_only FROM cowork_nodes WHERE id = @id AND org_grn = @org_grn;
+
+-- name: SetNodeListedOnly :exec
+UPDATE cowork_nodes SET listed_only = @listed_only WHERE id = @id AND org_grn = @org_grn;
+
+-- name: OwnNodes :many
+-- Which of ids hold access of their own: shared with someone, or
+-- shared only to those listed.
+SELECT n.id FROM cowork_nodes n
+WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
+  AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id));
 
 -- name: KeepNodeShares :exec
-DELETE FROM cowork_shares WHERE node_id = @node_id AND NOT (recipient_grn = ANY(@keep::text[]));
+DELETE FROM cowork_shares WHERE node_id = @node_id
+  AND NOT (recipient_grn = ANY(CASE WHEN page_only THEN @keep_page::text[] ELSE @keep::text[] END));
 
 -- name: PutNodeShare :exec
-INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by) VALUES (@node_id, @recipient_grn, @role, @shared_by)
-ON CONFLICT (node_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role;
+INSERT INTO cowork_shares (node_id, recipient_grn, role, shared_by, page_only) VALUES (@node_id, @recipient_grn, @role, @shared_by, @page_only)
+ON CONFLICT (node_id, recipient_grn, page_only) DO UPDATE SET role = EXCLUDED.role;
 
 -- name: GetPublication :one
 SELECT token, published_by, published_at FROM cowork_publications WHERE node_id = @node_id;
 
 -- name: InsertPublication :exec
-INSERT INTO cowork_publications (node_id, org_grn, token, published_by) VALUES (@node_id, @org_grn, @token, @published_by)
-ON CONFLICT (node_id) DO NOTHING;
+-- The link keeps the restrictions the page was under when its manager
+-- published it. Published again, it keeps the ones of now.
+INSERT INTO cowork_publications (node_id, org_grn, token, published_by, restricted)
+VALUES (@node_id, @org_grn, @token, @published_by, @restricted::uuid[])
+ON CONFLICT (node_id) DO UPDATE SET restricted = EXCLUDED.restricted;
 
 -- name: DeletePublication :exec
 DELETE FROM cowork_publications WHERE node_id = @node_id AND org_grn = @org_grn;
 
 -- name: GetPublished :one
 -- A published page, while it is a page outside the trash.
-SELECT n.name, n.body, n.type, n.path, o.name AS org_name, n.changed_at
+SELECT n.title, n.title_sealed, n.body, n.body_sealed, n.key_version, n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
+       n.id AS page_id, n.org_grn, n.parent_id, o.name AS org_name, n.changed_at, p.restricted
 FROM cowork_publications p JOIN cowork_nodes n ON n.id = p.node_id JOIN orgs o ON o.grn = n.org_grn
 WHERE p.token = @token;
-
--- name: ListNodeComments :many
--- The latest comments on a node, newest first; the store turns them.
-SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       k.body, k.created_at
-FROM cowork_comments k
-LEFT JOIN users u ON u.grn = k.author_grn
-LEFT JOIN registered_bots b ON b.grn = k.author_grn
-WHERE k.node_id = @node_id
-ORDER BY k.seq DESC LIMIT @max;
-
--- name: InsertNodeComment :one
-INSERT INTO cowork_comments (node_id, author_grn, body) VALUES (@node_id, @author_grn, @body)
-RETURNING id, created_at;
 
 -- name: ParticipantName :one
 -- A person's nickname or a bot's name, for what they just wrote.
@@ -403,41 +789,42 @@ SELECT coalesce((SELECT u.nickname FROM users u WHERE u.grn = @grn), (SELECT b.n
        EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = @grn)::boolean AS bot;
 
 -- name: ListCopies :many
-SELECT id, owner_grn, source, name, ''::text AS body, version, editor_grn, size, changed_at, synced_at
+SELECT id, owner_grn, source, name, ''::text AS body, key_version, name_sealed, NULL::bytea AS body_sealed, false::boolean AS has_body, version, editor_grn, size, changed_at, synced_at
 FROM cowork_copies WHERE owner_grn = @owner_grn
-ORDER BY name, source;
+ORDER BY source;
 
 -- name: CopiesUsage :one
 SELECT coalesce(sum(size), 0)::bigint AS bytes FROM cowork_copies WHERE owner_grn = @owner_grn;
 
 -- name: GetCopy :one
-SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+SELECT id, owner_grn, source, name, body, key_version, name_sealed, body_sealed, true::boolean AS has_body, version, editor_grn, size, changed_at, synced_at
 FROM cowork_copies WHERE owner_grn = @owner_grn AND source = @source;
 
 -- name: LockCopy :one
-SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+SELECT id, owner_grn, source, name, body, key_version, name_sealed, body_sealed, true::boolean AS has_body, version, editor_grn, size, changed_at, synced_at
 FROM cowork_copies WHERE owner_grn = @owner_grn AND source = @source FOR UPDATE;
 
 -- name: LockCopyByID :one
-SELECT id, owner_grn, source, name, body, version, editor_grn, size, changed_at, synced_at
+SELECT id, owner_grn, source, name, body, key_version, name_sealed, body_sealed, true::boolean AS has_body, version, editor_grn, size, changed_at, synced_at
 FROM cowork_copies WHERE id = @id FOR UPDATE;
 
--- name: InsertCopy :one
-INSERT INTO cowork_copies (owner_grn, source, name, body, editor_grn) VALUES (@owner_grn, @source, @name, @body, @owner_grn)
-RETURNING id;
+-- name: InsertCopy :exec
+INSERT INTO cowork_copies (id, owner_grn, source, name, body, editor_grn, key_version, name_sealed, body_sealed)
+VALUES (@id, @owner_grn, @source, '', '', @owner_grn, @key_version, @name_sealed, @body_sealed);
 
 -- name: UpdateCopy :exec
 -- A new version of a copy; synced is set when its owner's PC sent it.
 UPDATE cowork_copies
-SET name = @name, body = @body, editor_grn = @editor_grn, version = version + 1, changed_at = now(),
+SET name = '', body = '', key_version = @key_version, name_sealed = @name_sealed, body_sealed = @body_sealed,
+    editor_grn = @editor_grn, version = version + 1, changed_at = now(),
     synced_at = CASE WHEN @synced::boolean THEN now() ELSE synced_at END
 WHERE id = @id;
 
 -- name: RefreshCopySize :one
--- A copy's size: its name, body and comments.
+-- A copy's size: its name, body and comments with their places.
 UPDATE cowork_copies
-SET size = octet_length(name) + octet_length(body)
-         + coalesce((SELECT sum(octet_length(k.body)) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
+SET size = coalesce(octet_length(name_sealed), octet_length(name)) + coalesce(octet_length(body_sealed), octet_length(body))
+         + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body)) + coalesce(octet_length(k.place), 0)) FROM cowork_comments k WHERE k.copy_id = cowork_copies.id), 0)
 WHERE cowork_copies.id = @id
 RETURNING size;
 
@@ -446,7 +833,7 @@ DELETE FROM cowork_copies WHERE owner_grn = @owner_grn AND source = @source;
 
 -- name: ListCopyShares :many
 SELECT s.id, s.recipient_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       s.role, s.shared_by, s.shared_at
+       s.role, s.shared_by, s.shared_at, s.page_only
 FROM cowork_shares s
 LEFT JOIN users u ON u.grn = s.recipient_grn
 LEFT JOIN registered_bots b ON b.grn = s.recipient_grn
@@ -459,19 +846,6 @@ DELETE FROM cowork_shares WHERE copy_id = @copy_id AND NOT (recipient_grn = ANY(
 -- name: PutCopyShare :exec
 INSERT INTO cowork_shares (copy_id, recipient_grn, role, shared_by) VALUES (@copy_id, @recipient_grn, @role, @shared_by)
 ON CONFLICT (copy_id, recipient_grn) DO UPDATE SET role = EXCLUDED.role;
-
--- name: ListCopyComments :many
-SELECT k.id, k.author_grn, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot,
-       k.body, k.created_at
-FROM cowork_comments k
-LEFT JOIN users u ON u.grn = k.author_grn
-LEFT JOIN registered_bots b ON b.grn = k.author_grn
-WHERE k.copy_id = @copy_id
-ORDER BY k.seq DESC LIMIT @max;
-
--- name: InsertCopyComment :one
-INSERT INTO cowork_comments (copy_id, author_grn, body) VALUES (@copy_id, @author_grn, @body)
-RETURNING id, created_at;
 
 -- name: CopyRecipients :many
 -- Who the owner may share a personal page with: the other members and
@@ -495,11 +869,14 @@ LIMIT @max;
 -- name: ListSharedWith :many
 -- The pages shared with a recipient, the latest shared first: a node
 -- while it is outside the trash and the recipient is still a member or
--- an active bot of its organization, and a copy while it is kept.
-SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node,
+-- an active bot of its organization, and a copy while its owner and the
+-- recipient are both active in one organization. Of a share of a page
+-- and one of it alone, the first is listed.
+SELECT s.id, s.role, s.shared_at, (s.node_id IS NOT NULL)::boolean AS is_node, s.node_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
-       coalesce(n.name, c.name)::text AS name, coalesce(n.version, c.version)::integer AS version,
+       coalesce(n.title, c.name)::text AS name, coalesce(n.title_sealed, c.name_sealed) AS name_sealed,
+       coalesce(n.key_version, c.key_version)::integer AS key_version, s.copy_id, coalesce(n.version, c.version)::integer AS version,
        coalesce(n.changed_at, c.changed_at)::timestamptz AS changed_at
 FROM cowork_shares s
 LEFT JOIN cowork_nodes n ON n.id = s.node_id
@@ -507,20 +884,23 @@ LEFT JOIN cowork_copies c ON c.id = s.copy_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN users ou ON ou.grn = coalesce(c.owner_grn, s.shared_by)
 WHERE s.recipient_grn = @recipient_grn
-  AND (s.copy_id IS NOT NULL OR (
-        NOT starts_with(n.path, '.trash/') AND NOT starts_with(n.path, '.memory/')
-        AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn)
-          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))))
+  AND NOT (s.page_only AND EXISTS (SELECT 1 FROM cowork_shares w
+           WHERE w.node_id = s.node_id AND w.recipient_grn = s.recipient_grn AND NOT w.page_only))
+  AND (cowork_shares_an_org(c.owner_grn, s.recipient_grn) OR (
+        n.trashed_at IS NULL
+        AND (EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM cowork_parties b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.bot AND b.active))))
 ORDER BY s.shared_at DESC, s.id
 LIMIT @max;
 
 -- name: GetShareOf :one
 -- One share of a recipient, with what it shares.
 SELECT s.id, s.role, s.shared_at, s.node_id, s.copy_id, coalesce(n.org_grn, '')::text AS org_grn,
-       coalesce(o.name, '')::text AS org_name, coalesce(n.path, '')::text AS path, coalesce(n.type, '')::text AS type,
+       coalesce(o.name, '')::text AS org_name, coalesce(n.kind, '')::text AS kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
+       n.parent_id,
        coalesce(c.owner_grn, s.shared_by)::text AS owner_grn, coalesce(ou.nickname, '')::text AS owner_name,
-       (n.id IS NULL OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn)
-          OR EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.state = 'active'))::boolean AS reaches
+       coalesce(cowork_shares_an_org(c.owner_grn, s.recipient_grn) OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = n.org_grn AND m.user_grn = s.recipient_grn AND m.suspended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM cowork_parties b WHERE b.grn = s.recipient_grn AND b.org_grn = n.org_grn AND b.bot AND b.active), false)::boolean AS reaches
 FROM cowork_shares s
 LEFT JOIN cowork_nodes n ON n.id = s.node_id
 LEFT JOIN cowork_copies c ON c.id = s.copy_id
@@ -530,21 +910,120 @@ WHERE s.id = @id AND s.recipient_grn = @recipient_grn;
 
 -- name: LiveState :one
 -- A node's Yjs state as folded so far (ADR-0338).
-SELECT state, revision FROM cowork_live_states WHERE node_id = @node_id;
+SELECT state, state_sealed, key_version, revision FROM cowork_live_states WHERE node_id = @node_id;
 
 -- name: LiveUpdates :many
-SELECT revision, data FROM cowork_live_updates WHERE node_id = @node_id ORDER BY revision;
+-- The updates kept after a revision and up to another, whoever made
+-- them.
+SELECT revision, data, data_sealed, key_version, editor_grn, at FROM cowork_live_updates
+WHERE node_id = @node_id AND revision > @after AND revision <= @through ORDER BY revision;
+
+-- name: LiveCheckpoint :one
+-- The last state folded at a revision or before it, and whether it was
+-- kept by a fold.
+SELECT s.state, s.state_sealed, s.key_version, s.revision, s.kept FROM (
+    SELECT l.state, l.state_sealed, l.key_version, l.revision, false AS kept FROM cowork_live_states l WHERE l.node_id = @node_id
+    UNION ALL
+    SELECT c.state, c.state, c.key_version, c.revision, true FROM cowork_live_checkpoints c WHERE c.node_id = @node_id
+) s
+WHERE s.revision <= sqlc.arg('revision')::bigint
+ORDER BY s.revision DESC LIMIT 1;
+
+-- name: LiveRevision :one
+-- The revision a page's live text stands at, -1 where nobody has
+-- changed it since the page was made.
+SELECT coalesce(greatest((SELECT max(s.revision) FROM cowork_live_states s WHERE s.node_id = @node_id),
+                         (SELECT max(u.revision) FROM cowork_live_updates u WHERE u.node_id = @node_id)), -1)::bigint AS revision;
+
+-- name: PagesPastHistory :many
+-- The pages after one that hold updates older than history lasts.
+SELECT DISTINCT u.node_id FROM cowork_live_updates u
+WHERE u.at < clock_timestamp() - sqlc.arg('lasts_seconds')::double precision * interval '1 second' AND u.node_id > @after
+ORDER BY u.node_id LIMIT @max;
+
+-- name: LockPageForHistory :one
+-- A page locked to forget its past, no row where a write holds it.
+SELECT org_grn FROM cowork_nodes WHERE id = @id FOR NO KEY UPDATE SKIP LOCKED;
+
+-- name: HistoryCut :one
+-- The last revision older than history lasts with none after it that
+-- is, -1 where there is none.
+SELECT coalesce(max(u.revision), -1)::bigint AS revision FROM cowork_live_updates u
+WHERE u.node_id = @node_id AND u.revision < coalesce((
+    SELECT min(r.revision) FROM cowork_live_updates r
+    WHERE r.node_id = @node_id AND r.at >= clock_timestamp() - sqlc.arg('lasts_seconds')::double precision * interval '1 second'
+), 9223372036854775807);
+
+-- name: PutLiveCheckpoint :exec
+INSERT INTO cowork_live_checkpoints (node_id, revision, state, key_version) VALUES (@node_id, @revision, @state, @key_version)
+ON CONFLICT (node_id, revision) DO NOTHING;
+
+-- name: DeletePastUpdates :exec
+DELETE FROM cowork_live_updates WHERE node_id = @node_id AND revision <= @through;
+
+-- name: DeletePastCheckpoints :exec
+DELETE FROM cowork_live_checkpoints WHERE node_id = @node_id AND revision < @before;
+
+-- name: InsertLiveCheckpoint :exec
+-- Keeps the state a fold goes on from: the first there is, and then one
+-- where the last kept is every revisions behind it.
+INSERT INTO cowork_live_checkpoints (node_id, revision, state, key_version)
+SELECT @node_id, @revision, @state, @key_version
+WHERE NOT EXISTS (SELECT 1 FROM cowork_live_checkpoints c
+                  WHERE c.node_id = @node_id AND c.revision > sqlc.arg('revision')::bigint - sqlc.arg('every')::bigint);
+
+-- name: SinceEditorWrote :one
+-- How many seconds ago an editor last changed a page's live text.
+SELECT extract(epoch FROM clock_timestamp() - u.at)::double precision AS seconds
+FROM cowork_live_updates u WHERE u.node_id = @node_id AND u.editor_grn = @editor_grn
+ORDER BY u.revision DESC LIMIT 1;
+
+-- name: BlockMarks :many
+-- The blocks bots are writing on a page now.
+SELECT bot_grn, block, until FROM cowork_block_marks
+WHERE node_id = @node_id AND until > clock_timestamp()
+ORDER BY bot_grn, until, block;
+
+-- name: PutBlockMarks :exec
+INSERT INTO cowork_block_marks (node_id, block, bot_grn, until)
+SELECT @node_id, b.block, @bot_grn, statement_timestamp() + sqlc.arg('seconds')::double precision * interval '1 second'
+FROM unnest(@blocks::text[]) AS b(block)
+ON CONFLICT (node_id, block) DO UPDATE SET bot_grn = EXCLUDED.bot_grn, until = EXCLUDED.until;
+
+-- name: DeletePastBlockMarks :exec
+DELETE FROM cowork_block_marks WHERE node_id = @node_id AND until <= clock_timestamp();
+
+-- name: AdmitBotWrite :execrows
+-- Counts a write of a bot, unless it wrote max times in the last
+-- minute.
+INSERT INTO cowork_bot_writes AS w (org_grn, bot_grn, at) VALUES (@org_grn, @bot_grn, ARRAY[clock_timestamp()])
+ON CONFLICT (org_grn, bot_grn) DO UPDATE
+SET at = array_append(ARRAY(SELECT t FROM unnest(w.at) t WHERE t > clock_timestamp() - interval '1 minute'), clock_timestamp())
+WHERE cardinality(ARRAY(SELECT t FROM unnest(w.at) t WHERE t > clock_timestamp() - interval '1 minute')) < @max::integer;
+
+-- name: PutNotices :exec
+-- Tells the members among whom, and, where owner is set, the person
+-- whose bot made it, of a change someone else made, in place of what
+-- they were told of the page before.
+INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind)
+SELECT @node_id, m.user_grn, @by_grn, @kind FROM org_members m
+WHERE m.org_grn = @org_grn AND m.user_grn <> @by_grn
+  AND (m.user_grn = ANY(@whom::text[])
+       OR (@owner::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = @by_grn)))
+ON CONFLICT (node_id, user_grn) WHERE comment_id IS NULL
+DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now(), read_at = NULL;
 
 -- name: InsertLiveState :exec
-INSERT INTO cowork_live_states (node_id, state, revision) VALUES (@node_id, @state, 0);
+INSERT INTO cowork_live_states (node_id, state, revision, key_version, state_sealed) VALUES (@node_id, '', 0, @key_version, @state_sealed);
 
 -- name: InsertLiveUpdate :exec
-INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn)
-VALUES (@node_id, @revision, @data, @editor_grn);
+INSERT INTO cowork_live_updates (node_id, revision, data, editor_grn, key_version, data_sealed)
+VALUES (@node_id, @revision, '', @editor_grn, @key_version, @data_sealed);
 
 -- name: LiveUpdateAt :one
--- The update kept at a revision, which a fold may have taken in since.
-SELECT data FROM cowork_live_updates WHERE node_id = @node_id AND revision = @revision;
+-- The update kept at a revision.
+SELECT u.data, u.data_sealed, u.key_version, n.org_grn FROM cowork_live_updates u JOIN cowork_nodes n ON n.id = u.node_id
+WHERE u.node_id = @node_id AND u.revision = @revision;
 
 -- name: AnnounceLive :exec
 -- Tells every process listening that a node kept an update. The
@@ -553,15 +1032,5 @@ SELECT pg_notify('garam_live_update', @payload::text);
 
 -- name: FoldLiveState :exec
 -- The state takes in every update through revision.
-UPDATE cowork_live_states SET state = @state, revision = @revision WHERE node_id = @node_id;
-
--- name: DeleteLiveUpdatesThrough :exec
--- The updates a fold took in.
-DELETE FROM cowork_live_updates WHERE node_id = @node_id AND revision <= @revision;
-
--- name: DropLiveVersion :execrows
--- The version an editor's pushes made, where it is the one given, theirs
--- and under a minute old: their next push takes it over.
-DELETE FROM cowork_node_versions
-WHERE node_id = @node_id AND version = @version AND kind = 'live' AND editor_grn = @editor_grn
-  AND at > now() - interval '1 minute';
+UPDATE cowork_live_states SET state = '', key_version = @key_version, state_sealed = @state_sealed, revision = @revision
+WHERE node_id = @node_id;

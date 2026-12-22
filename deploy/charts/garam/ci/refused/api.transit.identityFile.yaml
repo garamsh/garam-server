@@ -1,0 +1,5 @@
+# Neither way to the OpenBao token. The render must refuse and name
+# api.transit.identityFile: garam refuses to start holding neither.
+api:
+  transit:
+    identityFile: ""

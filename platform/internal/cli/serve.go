@@ -106,9 +106,21 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer closePolicy()
 
+	// What a page says is sealed under a root key garam does not hold,
+	// so a process that names none does not start: there is no way to
+	// keep a page in plaintext (ADR-0379).
+	keys, err := coworkKeys()
+	if err != nil {
+		return err
+	}
+
 	ttl, err := time.ParseDuration(envOr(envSessionTTL, "168h"))
 	if err != nil {
 		return errorx.Wrap(err, string(envSessionTTL), errorx.KindInvalidArgument)
+	}
+	sealing, err := envBool(envCoworkSealing, "true")
+	if err != nil {
+		return err
 	}
 	cookieSecure, err := envBool(envCookieSecure, "true")
 	if err != nil {
@@ -166,7 +178,7 @@ func serveAPI(cmd *cobra.Command) error {
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
-			identity.WithDevices(apppg.New(pool)))...)
+			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)))...)
 	if err != nil {
 		return err
 	}
@@ -187,12 +199,17 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	documents := documentpg.New(pool, yjsEngine)
+	documents := documentpg.New(pool, yjsEngine, keys)
+	unsealed, err := newUnsealedRows(obs.registry)
+	if err != nil {
+		return err
+	}
+	go documents.RunSealing(ctx, sealingEvery, sealing, unsealed.set)
 	// An update kept by any process reaches the streams open here over
 	// the feed's one connection; losing it leaves the streams without
 	// others' edits and every durable path untouched, and the editors'
 	// catch-up makes up for what was missed (ADR-0338).
-	liveFeed := documentpg.NewFeed(pool)
+	liveFeed := documentpg.NewFeed(pool, keys)
 	go func() {
 		if err := liveFeed.Receive(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("live feed stopped", slog.String("error", err.Error()))
@@ -259,6 +276,8 @@ func serveAPI(cmd *cobra.Command) error {
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
+	// A page's updates are kept for thirty days (ADR-0380).
+	go documents.ForgetHistory(ctx, historyForgottenEvery)
 
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
 	if err != nil {
@@ -331,6 +350,10 @@ func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Servic
 // whose time came, so a bot is woken at most this long after its
 // meeting starts (ADR-0295).
 const meetingWakeEvery = 30 * time.Second
+
+// historyForgottenEvery is how often `serve api` deletes what is past
+// the time a page's updates are kept (ADR-0380).
+const historyForgottenEvery = time.Hour
 
 // apiServer is the listener `serve api` answers on. It closes each
 // connection after one response rather than keeping it alive. The

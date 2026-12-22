@@ -9,11 +9,19 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 )
 
+// spaceKeys opens the space keys under one key-encryption key, so every
+// store of a test opens what another sealed.
+func spaceKeys(t testing.TB) *seal.Keyring {
+	t.Helper()
+	return seal.NewKeyring(fileRoot(t))
+}
+
 // yjsEngine is the engine the platform runs pages' Yjs state on.
-func yjsEngine(t *testing.T) document.Engine {
+func yjsEngine(t testing.TB) document.Engine {
 	t.Helper()
 	e, err := yjs.New()
 	require.NoError(t, err)
@@ -23,17 +31,17 @@ func yjsEngine(t *testing.T) document.Engine {
 // TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchema
 // holds ADR-0338 against the schema: a page written before it had Yjs
 // state is seeded from its body, an editor's pushes become its body and
-// one version a minute, a bot's whole write over the version it read is
-// merged and made one update the editor receives, and a bot that read a
-// version the editor's pushes took over is told to read again.
+// one automatic version, and a bot's whole write over the version it
+// read, which later pushes were taken into since, is merged and made
+// one update the editor receives.
 func TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworklive")
 	engine := yjsEngine(t)
-	store := documentpg.New(w.pool, engine)
+	store := documentpg.New(w.pool, engine, spaceKeys(t))
 	ada, bot := w.owner.String(), w.sender.String()
 
-	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Plan", Type: document.NodePage, Body: text("one\n")})
+	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Plan", Kind: document.NodePage, Body: text("one\n")})
 	require.NoError(t, err)
 
 	joined, err := store.JoinLive(ctx, w.org, page.ID)
@@ -59,20 +67,17 @@ func TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchem
 	require.NoError(t, err)
 	pushed, err = store.PushLive(ctx, w.org, ada, page.ID, second)
 	require.NoError(t, err)
-	versions, err := store.Versions(ctx, w.org, page.ID)
+	versions, err := store.Versions(ctx, w.org, page.ID, "")
 	require.NoError(t, err)
 	var kept []int
 	for _, v := range versions {
 		kept = append(kept, v.Version)
 	}
-	assert.NotContains(t, kept, readVersion, "the editor's next push within a minute takes over its version")
+	assert.NotContains(t, kept, readVersion, "the editor's next push is taken into the open version")
 	assert.Contains(t, kept, pushed.Node.Version)
 
-	_, err = store.ChangeNode(ctx, w.org, bot, page.ID, document.NodeChange{Body: text("ONE\ntwo\n"), Version: readVersion})
-	require.ErrorIs(t, err, document.ErrConflict, "a bot that read a version taken over reads again")
-
-	changed, err := store.ChangeNode(ctx, w.org, bot, page.ID, document.NodeChange{Body: text("ONE\ntwo\nthree\n"), Version: pushed.Node.Version})
-	require.NoError(t, err)
+	changed, err := store.ChangeNode(ctx, w.org, bot, page.ID, document.NodeChange{Body: text("ONE\ntwo\n"), Version: readVersion})
+	require.NoError(t, err, "a version taken over is still one a write is merged over")
 	assert.Equal(t, "ONE\ntwo\nthree\n", changed.Body)
 
 	vector, err := ed.StateVector()
@@ -85,7 +90,7 @@ func TestCoworkLive_EditorsPushesAndABotsWholeWriteMeetInOneStateAgainstTheSchem
 	require.NoError(t, err)
 	assert.Equal(t, changed.Body, got)
 
-	todo, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Chore", Type: document.NodeTodo})
+	todo, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Chore", Kind: document.NodeFile})
 	require.NoError(t, err)
 	_, err = store.JoinLive(ctx, w.org, todo.ID)
 	assert.ErrorIs(t, err, document.ErrNotLive)

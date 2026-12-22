@@ -191,14 +191,18 @@ const (
 	ActionWorkRead       = "iam:work.read"
 	ActionWorkGive       = "iam:work.give"
 	ActionWorkUpdate     = "iam:work.update"
-	// The organization's documents (ADR-0277). Reading them is
-	// ActionDocumentRead, writing one, or changing one a member may edit,
-	// is ActionDocumentWrite, and changing a document's access, or any
-	// document whatever its access, is ActionDocumentManage. The author of
-	// a document holds the last for it without the permission.
-	ActionDocumentRead   = document.ActionRead
-	ActionDocumentWrite  = document.ActionWrite
-	ActionDocumentManage = "iam:document.manage"
+	// The organization's documents (ADR-0277) and each Cowork page
+	// (ADR-0356 decision 9). Reading them is ActionDocumentRead,
+	// commenting on one is ActionDocumentComment, writing one, or
+	// changing one a member may edit, is ActionDocumentWrite, and
+	// changing a document's access, or any document whatever its
+	// access, is ActionDocumentManage. A member's role holds the first
+	// alone: the rest come to a member from the organization's default
+	// role and from the shares of a page (ADR-0373).
+	ActionDocumentRead    = document.ActionRead
+	ActionDocumentComment = "iam:document.comment"
+	ActionDocumentWrite   = document.ActionWrite
+	ActionDocumentManage  = "iam:document.manage"
 
 	// Reading the bots an org holds and watching one work. The org
 	// owns the constants for the reason it owns the policy ones: the
@@ -299,7 +303,7 @@ var actions = []string{
 	ActionProductRead, ActionProductWork, ActionProductManage, ActionProductOrder,
 	ActionChatRead, ActionChatPost, ActionBotChat,
 	ActionPresenceRead, ActionPresenceReport, ActionWorkRead, ActionWorkGive, ActionWorkUpdate,
-	ActionDocumentRead, ActionDocumentWrite, ActionDocumentManage, ActionOrgEventRead, ActionOrgMailSend,
+	ActionDocumentRead, ActionDocumentComment, ActionDocumentWrite, ActionDocumentManage, ActionOrgEventRead, ActionOrgMailSend,
 	ActionBotWatch, ActionBotPcHost, ActionBotRename, ActionBotCreate,
 	ActionBotConfigure, ActionBotRecover, ActionBotReplace,
 	ActionBotTemplateRead, ActionBotTemplatePublish,
@@ -375,7 +379,8 @@ var machineActions = []struct {
 	{ActionWorkGive, true},
 	{ActionWorkUpdate, true},
 	{ActionDocumentRead, true},
-	{ActionDocumentWrite, true},
+	{ActionDocumentComment, false},
+	{ActionDocumentWrite, false},
 	{ActionDocumentManage, false},
 	{ActionOrgEventRead, false},
 	{ActionOrgMailSend, false},

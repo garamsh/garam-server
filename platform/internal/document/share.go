@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -23,23 +24,25 @@ import (
 // ShareRole is what a recipient may do with a shared page.
 type ShareRole string
 
-// The roles of a recipient.
+// The roles of a recipient. A copy of a personal page is shared with
+// comment or edit alone; a page of an organization takes the four of
+// ADR-0363 decision 9, each holding what the one before it does.
 const (
-	// RoleComment reads the page and comments on it, the default.
+	// RoleView reads the page.
+	RoleView ShareRole = "view"
+	// RoleComment reads the page and comments on it, the default of a
+	// copy.
 	RoleComment ShareRole = "comment"
-	// RoleEdit also changes its body.
+	// RoleEdit also changes its body, the default of a page.
 	RoleEdit ShareRole = "edit"
+	// RoleManage also shares and publishes it. A bot never holds it.
+	RoleManage ShareRole = "manage"
 )
 
 // The limits of sharing.
 const (
 	// MaxShares is the most recipients one page has.
 	MaxShares = 50
-	// MaxCommentBytes is the longest comment.
-	MaxCommentBytes = 8 << 10
-	// PageComments is how many of a page's latest comments a read of it
-	// answers, oldest first.
-	PageComments = 200
 	// MaxSourceRunes is the longest node ID a PC names its page by.
 	MaxSourceRunes = 100
 	// PersonalLimitBytes is what a person's shared copies and their
@@ -61,9 +64,23 @@ var (
 		"a page is shared with a person or an active bot of an organization the sharer is in, never with the sharer", nil)
 	ErrShares = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.shares",
 		fmt.Sprintf("a page is shared with at most %d people and bots", MaxShares), map[string]string{"max": strconv.Itoa(MaxShares)})
-	ErrRole    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.role", "a recipient may comment or edit", nil)
-	ErrComment = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.comment",
-		fmt.Sprintf("a comment is 1 byte to %d KiB of text", MaxCommentBytes>>10), map[string]string{"kib": strconv.Itoa(MaxCommentBytes >> 10)})
+	ErrRole = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.role",
+		"a person or a team is given view, comment, edit or manage on a page, and a bot any but manage", nil)
+	// ErrNoManager is a list that leaves its own page, shared only to
+	// those listed, with nobody to manage it (ADR-0363 decision 9), or a
+	// move that leaves the page moved or one under it so: who manages is
+	// who the lists of the page and of every such page above it all give
+	// manage (ADR-0373 decision 6).
+	ErrNoManager = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.no_manager",
+		"a page shared only to those listed keeps a person who can manage it: list one with manage on it and on the pages above it", nil)
+	// ErrPageOnly is an act on a page and what is under it by someone who
+	// has the page alone.
+	ErrPageOnly = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.page_only",
+		"only this page is shared with you: you may change what it says, and not move it, delete it or put a page under it", nil)
+	// ErrMoveGains is a move that would give whoever makes it more on the
+	// page than they hold (ADR-0373).
+	ErrMoveGains = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.move_gains",
+		"moving this page there would let you manage it: ask someone who manages it to move it", nil)
 	// ErrUnknownShare is a share that does not exist or is not the
 	// caller's: the answer is the same.
 	ErrUnknownShare = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_share", "nothing is shared with you here", nil)
@@ -76,28 +93,38 @@ var (
 	// not its latest: the copy keeps no history to merge it against.
 	ErrCopyVersion = errorx.NewWithCode(errorx.KindAborted, "cowork.copy_version",
 		"the shared page changed since you read it: read it again and write over the latest", nil)
+	// ErrCopyComments is a deletion that names a revision of the copy's
+	// comments that is not the latest (garam ADR-0379).
+	ErrCopyComments = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.copy_comments",
+		"something was said on the shared page since you read its comments: read them again", nil)
 	ErrPersonalFull = errorx.NewWithCode(errorx.KindResourceExhausted, "cowork.personal_full",
 		fmt.Sprintf("shared personal pages hold at most %d MiB", PersonalLimitBytes>>20),
 		map[string]string{"mib": strconv.Itoa(PersonalLimitBytes >> 20)})
 	ErrUnpublished = errorx.NewWithCode(errorx.KindNotFound, "cowork.unpublished", "no page is published at this link", nil)
 )
 
-// Shareable says whether a node of type t, at path p, is shared,
-// published and exported: a markdown page outside the trash and the
-// memory.
-func Shareable(t NodeType, p string) error {
-	switch t {
-	case NodePage, NodeSchedule, NodeTodo:
-	default:
-		return ErrNotShareable
-	}
-	if InTrash(p) || InMemory(p) {
+// Shareable says whether a page of kind k is shared, published and
+// exported: a page outside the trash and the memory.
+func Shareable(k NodeKind, trashed, inMemory bool) error {
+	if k != NodePage || trashed || inMemory {
 		return ErrNotShareable
 	}
 	return nil
 }
 
-// Valid checks a role; empty is the default.
+// ValidOnPage checks the role of a share of an organization's page:
+// view, comment, edit or manage, edit where none is named. A bot never
+// holds manage.
+func (r ShareRole) ValidOnPage(bot bool) (ShareRole, error) {
+	role, err := cowork.ParseRole(string(r))
+	if err != nil || (bot && role == cowork.RoleManage) {
+		return "", ErrRole
+	}
+	return ShareRole(role), nil
+}
+
+// Valid checks the role of a share of a personal page's copy; empty is
+// the default.
 func (r ShareRole) Valid() (ShareRole, error) {
 	switch r {
 	case "":
@@ -121,6 +148,11 @@ type Recipient struct {
 type ShareDraft struct {
 	Recipient string
 	Role      ShareRole
+	// PageOnly shares the page and nothing under it, which giving a task
+	// does (garam ADR-0377). Unsaid is a draft that does not say which: a
+	// client from before there were two sends a list back so.
+	PageOnly bool
+	Unsaid   bool
 }
 
 // Share is a page shared with one recipient.
@@ -132,8 +164,10 @@ type Share struct {
 	Name string
 	Bot  bool
 	Role ShareRole
-	By   string
-	At   time.Time
+	// PageOnly is a share of the page and nothing under it.
+	PageOnly bool
+	By       string
+	At       time.Time
 }
 
 // Publication is an organization's page made public: whoever holds
@@ -148,20 +182,12 @@ type Publication struct {
 // published, and who it may be shared with: the organization's members
 // and active bots.
 type Sharing struct {
+	// ListedOnly is whether only those listed reach the page and the
+	// pages under it.
+	ListedOnly  bool
 	Shares      []Share
 	Publication *Publication
 	Recipients  []Recipient
-}
-
-// Comment is one thing said about a shared page.
-type Comment struct {
-	ID     string
-	Author string
-	// Name is the author's nickname or the bot's name.
-	Name string
-	Bot  bool
-	Body string
-	At   time.Time
 }
 
 // Copy is the copy of a personal page kept here while it is shared.
@@ -179,6 +205,8 @@ type Copy struct {
 	SyncedAt  time.Time
 	Shares    []Share
 	Comments  []Comment
+	// Said is the state of its comments.
+	Said CommentsState
 }
 
 // CopyWrite is what the owner's PC sends of a shared page: its name and
@@ -205,8 +233,11 @@ const (
 // slug of the organization of a node; Owner is who shared it: the
 // copy's owner, or who shared the node.
 type SharedPage struct {
-	Share     string
-	Kind      SharedKind
+	Share string
+	Kind  SharedKind
+	// Node is the ID of the organization's page a node share names, and
+	// empty for a copy: what the policy service is asked on.
+	Node      string
 	Org       string
 	OrgName   string
 	Owner     string
@@ -218,6 +249,8 @@ type SharedPage struct {
 	ChangedAt time.Time
 	SharedAt  time.Time
 	Comments  []Comment
+	// Said is the state of its comments.
+	Said CommentsState
 }
 
 // PublishedPage is a published page as anyone reads it.
@@ -231,22 +264,36 @@ type PublishedPage struct {
 // ShareStore keeps who pages are shared with, what is published, the
 // copies of shared personal pages and what is said about them.
 type ShareStore interface {
+	CommentStore
+
 	// Sharing answers who an organization's page is shared with.
 	Sharing(ctx context.Context, org grn.GRN, id string) (Sharing, error)
 	// SetShares makes shares who the page is shared with, by is who
-	// shares it.
-	SetShares(ctx context.Context, org grn.GRN, by, id string, shares []ShareDraft) (Sharing, error)
-	// Publish publishes a page, or answers it as it was published.
-	Publish(ctx context.Context, org grn.GRN, by, id string) (Publication, error)
+	// shares it, and listedOnly, where it is given, whether only those
+	// listed reach it. A page left shared only to those listed with no
+	// person to manage it is ErrNoManager; one under it that is left so is
+	// not asked about, and keeps its list.
+	SetShares(ctx context.Context, org grn.GRN, by, id string, shares []ShareDraft, listedOnly *bool) (Sharing, error)
+	// Own answers which of the pages ids hold access of their own: the
+	// ones shared with someone or shared only to those listed.
+	Own(ctx context.Context, org grn.GRN, ids []string) (map[string]bool, error)
+	// ListedAbove answers the pages shared only to those listed among the
+	// page id and the pages above it, the nearest first: the restrictions
+	// that reach the page. The top, the empty ID, has none.
+	ListedAbove(ctx context.Context, org grn.GRN, id string) ([]string, error)
+	// ListedUnder answers the pages shared only to those listed among the
+	// page id and the pages under it.
+	ListedUnder(ctx context.Context, org grn.GRN, id string) ([]string, error)
+	// Publish publishes a page, or answers it as it was published. checked
+	// is what ListedAbove answered before the caller was asked; where the
+	// restrictions that reach the page are others by then, it refuses with
+	// ErrSubtreeChanged.
+	Publish(ctx context.Context, org grn.GRN, by, id string, checked []string) (Publication, error)
 	// Unpublish takes a page off its public link.
 	Unpublish(ctx context.Context, org grn.GRN, id string) error
-	// Published answers the page published at token.
+	// Published answers the page published at token, unless it is under a
+	// restriction it was not published under.
 	Published(ctx context.Context, token string) (PublishedPage, error)
-	// NodeComments answers the latest comments on an organization's page.
-	NodeComments(ctx context.Context, org grn.GRN, id string) ([]Comment, error)
-	// CommentNode says something about an organization's page.
-	CommentNode(ctx context.Context, org grn.GRN, author, id, body string) (Comment, error)
-
 	// Copies answers the owner's shared copies, without bodies, and the
 	// bytes they hold.
 	Copies(ctx context.Context, owner string) ([]Copy, int64, error)
@@ -254,12 +301,12 @@ type ShareStore interface {
 	Copy(ctx context.Context, owner, source string) (Copy, error)
 	// PutCopy makes the copy of the page source or brings it in step.
 	PutCopy(ctx context.Context, owner, source string, w CopyWrite) (Copy, error)
-	// DeleteCopy deletes a copy, which stops sharing its page.
-	DeleteCopy(ctx context.Context, owner, source string) error
+	// DeleteCopy deletes a copy, which stops sharing its page. Where kept
+	// is given it is the revision of the comments the owner has kept, and
+	// ErrCopyComments refuses one that is not the copy's.
+	DeleteCopy(ctx context.Context, owner, source string, kept *int64) error
 	// SetCopyShares makes shares who the copy is shared with.
 	SetCopyShares(ctx context.Context, owner, source string, shares []ShareDraft) (Copy, error)
-	// CommentCopy says something about a copy as its owner.
-	CommentCopy(ctx context.Context, owner, source, body string) (Comment, error)
 	// Recipients answers who the owner may share a personal page with:
 	// the people and active bots of the organizations the owner is in.
 	Recipients(ctx context.Context, owner string) ([]Recipient, error)
@@ -272,8 +319,6 @@ type ShareStore interface {
 	// ChangeShared writes a shared page's body as a recipient who may
 	// edit it, over version.
 	ChangeShared(ctx context.Context, recipient, share, body string, version int) (SharedPage, error)
-	// CommentShared says something about a shared page as its recipient.
-	CommentShared(ctx context.Context, recipient, share, body string) (Comment, error)
 }
 
 // ShareDrafts checks who a page is to be shared with: each once, at
@@ -299,12 +344,81 @@ func ShareDrafts(sharer string, in []ShareDraft) ([]ShareDraft, error) {
 	return out, nil
 }
 
-// CommentBody checks a comment.
-func CommentBody(s string) (string, error) {
-	if strings.TrimSpace(s) == "" || len(s) > MaxCommentBytes || !text(s) {
-		return "", ErrComment
+// PageShareDrafts checks who an organization's page is to be shared
+// with: each once, at most MaxShares, the sharer allowed among them,
+// a role of a page's four and a bot never manage. A recipient is a
+// person, a bot or a team, told by its GRN, who may hold one share of the
+// page with what is under it beside one of it alone, which is never
+// manage. held is who it is shared with now.
+func PageShareDrafts(in []ShareDraft, held []Share) ([]ShareDraft, error) {
+	out := make([]ShareDraft, 0, len(in))
+	type place struct {
+		recipient string
+		pageOnly  bool
 	}
-	return s, nil
+	seen := map[place]bool{}
+	for _, d := range in {
+		g, err := grn.Parse(d.Recipient)
+		if err != nil {
+			return nil, ErrRecipient
+		}
+		role, err := d.Role.ValidOnPage(g.ServiceType == "bot")
+		if err != nil {
+			return nil, err
+		}
+		alone := d.PageOnly || d.Unsaid && heldAlone(d.Recipient, role, held, seen[place{d.Recipient, false}])
+		if alone && role == RoleManage {
+			// A page alone is managed by nobody, and one that is to be
+			// shared with what is under it says so.
+			return nil, ErrRole
+		}
+		d = ShareDraft{Recipient: d.Recipient, Role: role, PageOnly: alone}
+		if seen[place{d.Recipient, d.PageOnly}] {
+			return nil, ErrRecipient
+		}
+		seen[place{d.Recipient, d.PageOnly}] = true
+		out = append(out, d)
+	}
+	if len(out) > MaxShares {
+		return nil, ErrShares
+	}
+	return out, nil
+}
+
+// heldAlone says whether a draft that does not say how far it reaches is
+// for the share the recipient holds of the page alone, so a client that
+// knows of no such share does not widen one by sending it back. Of two
+// held it is the one of its role, or the one that is left where whole,
+// their other share, is in the list already.
+func heldAlone(recipient string, role ShareRole, held []Share, whole bool) bool {
+	var alone, all ShareRole
+	for _, s := range held {
+		switch {
+		case s.Recipient != recipient:
+		case s.PageOnly:
+			alone = s.Role
+		default:
+			all = s.Role
+		}
+	}
+	if alone == "" {
+		return false
+	}
+	return all == "" || whole || role == alone && role != all
+}
+
+// Managed says whether a page shared only to those listed has someone
+// to manage it: a person or a team listed with manage.
+func Managed(shares []ShareDraft) bool {
+	for _, d := range shares {
+		if d.Role != RoleManage {
+			continue
+		}
+		if g, err := grn.Parse(d.Recipient); err == nil && g.ServiceType != "bot" {
+			return true
+		}
+	}
+	return false
 }
 
 // CopySource checks the node ID a PC names its shared page by.
@@ -319,7 +433,7 @@ func CopySource(s string) (string, error) {
 // Valid checks what a PC sends of a shared page: a name a node takes
 // and a markdown body.
 func (w CopyWrite) Valid() (CopyWrite, error) {
-	name, err := NodeName(w.Name)
+	name, err := Title(w.Name)
 	if err != nil {
 		return CopyWrite{}, err
 	}
@@ -340,4 +454,15 @@ func NewToken() (string, error) {
 		return "", errorx.Wrap(err, "draw a public link", errorx.KindInternal)
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// ErrOutsideList is a share of a page under one shared only to those
+// listed with recipients that are not on that list, by name or through a
+// team: a page under a
+// restricted one is shared only to the principals of its list
+// (ADR-0356 decision 9). It names the recipients that are not.
+func ErrOutsideList(recipients []string) error {
+	return errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.outside_list",
+		"a page under one shared only to those listed is shared only to those on that list",
+		map[string]string{"recipients": strings.Join(recipients, ",")})
 }

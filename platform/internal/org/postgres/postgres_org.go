@@ -57,9 +57,10 @@ func (s *Store) ListOrgs(ctx context.Context, f listfilter.Filter) ([]*org.Organ
 // UpdateOrg applies a Patch and returns the updated Organization.
 func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Organization, error) {
 	row, err := s.q.UpdateOrg(ctx, db.UpdateOrgParams{
-		Grn:       g.String(),
-		Name:      text(p.Name),
-		UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
+		Grn:               g.String(),
+		Name:              text(p.Name),
+		CoworkDefaultRole: text(p.CoworkDefaultRole),
+		UpdatedAt:         pgxtype.Timestamptz(time.Now().UTC()),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "update org", org.ErrOrgNotFound, nil)
@@ -71,7 +72,15 @@ func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Org
 // Groups, Projects, Memberships, and Invitations.
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete org", org.ErrOrgNotFound,
-		func(q *db.Queries) (int64, error) { return q.DeleteOrg(ctx, g.String()) })
+		func(q *db.Queries) (int64, error) {
+			if err := q.LockPages(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			if err := q.LockPageRows(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			return q.DeleteOrg(ctx, g.String())
+		})
 }
 
 // CountOrgContents counts the Groups, Projects, Memberships and
@@ -98,5 +107,8 @@ func rowToOrg(row db.Org) (*org.Organization, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, "org row grn", errorx.KindInternal)
 	}
-	return &org.Organization{GRN: g, Name: row.Name, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time}, nil
+	return &org.Organization{
+		GRN: g, Name: row.Name, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
+		CoworkDefaultRole: row.CoworkDefaultRole,
+	}, nil
 }

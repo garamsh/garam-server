@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -129,10 +130,27 @@ func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "name must not be empty"))
 		return
 	}
-	o, err := s.orgs.UpdateOrg(r.Context(), g, org.Patch{Name: body.Name})
+	patch := org.Patch{Name: body.Name}
+	if body.CoworkDefaultRole != nil {
+		role, err := cowork.ParseDefaultRole(string(*body.CoworkDefaultRole))
+		if err != nil || *body.CoworkDefaultRole == "" {
+			writeError(w, errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.default_role",
+				"the default role is view, comment or edit", nil))
+			return
+		}
+		patch.CoworkDefaultRole = optional(string(role))
+	}
+	o, err := s.orgs.UpdateOrg(r.Context(), g, patch)
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if patch.CoworkDefaultRole != nil {
+		mark := policyfeed.Entity{Type: policyfeed.DocumentAccessType, ID: policyfeed.DocumentDefault + " " + g.String()}
+		if err := s.awaitMarks(r.Context(), g.String(), mark); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, orgToAPI(o))
 }
@@ -362,6 +380,9 @@ func (s *Server) authorizedCaller(r *http.Request, orgGRN, target grn.GRN, u *us
 // Whether the resource exists is read only after a denial.
 func (s *Server) denial(r *http.Request, c *caller, orgGRN, target grn.GRN, action string) error {
 	denied := errorx.New(errorx.KindPermissionDenied, "insufficient role")
+	if target.ServiceType == serviceTypeDocument && target != orgGRN {
+		return s.pageDenial(r, c, orgGRN, target, action, denied)
+	}
 	found, err := s.resourceExists(r.Context(), orgGRN, target)
 	if err != nil {
 		return err
@@ -377,6 +398,36 @@ func (s *Server) denial(r *http.Request, c *caller, orgGRN, target grn.GRN, acti
 		return denied
 	}
 	return errorx.New(errorx.KindNotFound, "resource not found")
+}
+
+// pageDenial is the error a denied question on a page answers. A page
+// the caller may not read answers not found, as a page that is not there
+// does, so a refusal does not tell a caller that a page exists; one they
+// may read but not act on is refused (ADR-0373).
+func (s *Server) pageDenial(r *http.Request, c *caller, orgGRN, target grn.GRN, action string, denied error) error {
+	missing := errorx.New(errorx.KindNotFound, "resource not found")
+	found, err := s.resourceExists(r.Context(), orgGRN, target)
+	if err != nil {
+		return err
+	}
+	if action == org.ActionDocumentRead {
+		return missing
+	}
+	// The question is asked whether or not the page is there, so a page
+	// the caller may not read and an ID that names none cost the same
+	// number of questions to the policy service, and its latency does
+	// not tell them apart.
+	readable, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, target, org.ActionDocumentRead)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return missing
+	}
+	if !readable {
+		return missing
+	}
+	return denied
 }
 
 // resourceExists reports whether target, a resource of orgGRN, is
@@ -399,6 +450,11 @@ func (s *Server) resourceExists(ctx context.Context, orgGRN, target grn.GRN) (bo
 		_, err = s.bots.Get(ctx, target)
 	case serviceTypePolicy:
 		return true, nil
+	case serviceTypeDocument:
+		if s.cowork == nil {
+			return false, nil
+		}
+		_, err = s.cowork.Node(ctx, orgGRN, target.Identifier)
 	case app.InstallationType:
 		if s.apps == nil {
 			return false, nil
@@ -471,8 +527,13 @@ func (s *Server) allows(r *http.Request, c *caller, target grn.GRN, action strin
 // names included. The explanation reads them, and a pair's decision is
 // the one question allows asks.
 func (s *Server) asks(r *http.Request, c *caller, target grn.GRN, action string) (policydecision.Decision, error) {
+	return s.asksIn(r, c, target, action, nil)
+}
+
+// asksIn is asks of a question that carries a context.
+func (s *Server) asksIn(r *http.Request, c *caller, target grn.GRN, action string, context map[string]string) (policydecision.Decision, error) {
 	q := partiesOf(c.user)
-	q.Action, q.Resource, q.Probe = action, askedOn(target), policydecision.IsProbe(r.Context())
+	q.Action, q.Resource, q.Probe, q.Context = action, askedOn(target), policydecision.IsProbe(r.Context()), context
 	q.WithoutPermits = actionRules[action].withoutPermits
 	return s.evaluate(r, q)
 }
@@ -509,11 +570,12 @@ func (s *Server) decides(r *http.Request, q policydecision.Question) (bool, erro
 }
 
 // evaluate asks the policy service one question. An error of the
-// service is unavailable, never a decision.
+// service is unavailable, never a decision, but for its refusal of a
+// bot that garam does not hold as the one's it acts for either.
 func (s *Server) evaluate(r *http.Request, q policydecision.Question) (policydecision.Decision, error) {
 	d, err := s.decisions.Evaluate(r.Context(), q)
 	if err != nil {
-		return policydecision.Decision{}, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+		return policydecision.Decision{}, s.issuer.Undecided(r.Context(), q, err)
 	}
 	return d, nil
 }
@@ -524,11 +586,16 @@ func orgGRN(slug string) grn.GRN {
 }
 
 func orgToAPI(o *org.Organization) apigen.Organization {
-	return apigen.Organization{
+	out := apigen.Organization{
 		Grn:       o.GRN.String(),
 		Name:      o.Name,
 		CreatedAt: o.CreatedAt,
 	}
+	if o.CoworkDefaultRole != "" {
+		role := apigen.CoworkDefaultRole(o.CoworkDefaultRole)
+		out.CoworkDefaultRole = &role
+	}
+	return out
 }
 
 // memberToAPI renders a Membership. nickname is nil when the member's

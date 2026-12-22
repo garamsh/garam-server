@@ -12,40 +12,42 @@ import (
 )
 
 // TestCoworkReferences_BacklinksHoldAgainstTheSchema holds
-// ADR-0298 against the schema: a node's backlinks are the nodes whose
-// body links it, read by the index of the nodes a body links, by path,
-// the trash and the node itself left out.
+// ADR-0298 against the schema: a page's backlinks are the pages whose
+// body links it, read from the links the store keeps, the trash and the
+// page itself left out.
 func TestCoworkReferences_BacklinksHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkrefs")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada := w.owner.String()
 
-	target, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Deploy recovery"})
+	target, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Deploy recovery"})
 	require.NoError(t, err)
-	links := "Fix it by " + document.LinkTo(target.Name, target.ID) + " and tell [@Ada](person:" + ada + ")."
+	links := "Fix it by " + document.LinkTo(target.Title, target.ID) + " and tell [@Ada](person:" + ada + ")."
 	self := "See " + document.LinkTo("me", target.ID)
 	_, err = store.ChangeNode(ctx, w.org, ada, target.ID, document.NodeChange{Body: &self, Version: target.Version})
 	require.NoError(t, err)
-	later, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Weekly sync", Body: &links})
+	later, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Weekly sync", Body: &links})
 	require.NoError(t, err)
-	earlier, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Release notes", Body: &links})
+	earlier, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Release notes", Body: &links})
 	require.NoError(t, err)
-	gone, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Old notes", Body: &links})
+	gone, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Old notes", Body: &links})
 	require.NoError(t, err)
-	_, err = store.TrashNode(ctx, w.org, ada, gone.ID)
+	_, err = store.TrashNode(ctx, w.org, ada, gone.ID, nil)
 	require.NoError(t, err)
 	heading := "# Deploy recovery\n" + target.ID
-	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Heading", Body: &heading})
+	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Heading", Body: &heading})
 	require.NoError(t, err)
 
-	back, err := store.Backlinks(ctx, w.org, target.ID)
+	pages, err := store.Scan(ctx, w.org, document.Cursor{}, document.ScanBatch)
 	require.NoError(t, err)
-	require.Len(t, back, 2, "the trash, the node itself and a page naming it unlinked are left out")
-	assert.Equal(t, earlier.ID, back[0].ID, "by path")
-	assert.Equal(t, later.ID, back[1].ID)
-	assert.Empty(t, back[0].Body, "without their bodies")
-	_, err = store.Backlinks(ctx, w.org, "00000000-0000-0000-0000-000000000000")
-	assert.ErrorIs(t, err, document.ErrUnknownNode)
-
+	var back []document.Node
+	for _, n := range pages {
+		if n.ID != target.ID && n.LinksTo(target.ID) {
+			back = append(back, n)
+		}
+	}
+	require.Len(t, back, 2, "the trash, the page itself and a page naming it unlinked are left out")
+	ids := []string{back[0].ID, back[1].ID}
+	assert.ElementsMatch(t, []string{earlier.ID, later.ID}, ids)
 }

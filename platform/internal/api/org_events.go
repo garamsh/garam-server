@@ -94,7 +94,7 @@ func (s *Server) SendOrgMail(w http.ResponseWriter, r *http.Request, orgSlug api
 }
 
 // ListMyOrgMail answers the mail sent to every member that reached the
-// caller.
+// caller. What Cowork tells them is ListMyCoworkNotices's.
 func (s *Server) ListMyOrgMail(w http.ResponseWriter, r *http.Request, params apigen.ListMyOrgMailParams) {
 	if s.orgEvents == nil {
 		writeError(w, errorx.New(errorx.KindUnavailable, "organization events are not configured"))

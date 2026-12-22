@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -11,34 +12,43 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam/lib/cowork"
 )
 
-// TestCoworkStore_EachBotKeepsItsOwnMemoryAndANodeKnowsItsBacklinks
-// holds ADR-0295 against the schema: a bot's memory drawer is made on
-// first use, holds what the bot remembers and nothing another bot or a
-// member reaches, and a node answers the nodes that link it.
-func TestCoworkStore_EachBotKeepsItsOwnMemoryAndANodeKnowsItsBacklinks(t *testing.T) {
+// TestCoworkStore_EachBotKeepsItsOwnMemoryAndAPageKnowsItsBacklinks
+// holds ADR-0295 against the schema: a bot's home page is made on first
+// use, holds what the bot remembers and nothing another bot or a member
+// reaches, and a page answers the pages that link it.
+func TestCoworkStore_EachBotKeepsItsOwnMemoryAndAPageKnowsItsBacklinks(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkbots")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	keeper, other := registration.NewBotGRN(w.org, "keeper"), registration.NewBotGRN(w.org, "other")
 
-	none, err := store.Memory(ctx, w.org, keeper, "", "")
+	none, err := store.Memory(ctx, w.org, keeper, "")
 	require.NoError(t, err)
-	assert.Empty(t, none, "the drawer is made empty")
-	note, err := store.Remember(ctx, w.org, keeper, document.NodeDraft{Name: "Owner", Body: text("prefers mornings")})
+	assert.Empty(t, none, "the home page is made empty")
+	home, err := store.Home(ctx, w.org, keeper)
 	require.NoError(t, err)
-	assert.Equal(t, ".memory/keeper/Owner", note.Path)
+	again, err := store.Home(ctx, w.org, keeper)
+	require.NoError(t, err)
+	assert.Equal(t, home, again, "a bot has one home page")
+	note, err := store.Remember(ctx, w.org, keeper, document.NodeDraft{Title: "Owner", Body: text("prefers mornings")})
+	require.NoError(t, err)
+	assert.Equal(t, home, note.Parent, "a memory with no parent is under the home page")
 	assert.Equal(t, keeper.String(), note.Author)
 
-	found, err := store.Memory(ctx, w.org, keeper, "", "mornings")
+	listed, err := store.Memory(ctx, w.org, keeper, "")
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	found, err := store.SearchMemory(ctx, w.org, keeper, "mornings")
 	require.NoError(t, err)
 	require.Len(t, found, 1)
 	_, err = store.Node(ctx, w.org, note.ID)
 	assert.ErrorIs(t, err, document.ErrUnknownNode, "a member's route does not reach it")
-	members, err := store.Search(ctx, w.org, "", "mornings")
+	scanned, err := store.Scan(ctx, w.org, document.Cursor{}, document.ScanBatch)
 	require.NoError(t, err)
-	assert.Empty(t, members, "nor does a member's search")
+	assert.Empty(t, scanned, "nor does a member's search")
 	_, err = store.MemoryNode(ctx, w.org, other, note.ID)
 	assert.ErrorIs(t, err, document.ErrUnknownNode, "nor another bot")
 	_, err = store.ChangeMemory(ctx, w.org, other, note.ID, document.NodeChange{Body: text("x")})
@@ -51,18 +61,24 @@ func TestCoworkStore_EachBotKeepsItsOwnMemoryAndANodeKnowsItsBacklinks(t *testin
 	_, err = store.MemoryNode(ctx, w.org, keeper, note.ID)
 	assert.ErrorIs(t, err, document.ErrUnknownNode)
 
-	plan, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{Name: "Plan", Type: document.NodePage})
+	plan, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{Title: "Plan"})
 	require.NoError(t, err)
 	_, err = store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{
-		Name: "Notes", Type: document.NodePage, Body: text("see [Plan](node:" + plan.ID + ")"),
+		Title: "Notes", Body: text("see [Plan](node:" + plan.ID + ")"),
 	})
 	require.NoError(t, err)
-	_, err = store.Remember(ctx, w.org, keeper, document.NodeDraft{Name: "Mine", Body: text("[Plan](node:" + plan.ID + ")")})
+	_, err = store.Remember(ctx, w.org, keeper, document.NodeDraft{Title: "Mine", Body: text("[Plan](node:" + plan.ID + ")")})
 	require.NoError(t, err)
-	links, err := store.Backlinks(ctx, w.org, plan.ID)
+	pages, err := store.Scan(ctx, w.org, document.Cursor{}, document.ScanBatch)
 	require.NoError(t, err)
+	var links []document.Node
+	for _, n := range pages {
+		if n.ID != plan.ID && n.LinksTo(plan.ID) {
+			links = append(links, n)
+		}
+	}
 	require.Len(t, links, 1, "a memory's link is not shown")
-	assert.Equal(t, "Notes", links[0].Name)
+	assert.Equal(t, "Notes", links[0].Title)
 }
 
 // TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts holds
@@ -72,16 +88,15 @@ func TestCoworkStore_EachBotKeepsItsOwnMemoryAndANodeKnowsItsBacklinks(t *testin
 func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkwake")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	bot := registration.NewBotGRN(w.org, "keeper").String()
 
-	_, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{
-		Name: "Meetings", Type: document.NodeDrawer, Drawer: &document.Drawer{DefaultType: document.NodeSchedule},
-	})
+	meetings, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{Title: "Meetings"})
 	require.NoError(t, err)
 	later := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	meeting, err := store.CreateNode(ctx, w.org, w.owner.String(), document.NodeDraft{
-		Parent: "Meetings", Name: "Standup", Schedule: &document.Schedule{Start: later, Attendees: []string{bot}},
+		Parent: meetings.ID, Title: "Standup",
+		Properties: document.Properties{"when": whenOf(t, later), "attendees": attendeesOf(t, bot)},
 	})
 	require.NoError(t, err)
 	due, err := store.TakeWakes(ctx, 10)
@@ -89,8 +104,8 @@ func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) 
 	assert.Empty(t, due, "a wake waits for its meeting")
 
 	soon := time.Now().Add(time.Second).UTC().Truncate(time.Second).Add(time.Second)
-	_, err = store.ChangeNode(ctx, w.org, w.owner.String(), meeting.ID, document.NodeChange{
-		Schedule: &document.Schedule{Start: soon, Attendees: []string{bot}},
+	_, err = store.SetProperties(ctx, w.org, w.owner.String(), meeting.ID, 0, map[string]json.RawMessage{
+		"when": whenOf(t, soon), "attendees": attendeesOf(t, bot),
 	})
 	require.NoError(t, err)
 	time.Sleep(time.Until(soon) + 100*time.Millisecond)
@@ -104,4 +119,14 @@ func TestCoworkStore_AMeetingPlansAWakeForWhomItNamesWhenItStarts(t *testing.T) 
 	again, err := store.TakeWakes(ctx, 10)
 	require.NoError(t, err)
 	assert.Empty(t, again, "a wake is taken once")
+}
+
+func whenOf(t *testing.T, at time.Time) json.RawMessage {
+	t.Helper()
+	return value(t, cowork.DateValue(cowork.Date{Start: at}))
+}
+
+func attendeesOf(t *testing.T, who ...string) json.RawMessage {
+	t.Helper()
+	return value(t, cowork.People(who...))
 }

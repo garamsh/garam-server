@@ -60,7 +60,7 @@ var migrateOnce sync.Once
 // migrationsDir returns the repo-root `migrations/` directory. It walks
 // up from this source file until it finds go.mod, so the suite keeps
 // working wherever the test directory is moved to.
-func migrationsDir(t *testing.T) string {
+func migrationsDir(t testing.TB) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	require.True(t, ok, "cannot locate the test source file")
@@ -91,7 +91,7 @@ func TestMain(m *testing.M) {
 }
 
 // pool connects to the test database TestMain checked for.
-func pool(t *testing.T) *pgxpool.Pool {
+func pool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	url := os.Getenv("GARAM_TEST_DATABASE_URL")
 	migrateOnce.Do(func() {
@@ -115,7 +115,7 @@ const poolConns = 16
 
 // connect opens a pool of poolConns connections on url, after tune
 // adjusts its configuration when given, and closes it with the test.
-func connect(t *testing.T, url string, tune func(*pgxpool.Config)) *pgxpool.Pool {
+func connect(t testing.TB, url string, tune func(*pgxpool.Config)) *pgxpool.Pool {
 	t.Helper()
 	cfg, err := pgxpool.ParseConfig(url)
 	require.NoError(t, err)
@@ -130,7 +130,7 @@ func connect(t *testing.T, url string, tune func(*pgxpool.Config)) *pgxpool.Pool
 }
 
 // truncate resets every table so tests are independent.
-func truncate(t *testing.T, p *pgxpool.Pool) {
+func truncate(t testing.TB, p *pgxpool.Pool) {
 	t.Helper()
 	// bot_declaration_ids outlives every organization by design
 	// (ADR-0187), so no cascade from orgs empties it. The cascade from
@@ -578,8 +578,14 @@ func (c *currentDecisions) Evaluate(ctx context.Context, q policydecision.Questi
 	if err != nil {
 		return policydecision.Decision{}, err
 	}
+	// A page is decided as its organization is: this fake knows roles and
+	// no shares, which the real service's cases below hold.
+	resource := q.Resource
+	if resource.ServiceType == "document" {
+		resource = grn.Org(owning)
+	}
 	return policydecision.Decision{Allowed: matchAny(m.Role.Actions(), q.Action) &&
-		matchAny([]string{grn.Org(owning).String(), grn.OrgPattern(owning)}, q.Resource.String())}, nil
+		matchAny([]string{grn.Org(owning).String(), grn.OrgPattern(owning)}, resource.String())}, nil
 }
 
 // matchAny reports whether value matches one of patterns, where `*`

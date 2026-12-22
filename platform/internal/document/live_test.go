@@ -15,12 +15,12 @@ import (
 type server struct {
 	t     *testing.T
 	e     document.Engine
-	typ   document.NodeType
+	typ   document.NodeKind
 	state document.LiveState
 	body  string
 }
 
-func newServer(t *testing.T, typ document.NodeType, body string) *server {
+func newServer(t *testing.T, typ document.NodeKind, body string) *server {
 	t.Helper()
 	e, err := yjs.New()
 	require.NoError(t, err)
@@ -29,7 +29,8 @@ func newServer(t *testing.T, typ document.NodeType, body string) *server {
 	return &server{t: t, e: e, typ: typ, state: document.LiveState{State: seed}, body: body}
 }
 
-// push takes an editor's update as the platform does, or answers why not.
+// push takes an editor's update as the platform does, or answers why
+// not.
 func (s *server) push(update []byte) error {
 	body, err := document.ApplyUpdate(s.e, s.typ, s.state, update)
 	if err != nil {
@@ -53,7 +54,7 @@ func (s *server) write(base, changed string) error {
 	if err != nil {
 		return err
 	}
-	u, err := document.TextUpdate(s.e, s.state, merged)
+	u, err := document.TextUpdate(s.e, s.typ, s.state, merged)
 	require.NoError(s.t, err)
 	if u != nil {
 		s.keep(u, merged)
@@ -67,7 +68,8 @@ type editor struct {
 	doc document.LiveDoc
 }
 
-// join opens an editor from the page's state as the platform answers it.
+// join opens an editor from the page's state as the platform answers
+// it.
 func (s *server) join() *editor {
 	s.t.Helper()
 	state, err := document.Fold(s.e, s.state)
@@ -218,8 +220,8 @@ func TestLive_RefusesAnUpdateThatDoesNotApplyOrLeavesABodyTheNodeMayNotKeep(t *t
 			"control: a canvas that reads is taken")
 		require.Error(t, s.push(ed.edit(document.Op{Delete: 6})))
 	})
-	t.Run("a node that is not edited live", func(t *testing.T) {
-		s := newServer(t, document.NodeTodo, "x")
+	t.Run("a file page, which is not edited live", func(t *testing.T) {
+		s := newServer(t, document.NodeFile, "x")
 		ed := s.join()
 		require.ErrorIs(t, s.push(ed.edit(document.Op{Insert: "y"})), document.ErrNotLive)
 	})
@@ -232,12 +234,12 @@ func TestTextUpdate_ChangesOnlyWhatDiffersSoAnEditElsewhereKeepsItsPlace(t *test
 	// The editor types into the middle line while the whole text changes
 	// at both ends.
 	ed.edit(document.Op{Retain: 11}, document.Op{Insert: "-x-"})
-	u, err := document.TextUpdate(s.e, s.state, "😀 HEAD\nmiddle\nTAIL\n")
+	u, err := document.TextUpdate(s.e, document.NodePage, s.state, "😀 HEAD\nmiddle\nTAIL\n")
 	require.NoError(t, err)
 	ed.receive(u)
 	assert.Equal(t, "😀 HEAD\nmid-x-dle\nTAIL\n", ed.text())
 
-	none, err := document.TextUpdate(s.e, s.state, base)
+	none, err := document.TextUpdate(s.e, document.NodePage, s.state, base)
 	require.NoError(t, err)
 	assert.Nil(t, none, "the text it holds needs no update")
 }

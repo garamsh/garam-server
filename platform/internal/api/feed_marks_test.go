@@ -510,6 +510,10 @@ func (stuckStore) TeamLinkState(context.Context, string) (policyfeed.LinkState, 
 	return policyfeed.LinkSetAside, nil
 }
 
+func (stuckStore) DocumentAccessState(context.Context, string) (policyfeed.LinkState, error) {
+	return policyfeed.LinkSetAside, nil
+}
+
 func (stuckStore) EntityPending(context.Context, policyfeed.Entity) (bool, error) {
 	return true, nil
 }

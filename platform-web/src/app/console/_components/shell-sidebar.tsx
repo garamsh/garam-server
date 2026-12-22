@@ -48,8 +48,9 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
 import { UnreadBadge } from "./chat-rows";
+import { YoursBadge } from "./tasks/yours-badge";
 import { OPEN_PALETTE, openPalette } from "./command-palette";
-import { CoworkTree } from "./cowork/tree";
+import { CoworkColumn } from "./cowork/tree-column";
 import { useShellCowork } from "./cowork/report";
 import { IntentLink } from "./intent-link";
 import {
@@ -293,7 +294,6 @@ function useSublist(entry: ShellEntry, hidden: ReadonlySet<string>) {
 function EntryNode({
   entry,
   org,
-  orgName,
   segment,
   hidden,
   toggled,
@@ -302,7 +302,6 @@ function EntryNode({
 }: {
   entry: ShellEntry;
   org: string;
-  orgName: string;
   segment: string;
   hidden: ReadonlySet<string>;
   toggled: boolean | undefined;
@@ -340,6 +339,7 @@ function EntryNode({
             // The count over every conversation, not the first page's.
             <UnreadBadge count={shell?.chats?.unread ?? 0} />
           )}
+          {entry.id === "inbox" && <YoursBadge />}
         </IntentLink>
         {sublist !== null && inside && !entry.expanded && (
           <ChevronRight
@@ -399,7 +399,7 @@ function EntryNode({
               </div>
             ) : sublist === "cowork" ? (
               <div className="py-0.5 pl-4">
-                <CoworkTree orgName={orgName} onNavigate={onNavigate} />
+                <CoworkColumn onNavigate={onNavigate} />
               </div>
             ) : (
               <ul aria-label={label} className="flex flex-col gap-px py-0.5">
@@ -453,8 +453,6 @@ function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
 
   const hidden = new Set(shell?.hidden);
   const role = shell?.role ?? null;
-  const orgName =
-    orgs?.find((org) => org.slug === location.org)?.name ?? location.org;
   const entries = SHELL_MENU.filter((entry) => visible(entry, role, hidden));
 
   return (
@@ -465,7 +463,6 @@ function OrgMenu({ orgs, onNavigate }: Props & Navigate) {
           <EntryNode
             entry={entry}
             org={location.org}
-            orgName={orgName}
             segment={location.section.segment}
             hidden={hidden}
             toggled={toggled[location.org]?.[entry.id]}

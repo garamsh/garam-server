@@ -1,0 +1,6 @@
+# No OpenBao. The render must refuse and name api.transit.address:
+# garam refuses to start with no root key for the Cowork (ADR-0379), and
+# the chart offers no way to keep a page in plaintext or under a file.
+api:
+  transit:
+    address: ""

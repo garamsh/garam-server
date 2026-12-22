@@ -27,6 +27,7 @@ LIMIT sqlc.narg('row_limit');
 -- name: UpdateOrg :one
 UPDATE orgs SET
     name       = coalesce(sqlc.narg('name'), name),
+    cowork_default_role = coalesce(sqlc.narg('cowork_default_role'), cowork_default_role),
     updated_at = sqlc.arg('updated_at')
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
@@ -76,6 +77,62 @@ UPDATE groups SET
     updated_at = sqlc.arg('updated_at')
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
+
+-- name: LockPages :exec
+-- Takes the lock under which an organization's pages move, are
+-- restricted and are listed, so a person who leaves the organization, a
+-- list that changes and a team deleted together see one another's
+-- managers. A transaction takes it before any row: a list that changes
+-- holds it while it marks the people, bots and teams on the list for the
+-- policy feed, so one that had marked them first and then asked for the
+-- lock would wait for it in a circle.
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
+
+-- name: LockPageRows :exec
+-- Every page of the organization, before the organization's own row: a
+-- write that updates one page twice asks for its organization's row at
+-- the second update, so a deletion that held that row while its cascade
+-- waited for the page would wait in a circle. The less deep come first
+-- and then by ID, the order every transaction locks pages in, and
+-- LockPages holds the depths still.
+WITH RECURSIVE deep AS (
+    SELECT c.id, 0 AS depth FROM cowork_nodes c WHERE c.org_grn = @org_grn::text AND c.parent_id IS NULL
+    UNION ALL
+    SELECT c.id, d.depth + 1 FROM deep d JOIN cowork_nodes c ON c.parent_id = d.id
+)
+SELECT 1 FROM cowork_nodes n JOIN deep d ON d.id = n.id ORDER BY d.depth, n.id FOR UPDATE OF n;
+
+-- name: LockGroupPages :exec
+-- LockPages of the organization a group is in.
+SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = @group_grn::text;
+
+-- name: LockProjectPages :exec
+-- LockPages of the organization a project is in.
+SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = @project_grn::text;
+
+-- name: UnmanagedPages :many
+-- The pages of the group's organization that are shared only to those
+-- listed and that nobody manages (cowork.no_manager).
+SELECT n.id FROM cowork_nodes n JOIN groups g ON g.org_grn = n.org_grn
+WHERE g.grn = @group_grn::text AND n.listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(n.id))
+ORDER BY n.id;
+
+-- name: GroupAloneIsListed :one
+-- Whether a page shared only to those listed has the group on its list
+-- with manage and no member of the organization otherwise, whatever the
+-- lists above it hold them to: the group's line is then all that says who
+-- the page is for.
+SELECT EXISTS (
+    SELECT 1 FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id
+    WHERE s.recipient_grn = @group_grn::text AND s.role = 'manage' AND n.listed_only
+      AND NOT EXISTS (
+          SELECT 1 FROM cowork_shares o
+              LEFT JOIN group_members g ON g.group_grn = o.recipient_grn
+              JOIN org_members m ON m.org_grn = n.org_grn AND m.user_grn IN (o.recipient_grn, g.member_grn)
+          WHERE o.node_id = n.id AND o.role = 'manage' AND o.recipient_grn <> s.recipient_grn));
+
+-- name: DeleteGroupShares :exec
+DELETE FROM cowork_shares WHERE recipient_grn = @group_grn::text;
 
 -- name: DeleteGroup :execrows
 DELETE FROM groups WHERE grn = $1;

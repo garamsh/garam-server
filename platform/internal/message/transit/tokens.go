@@ -1,12 +1,9 @@
 package transit
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +12,7 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
-// DefaultAuthMount is the JWT auth method's mount when the deployment
+// DefaultAuthMount is the auth method's mount when the deployment
 // names none.
 const DefaultAuthMount = "jwt"
 
@@ -50,15 +47,15 @@ func (f fileTokens) Token(_ context.Context, op string) (string, error) {
 
 func (fileTokens) Refused(string) bool { return false }
 
-// loginTokens holds an OpenBao token obtained by logging in to a JWT
-// auth method with the workload identity in a file. The token lives in
-// memory alone; no goroutine renews it, the next call does.
+// loginTokens holds an OpenBao token obtained by logging in to a JWT or
+// Kubernetes auth method, which take the same request, with the
+// workload identity in a file. The token lives in memory alone; no
+// goroutine renews it, the next call does.
 type loginTokens struct {
-	client *http.Client
-	base   *url.URL
-	mount  string
-	role   string
-	file   string
+	bao   *openBao
+	mount string
+	role  string
+	file  string
 	// now is the clock the lease is read against.
 	now func() time.Time
 
@@ -122,7 +119,7 @@ func (l *loginTokens) Refused(token string) bool {
 // The file is read each time, so an identity renewed in place is the
 // one presented.
 func (l *loginTokens) login(ctx context.Context) error {
-	raw, err := keyfile.Read(l.file)
+	raw, err := keyfile.ReadProjected(l.file)
 	if err != nil {
 		return errorx.Wrap(err, "transit: login: identity file", errorx.KindUnavailable)
 	}
@@ -138,33 +135,12 @@ func (l *loginTokens) login(ctx context.Context) error {
 // token and lease the answer carries. Neither the identity nor a token
 // is part of an error.
 func (l *loginTokens) exchange(ctx context.Context, op, path, token string, body any) error {
-	var payload io.Reader = http.NoBody
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return errorx.Wrap(err, "transit: "+op, errorx.KindInternal)
-		}
-		payload = bytes.NewReader(encoded)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.base.JoinPath("v1", path).String(), payload)
+	status, raw, err := l.bao.post(ctx, op, path, token, body)
 	if err != nil {
-		return errorx.Wrap(err, "transit: "+op, errorx.KindInternal)
+		return err
 	}
-	if token != "" {
-		req.Header.Set("X-Vault-Token", token)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := l.client.Do(req)
-	if err != nil {
-		return errorx.Wrap(err, "transit: "+op+": unreachable", errorx.KindUnavailable)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
-	if err != nil {
-		return errorx.Wrap(err, "transit: "+op+": answer", errorx.KindUnavailable)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return refusal(op, resp.StatusCode, raw)
+	if status != http.StatusOK {
+		return refusal(op, status, raw)
 	}
 	var g grant
 	if err := json.Unmarshal(raw, &g); err != nil || g.Auth.LeaseDuration <= 0 ||

@@ -375,6 +375,15 @@ func (q *Queries) DeleteGroupGrant(ctx context.Context, arg DeleteGroupGrantPara
 	return result.RowsAffected(), nil
 }
 
+const deleteGroupShares = `-- name: DeleteGroupShares :exec
+DELETE FROM cowork_shares WHERE recipient_grn = $1::text
+`
+
+func (q *Queries) DeleteGroupShares(ctx context.Context, groupGrn string) error {
+	_, err := q.db.Exec(ctx, deleteGroupShares, groupGrn)
+	return err
+}
+
 const deleteOrg = `-- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1
 `
@@ -441,7 +450,7 @@ func (q *Queries) GetInvitation(ctx context.Context, token string) (Invitation, 
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs WHERE grn = $1
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role FROM orgs WHERE grn = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
@@ -455,6 +464,7 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 		&i.OrdersPerMonth,
 		&i.OrdersPerPersonDay,
 		&i.BotHoursPerMonth,
+		&i.CoworkDefaultRole,
 	)
 	return i, err
 }
@@ -498,6 +508,28 @@ func (q *Queries) GetProject(ctx context.Context, grn string) (Project, error) {
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const groupAloneIsListed = `-- name: GroupAloneIsListed :one
+SELECT EXISTS (
+    SELECT 1 FROM cowork_shares s JOIN cowork_nodes n ON n.id = s.node_id
+    WHERE s.recipient_grn = $1::text AND s.role = 'manage' AND n.listed_only
+      AND NOT EXISTS (
+          SELECT 1 FROM cowork_shares o
+              LEFT JOIN group_members g ON g.group_grn = o.recipient_grn
+              JOIN org_members m ON m.org_grn = n.org_grn AND m.user_grn IN (o.recipient_grn, g.member_grn)
+          WHERE o.node_id = n.id AND o.role = 'manage' AND o.recipient_grn <> s.recipient_grn))
+`
+
+// Whether a page shared only to those listed has the group on its list
+// with manage and no member of the organization otherwise, whatever the
+// lists above it hold them to: the group's line is then all that says who
+// the page is for.
+func (q *Queries) GroupAloneIsListed(ctx context.Context, groupGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, groupAloneIsListed, groupGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const invitationExists = `-- name: InvitationExists :one
@@ -854,7 +886,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 }
 
 const listOrgs = `-- name: ListOrgs :many
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role FROM orgs
 WHERE grn > $1
 ORDER BY grn
 LIMIT $2
@@ -882,6 +914,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 			&i.OrdersPerMonth,
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
+			&i.CoworkDefaultRole,
 		); err != nil {
 			return nil, err
 		}
@@ -894,7 +927,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND o.grn > $2
 ORDER BY o.grn
@@ -924,6 +957,7 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 			&i.OrdersPerMonth,
 			&i.OrdersPerPersonDay,
 			&i.BotHoursPerMonth,
+			&i.CoworkDefaultRole,
 		); err != nil {
 			return nil, err
 		}
@@ -1050,6 +1084,62 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockGroupPages = `-- name: LockGroupPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = $1::text
+`
+
+// LockPages of the organization a group is in.
+func (q *Queries) LockGroupPages(ctx context.Context, groupGrn string) error {
+	_, err := q.db.Exec(ctx, lockGroupPages, groupGrn)
+	return err
+}
+
+const lockPageRows = `-- name: LockPageRows :exec
+WITH RECURSIVE deep AS (
+    SELECT c.id, 0 AS depth FROM cowork_nodes c WHERE c.org_grn = $1::text AND c.parent_id IS NULL
+    UNION ALL
+    SELECT c.id, d.depth + 1 FROM deep d JOIN cowork_nodes c ON c.parent_id = d.id
+)
+SELECT 1 FROM cowork_nodes n JOIN deep d ON d.id = n.id ORDER BY d.depth, n.id FOR UPDATE OF n
+`
+
+// Every page of the organization, before the organization's own row: a
+// write that updates one page twice asks for its organization's row at
+// the second update, so a deletion that held that row while its cascade
+// waited for the page would wait in a circle. The less deep come first
+// and then by ID, the order every transaction locks pages in, and
+// LockPages holds the depths still.
+func (q *Queries) LockPageRows(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockPageRows, orgGrn)
+	return err
+}
+
+const lockPages = `-- name: LockPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Takes the lock under which an organization's pages move, are
+// restricted and are listed, so a person who leaves the organization, a
+// list that changes and a team deleted together see one another's
+// managers. A transaction takes it before any row: a list that changes
+// holds it while it marks the people, bots and teams on the list for the
+// policy feed, so one that had marked them first and then asked for the
+// lock would wait for it in a circle.
+func (q *Queries) LockPages(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockPages, orgGrn)
+	return err
+}
+
+const lockProjectPages = `-- name: LockProjectPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended(p.org_grn, 0)) FROM projects p WHERE p.grn = $1::text
+`
+
+// LockPages of the organization a project is in.
+func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error {
+	_, err := q.db.Exec(ctx, lockProjectPages, projectGrn)
+	return err
 }
 
 const putGroupGrant = `-- name: PutGroupGrant :execrows
@@ -1384,6 +1474,34 @@ func (q *Queries) SuspendOrgMember(ctx context.Context, arg SuspendOrgMemberPara
 	return i, err
 }
 
+const unmanagedPages = `-- name: UnmanagedPages :many
+SELECT n.id FROM cowork_nodes n JOIN groups g ON g.org_grn = n.org_grn
+WHERE g.grn = $1::text AND n.listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(n.id))
+ORDER BY n.id
+`
+
+// The pages of the group's organization that are shared only to those
+// listed and that nobody manages (cowork.no_manager).
+func (q *Queries) UnmanagedPages(ctx context.Context, groupGrn string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, unmanagedPages, groupGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateGroup = `-- name: UpdateGroup :one
 UPDATE groups SET
     name       = coalesce($1, name),
@@ -1426,19 +1544,26 @@ func (q *Queries) UpdateGroup(ctx context.Context, arg UpdateGroupParams) (Group
 const updateOrg = `-- name: UpdateOrg :one
 UPDATE orgs SET
     name       = coalesce($1, name),
-    updated_at = $2
-WHERE grn = $3
-RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month
+    cowork_default_role = coalesce($2, cowork_default_role),
+    updated_at = $3
+WHERE grn = $4
+RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role
 `
 
 type UpdateOrgParams struct {
-	Name      pgtype.Text
-	UpdatedAt pgtype.Timestamptz
-	Grn       string
+	Name              pgtype.Text
+	CoworkDefaultRole pgtype.Text
+	UpdatedAt         pgtype.Timestamptz
+	Grn               string
 }
 
 func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, error) {
-	row := q.db.QueryRow(ctx, updateOrg, arg.Name, arg.UpdatedAt, arg.Grn)
+	row := q.db.QueryRow(ctx, updateOrg,
+		arg.Name,
+		arg.CoworkDefaultRole,
+		arg.UpdatedAt,
+		arg.Grn,
+	)
 	var i Org
 	err := row.Scan(
 		&i.Grn,
@@ -1448,6 +1573,7 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.OrdersPerMonth,
 		&i.OrdersPerPersonDay,
 		&i.BotHoursPerMonth,
+		&i.CoworkDefaultRole,
 	)
 	return i, err
 }

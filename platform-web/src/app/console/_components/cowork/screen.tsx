@@ -1,0 +1,931 @@
+"use client";
+
+import { Blocks } from "@garam/design/cowork/blocks/blocks.tsx";
+import { Collection } from "@garam/design/cowork/collection/collection.tsx";
+import {
+  fromMarkdown,
+  toMarkdown,
+} from "@garam/design/cowork/editor/markdown.ts";
+import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
+import { useShownView } from "@garam/design/cowork/collection/use-shown-view.ts";
+import { History } from "@garam/design/cowork/history/history.tsx";
+import { useVersions } from "@garam/design/cowork/history/use-versions.ts";
+import { LeaveDialog } from "@garam/design/cowork/page/leave-dialog.tsx";
+import { PageView } from "@garam/design/cowork/page/page-view.tsx";
+import { usePage } from "@garam/design/cowork/page/use-page.ts";
+import { Palette } from "@garam/design/cowork/palette/palette.tsx";
+import type {
+  Block,
+  Kind,
+  Page,
+  PropDef,
+  Value,
+  Version,
+  ViewType,
+} from "@garam/design/cowork/port/model.ts";
+import type { Days } from "@garam/design/cowork/port/port.ts";
+import { canEdit } from "@garam/design/cowork/tree/tree.ts";
+import { Refusal } from "@garam/design/components/refusal";
+import { Button } from "@garam/design/ui/button";
+import { Check, Download, Pin, PinOff } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { CopyField } from "@/components/copy-field";
+import {
+  isBuiltin,
+  pinCoworkNode,
+  readProps,
+  readTree,
+  unpinCoworkNode,
+  withBuiltins,
+  type Builtin,
+  type WebCoworkPort,
+  type WirePage,
+  type WireSheet,
+  commentMethods,
+} from "@/features/orgs/actions";
+import type { CoworkPerson, CoworkSharing, CoworkTeam } from "@/features/orgs";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
+
+import { accessOf, type OwnAccess, useOwnAccess } from "./access";
+import { CanvasSection } from "./canvas-editor";
+import { CanvasView } from "./canvas-view";
+import { ClosedPage } from "./closed-page";
+import { useCommentEnv, useGoToComment, useOpenAt } from "./comment-env";
+import { useCoworkEnv, useFormatWords } from "./env";
+import { ExportMenu } from "./export-menu";
+import { createItemWrites } from "./item-writes";
+import { usePort } from "./ports";
+import { useWebTasks } from "../tasks/task-env";
+import { withoutTasks } from "../tasks/without-tasks";
+import { coworkHref, TYPE_ICON } from "./links";
+import { notify } from "./toasts";
+
+export interface CoworkScreenProps {
+  org: string;
+  /** The page on screen, with its body. */
+  page: WirePage;
+  /** Every page of the tree, without bodies. */
+  tree: WirePage[];
+  people: CoworkPerson[];
+  teams: CoworkTeam[];
+  timeZone: string;
+  mayWrite: boolean;
+  /** Whether the server serves conversations (ADR-0379). */
+  commentsServed: boolean;
+  /** A comment the address names, to open the page at. */
+  comment?: string;
+  sharing: CoworkSharing | null;
+  backlinks: WirePage[];
+  pinned: boolean;
+  /** Whether the server holds tasks (ADR-0377). */
+  tasks: boolean;
+}
+
+type ListedView = Exclude<ViewType, "list">;
+
+/** The sheet with the layout's view first, made where there is none. */
+function withView(
+  sheet: WireSheet,
+  layout: ListedView,
+  name: string,
+  change: { groupBy?: string; dateBy?: string } = {},
+): WireSheet {
+  const found = sheet.views.find((v) => v.layout === layout);
+  const view = found ?? {
+    id: `${layout}-${Date.now().toString(36)}`,
+    name,
+    layout,
+    filter: [],
+    sort: [],
+  };
+  // A board is grouped by something and a calendar placed by a date.
+  const needs =
+    layout === "board" && !view.groupBy
+      ? { groupBy: "status" }
+      : layout === "calendar" && !view.dateBy
+        ? { dateBy: "when" }
+        : {};
+  return {
+    ...sheet,
+    views: [
+      { ...view, ...needs, ...change },
+      ...sheet.views.filter((v) => v.id !== view.id),
+    ],
+  };
+}
+
+// The server keeps the ID a sheet's property and option are sent with.
+const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+
+const said = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+function KindIcon({ kind }: { kind: WirePage["kind"] }) {
+  const Icon = TYPE_ICON[kind];
+  return <Icon aria-hidden className="size-4 shrink-0" />;
+}
+
+/**
+ * One page of the Cowork: the shared screens over the console's port
+ * (ADR-0370), with what only the web has beside them: the pin, the
+ * export, the public link's address and what links it.
+ */
+export function CoworkScreen(props: CoworkScreenProps) {
+  const { org, timeZone, tree } = props;
+  const user = props.people.find((p) => p.you)?.id ?? "";
+  const port = usePort(user, org, timeZone);
+  const page = useMemo(
+    () => ({
+      findPages: async (query: string) => {
+        const found = await port.findPages!(query);
+        if (!props.tasks) return found;
+        const pickable = withoutTasks(readTree(tree, timeZone));
+        return found.filter(
+          (one) => !tree.some((w) => w.id === one.id) || pickable[one.id],
+        );
+      },
+      titleOf: (id: string) => tree.find((w) => w.id === id)?.title,
+    }),
+    [port, tree, timeZone, props.tasks],
+  );
+  const id = props.page.id;
+  const [openAt, openComment] = useOpenAt(props.comment);
+  const goToComment = useGoToComment({ org, page: id }, openComment);
+  const formatWords = useFormatWords();
+  const marks = useMemo(
+    () => ({
+      t: formatWords,
+      // A task is left out wherever a page is picked.
+      findPages: (query: string) => {
+        const pickable = props.tasks && withoutTasks(readTree(tree, timeZone));
+        return tree
+          .filter((w) => !pickable || pickable[w.id])
+          .filter((w) => w.title.toLowerCase().includes(query.toLowerCase()))
+          .sort((a, b) => Date.parse(b.changedAt) - Date.parse(a.changedAt))
+          .slice(0, 5)
+          .map((w) => ({ id: w.id, title: w.title }));
+      },
+    }),
+    [formatWords, tree, timeZone, props.tasks],
+  );
+  const person = props.people.find((p) => p.you)?.id;
+  const commentPort = useMemo(
+    () => ({ ...port, ...commentMethods({ org }, person) }),
+    [port, org, person],
+  );
+  const comments = useCommentEnv(
+    props.commentsServed ? commentPort : undefined,
+    goToComment,
+  );
+  const tasks = useWebTasks(org, person ?? "", props.tasks ? port : undefined);
+  const extra = useMemo(
+    () => ({
+      ...tasks,
+      marks,
+      comments,
+      signedIn: person ? { person, org } : undefined,
+    }),
+    [tasks, marks, comments, person, org],
+  );
+  const env = useCoworkEnv(props.people, props.teams, page, extra);
+  return (
+    <CoworkProvider env={env}>
+      <Screen {...props} port={port} viewer={env.viewer} openAt={openAt} />
+    </CoworkProvider>
+  );
+}
+
+function Screen({
+  org,
+  page: opened,
+  tree: wires,
+  people,
+  timeZone,
+  mayWrite,
+  sharing,
+  backlinks,
+  pinned,
+  tasks,
+  port,
+  viewer,
+  openAt,
+}: CoworkScreenProps & {
+  port: WebCoworkPort;
+  viewer: string;
+  openAt?: { comment: string };
+}) {
+  const t = useTranslator();
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const id = opened.id;
+  const writes = useMemo(() => createItemWrites(port), [port]);
+  const live = usePage(port, id);
+  const tree = useMemo(() => readTree(wires, timeZone), [wires, timeZone]);
+  const byId = useMemo(() => new Map(wires.map((w) => [w.id, w])), [wires]);
+
+  // What the pages inside are read again after.
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((n) => n + 1);
+  const [items, setItems] = useState<Page[]>([]);
+  const [days, setDays] = useState<Days>();
+  const [columns, setColumns] = useState<string[]>();
+  const [history, setHistory] = useState(false);
+  const [preview, setPreview] = useState<Version | null>(null);
+  const [picking, setPicking] = useState<{
+    done: (picked: string | { title: string }) => void;
+  }>();
+  const titleRef = useRef<HTMLDivElement>(null);
+  const focusBack = useRef<() => void>(() => {});
+
+  const run = useCallback(
+    async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+      try {
+        return await work();
+      } catch (error) {
+        notify(said(error));
+        return undefined;
+      }
+    },
+    [],
+  );
+
+  const versions = useVersions(port, id, history, notify, live.adopt);
+
+  const own = useOwnAccess(port, wires);
+  const sharingWrites = useSharingWrites(port, id, sharing, viewer, notify);
+
+  const current: Page | null = live.page && {
+    ...live.page,
+    order: tree[id]?.order ?? 0,
+    columns,
+    ...sharingWrites.access,
+    publicLink: Boolean(sharing?.publication),
+  };
+
+  const gathers =
+    current !== null &&
+    (current.collection || wires.some((w) => w.parent === id));
+  const { view, showView } = useShownView(current);
+  useEffect(() => {
+    if (!gathers || !view) return;
+    let going = true;
+    port.queryView(id, view, days).then(
+      (found) => {
+        if (!going) return;
+        // A title still on its way stays over the one just read.
+        setItems(
+          found.map((item) => ({
+            ...item,
+            title: writes.pendingTitle(item.id) ?? item.title,
+          })),
+        );
+      },
+      (error: unknown) => {
+        if (going) notify(said(error));
+      },
+    );
+    return () => {
+      going = false;
+    };
+    // `wires` changes where a write anywhere in the tree was kept.
+  }, [port, writes, id, view, days, gathers, tick, wires]);
+
+  if (live.fault) {
+    const { status } = live.fault as Error & { status?: number };
+    return status === 403 || status === 404 ? (
+      <ClosedPage port={port} id={id} />
+    ) : (
+      <Refusal>{live.fault.message}</Refusal>
+    );
+  }
+  if (!current) {
+    return (
+      <p role="status" className="p-6 text-sm text-muted-foreground">
+        {t("console.loading")}
+      </p>
+    );
+  }
+
+  const pages: Record<string, Page> = { ...tree };
+  for (const item of items) {
+    pages[item.id] = { ...item, order: tree[item.id]?.order ?? item.order };
+  }
+  for (const [of, access] of Object.entries(own)) {
+    if (pages[of]) pages[of] = { ...pages[of], ...access };
+  }
+  pages[id] = current;
+  // A task is left out wherever a page is picked.
+  const choices = tasks ? withoutTasks(pages) : pages;
+
+  // A list written over one that was not read would drop whom it named,
+  // so sharing waits for every page the access here comes from.
+  const accessRead = () => {
+    if (!sharing) return false;
+    if (sharingWrites.access.share || sharingWrites.access.restricted) {
+      return true;
+    }
+    for (let at = current.parent; at; at = pages[at]?.parent ?? null) {
+      const wire = byId.get(at);
+      if (!wire) return false;
+      if (wire.access.own) return own[at] !== undefined;
+    }
+    return true;
+  };
+
+  const parent = current.parent;
+  const parentWire = parent ? byId.get(parent) : undefined;
+  const name = (prop: Builtin) => t(`cowork.prop.${prop}`);
+  const usedBy = (wire: WirePage | undefined, prop: string) =>
+    wire?.sheet.views.some((v) => v.groupBy === prop || v.dateBy === prop) ??
+    false;
+  const sheet = withBuiltins(
+    parentWire ? readProps(parentWire.sheet) : [],
+    (prop) =>
+      current.values[prop] !== undefined ||
+      usedBy(parentWire, prop) ||
+      (parent !== null && tree[parent]?.collection === true && prop !== "when"),
+    name,
+  );
+  const ownWire = port.wire(id) ?? opened;
+  const collected: Page = {
+    ...current,
+    sheet: withBuiltins(
+      current.sheet,
+      (prop) =>
+        prop !== "when" ||
+        usedBy(ownWire, prop) ||
+        items.some((x) => x.values[prop] !== undefined),
+      name,
+    ),
+  };
+
+  const titleOf = (of: string) => pages[of]?.title || t("cowork.w.untitled");
+  const go = (to: string) =>
+    void live.leave(() => router.push(coworkHref(org, to)));
+  // A bot is asked in a chat: the console writes no bot line.
+  const askInChat = () =>
+    void live.leave(() => {
+      notify(t("cowork.askInChat"));
+      router.push(`/console/orgs/${org}/chat`);
+    });
+  const childrenOfPage = (of: string | null) =>
+    Object.values(pages)
+      .filter((p) => p.parent === of && !p.trashed)
+      .sort((a, b) => a.order - b.order);
+
+  /** Changes what a page says of its children. */
+  const onSheet = (of: string, change: (s: WireSheet) => WireSheet) =>
+    run(async () => {
+      const next = await port.changeSheet(of, change);
+      if (of === id) live.adopt(next);
+      reload();
+      return next;
+    });
+
+  const setView = (of: ViewType) => {
+    // A sheet keeps no list view: a page with no view opens as one.
+    if (of === "list") {
+      notify(t("cowork.noListDefault"));
+      return;
+    }
+    void onSheet(id, (s) => withView(s, of, t(`cowork.w.view.${of}`)));
+  };
+
+  const setValue = (of: string, prop: string, value: Value | null) =>
+    void run(async () => {
+      const next = await writes.values(of, { [prop]: value });
+      if (of === id) live.adopt(next);
+      reload();
+    });
+
+  const addOption = async (of: string | null, prop: string, option: string) => {
+    if (!of || isBuiltin(prop)) {
+      notify(t("cowork.builtin"));
+      return "";
+    }
+    const made = { id: newId(), name: option, color: "gray" as const };
+    const kept = await onSheet(of, (s) => ({
+      ...s,
+      properties: s.properties.map((p) =>
+        p.id === prop ? { ...p, options: [...(p.options ?? []), made] } : p,
+      ),
+    }));
+    return kept ? made.id : "";
+  };
+
+  const addProp = async (of: string, prop: string, kind: Kind) => {
+    const made: PropDef = {
+      id: newId(),
+      name: prop,
+      kind,
+      // A select is kept only with a value to take.
+      ...(kind === "select" && {
+        options: [{ id: newId(), name: t("cowork.firstOption") }],
+      }),
+    };
+    try {
+      const next = await port.changeSheet(of, (s) => ({
+        ...s,
+        properties: [
+          ...s.properties,
+          {
+            ...made,
+            kind,
+            options: made.options?.map((o) => ({
+              ...o,
+              color: "gray" as const,
+            })),
+          },
+        ],
+      }));
+      if (of === id) live.adopt(next);
+    } catch (error) {
+      notify(said(error));
+      throw error;
+    }
+    reload();
+    return made;
+  };
+
+  const changeProp = (
+    of: string | null,
+    prop: string,
+    change: (s: WireSheet) => WireSheet,
+  ) => {
+    if (!of || isBuiltin(prop)) {
+      notify(t("cowork.builtin"));
+      return;
+    }
+    void onSheet(of, change);
+  };
+  const renameProp = (of: string | null, prop: string, to: string) =>
+    changeProp(of, prop, (s) => ({
+      ...s,
+      properties: s.properties.map((p) =>
+        p.id === prop ? { ...p, name: to } : p,
+      ),
+    }));
+  const removeProp = (of: string | null, prop: string) =>
+    changeProp(of, prop, (s) => ({
+      ...s,
+      properties: s.properties.filter((p) => p.id !== prop),
+    }));
+
+  /** Makes a page inside `of`, after the last one there. */
+  const createIn = async (of: string | null, title = "") => {
+    const made = await port.createPage(of, childrenOfPage(of).at(-1)?.id);
+    if (title) await port.changePage(made.id, { title }, made.version);
+    reload();
+    return made.id;
+  };
+
+  const trash = () =>
+    void run(async () => {
+      await port.trashPage(id);
+      notify(t("cowork.trashed", { name: titleOf(id) }), {
+        label: t("cowork.w.restore"),
+        run: () =>
+          void run(async () => {
+            await port.restorePage(id);
+            go(id);
+          }),
+      });
+      router.push(coworkHref(org, parent ?? undefined));
+    });
+
+  const duplicate = () =>
+    void run(async () => {
+      // A file's type is read from its title's ending, so the copy
+      // keeps it.
+      const [, stem = "", ending = ""] =
+        (ownWire.kind === "file" && /^(.+)(\.[^.]+)$/.exec(current.title)) ||
+        [];
+      const name = stem || titleOf(id);
+      const made = await port.duplicatePage(
+        id,
+        t("cowork.copyOf", { name }) + ending,
+        current.blocks,
+      );
+      go(made.id);
+    });
+
+  const saveTemplate = () => {
+    if (!parent) {
+      notify(t("cowork.template.top"));
+      return;
+    }
+    const template = toMarkdown(current.blocks, titleOf);
+    void onSheet(parent, (s) => ({ ...s, template })).then((kept) => {
+      if (kept) notify(t("cowork.template.saved"));
+    });
+  };
+
+  const template = parentWire?.sheet.template;
+
+  const body = (blocks: Block[], readOnly: boolean) => {
+    if (ownWire.kind === "canvas") {
+      const content = ownWire.body ?? opened.body ?? "";
+      const drawn = content ? (
+        <CanvasView content={content} t={t} />
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("cowork.noBody")}</p>
+      );
+      return readOnly ? (
+        drawn
+      ) : (
+        <CanvasSection
+          org={org}
+          id={id}
+          version={current.version}
+          content={content}
+          onSaved={async () => {
+            await run(async () => live.adopt(await port.getPage(id)));
+          }}
+        >
+          {drawn}
+        </CanvasSection>
+      );
+    }
+    if (ownWire.kind === "file") {
+      return ownWire.file ? (
+        <a
+          href={`${coworkHref(org, id)}/file`}
+          download
+          className="inline-flex items-center gap-2 text-sm font-medium underline-offset-4 hover:underline"
+        >
+          <Download aria-hidden className="size-4" />
+          {t("cowork.download")}
+        </a>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("cowork.noFile")}</p>
+      );
+    }
+    return (
+      <Blocks
+        page={{ ...current, blocks }}
+        readOnly={readOnly}
+        titleOf={(of) => pages[of]?.title}
+        actions={{
+          go,
+          setBlocks: live.setBlocks,
+          setView: showView,
+          createPage: (title) => createIn(id, title),
+          pickPage: (done) => setPicking({ done }),
+          focusTitle: () => titleRef.current?.focus(),
+        }}
+        botActions={{
+          bots: [],
+          ask: askInChat,
+          takeBack: (who, since) => void versions.actions.takeBack(who, since),
+          taskStart: () => undefined,
+        }}
+      />
+    );
+  };
+
+  // A canvas and a file have no lines, so the screen is not to offer a
+  // template for an empty page.
+  const shown: Page =
+    ownWire.kind === "canvas" || ownWire.kind === "file"
+      ? {
+          ...current,
+          blocks: [{ id: "body", type: "canvas", text: "", by: current.by }],
+        }
+      : current;
+
+  // What the person may do to a page is that page's to say: a page may
+  // be theirs to write where the organization is not (ADR-0373). A page
+  // in the trash is read until it is restored.
+  const role = current.trashed ? "view" : live.role;
+  const publicLink = sharing?.publication
+    ? `/p/${encodeURIComponent(sharing.publication.token)}`
+    : undefined;
+
+  return (
+    <div className="flex min-h-full flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {mayWrite && (
+          <form
+            action={async (data) => {
+              const done = await (pinned ? unpinCoworkNode : pinCoworkNode)(
+                { status: "idle" },
+                data,
+              );
+              if (done.status === "error" && done.message) {
+                notify(done.message);
+              }
+            }}
+          >
+            <input type="hidden" name="org" value={org} />
+            <input type="hidden" name="id" value={id} />
+            <Button type="submit" variant="outline" disabled={!hydrated}>
+              {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+              {t(pinned ? "cowork.unpin" : "cowork.pin")}
+            </Button>
+          </form>
+        )}
+        {/* A to-do is a page with a status, until it is done. */}
+        {canEdit(role) &&
+          !preview &&
+          current.values.status !== undefined &&
+          current.values.status !== "done" && (
+            <Button
+              variant="outline"
+              disabled={!hydrated}
+              onClick={() => setValue(id, "status", "done")}
+            >
+              <Check aria-hidden />
+              {t("cowork.markDone")}
+            </Button>
+          )}
+        {ownWire.kind === "page" && (
+          <ExportMenu href={`${coworkHref(org, id)}/export`} />
+        )}
+      </div>
+      {publicLink && hydrated && (
+        <CopyField
+          label={t("cowork.publish.link")}
+          value={`${window.location.origin}${publicLink}`}
+        />
+      )}
+      <LeaveDialog leaving={live.leaving} />
+      <PageView
+        page={shown}
+        pages={pages}
+        sheet={sheet}
+        role={role}
+        orgDefault="edit"
+        owner={people.find((p) => p.owner)?.id ?? ""}
+        save={live.save}
+        here={[]}
+        chats={0}
+        chatOpen={false}
+        comments={{ saved: live.saved, reread: live.reread, openAt }}
+        preview={preview}
+        openHistory={(restoreFocus) => {
+          focusBack.current = restoreFocus;
+          setHistory(true);
+        }}
+        closePreview={() => setPreview(null)}
+        templates={
+          parentWire && template
+            ? [
+                {
+                  id: parentWire.id,
+                  name: t("cowork.template.of", {
+                    name: titleOf(parentWire.id),
+                  }),
+                },
+              ]
+            : []
+        }
+        titleRef={titleRef}
+        actions={{
+          go,
+          setTitle: live.setTitle,
+          // A canvas and a file have no lines: writing any would replace
+          // what they hold.
+          setBlocks: (blocks) => {
+            if (ownWire.kind === "canvas" || ownWire.kind === "file") {
+              notify(t("cowork.noLines"));
+              return;
+            }
+            live.setBlocks(blocks);
+          },
+          showView,
+          setValue: (prop, value) => setValue(id, prop, value),
+          handTo: (bot) => setValue(id, "assignee", bot),
+          addOption: (prop, option) => addOption(parent, prop, option),
+          addProp: (prop, kind) => {
+            if (!parent) {
+              notify(t("cowork.template.top"));
+              return;
+            }
+            void run(() => addProp(parent, prop, kind));
+          },
+          renameProp: (prop, to) => renameProp(parent, prop, to),
+          removeProp: (prop) => removeProp(parent, prop),
+          trash,
+          duplicate,
+          ...(ownWire.kind === "page" && { saveTemplate }),
+          applyTemplate: () => {
+            if (template) live.setBlocks(fromMarkdown(template, viewer));
+          },
+          askBot: askInChat,
+          setShare: (grants, restricted) => {
+            if (!accessRead()) {
+              notify(t("cowork.sharingUnread"));
+              return;
+            }
+            sharingWrites.set(grants ?? [], restricted ?? false);
+          },
+          setPublicLink: (on) =>
+            void run(async () => {
+              await port.publish(id, on);
+              router.refresh();
+            }),
+          retrySave: () => void live.retry(),
+          resolveSave: live.resolve,
+          // The page's comments open their own list.
+          toggleChat: () => {},
+        }}
+        body={body}
+        inside={(readOnly) => (
+          <Collection
+            page={collected}
+            view={view}
+            items={items}
+            counts={Object.fromEntries(
+              items.map((x) => [
+                x.id,
+                wires.filter((w) => w.parent === x.id).length,
+              ]),
+            )}
+            readOnly={readOnly}
+            actions={{
+              go,
+              create: async (values) => {
+                const made = await createIn(id);
+                if (Object.keys(values).length > 0) {
+                  await port.setPageValues(made, values);
+                  reload();
+                }
+                return made;
+              },
+              showView,
+              setView,
+              showDays: (shownDays) =>
+                setDays((was) =>
+                  was?.from === shownDays.from && was.to === shownDays.to
+                    ? was
+                    : shownDays,
+                ),
+              setTitle: (of, title) => {
+                const item = items.find((x) => x.id === of);
+                if (!item) return;
+                setItems((all) =>
+                  all.map((x) => (x.id === of ? { ...x, title } : x)),
+                );
+                return writes.title(of, title, item.version).then(
+                  () => reload(),
+                  (error: unknown) => {
+                    notify(said(error));
+                    reload();
+                    throw error;
+                  },
+                );
+              },
+              setValue,
+              movePage: (of, before) =>
+                void run(async () => {
+                  const rest = items.filter((x) => x.id !== of);
+                  const at = before
+                    ? rest.findIndex((x) => x.id === before)
+                    : rest.length;
+                  await port.movePage(of, id, rest[at - 1]?.id);
+                  reload();
+                }),
+              moveProp: (prop, before) =>
+                changeProp(id, prop, (s) => {
+                  const moved = s.properties.find((p) => p.id === prop);
+                  if (!moved) return s;
+                  const rest = s.properties.filter((p) => p.id !== prop);
+                  const at = rest.findIndex((p) => p.id === before);
+                  rest.splice(at < 0 ? rest.length : at, 0, moved);
+                  return { ...s, properties: rest };
+                }),
+              addProp: (prop, kind) => addProp(id, prop, kind),
+              renameProp: (prop, to) => renameProp(id, prop, to),
+              removeProp: (prop) => removeProp(id, prop),
+              addOption: (prop, option) => addOption(id, prop, option),
+              setGroup: (prop) =>
+                void onSheet(id, (s) =>
+                  withView(s, "board", t("cowork.w.view.board"), {
+                    groupBy: prop,
+                  }),
+                ),
+              setDateProp: (prop) =>
+                void onSheet(id, (s) =>
+                  withView(s, "calendar", t("cowork.w.view.calendar"), {
+                    dateBy: prop,
+                  }),
+                ),
+              setColumns,
+              handTo: (of, bot) => setValue(of, "assignee", bot),
+            }}
+          />
+        )}
+      />
+      {backlinks.length > 0 && (
+        <nav
+          aria-label={t("cowork.backlinks")}
+          className="flex flex-col gap-1 px-6 text-sm"
+        >
+          <h2 className="font-medium">{t("cowork.backlinks")}</h2>
+          <ul>
+            {backlinks.map((from) => (
+              <li key={from.id}>
+                <Link
+                  href={coworkHref(org, from.id)}
+                  className="inline-flex max-w-full items-center gap-2 underline-offset-4 hover:underline"
+                >
+                  <KindIcon kind={from.kind} />
+                  <span className="min-w-0 wrap-anywhere">
+                    {from.title || t("cowork.w.untitled")}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <History
+        key={id}
+        open={history}
+        close={() => {
+          setHistory(false);
+          setPreview(null);
+        }}
+        closed={() => focusBack.current()}
+        preview={setPreview}
+        versions={versions.versions}
+        hasChildren={childrenOfPage(id).length > 0}
+        actions={versions.actions}
+        readOnly={!canEdit(role)}
+      />
+      {versions.fault && <Refusal>{versions.fault.message}</Refusal>}
+      {picking && (
+        <Palette
+          pages={choices}
+          open
+          picking
+          close={() => setPicking(undefined)}
+          go={go}
+          pick={(picked) => {
+            picking.done(picked);
+            setPicking(undefined);
+          }}
+          make={(title) => void run(() => createIn(id, title))}
+          {...(canEdit(role) && {
+            restore: (of: string) => void run(() => port.restorePage(of)),
+          })}
+          commands={[]}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The page's own access as the person has last set it. Each change is
+ * shown at once, so the next is made over it, and sent in order; the
+ * server's answer takes over once none is on its way.
+ */
+function useSharingWrites(
+  port: WebCoworkPort,
+  id: string,
+  sharing: CoworkSharing | null,
+  viewer: string,
+  report: (message: string) => void,
+) {
+  const router = useRouter();
+  const [chosen, setSaid] = useState<OwnAccess | null>(null);
+  const [seen, setSeen] = useState(sharing);
+  const [out, setOut] = useState(0);
+  const tail = useRef(Promise.resolve());
+  if (seen !== sharing && out === 0) {
+    setSeen(sharing);
+    setSaid(null);
+  }
+  return {
+    access: chosen ?? (sharing ? accessOf(sharing) : {}),
+    set(next: NonNullable<Page["share"]>, restricted: boolean) {
+      // Narrowing a page makes the server list the sharer with manage.
+      // The list shown has to hold that too, or the write made over it
+      // before the server is read again leaves the page no manager.
+      const narrows =
+        restricted && !(chosen ?? (sharing && accessOf(sharing)))?.restricted;
+      const grants =
+        narrows && !next.some((g) => g.who === viewer)
+          ? [...next, { who: viewer, role: "manage" as const }]
+          : next;
+      setSaid(grants.length || restricted ? { share: grants, restricted } : {});
+      setOut((n) => n + 1);
+      tail.current = tail.current.then(async () => {
+        try {
+          await port.setSharing(id, grants, restricted);
+        } catch (error) {
+          report(said(error));
+          setSaid(null);
+        } finally {
+          setOut((n) => n - 1);
+          router.refresh();
+        }
+      });
+    },
+  };
+}

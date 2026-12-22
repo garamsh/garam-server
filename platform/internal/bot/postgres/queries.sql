@@ -5,6 +5,12 @@
 -- name: HoldInstance :one
 SELECT now()::timestamptz AS decided_at FROM instances WHERE grn = $1 FOR NO KEY UPDATE;
 
+-- name: LockInstancePages :exec
+-- LockPages in internal/org for the organization of an instance: what is
+-- shared with a bot declared on it goes with the declaration, under this
+-- lock, which is taken before the instance's row.
+SELECT pg_advisory_xact_lock(hashtextextended(i.org_grn, 0)) FROM instances i WHERE i.grn = @grn::text AND i.org_grn IS NOT NULL;
+
 -- name: InstanceExists :one
 SELECT grn FROM instances WHERE grn = $1;
 

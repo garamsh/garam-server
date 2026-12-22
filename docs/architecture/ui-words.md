@@ -36,6 +36,14 @@ is rebuilt; until then it shows the word it showed before.
 | Bot hosting | Can run bots |
 | Mail, a message that wakes nobody | Message; the desktop's screens never say "mail" ([ADR-0289](./adr/0289-the-desktop-inbox-holds-messages-in-a-thread-for-each-counterpart-and-notifications-and-chat-lists-only-the-bots-i-run.md)) |
 | Mailbox | Inbox |
+| Cowork node, drawer | Page |
+| Sheet (what a page says of the pages in it) | Not shown; "Properties" and its views |
+| `listedOnly` share list | "Only those listed here" |
+| Share role `view`, `comment`, `edit`, `manage` | View, Comment, Edit, Manage |
+| Publication | Public link |
+| Task stage `yours`, `delivered`, `doing`, `waiting`, `done` | Your turn, Delivered, In progress, Waiting, Done |
+| Deferring a task, ending the deferral | Later, Bring back |
+| Task notice | Notifications, beside Tasks in the Inbox |
 
 ## Keeping it short
 

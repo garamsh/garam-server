@@ -9,6 +9,8 @@ import (
 	crand "crypto/rand"
 	_ "embed"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/dop251/goja"
@@ -32,7 +34,7 @@ type Engine struct {
 var _ document.Engine = (*Engine)(nil)
 
 // functions are the functions the bundle defines on globalThis.engine.
-var functions = []string{"open", "close", "apply", "pending", "state", "stateVector", "diff", "text", "edit"}
+var functions = []string{"open", "close", "apply", "pending", "state", "stateVector", "diff", "text", "edit", "breaks", "takeBack", "idsAt", "offsetsOf"}
 
 // New loads the bundle into a fresh runtime.
 func New() (*Engine, error) {
@@ -81,6 +83,27 @@ func (e *Engine) Open(state []byte) (document.LiveDoc, error) {
 		return nil, err
 	}
 	return &content{e: e, handle: h}, nil
+}
+
+// TakeBack implements document.Engine.
+func (e *Engine) TakeBack(state []byte, updates [][]byte, mine []bool) ([]byte, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	from, err := e.u8(state)
+	if err != nil {
+		return nil, err
+	}
+	replayed := make([]any, len(updates))
+	for i, u := range updates {
+		if replayed[i], err = e.u8(u); err != nil {
+			return nil, err
+		}
+	}
+	v, err := e.call("takeBack", from, e.vm.NewArray(replayed...), e.vm.ToValue(mine))
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte(nil), bytesOf(e.vm, v)...), nil
 }
 
 // call runs one bundle function. A JavaScript exception is the input's
@@ -184,6 +207,54 @@ func (c *content) Text() (string, error) {
 		return "", err
 	}
 	return v.String(), nil
+}
+
+func (c *content) Breaks() ([]string, error) {
+	c.e.mu.Lock()
+	defer c.e.mu.Unlock()
+	v, err := c.e.call("breaks", c.handle)
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(v.String()), nil
+}
+
+func (c *content) IDs(offsets []int) ([]string, error) {
+	c.e.mu.Lock()
+	defer c.e.mu.Unlock()
+	if len(offsets) == 0 {
+		return nil, nil
+	}
+	at := make([]string, len(offsets))
+	for i, o := range offsets {
+		at[i] = strconv.Itoa(o)
+	}
+	v, err := c.e.call("idsAt", c.handle, c.e.vm.ToValue(strings.Join(at, " ")))
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(v.String()), nil
+}
+
+func (c *content) Offsets(ends []string) ([]int, error) {
+	c.e.mu.Lock()
+	defer c.e.mu.Unlock()
+	if len(ends) == 0 {
+		return nil, nil
+	}
+	v, err := c.e.call("offsetsOf", c.handle, c.e.vm.ToValue(strings.Join(ends, " ")))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]int, 0, len(ends))
+	for _, at := range strings.Fields(v.String()) {
+		n, err := strconv.Atoi(at)
+		if err != nil {
+			return nil, errorx.Wrap(err, "yjs offsetsOf", errorx.KindInternal)
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 func (c *content) Edit(delta []document.Op) ([]byte, error) {

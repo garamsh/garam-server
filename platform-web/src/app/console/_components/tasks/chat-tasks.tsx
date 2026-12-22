@@ -1,0 +1,354 @@
+"use client";
+
+import { CoworkProvider, useEnv } from "@garam/design/cowork/env/env.tsx";
+import type { Task, TaskDraft } from "@garam/design/cowork/port/model.ts";
+import { refusalOf } from "@garam/design/cowork/port/port.ts";
+import { cut, MAX_TITLE, taskOf } from "@garam/design/cowork/task/draft.ts";
+import { DraftWindow } from "@garam/design/cowork/task/draft-window.tsx";
+import { TaskWindow } from "@garam/design/cowork/task/task-window.tsx";
+import { useDrafts } from "@garam/design/cowork/task/use-drafts.ts";
+import {
+  refuseSending,
+  sentAs,
+  takeToSend,
+} from "@garam/design/cowork/window/sending.ts";
+import { Button } from "@garam/design/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@garam/design/ui/dropdown-menu";
+import { EllipsisIcon, SquareCheckIcon } from "lucide-react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import type { CoworkPerson } from "@/features/orgs";
+import { createCoworkPort, keepCard, readCards } from "@/features/orgs/actions";
+import { useTranslator } from "@/lib/messages/locale-context";
+
+import { useCoworkEnv } from "../cowork/env";
+import { useTaskComments } from "./task-comments";
+import { useWebTasks } from "./task-env";
+import { readTask } from "./task-pane";
+import { usePolled } from "./use-polled";
+
+/** How often a card in sight is read again. */
+export const CARD_MS = 10_000;
+
+const NONE: never[] = [];
+
+interface Chat {
+  org: string;
+  person: string;
+  /** The task pages made from each message here. */
+  cards: Record<string, string[]>;
+  made: (message: string, page: string) => void;
+  drafts: ReturnType<typeof useDrafts>;
+  /**
+   * Whom the chat is with, whose tasks being written are kept together.
+   */
+  page: string;
+}
+
+const ChatContext = createContext<Chat | null>(null);
+
+/**
+ * The tasks of one chat (ADR-0377): a task is made from a message and
+ * drawn under it as a card that opens the shared small window. The
+ * chat keeps the message and the page's ID in this browser and reads
+ * the task as it draws the card.
+ */
+export function ChatTasks({
+  org,
+  person,
+  withGrn,
+  people,
+  children,
+}: {
+  org: string;
+  /** The signed-in person's GRN. */
+  person: string;
+  withGrn: string;
+  people: readonly CoworkPerson[];
+  children: ReactNode;
+}) {
+  const port = useMemo(() => createCoworkPort(org, { timeZone: "UTC" }), [org]);
+  const tasks = useWebTasks(org, person, port);
+  const comments = useTaskComments(org, person, port);
+  const extra = useMemo(() => ({ ...tasks, comments }), [tasks, comments]);
+  const env = useCoworkEnv(people, NONE, undefined, extra);
+  return (
+    <CoworkProvider env={env}>
+      <Kept org={org} person={person} page={`chat/${withGrn}`}>
+        {children}
+      </Kept>
+    </CoworkProvider>
+  );
+}
+
+function Kept({
+  org,
+  person,
+  page,
+  children,
+}: {
+  org: string;
+  person: string;
+  page: string;
+  children: ReactNode;
+}) {
+  const t = useTranslator();
+  const drafts = useDrafts(page);
+  const [cards, setCards] = useState<Record<string, string[]>>({});
+  const [unkept, setUnkept] = useState(false);
+  useEffect(() => {
+    // The browser's store is not there as the server draws the page.
+    let current = true;
+    void Promise.resolve().then(() => {
+      if (!current) return;
+      try {
+        setCards(readCards(person, org));
+      } catch {
+        setUnkept(true);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [person, org]);
+  const made = useCallback(
+    (message: string, task: string) => {
+      setCards((was) => ({
+        ...was,
+        [message]: [...(was[message] ?? []), task],
+      }));
+      try {
+        // The task is made whatever this does; the card may be lost.
+        keepCard(person, org, message, task);
+      } catch {
+        setUnkept(true);
+      }
+    },
+    [person, org],
+  );
+  const chat = useMemo(
+    () => ({ org, person, cards, made, drafts, page }),
+    [org, person, cards, made, drafts, page],
+  );
+  return (
+    <ChatContext.Provider value={chat}>
+      {drafts.unread && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("cowork.task.task.unread")}
+        </p>
+      )}
+      {unkept && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("cowork.task.task.unkept")}
+        </p>
+      )}
+      {children}
+    </ChatContext.Provider>
+  );
+}
+
+const firstLine = (text: string) =>
+  text
+    .split("\n")
+    .find((line) => line.trim() !== "")
+    ?.trim() ?? "";
+
+/**
+ * What a chat draws of tasks for one message: the cards of those made
+ * from it, and the menu that makes one. Nothing where the chat is given
+ * no tasks.
+ */
+export function MessageTasks({ id, body }: { id: string; body: string }) {
+  const chat = useContext(ChatContext);
+  if (!chat) return null;
+  return <OfMessage chat={chat} id={id} body={body} />;
+}
+
+function OfMessage({
+  chat,
+  id,
+  body,
+}: {
+  chat: Chat;
+  id: string;
+  body: string;
+}) {
+  const t = useTranslator();
+  const env = useEnv();
+  const port = env.tasks?.port;
+  const { drafts } = chat;
+  // The element the open draft's window opens from.
+  const [writing, setWriting] = useState<HTMLElement>();
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const written = drafts.drafts.find((d) => d.after.id === id);
+  // A task is made by someone known: who is signed in.
+  const writer = env.viewer === "" ? undefined : drafts.writer;
+
+  const start = () => {
+    if (!writer || !button) return;
+    drafts.keep(
+      written ?? {
+        id: crypto.randomUUID(),
+        writer,
+        page: chat.page,
+        after: { id, text: "", at: 0 },
+        title: cut(firstLine(body), MAX_TITLE),
+        assignee: env.viewer,
+        text: body,
+        buttons: [],
+      },
+    );
+    setWriting(button);
+  };
+
+  const send = async (draft: TaskDraft) => {
+    if (!port || !takeToSend(draft.id)) return;
+    try {
+      const task = await port.createTask({
+        ...taskOf(draft),
+        parent: "",
+        origin: `chat/${draft.after.id}`,
+      });
+      sentAs(draft.id, task.page);
+      chat.made(draft.after.id, task.page);
+      drafts.drop(draft.id);
+      setWriting(undefined);
+    } catch (error) {
+      refuseSending(draft.id, refusalOf(error));
+    }
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2">
+      {chat.cards[id]?.map((page) => (
+        <TaskCard key={page} page={page} />
+      ))}
+      {writer && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={setButton}
+              variant="ghost"
+              size="sm"
+              aria-label={t("tasks.messageActions")}
+              title={t("tasks.messageActions")}
+            >
+              <EllipsisIcon aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-auto min-w-44">
+            <DropdownMenuItem onSelect={start}>
+              {t(
+                written ? "cowork.task.task.writing" : "cowork.task.task.make",
+              )}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {writing && written && (
+        <DraftWindow
+          draft={written}
+          opener={{ element: writing }}
+          keep={drafts.keep}
+          discard={() => {
+            drafts.drop(written.id);
+            setWriting(undefined);
+          }}
+          send={send}
+          sending={drafts.sending.has(written.id)}
+          failed={drafts.refused.get(written.id)}
+          unkept={drafts.unkept.has(written.id)}
+          close={() => setWriting(undefined)}
+        />
+      )}
+    </div>
+  );
+}
+
+// Whether any of the element is on the screen.
+function useVisible(element: Element | null) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!element) return;
+    const watch = new IntersectionObserver((entries) =>
+      setVisible(entries.some((entry) => entry.isIntersecting)),
+    );
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [element]);
+  return visible;
+}
+
+function TaskCard({ page }: { page: string }) {
+  const t = useTranslator();
+  const port = useEnv().tasks?.port;
+  const [open, setOpen] = useState<HTMLElement>();
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const visible = useVisible(button);
+  // No title or stage is shown of one the person may no longer open or
+  // that is a task no more. A read that failed otherwise leaves what
+  // was read before.
+  const read = useCallback(() => readTask(port!, page), [port, page]);
+  const found = usePolled(visible && port ? read : null, CARD_MS);
+  // What was read stays while the card is out of sight.
+  const [seen, setSeen] = useState<Task | "shut" | "plain">();
+  if (found.data && found.data !== seen) setSeen(found.data);
+  // The window reads the task again whenever this changes identity.
+  const { refresh } = found;
+  const changed = useCallback(() => refresh(), [refresh]);
+  return (
+    <>
+      <Button
+        ref={setButton}
+        variant="outline"
+        className="h-auto max-w-full justify-start gap-2 py-2"
+        onClick={(event) => {
+          if (seen === "plain") port?.openTask(page);
+          else setOpen(event.currentTarget);
+        }}
+      >
+        <SquareCheckIcon aria-hidden />
+        {typeof seen === "object" ? (
+          <>
+            <span className="min-w-0 truncate">
+              {seen.title || t("tasks.untitled")}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {t(`cowork.task.stage.${seen.stage}`)}
+            </span>
+          </>
+        ) : (
+          <span className="truncate">
+            {seen
+              ? t(seen === "plain" ? "tasks.notTask" : "cowork.task.task.shut")
+              : found.failure
+                ? t("cowork.task.task.unread")
+                : "…"}
+          </span>
+        )}
+      </Button>
+      {/* Its window closes as the page stops being a task. */}
+      {open && seen !== "plain" && (
+        <TaskWindow
+          page={page}
+          opener={{ element: open }}
+          close={() => setOpen(undefined)}
+          changed={changed}
+        />
+      )}
+    </>
+  );
+}

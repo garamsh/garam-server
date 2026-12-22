@@ -8,6 +8,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
@@ -19,12 +20,12 @@ var _ document.RoomStore = (*Store)(nil)
 const joinableMax = 500
 
 // room locks the chat room id of the organization, in q's transaction.
-func room(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.Node, pgtype.UUID, error) {
+func room(ctx context.Context, q *queries, org grn.GRN, id string) (document.Node, pgtype.UUID, error) {
 	n, err := lock(ctx, q, org, id, "")
 	if err != nil {
 		return document.Node{}, pgtype.UUID{}, err
 	}
-	if n.Type != document.NodeChatRoom {
+	if n.Kind != document.NodeChatRoom {
 		return document.Node{}, pgtype.UUID{}, document.ErrNotRoom
 	}
 	pid, _ := nodeID(n.ID)
@@ -32,28 +33,32 @@ func room(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.
 }
 
 // open locks a room that is written to: one in the trash is not.
-func open(ctx context.Context, q *db.Queries, org grn.GRN, id string) (document.Node, pgtype.UUID, error) {
+func open(ctx context.Context, q *queries, org grn.GRN, id string) (document.Node, pgtype.UUID, error) {
 	n, pid, err := room(ctx, q, org, id)
-	if err == nil && document.InTrash(n.Path) {
+	if err == nil && n.TrashedAt != nil {
 		err = document.ErrReserved
 	}
 	return n, pid, err
 }
 
-func meetingFrom(r db.ListMeetingsRow) document.Meeting {
+func meetingFrom(ctx context.Context, q *queries, org grn.GRN, r db.ListMeetingsRow) (document.Meeting, error) {
+	title, err := q.nodeTitle(ctx, org, r.PageID, r.KeyVersion, r.Title, r.TitleSealed)
+	if err != nil {
+		return document.Meeting{}, err
+	}
 	m := document.Meeting{
-		ID: uuidString(r.ID), Room: uuidString(r.RoomID), Page: uuidString(r.PageID), PagePath: r.Path, Name: r.Name,
+		ID: uuidString(r.ID), Room: uuidString(r.RoomID), Page: uuidString(r.PageID), Title: title,
 		NoteTaker: r.NoteTaker, StartedBy: r.StartedBy, StartedAt: r.StartedAt.Time,
 	}
 	if r.EndedAt.Valid {
 		at := r.EndedAt.Time
 		m.EndedAt = &at
 	}
-	return m
+	return m, nil
 }
 
 // readRoom reads who is in the room pid and its meetings.
-func readRoom(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID) (document.Room, error) {
+func readRoom(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) (document.Room, error) {
 	members, err := q.ListRoomMembers(ctx, pid)
 	if err != nil {
 		return document.Room{}, pgxerr.Classify(err, "read the room's members", nil, nil)
@@ -70,7 +75,10 @@ func readRoom(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID) 
 		return document.Room{}, pgxerr.Classify(err, "read the room's meetings", nil, nil)
 	}
 	for _, r := range meetings {
-		m := meetingFrom(r)
+		m, err := meetingFrom(ctx, q, org, r)
+		if err != nil {
+			return document.Room{}, err
+		}
 		if m.EndedAt == nil {
 			live := m
 			out.Live = &live
@@ -89,7 +97,7 @@ func readRoom(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID) 
 
 // participants refuses an ID that is no member or active registered bot
 // of the organization.
-func participants(ctx context.Context, q *db.Queries, org grn.GRN, ids []string) error {
+func participants(ctx context.Context, q *queries, org grn.GRN, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -104,7 +112,7 @@ func participants(ctx context.Context, q *db.Queries, org grn.GRN, ids []string)
 }
 
 // join adds member to the room pid, within the room's limit.
-func join(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, member string) error {
+func join(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, member string) error {
 	in, err := q.InRoom(ctx, db.InRoomParams{RoomID: pid, MemberGrn: member, OrgGrn: org.String()})
 	if err != nil {
 		return pgxerr.Classify(err, "read the room's members", nil, nil)
@@ -125,7 +133,7 @@ func join(ctx context.Context, q *db.Queries, org grn.GRN, pid pgtype.UUID, memb
 // Room implements document.RoomStore.
 func (s *Store) Room(ctx context.Context, org grn.GRN, id string) (document.Room, error) {
 	var out document.Room
-	err := s.tx(ctx, org, "read room", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "read room", func(q *queries) error {
 		_, pid, err := room(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -139,7 +147,7 @@ func (s *Store) Room(ctx context.Context, org grn.GRN, id string) (document.Room
 // SetRoomMembers implements document.RoomStore.
 func (s *Store) SetRoomMembers(ctx context.Context, org grn.GRN, id string, members []string) (document.Room, error) {
 	var out document.Room
-	err := s.tx(ctx, org, "set room members", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "set room members", func(q *queries) error {
 		_, pid, err := open(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -167,7 +175,7 @@ func (s *Store) InRoom(ctx context.Context, org grn.GRN, id, member string) (boo
 	if err != nil {
 		return false, err
 	}
-	in, err := s.q.InRoom(ctx, db.InRoomParams{OrgGrn: org.String(), RoomID: pid, MemberGrn: member})
+	in, err := s.reads().InRoom(ctx, db.InRoomParams{OrgGrn: org.String(), RoomID: pid, MemberGrn: member})
 	return in, pgxerr.Classify(err, "read the room's members", nil, nil)
 }
 
@@ -182,7 +190,7 @@ func (s *Store) RoomMessages(ctx context.Context, org grn.GRN, id string, p list
 		cursor = c
 	}
 	var out document.RoomMessagePage
-	err := s.tx(ctx, org, "read room", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "read room", func(q *queries) error {
 		_, pid, err := room(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -196,8 +204,8 @@ func (s *Store) RoomMessages(ctx context.Context, org grn.GRN, id string, p list
 		})
 		out.Messages = make([]document.RoomMessage, len(rows))
 		for i, r := range rows {
-			out.Messages[len(rows)-1-i] = document.RoomMessage{
-				ID: uuidString(r.ID), Sender: r.SenderGrn, Body: r.Body, SentAt: r.SentAt.Time,
+			if out.Messages[len(rows)-1-i], err = q.openRoomMessage(ctx, org, pid, r); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -208,7 +216,7 @@ func (s *Store) RoomMessages(ctx context.Context, org grn.GRN, id string, p list
 // PostRoomMessage implements document.RoomStore.
 func (s *Store) PostRoomMessage(ctx context.Context, org grn.GRN, id, sender, body string, joining bool) (document.RoomMessage, error) {
 	var out document.RoomMessage
-	err := s.tx(ctx, org, "post in room", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "post in room", func(q *queries) error {
 		_, pid, err := open(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -218,12 +226,12 @@ func (s *Store) PostRoomMessage(ctx context.Context, org grn.GRN, id, sender, bo
 				return err
 			}
 		}
-		if err := fits(ctx, q, org, int64(len(body))); err != nil {
+		if err := fits(ctx, q, org, int64(len(body)+seal.Overhead)); err != nil {
 			return err
 		}
-		row, err := q.InsertRoomMessage(ctx, db.InsertRoomMessageParams{RoomID: pid, SenderGrn: sender, Body: body})
+		row, err := q.insertRoomMessage(ctx, org, pid, sender, body)
 		if err != nil {
-			return pgxerr.Classify(err, "post in room", nil, nil)
+			return err
 		}
 		out = document.RoomMessage{ID: uuidString(row.ID), Sender: sender, Body: body, SentAt: row.SentAt.Time}
 		return nil
@@ -232,11 +240,16 @@ func (s *Store) PostRoomMessage(ctx context.Context, org grn.GRN, id, sender, bo
 }
 
 // StartMeeting implements document.RoomStore. The meeting page is made
-// in the room's drawer unless the draft names another, and a meeting
+// under the room's parent unless the draft names another, and a meeting
 // already on in the room refuses a second.
 func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string, d document.MeetingDraft) (document.Meeting, error) {
 	var out document.Meeting
-	err := s.tx(ctx, org, "start meeting", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "start meeting", func(q *queries) error {
+		if d.Parent != nil {
+			if err := holdReach(ctx, q, org, *d.Parent, d.Page.Given); err != nil {
+				return err
+			}
+		}
 		r, pid, err := open(ctx, q, org, id)
 		if err != nil {
 			return err
@@ -246,7 +259,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 		if d.Parent != nil {
 			page.Parent = *d.Parent
 		}
-		page.Type = document.NodePage
+		page.Kind = document.NodePage
 		taker := pgtype.Text{}
 		if d.NoteTaker != "" {
 			if err := participants(ctx, q, org, []string{d.NoteTaker}); err != nil {
@@ -260,7 +273,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 		if err := join(ctx, q, org, pid, editor); err != nil {
 			return err
 		}
-		made, err := create(ctx, q, org, editor, page, "")
+		made, err := s.create(ctx, q, org, editor, page, "", nil)
 		if err != nil {
 			return err
 		}
@@ -270,7 +283,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 			return pgxerr.Classify(err, "start meeting", nil, document.ErrMeetingLive)
 		}
 		out = document.Meeting{
-			ID: uuidString(row.ID), Room: r.ID, Page: made.ID, PagePath: made.Path, Name: made.Name,
+			ID: uuidString(row.ID), Room: r.ID, Page: made.ID, Title: made.Title,
 			NoteTaker: d.NoteTaker, StartedBy: editor, StartedAt: row.StartedAt.Time,
 		}
 		return nil
@@ -279,7 +292,7 @@ func (s *Store) StartMeeting(ctx context.Context, org grn.GRN, editor, id string
 }
 
 // meeting locks a meeting of the room pid.
-func meeting(ctx context.Context, q *db.Queries, pid pgtype.UUID, id string) (document.Meeting, error) {
+func meeting(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, id string) (document.Meeting, error) {
 	mid, err := nodeID(id)
 	if err != nil {
 		return document.Meeting{}, document.ErrNoMeeting
@@ -288,18 +301,32 @@ func meeting(ctx context.Context, q *db.Queries, pid pgtype.UUID, id string) (do
 	if err != nil {
 		return document.Meeting{}, pgxerr.Classify(err, "read meeting", document.ErrNoMeeting, nil)
 	}
-	return meetingFrom(db.ListMeetingsRow(row)), nil
+	return meetingFrom(ctx, q, org, db.ListMeetingsRow(row))
+}
+
+// Meeting implements document.RoomStore.
+func (s *Store) Meeting(ctx context.Context, org grn.GRN, roomID, meetingID string) (document.Meeting, error) {
+	var out document.Meeting
+	err := s.tx(ctx, org, "read meeting", func(q *queries) error {
+		_, pid, err := room(ctx, q, org, roomID)
+		if err != nil {
+			return err
+		}
+		out, err = meeting(ctx, q, org, pid, meetingID)
+		return err
+	})
+	return out, err
 }
 
 // EndMeeting implements document.RoomStore.
 func (s *Store) EndMeeting(ctx context.Context, org grn.GRN, roomID, meetingID string) (document.Meeting, error) {
 	var out document.Meeting
-	err := s.tx(ctx, org, "end meeting", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "end meeting", func(q *queries) error {
 		_, pid, err := room(ctx, q, org, roomID)
 		if err != nil {
 			return err
 		}
-		if out, err = meeting(ctx, q, pid, meetingID); err != nil {
+		if out, err = meeting(ctx, q, org, pid, meetingID); err != nil {
 			return err
 		}
 		if out.EndedAt != nil {
@@ -317,17 +344,22 @@ func (s *Store) EndMeeting(ctx context.Context, org grn.GRN, roomID, meetingID s
 	return out, err
 }
 
-// AddActionItem implements document.RoomStore. The to-do is made in the
-// meeting page's drawer unless the item names another, and the page's
-// body gains the line that links it, as a version of the page.
+// AddActionItem implements document.RoomStore. The to-do is made under
+// the meeting page's parent unless the item names another, and the
+// page's body gains the line that links it, as a version of the page.
 func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, meetingID string, a document.ActionItem) (document.Node, error) {
 	var out document.Node
-	err := s.tx(ctx, org, "add action item", func(q *db.Queries) error {
+	err := s.tx(ctx, org, "add action item", func(q *queries) error {
+		if a.Parent != nil {
+			if err := holdReach(ctx, q, org, *a.Parent, a.Todo.Given); err != nil {
+				return err
+			}
+		}
 		_, pid, err := room(ctx, q, org, roomID)
 		if err != nil {
 			return err
 		}
-		m, err := meeting(ctx, q, pid, meetingID)
+		m, err := meeting(ctx, q, org, pid, meetingID)
 		if err != nil {
 			return err
 		}
@@ -340,12 +372,12 @@ func (s *Store) AddActionItem(ctx context.Context, org grn.GRN, editor, roomID, 
 		if a.Parent != nil {
 			todo.Parent = *a.Parent
 		}
-		todo.Type = document.NodeTodo
-		if out, err = create(ctx, q, org, editor, todo, ""); err != nil {
+		todo.Kind = document.NodePage
+		if out, err = s.create(ctx, q, org, editor, todo, "", nil); err != nil {
 			return err
 		}
 		body := document.AppendLine(page.Body, document.ActionItemLine(out))
-		_, err = s.changeHeld(ctx, q, org, editor, page, document.NodeChange{Body: &body}, "")
+		_, err = s.changeHeld(ctx, q, org, editor, page, document.NodeChange{Body: &body})
 		return err
 	})
 	return out, err

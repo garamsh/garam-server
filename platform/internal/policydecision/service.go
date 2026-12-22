@@ -4,7 +4,9 @@ package policydecision
 
 import (
 	"context"
+	"errors"
 
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -34,6 +36,12 @@ type Question struct {
 	// action that declares none.
 	Context map[string]string
 }
+
+// WholePage is the context of a question about a page together with
+// what is under it, as a move or a deletion of the page is: a share of
+// the page alone answers it no (ADR-0381 decision 5). The actions on a
+// document declare it.
+func WholePage() map[string]string { return map[string]string{"reach": "under"} }
 
 type probeKey struct{}
 
@@ -68,9 +76,30 @@ type Decision struct {
 	Reasons Reasons
 }
 
+// ErrActorNotSubjects is the service's refusal of a question whose
+// Actor is not a bot of its Subject: one that belongs to another, or
+// one the service holds no more, as a cluster's bot whose declaration
+// was deleted. One the
+// service has not heard of yet is refused the same, which
+// identity.Issuer.Undecided tells apart by garam's own records.
+var ErrActorNotSubjects = errorx.New(errorx.KindPermissionDenied,
+	"the bot does not act for the one its token names")
+
+// Undecided is the error of a question err kept from being decided:
+// [ErrActorNotSubjects] as it is, and any other as unavailable, never a
+// permission denial the caller could read as the policy's answer.
+func Undecided(err error) error {
+	if errors.Is(err, ErrActorNotSubjects) {
+		return ErrActorNotSubjects
+	}
+	return errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+}
+
 // Service asks the policy service for decisions. Evaluations answers
 // one Decision per question, in order. Both fail closed: an error
 // comes with a denying Decision, and a caller treats it as a denial.
+// Evaluate answers [ErrActorNotSubjects] for an Actor that is not the
+// Subject's; Evaluations denies that entry alone.
 type Service interface {
 	Evaluate(ctx context.Context, q Question) (Decision, error)
 	Evaluations(ctx context.Context, qs []Question) ([]Decision, error)

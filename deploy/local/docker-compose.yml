@@ -101,6 +101,9 @@ services:
       GARAM_POLICY_SIGNING_KEY_FILE: /policy-keys/signing.pem
       GARAM_POLICY_TOKEN_ISSUER: *identity-issuer
       GARAM_IDENTITY_ISSUER: *identity-issuer
+      # Development's key the Cowork's space keys are wrapped under, in
+      # the place of an OpenBao Transit key (ADR-0379).
+      GARAM_COWORK_DEV_KEY_FILE: /machine-material/kek.hex
       # The issuer's public clients (garam ADR-0340): the console at
       # its own /auth/callback, and the desktop app on a loopback port.
       GARAM_IDENTITY_CLIENTS: >-
@@ -139,6 +142,7 @@ services:
     volumes:
       - policy-tls:/policy-tls:ro
       - policy-keys:/policy-keys:ro
+      - machine-material:/machine-material:ro
     # The api's delegated operation authority and the controller proof
     # are the policy service's decision, read current (ADR-0146), so the
     # api waits for a healthy service as the machine listener does, and
@@ -151,6 +155,8 @@ services:
       policy-tls:
         condition: service_completed_successfully
       policy-keys:
+        condition: service_completed_successfully
+      machine-material:
         condition: service_completed_successfully
       policy:
         condition: service_healthy

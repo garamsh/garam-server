@@ -31,7 +31,7 @@ type registrationWorld struct {
 	owner, sender grn.GRN
 }
 
-func newRegistrationWorld(t *testing.T, name string) registrationWorld {
+func newRegistrationWorld(t testing.TB, name string) registrationWorld {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)

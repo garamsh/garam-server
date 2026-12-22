@@ -1,0 +1,447 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import {
+  GaramApiError,
+  garamFetchAuthenticated,
+  garamRequest,
+  parserFor,
+  refusal,
+} from "@/lib/garam";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
+import type { components } from "@garam/platform-sdk-ts/api";
+
+import { PageListParser, PageParser, PageShape } from "./cowork-page-shapes";
+import { wordedRefusal } from "./cowork-refusal";
+import { SharingParser } from "./cowork-sharing";
+
+type Schemas = components["schemas"];
+
+/**
+ * What a page operation answers. A thrown error's words do not reach
+ * the browser, so an expected refusal is returned with its sentence.
+ */
+export type Reply<T> =
+  { ok: true; value: T } | { ok: false; status: number; message: string };
+
+const ViewAnswerParser = parserFor<Schemas["CoworkViewAnswer"]>()(
+  z.object({
+    pages: z.array(PageShape),
+    groups: z
+      .array(z.object({ key: z.string().optional(), count: z.number() }))
+      .optional(),
+    nextPageToken: z.string().optional(),
+  }),
+);
+const VersionShape = z.object({
+  version: z.number(),
+  name: z.string().optional(),
+  kind: z.enum([
+    "create",
+    "edit",
+    "properties",
+    "sheet",
+    "move",
+    "trash",
+    "restore",
+    "file",
+    "run",
+    "revert",
+    "takeBack",
+  ]),
+  parent: z.string().optional(),
+  title: z.string(),
+  body: z.string().optional(),
+  properties: z.record(z.string(), z.unknown()),
+  sheet: PageShape.shape.sheet.optional(),
+  editor: z.string(),
+  authors: z.array(z.string()),
+  causes: z.array(z.custom<Schemas["CoworkPageCause"]>()).optional(),
+  at: z.string(),
+});
+const VersionParser = parserFor<Schemas["CoworkPageVersion"]>()(VersionShape);
+const VersionListParser = parserFor<Schemas["CoworkPageVersionList"]>()(
+  z.object({ versions: z.array(VersionShape) }),
+);
+const BlocksParser = parserFor<Schemas["CoworkPageBlocks"]>()(
+  z.object({
+    version: z.number(),
+    blocks: z.array(z.custom<Schemas["CoworkBlock"]>()),
+  }),
+);
+const EditParser = parserFor<Schemas["CoworkPageEditAnswer"]>()(
+  z.object({
+    outcome: z.enum(["applied", "retry"]),
+    version: z.number().optional(),
+    reason: z.enum(["writing", "changed"]).optional(),
+    retryAt: z.string().optional(),
+    blocks: z.array(z.string()).optional(),
+  }),
+);
+const RevertParser = parserFor<Schemas["CoworkPageRevertAnswer"]>()(
+  z.object({
+    pages: z.array(
+      z.object({
+        page: z.string(),
+        outcome: z.enum(["changed", "trashed", "restored"]),
+        version: z.number().optional(),
+      }),
+    ),
+  }),
+);
+const TakeBackParser = parserFor<Schemas["CoworkPageTakeBackAnswer"]>()(
+  z.object({
+    version: z.number().optional(),
+    kept: z.array(z.string()),
+  }),
+);
+
+// How long one call waits. The browser sends Server Actions one at a
+// time, so a call that never answered would hold every save behind it.
+const CALL_LIMIT_MS = 15_000;
+
+function called<T>(
+  path: string,
+  parser: Parameters<typeof garamFetchAuthenticated<T>>[1],
+  init?: RequestInit,
+): Promise<T> {
+  return garamFetchAuthenticated(path, parser, {
+    ...init,
+    signal: AbortSignal.timeout(CALL_LIMIT_MS),
+  });
+}
+
+const Id = z.string().min(1).max(512);
+const Version = z.number().int().positive();
+
+const cowork = (org: string) =>
+  `/orgs/${encodeURIComponent(Id.parse(org))}/cowork`;
+const pagePath = (org: string, id: string) =>
+  `${cowork(org)}/pages/${encodeURIComponent(Id.parse(id))}`;
+
+function send(method: string, body?: unknown): RequestInit {
+  return body === undefined
+    ? { method }
+    : {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      };
+}
+
+/** The refusals the console words itself, told apart by code alone. */
+async function reply<T>(
+  run: () => Promise<T>,
+  noManager: "cowork.noManager" | "cowork.noManagerMove" = "cowork.noManager",
+): Promise<Reply<T>> {
+  try {
+    return { ok: true, value: await run() };
+  } catch (error) {
+    const { message } = refusal(error);
+    const api = error instanceof GaramApiError ? error : null;
+    const code = api?.reason?.code;
+    // A list that would leave a page with nobody to manage it says which
+    // of the two writes would.
+    const key = code === "cowork.no_manager" ? noManager : wordedRefusal(error);
+    return {
+      ok: false,
+      status: api?.status ?? 0,
+      message: key ? translator(await readLocale())(key) : message,
+    };
+  }
+}
+
+/** The tree and the screens drawn from it are read again. */
+function redraw(org: string) {
+  revalidatePath(`/console/orgs/${org}/cowork`, "layout");
+}
+
+/** Every page of a list, following its tokens. */
+async function everyPage(path: string) {
+  const all: Schemas["CoworkPage"][] = [];
+  let token: string | undefined;
+  do {
+    const found = await called(
+      token === undefined
+        ? path
+        : `${path}${path.includes("?") ? "&" : "?"}pageToken=${encodeURIComponent(token)}`,
+      PageListParser,
+    );
+    all.push(...found.pages);
+    token = found.nextPageToken;
+  } while (token !== undefined);
+  return all;
+}
+
+export async function listPages(
+  org: string,
+  parent: string | null,
+  trashed: boolean,
+  withoutTasks = false,
+) {
+  return reply(() => {
+    const query = new URLSearchParams();
+    if (parent !== null) query.set("parent", Id.parse(parent));
+    if (trashed) query.set("trashed", "true");
+    if (withoutTasks) query.set("withoutTasks", "true");
+    const said = query.toString();
+    return everyPage(`${cowork(org)}/pages${said ? `?${said}` : ""}`);
+  });
+}
+
+export async function getPage(org: string, id: string) {
+  return reply(() => called(pagePath(org, id), PageParser));
+}
+
+export async function createPage(
+  org: string,
+  draft: Schemas["CoworkPageDraft"],
+) {
+  const made = await reply(() =>
+    called(`${cowork(org)}/pages`, PageParser, send("POST", draft)),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+export async function changePage(
+  org: string,
+  id: string,
+  change: Schemas["CoworkPageChange"],
+) {
+  const made = await reply(() =>
+    called(pagePath(org, id), PageParser, send("PATCH", change)),
+  );
+  if (made.ok && change.title !== undefined) redraw(org);
+  return made;
+}
+
+export async function setPageProperties(
+  org: string,
+  id: string,
+  patch: Schemas["CoworkPropertyPatch"],
+) {
+  const made = await reply(() =>
+    called(`${pagePath(org, id)}/properties`, PageParser, send("PATCH", patch)),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+export async function changeSheet(
+  org: string,
+  id: string,
+  change: Schemas["CoworkSheetChange"],
+) {
+  const made = await reply(() =>
+    called(`${pagePath(org, id)}/sheet`, PageParser, send("PUT", change)),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+export async function movePage(
+  org: string,
+  id: string,
+  move: Schemas["CoworkPageMove"],
+) {
+  const made = await reply(
+    () => called(`${pagePath(org, id)}/move`, PageParser, send("POST", move)),
+    "cowork.noManagerMove",
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+export async function trashPage(org: string, id: string) {
+  const made = await reply(() =>
+    called(pagePath(org, id), PageParser, send("DELETE")),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+export async function restorePage(org: string, id: string) {
+  const made = await reply(() =>
+    called(`${pagePath(org, id)}/restore`, PageParser, send("POST")),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+export async function queryView(
+  org: string,
+  id: string,
+  view: string,
+  query: Schemas["CoworkViewQuery"],
+) {
+  return reply(async () => {
+    const rows: Schemas["CoworkPage"][] = [];
+    let pageToken: string | undefined;
+    do {
+      const found = await called(
+        `${pagePath(org, id)}/views/${encodeURIComponent(Id.parse(view))}/query`,
+        ViewAnswerParser,
+        send("POST", { ...query, pageToken }),
+      );
+      rows.push(...found.pages);
+      pageToken = found.nextPageToken;
+    } while (pageToken !== undefined);
+    return rows;
+  });
+}
+
+/** The versions kept of a page, each with its body. */
+export async function listVersions(org: string, id: string) {
+  return reply(async () => {
+    const path = `${pagePath(org, id)}/versions`;
+    const { versions } = await called(path, VersionListParser);
+    const whole: Schemas["CoworkPageVersion"][] = [];
+    for (let at = 0; at < versions.length; at += 8) {
+      whole.push(
+        ...(await Promise.all(
+          versions
+            .slice(at, at + 8)
+            .map((v) => called(`${path}/${v.version}`, VersionParser)),
+        )),
+      );
+    }
+    return whole;
+  });
+}
+
+export async function nameVersion(
+  org: string,
+  id: string,
+  version: number,
+  name: string,
+) {
+  return reply(() =>
+    called(
+      `${pagePath(org, id)}/versions/${Version.parse(version)}/name`,
+      VersionParser,
+      send("PUT", { name }),
+    ),
+  );
+}
+
+export async function revertPage(
+  org: string,
+  id: string,
+  revert: Schemas["CoworkPageRevert"],
+) {
+  const made = await reply(() =>
+    called(`${pagePath(org, id)}/revert`, RevertParser, send("POST", revert)),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+export async function takeBackPageChanges(
+  org: string,
+  id: string,
+  takeBack: Schemas["CoworkPageTakeBack"],
+) {
+  const made = await reply(() =>
+    called(
+      `${pagePath(org, id)}/take-back`,
+      TakeBackParser,
+      send("POST", takeBack),
+    ),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+export async function listPageBlocks(org: string, id: string) {
+  return reply(() => called(`${pagePath(org, id)}/blocks`, BlocksParser));
+}
+
+export async function editPage(
+  org: string,
+  id: string,
+  edit: Schemas["CoworkPageEdit"],
+) {
+  return reply(() =>
+    called(`${pagePath(org, id)}/edits`, EditParser, send("POST", edit)),
+  );
+}
+
+/** Keeps in a file page the bytes another one holds. */
+export async function copyPageFile(
+  org: string,
+  from: string,
+  to: string,
+  version: number,
+) {
+  const made = await reply(async () => {
+    const held = await garamRequest(
+      `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(from))}/file`,
+    );
+    return called(
+      `${pagePath(org, to)}/file?version=${Version.parse(version)}`,
+      PageParser,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/octet-stream" },
+        body: await held.arrayBuffer(),
+      },
+    );
+  });
+  if (made.ok) redraw(org);
+  return made;
+}
+
+/** Keeps who a page is shared with, and whether only they reach it. */
+export async function setPageShares(
+  org: string,
+  id: string,
+  list: Schemas["CoworkShareList"],
+) {
+  const made = await reply(() =>
+    called(
+      `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(id))}/sharing`,
+      z.unknown(),
+      send("PUT", list),
+    ),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+/** Puts a page at a public link, or takes the link down. */
+export async function publishPage(org: string, id: string, on: boolean) {
+  const made = await reply(() =>
+    called(
+      `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(id))}/publication`,
+      z.unknown(),
+      send(on ? "PUT" : "DELETE"),
+    ),
+  );
+  if (made.ok) redraw(org);
+  return made;
+}
+
+/** Who a page is shared with, read by the screens as they open it. */
+export async function getSharing(org: string, id: string) {
+  return reply(() =>
+    called(
+      `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(id))}/sharing`,
+      SharingParser,
+    ),
+  );
+}
+
+/** The pages whose title or body holds the words, the best first. */
+export async function searchPages(org: string, words: string) {
+  return reply(async () => {
+    const found = await called(
+      `${cowork(org)}/page-search?q=${encodeURIComponent(words)}`,
+      PageListParser,
+    );
+    return found.pages;
+  });
+}

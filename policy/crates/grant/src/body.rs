@@ -17,6 +17,9 @@ const MAX_GUARDRAIL_BYTES: usize = 4 * 1024;
 /// the same 1 MiB and 186 `if`s do, and one level is the `when` block.
 const MAX_GUARDRAIL_NESTING: usize = 12;
 
+/// The writer a document's access policy is stored under.
+pub(crate) const PLATFORM_WRITER: &str = "platform";
+
 /// What one version of a policy says. Only [`Body::role_link`],
 /// [`Body::guardrail`] and [`Body::permit`] make one, and it neither
 /// serializes nor deserializes outside this crate, so the store is
@@ -146,6 +149,23 @@ impl Body {
             source: source.to_owned(),
             org: right.org().as_str().to_owned(),
             writer: right.writer().to_owned(),
+        }))
+    }
+
+    /// A document's share, which the platform alone writes with no
+    /// writer, so no right to write a `permit` was asked: one `permit`
+    /// the schema admits, scoped as [`Body::permit`] scopes it to an
+    /// entity of `org`. The stored writer is the platform.
+    pub fn document_permit(engine: &Engine, org: &OrgGrn, source: &str) -> Result<Self, Error> {
+        let policy = parse_own(Kind::Permit, PolicyId::new("candidate"), source)?;
+        engine
+            .validate(&[], std::slice::from_ref(&policy))
+            .map_err(refused)?;
+        check_resource_scope(org, &policy)?;
+        Ok(Self(Stored::Permit {
+            source: source.to_owned(),
+            org: org.as_str().to_owned(),
+            writer: PLATFORM_WRITER.to_owned(),
         }))
     }
 

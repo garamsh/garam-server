@@ -37,3 +37,21 @@ func (s *Store) deleteRecording(
 	}
 	return nil
 }
+
+// changeMembership runs change, which puts a member in a group or a
+// project or takes one out, in a transaction, and answers the rows it
+// changed. change takes the lock on the org's pages first (LockPages): the
+// row marks the member and the bots they own, as a list of a page that
+// names them does.
+func (s *Store) changeMembership(ctx context.Context, op string, change func(q *db.Queries) (int64, error)) (int64, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, pgxerr.Classify(err, op, nil, nil)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	n, err := change(s.q.WithTx(tx))
+	if err != nil {
+		return 0, pgxerr.Classify(err, op, nil, nil)
+	}
+	return n, pgxerr.Classify(tx.Commit(ctx), op, nil, nil)
+}

@@ -23,29 +23,50 @@ import (
 // request presenting one is refused as unauthenticated. A credential of
 // another bot is not found here, so it cannot tell which bots exist.
 func (s *Server) botCall(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, error) {
-	held, _, err := s.botOrDelegated(r, orgSlug, slug, action)
-	return held, err
+	who, err := s.botActor(r, orgSlug, slug, action)
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	return who.GRN, nil
+}
+
+// botActor is botCall that answers the party the policy service is
+// asked about: the bot, and the owner a delegated token speaks for, so
+// a question about a page is never put about the bot alone.
+func (s *Server) botActor(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (*user.User, error) {
+	held, owner, scope, err := s.botParty(r, orgSlug, slug, action)
+	if err != nil {
+		return nil, err
+	}
+	return &user.User{GRN: held, OnBehalfOf: owner, Scope: scope}, nil
 }
 
 // botOrDelegated is botCall that also takes the bot's delegated token,
 // and answers the owner that token speaks for, zero for the bot's own
 // credential (ADR-0374 decision 1).
 func (s *Server) botOrDelegated(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, error) {
+	held, owner, _, err := s.botParty(r, orgSlug, slug, action)
+	return held, owner, err
+}
+
+// botParty is botOrDelegated that also answers the scope of a delegated
+// token.
+func (s *Server) botParty(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, action string) (grn.GRN, grn.GRN, []string, error) {
 	if delegatedPresented(r) {
 		u, err := s.delegated(r)
 		if err != nil {
-			return grn.GRN{}, grn.GRN{}, err
+			return grn.GRN{}, grn.GRN{}, nil, err
 		}
 		if u.GRN != registration.NewBotGRN(orgGRN(orgSlug), slug) {
-			return grn.GRN{}, grn.GRN{}, registration.ErrBotNotFound
+			return grn.GRN{}, grn.GRN{}, nil, registration.ErrBotNotFound
 		}
 		if err := identity.RequireScope(u.Scope, action); err != nil {
-			return grn.GRN{}, grn.GRN{}, err
+			return grn.GRN{}, grn.GRN{}, nil, err
 		}
-		return u.GRN, u.OnBehalfOf, nil
+		return u.GRN, u.OnBehalfOf, u.Scope, nil
 	}
 	held, err := s.botWithCredential(r, orgSlug, slug)
-	return held, grn.GRN{}, err
+	return held, grn.GRN{}, nil, err
 }
 
 func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug) (grn.GRN, error) {

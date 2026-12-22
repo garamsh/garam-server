@@ -1,19 +1,21 @@
 package api
 
 import (
-	"errors"
-	"io"
+	"context"
 	"mime"
 	"net/http"
-	"time"
+	"slices"
+
+	"github.com/google/uuid"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // WithCowork gives the server the store of the organizations' Cowork
@@ -21,6 +23,7 @@ import (
 // unavailable.
 func (s *Server) WithCowork(store document.NodeStore) *Server {
 	s.cowork = store
+	s.coworkEdits = document.NewBatcher(store)
 	return s
 }
 
@@ -37,7 +40,14 @@ func (s *Server) coworkBotCall(r *http.Request, orgSlug apigen.Org, action strin
 	return s.coworkAs(r, orgSlug, action, s.actor)
 }
 
-func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {
+// coworkMaker is who a route that makes a page acts for, a registered
+// bot too. What they may do is asked where the page goes (mayUnder), and
+// nothing before it: a bot's token for writing names no other action.
+func (s *Server) coworkMaker(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+	return s.coworkIn(r, orgSlug, s.actor)
+}
+
+func (s *Server) coworkIn(r *http.Request, orgSlug apigen.Org, who func(*http.Request) (*user.User, error)) (*caller, error) {
 	if s.cowork == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "Cowork is not configured")
 	}
@@ -45,7 +55,11 @@ func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, wh
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.callerIn(r, orgGRN(orgSlug), u)
+	return s.callerIn(r, orgGRN(orgSlug), u)
+}
+
+func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, who func(*http.Request) (*user.User, error)) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, who)
 	if err != nil {
 		return nil, err
 	}
@@ -55,349 +69,175 @@ func (s *Server) coworkAs(r *http.Request, orgSlug apigen.Org, action string, wh
 	return c, nil
 }
 
-func drawerToAPI(d *document.Drawer) *apigen.CoworkDrawer {
-	if d == nil {
+// serviceTypeDocument is the GRN type of a Cowork page as the policy
+// service holds it: the entity Iam::Document, a child of the page above
+// it, or of its organization at the top (ADR-0373).
+const serviceTypeDocument = "document"
+
+// documentGRN names the entity of the page id of org. An ID that is no
+// page's is a page that is not there.
+func docOf(orgGRN grn.GRN, id string) grn.GRN {
+	return grn.New(orgGRN.Identifier, serviceTypeDocument, id)
+}
+
+func documentGRN(orgGRN grn.GRN, id string) (grn.GRN, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return grn.GRN{}, document.ErrUnknownNode
+	}
+	return grn.New(orgGRN.Identifier, serviceTypeDocument, id), nil
+}
+
+// coworkCallOn is coworkCall for a route on the page id: the action is
+// decided on the page, which holds what the pages above it and its own
+// shares give the caller, and not on the organization.
+func (s *Server) coworkCallOn(r *http.Request, orgSlug apigen.Org, action, id string) (*caller, error) {
+	return s.coworkOn(r, orgSlug, action, id, s.currentUser)
+}
+
+// coworkBotCallOn is coworkCallOn for a route a registered bot also
+// calls with its own credential. A bot's write is counted.
+func (s *Server) coworkBotCallOn(r *http.Request, orgSlug apigen.Org, action, id string) (*caller, error) {
+	c, err := s.coworkOn(r, orgSlug, action, id, s.actor)
+	if err != nil || action != org.ActionDocumentWrite {
+		return c, err
+	}
+	return c, s.admitBot(r.Context(), c)
+}
+
+// admitBot counts a write of a registered bot, and refuses the one past
+// what a bot writes in a minute (ADR-0380). A person's is not counted.
+func (s *Server) admitBot(ctx context.Context, c *caller) error {
+	if !isRegisteredBot(c.user) {
 		return nil
 	}
-	fields := make([]apigen.CoworkField, 0, len(d.Fields))
-	for _, f := range d.Fields {
-		out := apigen.CoworkField{Name: f.Name, Kind: apigen.CoworkFieldKind(f.Kind)}
-		if len(f.Options) > 0 {
-			opts := f.Options
-			out.Options = &opts
+	return s.cowork.AdmitBotWrite(ctx, c.org, c.user.GRN.String())
+}
+
+func (s *Server) coworkOn(r *http.Request, orgSlug apigen.Org, action, id string, who func(*http.Request) (*user.User, error)) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, who)
+	if err != nil {
+		return nil, err
+	}
+	return c, s.mayOn(r, c, id, action)
+}
+
+// mayOn refuses unless the caller holds action on the page id. A page
+// that is not there is not found where the caller may act on every page
+// of the organization, and refused otherwise, as every resource's is
+// (denial), so the answer does not tell a caller a page they may not
+// read exists.
+func (s *Server) mayOn(r *http.Request, c *caller, id, action string) error {
+	return s.mayAsked(r, c, id, action, nil)
+}
+
+// mayOnWhole is mayOn of the page id together with what is under it: a
+// share of the page alone lets nobody move it, delete it, bring it back
+// or put a page under it (ADR-0381 decision 5). Whoever holds the action
+// on the page alone is told so, since they read the page as one they may
+// edit.
+func (s *Server) mayOnWhole(r *http.Request, c *caller, id, action string) error {
+	refused := s.mayAsked(r, c, id, action, policydecision.WholePage())
+	if errorx.KindOf(refused) != errorx.KindPermissionDenied {
+		return refused
+	}
+	page, err := documentGRN(c.org, id)
+	if err != nil {
+		return err
+	}
+	alone, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, page, action)
+	switch {
+	case err != nil:
+		return err
+	case alone:
+		return document.ErrPageOnly
+	}
+	return refused
+}
+
+func (s *Server) mayAsked(r *http.Request, c *caller, id, action string, context map[string]string) error {
+	target, err := documentGRN(c.org, id)
+	if err != nil {
+		return err
+	}
+	if !c.user.OnBehalfOf.IsZero() {
+		// A bot's delegated token is held to what it was asked for
+		// (ADR-0374 decision 2).
+		if err := identity.RequireScope(c.user.Scope, action); err != nil {
+			return err
 		}
-		fields = append(fields, out)
 	}
-	t, v, tpl := apigen.CoworkNodeType(d.DefaultType), apigen.CoworkView(d.View), d.Template
-	return &apigen.CoworkDrawer{Fields: &fields, DefaultType: &t, View: &v, Template: &tpl}
+	d, err := s.asksIn(r, c, target, action, context)
+	if err != nil {
+		return err
+	}
+	if !d.Allowed {
+		return s.denial(r, c, c.org, target, action)
+	}
+	return nil
 }
 
-func drawerFromAPI(d *apigen.CoworkDrawer) *document.Drawer {
-	if d == nil {
-		return nil
+// mayUnder refuses unless the caller holds action where a page goes: on
+// the page parent, or on the organization for a page at the top.
+func (s *Server) mayUnder(r *http.Request, c *caller, parent, action string) error {
+	if parent == "" {
+		return s.authorize(r, c.org, c.user, action)
 	}
-	out := document.Drawer{Fields: []document.Field{}}
-	if d.Fields != nil {
-		for _, f := range *d.Fields {
-			field := document.Field{Name: f.Name, Kind: document.FieldKind(f.Kind)}
-			if f.Options != nil {
-				field.Options = *f.Options
-			}
-			out.Fields = append(out.Fields, field)
-		}
-	}
-	if d.DefaultType != nil {
-		out.DefaultType = document.NodeType(*d.DefaultType)
-	}
-	if d.Template != nil {
-		out.Template = *d.Template
-	}
-	if d.View != nil {
-		out.View = document.View(*d.View)
-	}
-	return &out
+	return s.mayOnWhole(r, c, parent, action)
 }
 
-func scheduleToAPI(sc *document.Schedule) *apigen.CoworkSchedule {
-	if sc == nil {
-		return nil
-	}
-	out := apigen.CoworkSchedule{Start: sc.Start, End: sc.End, Attendees: sc.Attendees, Room: optional(sc.Room)}
-	if out.Attendees == nil {
-		out.Attendees = []string{}
-	}
-	return &out
-}
-
-func scheduleFromAPI(sc *apigen.CoworkSchedule) *document.Schedule {
-	if sc == nil {
-		return nil
-	}
-	return &document.Schedule{Start: sc.Start, End: sc.End, Attendees: sc.Attendees, Room: chatQuery(sc.Room)}
-}
-
-func todoToAPI(td *document.Todo) *apigen.CoworkTodo {
-	if td == nil {
-		return nil
-	}
-	runs := make([]apigen.CoworkTodoRun, 0, len(td.Runs))
-	for _, r := range td.Runs {
-		runs = append(runs, apigen.CoworkTodoRun{Bot: r.Bot, At: r.At, Outcome: apigen.CoworkRunOutcome(r.Outcome), Note: optional(r.Note)})
-	}
-	return &apigen.CoworkTodo{
-		Assignee: optional(td.Assignee), Accountable: td.Accountable, Status: apigen.CoworkTodoStatus(td.Status),
-		Due: optional(td.Due), Runs: runs,
-	}
-}
-
-func todoFromAPI(td *apigen.CoworkTodoDraft) *document.Todo {
-	if td == nil {
-		return nil
-	}
-	out := document.Todo{Assignee: chatQuery(td.Assignee), Accountable: chatQuery(td.Accountable), Due: chatQuery(td.Due)}
-	if td.Status != nil {
-		out.Status = document.TodoStatus(*td.Status)
-	}
-	return &out
-}
-
-// nodeToAPI shows a node; withBody leaves the body out of a list.
-func nodeToAPI(n document.Node, withBody bool) apigen.CoworkNode {
-	props := apigen.CoworkProperties(n.Properties)
-	if props == nil {
-		props = apigen.CoworkProperties{}
-	}
-	out := apigen.CoworkNode{
-		Id: n.ID, Path: n.Path, Parent: n.Parent, Name: n.Name, Type: apigen.CoworkNodeType(n.Type),
-		Properties: props, Drawer: drawerToAPI(n.Drawer), TrashedFrom: n.TrashedFrom,
-		Schedule: scheduleToAPI(n.Schedule), Todo: todoToAPI(n.Todo), Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size,
-		CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt,
-	}
-	if n.Reserved != "" {
-		r := apigen.CoworkNodeReserved(n.Reserved)
-		out.Reserved = &r
-	}
-	if withBody {
-		body := n.Body
-		out.Body = &body
-	}
-	if n.File != nil {
-		out.File = &apigen.CoworkFile{MediaType: n.File.MediaType, Bytes: n.File.Bytes}
-	}
-	return out
-}
-
-func nodesToAPI(nodes []document.Node) []apigen.CoworkNode {
-	out := make([]apigen.CoworkNode, 0, len(nodes))
-	for _, n := range nodes {
-		out = append(out, nodeToAPI(n, false))
-	}
-	return out
-}
-
-func versionToAPI(v document.NodeVersion, withBody bool) apigen.CoworkNodeVersion {
-	props := apigen.CoworkProperties(v.Properties)
-	if props == nil {
-		props = apigen.CoworkProperties{}
-	}
-	out := apigen.CoworkNodeVersion{
-		Version: v.Version, Kind: apigen.CoworkNodeVersionKind(v.Kind), Path: v.Path, Properties: props,
-		Drawer: drawerToAPI(v.Drawer), Schedule: scheduleToAPI(v.Schedule), Todo: todoToAPI(v.Todo),
-		Editor: v.Editor, At: v.At,
-	}
-	if withBody {
-		body := v.Body
-		out.Body = &body
-	}
-	return out
-}
-
-// ListCoworkNodes lists the nodes in a drawer.
-func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkNodesParams) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	parent, err := document.CleanPath(chatQuery(params.Parent))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.ChildrenPerPage)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	nodes, err := s.cowork.Children(r.Context(), c.org, parent, p.Filter())
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	nodes, next := listfilter.Cut(nodes, p, func(n document.Node) listfilter.Cursor { return listfilter.Cursor{ID: n.Name} })
-	out := apigen.CoworkNodeList{Nodes: nodesToAPI(nodes), NextPageToken: next}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// CreateCoworkNode makes a node.
-func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var body apigen.CoworkNodeDraft
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, err)
-		return
-	}
-	d := draftFromAPI(body)
-	n, err := s.cowork.CreateNode(r.Context(), c.org, c.user.GRN.String(), d)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	s.wakeCowork(r.Context(), c, n, document.Wakes(nil, n))
-	writeJSON(w, http.StatusCreated, nodeToAPI(n, true))
-}
-
-// GetCoworkNode reads a node.
-func (s *Server) GetCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	n, err := s.cowork.Node(r.Context(), c.org, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, true))
-}
-
-// ChangeCoworkNode changes a node's body, properties or drawer.
-func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var body apigen.CoworkNodeChange
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, err)
-		return
-	}
-	// What the node said before is read to wake only whom the change
-	// newly calls on; one that cannot be read leaves the change to
-	// answer for itself.
-	before, beforeErr := s.cowork.Node(r.Context(), c.org, id)
-	ch := changeFromAPI(body)
-	n, err := s.cowork.ChangeNode(r.Context(), c.org, c.user.GRN.String(), id, ch)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if beforeErr == nil {
-		s.wakeCowork(r.Context(), c, n, document.Wakes(&before, n))
-	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, true))
-}
-
-// TrashCoworkNode moves a node to the trash.
-func (s *Server) TrashCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	n, err := s.cowork.TrashNode(r.Context(), c.org, c.user.GRN.String(), id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, false))
-}
-
-// MoveCoworkNode moves or renames a node.
-func (s *Server) MoveCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	var body apigen.CoworkNodeMove
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, err)
-		return
-	}
-	n, err := s.cowork.MoveNode(r.Context(), c.org, c.user.GRN.String(), id,
-		document.NodeMove{Parent: chatQuery(body.Parent), Name: chatQuery(body.Name)})
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, false))
-}
-
-// RestoreCoworkNode brings a node back from the trash.
-func (s *Server) RestoreCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	n, err := s.cowork.RestoreNode(r.Context(), c.org, c.user.GRN.String(), id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, false))
+// mayAsBot refuses unless the registered bot held holds action on the
+// page id: its credential is the whole of its authority (ADR-0294), and
+// a page it was not given is no page of its own. held is the party the
+// route resolved, so a delegated token is asked as the bot for its
+// owner and never as the bot alone (ADR-0374 decision 4).
+func (s *Server) mayAsBot(r *http.Request, org grn.GRN, held *user.User, id, action string) error {
+	c := &caller{org: org, user: held}
+	return s.mayOn(r, c, id, action)
 }
 
 // manages says whether the caller holds iam:document.manage. It is a
 // question whose denial is no attempt, so it is asked as a probe.
-func (s *Server) manages(r *http.Request, c *caller) (bool, error) {
-	return s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, c.org, org.ActionDocumentManage)
+func (s *Server) manages(r *http.Request, c *caller, id string) (bool, error) {
+	target, err := documentGRN(c.org, id)
+	if err != nil {
+		return false, err
+	}
+	return s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, target, org.ActionDocumentManage)
 }
 
 // PurgeCoworkNode deletes for good a node in the trash.
 func (s *Server) PurgeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	manager, err := s.manages(r, c)
+	checked, err := s.mayDeleteUnder(r, c, id, org.ActionDocumentManage)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.cowork.PurgeNode(r.Context(), c.org, c.user.GRN.String(), id, manager); err != nil {
+	manager, err := s.manages(r, c, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	ctx, raised := s.recording(r.Context())
+	if err := s.cowork.PurgeNode(ctx, c.org, c.user.GRN.String(), id, manager, checked); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
 		writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ListCoworkNodeVersions lists a node's versions.
-func (s *Server) ListCoworkNodeVersions(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	versions, err := s.cowork.Versions(r.Context(), c.org, id)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	out := apigen.CoworkNodeVersionList{Versions: make([]apigen.CoworkNodeVersion, 0, len(versions))}
-	for _, v := range versions {
-		out.Versions = append(out.Versions, versionToAPI(v, false))
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// GetCoworkNodeVersion reads one version of a node.
-func (s *Server) GetCoworkNodeVersion(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, version int) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	v, err := s.cowork.Version(r.Context(), c.org, id, version)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, versionToAPI(v, true))
-}
-
 // GetCoworkFile downloads a file node's file. Whatever type it claims,
 // it is served as opaque bytes and never rendered.
 func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -408,57 +248,12 @@ func (s *Server) GetCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug a
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": n.Name}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": n.Title}))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
-}
-
-// PutCoworkFile keeps a file in a file node.
-func (s *Server) PutCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, document.MaxFileBytes+1))
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeError(w, errBodyTooLarge)
-			return
-		}
-		writeError(w, errorx.Wrap(err, "request body", errorx.KindInvalidArgument))
-		return
-	}
-	n, err := s.cowork.PutFile(r.Context(), c.org, c.user.GRN.String(), id, data)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, false))
-}
-
-// SearchCowork searches the organization's Cowork.
-func (s *Server) SearchCowork(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.SearchCoworkParams) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	q, err := document.Query(params.Q)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	nodes, err := s.cowork.Search(r.Context(), c.org, chatQuery(params.Under), q)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
 }
 
 // GetCoworkUsage answers how much the organization's Cowork holds.
@@ -476,36 +271,6 @@ func (s *Server) GetCoworkUsage(w http.ResponseWriter, r *http.Request, orgSlug 
 	writeJSON(w, http.StatusOK, apigen.CoworkUsage{Bytes: used, Limit: document.SpaceLimitBytes})
 }
 
-// GetCoworkTree answers every node outside the trash and the memory.
-func (s *Server) GetCoworkTree(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	nodes, err := s.cowork.Tree(r.Context(), c.org)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
-}
-
-// ListCoworkPins answers the organization's pinned nodes.
-func (s *Server) ListCoworkPins(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	nodes, err := s.cowork.Pins(r.Context(), c.org)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
-}
-
 // PinCoworkNode pins a node.
 func (s *Server) PinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
 	s.pinCoworkNode(w, r, orgSlug, id, true)
@@ -517,7 +282,7 @@ func (s *Server) UnpinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug
 }
 
 func (s *Server) pinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, on bool) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentWrite)
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -529,60 +294,153 @@ func (s *Server) pinCoworkNode(w http.ResponseWriter, r *http.Request, orgSlug a
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ListMyCoworkSchedule answers the caller's schedules not over yet.
-func (s *Server) ListMyCoworkSchedule(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
+// sameSet says whether a and b hold the same IDs.
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
 	}
-	nodes, err := s.cowork.MySchedule(r.Context(), c.org, c.user.GRN.String(), time.Now())
-	if err != nil {
-		writeError(w, err)
-		return
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			return false
+		}
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
+	return true
 }
 
-// ListMyCoworkTodos answers the caller's to-dos not done.
-func (s *Server) ListMyCoworkTodos(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	c, err := s.coworkCall(r, orgSlug, org.ActionDocumentRead)
-	if err != nil {
-		writeError(w, err)
-		return
+// mayMove refuses unless the caller may write the page id and where it
+// goes: parent, the empty ID for the top. A move that changes which
+// restricted pages are above the page opens it to those the old ones
+// shut out, or shuts out those the new ones do, which is the page's
+// to decide: it asks for document.manage on the page and not for
+// document.write (ADR-0373). So does one that would give the caller more
+// on the page than they hold. It answers the restrictions it asked
+// about, which the move holds to in its own transaction.
+func (s *Server) mayMove(r *http.Request, c *caller, id string, m document.NodeMove) (document.NodeMove, error) {
+	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
+		return m, err
 	}
-	nodes, err := s.cowork.MyTodos(r.Context(), c.org, c.user.GRN.String())
-	if err != nil {
-		writeError(w, err)
-		return
+	if err := s.mayUnder(r, c, m.Parent, org.ActionDocumentWrite); err != nil {
+		return m, err
 	}
-	writeJSON(w, http.StatusOK, apigen.CoworkNodeList{Nodes: nodesToAPI(nodes)})
+	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil {
+		return m, err
+	}
+	if m.Left, m.Joined, err = s.mayReach(r, c, id, n.Parent, m.Parent); err != nil {
+		return m, err
+	}
+	if m.Parent == n.Parent {
+		return m, nil
+	}
+	return m, s.mayGain(r, c, n, m.Parent)
 }
 
-// RecordCoworkTodoRun records a run of the registered bot that presents
-// its credential on the to-do assigned to it. The credential is the
-// whole of its authority, as for its chat (ADR-0294).
-func (s *Server) RecordCoworkTodoRun(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, id apigen.CoworkNodeID) {
-	if s.cowork == nil {
-		writeError(w, errorx.New(errorx.KindUnavailable, "Cowork is not configured"))
-		return
+// mayGain refuses a move of n under to that would raise the caller's own
+// role on it or on a page under it (ADR-0373). Every share, default and
+// role that reaches the page with what is under it is a permit on it, so
+// whoever moves it, who writes it so, can gain only manage, from the page
+// it goes under. A page shared only to those listed, and what is under
+// it, gives what its list does wherever it stands, and at the top nothing
+// is given that is not given everywhere.
+func (s *Server) mayGain(r *http.Request, c *caller, n document.Node, to string) error {
+	if to == "" {
+		return nil
 	}
-	held, err := s.botCall(r, orgSlug, bot, org.ActionDocumentWrite)
+	gains, err := s.manages(r, c, to)
+	if err != nil || !gains {
+		return err
+	}
+	listed, err := s.cowork.ListedAbove(r.Context(), c.org, n.ID)
+	if err != nil || slices.Contains(listed, n.ID) {
+		return err
+	}
+	held, err := s.manages(r, c, n.ID)
+	if err == nil && !held {
+		err = document.ErrMoveGains
+	}
+	return err
+}
+
+// mayReach asks for document.manage on the page id where the restricted
+// pages above its place from differ from those above to, and answers
+// both.
+func (s *Server) mayReach(r *http.Request, c *caller, id, from, to string) (was, now []string, err error) {
+	if was, err = s.cowork.ListedAbove(r.Context(), c.org, from); err != nil {
+		return nil, nil, err
+	}
+	if now, err = s.cowork.ListedAbove(r.Context(), c.org, to); err != nil {
+		return nil, nil, err
+	}
+	if sameSet(was, now) {
+		return was, now, nil
+	}
+	return was, now, s.mayOn(r, c, id, org.ActionDocumentManage)
+}
+
+// mayRestore refuses unless the caller may write the page id, and, where
+// its parent is in the trash too, so that it comes back at the top, may
+// make a page at the top and, if the restricted pages above it were
+// others, manage it. It answers what it asked about, which the restore
+// holds to in its own transaction.
+func (s *Server) mayRestore(r *http.Request, c *caller, id string) (document.NodeRestore, error) {
+	var asked document.NodeRestore
+	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
+		return asked, err
+	}
+	n, err := s.cowork.Node(r.Context(), c.org, id)
+	if err != nil || n.Parent == "" {
+		return asked, err
+	}
+	p, err := s.cowork.Node(r.Context(), c.org, n.Parent)
 	if err != nil {
-		writeError(w, err)
-		return
+		return asked, err
 	}
-	var body apigen.CoworkTodoRunReport
-	if err := decodeJSON(r, &body); err != nil {
-		writeError(w, err)
-		return
+	if p.TrashedAt == nil {
+		return asked, nil
 	}
-	n, err := s.cowork.RecordRun(r.Context(), orgGRN(orgSlug), held.String(), id, document.TodoRun{
-		At: time.Now(), Outcome: document.RunOutcome(body.Outcome), Note: chatQuery(body.Note),
+	if err := s.mayUnder(r, c, "", org.ActionDocumentWrite); err != nil {
+		return asked, err
+	}
+	asked.ToTop = true
+	asked.Left, _, err = s.mayReach(r, c, id, n.Parent, "")
+	return asked, err
+}
+
+// mayDeleteUnder refuses unless the caller may write the page id with
+// what is under it, and holds action on every page there shared only to
+// those listed: a subtree that goes to the trash or is purged takes them
+// with it, and a page the caller may not write, or for a purge manage,
+// or has by a share of it alone, is not theirs to delete. Who purges a
+// page they wrote needs no more on it than to write it; the purge itself
+// holds to that. The answer names no title. It answers the set it asked
+// about, which the delete holds to in its own transaction, and refuses
+// where that is another.
+func (s *Server) mayDeleteUnder(r *http.Request, c *caller, id, action string) ([]string, error) {
+	if err := s.mayOnWhole(r, c, id, org.ActionDocumentWrite); err != nil {
+		return nil, err
+	}
+	listed, err := s.cowork.ListedUnder(r.Context(), c.org, id)
+	if err != nil || len(listed) == 0 {
+		return nil, err
+	}
+	kept, err := visibleIn(s, r, c, action, policydecision.WholePage(), listed, func(id string) grn.GRN { return docOf(c.org, id) })
+	if err != nil {
+		return nil, err
+	}
+	if len(kept) != len(listed) {
+		return nil, errorx.New(errorx.KindPermissionDenied, "it is, or holds, a page you may not delete")
+	}
+	return listed, nil
+}
+
+// reads says whether the policy service lets who read the page, a
+// question whose denial is no attempt.
+func (s *Server) reads(ctx context.Context, who, page grn.GRN) (bool, error) {
+	d, err := s.decisions.Evaluate(ctx, policydecision.Question{
+		Subject: who, Action: org.ActionDocumentRead, Resource: page, Probe: true,
 	})
 	if err != nil {
-		writeError(w, err)
-		return
+		return false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
 	}
-	writeJSON(w, http.StatusOK, nodeToAPI(n, false))
+	return d.Allowed, nil
 }

@@ -187,24 +187,12 @@ export {
 } from "./api/presence-writes";
 export {
   changeCoworkBody,
-  changeCoworkSchedule,
-  changeCoworkTodo,
-  createCoworkNode,
   pinCoworkNode,
   purgeCoworkNode,
-  renameCoworkNode,
   restoreCoworkNode,
-  trashCoworkNode,
   unpinCoworkNode,
 } from "./api/cowork-writes";
-export {
-  changeSharedPage,
-  commentCoworkNode,
-  commentSharedPage,
-  publishCoworkNode,
-  setCoworkShares,
-  unpublishCoworkNode,
-} from "./api/cowork-sharing-writes";
+export { changeSharedPage } from "./api/cowork-sharing-writes";
 export {
   addProductItem,
   addProductProcess,
@@ -222,3 +210,50 @@ export {
   sayInOrder,
   withdrawOrder,
 } from "./api/store-writes";
+// The shared Cowork screens' port is a client module over the page
+// actions, so it is reached from here as they are (ADR-0370).
+export {
+  answered,
+  createTaskPort,
+  TASK_CHANGED,
+  TaskError,
+  telling,
+} from "./api/cowork-tasks";
+export {
+  listMyDoneTasks,
+  listMyNotices,
+  listMyTasks,
+  markNoticesRead,
+  tasksServed,
+  type NoticeList,
+  type TaskList,
+} from "./api/cowork-tasks-reads";
+export { deferTask, resumeTask } from "./api/cowork-tasks-writes";
+export { taskModel, type WireTask } from "./api/cowork-task-model";
+export {
+  dropDraft,
+  forgetKept,
+  keepCard,
+  keepDraft,
+  readCards,
+  readDrafts,
+} from "./api/task-storage";
+export {
+  createCoworkPort,
+  CoworkError,
+  type WebCoworkPort,
+} from "./api/cowork-port";
+export { commentMethods } from "./api/cowork-comments";
+export { commentsServedOn, readSharedPage } from "./api/cowork-comment-actions";
+export { dropUnsent } from "./api/cowork-unsent";
+export { inTime } from "./api/cowork-wait";
+export { readSharedLines } from "./api/cowork-shared-model";
+export {
+  isBuiltin,
+  readProps,
+  readTree,
+  withBuiltins,
+  type Builtin,
+  type WirePage,
+  type WireSheet,
+} from "./api/cowork-model";

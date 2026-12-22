@@ -3,20 +3,3 @@
 //   sqlc v1.31.1
 
 package db
-
-import (
-	"github.com/jackc/pgx/v5/pgtype"
-)
-
-type CoworkCopy struct {
-	ID        pgtype.UUID
-	OwnerGrn  string
-	Source    string
-	Name      string
-	Body      string
-	Version   int32
-	EditorGrn string
-	Size      int64
-	ChangedAt pgtype.Timestamptz
-	SyncedAt  pgtype.Timestamptz
-}

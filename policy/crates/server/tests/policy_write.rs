@@ -956,6 +956,70 @@ async fn a_write_with_no_writer_is_for_a_memberships_role_link_alone(pool: PgPoo
     );
 }
 
+const LEE_READS_PLAN: &str = r#"permit (
+    principal == Iam::User::"grn:acme/iam/user/lee",
+    action in [Iam::Action::"document.read"],
+    resource in Iam::Document::"grn:acme/iam/document/plan"
+);"#;
+
+const PLAN_IS_LISTED: &str = r#"forbid (
+    principal,
+    action,
+    resource in Iam::Document::"grn:acme/iam/document/plan"
+) unless { principal in Iam::Listing::"grn:acme/iam/listing/plan" };"#;
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_policy_under_doc_is_the_platforms_alone_and_a_permit_of_it_is_written_and_activated_with_no_writer(
+    pool: PgPool,
+) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+
+    service
+        .create(None, "doc-share-view-1", permit(LEE_READS_PLAN))
+        .await
+        .unwrap();
+    service.activate(None, "doc-share-view-1").await.unwrap();
+    service
+        .create(None, "doc-listed-1", guardrail(PLAN_IS_LISTED))
+        .await
+        .unwrap();
+    service.activate(None, "doc-listed-1").await.unwrap();
+    service.delete(None, "doc-share-view-1").await.unwrap();
+
+    refused(
+        service
+            .create(Some(OWEN), "doc-share-view-2", permit(LEE_READS_PLAN))
+            .await,
+        Code::PermissionDenied,
+    );
+    refused(
+        service
+            .create(Some(OWEN), "doc-listed-2", guardrail(PLAN_IS_LISTED))
+            .await,
+        Code::PermissionDenied,
+    );
+    refused(
+        service.delete(Some(OWEN), "doc-listed-1").await,
+        Code::PermissionDenied,
+    );
+    refused(
+        service
+            .create(None, "share-view-3", permit(LEE_READS_PLAN))
+            .await,
+        Code::PermissionDenied,
+    );
+    service
+        .create(Some(OWEN), "kept-p", permit(LEE_READS_PLAN))
+        .await
+        .unwrap();
+    refused(
+        service.activate(None, "kept-p").await,
+        Code::PermissionDenied,
+    );
+}
+
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_scoped_caller_is_refused_every_write(pool: PgPool) {

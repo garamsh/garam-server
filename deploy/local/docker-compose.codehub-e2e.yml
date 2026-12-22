@@ -50,6 +50,7 @@ services:
       GARAM_POLICY_TOKEN_ISSUER: *issuer
       GARAM_POLICY_SIGNING_KEY_FILE: /keys/signing.pem
       GARAM_IDENTITY_SERVICE_KEYS_FILE: /keys/service-keys.json
+      GARAM_COWORK_DEV_KEY_FILE: /keys/kek.hex
       GARAM_POLICY_ADDR: policy:8443
       GARAM_POLICY_CA_FILE: /policy-tls/tls.crt
       GARAM_MACHINE_TOKEN_URL: https://machine:8443/oauth/token

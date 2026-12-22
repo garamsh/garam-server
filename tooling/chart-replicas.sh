@@ -4,7 +4,8 @@
 # PodDisruptionBudget of `maxUnavailable: 1`, a spread over Nodes
 # (`maxSkew: 1`, `kubernetes.io/hostname`, `DoNotSchedule`) selecting
 # the workload's own pods, a `RollingUpdate` with `maxUnavailable: 0`
-# and `maxSurge: 1`, and a headless policy Service. Each is a line a
+# and `maxSurge: 1`, and a headless policy Service; and that
+# `api.recreate` turns the api alone to `Recreate` (ADR-0379). Each is a line a
 # render carries and a template edit can drop without any other check
 # noticing: the pods still run, one replica at a time.
 #
@@ -65,4 +66,9 @@ for values in "$CHART_DEFAULT_VALUES" "$CHART_FULL_VALUES"; do
 		|| { echo "chart-replicas: $n: the policy Service is not headless"; exit 1; }
 	echo "chart-replicas: $n — 5 workloads at their counts, each with a budget, a spread and a rolling update; the policy Service headless"
 done
+$HELM template garam "$CHART_DIR" --values "$CHART_DEFAULT_VALUES" --set api.recreate=true >"$out/raw"
+test "$(awk '/^---$/ { d = 0 } /^  name: garam-api$/ { d = 1 } /^    type: Recreate$/ && d { a++ } /type: Recreate/ { n++ } END { print a "/" n }' "$out/raw")" = 1/1 \
+	&& test "$(grep -c '^      maxSurge: 1$' "$out/raw")" -eq 4 \
+	|| { echo "chart-replicas: api.recreate does not recreate the api and roll the other 4"; exit 1; }
+echo "chart-replicas: api.recreate — the api recreates and the other 4 roll"
 test "$checked" -eq 10 || { echo "chart-replicas: $checked workloads read, expected 10"; exit 1; }

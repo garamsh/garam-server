@@ -523,6 +523,17 @@ func (q *Queries) LockActiveRegisteredBot(ctx context.Context, grn string) (stri
 	return grn_2, err
 }
 
+const lockBotPages = `-- name: LockBotPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended(b.org_grn, 0)) FROM registered_bots b WHERE b.grn = $1::text
+`
+
+// LockPages in internal/org for the organization of a bot: what is
+// shared with it goes as it ends, under this lock.
+func (q *Queries) LockBotPages(ctx context.Context, grn string) error {
+	_, err := q.db.Exec(ctx, lockBotPages, grn)
+	return err
+}
+
 const markRegisteredBotTraceFull = `-- name: MarkRegisteredBotTraceFull :exec
 UPDATE registered_bots SET trace_full_at = COALESCE(trace_full_at, now()) WHERE grn = $1
 `

@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// pgProxy forwards TCP to the test database. What travels through it is
-// unaltered Postgres traffic, so a connection made through it is a real
-// one: cut ends it the way a failover ends one, and nothing connects
-// again until mend.
+// pgProxy forwards TCP to the test database, or to the OpenBao beside
+// it. What travels through it is unaltered, so a connection made
+// through it is a real one: cut ends it the way a failover ends one,
+// and nothing connects again until mend.
 type pgProxy struct {
 	listener net.Listener
 	mu       sync.Mutex
@@ -126,7 +126,7 @@ func requireListenerSessions(t *testing.T, p *pgxpool.Pool, appName, channel str
 	require.Eventually(t, func() bool {
 		var sessions int
 		err := p.QueryRow(context.Background(),
-			`SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 AND query = $2`,
+			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND application_name = $1 AND query = $2`,
 			appName, "LISTEN "+channel).Scan(&sessions)
 		return err == nil && sessions == want
 	}, 10*time.Second, 20*time.Millisecond, "postgres should report %d session(s) listening on %s", want, channel)

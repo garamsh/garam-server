@@ -63,6 +63,13 @@ func (p *pendingStore) TeamLinkState(_ context.Context, id string) (policyfeed.L
 	return p.LinkState(context.Background(), "", "")
 }
 
+// DocumentAccessState answers as LinkState does, and records the access
+// it was asked about where ScopedLinkState records the owner.
+func (p *pendingStore) DocumentAccessState(_ context.Context, id string) (policyfeed.LinkState, error) {
+	p.owner = id
+	return p.LinkState(context.Background(), "", "")
+}
+
 // EntityPending reports a mark for the first `pending` reads, as
 // LinkState does, and records the entity it was asked about.
 func (p *pendingStore) EntityPending(_ context.Context, e policyfeed.Entity) (bool, error) {

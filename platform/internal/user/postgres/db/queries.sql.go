@@ -100,6 +100,20 @@ func (q *Queries) ListUsersByGRNs(ctx context.Context, grns []string) ([]User, e
 	return items, nil
 }
 
+const lockUserPages = `-- name: LockUserPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0))
+FROM (SELECT m.org_grn FROM org_members m WHERE m.user_grn = $1::text ORDER BY m.org_grn) o
+`
+
+// Takes the lock on the pages of every organization the user is in, in
+// one order, before the deletion takes a row: the memberships that go with
+// the user take it (cowork_keep_a_manager), after the user is marked for
+// the policy feed, and a page's list marks them the other way round.
+func (q *Queries) LockUserPages(ctx context.Context, grn string) error {
+	_, err := q.db.Exec(ctx, lockUserPages, grn)
+	return err
+}
+
 const searchUsersByGRNs = `-- name: SearchUsersByGRNs :many
 SELECT grn, nickname, policies, created_at, updated_at, preferences FROM users
 WHERE grn = ANY($1::text[])

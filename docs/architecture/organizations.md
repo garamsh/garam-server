@@ -354,7 +354,12 @@ went ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-k
 
 Accepted and not built: [ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
 replaces the list below once its migrations land. Until then, the list
-below is the Cowork. What it decides:
+below is the Cowork, except that access is decided per page by the
+policy service ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md), [authz.md](./authz.md)) and an
+organization's `coworkDefaultRole` is the role its members hold on a
+page nothing narrows, and that what a page says is sealed
+([ADR-0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md),
+`platform/internal/document/seal`). What it decides:
 
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,
@@ -373,9 +378,15 @@ below is the Cowork. What it decides:
   An organization sets the role its members hold by default.
 - Every edit lands at once. Versions record who changed what and why,
   and a page or a subtree goes back to a version, or one principal's
-  changes since it are taken back, as new changes.
-- Rows written before it start at key version 0; a release seals them
-  and reports what is left, and a later migration refuses version 0.
+  changes since it are taken back, as new changes. This is built
+  ([ADR-0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)),
+  and the list below has it.
+- Rows written before it start at key version 0; every `serve api`
+  process seals them and reports what is left, and a later migration
+  refuses version 0. That migration is not built, so a row at version 0
+  is still read.
+- While OpenBao cannot be reached, a space whose key a process has
+  opened goes on; anything else answers 503 and writes nothing.
 
 - A node is a `drawer`, `page`, `chat_room`, `schedule`, `todo`, `file`
   or `canvas` at a path unique in the organization; a rename is a move.
@@ -388,15 +399,68 @@ below is the Cowork. What it decides:
   the memory, but for a holder of `iam:bot.watch` on a bot, its owner
   through the bot-owner role, reading its drawer
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
-- Every change is a version, merged over the version it was written on.
+- Every change is merged over the version it was written on, and is a
+  row of its own in `cowork_changes`: who, when, the item, revert or
+  take-back it was for, a note, and what stood before
+  ([ADR-0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md),
+  `platform/migrations/000185_cowork_versions.up.sql`).
+  - Body, property and sheet changes gather in one automatic version
+    for five minutes or 50 changed blocks; a version can be named, and
+    a name closes it. Any other change is a version of its own.
+  - A page, or a page and those under it, goes back to a version or a
+    moment, refused whole where it would change a page the caller may
+    not write. One principal's changes since a version are taken back,
+    leaving what others changed after. Both are new changes. A page of
+    a bot's memory goes back the same way, for the bot and for a holder
+    of `iam:bot.watch` on it.
+  - Updates and their checkpoints are deleted after 30 days, every hour
+    by each API process, so one principal's changes are taken back that
+    far. Versions and the rows of `cowork_changes` stay.
+  - `cowork_page_bytes` counts what each page holds, kept by triggers in
+    the transaction that writes, and an organization's use is their sum.
+  - A block is a line of the body, named by the Yjs item ID of the line
+    break that opens it, `first` for the first line. A bot edits by
+    block; another bot's edit of the block within three minutes is told
+    when to retry, and a person's is never refused. A bot writes at
+    most 60 times a minute in an organization.
+  - Someone else's change that newly mentions or assigns a person, sets
+    an item they answer for to `review`, or finishes a task they asked
+    for is one notice for each page (`listMyCoworkNotices`), unread
+    until they mark it. It keeps no title; the title is opened for a
+    person who may still read the page.
+- A page with an assignee is a task
+  ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md),
+  `platform/internal/document/task.go`,
+  `platform/migrations/000187_cowork_tasks.up.sql`). The rules are
+  garam's `lib/cowork`.
+  - It changes by moves, and a status or an assignee set as a value or
+    by a revert is recorded as one. What it waits on (`next`), who asked
+    for it (`requested_by`) and what it is from (`origin`) are written
+    by the server alone.
+  - A question is sent with a move and is not changed. The first answer
+    stands. A change of the assignee takes back every open one.
+  - Moves, questions and answers are sealed under the page's key. The
+    index holds the principals of a task, when it last moved and when it
+    was done, and says neither which of them is the assignee nor any
+    other status.
+  - Giving a task shares its page alone with an assignee who may not
+    write it, and needs `document.manage` for that, in a revert and a
+    take-back too ([authz.md](./authz.md)). A task under no page is shared with its
+    maker and its assignee alone.
+  - The tasks that name a person in all their organizations are one
+    list, and their notices another. Both leave out a page they may not
+    read, and count without it. No change of a page wakes a bot, which
+    reads its own lists, and a task is no meeting whatever its `when`
+    holds.
 - A page's and a canvas's content is also Yjs state, kept beside the
-  node and folded after 200 updates; the body stays its text. People
+  node and folded after 500 updates or ten minutes without one, the
+  updates kept; the body stays its text. People
   editing on screen exchange Yjs updates, so two changing one paragraph
   both keep their work, and an editor that comes back is sent what it
   missed by its state vector. A whole text written over a version, as a
   bot, the CLI or an import writes, is merged as before and made one
-  update. An editor's pushes make one version a minute, and a write over
-  a version they took over is refused as a conflict. The platform runs
+  update, and one over a version an editor's pushes took over is merged
+  too. The platform runs
   the Yjs reference in goja, from the bundle `platform/yjs` builds
   ([ADR-0338](./adr/0338-an-organizations-pages-and-canvases-keep-their-content-as-yjs-state-run-in-goja-and-a-whole-text-write-is-merged-into-one-update.md),
   `platform/migrations/000151_cowork_live.up.sql`).
@@ -404,14 +468,15 @@ below is the Cowork. What it decides:
   each needing `iam:document.write`: join answers the whole state and
   its revision, push merges one update, catch-up answers what a state
   vector lacks, and a server-sent stream carries every later update with
-  its revision. Each update is announced over Postgres LISTEN/NOTIFY from
-  the transaction that kept it, naming only the node and the revision, so
-  a stream in any process reads the update from the table and a bot's
-  whole-text write reaches it as one update. The stream replays nothing
-  and drops for a reader that falls behind; the editor reads the
-  revisions and catches up. Only a page or a canvas is edited live
-  (`cowork.not_live`), and an update that does not apply is refused
-  (`cowork.live_update`).
+  its revision, the blocks a bot is writing and the pages that changed,
+  neither with any text. Each update is announced over Postgres
+  LISTEN/NOTIFY from the transaction that kept it, naming only the node
+  and the revision, so a stream in any process reads the update from the
+  table and a bot's whole-text write reaches it as one update. The
+  stream replays nothing and drops for a reader that falls behind; the
+  editor reads the revisions and catches up. Only a page or a canvas is
+  edited live (`cowork.not_live`), and an update that does not apply is
+  refused (`cowork.live_update`).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
 - A file node keeps one file of up to 8 MiB, and the Cowork holds at most
@@ -451,8 +516,8 @@ below is the Cowork. What it decides:
   it alone writes and whoever holds `iam:bot.watch` on it reads; its
   owner holds that through the bot-owner role. A body links
   `[name](node:<id>)` and mentions `[@name](person:<GRN>)`;
-  `listCoworkBacklinks` answers the nodes linking one, and a write or a
-  meeting's start mails each registered bot it newly calls on; a to-do
+  `listCoworkBacklinks` answers the nodes linking one, and a meeting's
+  start mails each registered bot it calls on; a to-do
   a bot writes keeps its assignee accountable, the bot itself where it
   names no assignee
   ([ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md),
@@ -465,10 +530,11 @@ below is the Cowork. What it decides:
   ([ADR-0298](./adr/0298-a-cowork-body-links-a-node-by-id-and-mentions-someone-by-id-as-markdown-links-typed-with-hash-and-at-and-every-node-lists-what-links-it.md),
   `platform/migrations/000128_cowork_backlinks.up.sql`).
 - A page, a schedule or a to-do is shared with up to 50 members or
-  active bots of the sharer's organizations, each to comment (the
+  active bots of the sharer's organizations, those an organization runs
+  itself among them, each to comment (the
   default) or to edit; an organization's page is also published at a
   public link (`/v1/published/{token}`, drawn in the console at
-  `/p/{token}`) until unpublished, and comments sit beside it. A
+  `/p/{token}`) until unpublished. A
   personal page is shared through a copy the person's PC keeps here
   while it is shared, counted against their limit (100 MiB for now)
   and deleted with the last share; recipients read, comment on and
@@ -477,6 +543,15 @@ below is the Cowork. What it decides:
   sanitized HTML; a PDF is the HTML printed
   ([ADR-0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md),
   `platform/migrations/000129_cowork_sharing.up.sql`).
+- What is said about a page or a shared copy is conversations: a first
+  comment, on words of the page or on the page as a whole, with one
+  level of replies, open or resolved. The words are found again after
+  every edit, and where they are gone their quote stays. A comment
+  tells whom it mentions and a reply everyone else who wrote in the
+  conversation, people and bots, each only where they may read the
+  page; it mails nobody and wakes no bot
+  ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md),
+  `platform/migrations/000188_cowork_comments.up.sql`).
 
 ### Presence and work
 
@@ -511,7 +586,8 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   platform with one delivery for each member and no outbound email. A
   member who joins later does not read it, one who leaves keeps what they
   were sent, and a member reads their own mail from every organization
-  without a permission, in the desktop Inbox and in the console's Mail screen
+  without a permission, beside what Cowork pages tell them, in the
+  desktop Inbox and in the console's Mail screen
 ([ADR-0308](./adr/0308-a-member-reads-the-mail-an-administrator-sent-to-every-member-in-the-desktop-inbox-as-a-notification-and-in-a-console-screen-under-people.md)). The access log of every registered bot of the
   organization is one read under `iam:bot.register`, newest first with a
   limit of 100 at most
@@ -554,6 +630,11 @@ an order against it is an item at its first process plus a record
   narrows that with a forbid, a bot places an order for itself and reads
   only its own, and the platform mails a process's owners when an item
   reaches it ([ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md)).
+  A bot's delegated token reaches no order: no action of the catalogue
+  names an order a bot places as itself, and `iam:product.order` is a
+  person's, for an organization
+  ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)
+  decision 2).
 - An organization sets the limits on the orders its products receive: how
   many a calendar month in UTC, withdrawn orders included, how many one
   person places against it in 24 hours, and how many hours its bots spend

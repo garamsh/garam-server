@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/garamsh/garam/lib/cowork"
 )
 
 // A body refers to a node and mentions a person or a bot as markdown
@@ -33,8 +35,25 @@ func references(body, scheme string) []string {
 	return out
 }
 
-// Links answers the identifiers of the nodes a body links.
-func Links(body string) []string { return references(body, nodeScheme) }
+// viewReference is a markdown link to a view of a page,
+// `[title](view:<page>/<view>)`, which links the page too.
+var viewReference = regexp.MustCompile(`\]\(view:([^/)\s]+)/[^)\s]*\)`)
+
+// Links answers the identifiers of the pages a body links, by a page
+// link or by a view link, in the order they first stand.
+func Links(body string) []string {
+	out := references(body, nodeScheme)
+	for _, m := range viewReference.FindAllStringSubmatch(body, -1) {
+		if !slices.Contains(out, m[1]) {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// NodeLinks answers the identifiers of the pages a body names by a page
+// link alone, the first named first: a task's line is one.
+func NodeLinks(body string) []string { return references(body, nodeScheme) }
 
 // Mentions answers the people and bots a body mentions.
 func Mentions(body string) []string { return references(body, personScheme) }
@@ -50,122 +69,43 @@ var linkText = strings.NewReplacer("[", "", "]", "", "\n", " ", "\r", "")
 // LinkTo is the markdown that links the node id named name.
 func LinkTo(name, id string) string { return "[" + linkText.Replace(name) + "]" + LinkTarget(id) }
 
-// Named answers the text a node's properties hold, one value or a
-// list's each: a person field's people among them.
-func Named(p Properties) []string {
-	out := []string{}
-	add := func(v any) {
-		if s, ok := v.(string); ok && s != "" && !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	for _, v := range p {
-		if list, ok := v.([]any); ok {
-			for _, each := range list {
-				add(each)
-			}
-			continue
-		}
-		add(v)
-	}
-	slices.Sort(out)
-	return out
-}
-
-// WakeReason is why a change to a node calls on someone.
-type WakeReason string
-
-// The reasons a node wakes a bot.
-const (
-	// WakeMentioned is a body that mentions them where it did not.
-	WakeMentioned WakeReason = "mentioned"
-	// WakeAssigned is a to-do or a meeting whose properties name them
-	// where they did not.
-	WakeAssigned WakeReason = "assigned"
-	// WakeStarts is a meeting whose time came.
-	WakeStarts WakeReason = "starts"
-)
-
-// Wake is one who a node calls on, and why. Who is whatever the
-// node names; the caller wakes those of them that are bots.
-type Wake struct {
-	Who    string
-	Reason WakeReason
-}
-
-// Wakes answers who a node written as after calls on that it did not
-// as before, nil for a new node: whom its body newly mentions, and,
-// for a to-do or a meeting, whom its properties newly name. Nobody is
-// called on twice, and the editor never.
-func Wakes(before *Node, after Node) []Wake {
-	var was Node
-	if before != nil {
-		was = *before
-	}
-	out := []Wake{}
-	seen := map[string]bool{after.Editor: true}
-	add := func(who string, why WakeReason) {
-		if !seen[who] {
-			seen[who] = true
-			out = append(out, Wake{Who: who, Reason: why})
-		}
-	}
-	had := Mentions(was.Body)
-	for _, who := range Mentions(after.Body) {
-		if !slices.Contains(had, who) {
-			add(who, WakeMentioned)
-		}
-	}
-	if after.Type == NodeTodo || after.Type == NodeSchedule {
-		had := CalledOn(was)
-		for _, who := range CalledOn(after) {
-			if !slices.Contains(had, who) {
-				add(who, WakeAssigned)
-			}
+// newly answers those of now that are not in was, without editor.
+func newly(was, now []string, editor string) []string {
+	var out []string
+	for _, who := range now {
+		if who != "" && who != editor && !slices.Contains(was, who) && !slices.Contains(out, who) {
+			out = append(out, who)
 		}
 	}
 	return out
 }
 
-// CalledOn answers whom a schedule or a to-do calls on: what its
-// properties name, a schedule's attendees and a to-do's assignee
-// (ADR-0294), each once and sorted.
+// CalledOn answers whom a page calls on: its assignee and its
+// attendees, each once and sorted (ADR-0294).
 func CalledOn(n Node) []string {
-	out := Named(n.Properties)
+	v := n.Built()
+	out := []string{}
 	add := func(who string) {
 		if who != "" && !slices.Contains(out, who) {
 			out = append(out, who)
 		}
 	}
-	if n.Schedule != nil {
-		for _, who := range n.Schedule.Attendees {
-			add(who)
-		}
-	}
-	if n.Todo != nil {
-		add(n.Todo.Assignee)
+	add(v[cowork.PropertyAssignee].String())
+	for _, who := range v[cowork.PropertyAttendees].People() {
+		add(who)
 	}
 	slices.Sort(out)
 	return out
 }
 
-// Starts answers when a meeting begins: its schedule's start where it
-// keeps one (ADR-0294), otherwise the earliest of its properties that
-// holds a time of day (a date alone is none), and false for a node that
-// is no meeting or holds none.
+// Starts answers when a meeting begins: the start of its `when` value
+// where that holds a time of day (a day alone is none), and false for
+// a page that is no meeting. A task is none, whatever its `when`, so it
+// wakes no bot (garam ADR-0377 decision 12).
 func Starts(n Node) (time.Time, bool) {
-	if n.Type != NodeSchedule {
+	when := n.Built()[cowork.PropertyWhen]
+	if TaskOf(n).Is() || when.Empty() || when.Date().Day {
 		return time.Time{}, false
 	}
-	if n.Schedule != nil && !n.Schedule.Start.IsZero() {
-		return n.Schedule.Start, true
-	}
-	var first time.Time
-	for _, v := range Named(n.Properties) {
-		at, err := time.Parse(time.RFC3339, v)
-		if err == nil && (first.IsZero() || at.Before(first)) {
-			first = at
-		}
-	}
-	return first, !first.IsZero()
+	return when.Date().Start, true
 }

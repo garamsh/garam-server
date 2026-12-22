@@ -14,10 +14,31 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ConnectionTokenTokenType.
+const (
+	Bearer ConnectionTokenTokenType = "Bearer"
+	DPoP   ConnectionTokenTokenType = "DPoP"
+)
+
+// Valid indicates whether the value is a known member of the ConnectionTokenTokenType enum.
+func (e ConnectionTokenTokenType) Valid() bool {
+	switch e {
+	case Bearer:
+		return true
+	case DPoP:
+		return true
+	default:
+		return false
+	}
+}
+
 // Change defines model for Change.
 type Change struct {
-	Generation int    `json:"generation"`
-	Id         string `json:"id"`
+	Generation int `json:"generation"`
+
+	// Grn The GRN of the declared resource, grn:<org>/iam/<kind, lower case>/<identifier> (release 0.18.0, DECL-19). Present on apply. For a Bot it is the Bot's GRN, whose identifier the server may have drawn itself, and id stays the declaration identifier the organization gave: an alias.
+	Grn *Grn   `json:"grn,omitempty"`
+	Id  string `json:"id"`
 
 	// Object Present on apply, absent on delete.
 	Object *DeclaredObject `json:"object,omitempty"`
@@ -39,7 +60,16 @@ type ConnectionToken struct {
 		Scheme string `json:"scheme"`
 	} `json:"header"`
 	Hosts []string `json:"hosts"`
+
+	// TokenType DPoP where the token is bound to the request's proofJwk (cnf.jkt), Bearer or absent where it is not (release 0.18.0, CTOK-7). A client compares it without case.
+	TokenType *ConnectionTokenTokenType `json:"tokenType,omitempty"`
+
+	// UserAgentComment The comment the gateway appends to the User-Agent of each request it puts the token in; absent for none (release 0.18.0, CTOK-8).
+	UserAgentComment *string `json:"userAgentComment,omitempty"`
 }
+
+// ConnectionTokenTokenType DPoP where the token is bound to the request's proofJwk (cnf.jkt), Bearer or absent where it is not (release 0.18.0, CTOK-7). A client compares it without case.
+type ConnectionTokenTokenType string
 
 // ConnectionTokenRequest defines model for ConnectionTokenRequest.
 type ConnectionTokenRequest struct {
@@ -51,7 +81,15 @@ type ConnectionTokenRequest struct {
 
 	// Principal The Sandbox's sandbox.garam.sh/principal as the gateway passed it; compared with the Bot's GRN alone (CTOK-3).
 	Principal string `json:"principal"`
-	Sandbox   struct {
+
+	// ProofJwk The public half of the key the gateway made for this token, an EC key on P-256 (release 0.18.0, CTOK-7). Absent asks for a token bound to no key.
+	ProofJwk *struct {
+		Crv any    `json:"crv"`
+		Kty any    `json:"kty"`
+		X   string `json:"x"`
+		Y   string `json:"y"`
+	} `json:"proofJwk,omitempty"`
+	Sandbox struct {
 		Name      string `json:"name"`
 		Namespace string `json:"namespace"`
 		Uid       string `json:"uid"`

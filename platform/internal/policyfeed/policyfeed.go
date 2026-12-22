@@ -143,6 +143,70 @@ type TeamLink struct {
 	Role string
 }
 
+// DocumentType is the mark kind of a page's entity (ADR-0373).
+const DocumentType = "Iam::Document"
+
+// ListingType is the mark kind of the principals a page is shared
+// with (ADR-0373).
+const ListingType = "Iam::Listing"
+
+// DocumentAccessType is the mark kind of a page's access (ADR-0373).
+// Its id is a kind word and the GRNs it names, each after a space:
+// `share <page> <principal>`, `page <page> <principal>`,
+// `restrict <page>` and `default <org>`.
+const DocumentAccessType = "Iam::DocumentAccess"
+
+// The kinds of a DocumentAccess, the first word of its mark's id.
+const (
+	// DocumentShare is the role a principal holds on a page by a share.
+	DocumentShare = "share"
+	// DocumentPage is the role a principal holds on a page by a share of
+	// it alone, which reaches nothing under it (garam ADR-0377).
+	DocumentPage = "page"
+	// DocumentRestrict is what narrows a page: its listing, and a bot's
+	// home.
+	DocumentRestrict = "restrict"
+	// DocumentDefault is the role an organization's members hold on its
+	// pages where none says otherwise.
+	DocumentDefault = "default"
+)
+
+// DocumentAccess is the permits and forbids the platform writes for one
+// page, one share of it, or one organization's default role. Like a
+// member's link they are written with no writer and named by what they
+// say, so one written again is found again and one removed again is
+// already gone.
+type DocumentAccess struct {
+	// Kind is DocumentShare, DocumentPage, DocumentRestrict or
+	// DocumentDefault.
+	Kind string
+	// Org is the GRN of the organization the policies are written in.
+	Org string
+	// Doc is the page's GRN, empty for a default.
+	Doc string
+	// Principal is the GRN of the user, bot or team a share names.
+	Principal string
+	// Role is the role a share or a default holds: view, comment, edit
+	// or manage, and empty where none is held, which is the removal.
+	Role string
+	// Listed is whether the page is shared only to those listed.
+	Listed bool
+	// Bot and Owner are the bot whose home the page is and the member
+	// who registered it, empty where the page is no bot's home and,
+	// for Owner, where the bot is the organization's own.
+	Bot, Owner string
+}
+
+// DocumentAccessRefusal is a page's access the policy service refused
+// for good. Its mark is set aside, and the page's entity and the permits
+// of its shares are withheld while it is, so a page whose restriction
+// the service would not hold is not held open (ADR-0373).
+type DocumentAccessRefusal struct {
+	Access DocumentAccess
+	Code   string
+	Reason string
+}
+
 // Entry is one entity a pass delivers.
 type Entry struct {
 	Entity Entity

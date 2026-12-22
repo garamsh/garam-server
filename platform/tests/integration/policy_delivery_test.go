@@ -55,6 +55,7 @@ type fakePolicy struct {
 	onApply func()
 
 	policies  map[string]*fakeLink // policy grn -> role link
+	documents map[string]*fakeLink // policy grn -> a Cowork page's policy
 	failLinks error
 	// failOnly names the one link call that fails; empty fails all.
 	failOnly string
@@ -135,6 +136,13 @@ func (f *fakePolicy) linkFailOn(method string, err error) {
 	f.failLinks, f.failOnly = err, method
 }
 
+// documentPolicy is whether a call names a policy the platform writes
+// for a Cowork page (ADR-0373), which the cases that fail the links
+// leave alone: they are about the links.
+func documentPolicy(name string) bool {
+	return strings.Contains(name, "/policy/doc-")
+}
+
 // linkErr is what a call to method answers when the case has set it to
 // fail. The caller holds the lock.
 func (f *fakePolicy) linkErr(method, org string) error {
@@ -152,19 +160,23 @@ func (f *fakePolicy) CreatePolicy(
 ) (*policyv1.CreatePolicyResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.linkErr("CreatePolicy", req.GetOrg()); err != nil {
+	if err := f.linkErr("CreatePolicy", req.GetOrg()); err != nil && !documentPolicy(req.GetPolicy()) {
 		return nil, err
 	}
 	if err := f.refuseOwner[req.GetBody().GetRoleLink().GetPrincipal().GetId()]; err != nil {
 		return nil, err
 	}
-	if _, ok := f.policies[req.GetPolicy()]; ok {
+	held := &f.policies
+	if documentPolicy(req.GetPolicy()) {
+		held = &f.documents
+	}
+	if _, ok := (*held)[req.GetPolicy()]; ok {
 		return nil, status.Error(codes.AlreadyExists, "policy exists")
 	}
-	if f.policies == nil {
-		f.policies = map[string]*fakeLink{}
+	if *held == nil {
+		*held = map[string]*fakeLink{}
 	}
-	f.policies[req.GetPolicy()] = &fakeLink{req: req}
+	(*held)[req.GetPolicy()] = &fakeLink{req: req}
 	return &policyv1.CreatePolicyResponse{}, nil
 }
 
@@ -173,10 +185,14 @@ func (f *fakePolicy) ActivatePolicy(
 ) (*policyv1.ActivatePolicyResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.linkErr("ActivatePolicy", req.GetOrg()); err != nil {
+	if err := f.linkErr("ActivatePolicy", req.GetOrg()); err != nil && !documentPolicy(req.GetPolicy()) {
 		return nil, err
 	}
-	l, ok := f.policies[req.GetPolicy()]
+	held := f.policies
+	if documentPolicy(req.GetPolicy()) {
+		held = f.documents
+	}
+	l, ok := held[req.GetPolicy()]
 	if !ok {
 		return nil, status.Error(codes.NotFound, "no policy")
 	}
@@ -189,13 +205,17 @@ func (f *fakePolicy) DeletePolicy(
 ) (*policyv1.DeletePolicyResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.linkErr("DeletePolicy", req.GetOrg()); err != nil {
+	if err := f.linkErr("DeletePolicy", req.GetOrg()); err != nil && !documentPolicy(req.GetPolicy()) {
 		return nil, err
 	}
-	if _, ok := f.policies[req.GetPolicy()]; !ok {
+	held := f.policies
+	if documentPolicy(req.GetPolicy()) {
+		held = f.documents
+	}
+	if _, ok := held[req.GetPolicy()]; !ok {
 		return nil, status.Error(codes.NotFound, "no policy")
 	}
-	delete(f.policies, req.GetPolicy())
+	delete(held, req.GetPolicy())
 	return &policyv1.DeletePolicyResponse{}, nil
 }
 
@@ -212,6 +232,21 @@ func (f *fakePolicy) links() []string {
 		rl := l.req.GetBody().GetRoleLink()
 		out = append(out, strings.TrimPrefix(rl.GetRole().String(), "ROLE_")+" "+
 			rl.GetPrincipal().GetId()+" "+rl.GetResource().GetId())
+	}
+	slices.Sort(out)
+	return out
+}
+
+// documentPolicies is the names of the policies the platform wrote for
+// Cowork pages that are in force.
+func (f *fakePolicy) documentPolicies() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for name, l := range f.documents {
+		if l.active {
+			out = append(out, name)
+		}
 	}
 	slices.Sort(out)
 	return out
@@ -376,7 +411,7 @@ func TestPolicyDelivery_SendsWhatTheOwnersTablesSayAndDeletesTheMarks(t *testing
 	calls := fake.received()
 	require.Len(t, calls, 1)
 	changes := changesByEntity(calls[0])
-	require.Len(t, changes, len(outboxEntities)-5, "the role links are not entity changes")
+	require.Len(t, changes, len(outboxEntities)-6, "the role links and the page access are not entity changes")
 	assert.Equal(t, []string{"MEMBER " + outboxUser + " " + outboxOrg, workerLink}, fake.links(),
 		"the seeded membership and bot reached the service as links")
 	seqs := map[int64]bool{}

@@ -1,0 +1,51 @@
+"use client";
+
+import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+
+import { createCoworkPort } from "@/features/orgs/actions";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { Button } from "@garam/design/ui/button";
+
+import { coworkHref } from "./links";
+import { notify } from "./toasts";
+
+/** Makes a page at the top of the Cowork, after the last, and opens it. */
+export function NewPageButton({
+  org,
+  after,
+  timeZone,
+}: {
+  org: string;
+  after?: string;
+  timeZone: string;
+}) {
+  const t = useTranslator();
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const [making, setMaking] = useState(false);
+  const port = useMemo(
+    () => createCoworkPort(org, { timeZone }),
+    [org, timeZone],
+  );
+  return (
+    <Button
+      disabled={!hydrated || making}
+      onClick={async () => {
+        setMaking(true);
+        try {
+          const made = await port.createPage(null, after);
+          router.push(coworkHref(org, made.id));
+        } catch (error) {
+          notify(error instanceof Error ? error.message : String(error));
+          setMaking(false);
+        }
+      }}
+    >
+      <Plus aria-hidden />
+      {t("cowork.w.newPage")}
+    </Button>
+  );
+}

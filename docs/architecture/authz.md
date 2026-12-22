@@ -58,9 +58,15 @@ a question whose principal type the action does not apply to, which
 the service refuses as `INVALID_ARGUMENT` with the reason
 `PRINCIPAL_NOT_APPLICABLE` in a `google.rpc.ErrorInfo` detail, so a
 hosted operator asked an `iam` action it holds no route to is denied.
-Every other refusal, an unknown action, a resource of the wrong kind
-and a context the schema does not name among them, stays an error. It
-decides what both listeners ask it: `serve machine` every message send
+A question whose bot is not its subject's, which the service refuses
+with the reason `ACTOR_NOT_SUBJECTS`, is a refusal of its own, which the
+platform reads against its own records: a cluster's bot whose
+declaration was deleted is answered 403, and one garam still holds, of
+which the service has not heard yet, 503, as a service that could not be
+reached is. In a batch it denies its entry alone. Every other refusal,
+an unknown action, a resource of the wrong kind and a context the schema
+does not name among them, stays an error. It decides what both listeners
+ask it: `serve machine` every message send
 ([ADR-0168](./adr/0168-the-machine-listeners-send-is-the-policy-services-decision-consent-included.md)),
 and each listener a user's delegated operation authority and a hosted
 operator's controller proof, read current. `serve api` does not start
@@ -321,14 +327,54 @@ true of the platform.
   with a forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
-- **Accepted and not built: a Cowork page is an `Iam::Document`.**
-  `document.read`, `document.comment`, `document.write` and
-  `document.manage` apply to a page as to the organization, a share is
-  a permit naming a person, a bot or an `Iam::Team`, "only those
-  listed" and a bot's home are forbids, and no page is left without a
-  principal holding `document.manage`; until it is built, the bullet
-  above holds
-  ([ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
+- **A Cowork page is an `Iam::Document`, and every page route asks the
+  policy service on the page.** `document.read`, `document.comment`,
+  `document.write` and `document.manage` apply to a page as to the
+  organization. The platform feeds each page, and writes as policies
+  with no writer, under the reserved prefix `doc-`: a share, which is a
+  permit naming a person, a bot or an `Iam::Team`, "only those listed",
+  which is a forbid `unless` the principal is in the page's
+  `Iam::Listing` of a role that carries the action, a bot's home, which is a forbid `unless` the principal
+  is the bot or its owner, and the organization's default role, which
+  is a permit for its members. A member's role holds `document.read`
+  alone. Commenting, changing one's own comment and resolving ask
+  `document.comment`, the last two `document.read` as well since they
+  answer the comment, and so does commenting on some words, since the
+  answer tells whether the page holds them. Deleting another's asks
+  `document.manage`; a bot whose comment newly mentions someone also needs `message.send`
+  ([ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)).
+  The role a principal holds on a page does not exceed the role
+  given them by the list of the page, or of any page above it, that is
+  listed only, whether a share of a page above or below, the default role
+  or a role on the organization gives more. A share can be of the page
+  alone (`pageOnly`): its permit names the page by `==`, its principals
+  are in listings of their own that pass on that page and not under it,
+  and it gives no `manage` and counts for none. It answers for what the
+  page says and its values: moving, deleting or restoring the page and
+  putting one under it ask with `reach` in the context, which it does
+  not answer (`cowork.page_only`). A move that would give the mover
+  `manage` on the page needs `manage` on it already
+  (`cowork.move_gains`). Giving a task makes one
+  for an assignee, and for the owner of an assigned bot, where the
+  service denies them the page, and asks `document.manage` of the giver
+  first
+  ([ADR-0381](./adr/0381-a-task-is-its-page-its-moves-questions-and-answers-are-sealed-beside-it-an-index-names-who-is-in-it-and-giving-one-shares-that-page-alone.md)).
+  A bot an organization runs is shared a page as a registered one is,
+  never to manage it, and its shares go with it. A page that is listed only
+  keeps a member who holds `document.manage` under that rule through a
+  change of its own list, a move and a team's deletion, which are refused
+  otherwise (`cowork.no_manager`). It has none while a list above it holds
+  its managers lower, its managing team is empty or its only manager is
+  suspended: taking access away is not refused for it, and nobody is
+  given it. A restriction the service refuses for good leaves the page
+  and what is under it out of the service, which denies them to everyone.
+  Not built: the owner
+  sharing a bot's home with the organization does not narrow the home's
+  forbid to its memory page, because no field of the share API says it;
+  the permission check asks `document.comment` on the organization only,
+  because `PermissionResourceType` has no `document`
+  ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md),
+  [ADR-0356](./adr/0356-every-cowork-node-is-a-page-whose-properties-make-it-an-item-sealed-under-a-key-of-its-own-and-a-view-filters-a-pages-children-after-the-server-opens-them.md)
   decision 9).
 - Built in the policy service (#1785), not yet relayed by the
   platform: every denial and every write of a policy is recorded by

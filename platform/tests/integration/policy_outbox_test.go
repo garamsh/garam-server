@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -53,12 +54,16 @@ func seedOutboxOrg(t *testing.T, p *pgxpool.Pool) {
 
 // outboxEntities is every entity the seeded organization holds.
 var outboxEntities = []string{
-	"Iam::Bot " + outboxBot, outboxBotLinkMark, "Iam::Operator " + outboxOperator, "Iam::Org " + outboxOrg,
+	"Iam::Bot " + outboxBot, outboxBotLinkMark, outboxDefaultMark, "Iam::Operator " + outboxOperator, "Iam::Org " + outboxOrg,
 	"Iam::OrgMembers " + outboxOrg, "Iam::Project " + outboxProject, outboxLinkMark,
 	"Iam::ScopedRoleLink " + outboxTeam, "Iam::ScopedRoleLink " + outboxTeam2,
 	"Iam::ScopedRoleLink " + outboxProject,
 	"Iam::Team " + outboxTeam, "Iam::Team " + outboxTeam2, "Iam::User " + outboxUser,
 }
+
+// outboxDefaultMark is the mark of the seeded organization's default
+// role for its Cowork pages (ADR-0373).
+const outboxDefaultMark = "Iam::DocumentAccess default " + outboxOrg
 
 // outboxLinkMark is the mark of the seeded user's role link.
 const outboxLinkMark = "Iam::RoleLink " + outboxOrg + " " + outboxUser
@@ -137,7 +142,7 @@ func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
 		want []string
 	}{
 		{"an organization is added", `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('` + org2 + `', 'globex', now(), now())`,
-			[]string{"Iam::Org " + org2, "Iam::OrgMembers " + org2}},
+			[]string{"Iam::DocumentAccess default " + org2, "Iam::Org " + org2, "Iam::OrgMembers " + org2}},
 		{"a team is added", `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ('grn:acme/iam/group/new', '` + outboxOrg + `', 'new', now(), now())`,
 			[]string{"Iam::ScopedRoleLink grn:acme/iam/group/new", "Iam::Team grn:acme/iam/group/new"}},
 		{"a project is added", `INSERT INTO projects (grn, org_grn, name, created_at, updated_at) VALUES ('grn:acme/iam/project/new', '` + outboxOrg + `', 'new', now(), now())`,
@@ -169,7 +174,7 @@ func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
 		{"an operator is removed", `DELETE FROM operators WHERE grn = '` + outboxOperator + `'`,
 			[]string{"Iam::Operator " + outboxOperator}},
 		{"an organization is removed and its foreign keys take the rest", `DELETE FROM orgs WHERE grn = '` + outboxOrg + `'`,
-			outboxEntities},
+			slices.DeleteFunc(slices.Clone(outboxEntities), func(k string) bool { return k == outboxDefaultMark })},
 		{"a member's role changes", `UPDATE org_members SET role = 'admin'`,
 			[]string{outboxLinkMark}},
 		{"a user is renamed", `UPDATE users SET nickname = 'renamed', updated_at = now()`, nil},
@@ -302,7 +307,7 @@ func TestPolicyFeedStart_WaitsOutAWriterThatReadTheFeedAsOff(t *testing.T) {
 	require.NoError(t, tx.Commit(ctx))
 	require.NoError(t, <-started)
 
-	assert.Equal(t, []string{"Iam::Org " + outboxOrg, "Iam::OrgMembers " + outboxOrg}, markKeys(outboxMarks(t, p)),
+	assert.Equal(t, []string{outboxDefaultMark, "Iam::Org " + outboxOrg, "Iam::OrgMembers " + outboxOrg}, markKeys(outboxMarks(t, p)),
 		"the organization the writer committed is marked")
 }
 

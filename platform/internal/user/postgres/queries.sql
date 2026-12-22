@@ -36,5 +36,13 @@ UPDATE users SET
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
 
+-- name: LockUserPages :exec
+-- Takes the lock on the pages of every organization the user is in, in
+-- one order, before the deletion takes a row: the memberships that go with
+-- the user take it (cowork_keep_a_manager), after the user is marked for
+-- the policy feed, and a page's list marks them the other way round.
+SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0))
+FROM (SELECT m.org_grn FROM org_members m WHERE m.user_grn = @grn::text ORDER BY m.org_grn) o;
+
 -- name: DeleteUser :execrows
 DELETE FROM users WHERE grn = $1;

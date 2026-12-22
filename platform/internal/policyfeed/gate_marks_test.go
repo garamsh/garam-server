@@ -89,6 +89,22 @@ func TestGate_AwaitMarksAnswersASetAsideLinkAtOnce(t *testing.T) {
 	assert.Less(t, time.Since(start), time.Second, "no wait for the bound")
 }
 
+// TestGate_AwaitMarksAnswersARefusedRestrictionAtOnce holds that a
+// request that restricts a page answers failure where the service refuses
+// the restriction for good, and not that it was done.
+func TestGate_AwaitMarksAnswersARefusedRestrictionAtOnce(t *testing.T) {
+	store := &pendingStore{setAside: true}
+	id := policyfeed.DocumentRestrict + " grn:acme/iam/document/p"
+
+	start := time.Now()
+	err := policyfeed.NewGate(store, &wakeCounter{}, time.Hour).
+		AwaitMarks(context.Background(), []policyfeed.Entity{{Type: policyfeed.DocumentAccessType, ID: id}})
+
+	require.ErrorIs(t, err, policyfeed.ErrLinkSetAside)
+	assert.Equal(t, id, store.owner, "it asks of the restriction")
+	assert.Less(t, time.Since(start), time.Second, "no wait for the bound")
+}
+
 func TestObservingGate_ReadsTheOutboxWithoutALoop(t *testing.T) {
 	store := &pendingStore{}
 	store.pending.Store(1)

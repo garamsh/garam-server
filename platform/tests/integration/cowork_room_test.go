@@ -22,7 +22,7 @@ import (
 func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "coworkroom")
-	store := documentpg.New(w.pool, yjsEngine(t))
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	ada, bob := w.owner.String(), w.sender.String()
 
 	requested, err := w.store.Request(ctx, w.org, w.owner, offer)
@@ -31,11 +31,11 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	require.NoError(t, err)
 	reviewer := bot.GRN.String()
 
-	_, err = store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Meetings", Type: document.NodeDrawer})
+	meetings, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Meetings"})
 	require.NoError(t, err)
-	room, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Ops", Type: document.NodeChatRoom})
+	room, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Ops", Kind: document.NodeChatRoom})
 	require.NoError(t, err)
-	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Name: "Plain"})
+	page, err := store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: "Plain"})
 	require.NoError(t, err)
 
 	_, err = store.Room(ctx, w.org, page.ID)
@@ -83,13 +83,15 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	assert.Len(t, joined.Members, 3, "a member who writes joins the room")
 
 	notes := "## Notes\n"
-	parent := "Meetings"
+	parent := meetings.ID
 	m, err := store.StartMeeting(ctx, w.org, ada, room.ID, document.MeetingDraft{
-		Page: document.NodeDraft{Name: "Weekly sync", Body: &notes}, Parent: &parent, NoteTaker: reviewer,
+		Page: document.NodeDraft{Title: "Weekly sync", Body: &notes}, Parent: &parent, NoteTaker: reviewer,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "Meetings/Weekly sync", m.PagePath)
-	_, err = store.StartMeeting(ctx, w.org, ada, room.ID, document.MeetingDraft{Page: document.NodeDraft{Name: "Second"}})
+	trail, err := store.Trail(ctx, w.org, m.Page)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Meetings", "Weekly sync"}, trail)
+	_, err = store.StartMeeting(ctx, w.org, ada, room.ID, document.MeetingDraft{Page: document.NodeDraft{Title: "Second"}})
 	assert.ErrorIs(t, err, document.ErrMeetingLive, "a room holds one meeting at a time")
 	live, err := store.Room(ctx, w.org, room.ID)
 	require.NoError(t, err)
@@ -97,10 +99,10 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	assert.Equal(t, m.ID, live.Live.ID)
 	assert.Equal(t, reviewer, live.Live.NoteTaker)
 
-	todo, err := store.AddActionItem(ctx, w.org, ada, room.ID, m.ID, document.ActionItem{Todo: document.NodeDraft{Name: "Check the copy"}})
+	todo, err := store.AddActionItem(ctx, w.org, ada, room.ID, m.ID, document.ActionItem{Todo: document.NodeDraft{Title: "Check the copy"}})
 	require.NoError(t, err)
-	assert.Equal(t, document.NodeTodo, todo.Type)
-	assert.Equal(t, "Meetings/Check the copy", todo.Path)
+	assert.Equal(t, document.NodePage, todo.Kind)
+	assert.Equal(t, meetings.ID, todo.Parent, "an action item goes under the meeting page's parent")
 	notesPage, err := store.Node(ctx, w.org, m.Page)
 	require.NoError(t, err)
 	assert.Equal(t, "## Notes\n- [ ] [Check the copy](node:"+todo.ID+")\n", notesPage.Body)
@@ -118,14 +120,14 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	assert.Nil(t, after.Live)
 	require.Len(t, after.Meetings, 1)
 
-	_, err = store.TrashNode(ctx, w.org, ada, room.ID)
+	_, err = store.TrashNode(ctx, w.org, ada, room.ID, nil)
 	require.NoError(t, err)
 	_, err = store.PostRoomMessage(ctx, w.org, room.ID, ada, "late", true)
 	assert.ErrorIs(t, err, document.ErrReserved, "a room in the trash is read, not written")
 	kept, err := store.RoomMessages(ctx, w.org, room.ID, listfilter.Page{Size: document.RoomMessagesPerPage})
 	require.NoError(t, err)
 	assert.Len(t, kept.Messages, document.RoomMessagesPerPage)
-	require.NoError(t, store.PurgeNode(ctx, w.org, ada, room.ID, false))
+	require.NoError(t, store.PurgeNode(ctx, w.org, ada, room.ID, false, nil))
 	in, err = store.InRoom(ctx, w.org, room.ID, reviewer)
 	require.NoError(t, err)
 	assert.False(t, in, "the room's people go with it")

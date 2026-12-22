@@ -435,7 +435,7 @@ func TestLogServed_CarriesTheCauseOfAMachineFailure(t *testing.T) {
 		"the client body still withholds the cause")
 
 	line := decodeLine(t, &out)
-	assert.Equal(t, "policy service: authz engine: dial tcp: connection refused", line["error"],
+	assert.Equal(t, "policy decision: authz engine: dial tcp: connection refused", line["error"],
 		"the line carries the whole chain")
 	assert.Equal(t, float64(http.StatusServiceUnavailable), line["status"])
 	assert.NotEmpty(t, line["trace_id"])

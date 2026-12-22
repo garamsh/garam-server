@@ -134,7 +134,9 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         (policy, roles): (&str, &[Role]),
     ) -> Result<Option<PermitRight>, ServiceError> {
         let Some(writer) = writer else {
-            if kind == BodyKind::RoleLink && unwritten(step) {
+            if unwritten(step)
+                && (kind == BodyKind::RoleLink || grant::is_document_policy(org, policy))
+            {
                 return Ok(None);
             }
             return Err(ServiceError::NoWriter);
@@ -259,9 +261,10 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                 (&request.policy, &roles),
             )
             .await?;
-        let body = self.body_of(&org, wanted, right.as_ref())?;
+        let body = self.body_of(&org, wanted, right.as_ref(), (writer, &request.policy))?;
         if grant::reserved(&org, &request.policy)
             && !grant::names_link(&org, &request.policy, &body.content())
+            && !grant::names_document_policy(&org, &request.policy, &body.content())
         {
             return Err(ServiceError::Reserved(request.policy.clone()));
         }
@@ -309,7 +312,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                 (&request.policy, &roles),
             )
             .await?;
-        let body = self.body_of(&org, wanted, right.as_ref())?;
+        let body = self.body_of(&org, wanted, right.as_ref(), (writer, &request.policy))?;
         let version = store
             .append_version(&org, &request.policy, &body, Self::author(&origin))
             .await?;
@@ -347,6 +350,11 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             Some(right) => {
                 store
                     .activate_permit_pinned(&org, &request.policy, checked, &right)
+                    .await?;
+            }
+            None if writer.is_none() && grant::is_document_policy(&org, &request.policy) => {
+                store
+                    .activate_document_pinned(&org, &request.policy, checked)
                     .await?;
             }
             None => {
@@ -603,7 +611,10 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             return Ok(());
         }
         for stored in store.versions(org, &policy.grn).await? {
-            if !grant::names_link(org, &policy.grn, &stored.body.content()) {
+            let content = stored.body.content();
+            if !grant::names_link(org, &policy.grn, &content)
+                && !grant::names_document_policy(org, &policy.grn, &content)
+            {
                 return Err(ServiceError::Reserved(policy.grn.clone()));
             }
         }
@@ -639,6 +650,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         org: &OrgGrn,
         wanted: &proto::PolicyBody,
         right: Option<&PermitRight>,
+        (writer, policy): (Option<&proto::Subject>, &str),
     ) -> Result<Body, ServiceError> {
         use proto::policy_body::Body as Wire;
         match wanted.body.as_ref().ok_or(ServiceError::Missing("body"))? {
@@ -654,6 +666,9 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                 )?)
             }
             Wire::Guardrail(source) => Ok(Body::guardrail(&self.engine, org, source)?),
+            Wire::Permit(source) if writer.is_none() && grant::is_document_policy(org, policy) => {
+                Ok(Body::document_permit(&self.engine, org, source)?)
+            }
             Wire::Permit(source) => {
                 let right = right.ok_or(ServiceError::NoWriter)?;
                 Ok(Body::permit(&self.engine, right, source)?)

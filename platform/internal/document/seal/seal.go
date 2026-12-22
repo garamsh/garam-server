@@ -1,0 +1,145 @@
+// Package seal seals what a Cowork page stores (ADR-0356 decision 7,
+// ADR-0379). An owner, an organization or a person, has a space key; a
+// page's key is derived from it and never stored; and every value is
+// sealed under its page's key, bound to the owner, the page, the
+// column, the row and the version of the space key, so one moved
+// anywhere else does not open.
+package seal
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"fmt"
+
+	"github.com/garamsh/garam/lib/errorx"
+)
+
+const (
+	// keySize is the length of a space key and of a page's.
+	keySize = 32
+	// format is the first byte of every sealed value.
+	format = 1
+	// headerSize is the format and the version of the space key.
+	headerSize = 1 + 4
+	nonceSize  = 12
+	tagSize    = 16
+	// Overhead is how much longer a sealed value is than what it holds.
+	Overhead = headerSize + nonceSize + tagSize
+
+	pageInfo  = "garam cowork page 1"
+	valueInfo = "garam cowork value 1"
+)
+
+// ErrSealed is a value that does not open where it stands: it was
+// changed, moved from another place, or sealed under another key.
+var ErrSealed = errorx.New(errorx.KindDataLoss, "cowork: a sealed value does not open where it stands")
+
+// Owner is whose space key seals a page: an organization, or a person
+// for the copies of the personal pages they share.
+type Owner struct {
+	GRN    string
+	Person bool
+}
+
+// SpaceKey is one version of an owner's space key. It prints as its
+// version alone.
+type SpaceKey struct {
+	owner   Owner
+	version int32
+	key     [keySize]byte
+}
+
+// Version is the version the key's sealed values name.
+func (k SpaceKey) Version() int32 { return k.version }
+
+// Format implements fmt.Formatter, so no verb prints the key.
+func (k SpaceKey) Format(s fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(s, "space key version %d", k.version)
+}
+
+// Page derives the key of the page id.
+func (k SpaceKey) Page(id string) (*Page, error) {
+	key, err := hkdf.Key(sha256.New, k.key[:], nil, pageInfo+id, keySize)
+	if err != nil {
+		return nil, errorx.Wrap(err, "cowork: page key", errorx.KindInternal)
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, errorx.Wrap(err, "cowork: page key", errorx.KindInternal)
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, errorx.Wrap(err, "cowork: page key", errorx.KindInternal)
+	}
+	return &Page{owner: k.owner, version: k.version, id: id, aead: aead}, nil
+}
+
+// Page seals and opens the values of one page under one version of its
+// owner's space key.
+type Page struct {
+	owner   Owner
+	version int32
+	id      string
+	aead    cipher.AEAD
+}
+
+// ID is the page's.
+func (p *Page) ID() string { return p.id }
+
+// Version is the version of the space key the page's key comes from.
+func (p *Page) Version() int32 { return p.version }
+
+// Place is where a value stands: its column, and which of the page's
+// rows there holds it, empty where the page has one.
+type Place struct {
+	Column string
+	Row    string
+}
+
+// Seal answers plaintext sealed for the place at.
+func (p *Page) Seal(at Place, plaintext []byte) ([]byte, error) {
+	out := make([]byte, headerSize+nonceSize, len(plaintext)+Overhead)
+	out[0] = format
+	binary.BigEndian.PutUint32(out[1:], uint32(p.version))
+	nonce := out[headerSize:]
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, errorx.Wrap(err, "cowork: nonce", errorx.KindInternal)
+	}
+	return p.aead.Seal(out, nonce, plaintext, p.binding(at)), nil
+}
+
+// Open answers what sealed holds, ErrSealed where it was not sealed for
+// the place at of this page under this version.
+func (p *Page) Open(at Place, sealed []byte) ([]byte, error) {
+	if len(sealed) < Overhead || sealed[0] != format || binary.BigEndian.Uint32(sealed[1:]) != uint32(p.version) {
+		return nil, ErrSealed
+	}
+	body := sealed[headerSize:]
+	// Appended to an empty slice, so what holds nothing is not nil,
+	// which a column would keep as NULL.
+	plaintext, err := p.aead.Open([]byte{}, body[:nonceSize], body[nonceSize:], p.binding(at))
+	if err != nil {
+		return nil, ErrSealed
+	}
+	return plaintext, nil
+}
+
+// binding is what a value is authenticated beside: each part behind its
+// length, so no two places share one.
+func (p *Page) binding(at Place) []byte {
+	parts := [...]string{valueInfo, p.owner.GRN, p.id, at.Column, at.Row}
+	size := 4
+	for _, part := range parts {
+		size += 4 + len(part)
+	}
+	out := make([]byte, 0, size)
+	for _, part := range parts {
+		out = binary.BigEndian.AppendUint32(out, uint32(len(part)))
+		out = append(out, part...)
+	}
+	return binary.BigEndian.AppendUint32(out, uint32(p.version))
+}

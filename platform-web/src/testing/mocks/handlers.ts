@@ -26,6 +26,7 @@ import type {
   Project,
 } from "@/features/orgs";
 import { problem } from "@/testing/mocks/problem";
+import { coworkPage } from "./cowork";
 
 type OrgSearch = components["schemas"]["OrgSearch"];
 type FoundKind = components["schemas"]["FoundKind"]["kind"];
@@ -772,6 +773,10 @@ function refusedBody(body: z.infer<typeof PolicyWrite>["body"]) {
 export const COWORK_PLAN_ID = "c0ffee00-0000-4000-8000-00000000plan";
 
 export const handlers = [
+  // A server that holds no tasks, until a test says one does.
+  http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+    problem(404, "not_found", "no such route"),
+  ),
   ...routes.map(({ path, body }) =>
     http.get(`${API_URL}/v1${path}`, () => HttpResponse.json(body)),
   ),
@@ -785,26 +790,15 @@ export const handlers = [
       ),
     );
   }),
-  // Cowork's search, by name or body: one page, "Launch plan", whose
+  // Cowork's search, by title or body: one page, "Launch plan", whose
   // body speaks of the rollout.
-  http.get(`${API_URL}/v1/orgs/:org/cowork/search`, ({ request }) => {
+  http.get(`${API_URL}/v1/orgs/:org/cowork/page-search`, ({ request }) => {
     const q = (new URL(request.url).searchParams.get("q") ?? "").toLowerCase();
-    const plan = {
-      id: COWORK_PLAN_ID,
-      path: "launch-plan",
-      parent: "",
-      name: "Launch plan",
-      type: "page",
-      properties: {},
-      author: "grn:root/iam/user/alice",
-      editor: "grn:root/iam/user/alice",
-      version: 1,
-      size: 0,
-      createdAt: "2026-01-02T03:04:05Z",
-      changedAt: "2026-01-02T03:04:05Z",
-    };
     return HttpResponse.json({
-      nodes: "launch plan rollout".includes(q) && q !== "" ? [plan] : [],
+      pages:
+        "launch plan rollout".includes(q) && q !== ""
+          ? [coworkPage({ id: COWORK_PLAN_ID, title: "Launch plan" })]
+          : [],
     });
   }),
   http.post(`${API_URL}/v1/orgs/acme/iam-policies`, async ({ request }) => {
