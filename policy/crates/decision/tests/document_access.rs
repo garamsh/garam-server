@@ -376,7 +376,7 @@ fn a_share_of_a_page_alone_does_not_pass_a_list_above_it() {
         &[(KIM, "secret", "manage"), (LEE, "sub", "page-edit")],
     );
     let share = shared_alone(IS_LEE, "sub", "edit");
-    let open = world.compose(&[], &[share.clone()]);
+    let open = world.compose(&[], std::slice::from_ref(&share));
     assert_eq!(role(&world, &open, LEE, SUB), "edit");
     let shut = world.compose(&[], &[share, restricted("secret")]);
     assert_eq!(role(&world, &shut, LEE, SUB), "");
