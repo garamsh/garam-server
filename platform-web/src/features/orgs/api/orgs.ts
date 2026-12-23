@@ -129,7 +129,7 @@ export const GroupParser = parserFor<Group>()(
   }),
 );
 
-const GroupMemberParser = parserFor<GroupMember>()(
+export const GroupMemberParser = parserFor<GroupMember>()(
   z.object({ memberGrn: GrnParser }),
 );
 

@@ -641,7 +641,11 @@ test.describe("control service, as contract tests against the agreed Operator wi
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
     await expect(
-      page.getByRole("link", { name: signedIn.groupName, exact: true }),
+      page.getByRole("heading", {
+        level: 2,
+        name: signedIn.groupName,
+        exact: true,
+      }),
     ).toBeVisible();
     await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
     await expect(

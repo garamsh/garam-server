@@ -143,6 +143,21 @@ describe("the People directory", () => {
     expect(screen.queryByText("Bot")).toBeNull();
   });
 
+  it("draws no title or filter of its own inside the Teams screen", async () => {
+    language.value = "en";
+    await renderServerComponent(
+      PeoplePage({
+        params: Promise.resolve({ org: "acme" }),
+        searchParams: Promise.resolve({ kind: "people", embedded: true }),
+      }),
+    );
+
+    expect(screen.getByRole("list")).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByText("Bot")).toBeNull();
+  });
+
   it("shows bots alone", async () => {
     await render("bots");
     const hrefs = within(screen.getByRole("list"))
