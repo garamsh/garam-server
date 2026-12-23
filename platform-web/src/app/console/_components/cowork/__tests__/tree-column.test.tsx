@@ -586,6 +586,53 @@ describe("drawers in the tree", () => {
     );
   });
 
+  it("sends the files let go on a drawer's row, and says a folder is not", async () => {
+    const asked: unknown[] = [];
+    server.use(
+      http.get("*/api/v1/orgs/acme/cowork/usage", () =>
+        HttpResponse.json({
+          bytes: 0,
+          limit: 0,
+          files: {
+            available: true,
+            used: 0,
+            reserved: 0,
+            returning: 0,
+            limit: 100,
+            fileLimit: 100,
+          },
+        }),
+      ),
+      http.get(`${BASE}/pages`, () => HttpResponse.json({ pages: [] })),
+      http.post("*/api/v1/orgs/acme/cowork/uploads", async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json(
+          { detail: "no", reason: "storage_full", left: 0, returning: 0 },
+          { status: 409 },
+        );
+      }),
+    );
+    column();
+    const row = await screen.findByRole("treeitem", { name: /Scans/ });
+    const file = new File(["abc"], "a.txt");
+    const item = (folder: boolean) => ({
+      kind: "file",
+      getAsFile: () => file,
+      webkitGetAsEntry: () => ({ isDirectory: folder }),
+    });
+
+    fireEvent.drop(row.querySelector("[draggable]") ?? row, {
+      dataTransfer: { types: ["Files"], items: [item(true), item(false)] },
+    });
+
+    expect(
+      await screen.findByText(en["cowork.w.drawer.noFolders"]),
+    ).toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(asked).toEqual([{ name: "a.txt", size: 3, parent: "p-drawer" }]),
+    );
+  });
+
   it("says why a page stayed a page", async () => {
     server.use(
       http.get(`${BASE}/pages/p-plan`, () => HttpResponse.json(PLAN)),
