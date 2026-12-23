@@ -483,9 +483,10 @@ page nothing narrows, and that what a page says is sealed
 - `.trash` and `.memory` are reserved. Deleting moves into the trash;
   restoring returns to the drawer left, or the top. Deleting for good is
   the author's or theirs with `iam:document.manage`. Members do not reach
-  the memory, but for a holder of `iam:bot.watch` on a bot, its owner
-  through the bot-owner role, reading its drawer
-  ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)).
+  the memory, but for a bot's owner, whom its registration names,
+  reading its drawer. No policy is asked of that, so no permit opens it
+  ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
+  decision 10).
 - Every change is merged over the version it was written on, and is a
   row of its own in `cowork_changes`: who, when, the item, revert or
   take-back it was for, a note, and what stood before
@@ -498,8 +499,8 @@ page nothing narrows, and that what a page says is sealed
     moment, refused whole where it would change a page the caller may
     not write. One principal's changes since a version are taken back,
     leaving what others changed after. Both are new changes. A page of
-    a bot's memory goes back the same way, for the bot and for a holder
-    of `iam:bot.watch` on it.
+    a bot's memory goes back the same way, for the bot and for its
+    owner.
   - Updates and their checkpoints are deleted after 30 days, every hour
     by each API process, so one principal's changes are taken back that
     far. Versions and the rows of `cowork_changes` stay.
@@ -638,8 +639,7 @@ page nothing narrows, and that what a page says is sealed
 - A registered bot reads and writes the Cowork as itself, with its own
   credential, under its worker role link (`document.read` and
   `document.write`), and keeps its own drawer `.memory/<slug>`, which
-  it alone writes and whoever holds `iam:bot.watch` on it reads; its
-  owner holds that through the bot-owner role. A body links
+  it alone writes and its owner reads, and nobody else. A body links
   `[name](node:<id>)` and mentions `[@name](person:<GRN>)`;
   `listCoworkBacklinks` answers the nodes linking one, and a meeting's
   start mails each registered bot it calls on; a to-do

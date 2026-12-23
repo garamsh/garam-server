@@ -4,6 +4,7 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -15,6 +16,9 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -198,7 +202,7 @@ func TestDocumentAccess_ASuspendedMemberIsRefusedAPagesPastAndTheirInbox(t *test
 // ADR-0363 decision 10 against the real policy: the member who
 // registered a bot reads the past of a page of its memory and takes it
 // back, and another member, an owner of the organization among them, is
-// told of no such page.
+// told of no such page, also where a permit lets them watch the bot.
 func TestDocumentAccess_ABotsOwnerTakesItsMemoryBack(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("edit")
@@ -212,13 +216,37 @@ func TestDocumentAccess_ABotsOwnerTakesItsMemoryBack(t *testing.T) {
 	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
 		"the service holds the bot's home")
 
+	// The organization permits its owner to watch the bot, which opens
+	// nothing of its memory (ADR-0393 decision 10).
+	relay, at := relaygrpc.New(w.rp.client), policyrelay.Write{Writer: w.user("oli"), Org: acme, ID: "watch-the-bot"}
+	require.NoError(t, relay.Create(ctx, at, "watch-the-bot", policyrelay.Body{Kind: policyrelay.KindPermit, Text: fmt.Sprintf(
+		`permit (principal == Iam::User::%q, action == Iam::Action::"bot.watch", resource == Iam::Bot::%q);`, w.user("oli").String(), w.bot.GRN.String())}))
+	require.NoError(t, relay.Activate(ctx, at))
+	require.Eventually(t, func() bool {
+		d, err := w.rp.asked.Evaluate(ctx, policydecision.Question{Subject: w.user("oli"), Action: org.ActionBotWatch, Resource: w.bot.GRN, Current: true})
+		return err == nil && d.Allowed
+	}, 10*time.Second, 50*time.Millisecond, "the control: they may watch it")
+
 	path := pages + "/" + page.ID
+	memory := "/v1/orgs/acme/cowork/memory-pages/" + w.bot.GRN.Identifier
+	for _, at := range []string{memory, memory + "?q=mornings", memory + "/" + page.ID} {
+		status, out := w.as("ada", http.MethodGet, at, nil)
+		assert.Equal(t, http.StatusOK, status, "its owner: %s %v", at, out)
+		for _, who := range []string{"bob", "oli"} {
+			status, _ = w.as(who, http.MethodGet, at, nil)
+			assert.Equal(t, http.StatusNotFound, status, who+" "+at)
+		}
+	}
 	for _, who := range []string{"bob", "oli"} {
+		status, _ := w.as(who, http.MethodGet, nodes+"/"+page.ID+"/export?format=markdown", nil)
+		assert.Equal(t, http.StatusNotFound, status, who+" exports it")
+		status, _ = w.as(who, http.MethodGet, path, nil)
+		assert.Equal(t, http.StatusNotFound, status, who+" reads it as a page")
 		for _, c := range [][2]string{{http.MethodGet, "/versions"}, {http.MethodGet, "/blocks"}} {
 			status, _ := w.as(who, c[0], path+c[1], nil)
 			assert.Equal(t, http.StatusNotFound, status, who+c[1])
 		}
-		status, _ := w.as(who, http.MethodPost, path+"/revert", map[string]any{"version": 1})
+		status, _ = w.as(who, http.MethodPost, path+"/revert", map[string]any{"version": 1})
 		assert.Equal(t, http.StatusNotFound, status, who)
 	}
 	status, out := w.as("ada", http.MethodGet, path+"/versions", nil)

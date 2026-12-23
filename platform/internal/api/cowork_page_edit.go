@@ -31,10 +31,9 @@ type memory struct {
 
 // coworkPastOn is coworkOn for a route on a page's blocks or its past,
 // which a page of a bot's memory has too (garam's ADR-0363 decision
-// 10). Such a page is reached by its bot and by whoever the policy
-// service allows to watch the bot, as its owner is (memoryCall), and is
-// unknown to anyone else. A bot's write is counted where counted is
-// set.
+// 10). Such a page is reached by its bot and by the bot's owner
+// (ownsMemory), and is unknown to anyone else. A bot's write is counted
+// where counted is set.
 func (s *Server) coworkPastOn(r *http.Request, orgSlug apigen.Org, action, id string, who func(*http.Request) (*user.User, error), counted bool) (*caller, memory, error) {
 	c, err := s.coworkOn(r, orgSlug, action, id, who)
 	if err != nil {
@@ -48,11 +47,11 @@ func (s *Server) coworkPastOn(r *http.Request, orgSlug apigen.Org, action, id st
 	if home != "" {
 		in = memory{bot: registration.NewBotGRN(c.org, name), home: home}
 		if c.user.GRN.String() != in.bot.String() {
-			watches, err := s.allows(r, c, in.bot, org.ActionBotWatch)
+			owns, err := s.ownsMemory(r, c, in.bot)
 			if err != nil {
 				return nil, memory{}, err
 			}
-			if !watches {
+			if !owns {
 				return nil, memory{}, document.ErrUnknownNode
 			}
 		}

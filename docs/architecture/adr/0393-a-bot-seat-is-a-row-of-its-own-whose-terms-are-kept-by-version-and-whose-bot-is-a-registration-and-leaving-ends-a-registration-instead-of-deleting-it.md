@@ -1,7 +1,9 @@
 # ADR 0393: A bot seat is a row of its own whose terms are kept by version and whose bot is a registration, and leaving ends a registration instead of deleting it
 
-> Status: accepted, not built; amends ADR-0251 decisions 3, 5 and 10,
-> ADR-0276 and ADR-0309 decision 2
+> Status: accepted; that a bot's memory is its owner's alone (the start
+> of decision 10) is built, the seats are not; amends ADR-0251 decisions
+> 3, 5 and 10, ADR-0276 and ADR-0309 decision 2, and ADR-0351 on who
+> reads a bot's memory
 > Date: 2026-12-22
 
 The server's side of garam ADR-0394, which holds what the owner decided:
