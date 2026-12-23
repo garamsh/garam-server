@@ -60,6 +60,8 @@ struct Acme {
     policy_reads: Arc<AtomicUsize>,
     slice_reads: Arc<AtomicU64>,
     broken: Arc<AtomicBool>,
+    /// The read of entities that fails.
+    unreadable: Arc<Mutex<Option<u64>>>,
     guardrails: Arc<Mutex<Vec<Policy>>>,
     arriving: Arc<Mutex<Option<Arrival>>>,
     page_held: Arc<AtomicBool>,
@@ -85,6 +87,9 @@ impl EntitySource for Acme {
         // ready in another order than they were asked in.
         let nth = self.slice_reads.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(20_u64.saturating_sub(nth * 3))).await;
+        if *self.unreadable.lock().unwrap() == Some(nth) {
+            return Err("the entity store is down".into());
+        }
         let arrived = self
             .arriving
             .lock()
@@ -232,6 +237,7 @@ async fn served() -> (PolicyServiceClient<Channel>, Acme) {
         policy_reads: Arc::default(),
         slice_reads: Arc::default(),
         broken: Arc::default(),
+        unreadable: Arc::default(),
         guardrails: Arc::default(),
         arriving: Arc::default(),
         page_held: Arc::default(),
@@ -324,6 +330,24 @@ async fn a_batch_whose_policies_cannot_be_read_allows_nothing() {
     assert!(answered.is_err(), "{answered:?}");
     stores.broken.store(false, Ordering::SeqCst);
     assert_eq!(decisions(&mut client, may_read(&[MEMBER])).await, [true]);
+}
+
+/// One question whose entities cannot be read fails the whole call, the
+/// questions that could be read included, and the next batch reads again.
+#[tokio::test]
+async fn a_batch_with_entities_that_cannot_be_read_allows_nothing() {
+    let (mut client, stores) = served().await;
+    *stores.unreadable.lock().unwrap() = Some(1);
+
+    let answered = client
+        .evaluations(signed(may_read(&[MEMBER, MEMBER, MEMBER])))
+        .await;
+
+    assert!(answered.is_err(), "{answered:?}");
+    assert_eq!(
+        decisions(&mut client, may_read(&[MEMBER, MEMBER, MEMBER])).await,
+        [true, true, true]
+    );
 }
 
 /// A page for those listed only arrives while a batch is answered, its
