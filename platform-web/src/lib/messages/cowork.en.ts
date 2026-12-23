@@ -357,6 +357,8 @@ export const coworkEn = {
   "cowork.w.slash.links": "Link",
   "cowork.w.block.bot": "Ask a bot",
   "cowork.noDrawers": "This organization’s server does not know drawers yet",
+  "cowork.pageNoDrawer": "No drawer could be made, only a page.",
+  "cowork.sortFailed": "That order could not be read.",
   "cowork.w.newDrawer": "New drawer",
   "cowork.w.makeDrawer": "Make it a drawer",
   "cowork.w.makePage": "Make it a page",

@@ -126,13 +126,16 @@ function Rows({
     });
   };
   // A server that knows no drawers leaves a page behind, and is said so.
-  const drawer = (work: () => Promise<unknown>) =>
+  const drawer = (
+    work: () => Promise<unknown>,
+    refusal: "cowork.noDrawers" | "cowork.pageNoDrawer",
+  ) =>
     run(() =>
       work().catch((error: unknown) => {
         if ((error as { code?: string }).code !== "cowork.drawer_unknown") {
           throw error;
         }
-        notify(t("cowork.noDrawers"));
+        notify(t(refusal));
       }),
     );
   const newDrawer = () =>
@@ -141,14 +144,14 @@ function Rows({
         drawer: true,
       });
       open(made.id);
-    });
+    }, "cowork.pageNoDrawer");
 
   const rules = {
     owner: shell.people.find((p) => p.owner)?.id ?? "",
     orgDefault: "edit" as const,
   };
 
-  const move = ({ id, parent, before }: TreeMove) =>
+  const move = ({ id, parent, before, drawerNested }: TreeMove) =>
     run(async () => {
       const was = pages[id]?.parent ?? null;
       const siblings = childrenOf(was);
@@ -166,8 +169,12 @@ function Rows({
       );
       await port.movePage(id, parent, rest[at - 1]?.id);
       // Said after the move, with the way back.
-      if (await reaches) {
-        notify(t("cowork.w.moveChangesAccess"), {
+      const said = [
+        (await reaches) && t("cowork.w.moveChangesAccess"),
+        drawerNested && t("cowork.w.moved.nested"),
+      ].filter(Boolean);
+      if (said.length > 0) {
+        notify(said.join(" "), {
           label: t("cowork.moveBack"),
           run: () => void run(() => port.movePage(id, was, after)),
         });
@@ -210,7 +217,8 @@ function Rows({
         }
         onDrawer={
           shell.drawers
-            ? (id, on) => void drawer(() => port.setDrawer!(id, on))
+            ? (id, on) =>
+                void drawer(() => port.setDrawer!(id, on), "cowork.noDrawers")
             : undefined
         }
         mayBeDrawer={(page) => kinds.get(page.id) === "page"}

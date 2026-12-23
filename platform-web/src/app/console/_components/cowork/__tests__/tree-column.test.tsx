@@ -373,3 +373,117 @@ describe("drawers in the tree", () => {
     expect(screen.queryByRole("treeitem", { name: /Receipt/ })).toBeNull();
   });
 });
+
+describe("drawers in the tree", () => {
+  const sheet = { properties: [], views: [] };
+  const DRAWER = coworkPage({
+    id: "p-drawer",
+    title: "Scans",
+    position: "c",
+    access: { role: "manage", own: false },
+    sheet: { ...sheet, drawer: true },
+  });
+  const column = (
+    over: Partial<Parameters<typeof ReportShellCowork>[0]> = {},
+  ) =>
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN, DRAWER]}
+          pins={[]}
+          people={[
+            { id: BOB, name: "Bob", bot: false, you: true, owner: true },
+          ]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+          drawers
+          {...over}
+        />
+        <CoworkColumn />
+        <Toasts />
+      </LocaleProvider>,
+    );
+  const menu = async (name: RegExp) => {
+    const row = await screen.findByRole("treeitem", { name });
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+  };
+  const newDrawer = () =>
+    screen.queryByRole("button", { name: en["cowork.w.newDrawer"] });
+  const toDrawer = () =>
+    screen.queryByRole("menuitem", { name: en["cowork.w.makeDrawer"] });
+
+  it("offers no new drawer to a caller who may not write", async () => {
+    column({ mayWrite: false });
+    await screen.findByRole("treeitem", { name: /Plan/ });
+
+    expect(newDrawer()).toBeNull();
+  });
+
+  it("offers nothing of drawers where the server keeps none", async () => {
+    column({ drawers: false });
+    await menu(/Plan/);
+
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    expect(newDrawer()).toBeNull();
+    expect(toDrawer()).toBeNull();
+  });
+
+  it("marks a page a drawer from its menu", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.get(`${BASE}/pages/p-plan`, () => HttpResponse.json(PLAN)),
+      http.put(`${BASE}/pages/p-plan/sheet`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({
+          ...PLAN,
+          sheet: { ...sheet, drawer: true },
+        });
+      }),
+    );
+    column();
+    await menu(/Plan/);
+    await userEvent.click(toDrawer()!);
+
+    await vi.waitFor(() =>
+      expect(sent).toMatchObject([{ sheet: { drawer: true } }]),
+    );
+  });
+
+  it("says why a page stayed a page", async () => {
+    server.use(
+      http.get(`${BASE}/pages/p-plan`, () => HttpResponse.json(PLAN)),
+      http.put(`${BASE}/pages/p-plan/sheet`, () => HttpResponse.json(PLAN)),
+    );
+    column();
+    await menu(/Plan/);
+    await userEvent.click(toDrawer()!);
+
+    expect(await screen.findByText(en["cowork.noDrawers"])).toBeInTheDocument();
+  });
+
+  it("says that only a page was made where the mark was lost", async () => {
+    server.use(http.post(`${BASE}/pages`, () => HttpResponse.json(PLAN)));
+    column();
+    await screen.findByRole("treeitem", { name: /Plan/ });
+    await userEvent.click(newDrawer()!);
+
+    expect(
+      await screen.findByText(en["cowork.pageNoDrawer"]),
+    ).toBeInTheDocument();
+  });
+
+  it("says a drawer put inside a page is drawn as a page there", async () => {
+    server.use(
+      http.post(`${BASE}/pages/p-drawer/move`, () => HttpResponse.json(DRAWER)),
+    );
+    column();
+    const row = await screen.findByRole("treeitem", { name: /Scans/ });
+    fireEvent.keyDown(row, { key: "ArrowRight", altKey: true });
+
+    expect(
+      await screen.findByText(en["cowork.w.moved.nested"], { exact: false }),
+    ).toBeInTheDocument();
+  });
+});

@@ -71,6 +71,8 @@ const READS = {
         timeZone: z.string().max(128),
         from: z.string().max(64).optional(),
         to: z.string().max(64).optional(),
+        // Only ever empty: it takes a borrowed view's filter off.
+        filter: z.array(z.never()).optional(),
         sort: z
           .array(
             z.object({

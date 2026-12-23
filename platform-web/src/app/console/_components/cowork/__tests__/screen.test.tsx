@@ -4,12 +4,14 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CoworkScreen } from "@/app/console/_components/cowork/screen";
+import { Toasts } from "@/app/console/_components/cowork/toasts";
 import type { WirePage } from "@/features/orgs/actions";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
@@ -57,12 +59,17 @@ const TOP = page({ id: "p-top", title: "Plans" });
 /** Draws the page `open` opened again, as the server does in a zone. */
 let redraw: (timeZone: string) => void;
 
-function open(id: string, pages: ReturnType<typeof coworkPage>[]) {
-  answerCowork(pages);
+function open(
+  id: string,
+  pages: ReturnType<typeof coworkPage>[],
+  // Pages the server holds that its tree leaves out.
+  beside: ReturnType<typeof coworkPage>[] = [],
+) {
+  answerCowork([...pages, ...beside]);
   server.use(
-    http.get(`${BASE}/pages/:id/views/:view`, ({ params }) =>
+    http.post(`${BASE}/pages/:id/views/:view/query`, ({ params }) =>
       HttpResponse.json({
-        pages: pages.filter((p) => p.parent === params.id),
+        pages: [...pages, ...beside].filter((p) => p.parent === params.id),
       }),
     ),
   );
@@ -84,6 +91,7 @@ function open(id: string, pages: ReturnType<typeof coworkPage>[]) {
         pinned={false}
         tasks={false}
       />
+      <Toasts />
     </LocaleProvider>
   );
   const { rerender } = render(drawn("UTC"));
@@ -97,6 +105,7 @@ const names = () =>
   screen.queryAllByRole("term").map((term) => term.textContent);
 
 beforeEach(() => {
+  localStorage.clear();
   // jsdom lays nothing out, so a range has no box of its own.
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
@@ -438,5 +447,233 @@ describe("a drawer's long list", () => {
     expect(
       screen.queryByRole("button", { name: en["cowork.w.drawer.showMore"] }),
     ).toBeNull();
+  });
+});
+
+describe("the files of a page that is no drawer", () => {
+  const file = coworkPage({
+    id: "p-file",
+    title: "Invoice",
+    kind: "file",
+    parent: "p-top",
+    file: { mediaType: "application/pdf", bytes: 1 },
+  });
+
+  it("are listed though the tree holds none of them", async () => {
+    await open("p-top", [TOP], [file]);
+
+    expect(await screen.findByText("Invoice")).toBeInTheDocument();
+  });
+
+  it("are no choice of a page to link", async () => {
+    await open("p-top", [TOP], [file]);
+    await screen.findByText("Invoice");
+    const user = userEvent.setup();
+    const line = screen.getByRole("textbox", { name: en["cowork.w.block.p"] });
+    await user.click(line);
+    line.textContent = "/";
+    const range = document.createRange();
+    range.setStart(line.firstChild!, 1);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+    line.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await user.click(await screen.findByText(en["cowork.w.block.link"]));
+
+    const picker = await screen.findByRole("dialog");
+    expect(within(picker).getByText("Plans")).toBeInTheDocument();
+    expect(within(picker).queryByText("Invoice")).toBeNull();
+  });
+});
+
+describe("the order of a drawer's list", () => {
+  const drawer = coworkPage({
+    id: "p-drawer",
+    title: "Scans",
+    body: "",
+    sheet: {
+      properties: [],
+      drawer: true,
+      views: [{ id: "list", name: "List", layout: "list", ...unsorted }],
+    },
+  });
+  const file = (id: string, title: string) =>
+    coworkPage({ id, title, kind: "file", parent: "p-drawer" });
+  type Asked = { pageToken?: string; sort?: unknown };
+  const answer = async (
+    answer: (asked: Asked) => Response | Promise<Response>,
+  ) => {
+    const asked: Asked[] = [];
+    await open("p-drawer", [drawer, file("p-one", "One")]);
+    server.use(
+      http.post(`${BASE}/pages/p-drawer/views/list/query`, async (sent) => {
+        const body = (await sent.request.json()) as Asked;
+        asked.push(body);
+        return answer(body);
+      }),
+    );
+    return asked;
+  };
+  const listed = (title: string, next?: string) =>
+    HttpResponse.json({
+      pages: [file(`p-${title}`, title)],
+      ...(next && { nextPageToken: next }),
+    });
+  const button = (name: string) => screen.queryByRole("button", { name });
+  const more = () => button(en["cowork.w.drawer.showMore"]);
+  const pick = async (from: RegExp, to: string) => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: from }));
+    await user.click(screen.getByRole("menuitem", { name: to }));
+  };
+  const byName = () =>
+    pick(/^Order$/, en["cowork.w.drawer.sort.title"] as string);
+
+  it("asks for one answer again of another order", async () => {
+    const asked = await answer((a) =>
+      a.pageToken ? listed("Two") : listed("One", "more"),
+    );
+    await byName();
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: en["cowork.w.drawer.showMore"],
+      }),
+    );
+    await screen.findByText("Two");
+    const before = asked.length;
+
+    await pick(/^Name/, en["cowork.w.drawer.sort.size"] as string);
+    await waitFor(() => expect(more()).toBeInTheDocument());
+
+    expect(asked.slice(before)).toHaveLength(1);
+    expect(asked.at(-1)).not.toHaveProperty("pageToken");
+  });
+
+  it("offers no more while the list of another order is on its way", async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await answer(async (a) => {
+      if ((a.sort as { property: string }[])[0].property === ".size")
+        await held;
+      return listed("One", "more");
+    });
+    await byName();
+    await waitFor(() => expect(more()).toBeInTheDocument());
+
+    await pick(/^Name/, en["cowork.w.drawer.sort.size"] as string);
+
+    expect(more()).toBeNull();
+    release();
+    await waitFor(() => expect(more()).toBeInTheDocument());
+  });
+
+  it("draws no late answer over the order picked after it", async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    let late = false;
+    await answer(async (a) => {
+      if ((a.sort as { property: string }[])[0].property === "title") {
+        await held;
+        late = true;
+        return listed("Late");
+      }
+      return listed("Fresh");
+    });
+    await byName();
+    await pick(/^Name/, en["cowork.w.drawer.sort.size"] as string);
+    await screen.findByText("Fresh");
+
+    release();
+    await waitFor(() => expect(late).toBe(true));
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(screen.queryByText("Late")).toBeNull();
+  });
+
+  it("goes back to the order of the rows where another cannot be read", async () => {
+    await answer((a) =>
+      (a.sort as { property: string }[])[0].property === ".size"
+        ? problem(500, "internal", "no")
+        : listed("One"),
+    );
+    await byName();
+    await screen.findByText("One");
+
+    await pick(/^Name/, en["cowork.w.drawer.sort.size"] as string);
+
+    expect(
+      await screen.findByText(en["cowork.sortFailed"]),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Name/ })).toBeInTheDocument();
+  });
+
+  it("is kept in this browser for the page", async () => {
+    await answer(() => listed("One"));
+    await byName();
+    cleanup();
+
+    await open("p-drawer", [drawer, file("p-one", "One")]);
+
+    expect(
+      await screen.findByRole("button", { name: /^Name/ }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("a card moved on a drawer's board", () => {
+  const drawer = coworkPage({
+    id: "p-drawer",
+    title: "Scans",
+    body: "",
+    sheet: {
+      properties: [],
+      drawer: true,
+      views: [
+        {
+          id: "board",
+          name: "Board",
+          layout: "board",
+          groupBy: "status",
+          ...unsorted,
+        },
+      ],
+    },
+  });
+  const card = coworkPage({ id: "p-card", title: "Card", parent: "p-drawer" });
+
+  /** Drops the card on the done column, and tells what was written. */
+  const drop = async (by: "order" | "title") => {
+    localStorage.setItem(
+      "garam-cowork-sort:acme:p-drawer",
+      JSON.stringify({ by }),
+    );
+    const written: string[] = [];
+    await open("p-drawer", [drawer, card]);
+    server.use(
+      http.post(`${BASE}/pages/p-drawer/views/board/query`, () =>
+        HttpResponse.json({ pages: [card] }),
+      ),
+      http.all(`${BASE}/pages/p-card*`, ({ request }) => {
+        if (request.method === "GET") return undefined;
+        written.push(`${request.method} ${new URL(request.url).pathname}`);
+        return HttpResponse.json(card);
+      }),
+    );
+    const moved = (await screen.findByText("Card")).closest("[data-card]")!;
+    const dataTransfer = { types: [] };
+    fireEvent.dragStart(moved, { dataTransfer });
+    const column = screen.getByText(en["cowork.w.status.done"]).parentElement!;
+    fireEvent.dragOver(column.parentElement!, { dataTransfer });
+    fireEvent.drop(column.parentElement!, { dataTransfer });
+    await waitFor(() => expect(written.length).toBeGreaterThan(0));
+    await new Promise((done) => setTimeout(done, 100));
+    return written;
+  };
+
+  it("is placed where it was let go in the pages' own order", async () => {
+    expect((await drop("order")).join()).toContain("/move");
+  });
+
+  it("changes its column alone in any other order", async () => {
+    expect((await drop("title")).join()).not.toContain("/move");
   });
 });

@@ -502,6 +502,8 @@ export function createCoworkPort(
         view
           ? await reads.queryView(org, id, view.id, {
               timeZone,
+              // A view borrowed for its order hides no row of this one.
+              ...(view.layout !== layout && { filter: [] }),
               ...(sort && { sort: [sort] }),
               ...(after !== undefined && { pageToken: after }),
             })

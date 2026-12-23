@@ -792,3 +792,40 @@ describe("a drawer", () => {
     expect(asked).toEqual(["?parent=p1", "?parent=p1&pageToken=more"]);
   });
 });
+
+describe("the order of a table", () => {
+  const byStatus = {
+    id: "list",
+    name: "List",
+    layout: "list",
+    filter: [{ property: "status", op: "equals", value: "done" }],
+    sort: [],
+  };
+  const answers = () => {
+    route("get", PAGE, () =>
+      HttpResponse.json({
+        ...page(),
+        sheet: { properties: [], views: [byStatus] },
+      }),
+    );
+    return route("post", `${PAGE}/views/list/query`, () =>
+      HttpResponse.json({ pages: [] }),
+    );
+  };
+
+  it("takes off the filter of a view it borrows", async () => {
+    const sent = answers();
+
+    await port().queryView("p1", "table", { sort: { by: "title" } });
+
+    expect(sent[0]!.body).toMatchObject({ filter: [] });
+  });
+
+  it("leaves the filter of the view of its own layout", async () => {
+    const sent = answers();
+
+    await port().queryView("p1", "list", { sort: { by: "title" } });
+
+    expect(sent[0]!.body).not.toHaveProperty("filter");
+  });
+});

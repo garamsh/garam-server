@@ -26,6 +26,7 @@ import type {
   Value,
   Version,
   ViewType,
+  ViewSort,
 } from "@garam/design/cowork/port/model.ts";
 import type { Days } from "@garam/design/cowork/port/port.ts";
 import { useShownSort } from "@garam/design/cowork/collection/use-shown-sort.ts";
@@ -34,7 +35,14 @@ import { Refusal } from "@garam/design/components/refusal";
 import { Download } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { CopyField } from "@/components/copy-field";
 import { Markdown } from "@/components/markdown";
@@ -73,6 +81,7 @@ import { usePort } from "./ports";
 import { RoomMessages } from "./room-messages";
 import { ViewActions } from "./view-actions";
 import { trashPage } from "./trash-page";
+import { sortStore } from "./sort-store";
 import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
@@ -307,12 +316,21 @@ function Screen({
   };
 
   // A drawer shows what it holds, though that be nothing.
-  const gathers =
+  const holds =
     current !== null &&
     (current.drawer ||
       current.collection ||
       wires.some((w) => w.parent === id));
-  const { sort: order, sortBy } = useShownSort(id);
+  // The tree leaves files out, so only its list tells whether a page
+  // holds any.
+  const reads = holds || (current !== null && opened.kind === "page");
+  const gathers = holds || items.length > 0;
+  // What this browser kept is read once the server's markup is taken up.
+  const sorts = useMemo(() => sortStore(org), [org]);
+  const { sort: order, sortBy } = useShownSort(
+    id,
+    hydrated ? sorts : undefined,
+  );
   const sort = useMemo(
     () => ({ by: order.by, desc: order.desc }),
     [order.by, order.desc],
@@ -323,8 +341,25 @@ function Screen({
   const [asked, setAsked] = useState({ list, answers: 1 });
   const answers = asked.list === list ? asked.answers : 1;
   const [unread, setUnread] = useState(false);
+  // What the rows on screen were read by.
+  const [drawn, setDrawn] = useState("");
+  const read = useRef<{ list: string; sort: ViewSort; answers: number }>(null);
+  // Rows of one order never stay under the name of another: a read that
+  // failed puts back the order of the rows drawn.
+  const unreadable = useEffectEvent((error: unknown) => {
+    const last = read.current;
+    if (last && (last.sort.by !== sort.by || last.sort.desc !== sort.desc)) {
+      sortBy(last.sort);
+      setAsked({ list: last.list, answers: last.answers });
+      notify(t("cowork.sortFailed"));
+      return;
+    }
+    // The next press of "more" asks for this answer again.
+    if (last?.list === list) setAsked({ list, answers: last.answers });
+    notify(said(error));
+  });
   useEffect(() => {
-    if (!gathers || !view) return;
+    if (!hydrated || !reads || !view) return;
     let going = true;
     const readRows = async () => {
       const found: Page[] = [];
@@ -340,6 +375,8 @@ function Screen({
     readRows().then(
       ({ found, after }) => {
         if (!going) return;
+        read.current = { list, sort, answers };
+        setDrawn(`${list} ${answers}`);
         setUnread(after !== undefined);
         // A title still on its way stays over the one just read.
         setItems(
@@ -350,14 +387,27 @@ function Screen({
         );
       },
       (error: unknown) => {
-        if (going) notify(said(error));
+        if (going) unreadable(error);
       },
     );
     return () => {
       going = false;
     };
     // `wires` changes where a write anywhere in the tree was kept.
-  }, [port, writes, id, view, days, sort, answers, gathers, tick, wires]);
+  }, [
+    port,
+    writes,
+    id,
+    view,
+    days,
+    sort,
+    answers,
+    list,
+    hydrated,
+    reads,
+    tick,
+    wires,
+  ]);
 
   if (live.fault) {
     const { status } = live.fault as Error & { status?: number };
@@ -859,9 +909,11 @@ function Screen({
             actions={{
               go,
               sortBy,
-              showMore: unread
-                ? () => setAsked({ list, answers: answers + 1 })
-                : undefined,
+              // Not while an answer asked for is on its way.
+              showMore:
+                unread && drawn === `${list} ${answers}`
+                  ? () => setAsked({ list, answers: answers + 1 })
+                  : undefined,
               mayWrite: (of) => {
                 const role = port.wire(of.id)?.access.role;
                 return !!role && canEdit(role);
@@ -898,7 +950,10 @@ function Screen({
                 );
               },
               setValue,
-              movePage: (of, before) =>
+              movePage: (of, before) => {
+                // A card is placed only in the pages' own order
+                // (ADR-0388 decision 7).
+                if (sort.by !== "order") return;
                 void run(async () => {
                   const rest = items.filter((x) => x.id !== of);
                   const at = before
@@ -906,7 +961,8 @@ function Screen({
                     : rest.length;
                   await port.movePage(of, id, rest[at - 1]?.id);
                   reload();
-                }),
+                });
+              },
               moveProp: (prop, before) =>
                 changeProp(id, prop, (s) => {
                   const moved = s.properties.find((p) => p.id === prop);
