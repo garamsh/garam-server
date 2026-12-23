@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -273,12 +274,13 @@ func NewBotGRN(org grn.GRN, identifier string) grn.GRN {
 	return grn.New(org.Identifier, ServiceType, identifier)
 }
 
-// ValidateName refuses a name that is empty, long or holds a NUL.
+// ValidateName refuses a name that is empty, long or holds a character
+// nobody sees.
 func ValidateName(name string) error {
 	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > MaxName || strings.ContainsRune(name, 0) {
 		return errorx.New(errorx.KindInvalidArgument, "a bot's name is 1 to 128 characters and holds no NUL character")
 	}
-	return nil
+	return naming.Check(name)
 }
 
 // ValidateSoul refuses a SOUL that is empty, long or holds a NUL.
