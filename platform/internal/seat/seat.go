@@ -26,7 +26,10 @@ const ServiceType = "seat"
 // Bounds on what is written of a seat. Its name and instructions are its
 // bot's name and SOUL, and are held to registration's.
 const (
-	MaxSeats  = 1000
+	MaxSeats = 1000
+	// MaxApplications bounds the applications for a new seat that wait.
+	MaxApplications = 1000
+
 	MaxJob    = 128
 	MaxAbout  = 200
 	MaxTeams  = 50
@@ -56,6 +59,9 @@ var (
 	ErrTeamUnknown = errorx.New(errorx.KindInvalidArgument, "no such team in the organization")
 	// ErrTooMany refuses another seat past MaxSeats.
 	ErrTooMany = errorx.New(errorx.KindResourceExhausted, "the organization holds as many seats as it may")
+	// ErrTooManyApplications refuses another application for a new seat
+	// past MaxApplications.
+	ErrTooManyApplications = errorx.New(errorx.KindResourceExhausted, "as many applications wait at the organization as may")
 )
 
 // Named is somebody or something and the name people know it by.

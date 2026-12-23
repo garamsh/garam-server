@@ -129,6 +129,11 @@ func (s *Store) Approve(ctx context.Context, org, by grn.GRN, request string, ve
 		if err := t.member(ctx, member); err != nil {
 			return err
 		}
+		if held.Provisional {
+			if err := t.place(ctx, false); err != nil {
+				return err
+			}
+		}
 		if err := t.end(ctx, q, "approved"); err != nil {
 			return err
 		}

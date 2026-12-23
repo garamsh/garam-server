@@ -13,7 +13,7 @@
 -- The app and the servers of before go on writing registrations, so
 -- bot_seat_follow keeps the seat of each in step with it.
 SET LOCAL lock_timeout = '5s';
-LOCK TABLE org_members, registered_bots IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE org_members, group_members, registered_bots IN SHARE ROW EXCLUSIVE MODE;
 
 CREATE TABLE bot_seats (
     grn                text PRIMARY KEY CHECK (grn LIKE 'grn:%/iam/seat/%'),
@@ -95,7 +95,8 @@ CREATE INDEX bot_seat_teams_group_idx ON bot_seat_teams (group_grn);
 
 -- Who did what to a seat and when, with none of its words. It stays when
 -- the seat goes, so an address is not drawn again. `by_grn` is null
--- where an app or a server of before did it, which says nobody.
+-- where nobody is known: an app or a server of before did it, or a
+-- member's leaving did, which may have been their own or a removal.
 CREATE TABLE bot_seat_moves (
     id         bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
     seat_grn   text NOT NULL,
@@ -103,8 +104,11 @@ CREATE TABLE bot_seat_moves (
     what       text NOT NULL CHECK (what IN (
         'made', 'asked', 'applied', 'approved', 'accepted', 'declined', 'taken_back',
         'terms_changed', 'terms_accepted', 'terms_declined', 'pc_changed', 'shown', 'hidden',
+        'team_added', 'team_removed', 'keeper_changed',
         'removed', 'left', 'deleted')),
     by_grn     text,
+    -- The team or the keeper a change names.
+    about_grn  text,
     version    integer,
     request_id text,
     bot_grn    text,
@@ -311,7 +315,6 @@ DECLARE
     v_seat bot_seats;
     v_req  bot_seat_requests;
     v_what text;
-    v_by   text;
 BEGIN
     IF TG_OP = 'INSERT' THEN
         INSERT INTO bot_memory_owners (bot_grn, org_grn, owner_grn) VALUES (NEW.grn, NEW.org_grn, NEW.owner_grn);
@@ -325,7 +328,6 @@ BEGIN
         v_what := 'removed';
         IF NOT EXISTS (SELECT 1 FROM org_members WHERE org_grn = OLD.org_grn AND user_grn = OLD.owner_grn) THEN
             v_what := 'left';
-            v_by := OLD.owner_grn;
         END IF;
         DELETE FROM registered_bot_credentials WHERE bot_grn = OLD.grn;
         SELECT * INTO v_seat FROM bot_seats WHERE bot_grn = OLD.grn FOR UPDATE;
@@ -333,15 +335,15 @@ BEGIN
             UPDATE bot_seats SET state = 'open', bot_grn = NULL, accepted_version = NULL, declined_version = NULL,
                 pc_id = NULL, pc_name = NULL, filled_at = NULL
             WHERE grn = v_seat.grn;
-            INSERT INTO bot_seat_moves (seat_grn, org_grn, what, by_grn, version, bot_grn)
-            VALUES (v_seat.grn, OLD.org_grn, v_what, v_by, v_seat.accepted_version, OLD.grn);
+            INSERT INTO bot_seat_moves (seat_grn, org_grn, what, version, bot_grn)
+            VALUES (v_seat.grn, OLD.org_grn, v_what, v_seat.accepted_version, OLD.grn);
         END IF;
         SELECT * INTO v_req FROM bot_seat_requests WHERE bot_grn = OLD.grn AND ended_at IS NULL;
         IF FOUND THEN
             UPDATE bot_seat_requests SET ended_at = now(), ended_as = CASE v_what WHEN 'left' THEN 'left' ELSE 'ended' END
             WHERE id = v_req.id;
-            INSERT INTO bot_seat_moves (seat_grn, org_grn, what, by_grn, version, request_id, bot_grn)
-            VALUES (v_req.seat_grn, OLD.org_grn, v_what, v_by, v_req.version, v_req.id, OLD.grn);
+            INSERT INTO bot_seat_moves (seat_grn, org_grn, what, version, request_id, bot_grn)
+            VALUES (v_req.seat_grn, OLD.org_grn, v_what, v_req.version, v_req.id, OLD.grn);
             PERFORM bot_seat_let_go(v_req.seat_grn);
         END IF;
         RETURN NULL;
@@ -411,8 +413,8 @@ BEGIN
             ORDER BY q.seat_grn
         LOOP
             UPDATE bot_seat_requests SET ended_at = now(), ended_as = 'left' WHERE id = v_req.id;
-            INSERT INTO bot_seat_moves (seat_grn, org_grn, what, by_grn, version, request_id)
-            VALUES (v_req.seat_grn, OLD.org_grn, 'left', OLD.user_grn, v_req.version, v_req.id);
+            INSERT INTO bot_seat_moves (seat_grn, org_grn, what, version, request_id)
+            VALUES (v_req.seat_grn, OLD.org_grn, 'left', v_req.version, v_req.id);
             PERFORM bot_seat_let_go(v_req.seat_grn);
         END LOOP;
         UPDATE registered_bots SET state = 'ended', ended_at = now()
@@ -510,12 +512,23 @@ CREATE FUNCTION bot_seat_teams_follow() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        INSERT INTO bot_seat_teams (seat_grn, group_grn)
-        SELECT s.grn, NEW.group_grn FROM bot_seats s WHERE s.bot_grn = NEW.member_grn
-        ON CONFLICT DO NOTHING;
+        WITH put AS (
+            INSERT INTO bot_seat_teams (seat_grn, group_grn)
+            SELECT s.grn, NEW.group_grn FROM bot_seats s WHERE s.bot_grn = NEW.member_grn
+            ON CONFLICT DO NOTHING
+            RETURNING seat_grn
+        )
+        INSERT INTO bot_seat_moves (seat_grn, org_grn, what, about_grn, bot_grn)
+        SELECT s.grn, s.org_grn, 'team_added', NEW.group_grn, s.bot_grn FROM put JOIN bot_seats s ON s.grn = put.seat_grn;
     ELSE
-        DELETE FROM bot_seat_teams t USING bot_seats s
-        WHERE s.bot_grn = OLD.member_grn AND t.seat_grn = s.grn AND t.group_grn = OLD.group_grn;
+        WITH taken AS (
+            DELETE FROM bot_seat_teams t USING bot_seats s
+            WHERE s.bot_grn = OLD.member_grn AND t.seat_grn = s.grn AND t.group_grn = OLD.group_grn
+            RETURNING s.grn, s.org_grn, s.bot_grn
+        )
+        INSERT INTO bot_seat_moves (seat_grn, org_grn, what, about_grn, bot_grn)
+        SELECT t.grn, t.org_grn, 'team_removed', OLD.group_grn, t.bot_grn
+        FROM taken t JOIN orgs o ON o.grn = t.org_grn;
     END IF;
     RETURN NULL;
 END

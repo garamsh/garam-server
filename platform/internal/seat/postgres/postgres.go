@@ -13,6 +13,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -156,13 +158,13 @@ func (s *Store) Create(ctx context.Context, org, by grn.GRN, d seat.Draft) (out 
 		if err != nil {
 			return err
 		}
-		if err := t.teams(ctx, address, d.Teams); err != nil {
+		if err := t.move(ctx, db.MoveParams{SeatGrn: address, What: "made", Version: number(1)}, by); err != nil {
+			return err
+		}
+		if err := t.teams(ctx, address, by, d.Teams); err != nil {
 			return err
 		}
 		if err := t.about(ctx, address, by, d.About); err != nil {
-			return err
-		}
-		if err := t.move(ctx, db.MoveParams{SeatGrn: address, What: "made", Version: number(1)}, by); err != nil {
 			return err
 		}
 		out, err = get(ctx, t.q, org, address)
@@ -173,12 +175,9 @@ func (s *Store) Create(ctx context.Context, org, by grn.GRN, d seat.Draft) (out 
 
 // make writes a new seat with its first terms, and answers its address.
 func (t step) make(ctx context.Context, by grn.GRN, terms seat.Terms, p db.InsertSeatParams) (string, error) {
-	held, err := t.q.CountSeats(ctx, t.org.String())
+	err := t.place(ctx, p.Provisional)
 	if err != nil {
-		return "", pgxerr.Classify(err, "count seats", nil, nil)
-	}
-	if held >= seat.MaxSeats {
-		return "", seat.ErrTooMany
+		return "", err
 	}
 	p.OrgGrn = t.org.String()
 	if p.Grn, err = t.freeAddress(ctx); err != nil {
@@ -188,6 +187,22 @@ func (t step) make(ctx context.Context, by grn.GRN, terms seat.Terms, p db.Inser
 		return "", pgxerr.Classify(err, "make seat", nil, nil)
 	}
 	return p.Grn, t.terms(ctx, p.Grn, by, p.Provisional, 1, terms)
+}
+
+// place holds that the organization may have one more seat, or one more
+// application for a new one. They are counted apart, so that members'
+// applications take no seat of the organization's.
+func (t step) place(ctx context.Context, provisional bool) error {
+	held, err := t.q.CountSeats(ctx, db.CountSeatsParams{OrgGrn: t.org.String(), Provisional: provisional})
+	switch {
+	case err != nil:
+		return pgxerr.Classify(err, "count seats", nil, nil)
+	case provisional && held >= seat.MaxApplications:
+		return seat.ErrTooManyApplications
+	case !provisional && held >= seat.MaxSeats:
+		return seat.ErrTooMany
+	}
+	return nil
 }
 
 // freeAddress draws an address no seat has or had.
@@ -217,27 +232,33 @@ func (t step) terms(ctx context.Context, address string, by grn.GRN, byMember bo
 }
 
 // teams puts a seat in the teams named and no other.
-func (t step) teams(ctx context.Context, address string, teams []grn.GRN) error {
-	if err := t.q.ClearTeams(ctx, address); err != nil {
-		return pgxerr.Classify(err, "clear teams", nil, nil)
-	}
+func (t step) teams(ctx context.Context, address string, by grn.GRN, teams []grn.GRN) error {
 	named := map[string]bool{}
 	for _, g := range teams {
 		named[g.String()] = true
 	}
-	if len(named) == 0 {
-		return nil
+	grns := slices.Sorted(maps.Keys(named))
+	n, err := t.q.CountTeams(ctx, db.CountTeamsParams{OrgGrn: t.org.String(), Teams: grns})
+	if err != nil {
+		return pgxerr.Classify(err, "read teams", nil, nil)
 	}
-	grns := make([]string, 0, len(named))
-	for g := range named {
-		grns = append(grns, g)
+	if int(n) != len(grns) {
+		return seat.ErrTeamUnknown
 	}
-	n, err := t.q.PutTeams(ctx, db.PutTeamsParams{SeatGrn: address, OrgGrn: t.org.String(), Teams: grns})
+	taken, err := t.q.ClearTeams(ctx, db.ClearTeamsParams{SeatGrn: address, Teams: grns})
+	if err != nil {
+		return pgxerr.Classify(err, "take the seat out of teams", nil, nil)
+	}
+	put, err := t.q.PutTeams(ctx, db.PutTeamsParams{SeatGrn: address, Teams: grns})
 	if err != nil {
 		return pgxerr.Classify(err, "write teams", nil, nil)
 	}
-	if int(n) != len(named) {
-		return seat.ErrTeamUnknown
+	for what, changed := range map[string][]string{"team_removed": taken, "team_added": put} {
+		for _, team := range changed {
+			if err := t.move(ctx, db.MoveParams{SeatGrn: address, What: what, AboutGrn: text(team)}, by); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -264,7 +285,7 @@ func (s *Store) Change(ctx context.Context, org, address, by grn.GRN, p seat.Pat
 			}
 		}
 		if p.Teams != nil {
-			if err := errors.Join(seat.ValidateTeams(*p.Teams), t.teams(ctx, held.Grn, *p.Teams)); err != nil {
+			if err := errors.Join(seat.ValidateTeams(*p.Teams), t.teams(ctx, held.Grn, by, *p.Teams)); err != nil {
 				return err
 			}
 		}
@@ -272,8 +293,13 @@ func (s *Store) Change(ctx context.Context, org, address, by grn.GRN, p seat.Pat
 			if err := t.member(ctx, *p.Keeper); err != nil {
 				return err
 			}
+		}
+		if p.Keeper != nil && p.Keeper.String() != held.KeeperGrn.String {
 			if err := t.q.SetKeeper(ctx, db.SetKeeperParams{KeeperGrn: text(p.Keeper.String()), Grn: held.Grn}); err != nil {
 				return pgxerr.Classify(err, "write keeper", nil, nil)
+			}
+			if err := t.move(ctx, db.MoveParams{SeatGrn: held.Grn, What: "keeper_changed", AboutGrn: text(p.Keeper.String())}, by); err != nil {
+				return err
 			}
 		}
 		if p.InstructionsShown != nil && *p.InstructionsShown != held.InstructionsShown {

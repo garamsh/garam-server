@@ -51,21 +51,66 @@ func (q *Queries) AgreeTo(ctx context.Context, arg AgreeToParams) error {
 	return err
 }
 
-const clearTeams = `-- name: ClearTeams :exec
-DELETE FROM bot_seat_teams WHERE seat_grn = $1
+const clearTeams = `-- name: ClearTeams :many
+DELETE FROM bot_seat_teams WHERE seat_grn = $1 AND NOT group_grn = ANY($2::text[])
+RETURNING group_grn
 `
 
-func (q *Queries) ClearTeams(ctx context.Context, seatGrn string) error {
-	_, err := q.db.Exec(ctx, clearTeams, seatGrn)
-	return err
+type ClearTeamsParams struct {
+	SeatGrn string
+	Teams   []string
+}
+
+// Takes a seat out of every team but those named.
+func (q *Queries) ClearTeams(ctx context.Context, arg ClearTeamsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, clearTeams, arg.SeatGrn, arg.Teams)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var group_grn string
+		if err := rows.Scan(&group_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, group_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const countSeats = `-- name: CountSeats :one
-SELECT count(*) FROM bot_seats WHERE org_grn = $1
+SELECT count(*) FROM bot_seats WHERE org_grn = $1 AND provisional = $2
 `
 
-func (q *Queries) CountSeats(ctx context.Context, orgGrn string) (int64, error) {
-	row := q.db.QueryRow(ctx, countSeats, orgGrn)
+type CountSeatsParams struct {
+	OrgGrn      string
+	Provisional bool
+}
+
+// The seats of the organization, or those that are members' applications
+// still.
+func (q *Queries) CountSeats(ctx context.Context, arg CountSeatsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSeats, arg.OrgGrn, arg.Provisional)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countTeams = `-- name: CountTeams :one
+SELECT count(*) FROM groups WHERE org_grn = $1 AND grn = ANY($2::text[])
+`
+
+type CountTeamsParams struct {
+	OrgGrn string
+	Teams  []string
+}
+
+func (q *Queries) CountTeams(ctx context.Context, arg CountTeamsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countTeams, arg.OrgGrn, arg.Teams)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -462,8 +507,8 @@ func (q *Queries) Mine(ctx context.Context, arg MineParams) ([]MineRow, error) {
 }
 
 const move = `-- name: Move :exec
-INSERT INTO bot_seat_moves (seat_grn, org_grn, what, by_grn, version, request_id, bot_grn)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO bot_seat_moves (seat_grn, org_grn, what, by_grn, about_grn, version, request_id, bot_grn)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type MoveParams struct {
@@ -471,6 +516,7 @@ type MoveParams struct {
 	OrgGrn    string
 	What      string
 	ByGrn     pgtype.Text
+	AboutGrn  pgtype.Text
 	Version   pgtype.Int4
 	RequestID pgtype.Text
 	BotGrn    pgtype.Text
@@ -482,6 +528,7 @@ func (q *Queries) Move(ctx context.Context, arg MoveParams) error {
 		arg.OrgGrn,
 		arg.What,
 		arg.ByGrn,
+		arg.AboutGrn,
 		arg.Version,
 		arg.RequestID,
 		arg.BotGrn,
@@ -567,23 +614,36 @@ func (q *Queries) PutIntro(ctx context.Context, arg PutIntroParams) error {
 	return err
 }
 
-const putTeams = `-- name: PutTeams :execrows
+const putTeams = `-- name: PutTeams :many
 INSERT INTO bot_seat_teams (seat_grn, group_grn)
-SELECT $1::text, g.grn FROM groups g WHERE g.org_grn = $2 AND g.grn = ANY($3::text[])
+SELECT $1::text, unnest($2::text[])
+ON CONFLICT DO NOTHING
+RETURNING group_grn
 `
 
 type PutTeamsParams struct {
 	SeatGrn string
-	OrgGrn  string
 	Teams   []string
 }
 
-func (q *Queries) PutTeams(ctx context.Context, arg PutTeamsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, putTeams, arg.SeatGrn, arg.OrgGrn, arg.Teams)
+func (q *Queries) PutTeams(ctx context.Context, arg PutTeamsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, putTeams, arg.SeatGrn, arg.Teams)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var group_grn string
+		if err := rows.Scan(&group_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, group_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recordAcceptance = `-- name: RecordAcceptance :exec

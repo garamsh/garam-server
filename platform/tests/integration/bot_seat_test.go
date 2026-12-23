@@ -3,7 +3,9 @@ package integration_test
 import (
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -408,6 +410,8 @@ func TestBotSeat_LeavingOpensTheSeat(t *testing.T) {
 		assert.Equal(t, seat.Open, s.State)
 		assert.Nil(t, s.Request)
 	}
+	assert.Equal(t, 2, w.count(t, `SELECT count(*) FROM bot_seat_moves WHERE org_grn = $1 AND what = 'left' AND by_grn IS NULL`, w.org.String()),
+		"nobody is said to have done it: they may have been taken out")
 	b, err := w.store.Get(ctx, bot)
 	require.NoError(t, err)
 	assert.Equal(t, registration.StateEnded, b.State)
@@ -431,7 +435,22 @@ func TestBotSeat_LeavingOpensTheSeat(t *testing.T) {
 	owns, err := w.store.MemoryOwner(ctx, bot)
 	require.NoError(t, err)
 	assert.Equal(t, w.owner, owns, "whose the memory is does not change")
-	execSQL(t, w.pool, `DELETE FROM users WHERE grn = $1`, w.owner.String())
+	// An account's deletion waits for the organization they left too,
+	// before it holds a row of theirs.
+	held, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(ctx) }()
+	_, err = held.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, w.org.String())
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() { done <- w.users.Delete(ctx, w.owner) }()
+	require.Eventually(t, func() bool {
+		return w.count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'advisory'`) == 1
+	}, 10*time.Second, 10*time.Millisecond)
+	_, err = held.Exec(ctx, `SELECT 1 FROM users WHERE grn = $1 FOR UPDATE NOWAIT`, w.owner.String())
+	require.NoError(t, err)
+	require.NoError(t, held.Commit(ctx))
+	require.NoError(t, <-done)
 	_, err = w.store.MemoryOwner(ctx, bot)
 	assert.ErrorIs(t, err, registration.ErrBotNotFound)
 }
@@ -500,6 +519,8 @@ func TestBotSeat_ItsAddressIsReadFromTheSeat(t *testing.T) {
 	assert.True(t, receives())
 	require.NoError(t, w.orgs.RemoveGroupMember(ctx, team, second))
 	assert.Empty(t, teams(made.GRN.String()), "a bot taken out of a team takes its seat")
+	assert.Equal(t, 2, w.count(t, `SELECT count(*) FROM bot_seat_moves WHERE seat_grn = $1 AND what IN ('team_added', 'team_removed') AND by_grn IS NULL AND about_grn = $2`,
+		made.GRN.String(), team.String()))
 }
 
 // TestBotSeat_TheOperationsOfBeforeKeepTheSeat holds that an app or a
@@ -584,6 +605,19 @@ func TestBotSeat_WhatAnAdministratorWrites(t *testing.T) {
 	assert.Equal(t, []seat.Named{{GRN: dev, Name: "Dev"}, {GRN: ops, Name: "Ops"}}, changed.TeamsApart)
 	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM group_members WHERE member_grn = $1`, bot.String()), "the bot stays in its own")
 
+	for range 2 {
+		_, err = w.seats.Change(ctx, w.org, made.GRN, w.admin, seat.Patch{Keeper: &w.admin, Teams: &[]grn.GRN{dev}})
+		require.NoError(t, err)
+	}
+	rows, err := w.pool.Query(ctx, `SELECT what || ' ' || coalesce(by_grn, '-') || ' ' || about_grn FROM bot_seat_moves WHERE seat_grn = $1 AND about_grn IS NOT NULL ORDER BY id`, made.GRN.String())
+	require.NoError(t, err)
+	said, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	by := " " + w.admin.String() + " "
+	assert.ElementsMatch(t, []string{
+		"team_added" + by + ops.String(), "team_added" + by + dev.String(), "team_removed" + by + ops.String(), "keeper_changed" + by + w.admin.String(),
+	}, said, "each change is told once, and what changes nothing is not")
+
 	for _, name := range []string{"Alpha", "Zeta"} {
 		_, err := w.seats.Create(ctx, w.org, w.admin, seat.Draft{Terms: seat.Terms{Name: name, Instructions: "x"}})
 		require.NoError(t, err)
@@ -618,8 +652,19 @@ func TestBotSeat_HoldsItsBounds(t *testing.T) {
 	require.ErrorIs(t, err2(w.seats.Apply(ctx, w.org, made.GRN, w.owner, 1)), registration.ErrTooManyRegistrations)
 	require.NoError(t, err2(w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.sender, 1)))
 	execSQL(t, w.pool, `INSERT INTO bot_seats (grn, org_grn, state, version, instructions_shown)
-		SELECT 'grn:seatbounds/iam/seat/many' || n, $1, 'open', 1, true FROM generate_series(1, $2) n`, w.org.String(), seat.MaxSeats-made.Last.Number-registration.MaxOpen)
+		SELECT 'grn:seatbounds/iam/seat/many' || n, $1, 'open', 1, true FROM generate_series(1, $2) n`, w.org.String(), seat.MaxSeats-2)
+	w.make(t)
 	require.ErrorIs(t, err2(w.seats.Create(ctx, w.org, w.admin, seat.Draft{Terms: seatTerms})), seat.ErrTooMany)
+
+	// What members apply for takes no seat until it is approved.
+	applied, err := w.seats.ApplyNew(ctx, w.org, w.sender, seatTerms)
+	require.NoError(t, err)
+	require.ErrorIs(t, err2(w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 1)), seat.ErrTooMany)
+	execSQL(t, w.pool, `DELETE FROM bot_seats WHERE grn = 'grn:seatbounds/iam/seat/many1'`)
+	require.NoError(t, err2(w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 1)))
+	execSQL(t, w.pool, `INSERT INTO bot_seats (grn, org_grn, state, version, instructions_shown, provisional)
+		SELECT 'grn:seatbounds/iam/seat/asked' || n, $1, 'applied', 1, false, true FROM generate_series(1, $2) n`, w.org.String(), seat.MaxApplications-registration.MaxOpen)
+	require.ErrorIs(t, err2(w.seats.ApplyNew(ctx, w.org, w.sender, seatTerms)), seat.ErrTooManyApplications)
 }
 
 // registrationCredential issues bot a credential.

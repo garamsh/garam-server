@@ -18,7 +18,9 @@ WHERE org_grn = @org_grn AND user_grn = @user_grn
 FOR SHARE;
 
 -- name: CountSeats :one
-SELECT count(*) FROM bot_seats WHERE org_grn = @org_grn;
+-- The seats of the organization, or those that are members' applications
+-- still.
+SELECT count(*) FROM bot_seats WHERE org_grn = @org_grn AND provisional = @provisional;
 
 -- name: AddressTaken :one
 -- An address stays its seat's after the seat is deleted. The identifier
@@ -38,12 +40,19 @@ VALUES (@seat_grn, @version, @name, @job, @instructions, @written_by, @by_member
 -- name: Terms :one
 SELECT * FROM bot_seat_terms WHERE seat_grn = @seat_grn AND version = @version;
 
--- name: ClearTeams :exec
-DELETE FROM bot_seat_teams WHERE seat_grn = @seat_grn;
+-- name: CountTeams :one
+SELECT count(*) FROM groups WHERE org_grn = @org_grn AND grn = ANY(@teams::text[]);
 
--- name: PutTeams :execrows
+-- name: ClearTeams :many
+-- Takes a seat out of every team but those named.
+DELETE FROM bot_seat_teams WHERE seat_grn = @seat_grn AND NOT group_grn = ANY(@teams::text[])
+RETURNING group_grn;
+
+-- name: PutTeams :many
 INSERT INTO bot_seat_teams (seat_grn, group_grn)
-SELECT @seat_grn::text, g.grn FROM groups g WHERE g.org_grn = @org_grn AND g.grn = ANY(@teams::text[]);
+SELECT @seat_grn::text, unnest(@teams::text[])
+ON CONFLICT DO NOTHING
+RETURNING group_grn;
 
 -- name: PutIntro :exec
 INSERT INTO contact_intros (org_grn, entry_grn, about, written_by, written_at)
@@ -117,8 +126,8 @@ SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = @bot_grn AND seat_grn =
 SELECT owner_grn FROM registered_bots WHERE grn = @grn;
 
 -- name: Move :exec
-INSERT INTO bot_seat_moves (seat_grn, org_grn, what, by_grn, version, request_id, bot_grn)
-VALUES (@seat_grn, @org_grn, @what, @by_grn, sqlc.narg('version'), sqlc.narg('request_id'), sqlc.narg('bot_grn'));
+INSERT INTO bot_seat_moves (seat_grn, org_grn, what, by_grn, about_grn, version, request_id, bot_grn)
+VALUES (@seat_grn, @org_grn, @what, @by_grn, sqlc.narg('about_grn'), sqlc.narg('version'), sqlc.narg('request_id'), sqlc.narg('bot_grn'));
 
 -- name: Seats :many
 -- One seat by its address, or a page of an organization's by name. The

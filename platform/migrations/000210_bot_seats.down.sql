@@ -1,7 +1,10 @@
 -- Every seat, its words and what is asked or applied for by a seat is
 -- lost, and so is every registration of a member who left, with its
 -- mail, which the schema of before has no place for. Whose the memory
--- of a bot with no registration is, is not known any more.
+-- of a bot with no registration is, is not known any more. The bot of a
+-- seat made after this is written to by its registration's address: what
+-- its team named it by, as its contact and as who holds or receives the
+-- team's mail, is the seat's and leads to no bot.
 SET LOCAL lock_timeout = '5s';
 DROP TRIGGER bot_seat_teams_follow ON group_members;
 DROP FUNCTION bot_seat_teams_follow();

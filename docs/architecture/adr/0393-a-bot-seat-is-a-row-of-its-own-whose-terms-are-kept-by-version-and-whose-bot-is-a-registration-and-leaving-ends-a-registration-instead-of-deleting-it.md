@@ -396,3 +396,10 @@ are confirmed, how what is registered today moves, and what an installed
   the removal's own transaction does. A registration is no longer held
   by a membership, so the two foreign keys that hold it are its
   organization's and its person's.
+- 2026-12-23 — decision 1 bounds an organization's seats at 1,000 and
+  does not say whether a member's application for a new seat is one. It
+  is counted apart, 1,000 of them at most, and is a seat from its
+  approval on, so members' applications leave the organization its
+  seats. A move also tells a team the seat was put in or taken out of
+  and a new keeper, and names it. A member's leaving names nobody, since
+  the database is not told whether they left or were taken out.

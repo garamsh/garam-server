@@ -37,12 +37,16 @@ WHERE grn = sqlc.arg('grn')
 RETURNING *;
 
 -- name: LockUserPages :exec
--- Takes the lock on the pages of every organization the user is in, in
--- one order, before the deletion takes a row: the memberships that go with
+-- Takes the lock on the pages of every organization the user is in, and
+-- of each that keeps the memory of a bot of theirs, in one order, before the deletion takes a row: the memberships that go with
 -- the user take it (cowork_keep_a_manager), after the user is marked for
--- the policy feed, and a page's list marks them the other way round.
+-- the policy feed, and a page's list marks them the other way round. The
+-- memory goes with the user too (bot_memory_clear), also where they left.
 SELECT pg_advisory_xact_lock(hashtextextended(o.org_grn, 0))
-FROM (SELECT m.org_grn FROM org_members m WHERE m.user_grn = @grn::text ORDER BY m.org_grn) o;
+FROM (SELECT m.org_grn FROM org_members m WHERE m.user_grn = @grn::text
+      UNION
+      SELECT b.org_grn FROM bot_memory_owners b WHERE b.owner_grn = @grn::text
+      ORDER BY org_grn) o;
 
 -- name: DeleteUser :execrows
 DELETE FROM users WHERE grn = $1;
