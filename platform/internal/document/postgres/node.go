@@ -812,7 +812,16 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			}
 		}
 		if c.Sheet != nil {
+			if err := document.CheckDrawerWrite(next); err != nil {
+				return err
+			}
 			set, err := document.ApplySheet(next, in, editor, c.Sheet(next.Sheet), next.Version)
+			// The same sheet over a page it did not make a drawer still
+			// changes what the page is.
+			if errors.Is(err, document.ErrNoChange) && next.OwnSheet {
+				set, err = next, nil
+				set.Editor, set.Version = editor, next.Version+1
+			}
 			switch {
 			case err == nil:
 				// A write of a drawer says the page is one.

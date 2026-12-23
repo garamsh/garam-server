@@ -116,6 +116,9 @@ type Was struct {
 	Title      *string                    `json:"title,omitempty"`
 	Properties map[string]json.RawMessage `json:"properties,omitempty"`
 	Sheet      json.RawMessage            `json:"sheet,omitempty"`
+	// OwnSheet is [Node.OwnSheet] beside Sheet, which the sheet alone
+	// does not say. A change kept before it was recorded has none.
+	OwnSheet *bool `json:"ownSheet,omitempty"`
 }
 
 var null = json.RawMessage("null")
@@ -143,12 +146,12 @@ func WasOf(before, after Fields) (Was, error) {
 			w.Properties[id] = null
 		}
 	}
-	if !sameJSON(before.Sheet, after.Sheet) {
+	if !sameJSON(before.Sheet, after.Sheet) || before.OwnSheet != after.OwnSheet {
 		raw, err := json.Marshal(before.Sheet)
 		if err != nil {
 			return Was{}, errorx.Wrap(err, "keep the sheet", errorx.KindInternal)
 		}
-		w.Sheet = raw
+		w.Sheet, w.OwnSheet = raw, &before.OwnSheet
 	}
 	return w, nil
 }
@@ -169,10 +172,13 @@ type Fields struct {
 	Title      string
 	Properties Properties
 	Sheet      *cowork.Sheet
+	OwnSheet   bool
 }
 
 // FieldsOf are the fields of n.
-func FieldsOf(n Node) Fields { return Fields{Title: n.Title, Properties: n.Properties, Sheet: n.Sheet} }
+func FieldsOf(n Node) Fields {
+	return Fields{Title: n.Title, Properties: n.Properties, Sheet: n.Sheet, OwnSheet: n.OwnSheet}
+}
 
 // Before answers the fields as they were before the change that keeps
 // w.
@@ -198,6 +204,11 @@ func (f Fields) Before(w Was) (Fields, error) {
 		var sheet *cowork.Sheet
 		if err := json.Unmarshal(w.Sheet, &sheet); err != nil {
 			return Fields{}, errorx.Wrap(err, "read a sheet's change", errorx.KindInternal)
+		}
+		if w.OwnSheet != nil {
+			f.OwnSheet = *w.OwnSheet
+		} else {
+			f.OwnSheet = sheet != nil && cowork.MadeForOwn(f.OwnSheet, f.Sheet, *sheet)
 		}
 		f.Sheet = sheet
 	}
@@ -277,6 +288,8 @@ func (f Fields) all() map[field]held {
 	return out
 }
 
+func marks(s *cowork.Sheet) bool { return s != nil && s.Marked() }
+
 // TakeBackFields answers now with the fields principal changed last put
 // back to what they held before that principal's first change in
 // changes, the newest first, and the fields someone else changed after,
@@ -288,10 +301,16 @@ func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (F
 	last := map[field]string{}
 	back := map[field]held{}
 	after := now
+	// Whether principal marked the page a drawer, and if so whether its
+	// sheet made it none before the first time they did.
+	marked, own := false, false
 	for _, c := range changes {
 		before, err := after.Before(c.Was)
 		if err != nil {
 			return Fields{}, nil, err
+		}
+		if c.By == principal && !marks(before.Sheet) && marks(after.Sheet) {
+			marked, own = true, before.Sheet == nil || before.OwnSheet
 		}
 		was, is := before.all(), after.all()
 		for f := range is {
@@ -358,6 +377,15 @@ func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (F
 		} else {
 			out = next
 		}
+	}
+	switch {
+	case out.Sheet == nil:
+		out.OwnSheet = false
+	case marked && marks(now.Sheet) && !marks(out.Sheet):
+		// The mark goes back: the page is what it was before it.
+		out.OwnSheet = own && cowork.MadeForOwn(true, nil, *out.Sheet)
+	default:
+		out.OwnSheet = cowork.MadeForOwn(now.OwnSheet, now.Sheet, *out.Sheet)
 	}
 	defs := Defined(in, out.Sheet)
 	for _, f := range values {

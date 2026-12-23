@@ -505,6 +505,9 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 		return NodeDraft{}, err
 	}
 	d.Properties = props
+	if d.Drawer && tasked(d.Properties) {
+		return NodeDraft{}, cowork.ErrDrawer
+	}
 	if d.Sheet != nil {
 		// A draft has no reserved name: only Cowork itself makes those.
 		if err := cowork.CheckDrawer(d.Kind, d.Parent, "", tasked(d.Properties), *d.Sheet, nil); err != nil {
@@ -515,6 +518,17 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 		}
 	}
 	return d, nil
+}
+
+// CheckDrawerWrite refuses a write of a drawer's sheet, which holds no
+// mark for [cowork.CheckDrawer] to read, over a page that is not a
+// drawer and is a to-do or a schedule (garam ADR-0410).
+func CheckDrawerWrite(cur Node) error {
+	drawer := cur.Sheet != nil && !cur.OwnSheet
+	if !drawer && tasked(cur.Properties) {
+		return cowork.ErrDrawer
+	}
+	return nil
 }
 
 // tasked says whether values make their page a to-do or a schedule.

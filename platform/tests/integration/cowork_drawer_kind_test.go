@@ -81,3 +81,90 @@ func TestDocumentAccess_AViewMakesNoDrawerAndATaskIsNotMarked(t *testing.T) {
 	w.sheet("ada", id, unmark)
 	assert.Equal(t, "page", w.node(id)["type"], "turned back")
 }
+
+// legacyDrawer writes a drawer over a page as the node operations do.
+func (w ownWorld) legacyDrawer(id string) (int, map[string]any) {
+	return w.as("ada", http.MethodPatch, nodes+"/"+id,
+		map[string]any{"drawer": map[string]any{}, "version": versionOf(w.read(id))})
+}
+
+// TestDocumentAccess_ANodeDrawerWriteMarksNoTask holds garam ADR-0410
+// decisions 4 and 5 over the node operations.
+func TestDocumentAccess_ANodeDrawerWriteMarksNoTask(t *testing.T) {
+	w := newOwnWorld(t)
+	ada := w.user("ada").String()
+	for title, values := range map[string]map[string]any{
+		"Task":     {"status": "planned"},
+		"Assigned": {"assignee": ada},
+		"Owned":    {"accountable": ada},
+		"Meeting":  {"when": map[string]any{"start": "2027-01-04"}},
+	} {
+		id := w.page(title, "page")["id"].(string)
+		w.set("ada", id, values)
+		was := w.node(id)["type"]
+		status, out := w.legacyDrawer(id)
+		assert.Equal(t, http.StatusBadRequest, status, "%s: %v", title, out)
+		assert.Equal(t, was, w.node(id)["type"], title)
+	}
+
+	status, out := w.as("ada", http.MethodPost, nodes,
+		map[string]any{"name": "Both", "type": "drawer", "properties": map[string]any{"status": "planned"}})
+	assert.Equal(t, http.StatusBadRequest, status, out)
+
+	id := w.page("Kept", "page")["id"].(string)
+	status, out = w.legacyDrawer(id)
+	require.Equal(t, http.StatusOK, status, out)
+	w.set("ada", id, map[string]any{"status": "planned"})
+	status, out = w.as("ada", http.MethodPatch, nodes+"/"+id, map[string]any{
+		"drawer":  map[string]any{"fields": []any{map[string]any{"name": "Note", "kind": "text"}}},
+		"version": versionOf(w.read(id)),
+	})
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, "drawer", w.node(id)["type"], "a drawer already")
+}
+
+// TestDocumentAccess_ADrawerMarkedLaterGoesBackToADrawer holds garam
+// ADR-0410 decision 3 over a revert and a take-back of the mark a drawer
+// with no field was later given.
+func TestDocumentAccess_ADrawerMarkedLaterGoesBackToADrawer(t *testing.T) {
+	w := newOwnWorld(t)
+	mark := tableAlone()
+	mark["drawer"] = true
+	for _, back := range []string{"revert", "take-back"} {
+		for _, legacy := range []bool{true, false} {
+			id := w.page(fmt.Sprintf("%s %t", back, legacy), "page")["id"].(string)
+			want := "page"
+			if legacy {
+				status, out := w.legacyDrawer(id)
+				require.Equal(t, http.StatusOK, status, out)
+				want = "drawer"
+			}
+			w.sheet("ada", id, tableAlone())
+			before := versionOf(w.read(id))
+			w.sheet("ada", id, mark)
+			require.Equal(t, "drawer", w.node(id)["type"])
+
+			body := map[string]any{"version": before}
+			if back == "take-back" {
+				body = map[string]any{"principal": w.user("ada").String(), "since": before}
+			}
+			status, out := w.as("ada", http.MethodPost, pages+"/"+id+"/"+back, body)
+			require.Equal(t, http.StatusOK, status, "%s: %v", back, out)
+			assert.Equal(t, want, w.node(id)["type"], "%s, made a drawer by a node write: %t", back, legacy)
+		}
+	}
+}
+
+// TestDocumentAccess_ANodeDrawerWriteOverViewsMakesOne holds that a node
+// write that changes only what the page is is a change.
+func TestDocumentAccess_ANodeDrawerWriteOverViewsMakesOne(t *testing.T) {
+	w := newOwnWorld(t)
+	id := w.page("Viewed", "page")["id"].(string)
+	w.sheet("ada", id, tableAlone())
+	require.Equal(t, "page", w.node(id)["type"])
+
+	status, out := w.legacyDrawer(id)
+
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, "drawer", w.node(id)["type"])
+}
