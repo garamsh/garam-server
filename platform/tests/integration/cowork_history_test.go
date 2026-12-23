@@ -268,7 +268,7 @@ func TestCoworkHistory_APageTheCallerMayNotWriteKeepsWhatItHolds(t *testing.T) {
 		assert.Empty(t, size(other.ID), "%s takes the value of a page bob may write", name)
 		assert.JSONEq(t, `"L"`, size(kept.ID), "%s leaves the other's", name)
 		assert.Equal(t, was.Version, l.read(t, kept.ID).Version, "%s makes no version of it", name)
-		assert.Empty(t, document.Shown(l.read(t, top.ID).Sheet, l.read(t, kept.ID).Properties), name)
+		assert.Empty(t, document.Shown(l.read(t, top.ID).Sheet, nil, l.read(t, kept.ID).Properties), name)
 	}
 
 	l.write(t, ada, kept.ID, "kept, changed\n")

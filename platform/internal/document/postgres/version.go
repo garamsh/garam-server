@@ -746,7 +746,7 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		if err != nil {
 			return err
 		}
-		fields, left, err := document.TakeBackFields(document.FieldsOf(cur), changes, of.Principal, document.Defined(in))
+		fields, left, err := document.TakeBackFields(document.FieldsOf(cur), changes, of.Principal, document.Defined(in, cur.Sheet))
 		if err != nil {
 			return err
 		}

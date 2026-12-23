@@ -450,13 +450,15 @@ func (n Node) SheetOf() cowork.Sheet {
 	return cowork.NewSheet()
 }
 
-// Defined are the properties the children of the page in have: the
-// built-in ones and what its sheet defines. A nil page is the top.
-func Defined(in *Node) cowork.Defined {
-	if in == nil {
-		return cowork.Definitions(nil)
+// Defined are the properties a page under in has, own being its sheet:
+// the built-in ones, what in's sheet defines and what own keeps to the
+// page. A nil in is the top.
+func Defined(in *Node, own *cowork.Sheet) cowork.Defined {
+	var parent *cowork.Sheet
+	if in != nil {
+		parent = in.Sheet
 	}
-	return cowork.Definitions(in.Sheet)
+	return cowork.PageDefinitions(parent, own)
 }
 
 // Prepare checks a draft author wrote against the page it goes under,
@@ -490,7 +492,7 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 	if err := BodyOf(d.Kind, *d.Body); err != nil {
 		return NodeDraft{}, err
 	}
-	props, err := checkValues(Defined(in), nil, d.Properties)
+	props, err := checkValues(Defined(in, d.Sheet), nil, d.Properties)
 	if err != nil {
 		return NodeDraft{}, err
 	}
@@ -582,7 +584,7 @@ func ApplyProperties(cur Node, in *Node, editor string, version int, patch map[s
 	if err := CheckNamed(patch); err != nil {
 		return Node{}, err
 	}
-	props, err := checkValues(Defined(in), cur.Properties, patch)
+	props, err := checkValues(Defined(in, cur.Sheet), cur.Properties, patch)
 	if err != nil {
 		return Node{}, err
 	}
@@ -599,8 +601,10 @@ func ApplyProperties(cur Node, in *Node, editor string, version int, patch map[s
 // ApplySheet answers the page cur with its sheet replaced over
 // version, the page in the sheet's children's properties being cur's. A
 // sheet that says nothing of the drawer mark keeps cur's, and one that
-// newly marks the page gets the list as its first view (ADR-0388).
-func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node, error) {
+// newly marks the page gets the list as its first view (ADR-0388). A
+// value of a property of the page's own that the sheet takes away goes
+// with it, in being the page cur is under (garam ADR-0409).
+func ApplySheet(cur Node, in *Node, editor string, sheet cowork.Sheet, version int) (Node, error) {
 	// Marking the memory page is refused as any marking out of place is,
 	// ahead of the refusal of every write to it.
 	if cur.Reserved != "" && sheet.Marked() {
@@ -617,6 +621,11 @@ func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node,
 		return Node{}, err
 	}
 	sheet = sheet.AddList(cur.Sheet)
+	// No property of its own is kept one way, so a write of an empty
+	// list over a page that never had one changes nothing.
+	if len(sheet.Own) == 0 && cur.Sheet != nil && cur.Sheet.Own == nil {
+		sheet.Own = nil
+	}
 	// Unmarked is kept one way, so a write that says false over a page
 	// never marked changes nothing.
 	if !sheet.Marked() {
@@ -632,24 +641,47 @@ func ApplySheet(cur Node, editor string, sheet cowork.Sheet, version int) (Node,
 		return Node{}, ErrNoChange
 	}
 	next := cur
+	var parent *cowork.Sheet
+	if in != nil {
+		parent = in.Sheet
+	}
+	next.Properties = withoutRemoved(cur.Properties, parent, cur.Sheet, &sheet)
 	next.Sheet = &sheet
 	next.Editor = editor
 	next.Version = cur.Version + 1
 	return next, nil
 }
 
-// Fit keeps the values of v that the properties the children of in
-// have hold, for a page moved under another page or a page whose sheet
-// changed.
-func Fit(in *Node, v Properties) Properties {
-	defs := Defined(in)
+// withoutRemoved is cowork.WithoutRemoved over properties as they are
+// kept.
+func withoutRemoved(p Properties, parent, old, next *cowork.Sheet) Properties {
+	if old == nil || len(old.Own) == 0 {
+		return p
+	}
+	values := make(map[cowork.PropertyID]json.RawMessage, len(p))
+	for id, raw := range p {
+		values[cowork.PropertyID(id)] = raw
+	}
+	out := Properties{}
+	for id, raw := range cowork.WithoutRemoved(values, parent, old, next) {
+		out[string(id)] = raw
+	}
+	return out
+}
+
+// Fit keeps the values of v that a page under in whose sheet is own
+// holds, for a page moved under another page or a page whose parent's
+// sheet changed.
+func Fit(in *Node, own *cowork.Sheet, v Properties) Properties {
+	defs := Defined(in, own)
 	return PropertiesOf(defs.Fit(v.Values(defs)))
 }
 
-// FitOver fits v to what parent defines, over cur: a value of cur's that
-// parent does not read stays as it is, out of sight (Shown).
-func FitOver(parent *Node, v, cur Properties) Properties {
-	out, read := Fit(parent, v), Fit(parent, cur)
+// FitOver fits v to what a page under parent whose sheet is own holds,
+// over cur: a value of cur's that the page does not read stays as it is,
+// out of sight (Shown).
+func FitOver(parent *Node, own *cowork.Sheet, v, cur Properties) Properties {
+	out, read := Fit(parent, own, v), Fit(parent, own, cur)
 	for id, raw := range cur {
 		_, shown := read[id]
 		_, put := out[id]
@@ -661,10 +693,11 @@ func FitOver(parent *Node, v, cur Properties) Properties {
 }
 
 // Shown are the values of v that a reader of the page is shown: the ones
-// the sheet of the page above it defines. A value kept for a page whose
-// column an editor who may not write it took away is not among them.
-func Shown(parent *cowork.Sheet, v Properties) Properties {
-	return Fit(&Node{Sheet: parent}, v)
+// the sheet of the page above it or its own sheet, own, defines. A value
+// kept for a page whose column an editor who may not write it took away
+// is not among them.
+func Shown(parent, own *cowork.Sheet, v Properties) Properties {
+	return Fit(&Node{Sheet: parent}, own, v)
 }
 
 // ApplyNode answers cur with c applied by editor, and whether anything

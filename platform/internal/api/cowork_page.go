@@ -182,13 +182,18 @@ func convert[To any](from any) (To, error) {
 func sheetToAPI(sheet cowork.Sheet) apigen.CoworkSheet {
 	out, err := convert[apigen.CoworkSheet](sheet)
 	if err != nil {
-		return apigen.CoworkSheet{Properties: []apigen.CoworkPropertyDefinition{}, Views: []apigen.CoworkPageView{}}
+		return apigen.CoworkSheet{Properties: []apigen.CoworkPropertyDefinition{}, Views: []apigen.CoworkPageView{}, OwnProperties: &[]apigen.CoworkPropertyDefinition{}}
 	}
 	if out.Properties == nil {
 		out.Properties = []apigen.CoworkPropertyDefinition{}
 	}
 	if out.Views == nil {
 		out.Views = []apigen.CoworkPageView{}
+	}
+	// Always answered, so a screen knows this server keeps them
+	// (garam ADR-0409).
+	if out.OwnProperties == nil {
+		out.OwnProperties = &[]apigen.CoworkPropertyDefinition{}
 	}
 	// A view's filter and sort are lists the spec requires, empty where
 	// the view has none, and never null.
@@ -236,7 +241,7 @@ func propertiesFromAPI(p *apigen.CoworkPropertyValues) (document.Properties, err
 func pageToAPI(n document.Node, a pageFacts, withBody bool) apigen.CoworkPage {
 	out := apigen.CoworkPage{
 		Id: n.ID, Parent: optional(n.Parent), Position: n.Position, Title: n.Title, Kind: apigen.CoworkPageKind(n.Kind),
-		Properties: propertyValues(document.Shown(a.parent, n.Properties)), Sheet: sheetToAPI(n.SheetOf()), Access: a.access, TrashedAt: n.TrashedAt,
+		Properties: propertyValues(document.Shown(a.parent, n.Sheet, n.Properties)), Sheet: sheetToAPI(n.SheetOf()), Access: a.access, TrashedAt: n.TrashedAt,
 		Author: n.Author, Editor: n.Editor, Version: n.Version, Size: n.Size, CreatedAt: n.CreatedAt, ChangedAt: n.ChangedAt,
 		CommentsState: commentsStateToAPI(a.said),
 	}

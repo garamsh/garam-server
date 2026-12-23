@@ -216,6 +216,8 @@ const (
 	fieldProperty = "property"
 	fieldEntry    = "sheet"
 	fieldView     = "view"
+	// fieldOwn is an entry of the properties the page keeps to itself.
+	fieldOwn = "ownProperty"
 	// fieldTemplate is the body a new child starts with, which a sheet
 	// holds beside its entries.
 	fieldTemplate = "template"
@@ -259,6 +261,9 @@ func (f Fields) all() map[field]held {
 	for i, d := range sheet.Properties {
 		out[field{fieldEntry, string(d.ID)}] = held{raw: encode(d), at: i}
 	}
+	for i, d := range sheet.Own {
+		out[field{fieldOwn, string(d.ID)}] = held{raw: encode(d), at: i}
+	}
 	for i, v := range sheet.Views {
 		out[field{fieldView, v.ID}] = held{raw: encode(v), at: i}
 	}
@@ -274,7 +279,7 @@ func (f Fields) all() map[field]held {
 // TakeBackFields answers now with the fields principal changed last put
 // back to what they held before that principal's first change in
 // changes, the newest first, and the fields someone else changed after,
-// which stay. defs are the properties the page's parent gives it.
+// which stay. defs are the properties the page has.
 func TakeBackFields(now Fields, changes []Change, principal string, defs cowork.Defined) (Fields, []string, error) {
 	last := map[field]string{}
 	back := map[field]held{}
@@ -388,12 +393,15 @@ func (f Fields) putSheet(fields []field, back map[field]held) (Fields, error) {
 	sheet := Node{Sheet: f.Sheet}.SheetOf()
 	sheet.Properties = slices.Clone(sheet.Properties)
 	sheet.Views = slices.Clone(sheet.Views)
+	sheet.Own = slices.Clone(sheet.Own)
 	for _, at := range fields {
 		h := back[at]
 		var err error
 		switch at.of {
 		case fieldEntry:
 			sheet.Properties, err = putEntry(sheet.Properties, h, func(d cowork.Definition) bool { return string(d.ID) == at.id })
+		case fieldOwn:
+			sheet.Own, err = putEntry(sheet.Own, h, func(d cowork.Definition) bool { return string(d.ID) == at.id })
 		case fieldView:
 			sheet.Views, err = putEntry(sheet.Views, h, func(v cowork.View) bool { return v.ID == at.id })
 		case fieldTemplate:

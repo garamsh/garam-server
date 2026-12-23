@@ -213,16 +213,14 @@ func (s *Server) legacyNode(r *http.Request, c *caller, n document.Node, parent 
 	full := "/" + strings.Join(path, "/")
 	above := "/" + strings.Join(path[:len(path)-1], "/")
 	props := apigen.CoworkProperties{}
-	if parent != nil {
-		defs := document.Defined(parent)
-		for id, raw := range n.Properties {
-			def, defined := defs[cowork.PropertyID(id)]
-			if !defined || slices.Contains(builtinIDs, cowork.PropertyID(id)) {
-				continue
-			}
-			if v, ok := legacyValue(def, raw); ok {
-				props[def.Name] = v
-			}
+	defs := document.Defined(parent, n.Sheet)
+	for id, raw := range n.Properties {
+		def, defined := defs[cowork.PropertyID(id)]
+		if !defined || slices.Contains(builtinIDs, cowork.PropertyID(id)) {
+			continue
+		}
+		if v, ok := legacyValue(def, raw); ok {
+			props[def.Name] = v
 		}
 	}
 	out := apigen.CoworkNode{
@@ -319,14 +317,14 @@ var errAmbiguous = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.ambigu
 var errField = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.property", "the page's children have no such field", nil)
 
 // legacyProperties reads the fields of a node by name as the values of
-// the properties the parent's sheet defines, a select by the name of
+// the properties the parent's sheet and own, the page's, define, a select by the name of
 // its option and a date by its start.
-func legacyProperties(parent *document.Node, in map[string]any) (map[string]json.RawMessage, error) {
+func legacyProperties(parent *document.Node, own *cowork.Sheet, in map[string]any) (map[string]json.RawMessage, error) {
 	out := map[string]json.RawMessage{}
 	if len(in) == 0 {
 		return out, nil
 	}
-	defs := document.Defined(parent)
+	defs := document.Defined(parent, own)
 	for name, v := range in {
 		var def cowork.Definition
 		found := false
@@ -525,7 +523,7 @@ func legacyDraft(body apigen.CoworkNodeDraft, editor, parentID string, parent *d
 	props := map[string]json.RawMessage{}
 	if body.Properties != nil {
 		var err error
-		if props, err = legacyProperties(parent, *body.Properties); err != nil {
+		if props, err = legacyProperties(parent, nil, *body.Properties); err != nil {
 			return d, err
 		}
 	}
@@ -698,7 +696,7 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 	patch := map[string]json.RawMessage{}
 	if body.Properties != nil {
-		if patch, err = legacyProperties(parent, *body.Properties); err != nil {
+		if patch, err = legacyProperties(parent, before.Sheet, *body.Properties); err != nil {
 			writeError(w, err)
 			return
 		}

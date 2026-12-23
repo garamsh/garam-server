@@ -796,7 +796,7 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			}
 		}
 		if c.Sheet != nil {
-			set, err := document.ApplySheet(next, editor, c.Sheet(next.Sheet), next.Version)
+			set, err := document.ApplySheet(next, in, editor, c.Sheet(next.Sheet), next.Version)
 			switch {
 			case err == nil:
 				if err := s.keep(ctx, q, org, next, &set, write{kind: kindSheet}); err != nil {
@@ -835,11 +835,11 @@ func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string,
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
-		cur, err := lock(ctx, q, org, id, "")
+		cur, in, err := lockUnder(ctx, q, org, id)
 		if err != nil {
 			return err
 		}
-		if next, err = document.ApplySheet(cur, editor, sheet, version); err != nil {
+		if next, err = document.ApplySheet(cur, in, editor, sheet, version); err != nil {
 			return err
 		}
 		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindSheet}); err != nil {
@@ -887,15 +887,20 @@ func (s *Store) refit(ctx context.Context, q *queries, org grn.GRN, in document.
 		if err != nil {
 			return err
 		}
-		if len(document.Fit(&in, held)) == len(held) {
+		// Without the child's own sheet first, so that only a child that
+		// may lose a value is read whole.
+		if len(document.Fit(&in, nil, held)) == len(held) {
 			continue
 		}
 		cur, err := readHeld(ctx, q, org, r.ID)
 		if err != nil {
 			return err
 		}
+		if len(document.Fit(&in, cur.Sheet, held)) == len(held) {
+			continue
+		}
 		next := cur
-		next.Properties, next.Editor, next.Version = document.Fit(&in, cur.Properties), in.Editor, cur.Version+1
+		next.Properties, next.Editor, next.Version = document.Fit(&in, cur.Sheet, cur.Properties), in.Editor, cur.Version+1
 		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, why: with.why, quiet: true}); err != nil {
 			return err
 		}
@@ -937,13 +942,24 @@ func (s *Store) Unfitted(ctx context.Context, org grn.GRN, id string, sheet func
 		return nil, pgxerr.Classify(err, "read children", nil, nil)
 	}
 	var ids []string
+	held := map[string]document.Properties{}
 	for _, r := range rows {
 		id := uuidString(r.ID)
 		props, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
 		if err != nil {
 			return nil, err
 		}
-		if len(document.Fit(&in, props)) != len(props) {
+		if len(document.Fit(&in, nil, props)) != len(props) {
+			held[id] = props
+		}
+	}
+	// A child keeps what its own sheet defines, whatever its parent's says.
+	own, err := s.ParentSheets(ctx, org, slices.Collect(maps.Keys(held)))
+	if err != nil {
+		return nil, err
+	}
+	for id, props := range held {
+		if len(document.Fit(&in, own[id], props)) != len(props) {
 			ids = append(ids, id)
 		}
 	}
@@ -1078,7 +1094,7 @@ func (s *Store) moveTo(ctx context.Context, q *queries, org grn.GRN, editor stri
 	pid, _ := nodeID(cur.ID)
 	if uuidString(parent) != cur.Parent {
 		fitted := cur
-		fitted.Properties = document.Fit(in, cur.Properties)
+		fitted.Properties = document.Fit(in, cur.Sheet, cur.Properties)
 		if err := q.setNodeContent(ctx, org, fitted); err != nil {
 			return document.Node{}, err
 		}

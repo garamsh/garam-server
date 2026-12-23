@@ -232,7 +232,7 @@ func (r *revert) versionThen(ctx context.Context, pid pgtype.UUID) (int, error) 
 
 // content takes cur's content back to what was holds, and answers the
 // version that made, 0 where it held that already. Its values stay the
-// ones its parent's properties read, beside those it keeps out of sight,
+// ones its parent's properties and its own read, beside those it keeps out of sight,
 // and a room gone since is not named again.
 func (r *revert) content(ctx context.Context, cur document.Node, was document.NodeVersion) (int, error) {
 	in, err := parentOf(ctx, r.q, r.org, cur)
@@ -241,7 +241,7 @@ func (r *revert) content(ctx context.Context, cur document.Node, was document.No
 	}
 	next := cur
 	next.Title, next.Body, next.Sheet, next.Editor = was.Title, was.Body, was.Sheet, r.editor
-	next.Properties = document.FitOver(in, was.Properties, cur.Properties)
+	next.Properties = document.FitOver(in, was.Sheet, was.Properties, cur.Properties)
 	if err := checkRoom(ctx, r.q, r.org, next.Properties); errors.Is(err, document.ErrRoom) {
 		next.Properties = withValue(next.Properties, string(cowork.PropertyRoom), nil)
 	} else if err != nil {

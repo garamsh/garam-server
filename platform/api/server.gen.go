@@ -4182,7 +4182,7 @@ type CoworkComment struct {
 	// Resolved On the first comment of a conversation, who resolved it; absent while it is open.
 	Resolved *CoworkResolution `json:"resolved,omitempty"`
 
-	// Thread The conversation it is in, by its first comment's ID, which is this one's own where it began one. garam answers it on every comment once it serves ADR-0379.
+	// Thread The conversation it is in, by its first comment's ID, which is this one's own where it began one (ADR-0379).
 	Thread *string `json:"thread,omitempty"`
 
 	// Unreached Whom it mentions that may not read the page, by GRN, so they were not told. Only the answer to the write that newly mentions them carries it, and it is kept nowhere.
@@ -4218,7 +4218,7 @@ type CoworkCommentList struct {
 	// Revision The `revision` of the page's `CoworkCommentsState` this was read at.
 	Revision *int64 `json:"revision,omitempty"`
 
-	// Threads The conversations. garam answers it once it serves ADR-0379.
+	// Threads The conversations (ADR-0379).
 	Threads *[]CoworkThread `json:"threads,omitempty"`
 
 	// Version The page's version whose body the places are in.
@@ -4907,7 +4907,7 @@ type CoworkPage struct {
 	// Shared Whether the page itself is shared with anyone but the caller, a person, a bot or a team. Absent where it is not.
 	Shared *bool `json:"shared,omitempty"`
 
-	// Sheet What a page says of its children (ADR-0356 decision 2).
+	// Sheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 	Sheet CoworkSheet `json:"sheet"`
 
 	// Size The bytes it keeps, its file included, its versions not.
@@ -5178,7 +5178,7 @@ type CoworkPageVersion struct {
 	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties CoworkPropertyValues `json:"properties"`
 
-	// Sheet What a page says of its children (ADR-0356 decision 2).
+	// Sheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 	Sheet   *CoworkSheet `json:"sheet,omitempty"`
 	Title   string       `json:"title"`
 	Version int          `json:"version"`
@@ -5593,11 +5593,14 @@ type CoworkSharing struct {
 	Shares     []CoworkShare     `json:"shares"`
 }
 
-// CoworkSheet What a page says of its children (ADR-0356 decision 2).
+// CoworkSheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 type CoworkSheet struct {
 	// Drawer Marks the page a drawer, which a page at the top is drawn as (ADR-0388). A sheet written without the field leaves the mark as it is; `false` clears it.
-	Drawer     *bool                      `json:"drawer,omitempty"`
-	Properties []CoworkPropertyDefinition `json:"properties"`
+	Drawer *bool `json:"drawer,omitempty"`
+
+	// OwnProperties The properties this page alone has, which its children do not. A sheet written without the field keeps them; an empty list takes them away. A page's sheet is always answered with the list, empty where it has none, and a screen offers a page at the top a property only where the answer carries it (ADR-0409).
+	OwnProperties *[]CoworkPropertyDefinition `json:"ownProperties,omitempty"`
+	Properties    []CoworkPropertyDefinition  `json:"properties"`
 
 	// Template The body a new child starts with.
 	Template *string          `json:"template,omitempty"`
@@ -5606,7 +5609,7 @@ type CoworkSheet struct {
 
 // CoworkSheetChange defines model for CoworkSheetChange.
 type CoworkSheetChange struct {
-	// Sheet What a page says of its children (ADR-0356 decision 2).
+	// Sheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 	Sheet CoworkSheet `json:"sheet"`
 
 	// Version The version the sheet was written over.
@@ -7879,7 +7882,7 @@ type PresenceEntry struct {
 	// SeenAt When the participant last reported.
 	SeenAt time.Time `json:"seenAt"`
 
-	// Since Since when the status holds. Absent until garam serves garam-server ADR-0395.
+	// Since Since when the status holds. Absent where garam does not know.
 	Since *time.Time `json:"since,omitempty"`
 
 	// Status What a participant is told to be. `working` is a bot's alone: it has a task in hand and waits for nobody. A bot that waits for a person is `online`.
@@ -8371,7 +8374,7 @@ type RunnerReport struct {
 
 // RunnerState defines model for RunnerState.
 type RunnerState struct {
-	// Errands True where a task that the caller gave to a bot of this PC waits to be taken. garam gives none yet, and answers false.
+	// Errands True where a task that the caller gave to a bot of this PC waits to be taken.
 	Errands bool `json:"errands"`
 
 	// Refused The GRNs of the bots the caller may not report for, whose entries were not kept.
@@ -9368,7 +9371,7 @@ type ListPluginVersionsParams struct {
 
 // ListPresenceParams defines parameters for ListPresence.
 type ListPresenceParams struct {
-	// States The statuses the caller knows beside `online`, `away` and `offline`. With `working`, a bot at work is told as that and its entry may have `work`. Any other word is 400. garam does not read this yet, and answers as without it.
+	// States The statuses the caller knows beside `online`, `away` and `offline`. With `working`, a bot at work is told as that and its entry may have `work`. Any other word is 400.
 	States *[]ListPresenceParamsStates `form:"states,omitempty" json:"states,omitempty"`
 }
 
