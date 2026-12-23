@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CoworkRowActions } from "@/app/console/_components/cowork/row-actions";
 import { ReportShellCowork } from "@/app/console/_components/cowork/report";
 import { Toasts } from "@/app/console/_components/cowork/toasts";
+import { HomePages } from "@/app/console/_components/cowork/home-pages";
 import { CoworkColumn } from "@/app/console/_components/cowork/tree-column";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
@@ -206,6 +207,94 @@ describe("the Cowork row", () => {
     expect(
       screen.queryByRole("button", { name: en["cowork.w.newPage"] }),
     ).toBeNull();
+  });
+});
+
+describe("moving a page to the trash from a list", () => {
+  const PARENT = coworkPage({ id: "p-top", title: "Top" });
+  const CHILD = coworkPage({ id: "p-child", title: "Child", parent: "p-top" });
+  const calls: string[] = [];
+  const serve = () => {
+    calls.length = 0;
+    server.use(
+      http.delete(`${BASE}/pages/p-top`, () => {
+        calls.push("trash");
+        return HttpResponse.json(PARENT);
+      }),
+      http.post(`${BASE}/pages/p-top/restore`, () => {
+        calls.push("restore");
+        return HttpResponse.json(PARENT);
+      }),
+    );
+  };
+
+  it("says how many went with a tree row's page, with the way back", async () => {
+    serve();
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PARENT, CHILD]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+        <Toasts />
+      </LocaleProvider>,
+    );
+    const user = userEvent.setup();
+    const row = await screen.findByRole("treeitem", { name: /Top/ });
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+    await user.click(
+      await screen.findByRole("menuitem", { name: en["cowork.w.toTrash"] }),
+    );
+
+    expect(
+      await screen.findByText("Moved “Top” and 1 page under it to the trash"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: en["cowork.w.undo"] }));
+    await vi.waitFor(() => expect(calls).toEqual(["trash", "restore"]));
+  });
+
+  it("offers it on the home's rows to whoever may edit", async () => {
+    serve();
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PARENT]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <HomePages
+          org="acme"
+          pages={[
+            PARENT,
+            coworkPage({
+              id: "p-read",
+              title: "Read",
+              access: { role: "view", own: false },
+            }),
+          ]}
+        />
+      </LocaleProvider>,
+    );
+    const user = userEvent.setup();
+    const menus = screen.getAllByRole("button", {
+      name: en["cowork.w.pageMenu"],
+    });
+    expect(menus).toHaveLength(1);
+    await user.click(menus[0]);
+    await user.click(
+      screen.getByRole("menuitem", { name: en["cowork.w.toTrash"] }),
+    );
+    await vi.waitFor(() => expect(calls).toEqual(["trash"]));
   });
 });
 
