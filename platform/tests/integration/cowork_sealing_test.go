@@ -87,6 +87,7 @@ func (w sealedWorld) asksOnAnErrand(page string) {
 	require.NoError(w.t, err)
 	run := runWorld{errandWorld: errandWorld{taskWorld: taskWorld{t: w.t, liveWorld: liveWorld{w: w.registrationWorld, store: w.store}, bob: bob}}}
 	session := run.session()
+	run.laptop = session
 	require.NoError(w.t, run.assign(page, run.draft(page, scout.GRN)))
 	_, err = run.take(*run.task(page).Errand, session, runKey("a"))
 	require.NoError(w.t, err)
@@ -262,6 +263,9 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	tasks, err := store.Tasks(ctx, w.org, w.sender.String(), []string{w.task})
 	for i := range tasks {
 		tasks[i].Node.Size = 0
+	}
+	if err == nil {
+		err = store.ReadErrandQuestions(ctx, w.org, tasks)
 	}
 	keep("tasks", tasks, err)
 	moves, err := store.Moves(ctx, w.org, w.task, "", 10)
