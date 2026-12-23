@@ -160,6 +160,8 @@ github.com/fxamacker/cbor/v2 v2.9.1 h1:2rWm8B193Ll4VdjsJY28jxs70IdDsHRWgQYAI80+r
 github.com/fxamacker/cbor/v2 v2.9.1/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
 github.com/garamsh/garam/api v0.0.0-20261223071343-e049a4bc830e h1:4pbBv0/2wFaZXdFaALZ+aVrWWerSOM9UNX8h+tbs72Y=
 github.com/garamsh/garam/api v0.0.0-20261223071343-e049a4bc830e/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
+github.com/garamsh/garam/api v0.0.0-20261223090954-4f7afab427a5 h1:A6BxMInIke33wR+aq08446RDiC/0emx5GAk3B0D/UvQ=
+github.com/garamsh/garam/api v0.0.0-20261223090954-4f7afab427a5/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261223015059-d0850eb053fd h1:4yjOPHpqSk78H4EPN91LYKnhB1mrwgFs7wQWmOGNZM4=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261223015059-d0850eb053fd/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
 github.com/garamsh/garam/garam-cli v0.0.0-20261223015059-d0850eb053fd h1:2sH2AOSAleG+NcN5WcWDx7cfNZ4B6RhBqThS7AaMqIU=
@@ -170,8 +172,12 @@ github.com/garamsh/garam/lib/cowork v0.0.0-20261223015059-d0850eb053fd h1:syALT4
 github.com/garamsh/garam/lib/cowork v0.0.0-20261223015059-d0850eb053fd/go.mod h1:ZmzJ/nmnATXtyXtLbljebFZDtBOjVVMfL/vTfji9Vj4=
 github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd h1:iLXrtw28gSHjAIPnAiDw9lbBZdRPr+hinboU+iKEnBQ=
 github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd/go.mod h1:11a+R5FsJ3g87McW+ZTygZNty2meQQd/0Ws6wR9moSQ=
+github.com/garamsh/garam/lib/errorx v0.0.0-20261223091935-1a5cecb76585 h1:Ax3UPh+jd1A/oc2T34yCMbq35KbCyX/QwIl/4qK7WVA=
+github.com/garamsh/garam/lib/errorx v0.0.0-20261223091935-1a5cecb76585/go.mod h1:11a+R5FsJ3g87McW+ZTygZNty2meQQd/0Ws6wR9moSQ=
 github.com/garamsh/garam/lib/grn v0.0.0-20261223071343-e049a4bc830e h1:yOSzx0bOiXqDEonYL6OGhSKKFevM99x3Wdr9+/J+l74=
 github.com/garamsh/garam/lib/grn v0.0.0-20261223071343-e049a4bc830e/go.mod h1:aQncIeFt4maobRqPdLwsUfnl3xVxV66r1IvtEztntDs=
+github.com/garamsh/garam/lib/grn v0.0.0-20261223091935-1a5cecb76585 h1:+8C7/3H7TSm10tbb3wSmqWmejjOHYY1f/V3Yhtqbvyg=
+github.com/garamsh/garam/lib/grn v0.0.0-20261223091935-1a5cecb76585/go.mod h1:aQncIeFt4maobRqPdLwsUfnl3xVxV66r1IvtEztntDs=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261223015059-d0850eb053fd h1:UC1S83NstnvUY54vMlsQneiZgP39weOgHy3Bzmf5m64=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261223015059-d0850eb053fd/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h1:8rTLecSHL64LbyT5pNMoxN8v3ny/4iMob4NE6fqTdvU=

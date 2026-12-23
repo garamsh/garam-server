@@ -172,15 +172,82 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf,
 	out := apigen.ChatList{
 		Conversations: make([]apigen.Conversation, 0, len(page.Conversations)), Unread: page.Unread, NextPageToken: page.Next,
 	}
+	with := make([]string, len(page.Conversations))
+	for i, v := range page.Conversations {
+		with[i] = v.With
+	}
+	parties, err := s.chats.Parties(r.Context(), who.org, with)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	for _, v := range page.Conversations {
 		item := apigen.Conversation{With: v.With, Group: v.IsGroup, Unread: v.Unread}
 		if v.Last != nil {
 			last := chatMessageToAPI(*v.Last)
 			item.Last = &last
 		}
+		if v.Name != "" {
+			item.Name = &v.Name
+		}
+		if v.Archived {
+			item.Archived = &v.Archived
+		}
+		if party := parties[v.With]; party.Gone {
+			item.Gone, item.WithName = &party.Gone, optional(party.Name)
+		}
 		out.Conversations = append(out.Conversations, item)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// SetChatSettings names or archives one of the caller's chats
+// (ADR-0413).
+func (s *Server) SetChatSettings(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.SetChatSettingsParams) {
+	who, err := s.memberChat(r, orgSlug, org.ActionChatRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.ChatSettings
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	set := chat.Settings{Archived: body.Archived}
+	if body.Name != nil {
+		name, err := chat.Name(*body.Name)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		set.Name = &name
+	}
+	if err := s.chats.SetSettings(r.Context(), who.org, who.me, params.With, set); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// DeleteChat deletes the caller's chat with a bot for good (ADR-0413).
+// Only the caller's own messages with that bot are reached, so another's
+// chat is one that is not there.
+func (s *Server) DeleteChat(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.DeleteChatParams) {
+	who, err := s.memberChat(r, orgSlug, org.ActionChatRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !chat.IsBot(params.With) {
+		writeError(w, chat.ErrNotBot)
+		return
+	}
+	if err := s.chats.Delete(r.Context(), who.org, who.me, params.With); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ListChatMessages reads one conversation of the caller.
