@@ -20,7 +20,7 @@ import (
 // tells says whether u is answered what is in a page: everyone but a bot
 // whose token does not name reading.
 func tells(u *user.User) bool {
-	return u.OnBehalfOf.IsZero() || identity.RequireScope(u.Scope, org.ActionDocumentRead) == nil
+	return !scoped(u) || identity.RequireScope(u.Scope, org.ActionDocumentRead) == nil
 }
 
 // said is what a write was sent of a page.

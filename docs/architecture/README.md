@@ -3148,6 +3148,10 @@ ADRs:
   — a batch of questions reads and composes an organization's policies
   once, keeps nothing past the request, and is decided several
   questions at a time, answered in the order asked; accepted
+- [0403](./adr/0403-garam-names-the-conversation-a-person-has-with-a-cluster-bot-at-random-and-hands-the-name-out-with-each-chat-turn.md)
+  — garam keeps a random name for the conversation of one person and one
+  cluster bot and hands it out with each chat turn, so the bot continues
+  it and no other's; accepted
 - [0404](./adr/0404-a-personal-bot-is-named-to-people-by-its-display-name-and-an-errand-keeps-the-name-read-when-it-was-pressed.md)
   — a personal bot is named to people by the `displayName` its PC
   declared, or else by its name; an errand keeps the one read when it

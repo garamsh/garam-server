@@ -712,6 +712,12 @@ type BotChatTurn struct {
 	// Body What the person wrote.
 	Body string `json:"body"`
 
+	// ContextId garam's name of the conversation the turn is of, which the bot's process continues: one for a person and a bot, drawn at random, and another after the chat is deleted. It is neither derived from nor shown to the person or the bot, and is no credential. Absent where garam names none, and each turn is then a conversation of its own.
+	ContextId *string `json:"contextId,omitempty"`
+
+	// Continued Whether the bot answered an earlier turn of the conversation, so a process that holds nothing of it tells the person. Absent, false.
+	Continued *bool `json:"continued,omitempty"`
+
 	// Conversation The GRN of the person the conversation is with, which is where the bot's answer goes.
 	Conversation string `json:"conversation"`
 

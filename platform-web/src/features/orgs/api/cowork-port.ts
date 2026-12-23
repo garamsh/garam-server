@@ -6,6 +6,7 @@ import type {
   Role,
   Value,
   Version,
+  ViewSort,
   ViewType,
 } from "@garam/design/cowork/port/model.ts";
 import type {
@@ -60,6 +61,22 @@ const SHARING_KEPT_MS = 60_000;
 
 /** How often an open page is read again for what others wrote. */
 export const LIVE_MS = 5000;
+
+// The facts of a page a drawer's list is ordered by, as the server names
+// them. Its own order is no sort.
+const SORTS = {
+  title: "title",
+  changed: ".changed",
+  type: ".type",
+  size: ".size",
+} as const;
+const sortKey = (sort: ViewSort | undefined) =>
+  sort && sort.by !== "order"
+    ? {
+        property: SORTS[sort.by],
+        direction: sort.desc ? ("descending" as const) : ("ascending" as const),
+      }
+    : undefined;
 
 /**
  * What the console asks of the server beyond the shared screens' port:
@@ -261,6 +278,31 @@ export function createCoworkPort(
     shared.delete(id);
   }
 
+  const changeSheet: WebCoworkPort["changeSheet"] = async (id, change) => {
+    const page = await read(id);
+    const wire = await current(id);
+    return told(
+      keep(
+        taken(
+          await writes.changeSheet(org, id, {
+            version: page.version,
+            sheet: change(wire.sheet),
+          }),
+        ),
+      ),
+    );
+  };
+  // A server that knows no drawers answers a sheet without the mark; the
+  // page it made or changed stays.
+  const marked = (page: Page, on: boolean) => {
+    if (on && pages.get(page.id)?.sheet.drawer !== true) {
+      throw Object.assign(new Error("no drawers"), {
+        code: "cowork.drawer_unknown",
+      });
+    }
+    return page;
+  };
+
   const port: WebCoworkPort = {
     ...createTaskPort(org),
     ...commentMethods({ org }),
@@ -279,14 +321,22 @@ export function createCoworkPort(
       );
     },
     getPage: async (id) => told(await read(id)),
-    async createPage(parent, after) {
-      return keep(
+    async createPage(parent, after, options) {
+      const made = keep(
         taken(
           await writes.createPage(org, {
             ...(parent !== null && { parent }),
             ...(after !== undefined && { after }),
+            ...(options?.drawer && { drawer: true }),
           }),
         ),
+      );
+      return options?.drawer ? marked(made, true) : made;
+    },
+    async setDrawer(id, on) {
+      return marked(
+        await changeSheet(id, (sheet) => ({ ...sheet, drawer: on })),
+        on,
       );
     },
     async createOfKind(kind, after) {
@@ -414,30 +464,57 @@ export function createCoworkPort(
       return { close };
     },
 
-    // Every page of the answer is read, so there is no `next`.
+    // A list is read one answer at a time, `next` naming the one that
+    // follows. A calendar draws its days whole, so all of them are read.
     async queryView(id, layout: ViewType, options) {
       const days = options?.days;
-      const view = (await current(id)).sheet.views.find(
-        (v) => v.layout === layout,
-      );
-      // A calendar is asked for the days it shows; until it has told
-      // them, every page inside is listed.
-      if (!view || (layout === "calendar" && !days)) {
-        return {
-          pages: keepList(taken(await reads.listPages(org, id, false))),
-        };
-      }
-      const rows = taken(
-        await reads.queryView(org, id, view.id, {
-          timeZone,
-          ...(layout === "calendar" &&
-            days && {
+      const sort = sortKey(options?.sort);
+      const { views } = (await current(id)).sheet;
+      // Any view that is no calendar answers an order of its own.
+      const view =
+        views.find((v) => v.layout === layout) ??
+        (sort && views.find((v) => v.layout !== "calendar"));
+      if (layout === "calendar") {
+        // Until it has told its days, every page inside is listed.
+        if (!view || !days) {
+          return {
+            pages: keepList(taken(await reads.listPages(org, id, false))),
+          };
+        }
+        const rows: WirePage[] = [];
+        let pageToken: string | undefined;
+        do {
+          const found = taken(
+            await reads.queryView(org, id, view.id, {
+              timeZone,
               from: wireTime(`${days.from}T00:00`, timeZone),
               to: wireTime(`${days.to}T23:59`, timeZone),
+              ...(pageToken !== undefined && { pageToken }),
             }),
-        }),
+          );
+          rows.push(...found.pages);
+          pageToken = found.nextPageToken;
+        } while (pageToken !== undefined);
+        return { pages: rows.map((wire, at) => keep(wire, at)) };
+      }
+      const after = options?.after;
+      const found = taken(
+        view
+          ? await reads.queryView(org, id, view.id, {
+              timeZone,
+              // A view borrowed for its order hides no row of this one.
+              ...(view.layout !== layout && { filter: [] }),
+              ...(sort && { sort: [sort] }),
+              ...(after !== undefined && { pageToken: after }),
+            })
+          : await reads.listChildren(org, id, after),
       );
-      return { pages: rows.map((wire, at) => keep(wire, at)) };
+      return {
+        pages: view
+          ? found.pages.map((wire, at) => keep(wire, at))
+          : keepList(found.pages),
+        next: found.nextPageToken,
+      };
     },
 
     async findPages(query): Promise<Named[]> {
@@ -463,20 +540,7 @@ export function createCoworkPort(
       taken(await writes.publishPage(org, id, on));
     },
 
-    async changeSheet(id, change) {
-      const page = await read(id);
-      const wire = await current(id);
-      return told(
-        keep(
-          taken(
-            await writes.changeSheet(org, id, {
-              version: page.version,
-              sheet: change(wire.sheet),
-            }),
-          ),
-        ),
-      );
-    },
+    changeSheet,
 
     listVersions,
     async nameVersion(id, at, name) {

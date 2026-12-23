@@ -269,6 +269,7 @@ func firstOf(r db.ListThreadsRow) saidRow {
 		ID: r.ID, ThreadID: r.ThreadID, Seq: r.Seq, AuthorGrn: r.AuthorGrn, Name: r.Name, Bot: r.Bot, Body: r.Body, BodySealed: r.BodySealed,
 		Place: r.Place, KeyVersion: r.KeyVersion, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, Deleted: r.Deleted,
 		ResolvedBy: r.ResolvedBy, ResolvedAt: r.ResolvedAt, ResolvedName: r.ResolvedName,
+		ForGrn: r.ForGrn, ForName: r.ForName,
 	}
 }
 
@@ -469,7 +470,7 @@ func (s *Store) Comment(ctx context.Context, on document.CommentsOn, author stri
 		if err := c.room(ctx, sealed.size()); err != nil {
 			return err
 		}
-		arg := db.InsertCommentParams{ID: id, ThreadID: thread, AuthorGrn: author, KeyVersion: sealed.version, BodySealed: sealed.body, Place: sealed.place}
+		arg := db.InsertCommentParams{ID: id, ThreadID: thread, AuthorGrn: author, KeyVersion: sealed.version, BodySealed: sealed.body, Place: sealed.place, ErrandID: c.q.onErrand()}
 		if c.node != nil {
 			arg.NodeID = c.id
 		} else {
@@ -489,8 +490,15 @@ func (s *Store) Comment(ctx context.Context, on document.CommentsOn, author stri
 		if err != nil {
 			return pgxerr.Classify(err, "read the author's name", nil, nil)
 		}
+		var on *document.ErrandAuthor
+		if s.under != nil {
+			if on, err = errandWriter(ctx, c.q, s.under.Word); err != nil {
+				return err
+			}
+			who.Name, who.Bot = on.BotName, true
+		}
 		out = document.Comment{
-			ID: uuidString(id), Thread: uuidString(thread), Author: author, Name: who.Name, Bot: who.Bot, Body: d.Body, At: at.Time,
+			ID: uuidString(id), Thread: uuidString(thread), Author: author, Name: who.Name, Bot: who.Bot, On: on, Body: d.Body, At: at.Time,
 			Unreached: told.unreached,
 		}
 		return nil

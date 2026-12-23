@@ -31,6 +31,7 @@ const (
 	PolicyService_PurgePolicies_FullMethodName       = "/garam.policy.v1.PolicyService/PurgePolicies"
 	PolicyService_GetPolicy_FullMethodName           = "/garam.policy.v1.PolicyService/GetPolicy"
 	PolicyService_ListPolicies_FullMethodName        = "/garam.policy.v1.PolicyService/ListPolicies"
+	PolicyService_AnyPolicyDecides_FullMethodName    = "/garam.policy.v1.PolicyService/AnyPolicyDecides"
 	PolicyService_ListAuditRecords_FullMethodName    = "/garam.policy.v1.PolicyService/ListAuditRecords"
 )
 
@@ -89,6 +90,12 @@ type PolicyServiceClient interface {
 	GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*GetPolicyResponse, error)
 	// ListPolicies reads the organization's policies, unpaged.
 	ListPolicies(ctx context.Context, in *ListPoliciesRequest, opts ...grpc.CallOption) (*ListPoliciesResponse, error)
+	// AnyPolicyDecides says whether an active permit or guardrail of the
+	// organization decides beside those under an identifier prefix. The
+	// platform alone calls it, for itself, before it asks many questions
+	// that only such a policy could answer otherwise. It names no reader,
+	// and answers a yes or a no and no policy.
+	AnyPolicyDecides(ctx context.Context, in *AnyPolicyDecidesRequest, opts ...grpc.CallOption) (*AnyPolicyDecidesResponse, error)
 	// ListAuditRecords reads the organization's records of every policy
 	// write and every denial (ADR-0148), newest first. The platform
 	// alone calls it, for a reader that holds `iam:audit.read` on the
@@ -214,6 +221,16 @@ func (c *policyServiceClient) ListPolicies(ctx context.Context, in *ListPolicies
 	return out, nil
 }
 
+func (c *policyServiceClient) AnyPolicyDecides(ctx context.Context, in *AnyPolicyDecidesRequest, opts ...grpc.CallOption) (*AnyPolicyDecidesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AnyPolicyDecidesResponse)
+	err := c.cc.Invoke(ctx, PolicyService_AnyPolicyDecides_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *policyServiceClient) ListAuditRecords(ctx context.Context, in *ListAuditRecordsRequest, opts ...grpc.CallOption) (*ListAuditRecordsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListAuditRecordsResponse)
@@ -279,6 +296,12 @@ type PolicyServiceServer interface {
 	GetPolicy(context.Context, *GetPolicyRequest) (*GetPolicyResponse, error)
 	// ListPolicies reads the organization's policies, unpaged.
 	ListPolicies(context.Context, *ListPoliciesRequest) (*ListPoliciesResponse, error)
+	// AnyPolicyDecides says whether an active permit or guardrail of the
+	// organization decides beside those under an identifier prefix. The
+	// platform alone calls it, for itself, before it asks many questions
+	// that only such a policy could answer otherwise. It names no reader,
+	// and answers a yes or a no and no policy.
+	AnyPolicyDecides(context.Context, *AnyPolicyDecidesRequest) (*AnyPolicyDecidesResponse, error)
 	// ListAuditRecords reads the organization's records of every policy
 	// write and every denial (ADR-0148), newest first. The platform
 	// alone calls it, for a reader that holds `iam:audit.read` on the
@@ -326,6 +349,9 @@ func (UnimplementedPolicyServiceServer) GetPolicy(context.Context, *GetPolicyReq
 }
 func (UnimplementedPolicyServiceServer) ListPolicies(context.Context, *ListPoliciesRequest) (*ListPoliciesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPolicies not implemented")
+}
+func (UnimplementedPolicyServiceServer) AnyPolicyDecides(context.Context, *AnyPolicyDecidesRequest) (*AnyPolicyDecidesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AnyPolicyDecides not implemented")
 }
 func (UnimplementedPolicyServiceServer) ListAuditRecords(context.Context, *ListAuditRecordsRequest) (*ListAuditRecordsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAuditRecords not implemented")
@@ -549,6 +575,24 @@ func _PolicyService_ListPolicies_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PolicyService_AnyPolicyDecides_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AnyPolicyDecidesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).AnyPolicyDecides(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_AnyPolicyDecides_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).AnyPolicyDecides(ctx, req.(*AnyPolicyDecidesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PolicyService_ListAuditRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListAuditRecordsRequest)
 	if err := dec(in); err != nil {
@@ -617,6 +661,10 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListPolicies",
 			Handler:    _PolicyService_ListPolicies_Handler,
+		},
+		{
+			MethodName: "AnyPolicyDecides",
+			Handler:    _PolicyService_AnyPolicyDecides_Handler,
 		},
 		{
 			MethodName: "ListAuditRecords",

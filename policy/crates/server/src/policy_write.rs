@@ -479,17 +479,24 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let within = match request.id_prefix.as_str() {
-            "" => None,
-            prefix if is_slug(prefix) => Some(prefix),
-            prefix => {
-                return Err(ServiceError::Malformed(format!(
-                    "id_prefix {prefix:?} is not a slug's characters"
-                )));
-            }
-        };
+        let within = id_prefix_of("id_prefix", &request.id_prefix)?;
         let policies = store.purge(&org, &entities, within).await?;
         Ok(proto::PurgePoliciesResponse { policies })
+    }
+
+    /// Whether an active permit or guardrail of the organization
+    /// decides beside those under `except_id_prefix`. It is the
+    /// platform's own question, so it evaluates nothing.
+    pub(crate) async fn any_policy_decides(
+        &self,
+        principal: &Principal,
+        request: &proto::AnyPolicyDecidesRequest,
+    ) -> Result<proto::AnyPolicyDecidesResponse, ServiceError> {
+        platform_only(principal, "whether any policy decides")?;
+        let org = org_of(&request.org)?;
+        let except = id_prefix_of("except_id_prefix", &request.except_id_prefix)?;
+        let decides = self.store()?.any_decides(&org, except).await?;
+        Ok(proto::AnyPolicyDecidesResponse { decides })
     }
 
     pub(crate) async fn get_policy(
@@ -786,6 +793,18 @@ fn uid_of(
         name,
         EntityId::new(&entity.id),
     ))
+}
+
+/// The identifier prefix a request's `field` names, `None` where it is
+/// not set. It must be a slug's characters.
+fn id_prefix_of<'a>(field: &str, prefix: &'a str) -> Result<Option<&'a str>, ServiceError> {
+    match prefix {
+        "" => Ok(None),
+        prefix if is_slug(prefix) => Ok(Some(prefix)),
+        prefix => Err(ServiceError::Malformed(format!(
+            "{field} {prefix:?} is not a slug's characters"
+        ))),
+    }
 }
 
 fn summary_of(summary: &Summary) -> proto::PolicySummary {

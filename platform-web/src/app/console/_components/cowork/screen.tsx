@@ -26,14 +26,23 @@ import type {
   Value,
   Version,
   ViewType,
+  ViewSort,
 } from "@garam/design/cowork/port/model.ts";
 import type { Days } from "@garam/design/cowork/port/port.ts";
-import { canEdit, countUnder } from "@garam/design/cowork/tree/tree.ts";
+import { useShownSort } from "@garam/design/cowork/collection/use-shown-sort.ts";
+import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { Download } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { CopyField } from "@/components/copy-field";
 import { Markdown } from "@/components/markdown";
@@ -72,6 +81,8 @@ import { usePort } from "./ports";
 import { RoomMessages } from "./room-messages";
 import { ViewActions } from "./view-actions";
 import { trashPage } from "./trash-page";
+import { sortStore } from "./sort-store";
+import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
@@ -304,15 +315,77 @@ function Screen({
     publicLink: Boolean(sharing?.publication),
   };
 
-  const gathers =
+  // A drawer shows what it holds, though that be nothing.
+  const holds =
     current !== null &&
-    (current.collection || wires.some((w) => w.parent === id));
+    (current.drawer ||
+      current.collection ||
+      wires.some((w) => w.parent === id));
+  // The tree leaves out files and what is under them, so only its list
+  // tells whether anything holds any, whatever kind it is.
+  const reads = current !== null;
+  const gathers = holds || items.length > 0;
+  // What this browser kept is read once the server's markup is taken up.
+  const sorts = useMemo(() => sortStore(org), [org]);
+  const { sort: order, sortBy } = useShownSort(
+    id,
+    hydrated ? sorts : undefined,
+  );
+  // An order is picked for a drawer (ADR-0388 decision 7): a page that
+  // is one no more is in its pages' own order.
+  const drawer = Boolean(current?.drawer);
+  const sort = useMemo<ViewSort>(
+    () =>
+      drawer ? { by: order.by, desc: order.desc } : { by: "order" as const },
+    [drawer, order.by, order.desc],
+  );
+  // How many answers of a long list are drawn: one until the person
+  // asks for more, and one again of another list.
+  const list = `${id} ${view} ${sort.by} ${sort.desc}`;
+  const [asked, setAsked] = useState({ list, answers: 1 });
+  const answers = asked.list === list ? asked.answers : 1;
+  const [unread, setUnread] = useState(false);
+  // What the rows on screen were read by.
+  const [drawn, setDrawn] = useState("");
+  const read = useRef<{ list: string; sort: ViewSort; answers: number }>(null);
+  // Rows of one order never stay under the name of another: a read that
+  // failed puts back the order of the rows drawn.
+  const unreadable = useEffectEvent((error: unknown) => {
+    const last = read.current;
+    if (
+      drawer &&
+      last &&
+      (last.sort.by !== sort.by || last.sort.desc !== sort.desc)
+    ) {
+      sortBy(last.sort);
+      setAsked({ list: last.list, answers: last.answers });
+      notify(t("cowork.sortFailed"));
+      return;
+    }
+    // The next press of "more" asks for this answer again.
+    if (last?.list === list) setAsked({ list, answers: last.answers });
+    notify(said(error));
+  });
   useEffect(() => {
-    if (!gathers || !view) return;
+    if (!hydrated || !reads || !view) return;
     let going = true;
-    port.queryView(id, view, { days }).then(
-      ({ pages: found }) => {
+    const readRows = async () => {
+      const found: Page[] = [];
+      let after: string | undefined;
+      for (let answer = 0; answer < answers; answer++) {
+        const part = await port.queryView(id, view, { days, sort, after });
+        found.push(...part.pages);
+        after = part.next;
+        if (after === undefined) break;
+      }
+      return { found, after };
+    };
+    readRows().then(
+      ({ found, after }) => {
         if (!going) return;
+        read.current = { list, sort, answers };
+        setDrawn(`${list} ${answers}`);
+        setUnread(after !== undefined);
         // A title still on its way stays over the one just read.
         setItems(
           found.map((item) => ({
@@ -322,14 +395,27 @@ function Screen({
         );
       },
       (error: unknown) => {
-        if (going) notify(said(error));
+        if (going) unreadable(error);
       },
     );
     return () => {
       going = false;
     };
     // `wires` changes where a write anywhere in the tree was kept.
-  }, [port, writes, id, view, days, gathers, tick, wires]);
+  }, [
+    port,
+    writes,
+    id,
+    view,
+    days,
+    sort,
+    answers,
+    list,
+    hydrated,
+    reads,
+    tick,
+    wires,
+  ]);
 
   if (live.fault) {
     const { status } = live.fault as Error & { status?: number };
@@ -356,7 +442,7 @@ function Screen({
   }
   pages[id] = current;
   // A task is left out wherever a page is picked.
-  const choices = tasks ? withoutTasks(pages) : pages;
+  const choices = withoutFiles(tasks ? withoutTasks(pages) : pages);
 
   // A list written over one that was not read would drop whom it named,
   // so sharing waits for every page the access here comes from.
@@ -523,7 +609,6 @@ function Screen({
       id,
       name: titleOf(id),
       parent,
-      under: countUnder(tree, id),
       open: id,
     });
   const duplicate = () =>
@@ -819,6 +904,7 @@ function Screen({
           <Collection
             page={collected}
             view={view}
+            sort={sort}
             items={items}
             counts={Object.fromEntries(
               items.map((x) => [
@@ -829,6 +915,20 @@ function Screen({
             readOnly={readOnly}
             actions={{
               go,
+              sortBy,
+              // The list stays one read in part while more of it is on
+              // its way, and asks for nothing further until that is in.
+              showMore:
+                unread && drawn.startsWith(`${list} `)
+                  ? () => {
+                      if (drawn !== `${list} ${answers}`) return;
+                      setAsked({ list, answers: answers + 1 });
+                    }
+                  : undefined,
+              mayWrite: (of) => {
+                const role = port.wire(of.id)?.access.role;
+                return !!role && canEdit(role);
+              },
               create: async (values) => {
                 const made = await createIn(id);
                 if (Object.keys(values).length > 0) {
@@ -861,7 +961,10 @@ function Screen({
                 );
               },
               setValue,
-              movePage: (of, before) =>
+              movePage: (of, before) => {
+                // A card is placed only in the pages' own order
+                // (ADR-0388 decision 7).
+                if (sort.by !== "order") return;
                 void run(async () => {
                   const rest = items.filter((x) => x.id !== of);
                   const at = before
@@ -869,7 +972,8 @@ function Screen({
                     : rest.length;
                   await port.movePage(of, id, rest[at - 1]?.id);
                   reload();
-                }),
+                });
+              },
               moveProp: (prop, before) =>
                 changeProp(id, prop, (s) => {
                   const moved = s.properties.find((p) => p.id === prop);

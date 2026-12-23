@@ -118,8 +118,10 @@ it through `garam policy-feed` (#1689, #1888).
   (ADR-0143 item 4, ADR-0145).
 - **The platform alone writes a policy, over gRPC.** `CreatePolicy`,
   `AppendPolicyVersion`, `ActivatePolicy`, `RollBackPolicy`,
-  `DeletePolicy`, `GetPolicy` and `ListPolicies` refuse a scoped
-  caller whole. A request names its writer, and the service evaluates
+  `DeletePolicy`, `GetPolicy`, `ListPolicies` and `AnyPolicyDecides`
+  refuse a scoped caller whole. `AnyPolicyDecides` is the platform's own
+  question, answers a yes or a no and names no writer. Each of the
+  others names its writer, and the service evaluates
   the writer's action on the organization before it stores. A writer
   changes a role link only where it holds every role any version of it
   links, so a policy that ever linked an owner is an owner's to

@@ -193,8 +193,11 @@ type NodeVersion struct {
 	// Authors are whose changes it holds, the first to change first, and
 	// Causes what they were for, where any said.
 	Authors []string
-	Causes  []Change
-	At      time.Time
+	// On are those of Authors that wrote on an errand, one for each
+	// name and owner they had.
+	On     []ErrandAuthor
+	Causes []Change
+	At     time.Time
 }
 
 // NodeDraft is a page to be made under Parent.

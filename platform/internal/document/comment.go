@@ -58,6 +58,8 @@ type Comment struct {
 	// Name is the author's nickname or the bot's name.
 	Name string
 	Bot  bool
+	// On is the errand its author wrote it on, nil on any other.
+	On   *ErrandAuthor
 	Body string
 	At   time.Time
 	// EditedAt is when its writer last changed it, nil where they did not.

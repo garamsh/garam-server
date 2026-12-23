@@ -59,7 +59,9 @@ const (
 	ErrandReleased   ErrandEnd = "released"
 	ErrandReplaced   ErrandEnd = "replaced"
 	ErrandReassigned ErrandEnd = "reassigned"
-	ErrandDone       ErrandEnd = "done"
+	// ErrandReturned is a task given back to whoever asked for it.
+	ErrandReturned ErrandEnd = "returned"
+	ErrandDone     ErrandEnd = "done"
 	// ErrandUnreadable is an owner who may read the page no more.
 	ErrandUnreadable ErrandEnd = "unreadable"
 )
@@ -107,11 +109,22 @@ func (e Errand) At(now time.Time) Errand {
 	return e
 }
 
+// ErrandAuthor is a personal bot that wrote something on an errand, as
+// it was named when it was picked, and whom it wrote it for. OwnerName
+// is empty where the reader looks names up.
+type ErrandAuthor struct {
+	Bot, BotName, Owner, OwnerName string
+}
+
 // ErrandTaker is the PC that takes an errand: its ID as its bots'
 // records name it, the session it is signed in with, and the thumbprint
 // of the key the run's tokens are bound to.
 type ErrandTaker struct {
 	PC, Session, Key string
+	// Asked is of each page the conversation has read whether the policy
+	// service lets every reader of the task read it. Where one is not
+	// covered the run begins a new conversation.
+	Asked ErrandAsked
 }
 
 // ErrandRun is a run an errand's PC took.
@@ -186,6 +199,36 @@ type ErrandStore interface {
 	// whose task is done or another's, which a garam of before leaves
 	// live, it ends and refuses.
 	HearErrand(ctx context.Context, w ErrandWord) (Errand, error)
+	// Under is the store for a write made in a run of an errand. Each
+	// write holds the organization's shares as they are, the task and
+	// the errand, and is refused where the run is not the one at work,
+	// where w.Target is no page of the errand, and with ErrErrandReaders,
+	// which has the errand ask its owner, where a page the conversation
+	// read is not covered. What it writes says the errand.
+	Under(w ErrandWrite) NodeStore
+	// ReadOnErrand answers which of the pages ids the run of w may read
+	// by itself: the task's page and those under it that every reader of
+	// the task's page may read. Those of them that covered lets through
+	// are kept as read by its conversation, before they are answered.
+	ReadOnErrand(ctx context.Context, w ErrandWord, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
+	// MayReadOnErrand is ReadOnErrand of pages that are not answered yet:
+	// it keeps none as read. KeepErrandReads keeps those that are.
+	MayReadOnErrand(ctx context.Context, w ErrandWord, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
+	// KeepErrandReads keeps pages as read by the conversation of w's run,
+	// and is called before they are answered.
+	KeepErrandReads(ctx context.Context, w ErrandWord, ids []string) error
+	// ErrandStamp is what decides who reads each of the pages ids:
+	// their shares and those above them, who is in the organization
+	// and in its teams, and with which role, a team's own among them.
+	// It is ErrandUnsettled where the policy service has yet to be
+	// told of a change to any of that.
+	ErrandStamp(ctx context.Context, org grn.GRN, ids []string) (string, error)
+	// ErrandRead answers the pages the last conversation of the bot on
+	// the task has read.
+	ErrandRead(ctx context.Context, task, bot string) ([]string, error)
+	// OrgReaders answers the active members and bots of the
+	// organization, max at most.
+	OrgReaders(ctx context.Context, org grn.GRN, max int) ([]ErrandReader, error)
 	// StopErrand ends a run in the session that holds it. Where run is
 	// not the last or not at work, or another session holds it, nothing
 	// changes.

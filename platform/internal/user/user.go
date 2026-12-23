@@ -75,6 +75,10 @@ type Errand struct {
 	Org  grn.GRN
 	Page string
 	Bot  grn.GRN
+	// Run is the number of the run, and Session and Key the session and
+	// the key it is held by.
+	Run          int
+	Session, Key string
 }
 
 // InPerson reports whether u is a person making the request themself,

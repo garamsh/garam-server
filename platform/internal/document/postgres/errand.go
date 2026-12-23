@@ -317,8 +317,19 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e document.Errand,
 		if err != nil {
 			return pgxerr.Classify(err, "read the conversation", nil, nil)
 		}
+		// The task may have readers who may not read what the last
+		// conversation did, and then this run begins another.
+		goes := was > 0
+		if goes {
+			if goes, err = conversationCovered(ctx, q, e.Org, conversation{task: row.NodeID, bot: e.Bot, number: was}, row.NodeID, by.Asked); err != nil && !errors.Is(err, document.ErrErrandReadMore) {
+				return err
+			}
+		}
+		if !goes {
+			was++
+		}
 		if row, err = q.TakeErrand(ctx, db.TakeErrandParams{
-			OwnerGrn: owner, ID: id, SessionID: session, RunKey: by.Key, Conversation: max(was, 1), Fresh: was == 0,
+			OwnerGrn: owner, ID: id, SessionID: session, RunKey: by.Key, Conversation: was, Fresh: !goes,
 		}); err != nil {
 			return pgxerr.Classify(err, "begin the run", nil, nil)
 		}

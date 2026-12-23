@@ -361,9 +361,9 @@ FROM cowork_nodes n WHERE n.org_grn = @org_grn AND (n.id = ANY(@ids::uuid[]) OR 
 
 -- name: InsertChange :exec
 -- One change to a page, at the time the version it made was kept.
-INSERT INTO cowork_changes (id, node_id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, at)
+INSERT INTO cowork_changes (id, node_id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, at, errand_id)
 SELECT @id, v.node_id, v.version, sqlc.narg('revision'), @by_grn, sqlc.narg('cause'), sqlc.narg('cause_page'), sqlc.narg('cause_version'),
-       sqlc.narg('cause_at'), sqlc.narg('cause_principal'), sqlc.narg('note'), sqlc.narg('was'), @key_version, v.at
+       sqlc.narg('cause_at'), sqlc.narg('cause_principal'), sqlc.narg('note'), sqlc.narg('was'), @key_version, v.at, sqlc.narg('errand_id')
 FROM cowork_node_versions v WHERE v.node_id = @node_id AND v.version = @version;
 
 -- name: ListChanges :many
@@ -384,6 +384,15 @@ WITH v AS (
 SELECT v.version, c.by_grn FROM v JOIN cowork_changes c
     ON c.node_id = @node_id AND c.version > v.after AND c.version <= v.version AND NOT c.marker
 GROUP BY v.version, c.by_grn ORDER BY v.version, min(c.seq);
+
+-- name: ErrandAuthors :many
+-- The bots that changed a page on an errand, and whose each was, by the
+-- version each change made.
+SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
+FROM cowork_changes c JOIN cowork_errands e ON e.bot_grn = c.by_grn AND e.id = c.errand_id
+LEFT JOIN users u ON u.grn = e.owner_grn
+WHERE c.node_id = @node_id AND NOT c.marker AND c.version > @after_version AND c.version <= @through
+ORDER BY c.version, e.bot_grn, e.bot_name;
 
 -- name: SaidChanges :many
 -- The changes of a page whose writer said what they were for.
