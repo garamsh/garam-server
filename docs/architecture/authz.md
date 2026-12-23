@@ -237,8 +237,14 @@ adds `repo.run`, `repo.release` and `repo.delete`, which covers a
 restore, each asked of a whole repository with no `path` and held by
 owners and administrators, and `org.delete`, held by owners alone.
 [ADR-0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
-adds `repo.propose`, asked and held as `repo.release` is. The
-platform's role table holds the ten actions. **Not built:**
+adds `repo.propose`, asked and held as `repo.release` is.
+[ADR-0407](./adr/0407-codehub-asks-to-pull-and-push-images-and-to-keep-secrets-and-no-bot-asks-for-secrets.md)
+adds `repo.image_pull`, held as `repo.read` is, and `repo.image_push`
+and `repo.secrets`, held as `repo.write` is, each asked with no `path`.
+No bot's token carries `repo.secrets`: the platform refuses a scope
+naming an action of its one list of those no bot may ask. A verb may
+hold `_`. The platform's role table holds the thirteen actions.
+**Not built:**
 codehub's outbox with a sequence per entity, which feeds its
 repositories, and the runner as an `Iam::Bot` that codehub registers
 and that holds no role by default.
