@@ -151,6 +151,22 @@ SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_pa
 WHERE p.org_grn = @org_grn AND p.grn = @who AND p.active
 LIMIT 1;
 
+-- name: SeatParty :one
+-- The bot in a seat a page may name, and its owner, '' for each while
+-- the seat is empty. One that is a member's application still is none.
+SELECT s.grn, coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
+WHERE s.org_grn = @org_grn AND s.grn = @who AND NOT s.provisional;
+
+-- name: OpenTasksOf :many
+-- The pages of the open tasks that name one of who, after a page.
+SELECT DISTINCT p.node_id FROM cowork_task_people p
+JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
+JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = @org_grn
+WHERE p.who_grn = ANY(@who::text[]) AND p.node_id > @after::uuid
+ORDER BY p.node_id
+LIMIT @max;
+
 -- name: PutPageOnlyShare :exec
 -- Shares the page alone, for the task on it. The role held before stands
 -- where it lets them do as much.

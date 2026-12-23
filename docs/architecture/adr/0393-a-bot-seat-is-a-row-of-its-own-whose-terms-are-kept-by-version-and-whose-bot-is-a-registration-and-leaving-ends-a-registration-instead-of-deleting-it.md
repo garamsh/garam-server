@@ -2,10 +2,9 @@
 
 > Status: accepted; that a bot's memory is its owner's alone (the start
 > of decision 10) is built, and so are the seats' tables, steps and
-> routes (decisions 1 to 7, 10 and 12, 13's refusal, and the messages of
-> decision 8); not built are the tasks at an empty seat (decisions 8 and
-> 9) and the 410 of decision 14; §Errata says where decisions 1 to 5, 7,
-> 8, 10 and 12 to 14 were settled since;
+> routes (decisions 1 to 10 and 12, and 13's refusal); not built is the
+> 410 of decision 14; §Errata says where decisions 1 to 5, 7 to 10 and
+> 12 to 14 were settled since;
 > amends ADR-0251 decisions 3, 5 and 10, ADR-0276 and ADR-0309 decision
 > 2, and ADR-0351 on who reads a bot's memory
 > Date: 2026-12-22
@@ -441,3 +440,28 @@ are confirmed, how what is registered today moves, and what an installed
   `iam:message.send` of the organization, since who comes next is not
   known, and of each team the seat is in, and the action applies to an
   organization for that.
+- 2026-12-24 — decisions 8 and 9 have the worker that sweeps wakes move
+  a seat's open tasks. It is one of its own beside it, since a wake is
+  taken once and a seat's tasks are gone on with. A trigger writes that
+  they are due in the transaction that puts a bot in the seat, and the
+  deletion of a seat writes it itself (`bot_seat_task_moves` in
+  `platform/migrations/000212_bot_seat_tasks.up.sql`). The tasks are
+  those given to the seat or to any bot that was in it, so that what one
+  moving left the next takes up. Where an approval of before names no
+  administrator, the seat's keeper moves them.
+- 2026-12-24 — decision 8 has a task name an empty seat. One that names
+  a filled seat goes to the bot in it, whichever write gives it, and a
+  write that asked about the seat before a bot came or left asks again.
+  A question on a task is asked of nobody at an empty seat.
+- 2026-12-24 — decision 9 moves a task back in the name of who deleted
+  the seat. Whether they may write its page is not asked, as the
+  deletion is what takes the task from the seat. Whether they may share
+  it is asked where its giver may not write it any more; where they may
+  not, the task is with nobody, and its giver has a notice.
+- 2026-12-24 — decision 8 gives a task's giver a notice where the task
+  stays. A notice of Cowork is of a page its reader may open, and this
+  one may be of a page they no longer may, so it is mail from the seat's
+  address that names the page by its identifier alone.
+- 2026-12-24 — decision 8 has the seat's list show its tasks to those
+  who may read their pages. garam's contract answers how many there are,
+  to who may register bots, and no list of them.

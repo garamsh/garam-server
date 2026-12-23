@@ -296,16 +296,47 @@ DELETE FROM bot_seat_roles WHERE policy_id = @policy_id RETURNING request_id, ri
 SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = @grn AND state = 'active')::boolean AS seated;
 
 -- name: Waiting :many
--- What waits for the next bot of each seat, and the open tasks of the
--- one in it.
-SELECT s.grn AS seat_grn, count(m.id) AS messages, min(m.created_at)::timestamptz AS since,
-       (SELECT count(*) FROM cowork_task_people p
-            JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
-            JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = s.org_grn
-        WHERE p.who_grn = s.bot_grn) AS tasks
+-- What waits for the next bot of each seat.
+SELECT s.grn AS seat_grn, count(m.id) AS messages, min(m.created_at)::timestamptz AS since
 FROM bot_seats s LEFT JOIN bot_seat_mail m ON m.seat_grn = s.grn
 WHERE s.grn = ANY(@seats::text[])
 GROUP BY s.grn;
+
+-- name: BotsOf :many
+-- Every bot that is or was in each of seats, one that is gone too.
+SELECT DISTINCT m.seat_grn, m.bot_grn::text AS bot_grn FROM bot_seat_moves m
+WHERE m.seat_grn = ANY(@seats::text[]) AND m.bot_grn IS NOT NULL
+ORDER BY 1, 2;
+
+-- name: GiveTasksBack :exec
+-- Has the tasks of a seat that is deleted go back to who gave them.
+INSERT INTO bot_seat_task_moves (seat_grn, org_grn, by_grn) VALUES (@seat_grn, @org_grn, @by_grn)
+ON CONFLICT (seat_grn) DO UPDATE SET id = EXCLUDED.id, to_bot = NULL, by_grn = EXCLUDED.by_grn,
+    after_page = EXCLUDED.after_page, due_at = EXCLUDED.due_at;
+
+-- name: TakeTasks :one
+-- Holds the seat whose tasks have waited longest to be moved.
+UPDATE bot_seat_task_moves m SET due_at = now() + @hold::interval
+WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at <= now()
+                    ORDER BY d.due_at, d.seat_grn LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING *;
+
+-- name: TaskPast :execrows
+UPDATE bot_seat_task_moves SET after_page = @page, due_at = now() + @hold::interval
+WHERE id = @id AND after_page = @after_page;
+
+-- name: TasksMoved :exec
+DELETE FROM bot_seat_task_moves WHERE id = @id;
+
+-- name: TellMember :exec
+-- Mail to a member from the address of a seat, one that is deleted too.
+INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
+SELECT @seat_grn::text, m.user_grn, 'out', @body FROM org_members m
+WHERE m.org_grn = @org_grn AND m.user_grn = @who;
+
+-- name: TellBot :exec
+INSERT INTO registered_bot_mail (bot_grn, from_bot_grn, direction, body)
+SELECT @who::text, @seat_grn::text, 'in', @body::text WHERE bot_mail_org(@who) = @org_grn::text;
 
 -- name: Writers :many
 -- Who wrote what waits at each seat, whoever has waited longest first.

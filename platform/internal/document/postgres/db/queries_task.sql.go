@@ -533,6 +533,48 @@ func (q *Queries) OpenTasksNaming(ctx context.Context, arg OpenTasksNamingParams
 	return items, nil
 }
 
+const openTasksOf = `-- name: OpenTasksOf :many
+SELECT DISTINCT p.node_id FROM cowork_task_people p
+JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
+JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = $1
+WHERE p.who_grn = ANY($2::text[]) AND p.node_id > $3::uuid
+ORDER BY p.node_id
+LIMIT $4
+`
+
+type OpenTasksOfParams struct {
+	OrgGrn string
+	Who    []string
+	After  pgtype.UUID
+	Max    int32
+}
+
+// The pages of the open tasks that name one of who, after a page.
+func (q *Queries) OpenTasksOf(ctx context.Context, arg OpenTasksOfParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, openTasksOf,
+		arg.OrgGrn,
+		arg.Who,
+		arg.After,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var node_id pgtype.UUID
+		if err := rows.Scan(&node_id); err != nil {
+			return nil, err
+		}
+		items = append(items, node_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putPageOnlyShare = `-- name: PutPageOnlyShare :exec
 INSERT INTO cowork_shares AS s (node_id, recipient_grn, role, shared_by, page_only) VALUES ($1, $2, $3, $4, true)
 ON CONFLICT (node_id, recipient_grn, page_only)
@@ -609,6 +651,32 @@ type PutTaskPeopleParams struct {
 func (q *Queries) PutTaskPeople(ctx context.Context, arg PutTaskPeopleParams) error {
 	_, err := q.db.Exec(ctx, putTaskPeople, arg.Who, arg.NodeID)
 	return err
+}
+
+const seatParty = `-- name: SeatParty :one
+SELECT s.grn, coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
+WHERE s.org_grn = $1 AND s.grn = $2 AND NOT s.provisional
+`
+
+type SeatPartyParams struct {
+	OrgGrn string
+	Who    string
+}
+
+type SeatPartyRow struct {
+	Grn      string
+	BotGrn   string
+	OwnerGrn string
+}
+
+// The bot in a seat a page may name, and its owner, ” for each while
+// the seat is empty. One that is a member's application still is none.
+func (q *Queries) SeatParty(ctx context.Context, arg SeatPartyParams) (SeatPartyRow, error) {
+	row := q.db.QueryRow(ctx, seatParty, arg.OrgGrn, arg.Who)
+	var i SeatPartyRow
+	err := row.Scan(&i.Grn, &i.BotGrn, &i.OwnerGrn)
+	return i, err
 }
 
 const taskIndex = `-- name: TaskIndex :many

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -342,6 +343,34 @@ func Written(before *Node, next Node, status bool) (Node, *TaskWrite, error) {
 type Given struct {
 	Shares []ShareDraft
 	Reach  string
+	// Seat is the address of the seat that was named, "" where none was,
+	// and Bot the bot in it when that was asked, "" where it was empty.
+	Seat, Bot string
+}
+
+// Named is whom the task goes to where to was named: the bot in the seat
+// it is the address of, and to itself for every other.
+func (g Given) Named(to string) string {
+	if g.Bot != "" && to == g.Seat {
+		return g.Bot
+	}
+	return to
+}
+
+// Values is values with the assignee in them as Named has it.
+func (g Given) Values(values map[string]json.RawMessage) (map[string]json.RawMessage, error) {
+	var who string
+	raw, ok := values[string(cowork.PropertyAssignee)]
+	if g.Bot == "" || !ok || json.Unmarshal(raw, &who) != nil || who != g.Seat {
+		return values, nil
+	}
+	raw, err := json.Marshal(cowork.Person(g.Bot))
+	if err != nil {
+		return nil, errorx.Wrap(err, "a task's value", errorx.KindInternal)
+	}
+	out := maps.Clone(values)
+	out[string(cowork.PropertyAssignee)] = raw
+	return out, nil
 }
 
 // TaskDraft is a task to be made.
@@ -573,12 +602,17 @@ type NamedTask struct {
 
 // Party is someone a page of an organization may name: a member, or a
 // bot with its owner, which is zero for one the organization runs
-// itself.
+// itself. A seat is named by its address: it answers the bot in it, and
+// nobody, a zero ID, while it is empty.
 type Party struct {
 	ID    grn.GRN
 	Owner grn.GRN
 	Bot   bool
+	Seat  grn.GRN
 }
+
+// GivenTask is an open task and whom it is given to.
+type GivenTask struct{ Page, Assignee string }
 
 // TaskStore keeps the tasks: the moves, the questions and the index of
 // whom each names. Whether a caller may read or write a page, and who
@@ -611,6 +645,11 @@ type TaskStore interface {
 	// Named answers the tasks a query is for in every organization Who
 	// is active in, or in one.
 	Named(ctx context.Context, q TaskQuery) ([]NamedTask, error)
+	// GivenTo answers the open tasks given to one of who, by page after
+	// the page named, "" for the first, up to max, 0 for all. One in the
+	// trash is not among them, and one whose page does not open is logged
+	// and left out.
+	GivenTo(ctx context.Context, org grn.GRN, who []string, after string, max int) ([]GivenTask, error)
 	// Moves answers up to max of what happened to the task of a page,
 	// the latest first, after the move named, "" for the first.
 	Moves(ctx context.Context, org grn.GRN, id, after string, max int) ([]Moved, error)

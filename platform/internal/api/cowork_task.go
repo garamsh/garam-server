@@ -333,12 +333,7 @@ func (s *Server) taskDraft(r *http.Request, c *caller, body apigen.CoworkTaskDra
 		out.RequestedBy = c.user.OnBehalfOf.String()
 	}
 	var err error
-	if out.Origin, err = s.originOf(r, c, chatQuery(body.Origin)); err != nil {
-		return out, err
-	}
-	if out.Page.Parent == "" {
-		out.Listed, err = s.listedFor(r, c, out.Assignee)
-	}
+	out.Origin, err = s.originOf(r, c, chatQuery(body.Origin))
 	return out, err
 }
 
@@ -376,10 +371,15 @@ func (s *Server) CreateCoworkTask(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 	if d.Page.Parent != "" {
 		err = s.giving(r, c, d.Page.Parent, d.Assignee, give)
-	} else if err = mayGiveTo(c, d.Assignee); err == nil {
+	} else {
 		// One under no page is reached by those listed, the assignee among
 		// them, so there is nobody to ask about.
-		err = give(document.Given{})
+		err = s.asking(func() (given document.Given, err error) {
+			if d.Listed, given, err = s.listedFor(r, c, d.Assignee); err == nil {
+				err = mayGiveTo(c, d.Assignee)
+			}
+			return given, err
+		}, give)
 	}
 	if err != nil {
 		writeError(w, err)

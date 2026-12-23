@@ -51,6 +51,38 @@ func (q *Queries) AgreeTo(ctx context.Context, arg AgreeToParams) error {
 	return err
 }
 
+const botsOf = `-- name: BotsOf :many
+SELECT DISTINCT m.seat_grn, m.bot_grn::text AS bot_grn FROM bot_seat_moves m
+WHERE m.seat_grn = ANY($1::text[]) AND m.bot_grn IS NOT NULL
+ORDER BY 1, 2
+`
+
+type BotsOfRow struct {
+	SeatGrn string
+	BotGrn  string
+}
+
+// Every bot that is or was in each of seats, one that is gone too.
+func (q *Queries) BotsOf(ctx context.Context, seats []string) ([]BotsOfRow, error) {
+	rows, err := q.db.Query(ctx, botsOf, seats)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BotsOfRow
+	for rows.Next() {
+		var i BotsOfRow
+		if err := rows.Scan(&i.SeatGrn, &i.BotGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearTeams = `-- name: ClearTeams :many
 DELETE FROM bot_seat_teams WHERE seat_grn = $1 AND NOT group_grn = ANY($2::text[])
 RETURNING group_grn
@@ -354,6 +386,24 @@ func (q *Queries) GiveRole(ctx context.Context, arg GiveRoleParams) error {
 		arg.Role,
 		arg.ByGrn,
 	)
+	return err
+}
+
+const giveTasksBack = `-- name: GiveTasksBack :exec
+INSERT INTO bot_seat_task_moves (seat_grn, org_grn, by_grn) VALUES ($1, $2, $3)
+ON CONFLICT (seat_grn) DO UPDATE SET id = EXCLUDED.id, to_bot = NULL, by_grn = EXCLUDED.by_grn,
+    after_page = EXCLUDED.after_page, due_at = EXCLUDED.due_at
+`
+
+type GiveTasksBackParams struct {
+	SeatGrn string
+	OrgGrn  string
+	ByGrn   pgtype.Text
+}
+
+// Has the tasks of a seat that is deleted go back to who gave them.
+func (q *Queries) GiveTasksBack(ctx context.Context, arg GiveTasksBackParams) error {
+	_, err := q.db.Exec(ctx, giveTasksBack, arg.SeatGrn, arg.OrgGrn, arg.ByGrn)
 	return err
 }
 
@@ -1401,6 +1451,63 @@ func (q *Queries) TakeMail(ctx context.Context, arg TakeMailParams) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const takeTasks = `-- name: TakeTasks :one
+UPDATE bot_seat_task_moves m SET due_at = now() + $1::interval
+WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at <= now()
+                    ORDER BY d.due_at, d.seat_grn LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING seat_grn, id, org_grn, to_bot, by_grn, after_page, due_at
+`
+
+// Holds the seat whose tasks have waited longest to be moved.
+func (q *Queries) TakeTasks(ctx context.Context, hold pgtype.Interval) (BotSeatTaskMove, error) {
+	row := q.db.QueryRow(ctx, takeTasks, hold)
+	var i BotSeatTaskMove
+	err := row.Scan(
+		&i.SeatGrn,
+		&i.ID,
+		&i.OrgGrn,
+		&i.ToBot,
+		&i.ByGrn,
+		&i.AfterPage,
+		&i.DueAt,
+	)
+	return i, err
+}
+
+const taskPast = `-- name: TaskPast :execrows
+UPDATE bot_seat_task_moves SET after_page = $1, due_at = now() + $2::interval
+WHERE id = $3 AND after_page = $4
+`
+
+type TaskPastParams struct {
+	Page      pgtype.UUID
+	Hold      pgtype.Interval
+	ID        pgtype.UUID
+	AfterPage pgtype.UUID
+}
+
+func (q *Queries) TaskPast(ctx context.Context, arg TaskPastParams) (int64, error) {
+	result, err := q.db.Exec(ctx, taskPast,
+		arg.Page,
+		arg.Hold,
+		arg.ID,
+		arg.AfterPage,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const tasksMoved = `-- name: TasksMoved :exec
+DELETE FROM bot_seat_task_moves WHERE id = $1
+`
+
+func (q *Queries) TasksMoved(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, tasksMoved, id)
+	return err
+}
+
 const teamsOfSeats = `-- name: TeamsOfSeats :many
 SELECT a.seat_grn, g.grn, g.name, bool_or(a.of_seat)::boolean AS of_seat, bool_or(NOT a.of_seat)::boolean AS of_bot
 FROM (SELECT t.seat_grn, t.group_grn, true AS of_seat FROM bot_seat_teams t WHERE t.seat_grn = ANY($1::text[])
@@ -1447,6 +1554,28 @@ func (q *Queries) TeamsOfSeats(ctx context.Context, seats []string) ([]TeamsOfSe
 	return items, nil
 }
 
+const tellBot = `-- name: TellBot :exec
+INSERT INTO registered_bot_mail (bot_grn, from_bot_grn, direction, body)
+SELECT $1::text, $2::text, 'in', $3::text WHERE bot_mail_org($1) = $4::text
+`
+
+type TellBotParams struct {
+	Who     string
+	SeatGrn string
+	Body    string
+	OrgGrn  string
+}
+
+func (q *Queries) TellBot(ctx context.Context, arg TellBotParams) error {
+	_, err := q.db.Exec(ctx, tellBot,
+		arg.Who,
+		arg.SeatGrn,
+		arg.Body,
+		arg.OrgGrn,
+	)
+	return err
+}
+
 const tellDeclined = `-- name: TellDeclined :exec
 INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
 SELECT s.grn, m.user_grn, 'out', u.nickname || ' declined to put a bot in the seat "' || t.name || '". The seat is open again.'
@@ -1470,6 +1599,30 @@ type TellDeclinedParams struct {
 // declines what they asked themself is told nothing.
 func (q *Queries) TellDeclined(ctx context.Context, arg TellDeclinedParams) error {
 	_, err := q.db.Exec(ctx, tellDeclined, arg.MemberGrn, arg.SeatGrn)
+	return err
+}
+
+const tellMember = `-- name: TellMember :exec
+INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
+SELECT $1::text, m.user_grn, 'out', $2 FROM org_members m
+WHERE m.org_grn = $3 AND m.user_grn = $4
+`
+
+type TellMemberParams struct {
+	SeatGrn string
+	Body    string
+	OrgGrn  string
+	Who     string
+}
+
+// Mail to a member from the address of a seat, one that is deleted too.
+func (q *Queries) TellMember(ctx context.Context, arg TellMemberParams) error {
+	_, err := q.db.Exec(ctx, tellMember,
+		arg.SeatGrn,
+		arg.Body,
+		arg.OrgGrn,
+		arg.Who,
+	)
 	return err
 }
 
@@ -1515,11 +1668,7 @@ func (q *Queries) UnreadBot(ctx context.Context, arg UnreadBotParams) (string, e
 }
 
 const waiting = `-- name: Waiting :many
-SELECT s.grn AS seat_grn, count(m.id) AS messages, min(m.created_at)::timestamptz AS since,
-       (SELECT count(*) FROM cowork_task_people p
-            JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
-            JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = s.org_grn
-        WHERE p.who_grn = s.bot_grn) AS tasks
+SELECT s.grn AS seat_grn, count(m.id) AS messages, min(m.created_at)::timestamptz AS since
 FROM bot_seats s LEFT JOIN bot_seat_mail m ON m.seat_grn = s.grn
 WHERE s.grn = ANY($1::text[])
 GROUP BY s.grn
@@ -1529,11 +1678,9 @@ type WaitingRow struct {
 	SeatGrn  string
 	Messages int64
 	Since    pgtype.Timestamptz
-	Tasks    int64
 }
 
-// What waits for the next bot of each seat, and the open tasks of the
-// one in it.
+// What waits for the next bot of each seat.
 func (q *Queries) Waiting(ctx context.Context, seats []string) ([]WaitingRow, error) {
 	rows, err := q.db.Query(ctx, waiting, seats)
 	if err != nil {
@@ -1543,12 +1690,7 @@ func (q *Queries) Waiting(ctx context.Context, seats []string) ([]WaitingRow, er
 	var items []WaitingRow
 	for rows.Next() {
 		var i WaitingRow
-		if err := rows.Scan(
-			&i.SeatGrn,
-			&i.Messages,
-			&i.Since,
-			&i.Tasks,
-		); err != nil {
+		if err := rows.Scan(&i.SeatGrn, &i.Messages, &i.Since); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

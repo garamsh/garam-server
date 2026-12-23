@@ -126,13 +126,17 @@ func (s *Store) Kept(ctx context.Context, org grn.GRN, seats []grn.GRN) (map[grn
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read who wrote what waits", nil, nil)
 	}
+	bots, err := s.botsOf(ctx, addresses...)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[grn.GRN]seat.Kept, len(seats))
 	for _, w := range waiting {
 		address, err := parse(w.SeatGrn)
 		if err != nil {
 			return nil, err
 		}
-		kept := seat.Kept{LeftOut: leftOut[w.SeatGrn], Waiting: seat.Waiting{Messages: int(w.Messages), Tasks: int(w.Tasks)}}
+		kept := seat.Kept{LeftOut: leftOut[w.SeatGrn], Waiting: seat.Waiting{Messages: int(w.Messages)}, Bots: bots[w.SeatGrn]}
 		if w.Since.Valid {
 			kept.Waiting.Since = w.Since.Time.UTC()
 		}

@@ -517,9 +517,12 @@ func (s *Server) seatViews(r *http.Request, c *caller, registers bool, seats []s
 	if err != nil {
 		return nil, err
 	}
-	kept, leftOut := map[grn.GRN]seat.Kept{}, []apigen.BotSeatRight{}
+	kept, leftOut, tasks := map[grn.GRN]seat.Kept{}, []apigen.BotSeatRight{}, map[grn.GRN]int{}
 	if registers {
 		if kept, err = s.seats.Kept(r.Context(), c.org, addresses); err != nil {
+			return nil, err
+		}
+		if tasks, err = s.seatTasks(r.Context(), c.org, kept); err != nil {
 			return nil, err
 		}
 		var rights []seat.Right
@@ -550,7 +553,7 @@ func (s *Server) seatViews(r *http.Request, c *caller, registers bool, seats []s
 				those := leftOut[:n]
 				leftOut, out[i].LeftOut = leftOut[n:], &those
 			}
-			out[i].Waiting = waitingToAPI(k.Waiting)
+			out[i].Waiting = waitingToAPI(k.Waiting, tasks[t.GRN])
 		}
 	}
 	return out, nil
@@ -576,8 +579,8 @@ func seatRequestToAPI(q seat.Request) *apigen.BotSeatRequest {
 	}
 }
 
-func waitingToAPI(w seat.Waiting) *apigen.BotSeatWaiting {
-	out := &apigen.BotSeatWaiting{Messages: w.Messages, Tasks: w.Tasks, From: make([]apigen.ContactName, len(w.From))}
+func waitingToAPI(w seat.Waiting, tasks int) *apigen.BotSeatWaiting {
+	out := &apigen.BotSeatWaiting{Messages: w.Messages, Tasks: tasks, From: make([]apigen.ContactName, len(w.From))}
 	for i, who := range w.From {
 		out.From[i] = contactName(who)
 	}
