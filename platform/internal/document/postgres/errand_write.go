@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -23,11 +24,15 @@ func (s *Store) Under(w document.ErrandWrite) document.NodeStore {
 
 // errandAuthor is the errand a row was written on, nil where it names
 // none.
-func errandAuthor(bot, name, owner, ownerName string) *document.ErrandAuthor {
+func errandAuthor(bot, name string, look []byte, owner, ownerName string) (*document.ErrandAuthor, error) {
 	if owner == "" {
-		return nil
+		return nil, nil
 	}
-	return &document.ErrandAuthor{Bot: bot, BotName: name, Owner: owner, OwnerName: ownerName}
+	l, err := botlook.FromColumn(look)
+	if err != nil {
+		return nil, err
+	}
+	return &document.ErrandAuthor{Bot: bot, BotName: name, Owner: owner, OwnerName: ownerName, BotLook: l}, nil
 }
 
 // errandWriter is who writes in the run w.
@@ -40,17 +45,17 @@ func errandWriter(ctx context.Context, q *queries, w document.ErrandWord) (*docu
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the owner's name", nil, nil)
 	}
-	return errandAuthor(w.Bot, row.BotName, w.Owner, owner.Name), nil
+	return errandAuthor(w.Bot, row.BotName, row.BotLook, w.Owner, owner.Name)
 }
 
 // creditErrand adds the bot of a to those that wrote a version on an
-// errand, once for a name and an owner.
-func creditErrand(on []document.ErrandAuthor, a db.ErrandAuthorsRow) []document.ErrandAuthor {
-	who := document.ErrandAuthor{Bot: a.BotGrn, BotName: a.BotName, Owner: a.OwnerGrn, OwnerName: a.OwnerName}
-	if slices.Contains(on, who) {
-		return on
+// errand, once for a name, a look and an owner.
+func creditErrand(on []document.ErrandAuthor, a db.ErrandAuthorsRow) ([]document.ErrandAuthor, error) {
+	who, err := errandAuthor(a.BotGrn, a.BotName, a.BotLook, a.OwnerGrn, a.OwnerName)
+	if err != nil || slices.Contains(on, *who) {
+		return on, err
 	}
-	return append(on, who)
+	return append(on, *who), nil
 }
 
 // holdErrandWrite holds what a write in a run stands on until the

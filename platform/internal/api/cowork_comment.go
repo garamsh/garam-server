@@ -367,7 +367,7 @@ func commentToAPI(c document.Comment) apigen.CoworkComment {
 	}
 	if c.On != nil {
 		owner := coworkPerson(c.On.Owner, c.On.OwnerName)
-		out.For = &owner
+		out.For, out.Look = &owner, lookToAPI(c.On.BotLook)
 	}
 	if c.Deleted {
 		out.Deleted = &c.Deleted

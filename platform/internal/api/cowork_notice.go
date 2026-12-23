@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -75,6 +76,13 @@ func (s *Server) inboxBot(r *http.Request, orgSlug apigen.Org, slug apigen.Regis
 func coworkPerson(id, name string) apigen.CoworkTaskPerson {
 	g, err := grn.Parse(id)
 	return apigen.CoworkTaskPerson{Id: id, Name: name, Bot: err == nil && g.ServiceType == registration.ServiceType}
+}
+
+// errandBot is an errand's bot as a task, a move or a version names it.
+func errandBot(id, name string, look botlook.Look) apigen.CoworkTaskPerson {
+	p := coworkPerson(id, name)
+	p.Look = lookToAPI(look)
+	return p
 }
 
 // told keeps the notices of the pages who may read, but for a page whose

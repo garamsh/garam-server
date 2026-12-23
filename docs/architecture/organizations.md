@@ -701,8 +701,9 @@ asked, and is asked again otherwise, a second in all, after which the
 bot is told to try again later. `takeMyErrand` asks the same of the
 task's page and begins a new conversation where it fails. A move, a
 change and a comment hold the bot as their writer and the errand's ID
-(`errand_id`), and their readers are answered whose the bot was, after
-it is deleted too. A `return` ends the errand.
+(`errand_id`), and their readers are answered whose the bot was, with
+its name and its look as they were when it was picked, after it is
+deleted too. A `return` ends the errand.
 
 **What the bot asks its owner**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)

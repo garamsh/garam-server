@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -21,7 +23,7 @@ import (
 
 // errandWritesMigration is the last migration the page store reads and
 // writes the columns of. A test that takes a schema there names it.
-const errandWritesMigration = 203
+const errandWritesMigration = 204
 
 // lets is a policy service that lets every reader read every page.
 func lets(ids []string) (map[string]bool, error) {
@@ -124,7 +126,7 @@ func TestCoworkErrandWrites_SayTheBotAndWhose(t *testing.T) {
 	w := newRunWorld(t, "errand-writes")
 	page, e, word := w.taken()
 	require.NoError(t, w.progress(word, page))
-	_, err := w.comment(word, page)
+	noted, err := w.comment(word, page)
 	require.NoError(t, err)
 	made, err := w.under(word, page, page).CreateNode(ctx, w.w.org, word.Bot, document.NodeDraft{Title: "Notes", Parent: page, Body: text("one\n"),
 		Given: document.Given{Reach: w.reach(page)}})
@@ -136,10 +138,18 @@ func TestCoworkErrandWrites_SayTheBotAndWhose(t *testing.T) {
 	require.NoError(t, answers[0].Err)
 	require.True(t, answers[0].Applied())
 
+	picked := botlook.Look{Color: "mint", Head: "beret"}
+	assert.Equal(t, picked, e.BotLook)
+	_, _, err = botrecord.DeclarePersonal(ctx, w.bots, w.w.sender,
+		botrecord.Declaration{Name: "Scout", PC: errandDesk, Look: botlook.Look{Color: "coral"}})
+	require.NoError(t, err)
+	assert.Equal(t, picked, w.task(page).Errand.BotLook, "drawn anew, the errand keeps the look it was picked with")
 	require.NoError(t, w.bots.DeletePersonal(ctx, w.w.sender, w.scout, errandDesk))
-	want := document.ErrandAuthor{Bot: word.Bot, BotName: e.BotName, Owner: w.bob}
+	want := document.ErrandAuthor{Bot: word.Bot, BotName: e.BotName, Owner: w.bob, BotLook: picked}
 	named := want
 	require.NoError(t, w.w.pool.QueryRow(ctx, `SELECT nickname FROM users WHERE grn = $1`, w.bob).Scan(&named.OwnerName))
+
+	assert.Equal(t, &named, noted.On)
 
 	moves, err := w.store.Moves(ctx, w.w.org, page, "", 100)
 	require.NoError(t, err)

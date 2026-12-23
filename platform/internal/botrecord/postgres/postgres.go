@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/botrecord/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -61,6 +62,10 @@ func (s *Store) DeclarePersonal(
 func declareHeld(
 	ctx context.Context, q *db.Queries, owner, bot grn.GRN, d botrecord.Declaration,
 ) (db.PersonalBot, bool, error) {
+	look, err := d.Look.Column()
+	if err != nil {
+		return db.PersonalBot{}, false, err
+	}
 	if d.PC == "" {
 		named, err := q.PersonalBotNamesPC(ctx, db.PersonalBotNamesPCParams{OwnerGrn: owner.String(), Name: d.Name})
 		if err != nil {
@@ -71,7 +76,8 @@ func declareHeld(
 		}
 	} else {
 		row, err := q.BindPersonalBot(ctx, db.BindPersonalBotParams{
-			Pc: d.PC, PcName: text(d.PCName), DisplayName: text(d.DisplayName), OwnerGrn: owner.String(), Name: d.Name,
+			Pc: d.PC, PcName: text(d.PCName), DisplayName: text(d.DisplayName), Look: look,
+			OwnerGrn: owner.String(), Name: d.Name,
 		})
 		if err == nil {
 			return row, false, nil
@@ -89,7 +95,7 @@ func declareHeld(
 	}
 	row, err := q.InsertPersonalBot(ctx, db.InsertPersonalBotParams{
 		Grn: bot.String(), OwnerGrn: owner.String(), Name: d.Name, Pc: text(d.PC), PcName: text(d.PCName),
-		DisplayName: text(d.DisplayName),
+		DisplayName: text(d.DisplayName), Look: look,
 	})
 	if err != nil {
 		return db.PersonalBot{}, false, pgxerr.Classify(err, "insert personal bot", nil, nil)
@@ -225,7 +231,11 @@ func personalBot(row db.PersonalBot) (botrecord.PersonalBot, error) {
 	if err != nil {
 		return botrecord.PersonalBot{}, errorx.Wrap(err, "stored personal bot owner", errorx.KindInternal)
 	}
+	look, err := botlook.FromColumn(row.Look)
+	if err != nil {
+		return botrecord.PersonalBot{}, err
+	}
 	return botrecord.PersonalBot{GRN: g, Owner: owner, Name: row.Name, CreatedAt: row.CreatedAt.Time,
 		SwitchedOffAt: pgxtype.Time(row.SwitchedOffAt), PC: row.Pc.String, PCName: row.PcName.String,
-		DisplayName: row.DisplayName.String}, nil
+		DisplayName: row.DisplayName.String, Look: look}, nil
 }

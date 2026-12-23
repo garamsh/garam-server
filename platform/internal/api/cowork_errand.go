@@ -35,7 +35,7 @@ func (s *Server) statusesSeen(r *http.Request, who *user.User, orgs map[grn.GRN]
 // bot waits or works is a status, and since when is its owner's alone.
 func (v taskViewer) errand(e document.Errand) *apigen.CoworkErrand {
 	out := &apigen.CoworkErrand{
-		Id: e.ID, Bot: coworkPerson(e.Bot, e.BotName), Owner: v.person(e.Owner), State: apigen.CoworkErrandState(e.State),
+		Id: e.ID, Bot: errandBot(e.Bot, e.BotName, e.BotLook), Owner: v.person(e.Owner), State: apigen.CoworkErrandState(e.State),
 	}
 	if !v.statuses[e.Org] && (e.State == cowork.ErrandWaiting || e.State == cowork.ErrandWorking) {
 		out.State = apigen.CoworkErrandGiven

@@ -388,7 +388,7 @@ GROUP BY v.version, c.by_grn ORDER BY v.version, min(c.seq);
 -- name: ErrandAuthors :many
 -- The bots that changed a page on an errand, and whose each was, by the
 -- version each change made.
-SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
+SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.bot_look, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
 FROM cowork_changes c JOIN cowork_errands e ON e.bot_grn = c.by_grn AND e.id = c.errand_id
 LEFT JOIN users u ON u.grn = e.owner_grn
 WHERE c.node_id = @node_id AND NOT c.marker AND c.version > @after_version AND c.version <= @through

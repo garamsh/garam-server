@@ -16,6 +16,7 @@ import (
 
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -178,10 +179,11 @@ func TestBotRecord_ABotIsOfThePCThatDeclaredIt(t *testing.T) {
 	require.NoError(t, s.DeletePersonal(ctx, ada, plain.GRN, deskPC), "a record that names no PC is anybody's of the owner's")
 }
 
-// TestBotRecord_ADeclarationSetsOrRemovesTheNamePeopleRead holds garam
-// ADR-0401 decision 4: with and without a PC, a declaration keeps the
-// display name it carries and no other.
-func TestBotRecord_ADeclarationSetsOrRemovesTheNamePeopleRead(t *testing.T) {
+// TestBotRecord_ADeclarationSetsOrRemovesTheNameAndTheLook holds garam
+// ADR-0401 decision 4 and ADR-0403: with and without a PC, a
+// declaration keeps the display name and the look it carries and no
+// other.
+func TestBotRecord_ADeclarationSetsOrRemovesTheNameAndTheLook(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
 	s := botrecordpg.New(p)
@@ -193,13 +195,15 @@ func TestBotRecord_ADeclarationSetsOrRemovesTheNamePeopleRead(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, d.DisplayName, b.DisplayName, "answered")
 		assert.Equal(t, d.DisplayName, got.DisplayName, "and kept")
+		assert.Equal(t, d.Look, b.Look, "answered")
+		assert.Equal(t, d.Look, got.Look, "and kept")
 		return got
 	}
 
-	plain := declare(botrecord.Declaration{Name: "bot-2", DisplayName: "검토 봇"})
-	bound := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "첫 이름"})
+	plain := declare(botrecord.Declaration{Name: "bot-2", DisplayName: "검토 봇", Look: botlook.Look{Color: "mint", Head: "beret"}})
+	bound := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "첫 이름", Look: botlook.Look{Color: "coral", Face: "glasses", Tool: "pen"}})
 	assert.Equal(t, plain.GRN, bound.GRN, "the record a PC takes")
-	renamed := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "새 이름"})
+	renamed := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "새 이름", Look: botlook.Look{Color: "coral"}})
 	assert.Equal(t, plain.GRN, renamed.GRN, "a rename is the same bot")
 	declare(botrecord.Declaration{Name: "bot-2", PC: deskPC})
 }

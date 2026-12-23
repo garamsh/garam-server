@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -31,7 +32,8 @@ type runWorld struct {
 
 func newRunWorld(t *testing.T, name string) runWorld {
 	w := runWorld{errandWorld: newErrandWorld(t, name)}
-	_, _, err := botrecord.DeclarePersonal(context.Background(), w.bots, w.w.sender, botrecord.Declaration{Name: "Scout", PC: errandDesk})
+	_, _, err := botrecord.DeclarePersonal(context.Background(), w.bots, w.w.sender, botrecord.Declaration{Name: "Scout", PC: errandDesk,
+		Look: botlook.Look{Color: "mint", Head: "beret"}})
 	require.NoError(t, err)
 	w.desk, w.laptop = w.session(), w.session()
 	return w

@@ -331,7 +331,9 @@ func creditVersions(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUI
 	for i := len(versions) - 1; i >= 0; i-- {
 		v := &versions[i]
 		for ; wrote < len(on) && int(on[wrote].Version) <= v.Version; wrote++ {
-			v.On = creditErrand(v.On, on[wrote])
+			if v.On, err = creditErrand(v.On, on[wrote]); err != nil {
+				return err
+			}
 		}
 		if who := by[v.Version]; who != nil {
 			v.Authors = who
@@ -359,7 +361,9 @@ func creditErrands(ctx context.Context, q *queries, pid pgtype.UUID, v *document
 		return pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
 	}
 	for _, a := range on {
-		v.On = creditErrand(v.On, a)
+		if v.On, err = creditErrand(v.On, a); err != nil {
+			return err
+		}
 	}
 	return nil
 }

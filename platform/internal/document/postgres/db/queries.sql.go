@@ -569,7 +569,7 @@ func (q *Queries) EndMeeting(ctx context.Context, id pgtype.UUID) (pgtype.Timest
 }
 
 const errandAuthors = `-- name: ErrandAuthors :many
-SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
+SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.bot_look, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
 FROM cowork_changes c JOIN cowork_errands e ON e.bot_grn = c.by_grn AND e.id = c.errand_id
 LEFT JOIN users u ON u.grn = e.owner_grn
 WHERE c.node_id = $1 AND NOT c.marker AND c.version > $2 AND c.version <= $3
@@ -586,6 +586,7 @@ type ErrandAuthorsRow struct {
 	Version   int32
 	BotGrn    string
 	BotName   string
+	BotLook   []byte
 	OwnerGrn  string
 	OwnerName string
 }
@@ -605,6 +606,7 @@ func (q *Queries) ErrandAuthors(ctx context.Context, arg ErrandAuthorsParams) ([
 			&i.Version,
 			&i.BotGrn,
 			&i.BotName,
+			&i.BotLook,
 			&i.OwnerGrn,
 			&i.OwnerName,
 		); err != nil {
