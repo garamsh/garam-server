@@ -10,7 +10,6 @@ import AuditPage from "@/app/console/orgs/[org]/audit/page";
 import PermissionsPage from "@/app/console/orgs/[org]/permissions/page";
 import ProjectsPage from "@/app/console/orgs/[org]/projects/page";
 import OrgSettingsPage from "@/app/console/orgs/[org]/settings/page";
-import TeamsPage from "@/app/console/orgs/[org]/teams/page";
 import { SHELL_MENU, flatItems } from "@/app/console/_components/shell-menu";
 import { renderServerComponent } from "@/testing/render";
 import {
@@ -55,7 +54,6 @@ function asMember() {
 const ROUTES = [
   ["overview", () => OverviewPage(params), "this organization's overview"],
   ["members", () => MembersPage(withSearch), "this organization's members"],
-  ["teams", () => TeamsPage(params), "this organization's teams"],
   ["projects", () => ProjectsPage(params), "this organization's projects"],
   [
     "connectors",
@@ -123,9 +121,8 @@ describe("the routes Admin holds, opened by a member", () => {
 
     expect([...listed].sort()).toEqual(
       [
-        // Teams is listed under the menu's Teams, and Products is every
-        // member's.
-        ...ROUTES.map(([segment]) => segment).filter((s) => s !== "teams"),
+        // Products is every member's.
+        ...ROUTES.map(([segment]) => segment),
         "products",
         "registered-bots",
         "settings",

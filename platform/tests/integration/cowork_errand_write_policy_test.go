@@ -45,8 +45,9 @@ func (w *accessWorld) signsIn(who string) *dpoptest.Key {
 }
 
 // exchange asks garam's token endpoint for a token of the bot for an
-// errand, bound to key, as the desktop holding device does.
-func (w *accessWorld) exchange(who string, device, key *dpoptest.Key, bot, errand string) (int, string) {
+// errand, bound to key, as the desktop holding device does, and answers
+// what the endpoint did.
+func (w *accessWorld) exchange(who string, device, key *dpoptest.Key, bot, errand string) (int, map[string]any) {
 	w.t.Helper()
 	now := time.Now()
 	header := device.Header(w.t)
@@ -69,11 +70,7 @@ func (w *accessWorld) exchange(who string, device, key *dpoptest.Key, bot, erran
 	defer res.Body.Close()
 	var out map[string]any
 	require.NoError(w.t, json.NewDecoder(res.Body).Decode(&out))
-	token, _ := out["access_token"].(string)
-	if res.StatusCode != http.StatusOK {
-		w.t.Logf("the exchange answered %v", out)
-	}
-	return res.StatusCode, token
+	return res.StatusCode, out
 }
 
 // begins gives Bob's bot his task, takes the run on his PC and
@@ -94,11 +91,12 @@ func (w *accessWorld) begins(page string) deskRun {
 		map[string]any{"pc": errandDesk, "key": key.Thumbprint(w.t)})
 	require.Equal(w.t, http.StatusOK, status, out)
 	run.fresh, run.conversation = out["fresh"].(bool), out["conversation"].(float64)
-	status, _ = w.exchange("bob", device, dpoptest.NewKey(w.t), run.bot, run.errand)
-	assert.Equal(w.t, http.StatusBadRequest, status, "a key that did not take the run")
-	status, token := w.exchange("bob", device, key, run.bot, run.errand)
-	require.Equal(w.t, http.StatusOK, status)
-	run.held = heldToken{token: token, key: key}
+	status, out = w.exchange("bob", device, dpoptest.NewKey(w.t), run.bot, run.errand)
+	assert.Equal(w.t, http.StatusBadRequest, status, "a key that did not take the run: %v", out)
+	assert.Equal(w.t, "invalid_grant", out["error"], "a key that did not take the run")
+	status, out = w.exchange("bob", device, key, run.bot, run.errand)
+	require.Equal(w.t, http.StatusOK, status, out)
+	run.held = heldToken{token: out["access_token"].(string), key: key}
 	return run
 }
 
@@ -218,7 +216,7 @@ func TestDocumentAccess_ARunReadsAndWritesFromItsExchangeOn(t *testing.T) {
 	require.NotEqual(t, http.StatusOK, status, "control: the guardrail holds")
 	assert.Equal(t, []string{"Notes"}, r.titles())
 	status, out = r.asRun(http.MethodPost, nodes+"/"+page+"/comments", map[string]any{"body": "what Open says"})
-	require.Equal(t, http.StatusForbidden, status, out)
+	require.Equal(t, http.StatusConflict, status, out)
 	assert.Equal(t, "cowork.errand_readers", reason(out))
 	_, out = w.as("bob", http.MethodGet, "/v1/me/errands/"+r.errand, nil)
 	assert.Equal(t, "asking", out["state"])
@@ -251,7 +249,7 @@ func TestDocumentAccess_AShareMadeWiderStopsWhatARunRead(t *testing.T) {
 		"shares": append(two, map[string]any{"recipient": w.eng.String(), "role": "view"})})
 	require.Equal(t, http.StatusOK, status, out)
 	status, out = comment()
-	require.Equal(t, http.StatusForbidden, status, out)
+	require.Equal(t, http.StatusConflict, status, out)
 	assert.Equal(t, "cowork.errand_readers", reason(out))
 	assert.False(t, strings.Contains(out["detail"].(string), "Notes"), "the refusal names no page")
 }

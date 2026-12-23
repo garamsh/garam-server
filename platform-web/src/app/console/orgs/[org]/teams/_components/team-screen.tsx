@@ -1,0 +1,210 @@
+"use client";
+
+import { TeamsProvider, type TeamsEnv } from "@garam/design/teams/env.tsx";
+import type { TeamsPort } from "@garam/design/teams/port.ts";
+import { TeamsScreen, type TeamsPart } from "@garam/design/teams/teams.tsx";
+import type { Word } from "@garam/design/teams/words.ts";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo } from "react";
+
+import {
+  changeTeam,
+  endTeam,
+  joinTeam,
+  leaveTeam,
+  makeTeam,
+  readTeamsScreen,
+  type Answer,
+  type ScreenBot,
+} from "@/features/orgs/actions";
+import { slugFromGrn } from "@/lib/grn";
+import type { Translate } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
+
+import { orgHref } from "../../../../_components/navigation";
+import { roleLabel } from "../../../../_components/role-label";
+
+async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
+  const found = await answer;
+  if (found.ok) return found.data;
+  throw new Error(found.message);
+}
+
+// The console's answers to the Teams screen. It reads all of it in one
+// request, made when the screen asks for the teams, which it does first.
+function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
+  type Screen = Extract<
+    Awaited<ReturnType<typeof readTeamsScreen>>,
+    { ok: true }
+  >["data"];
+  let screen: Promise<Screen>;
+  const read = async (org: string) => {
+    const found = await readTeamsScreen(org).catch(() => {
+      throw new Error(translate("teams.w.why.unreachable"));
+    });
+    if (!found.ok) throw new Error(found.message);
+    bots.clear();
+    for (const bot of found.data.bots ?? []) bots.set(bot.id, bot);
+    return found.data;
+  };
+  const port: TeamsPort = {
+    teams: async (org) => {
+      screen = read(org);
+      return (await screen).teams.map(({ roles, grants, ...team }) => ({
+        ...team,
+        tags: [
+          ...roles.map((role) => roleLabel(translate, role)),
+          ...grants.map((grant) =>
+            translate("teams.tag.grant", {
+              role: roleLabel(translate, grant.role),
+              name: grant.resourceName,
+            }),
+          ),
+        ],
+      }));
+    },
+    teamMembers: async (_org, team) => {
+      const held = (await screen).held[team];
+      if (!held) throw new Error(translate("teams.w.why.unreachable"));
+      return held;
+    },
+    members: async () => (await screen).members ?? undefined,
+    teamBots: async () => {
+      const found = (await screen).bots;
+      if (!found) throw new Error(translate("teams.w.why.unreachable"));
+      return found;
+    },
+    botsPartly: async () => (await screen).botsPartly,
+    presence: async () => (await screen).presence,
+    doing: async () =>
+      new Map(
+        (await screen).presence.flatMap(({ who, doing }) =>
+          doing ? [[who, doing] as const] : [],
+        ),
+      ),
+    denied: async () => new Set((await screen).denied),
+    createTeam: (org, name, parent) => taken(makeTeam(org, name, parent)),
+    renameTeam: (org, team, name) => taken(changeTeam(org, team, { name })),
+    moveTeam: (org, team, parent) => taken(changeTeam(org, team, { parent })),
+    deleteTeam: (org, team) => taken(endTeam(org, team)),
+    addTeamMember: (org, team, id) => taken(joinTeam(org, team, id)),
+    removeTeamMember: (org, team, id) => taken(leaveTeam(org, team, id)),
+  };
+  return port;
+}
+
+function partOf(query: URLSearchParams): TeamsPart {
+  if (query.get("view") !== "list") return "dashboard";
+  const kind = query.get("kind");
+  return kind === "person" ? "people" : kind === "bot" ? "bots" : "teams";
+}
+
+const QUERIES: Record<TeamsPart, string> = {
+  dashboard: "",
+  teams: "?view=list",
+  people: "?view=list&kind=person",
+  bots: "?view=list&kind=bot",
+};
+
+/**
+ * The organization's Teams screen (garam ADR-0398), the one the desktop
+ * draws too. The open team and the view are kept in the address.
+ */
+export function TeamScreen({
+  org,
+  children,
+}: {
+  org: string;
+  // The list of the people or of the bots, where one is shown.
+  children?: React.ReactNode;
+}) {
+  const translate = useTranslator();
+  const router = useRouter();
+  const path = usePathname();
+  const query = useSearchParams();
+  const part = partOf(query);
+  const base = orgHref(org, "teams");
+  const below = path.startsWith(`${base}/`) && path.slice(base.length + 1);
+  const team = below ? decodeURIComponent(below) : undefined;
+  const bots = useMemo(() => new Map<string, ScreenBot>(), []);
+  const port = useMemo(() => teamsPort(translate, bots), [translate, bots]);
+  // The view chosen last is the one the menu comes back to.
+  const kept = `garam.teams.view.${org}`;
+  const bare = path === base && !query.toString();
+  useEffect(() => {
+    const last = window.localStorage.getItem(kept) as TeamsPart | null;
+    if (bare && last && QUERIES[last]) {
+      router.replace(`${base}${QUERIES[last]}`);
+    }
+    // Only on arrival: later, the address is what was chosen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const env = useMemo<TeamsEnv>(
+    () => ({
+      t: (word: Word, values) => translate(`teams.w.${word}`, values),
+      why: (error) => (error instanceof Error ? error.message : String(error)),
+      looks: new Map(),
+      // As the console draws a bot wherever else it lists one.
+      seed: (bot) => bot.name,
+      access: (to) =>
+        router.push(`${base}/${encodeURIComponent(to.id)}/access`),
+    }),
+    [translate, router, base],
+  );
+  // A team's permissions are a page of the console's own under this
+  // layout.
+  if (team?.includes("/")) return children;
+  const screen = (
+    <div
+      data-fill
+      className="flex h-full min-h-0 flex-1 flex-col peer-[:not(:empty)]:hidden"
+    >
+      <TeamsProvider env={env}>
+        <TeamsScreen
+          port={port}
+          org={org}
+          part={part}
+          show={(to) => {
+            window.localStorage.setItem(kept, to);
+            router.push(`${base}${QUERIES[to]}`);
+          }}
+          showMember={(id, bot) => {
+            const slug = slugFromGrn(id);
+            router.push(
+              !bot
+                ? orgHref(org, `people/${slug}`)
+                : bots.get(id)?.listed
+                  ? `${orgHref(org, "agents")}?bot=${slug}`
+                  : orgHref(org, `agents/${slug}`),
+            );
+          }}
+          at={{
+            team,
+            // The screen holds what was read; only the address moves.
+            go: (to) =>
+              window.history.pushState(
+                null,
+                "",
+                `${to ? `${base}/${encodeURIComponent(to)}` : base}${QUERIES[part]}`,
+              ),
+          }}
+        >
+          <div className="flex flex-col gap-6 overflow-y-auto p-4 md:p-10">
+            {team === undefined && children}
+          </div>
+        </TeamsScreen>
+      </TeamsProvider>
+    </div>
+  );
+  // A team's route draws nothing, unless it says the team isn't there.
+  // Its own boundary keeps that answer from holding back the screen's
+  // streamed markup.
+  return (
+    <>
+      <div className="peer contents">
+        <Suspense>{team !== undefined && children}</Suspense>
+      </div>
+      {screen}
+    </>
+  );
+}
