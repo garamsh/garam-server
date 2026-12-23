@@ -237,7 +237,9 @@ func (t step) teams(ctx context.Context, address string, by grn.GRN, teams []grn
 	for _, g := range teams {
 		named[g.String()] = true
 	}
-	grns := slices.Sorted(maps.Keys(named))
+	// Never nil: pgx sends nil as NULL, and no team differs from NULL.
+	grns := slices.AppendSeq(make([]string, 0, len(named)), maps.Keys(named))
+	slices.Sort(grns)
 	n, err := t.q.CountTeams(ctx, db.CountTeamsParams{OrgGrn: t.org.String(), Teams: grns})
 	if err != nil {
 		return pgxerr.Classify(err, "read teams", nil, nil)

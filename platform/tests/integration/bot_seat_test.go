@@ -636,6 +636,34 @@ func TestBotSeat_WhatAnAdministratorWrites(t *testing.T) {
 	assert.Equal(t, seat.MyRemoved, mine[0].State, "its owner reads that the bot was taken out")
 }
 
+// TestBotSeat_LeavesEveryTeam holds that an empty list takes a seat out
+// of every team it is in, with a bot in it or none.
+func TestBotSeat_LeavesEveryTeam(t *testing.T) {
+	for name, filled := range map[string]bool{"an open seat": false, "a seat with a bot in it": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			w := newSeatWorld(t, "seatteams")
+			ops, dev := grn.New(w.org.Identifier, org.ServiceTypeGroup, "seatteams-ops"), grn.New(w.org.Identifier, org.ServiceTypeGroup, "seatteams-dev")
+			require.NoError(t, w.orgs.CreateGroup(ctx, org.NewGroup(ops, "Ops", w.org)))
+			require.NoError(t, w.orgs.CreateGroup(ctx, org.NewGroup(dev, "Dev", w.org)))
+			made, err := w.seats.Create(ctx, w.org, w.admin, seat.Draft{Terms: seatTerms, Teams: []grn.GRN{ops, dev}})
+			require.NoError(t, err)
+			require.Len(t, made.Teams, 2)
+			if filled {
+				w.fill(t, w.ask(t, made, w.owner), w.owner)
+			}
+
+			changed, err := w.seats.Change(ctx, w.org, made.GRN, w.admin, seat.Patch{Teams: &[]grn.GRN{}})
+			require.NoError(t, err)
+			assert.Empty(t, changed.Teams)
+			assert.Empty(t, changed.TeamsApart)
+			assert.Zero(t, w.count(t, `SELECT count(*) FROM bot_seat_teams WHERE seat_grn = $1`, made.GRN.String()))
+			assert.Equal(t, 2, w.count(t, `SELECT count(DISTINCT about_grn) FROM bot_seat_moves WHERE seat_grn = $1 AND what = 'team_removed' AND by_grn = $2`,
+				made.GRN.String(), w.admin.String()), "each team it left is told")
+		})
+	}
+}
+
 // TestBotSeat_HoldsItsBounds holds the most a member has open and an
 // organization holds.
 func TestBotSeat_HoldsItsBounds(t *testing.T) {
