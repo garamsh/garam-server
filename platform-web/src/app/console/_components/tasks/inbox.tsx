@@ -421,12 +421,14 @@ function Tasks({
       done={{
         open: donePages > 0,
         toggle: () => setDonePages(donePages > 0 ? 0 : 1),
-        // Only every organization's done tasks are counted.
-        show: only
-          ? t("tasks.show")
-          : open?.counts.done
-            ? t("tasks.showDone", { count: open.counts.done })
-            : undefined,
+        // Only every organization's done tasks are counted, and not where
+        // one of them was not read.
+        show:
+          only || open?.missed.length
+            ? t("tasks.show")
+            : open?.counts.done
+              ? t("tasks.showDone", { count: open.counts.done })
+              : undefined,
         tasks: only
           ? done.data?.tasks.filter((one) => one.org === only)
           : done.data?.tasks,

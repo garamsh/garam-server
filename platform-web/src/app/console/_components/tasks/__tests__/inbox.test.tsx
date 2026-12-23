@@ -368,7 +368,8 @@ describe("the Inbox", () => {
   it("keeps the done ones there while more are read", async () => {
     const done = (page: string, title: string) =>
       coworkTask({ page, title, stage: "done", status: "done", moves: [] });
-    const state = answerTasks([]);
+    // The done ones are counted with the open ones, so there are some to ask for.
+    const state = answerTasks([done("p-new", "Newest")]);
     server.use(
       http.get(`${API_URL}/v1/me/cowork/tasks/done`, async ({ request }) => {
         const token = new URL(request.url).searchParams.get("pageToken");
@@ -586,7 +587,7 @@ describe("an organization the Inbox's lists are without", () => {
   });
 
   it("says more where only a list read alone has more", async () => {
-    answerTasks([]);
+    answerTasks([coworkTask({ stage: "done", status: "done", moves: [] })]);
     const done = (page: string, title: string, org?: string) =>
       coworkTask({
         page,
@@ -668,7 +669,7 @@ describe("an organization the Inbox's lists are without", () => {
   });
 
   it("is named over the done ones, and read again when asked", async () => {
-    answerTasks([]);
+    answerTasks([coworkTask({ stage: "done", status: "done", moves: [] })]);
     const done = coworkTask({
       page: "p-g",
       title: "Globex done",
