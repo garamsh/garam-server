@@ -4,10 +4,12 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,6 +17,9 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -198,7 +203,7 @@ func TestDocumentAccess_ASuspendedMemberIsRefusedAPagesPastAndTheirInbox(t *test
 // ADR-0363 decision 10 against the real policy: the member who
 // registered a bot reads the past of a page of its memory and takes it
 // back, and another member, an owner of the organization among them, is
-// told of no such page.
+// told of no such page, also where a permit lets them watch the bot.
 func TestDocumentAccess_ABotsOwnerTakesItsMemoryBack(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("edit")
@@ -212,13 +217,37 @@ func TestDocumentAccess_ABotsOwnerTakesItsMemoryBack(t *testing.T) {
 	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
 		"the service holds the bot's home")
 
+	// The organization permits its owner to watch the bot, which opens
+	// nothing of its memory (ADR-0393 decision 10).
+	relay, at := relaygrpc.New(w.rp.client), policyrelay.Write{Writer: w.user("oli"), Org: acme, ID: "watch-the-bot"}
+	require.NoError(t, relay.Create(ctx, at, "watch-the-bot", policyrelay.Body{Kind: policyrelay.KindPermit, Text: fmt.Sprintf(
+		`permit (principal == Iam::User::%q, action == Iam::Action::"bot.watch", resource == Iam::Bot::%q);`, w.user("oli").String(), w.bot.GRN.String())}))
+	require.NoError(t, relay.Activate(ctx, at))
+	require.Eventually(t, func() bool {
+		d, err := w.rp.asked.Evaluate(ctx, policydecision.Question{Subject: w.user("oli"), Action: org.ActionBotWatch, Resource: w.bot.GRN, Current: true})
+		return err == nil && d.Allowed
+	}, 10*time.Second, 50*time.Millisecond, "the control: they may watch it")
+
 	path := pages + "/" + page.ID
+	memory := "/v1/orgs/acme/cowork/memory-pages/" + w.bot.GRN.Identifier
+	for _, at := range []string{memory, memory + "?q=mornings", memory + "/" + page.ID} {
+		status, out := w.as("ada", http.MethodGet, at, nil)
+		assert.Equal(t, http.StatusOK, status, "its owner: %s %v", at, out)
+		for _, who := range []string{"bob", "oli"} {
+			status, _ = w.as(who, http.MethodGet, at, nil)
+			assert.Equal(t, http.StatusNotFound, status, who+" "+at)
+		}
+	}
 	for _, who := range []string{"bob", "oli"} {
+		status, _ := w.as(who, http.MethodGet, nodes+"/"+page.ID+"/export?format=markdown", nil)
+		assert.Equal(t, http.StatusNotFound, status, who+" exports it")
+		status, _ = w.as(who, http.MethodGet, path, nil)
+		assert.Equal(t, http.StatusNotFound, status, who+" reads it as a page")
 		for _, c := range [][2]string{{http.MethodGet, "/versions"}, {http.MethodGet, "/blocks"}} {
 			status, _ := w.as(who, c[0], path+c[1], nil)
 			assert.Equal(t, http.StatusNotFound, status, who+c[1])
 		}
-		status, _ := w.as(who, http.MethodPost, path+"/revert", map[string]any{"version": 1})
+		status, _ = w.as(who, http.MethodPost, path+"/revert", map[string]any{"version": 1})
 		assert.Equal(t, http.StatusNotFound, status, who)
 	}
 	status, out := w.as("ada", http.MethodGet, path+"/versions", nil)
@@ -285,4 +314,59 @@ func (w *accessWorld) emptyInbox(who string) {
 	}
 	assert.Empty(w.t, notices["notices"])
 	assert.Zero(w.t, notices["unread"])
+}
+
+// TestDocumentAccess_AMemorysPagesAreInNoTrash holds that a page of a
+// bot's memory that goes with a revert of the one it is under is in
+// neither trash list, whoever asks, comes back by a version alone, and
+// is as one that is not there on the file's view.
+func TestDocumentAccess_AMemorysPagesAreInNoTrash(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	ctx, acme := context.Background(), orgRootGRN("acme")
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	was, now := "prefers mornings\n", "prefers evenings\n"
+	page, err := store.Remember(ctx, acme, w.bot.GRN, document.NodeDraft{Title: "Lesson", Body: &was})
+	require.NoError(t, err)
+	child, err := store.Remember(ctx, acme, w.bot.GRN, document.NodeDraft{Title: "Later", Parent: page.ID})
+	require.NoError(t, err)
+	_, err = store.ChangeMemory(ctx, acme, w.bot.GRN, page.ID, document.NodeChange{Body: &now, Version: 1})
+	require.NoError(t, err)
+	mine := w.page("Mine", "page")["id"].(string)
+	status, _ := w.as("ada", http.MethodDelete, pages+"/"+mine, nil)
+	require.Equal(t, http.StatusOK, status)
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
+		"the service holds the bot's home")
+
+	path := pages + "/" + page.ID
+	status, out := w.as("ada", http.MethodPost, path+"/revert", map[string]any{"version": 1, "under": true})
+	require.Equal(t, http.StatusOK, status, out)
+	_, err = store.MemoryNode(ctx, acme, w.bot.GRN, child.ID)
+	require.ErrorIs(t, err, document.ErrUnknownNode, "the revert took it")
+
+	for _, who := range []string{"ada", "bob", "oli"} {
+		for at, rows := range map[string]string{pages + "?trashed=true": "pages", nodes + "?parent=/.trash": "nodes"} {
+			status, out := w.as(who, http.MethodGet, at, nil)
+			require.Equal(t, http.StatusOK, status, out)
+			listed := []any{}
+			for _, row := range out[rows].([]any) {
+				listed = append(listed, row.(map[string]any)["id"])
+			}
+			assert.Equal(t, []any{mine}, listed, "%s %s", who, at)
+		}
+		status, _ = w.as(who, http.MethodPost, pages+"/"+child.ID+"/restore", map[string]any{})
+		assert.Equal(t, http.StatusNotFound, status, who+" takes it out of a trash")
+		missing, none := w.as(who, http.MethodPost, pages+"/"+uuid.NewString()+"/file/view", nil)
+		status, out := w.as(who, http.MethodPost, path+"/file/view", nil)
+		assert.Equal(t, missing, status, who)
+		assert.Equal(t, http.StatusNotFound, status, who)
+		if who != "ada" {
+			assert.Equal(t, none, out, who+" is told nothing of it")
+		}
+	}
+	status, out = w.as("ada", http.MethodPost, path+"/revert", map[string]any{"version": 2, "under": true})
+	require.Equal(t, http.StatusOK, status, out)
+	back, err := store.MemoryNode(ctx, acme, w.bot.GRN, child.ID)
+	require.NoError(t, err, "a version brings it back")
+	assert.Equal(t, "Later", back.Title)
 }

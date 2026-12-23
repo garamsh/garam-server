@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -145,9 +146,14 @@ func (s *Server) ListContacts(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
+	received, err := s.receiversOf(r.Context(), c, list.Teams)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, apigen.ContactList{
-		Own: contactsToAPI(list.Own, there), MoreOwn: list.MoreOwn,
-		Teams: contactsToAPI(list.Teams, there), MoreTeams: list.MoreTeams,
+		Own: contactsToAPI(list.Own, there, nil), MoreOwn: list.MoreOwn,
+		Teams: contactsToAPI(list.Teams, there, received), MoreTeams: list.MoreTeams,
 	})
 }
 
@@ -199,7 +205,12 @@ func (s *Server) SearchContacts(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.ContactSearch{Found: contactsToAPI(found.Contacts, there), More: found.More})
+	received, err := s.receiversOf(r.Context(), c, found.Contacts)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.ContactSearch{Found: contactsToAPI(found.Contacts, there, received), More: found.More})
 }
 
 // LookupContacts answers the contacts at the addresses given.
@@ -224,10 +235,15 @@ func (s *Server) LookupContacts(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
+	received, err := s.receiversOf(r.Context(), c, slices.Collect(maps.Values(looked.At)))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.ContactLookup{Entries: []apigen.ContactAt{}}
 	for _, id := range params.Id {
 		if found, ok := looked.At[id]; ok {
-			out.Entries = append(out.Entries, apigen.ContactAt{Id: id, Contact: contactToAPI(found, there)})
+			out.Entries = append(out.Entries, apigen.ContactAt{Id: id, Contact: contactToAPI(found, there, received)})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -448,15 +464,27 @@ func (s *Server) whoIsThere(ctx context.Context, orgGRN grn.GRN, told, working b
 	return there, nil
 }
 
-func contactsToAPI(found []contact.Contact, there map[string]apigen.PresenceState) []apigen.Contact {
+// receiversOf answers who would receive what c sent each team among
+// found that takes its mail.
+func (s *Server) receiversOf(ctx context.Context, c *caller, found []contact.Contact) (map[string]*apigen.ContactName, error) {
+	var teams []string
+	for _, f := range found {
+		if f.Kind == contact.Team && len(f.Accepts) > 0 {
+			teams = append(teams, f.ID)
+		}
+	}
+	return s.receivers(ctx, c, teams)
+}
+
+func contactsToAPI(found []contact.Contact, there map[string]apigen.PresenceState, received map[string]*apigen.ContactName) []apigen.Contact {
 	out := make([]apigen.Contact, len(found))
 	for i, c := range found {
-		out[i] = contactToAPI(c, there)
+		out[i] = contactToAPI(c, there, received)
 	}
 	return out
 }
 
-func contactToAPI(c contact.Contact, there map[string]apigen.PresenceState) apigen.Contact {
+func contactToAPI(c contact.Contact, there map[string]apigen.PresenceState, received map[string]*apigen.ContactName) apigen.Contact {
 	out := apigen.Contact{
 		Id: c.ID, Kind: apigen.ContactKind(c.Kind), Name: given(c.Name),
 		Teams: make([]apigen.ContactGroup, len(c.Teams)), Accepts: make([]apigen.ContactAccepts, len(c.Accepts)),
@@ -475,7 +503,7 @@ func contactToAPI(c contact.Contact, there map[string]apigen.PresenceState) apig
 		out.About, out.AboutBy = &c.About, &by
 	}
 	if c.Kind == contact.Team {
-		out.Path = &c.Path
+		out.Path, out.ReceivedBy = &c.Path, received[c.ID]
 	}
 	if c.ID != c.GRN {
 		out.FilledBy = &apigen.ContactName{Id: c.GRN, Name: given(c.Name)}

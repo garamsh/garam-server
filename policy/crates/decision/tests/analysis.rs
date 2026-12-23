@@ -263,8 +263,10 @@ async fn the_tier_alone_allows_only_the_grants_its_adrs_name() {
         let operator = request.principal().to_string() == "Iam::Operator";
         if action_of(&request) == cedar_action("iam:message.send") {
             // From an installation to a bot, and no longer between two
-            // bots, which is the worker link's (ADR-0351).
-            let allowed = request.principal().to_string() == "Iam::Installation";
+            // bots, which is the worker link's (ADR-0351). Mail to a team
+            // is a link's too (ADR-0394).
+            let allowed = request.principal().to_string() == "Iam::Installation"
+                && request.resource().to_string() == "Iam::Bot";
             assert_eq!(!denied, allowed, "the tier on {request:?}");
             sending += usize::from(allowed);
         } else if action_of(&request) == cedar_action("iam:bot.host") {

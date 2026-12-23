@@ -384,10 +384,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md)). `listCoworkBacklinks` answers the nodes that link a
   node, and the memory routes (`listCoworkMemory`, `rememberCowork`,
   `getCoworkMemory`, `changeCoworkMemory`, `forgetCoworkMemory`) reach
-  `.memory/<bot slug>`, written by the bot alone and read by it and
-  whoever holds `iam:bot.watch` on it, which its owner holds through the
-  bot-owner role. The bot and that holder also read the versions of its
-  pages and take them back by the page routes. `editCoworkPage` changes
+  `.memory/<bot slug>`, written by the bot alone and read by it and its
+  owner, whom the registration names and no policy
+  ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
+  decision 10). The two also read the versions of its pages and take
+  them back by the page routes. `editCoworkPage` changes
   a page by its blocks and answers `applied` or `retry`
   ([ADR-0380](./adr/0380-every-change-to-a-page-is-a-row-of-its-own-versions-gather-them-a-revert-and-a-take-back-are-new-changes-and-a-bot-edits-blocks-by-their-line-breaks-id.md)).
   A body links `[name](node:<id>)` and mentions

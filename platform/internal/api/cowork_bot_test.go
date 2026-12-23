@@ -323,10 +323,10 @@ func TestCoworkBot_TheDeprecatedNodeRoutesAnswerOverPages(t *testing.T) {
 }
 
 // TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead holds the
-// memory drawer's reach: the bot reads and writes its own, its owner
-// reads it through the owner role's iam:bot.watch, and another member,
-// an administrator or another bot answers as if it were not there,
-// until the policy lets them watch it.
+// memory's reach: the bot reads and writes its own, its owner reads it,
+// and to another member, an administrator or another bot it is as if it
+// were not there, whatever the organization permits them
+// (ADR-0393 decision 10).
 func TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead(t *testing.T) {
 	f, _, bot, token := newBotCoworkFixture(t)
 	other, otherToken := f.activeBot(t)
@@ -353,11 +353,18 @@ func TestCoworkBot_AMemoryIsItsBotsToWriteAndItsOwnersToRead(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, f.bearerDo(t, "GET", path, "", otherToken).Code, "nor does another bot")
 	f.allowed[permission{userGRNOf("admin-sub"), org.ActionDocumentRead}] = true
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", path, "", f.admin).Code,
-		"nor does an administrator, who holds no iam:bot.watch on it (ADR-0351)")
+		"nor does an administrator")
 
-	f.allowed[permission{userGRNOf("reader-sub"), org.ActionBotWatch}] = true
-	assert.Equal(t, http.StatusOK, f.do(t, "GET", path, "", f.reader).Code,
-		"a member the policy lets watch the bot reads it: the policy decides, not ownership")
+	for _, who := range []string{"reader-sub", "admin-sub"} {
+		f.allowed[permission{userGRNOf(who), org.ActionBotWatch}] = true
+	}
+	page := decodeBody[apigen.CoworkPageList](t, f.do(t, "GET", path, "", f.member)).Pages[0].Id
+	for _, at := range []string{path, path + "/" + page, f.path("/cowork/memory/" + mine), f.path("/cowork/memory/" + mine + "/" + page)} {
+		assert.Equal(t, http.StatusOK, f.do(t, "GET", at, "", f.member).Code, at)
+		for _, who := range []*http.Cookie{f.reader, f.admin} {
+			assert.Equal(t, http.StatusNotFound, f.do(t, "GET", at, "", who).Code, "one who may watch the bot reads none of it: %s", at)
+		}
+	}
 }
 
 func mustGRN(t *testing.T, s string) grn.GRN {

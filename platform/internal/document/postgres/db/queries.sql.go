@@ -2393,6 +2393,11 @@ func (q *Queries) ListPageDescendants(ctx context.Context, arg ListPageDescendan
 }
 
 const listPageTrash = `-- name: ListPageTrash :many
+WITH RECURSIVE mem AS (
+    SELECT m.id FROM cowork_nodes m WHERE m.org_grn = $1 AND m.reserved = 'memory'
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN mem ON c.parent_id = mem.id
+)
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
        n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
@@ -2401,7 +2406,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
-WHERE n.org_grn = $1 AND n.trashed_at IS NOT NULL
+WHERE n.org_grn = $1 AND n.trashed_at IS NOT NULL AND n.id NOT IN (SELECT id FROM mem)
   AND (n.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM cowork_nodes p WHERE p.id = n.parent_id AND p.trashed_at IS NOT NULL))
 ORDER BY n.trashed_at DESC, n.id
 LIMIT $2
@@ -2449,6 +2454,8 @@ type ListPageTrashRow struct {
 }
 
 // The pages in the trash whose parent is not, the latest trashed first.
+// A page of the bots' memory that a revert took is left out: a memory
+// has no trash, and a version brings the page back.
 func (q *Queries) ListPageTrash(ctx context.Context, arg ListPageTrashParams) ([]ListPageTrashRow, error) {
 	rows, err := q.db.Query(ctx, listPageTrash, arg.OrgGrn, arg.Max)
 	if err != nil {
