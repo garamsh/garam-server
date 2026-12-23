@@ -30,7 +30,7 @@ import type {
 } from "@garam/design/cowork/port/model.ts";
 import type { Days } from "@garam/design/cowork/port/port.ts";
 import { useShownSort } from "@garam/design/cowork/collection/use-shown-sort.ts";
-import { canEdit, countUnder } from "@garam/design/cowork/tree/tree.ts";
+import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { Download } from "lucide-react";
 import Link from "next/link";
@@ -321,9 +321,9 @@ function Screen({
     (current.drawer ||
       current.collection ||
       wires.some((w) => w.parent === id));
-  // The tree leaves files out, so only its list tells whether a page
-  // holds any.
-  const reads = holds || (current !== null && opened.kind === "page");
+  // The tree leaves out files and what is under them, so only its list
+  // tells whether anything holds any, whatever kind it is.
+  const reads = current !== null;
   const gathers = holds || items.length > 0;
   // What this browser kept is read once the server's markup is taken up.
   const sorts = useMemo(() => sortStore(org), [org]);
@@ -331,9 +331,13 @@ function Screen({
     id,
     hydrated ? sorts : undefined,
   );
-  const sort = useMemo(
-    () => ({ by: order.by, desc: order.desc }),
-    [order.by, order.desc],
+  // An order is picked for a drawer (ADR-0388 decision 7): a page that
+  // is one no more is in its pages' own order.
+  const drawer = Boolean(current?.drawer);
+  const sort = useMemo<ViewSort>(
+    () =>
+      drawer ? { by: order.by, desc: order.desc } : { by: "order" as const },
+    [drawer, order.by, order.desc],
   );
   // How many answers of a long list are drawn: one until the person
   // asks for more, and one again of another list.
@@ -348,7 +352,11 @@ function Screen({
   // failed puts back the order of the rows drawn.
   const unreadable = useEffectEvent((error: unknown) => {
     const last = read.current;
-    if (last && (last.sort.by !== sort.by || last.sort.desc !== sort.desc)) {
+    if (
+      drawer &&
+      last &&
+      (last.sort.by !== sort.by || last.sort.desc !== sort.desc)
+    ) {
       sortBy(last.sort);
       setAsked({ list: last.list, answers: last.answers });
       notify(t("cowork.sortFailed"));
@@ -601,7 +609,6 @@ function Screen({
       id,
       name: titleOf(id),
       parent,
-      under: countUnder(tree, id),
       open: id,
     });
   const duplicate = () =>
@@ -909,10 +916,14 @@ function Screen({
             actions={{
               go,
               sortBy,
-              // Not while an answer asked for is on its way.
+              // The list stays one read in part while more of it is on
+              // its way, and asks for nothing further until that is in.
               showMore:
-                unread && drawn === `${list} ${answers}`
-                  ? () => setAsked({ list, answers: answers + 1 })
+                unread && drawn.startsWith(`${list} `)
+                  ? () => {
+                      if (drawn !== `${list} ${answers}`) return;
+                      setAsked({ list, answers: answers + 1 });
+                    }
                   : undefined,
               mayWrite: (of) => {
                 const role = port.wire(of.id)?.access.role;

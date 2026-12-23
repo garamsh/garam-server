@@ -65,13 +65,22 @@ function open(
   pages: ReturnType<typeof coworkPage>[],
   // Pages the server holds that its tree leaves out.
   beside: ReturnType<typeof coworkPage>[] = [],
+  // How the server answers a list, where not with the pages inside.
+  query?: (asked: {
+    pageToken?: string;
+    sort?: unknown;
+  }) => Response | Promise<Response>,
 ) {
   answerCowork([...pages, ...beside]);
   server.use(
-    http.post(`${BASE}/pages/:id/views/:view/query`, ({ params }) =>
-      HttpResponse.json({
-        pages: [...pages, ...beside].filter((p) => p.parent === params.id),
-      }),
+    http.post(
+      `${BASE}/pages/:id/views/:view/query`,
+      async ({ params, request }) => {
+        if (query) return query((await request.json()) as never);
+        return HttpResponse.json({
+          pages: [...pages, ...beside].filter((p) => p.parent === params.id),
+        });
+      },
     ),
   );
   const wires = pages as unknown as WirePage[];
@@ -486,6 +495,87 @@ describe("the files of a page that is no drawer", () => {
     const picker = await screen.findByRole("dialog");
     expect(within(picker).getByText("Plans")).toBeInTheDocument();
     expect(within(picker).queryByText("Invoice")).toBeNull();
+  });
+});
+
+describe("what is under a file", () => {
+  const file = coworkPage({
+    id: "p-file",
+    title: "Invoice",
+    kind: "file",
+    body: "",
+    file: { mediaType: "application/pdf", bytes: 1 },
+  });
+  const under = page({ id: "p-under", title: "Notes", parent: "p-file" });
+
+  it("is listed on the file's page, though the tree holds none of it", async () => {
+    await open("p-file", [file], [under]);
+
+    expect(await screen.findByText("Notes")).toBeInTheDocument();
+  });
+});
+
+describe("a page that is a drawer no more", () => {
+  it("is listed in its pages' own order, whatever was picked before", async () => {
+    localStorage.setItem(
+      "garam-cowork-sort:acme:p-top",
+      JSON.stringify({ by: "title" }),
+    );
+    const child = page({ id: "p-child", title: "Child", parent: "p-top" });
+    const asked: { sort?: unknown }[] = [];
+    await open("p-top", [TOP, child], [], (body) => {
+      asked.push(body);
+      return HttpResponse.json({ pages: [child] });
+    });
+
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    expect(asked.at(-1)?.sort).toBeUndefined();
+  });
+});
+
+describe("a board of a list read in part", () => {
+  const drawer = coworkPage({
+    id: "p-drawer",
+    title: "Scans",
+    body: "",
+    sheet: {
+      properties: [],
+      drawer: true,
+      views: [
+        {
+          id: "board",
+          name: "Board",
+          layout: "board",
+          groupBy: "status",
+          ...unsorted,
+        },
+      ],
+    },
+  });
+  const card = coworkPage({ id: "p-card", title: "Card", parent: "p-drawer" });
+
+  it("keeps its counts as more is on its way, and asks for it once", async () => {
+    const asked: unknown[] = [];
+    await open("p-drawer", [drawer, card], [], (body) => {
+      if (body.pageToken === undefined) {
+        return HttpResponse.json({ pages: [card], nextPageToken: "more" });
+      }
+      asked.push(body);
+      return new Promise<never>(() => {});
+    });
+    const user = userEvent.setup();
+    const more = await screen.findByRole("button", {
+      name: en["cowork.w.drawer.showMore"],
+    });
+    expect(screen.getByText("1+")).toBeInTheDocument();
+
+    await user.click(more);
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await user.click(more);
+
+    expect(screen.getByText("1+")).toBeInTheDocument();
+    expect(more).toBeInTheDocument();
+    expect(asked).toHaveLength(1);
   });
 });
 

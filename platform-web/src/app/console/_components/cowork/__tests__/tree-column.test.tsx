@@ -228,7 +228,7 @@ describe("moving a page to the trash from a list", () => {
     );
   };
 
-  it("says how many went with a tree row's page, with the way back", async () => {
+  it("says what was inside a tree row's page went too, with the way back", async () => {
     serve();
     render(
       <LocaleProvider locale="en">
@@ -253,7 +253,7 @@ describe("moving a page to the trash from a list", () => {
     );
 
     expect(
-      await screen.findByText("Moved “Top” and 1 page under it to the trash"),
+      await screen.findByText("Moved “Top”, with anything in it, to the trash"),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: en["cowork.w.undo"] }));
     await vi.waitFor(() => expect(calls).toEqual(["trash", "restore"]));

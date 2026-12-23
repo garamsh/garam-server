@@ -5,7 +5,6 @@ import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
-import { countUnder } from "@garam/design/cowork/tree/tree.ts";
 import { Pin } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -121,7 +120,6 @@ function Rows({
       id,
       name: pages[id]?.title || t("cowork.w.untitled"),
       parent: pages[id]?.parent ?? null,
-      under: countUnder(pages, id),
       open: at ? (current ?? undefined) : undefined,
     });
   };
