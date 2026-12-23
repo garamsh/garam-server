@@ -28,8 +28,8 @@ var contactActions = []string{
 }
 
 // WithContacts sets the service that answers the contacts, and the
-// limiter of each caller's searches. A server without them answers those
-// routes unavailable.
+// limiter of each caller's searches. A server without them answers
+// those routes unavailable.
 func (s *Server) WithContacts(contacts *contact.Service, searches *operator.Limiter) *Server {
 	s.contacts, s.contactSearches = contacts, searches
 	return s
@@ -226,8 +226,8 @@ func (s *Server) LookupContacts(w http.ResponseWriter, r *http.Request, orgSlug 
 }
 
 // SendSeatMail stores mail for the bot in a seat. A seat whose bot the
-// caller may not write to is answered as one that is not there (ADR-0409
-// decision 3).
+// caller may not write to is answered as one that is not there
+// (ADR-0409 decision 3).
 func (s *Server) SendSeatMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, seat apigen.SeatSlug) {
 	target := contact.BotIn(orgGRN(orgSlug), seat)
 	m, err := s.mailBot(r, orgSlug, target)
@@ -245,10 +245,10 @@ func (s *Server) SendSeatMail(w http.ResponseWriter, r *http.Request, orgSlug ap
 }
 
 // mailBot stores the request's body as mail for target, from a member
-// who may read that bot or from another bot that may read it and message
-// it (ADR-0388). One the caller may not is answered as one that is not
-// there, and a bot's token need carry the sending alone (ADR-0409
-// decision 3).
+// who may read that bot or from another bot that may read it and
+// message it (ADR-0388). One the caller may not is answered as one that
+// is not there, and a bot's token need carry the sending alone
+// (ADR-0409 decision 3).
 func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, target grn.GRN) (registration.Mail, error) {
 	if s.registrations == nil {
 		return registration.Mail{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")

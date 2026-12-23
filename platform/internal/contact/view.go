@@ -11,8 +11,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// view is one request's reading of an organization: the rows it read and
-// what the caller was allowed. Nothing of it is kept past the request.
+// view is one request's reading of an organization: the rows it read
+// and what the caller was allowed. Nothing of it is kept past the
+// request.
 type view struct {
 	service *Service
 	org     grn.GRN

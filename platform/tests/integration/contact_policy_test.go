@@ -19,10 +19,10 @@ import (
 )
 
 // TestDelegatedAuthorityPolicy_ABotsContactsAreWhatItsWorkerRoleReads
-// asks the service for each entry of a bot that acts for its owner: with
-// the role the feed gives a bot, its team, the people and the bots of
-// the organization are read, and the same bot acting for somebody the
-// organization no longer holds is shown none of them.
+// asks the service for each entry of a bot that acts for its owner:
+// with the role the feed gives a bot, its team, the people and the bots
+// of the organization are read, and the same bot acting for somebody
+// the organization no longer holds is shown none of them.
 func TestDelegatedAuthorityPolicy_ABotsContactsAreWhatItsWorkerRoleReads(t *testing.T) {
 	ctx := context.Background()
 	w := newMailWorld(t, "contactpolicy")

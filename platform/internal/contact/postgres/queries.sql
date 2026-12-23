@@ -5,8 +5,8 @@ WHERE m.org_grn = @org_grn AND (@every::boolean OR m.user_grn = ANY(@grns::text[
 
 -- name: ListMembersBots :many
 -- The bots members registered, each with the member who answers for it.
--- One is stopped with its owner, as principal_suspended has it, which is
--- joined here since asking it of each of thousands takes a second.
+-- One is stopped with its owner, as principal_suspended has it, which
+-- is joined here since asking it of each of thousands takes a second.
 SELECT b.grn, b.name, b.owner_grn, u.nickname AS owner_name,
        (m.suspended_at IS NOT NULL OR s.bot_grn IS NOT NULL)::boolean AS stopped
 FROM registered_bots b
@@ -18,8 +18,8 @@ WHERE b.org_grn = @org_grn AND b.state = 'active'
 
 -- name: ListDeclaredBots :many
 -- The bots declared on the organization's clusters, each with the role
--- its declaration gives it. They are named by their identifiers, which a
--- declaration is stored under.
+-- its declaration gives it. They are named by their identifiers, which
+-- a declaration is stored under.
 SELECT p.grn, p.name, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role,
        EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped
 FROM placed_bots p JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id

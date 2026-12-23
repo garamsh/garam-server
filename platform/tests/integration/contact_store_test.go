@@ -34,9 +34,9 @@ func byID(entries []contact.Entry) map[string]contact.Entry {
 	return out
 }
 
-// TestContactStore_ReadsTheOrganizationsRows holds what an entry is read
-// from: each of the organization's own and none of another's, a bot by
-// what stops it, and an ended or a deleted one not at all.
+// TestContactStore_ReadsTheOrganizationsRows holds what an entry is
+// read from: each of the organization's own and none of another's, a
+// bot by what stops it, and an ended or a deleted one not at all.
 func TestContactStore_ReadsTheOrganizationsRows(t *testing.T) {
 	ctx := context.Background()
 	w := newMailWorld(t, "contacts")
@@ -133,9 +133,9 @@ func TestContactStore_ReadsTheTeamsAndWhoIsInThem(t *testing.T) {
 	assert.ErrorIs(t, err, org.ErrGrantResource)
 }
 
-// TestContactStore_ReadsWhomOneExchangedSomethingWith holds both ways of
-// mail and the people of one task, each by its latest, and nothing past
-// the time asked for.
+// TestContactStore_ReadsWhomOneExchangedSomethingWith holds both ways
+// of mail and the people of one task, each by its latest, and nothing
+// past the time asked for.
 func TestContactStore_ReadsWhomOneExchangedSomethingWith(t *testing.T) {
 	ctx := context.Background()
 	w := newMailWorld(t, "contactrecent")

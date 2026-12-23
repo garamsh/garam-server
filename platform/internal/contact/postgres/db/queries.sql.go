@@ -32,8 +32,8 @@ type ListDeclaredBotsRow struct {
 }
 
 // The bots declared on the organization's clusters, each with the role
-// its declaration gives it. They are named by their identifiers, which a
-// declaration is stored under.
+// its declaration gives it. They are named by their identifiers, which
+// a declaration is stored under.
 func (q *Queries) ListDeclaredBots(ctx context.Context, arg ListDeclaredBotsParams) ([]ListDeclaredBotsRow, error) {
 	rows, err := q.db.Query(ctx, listDeclaredBots, arg.OrgGrn, arg.Every, arg.Ids)
 	if err != nil {
@@ -140,8 +140,8 @@ type ListMembersBotsRow struct {
 }
 
 // The bots members registered, each with the member who answers for it.
-// One is stopped with its owner, as principal_suspended has it, which is
-// joined here since asking it of each of thousands takes a second.
+// One is stopped with its owner, as principal_suspended has it, which
+// is joined here since asking it of each of thousands takes a second.
 func (q *Queries) ListMembersBots(ctx context.Context, arg ListMembersBotsParams) ([]ListMembersBotsRow, error) {
 	rows, err := q.db.Query(ctx, listMembersBots,
 		arg.OrgGrn,

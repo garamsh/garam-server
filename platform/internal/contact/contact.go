@@ -1,8 +1,8 @@
 // Package contact answers whom a member or a bot of an organization can
-// write to: those near it, those who do a kind of work, and those at the
-// addresses it holds (ADR-0394, ADR-0409). What it answers are the rows
-// there are, each asked of the policy service for the caller; what was
-// left out leaves no sign.
+// write to: those near it, those who do a kind of work, and those at
+// the addresses it holds (ADR-0394, ADR-0409). What it answers are the
+// rows there are, each asked of the policy service for the caller; what
+// was left out leaves no sign.
 package contact
 
 import (
@@ -98,8 +98,8 @@ func NewPerson(who, nickname string, suspended bool) Entry {
 	return Entry{ID: who, Kind: Person, GRN: who, Name: naming.OfPerson(nickname), Stopped: suspended}
 }
 
-// NewMembersBot is the entry of a bot a member registered, at its seat's
-// address.
+// NewMembersBot is the entry of a bot a member registered, at its
+// seat's address.
 func NewMembersBot(bot grn.GRN, name, owner, ownerName string, stopped bool) Entry {
 	return Entry{
 		ID: SeatOf(bot).String(), Kind: Bot, GRN: bot.String(), Name: naming.Shown(name),

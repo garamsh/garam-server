@@ -86,9 +86,9 @@ const (
 	sideElsewhere
 )
 
-// near answers the teams directly above, beneath and beside each of own.
-// Teams at the top stand beside each other, and a caller in none is near
-// those.
+// near answers the teams directly above, beneath and beside each of
+// own. Teams at the top stand beside each other, and a caller in none
+// is near those.
 func (t *tree) near(own []string) map[string]side {
 	sides := map[string]side{}
 	add := func(id string, s side) {
