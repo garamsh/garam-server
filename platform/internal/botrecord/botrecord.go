@@ -21,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -90,6 +91,8 @@ type PersonalBot struct {
 	// its PC declared none, and Name is read then. Nothing is found or
 	// decided by it.
 	DisplayName string
+	// Look is how the bot is drawn, none where its PC declared none.
+	Look botlook.Look
 }
 
 // Declaration is what a declaration of a personal bot says. PC and
@@ -100,6 +103,8 @@ type Declaration struct {
 	PCName string
 	// DisplayName is kept as it is given, empty removing the one kept.
 	DisplayName string
+	// Look is kept as DisplayName is, none removing the one kept.
+	Look botlook.Look
 }
 
 // Switch is an organization's bot's switch: when it was switched off,
@@ -205,6 +210,9 @@ func DeclarePersonal(ctx context.Context, store Store, owner grn.GRN, d Declarat
 		return PersonalBot{}, false, err
 	}
 	if err := CheckDisplayName(d.DisplayName); err != nil {
+		return PersonalBot{}, false, err
+	}
+	if err := d.Look.Check(); err != nil {
 		return PersonalBot{}, false, err
 	}
 	if err := CheckPC(d.PC); err != nil {

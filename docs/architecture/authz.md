@@ -1247,7 +1247,9 @@ decides where each part is read.
   `iam:message.send` takes a team as its resource, and is asked of the
   bot that would receive for that team too. The contact routes ask them
   of the owner and the bot for each entry, as probes, and answer no
-  count.
+  count. A team the caller may not read adds nothing to what is found,
+  and mail to a bot the caller may not write to is 404
+  ([ADR-0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)).
 - **A team may stand under another, and the policy service is not told**
   (ADR-0394 decision 17). `policy_entity_state` answers no parent team,
   so a role or a share given to a team reaches its own members and none

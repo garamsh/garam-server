@@ -1032,9 +1032,13 @@ func (q *queries) openComment(ctx context.Context, owner seal.Owner, on pgtype.U
 	if err != nil {
 		return document.Comment{}, nil, err
 	}
+	errand, err := errandAuthor(r.AuthorGrn, r.Name, r.BotLook, r.ForGrn, r.ForName)
+	if err != nil {
+		return document.Comment{}, nil, err
+	}
 	c := document.Comment{
 		ID: id, Thread: uuidString(r.ThreadID), Author: r.AuthorGrn, Name: r.Name, Bot: r.Bot, Body: string(held[0]),
-		On: errandAuthor(r.AuthorGrn, r.Name, r.ForGrn, r.ForName),
+		On: errand,
 		At: r.CreatedAt.Time, Deleted: r.Deleted,
 	}
 	if r.EditedAt.Valid {

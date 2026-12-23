@@ -32,7 +32,8 @@ var sealedInPlace = []string{
 // readable, none of them what a person wrote: who, which, of what kind,
 // in what order, and the wrapped keys. A participant's name is no page's
 // text and is kept readable where they are: cowork_errands.bot_name is
-// the personal bot's as personal_bots.name had it when it was picked.
+// the personal bot's as its record had it when it was picked, and
+// bot_look is the names of the parts it was drawn with.
 var readableColumns = []string{
 	"cowork_answers.by_grn",
 	"cowork_blob_pieces.org_grn", "cowork_blob_pieces.state",
@@ -45,7 +46,7 @@ var readableColumns = []string{
 	"cowork_errand_events.bot_grn", "cowork_errand_events.let_readers", "cowork_errand_events.org_grn", "cowork_errand_events.owner_grn",
 	"cowork_errand_events.state", "cowork_errand_events.why",
 	"cowork_errand_pages.owner_grn", "cowork_errand_pages.readers", "cowork_errand_questions.owner_grn",
-	"cowork_errand_reads.bot_grn", "cowork_errands.bot_grn", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
+	"cowork_errand_reads.bot_grn", "cowork_errands.bot_grn", "cowork_errands.bot_look", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
 	"cowork_errands.owner_grn", "cowork_errands.state",
 	"cowork_live_updates.editor_grn",
 	"cowork_meetings.note_taker", "cowork_meetings.started_by",

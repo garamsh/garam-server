@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -78,6 +79,7 @@ func TestDeclarePersonal_DrawsTheGRNAndRefusesABadNameOrPC(t *testing.T) {
 		{botrecord.Declaration{}, botrecord.ErrNameInvalid},
 		{botrecord.Declaration{Name: "Reviewer", PC: "desk"}, botrecord.ErrPCInvalid},
 		{botrecord.Declaration{Name: "Reviewer", DisplayName: "a\nb"}, botrecord.ErrDisplayNameInvalid},
+		{botrecord.Declaration{Name: "Reviewer", Look: botlook.Look{Color: "Mint"}}, botlook.ErrInvalid},
 	} {
 		store = &declaring{}
 		_, _, err = botrecord.DeclarePersonal(context.Background(), store, owner, refused.said)

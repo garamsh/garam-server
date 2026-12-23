@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -652,12 +653,15 @@ type Notice struct {
 	Org             grn.GRN
 	OrgName         string
 	Share           string
-	// Comment is the comment it is of, '' for a change to the page.
-	Comment    string
-	By, ByName string
-	Kind       NoticeKind
-	At         time.Time
-	Read       bool
+	// Comment is the comment it is of, and Thread the conversation that
+	// is in, both '' for a change to the page.
+	Comment, Thread string
+	By, ByName      string
+	// ByLook is that of a bot on an errand, none on any other.
+	ByLook botlook.Look
+	Kind   NoticeKind
+	At     time.Time
+	Read   bool
 }
 
 // Telling is whom a change tells one thing.

@@ -269,7 +269,7 @@ func firstOf(r db.ListThreadsRow) saidRow {
 		ID: r.ID, ThreadID: r.ThreadID, Seq: r.Seq, AuthorGrn: r.AuthorGrn, Name: r.Name, Bot: r.Bot, Body: r.Body, BodySealed: r.BodySealed,
 		Place: r.Place, KeyVersion: r.KeyVersion, CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, Deleted: r.Deleted,
 		ResolvedBy: r.ResolvedBy, ResolvedAt: r.ResolvedAt, ResolvedName: r.ResolvedName,
-		ForGrn: r.ForGrn, ForName: r.ForName,
+		ForGrn: r.ForGrn, ForName: r.ForName, BotLook: r.BotLook,
 	}
 }
 

@@ -40,7 +40,10 @@ server alongside group- and project-derived grants at check time
 A signed-in user changes their own nickname with `PATCH /v1/me`. The
 route names no user: the session does, so a person cannot change
 another's. The nickname is trimmed and must keep one to 100
-characters of UTF-8 text without NUL (`user.ParseNickname`). The
+characters of UTF-8 text (`user.ParseNickname`) that holds nothing
+nobody sees: a control, zero-width or direction character is refused
+here and in the name of a bot, a team and a project
+(`platform/internal/naming`, ADR-0394 decision 6). The
 write is a row no outbox trigger watches, so it raises no feed mark.
 
 A person's own settings are kept on the user row, in `preferences`, so

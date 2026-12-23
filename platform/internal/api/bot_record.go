@@ -9,6 +9,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/presence"
@@ -70,6 +71,37 @@ func personalBotGRN(slug apigen.PersonalBotSlug) (grn.GRN, error) {
 	return g, nil
 }
 
+// lookToAPI is a bot's look, absent where there is none.
+func lookToAPI(l botlook.Look) *apigen.BotLook {
+	if l.IsZero() {
+		return nil
+	}
+	return &apigen.BotLook{Color: l.Color, Head: optional(l.Head), Face: optional(l.Face), Tool: optional(l.Tool)}
+}
+
+// lookFromAPI is the look a request carries, none where it carries
+// none. A part sent empty is refused, since it names nothing and an
+// absent one says that.
+func lookFromAPI(in *apigen.BotLook) (botlook.Look, error) {
+	if in == nil {
+		return botlook.Look{}, nil
+	}
+	var out botlook.Look
+	for _, p := range []struct {
+		from *string
+		to   *string
+	}{{&in.Color, &out.Color}, {in.Head, &out.Head}, {in.Face, &out.Face}, {in.Tool, &out.Tool}} {
+		if p.from == nil {
+			continue
+		}
+		if *p.from == "" {
+			return botlook.Look{}, botlook.ErrInvalid
+		}
+		*p.to = *p.from
+	}
+	return out, nil
+}
+
 func personalBotToAPI(b botrecord.PersonalBot) apigen.PersonalBot {
 	out := apigen.PersonalBot{Grn: b.GRN.String(), Name: b.Name, CreatedAt: b.CreatedAt,
 		SwitchedOffAt: b.SwitchedOffAt}
@@ -82,6 +114,7 @@ func personalBotToAPI(b botrecord.PersonalBot) apigen.PersonalBot {
 	if b.DisplayName != "" {
 		out.DisplayName = &b.DisplayName
 	}
+	out.Look = lookToAPI(b.Look)
 	return out
 }
 
@@ -148,6 +181,10 @@ func (s *Server) DeclarePersonalBot(w http.ResponseWriter, r *http.Request) {
 			writeError(w, botrecord.ErrDisplayNameInvalid)
 			return
 		}
+	}
+	if d.Look, err = lookFromAPI(req.Look); err != nil {
+		writeError(w, err)
+		return
 	}
 	b, declared, err := botrecord.DeclarePersonal(r.Context(), s.botRecords, current.user.GRN, d)
 	if err != nil {

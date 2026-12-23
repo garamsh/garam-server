@@ -291,7 +291,7 @@ func versionToPageAPI(v document.NodeVersion, withBody bool) apigen.CoworkPageVe
 	if len(v.On) > 0 {
 		errands := make([]apigen.CoworkErrandAuthor, 0, len(v.On))
 		for _, a := range v.On {
-			errands = append(errands, apigen.CoworkErrandAuthor{Bot: coworkPerson(a.Bot, a.BotName), For: coworkPerson(a.Owner, a.OwnerName)})
+			errands = append(errands, apigen.CoworkErrandAuthor{Bot: errandBot(a.Bot, a.BotName, a.BotLook), For: coworkPerson(a.Owner, a.OwnerName)})
 		}
 		out.Errands = &errands
 	}

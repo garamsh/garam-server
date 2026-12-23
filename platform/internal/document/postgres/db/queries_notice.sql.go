@@ -29,17 +29,19 @@ func (q *Queries) DeleteCommentNotices(ctx context.Context, arg DeleteCommentNot
 }
 
 const listNotices = `-- name: ListNotices :many
-SELECT k.id, k.kind, k.by_grn, cowork_name(k.by_grn)::text AS by_name, k.at, (k.read_at IS NOT NULL)::boolean AS read,
-       k.comment_id, k.node_id, k.copy_id,
+SELECT k.id, k.kind, k.by_grn, coalesce(e.bot_name, cowork_name(k.by_grn))::text AS by_name, e.bot_look, k.at, (k.read_at IS NOT NULL)::boolean AS read,
+       k.comment_id, m.thread_id, k.node_id, k.copy_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, '')::text AS copy_owner, coalesce(c.source, '')::text AS copy_source, s.id AS share_id,
        coalesce(n.title, c.name, '')::text AS title, coalesce(n.title_sealed, c.name_sealed) AS title_sealed,
        coalesce(n.key_version, c.key_version, 0)::integer AS key_version
 FROM cowork_notices k
+LEFT JOIN cowork_errands e ON e.bot_grn = k.by_grn AND e.id = k.errand_id
 LEFT JOIN cowork_nodes n ON n.id = k.node_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN cowork_copies c ON c.id = k.copy_id
 LEFT JOIN cowork_shares s ON s.copy_id = k.copy_id AND s.recipient_grn = $1::text
+LEFT JOIN cowork_comments m ON m.id = k.comment_id
 WHERE (k.user_grn = $1::text OR k.bot_grn = $1::text)
   AND ($2::text = '' OR n.org_grn = $2::text)
   AND (NOT $3::boolean OR k.node_id IS NULL)
@@ -67,9 +69,11 @@ type ListNoticesRow struct {
 	Kind        string
 	ByGrn       string
 	ByName      string
+	BotLook     []byte
 	At          pgtype.Timestamptz
 	Read        bool
 	CommentID   pgtype.UUID
+	ThreadID    pgtype.UUID
 	NodeID      pgtype.UUID
 	CopyID      pgtype.UUID
 	OrgGrn      string
@@ -84,7 +88,8 @@ type ListNoticesRow struct {
 
 // What Cowork tells one person or bot, the latest first: of the pages
 // outside the trash of the organizations they are active in, of their
-// own copies and of the copies shared with them.
+// own copies and of the copies shared with them. A bot on an errand is
+// named and drawn as it was when it was picked.
 func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]ListNoticesRow, error) {
 	rows, err := q.db.Query(ctx, listNotices,
 		arg.Who,
@@ -107,9 +112,11 @@ func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]Lis
 			&i.Kind,
 			&i.ByGrn,
 			&i.ByName,
+			&i.BotLook,
 			&i.At,
 			&i.Read,
 			&i.CommentID,
+			&i.ThreadID,
 			&i.NodeID,
 			&i.CopyID,
 			&i.OrgGrn,
@@ -133,10 +140,10 @@ func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]Lis
 
 const putCommentNotices = `-- name: PutCommentNotices :exec
 
-INSERT INTO cowork_notices AS k (node_id, copy_id, comment_id, user_grn, bot_grn, by_grn, kind)
+INSERT INTO cowork_notices AS k (node_id, copy_id, comment_id, user_grn, bot_grn, by_grn, kind, errand_id)
 SELECT $1, $2, $3::uuid,
-       CASE WHEN grn_type(w.who) <> 'bot' THEN w.who END, CASE WHEN grn_type(w.who) = 'bot' THEN w.who END, $4, $5
-FROM (SELECT DISTINCT who FROM unnest($6::text[]) AS t(who)) w
+       CASE WHEN grn_type(w.who) <> 'bot' THEN w.who END, CASE WHEN grn_type(w.who) = 'bot' THEN w.who END, $4, $5, $6
+FROM (SELECT DISTINCT who FROM unnest($7::text[]) AS t(who)) w
 WHERE w.who <> $4 AND (grn_type(w.who) = 'bot' OR EXISTS (SELECT 1 FROM users u WHERE u.grn = w.who))
 ON CONFLICT (comment_id, coalesce(user_grn, bot_grn)) WHERE comment_id IS NOT NULL
 DO UPDATE SET kind = EXCLUDED.kind,
@@ -151,6 +158,7 @@ type PutCommentNoticesParams struct {
 	CommentID pgtype.UUID
 	ByGrn     string
 	Kind      string
+	ErrandID  pgtype.UUID
 	Whom      []string
 }
 
@@ -166,6 +174,7 @@ func (q *Queries) PutCommentNotices(ctx context.Context, arg PutCommentNoticesPa
 		arg.CommentID,
 		arg.ByGrn,
 		arg.Kind,
+		arg.ErrandID,
 		arg.Whom,
 	)
 	return err

@@ -22,6 +22,7 @@ const (
 	noticeOpen   = "00000000-0000-4000-8000-00000000cafe"
 	noticeShare  = "00000000-0000-4000-8000-00000000fade"
 	noticeSaid   = "00000000-0000-4000-8000-00000000face"
+	noticeThread = "00000000-0000-4000-8000-00000000babe"
 )
 
 var noticeAt = time.Date(2026, 12, 22, 1, 2, 3, 0, time.UTC)
@@ -31,7 +32,7 @@ func tellAll(f *registrationFixture, store *botCowork, by string) grn.GRN {
 	store.notices = []document.Notice{
 		{ID: "n4", Page: noticeSecret, Title: "Hidden budget", Org: acme, OrgName: "acme", By: by, ByName: "Loa", Kind: document.NoticeReview, At: noticeAt.Add(3 * time.Hour)},
 		{ID: "n3", Page: noticeOpen, Title: "Plan", Org: acme, OrgName: "acme", By: by, ByName: "Loa", Kind: document.NoticeMentioned, At: noticeAt.Add(2 * time.Hour)},
-		{ID: "n2", Share: noticeShare, Comment: noticeSaid, Title: "Mine", By: userGRNOf("reader-sub").String(), ByName: "Reader", Kind: document.NoticeReplied, At: noticeAt.Add(time.Hour)},
+		{ID: "n2", Share: noticeShare, Comment: noticeSaid, Thread: noticeThread, Title: "Mine", By: userGRNOf("reader-sub").String(), ByName: "Reader", Kind: document.NoticeReplied, At: noticeAt.Add(time.Hour)},
 		{ID: "n1", Page: noticeOpen, Title: "Plan", Org: acme, OrgName: "acme", By: by, ByName: "Loa", Kind: document.NoticeDone, At: noticeAt, Read: true},
 	}
 	return acme
@@ -56,13 +57,13 @@ func TestListMyCoworkNotices_AnswersOnlyThePagesStillReadAndCountsThem(t *testin
 	require.Len(t, all.Notices, 3)
 	assert.Nil(t, all.NextPageToken)
 	assert.Equal(t, 2, all.Unread)
-	page, slug, name, share, said := noticeOpen, f.slug, "acme", noticeShare, noticeSaid
+	page, slug, name, share, said, thread := noticeOpen, f.slug, "acme", noticeShare, noticeSaid, noticeThread
 	assert.Equal(t, apigen.CoworkNotice{
 		Id: "n3", Page: &page, Org: &slug, OrgName: &name, Title: "Plan", Kind: "mentioned",
 		By: apigen.CoworkTaskPerson{Id: bot.Grn, Name: "Loa", Bot: true}, At: noticeAt.Add(2 * time.Hour),
 	}, all.Notices[0])
 	assert.Equal(t, apigen.CoworkNotice{
-		Id: "n2", Share: &share, Comment: &said, Title: "Mine", Kind: "replied",
+		Id: "n2", Share: &share, Comment: &said, Thread: &thread, Title: "Mine", Kind: "replied",
 		By: apigen.CoworkTaskPerson{Id: userGRNOf("reader-sub").String(), Name: "Reader"}, At: noticeAt.Add(time.Hour),
 	}, all.Notices[1])
 	assert.True(t, all.Notices[2].Read)
@@ -190,6 +191,23 @@ func TestListMyCoworkNotices_CopiesThatFailLeaveTheOrganizationsNotices(t *testi
 	assert.Equal(t, "n1", got.Notices[1].Id)
 	require.NotNil(t, got.OutsideOrgs)
 	assert.Equal(t, apigen.OrgReadUnavailable, *got.OutsideOrgs)
+}
+
+// TestListMyCoworkNotices_DrawTheBotOfAnErrand holds ADR-0395 decision
+// 19 of a notice.
+func TestListMyCoworkNotices_DrawTheBotOfAnErrand(t *testing.T) {
+	f, store, bot, _ := newBotCoworkFixture(t)
+	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
+	tellAll(f, store, bot.Grn)
+	f.probe = nil
+	store.notices[0].By, store.notices[0].ByName, store.notices[0].ByLook = "grn:root/iam/bot/scout", "Scout", scoutLook
+
+	got := decodeBody[apigen.CoworkNoticeList](t, f.do(t, "GET", "/me/cowork/notices", "", f.member)).Notices
+	require.Greater(t, len(got), 1)
+	assert.Equal(t, "Scout", got[0].By.Name)
+	assert.True(t, got[0].By.Bot)
+	drawnAsScout(t, got[0].By.Look)
+	assert.Nil(t, got[1].By.Look, "nobody else has one")
 }
 
 // TestReadMyCoworkNotices_TakesNamesOrAnEndAndNotBoth holds the two

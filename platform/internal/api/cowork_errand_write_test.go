@@ -156,7 +156,7 @@ func (u underErrand) MoveTask(ctx context.Context, org grn.GRN, who, id string, 
 		return err
 	}
 	last := &u.moves[id][len(u.moves[id])-1]
-	last.By, last.On = u.w.Word.Bot, &document.ErrandAuthor{Bot: u.w.Word.Bot, BotName: "Scout", Owner: who}
+	last.By, last.On = u.w.Word.Bot, &document.ErrandAuthor{Bot: u.w.Word.Bot, BotName: "Scout", Owner: who, BotLook: scoutLook}
 	return nil
 }
 
@@ -168,7 +168,7 @@ func (u underErrand) Comment(_ context.Context, _ document.CommentsOn, author st
 		return document.Comment{}, err
 	}
 	return document.Comment{ID: uuid.NewString(), Author: author, Name: "Scout", Bot: true, Body: d.Body,
-		On: &document.ErrandAuthor{Bot: author, BotName: "Scout", Owner: u.w.Word.Owner, OwnerName: "Bob"}}, nil
+		On: &document.ErrandAuthor{Bot: author, BotName: "Scout", Owner: u.w.Word.Owner, OwnerName: "Bob", BotLook: scoutLook}}, nil
 }
 
 func (e errandFixture) post(t *testing.T, route, body string) *httptest.ResponseRecorder {
@@ -209,13 +209,24 @@ func TestErrandWrites_AreTheBotsAndSayWhose(t *testing.T) {
 	require.GreaterOrEqual(t, i, 0)
 	assert.Equal(t, bot, moves[i].By.Id)
 	assert.Equal(t, "Scout", moves[i].By.Name)
+	drawnAsScout(t, moves[i].By.Look)
 	require.NotNil(t, moves[i].For)
+	assert.Nil(t, moves[i].For.Look)
 	assert.Equal(t, owner, moves[i].For.Id)
 
 	said := decodeBody[apigen.CoworkComment](t, e.post(t, "/cowork/nodes/"+e.page+"/comments", `{"body":"noted"}`))
 	assert.Equal(t, bot, said.Author)
+	drawnAsScout(t, said.Look)
 	require.NotNil(t, said.For)
 	assert.Equal(t, owner, said.For.Id)
+
+	e.store.versions = []document.NodeVersion{{Version: 1, Kind: "edit", On: []document.ErrandAuthor{
+		{Bot: bot, BotName: "Scout", Owner: owner, OwnerName: "Bob", BotLook: scoutLook}}}}
+	versions := decodeBody[apigen.CoworkPageVersionList](t, e.f.do(t, "GET", e.at("/cowork/pages/{page}/versions", e.page), "", e.f.member)).Versions
+	require.Len(t, versions, 1)
+	require.NotNil(t, versions[0].Errands)
+	drawnAsScout(t, (*versions[0].Errands)[0].Bot.Look)
+	assert.Nil(t, (*versions[0].Errands)[0].For.Look)
 }
 
 // TestErrandWrites_AreTheClosedListAndNoMoreOfIt holds decision 13 of

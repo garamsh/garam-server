@@ -324,7 +324,7 @@ func (q *Queries) InsertTaskMove(ctx context.Context, arg InsertTaskMoveParams) 
 
 const lastTaskMoves = `-- name: LastTaskMoves :many
 SELECT DISTINCT ON (m.node_id) m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
-       coalesce(e.bot_name, '')::text AS bot_name, coalesce(e.owner_grn, '')::text AS for_grn
+       coalesce(e.bot_name, '')::text AS bot_name, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn
 FROM cowork_task_moves m LEFT JOIN cowork_errands e ON e.bot_grn = m.by_grn AND e.id = m.errand_id
 WHERE m.node_id = ANY($1::uuid[])
 ORDER BY m.node_id, m.seq DESC
@@ -338,6 +338,7 @@ type LastTaskMovesRow struct {
 	Said       []byte
 	KeyVersion int32
 	BotName    string
+	BotLook    []byte
 	ForGrn     string
 }
 
@@ -359,6 +360,7 @@ func (q *Queries) LastTaskMoves(ctx context.Context, ids []pgtype.UUID) ([]LastT
 			&i.Said,
 			&i.KeyVersion,
 			&i.BotName,
+			&i.BotLook,
 			&i.ForGrn,
 		); err != nil {
 			return nil, err
@@ -429,7 +431,7 @@ func (q *Queries) ListQuestions(ctx context.Context, ids []pgtype.UUID) ([]ListQ
 
 const listTaskMoves = `-- name: ListTaskMoves :many
 SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
-       coalesce(e.bot_name, '')::text AS bot_name, coalesce(e.owner_grn, '')::text AS for_grn
+       coalesce(e.bot_name, '')::text AS bot_name, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn
 FROM cowork_task_moves m LEFT JOIN cowork_errands e ON e.bot_grn = m.by_grn AND e.id = m.errand_id
 WHERE m.node_id = $1
   AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
@@ -452,6 +454,7 @@ type ListTaskMovesRow struct {
 	Said       []byte
 	KeyVersion int32
 	BotName    string
+	BotLook    []byte
 	ForGrn     string
 }
 
@@ -474,6 +477,7 @@ func (q *Queries) ListTaskMoves(ctx context.Context, arg ListTaskMovesParams) ([
 			&i.Said,
 			&i.KeyVersion,
 			&i.BotName,
+			&i.BotLook,
 			&i.ForGrn,
 		); err != nil {
 			return nil, err
