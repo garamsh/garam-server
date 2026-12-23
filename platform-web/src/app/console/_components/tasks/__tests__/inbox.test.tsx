@@ -587,7 +587,9 @@ describe("an organization the Inbox's lists are without", () => {
   });
 
   it("says more where only a list read alone has more", async () => {
-    answerTasks([coworkTask({ stage: "done", status: "done", moves: [] })]);
+    answerTasks([
+      coworkTask({ page: "p-d", title: "Done", stage: "done", status: "done" }),
+    ]);
     const done = (page: string, title: string, org?: string) =>
       coworkTask({
         page,
@@ -669,7 +671,9 @@ describe("an organization the Inbox's lists are without", () => {
   });
 
   it("is named over the done ones, and read again when asked", async () => {
-    answerTasks([coworkTask({ stage: "done", status: "done", moves: [] })]);
+    answerTasks([
+      coworkTask({ page: "p-d", title: "Done", stage: "done", status: "done" }),
+    ]);
     const done = coworkTask({
       page: "p-g",
       title: "Globex done",
