@@ -18,6 +18,8 @@ const PersonalBotListParser = parserFor<Schemas["PersonalBotList"]>()(
         name: z.string(),
         createdAt: z.string(),
         switchedOffAt: z.string().optional(),
+        pcName: z.string().optional(),
+        status: z.enum(["online", "away", "offline", "working"]).optional(),
       }),
     ),
   }),

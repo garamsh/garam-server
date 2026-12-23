@@ -2,6 +2,7 @@
 // (garam ADR-0365), in English. Merged into `en` in en.ts.
 export const botProfileEn = {
   "botProfile.title": "Profile",
+  "botProfile.label": "Profile: {name}",
   "botProfile.close": "Close the profile",
   "botProfile.chat": "Chat",
   "botProfile.settings": "Settings",
@@ -13,4 +14,12 @@ export const botProfileEn = {
   "botProfile.refused": "You can't view {what}.",
   "botProfile.missing.cluster": "the bots on the organization's clusters",
   "botProfile.missing.registered": "the bots members registered",
+  "bots.name": "Name",
+  "bots.state": "Status",
+  "bots.ai": "AI",
+  "bots.where": "Runs on",
+  "bots.pick": "Select {name}",
+  "bots.pickAll": "Select all bots",
+  "bots.picked": "{count} selected",
+  "bots.clear": "Clear selection",
 } as const;

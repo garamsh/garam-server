@@ -1,0 +1,49 @@
+"use client";
+
+import { BotLookAvatar } from "@/components/bot-look-avatar";
+import { StatusDot, type StatusTone } from "@/components/status-dot";
+import type { PersonalBot } from "@/features/orgs";
+import { useTranslator } from "@/lib/messages/locale-context";
+import { PlaceTag } from "@garam/design/bots/profile.tsx";
+import { BotsTable } from "@garam/design/bots/table.tsx";
+
+import { BotWords } from "../../_components/bot-words";
+
+const STATES = {
+  working: { tone: "ok", word: "people.work.state.working" },
+  online: { tone: "ok", word: "people.presence.online" },
+  away: { tone: "warn", word: "people.presence.away" },
+  offline: { tone: "neutral", word: "people.presence.offline" },
+} as const satisfies Record<string, { tone: StatusTone; word: string }>;
+
+/**
+ * The person's own bots, in the table the desktop lists bots in: how
+ * each is, as the PC that runs it last said, and which PC that is.
+ */
+export function MyBotsTable({ bots }: { bots: PersonalBot[] }) {
+  const t = useTranslator();
+  const rows = bots.map((bot) => {
+    const state = bot.switchedOffAt
+      ? ({ tone: "neutral", word: "shell.mybots.off" } as const)
+      : bot.status && STATES[bot.status];
+    return {
+      id: bot.grn,
+      name: bot.name,
+      avatar: <BotLookAvatar name={bot.grn} size={32} />,
+      dot: state && (
+        <StatusDot
+          tone={state.tone}
+          label=""
+          working={!bot.switchedOffAt && bot.status === "working"}
+        />
+      ),
+      word: state ? t(state.word) : "",
+      place: <PlaceTag place="pc" label={bot.pcName ?? t("shell.mybots.pc")} />,
+    };
+  });
+  return (
+    <BotWords>
+      <BotsTable groups={[{ rows }]} />
+    </BotWords>
+  );
+}
