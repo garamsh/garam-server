@@ -676,8 +676,7 @@ and that bot. Each request with the token is read against the row
 route is in `errandRoutes`, one closed list, its page is the errand's and
 the owner may do what the route does. A run not heard for 10 minutes is
 `stopped`, the end of its session ends the errand, and no later word
-brings either back. No task answers `mayErrand` and no organization
-`errands`, which is what a screen offers an errand by.
+brings either back.
 
 **What a run reads and writes**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
@@ -705,16 +704,29 @@ change and a comment hold the bot as their writer and the errand's ID
 (`errand_id`), and their readers are answered whose the bot was, after
 it is deleted too. A `return` ends the errand.
 
-**Decided, not built: what the bot asks its owner**
-([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
-An errand is a row beside the task: the person stays the assignee, and
-their personal bot reads and writes that task and the pages under it
-until the task is finished, given on or taken back. It is asked as the
-person, never past the row, and only while it is `working`. What the
-readers of the task may not all read, it reads by its owner's press
-alone, and nothing is written to readers who may not read what it read.
-Each move and change it makes holds the bot, its owner and the errand.
-Its question is its owner's turn and no move.
+**What the bot asks its owner**
+([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+decisions 14 and 15). A run asks with `askMyOwner`, a question, a page
+the errand may not read or the running of a skill on another task, and
+hands back with `handBackToMyOwner`; garam asks by itself where a write
+or a new run would tell what was read to who may not read it. The errand
+is `asking` from then on and its run is over. Whoever reads the task
+reads the words, so they are held to what was read as a write is. The
+page, its title, who would come to read it and the skill are the
+owner's alone, and that the owner may not read a page asked for is told
+to them and to no bot. `cowork_errand_questions` holds each question and
+`cowork_errand_answers` its one answer, both sealed.
+
+`answerErrandQuestion` is served to the owner's own session and to no
+bot's token. A press of `let` puts each page and the readers it was
+shown with in `cowork_errand_pages`. A page asked for is then read for
+those readers by that errand; pages that were read are let in that
+conversation. A reader who is not among them has the owner asked again,
+and nothing is let once the errand is over. Letting the whole
+organization have a page holds for whoever joins it, and for no bot of
+it by itself. `start_over` has the next run begin a new conversation.
+A task's `mayErrand` says `not_assignee` before any other reason, then
+`off`, then `forbidden`.
 
 ### A person's lists of every organization
 

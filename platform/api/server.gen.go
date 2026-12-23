@@ -9498,8 +9498,17 @@ type CommentCoworkSharedPageJSONRequestBody = CoworkCommentDraft
 // ChangeCoworkSharedPageCommentJSONRequestBody defines body for ChangeCoworkSharedPageComment for application/json ContentType.
 type ChangeCoworkSharedPageCommentJSONRequestBody = CoworkCommentChange
 
+// AskMyOwnerJSONRequestBody defines body for AskMyOwner for application/json ContentType.
+type AskMyOwnerJSONRequestBody = ErrandAskDraft
+
 // EndMyErrandRunJSONRequestBody defines body for EndMyErrandRun for application/json ContentType.
 type EndMyErrandRunJSONRequestBody = ErrandRunEnd
+
+// HandBackToMyOwnerJSONRequestBody defines body for HandBackToMyOwner for application/json ContentType.
+type HandBackToMyOwnerJSONRequestBody = ErrandHandBack
+
+// AnswerErrandQuestionJSONRequestBody defines body for AnswerErrandQuestion for application/json ContentType.
+type AnswerErrandQuestionJSONRequestBody = ErrandAnswerDraft
 
 // RestartMyErrandJSONRequestBody defines body for RestartMyErrand for application/json ContentType.
 type RestartMyErrandJSONRequestBody = ErrandRestart
@@ -10190,12 +10199,21 @@ type ServerInterface interface {
 	// GetMyErrand Read one of the caller's errands.
 	// (GET /v1/me/errands/{errand})
 	GetMyErrand(w http.ResponseWriter, r *http.Request, errand ErrandId)
+	// AskMyOwner Ask the bot's owner something on their errand.
+	// (POST /v1/me/errands/{errand}/ask)
+	AskMyOwner(w http.ResponseWriter, r *http.Request, errand ErrandId)
 	// EndMyErrandRun Say that a run of an errand failed or was cut off.
 	// (POST /v1/me/errands/{errand}/end)
 	EndMyErrandRun(w http.ResponseWriter, r *http.Request, errand ErrandId)
+	// HandBackToMyOwner Hand back to the bot's owner what it could not do.
+	// (POST /v1/me/errands/{errand}/hand-back)
+	HandBackToMyOwner(w http.ResponseWriter, r *http.Request, errand ErrandId)
 	// KeepMyErrandRun Say that a run of an errand goes on.
 	// (POST /v1/me/errands/{errand}/keep)
 	KeepMyErrandRun(w http.ResponseWriter, r *http.Request, errand ErrandId)
+	// AnswerErrandQuestion Answer what the caller's bot asked, or let it go on.
+	// (POST /v1/me/errands/{errand}/questions/{question}/answer)
+	AnswerErrandQuestion(w http.ResponseWriter, r *http.Request, errand ErrandId, question QuestionId)
 	// RestartMyErrand Have the bot start again on a stopped errand. Requires `iam:document.write` and `iam:document.errand`.
 	// (POST /v1/me/errands/{errand}/restart)
 	RestartMyErrand(w http.ResponseWriter, r *http.Request, errand ErrandId)
@@ -12941,6 +12959,32 @@ func (siw *ServerInterfaceWrapper) GetMyErrand(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// AskMyOwner operation middleware
+func (siw *ServerInterfaceWrapper) AskMyOwner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "errand" -------------
+	var errand ErrandId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "errand", r.PathValue("errand"), &errand, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "errand", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskMyOwner(w, r, errand)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // EndMyErrandRun operation middleware
 func (siw *ServerInterfaceWrapper) EndMyErrandRun(w http.ResponseWriter, r *http.Request) {
 
@@ -12967,6 +13011,32 @@ func (siw *ServerInterfaceWrapper) EndMyErrandRun(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// HandBackToMyOwner operation middleware
+func (siw *ServerInterfaceWrapper) HandBackToMyOwner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "errand" -------------
+	var errand ErrandId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "errand", r.PathValue("errand"), &errand, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "errand", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandBackToMyOwner(w, r, errand)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // KeepMyErrandRun operation middleware
 func (siw *ServerInterfaceWrapper) KeepMyErrandRun(w http.ResponseWriter, r *http.Request) {
 
@@ -12984,6 +13054,41 @@ func (siw *ServerInterfaceWrapper) KeepMyErrandRun(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.KeepMyErrandRun(w, r, errand)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerErrandQuestion operation middleware
+func (siw *ServerInterfaceWrapper) AnswerErrandQuestion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "errand" -------------
+	var errand ErrandId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "errand", r.PathValue("errand"), &errand, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "errand", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "question" -------------
+	var question QuestionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "question", r.PathValue("question"), &question, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "question", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerErrandQuestion(w, r, errand, question)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25990,6 +26095,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/errands/{errand}/keep", wrapper.KeepMyErrandRun)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/errands/{errand}/end", wrapper.EndMyErrandRun)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/errands/{errand}/restart", wrapper.RestartMyErrand)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/errands/{errand}/ask", wrapper.AskMyOwner)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/errands/{errand}/hand-back", wrapper.HandBackToMyOwner)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/errands/{errand}/questions/{question}/answer", wrapper.AnswerErrandQuestion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/task", wrapper.GetCoworkTask)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/tasks", wrapper.ListCoworkPageTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/questions", wrapper.ListCoworkQuestions)

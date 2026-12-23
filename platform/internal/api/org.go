@@ -598,6 +598,7 @@ func orgToAPI(o *org.Organization) apigen.Organization {
 		Grn:       o.GRN.String(),
 		Name:      o.Name,
 		CreatedAt: o.CreatedAt,
+		Errands:   &o.Errands,
 	}
 	if o.CoworkDefaultRole != "" {
 		role := apigen.CoworkDefaultRole(o.CoworkDefaultRole)

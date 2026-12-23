@@ -243,7 +243,7 @@ func (s *Store) RestartErrand(ctx context.Context, owner string, e document.Erra
 				return pgxerr.Classify(err, "stop the errand", nil, nil)
 			}
 		}
-		if err := q.AwaitErrand(ctx, db.AwaitErrandParams{OwnerGrn: owner, ID: id}); err != nil {
+		if err := q.AwaitErrand(ctx, db.AwaitErrandParams{OwnerGrn: owner, ID: id, StartOver: row.StartOver}); err != nil {
 			return pgxerr.Classify(err, "start the errand again", nil, nil)
 		}
 		return errandChanged(ctx, q, cur)
@@ -318,12 +318,15 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e document.Errand,
 			return pgxerr.Classify(err, "read the conversation", nil, nil)
 		}
 		// The task may have readers who may not read what the last
-		// conversation did, and then this run begins another.
-		goes := was > 0
+		// conversation did, or its owner had it start over, and then this
+		// run begins another.
+		goes := was > 0 && !row.StartOver
 		if goes {
-			if goes, err = conversationCovered(ctx, q, e.Org, conversation{task: row.NodeID, bot: e.Bot, number: was}, row.NodeID, by.Asked); err != nil && !errors.Is(err, document.ErrErrandReadMore) {
+			past, err := conversationMisses(ctx, q, e.Org, conversation{task: row.NodeID, bot: e.Bot, number: was, owner: owner, errand: id}, row.NodeID, by.Asked)
+			if err != nil && !errors.Is(err, document.ErrErrandReadMore) {
 				return err
 			}
+			goes = err == nil && len(past) == 0
 		}
 		if !goes {
 			was++

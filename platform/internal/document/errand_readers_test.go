@@ -57,3 +57,66 @@ func TestPageReaders_CoverIsWhereEveryReaderReads(t *testing.T) {
 		assert.Equal(t, c.want, c.read.Covers(c.to), name)
 	}
 }
+
+// TestErrandMisses_WhatWasLetHoldsForThoseNamedAndNobodyElse holds that
+// an owner's yes stands for whom they were shown: who comes to read
+// later is missed again, by whatever way they come.
+func TestErrandMisses_WhatWasLetHoldsForThoseNamedAndNobodyElse(t *testing.T) {
+	const page, bob, cy = "p", "grn:root/iam/user/bob", "grn:root/iam/user/cy"
+	const team, hal = "grn:acme/iam/group/eng", "grn:acme/iam/bot/hal"
+	list := func(within []string, named ...string) document.PageReaders {
+		l := document.PageList{Named: named, Within: map[string]bool{}}
+		for _, who := range within {
+			l.Within[who] = true
+		}
+		return document.PageReaders{Lists: map[string]document.PageList{"l": l}}
+	}
+	everybody := document.PageReaders{}
+	set := func(who []string) map[string]bool {
+		out := map[string]bool{}
+		for _, w := range who {
+			out[w] = true
+		}
+		return out
+	}
+	yes := document.ErrandAsked{Lets: map[string]bool{page: true}}
+	past := func(who ...string) document.ErrandAsked {
+		return document.ErrandAsked{Lets: map[string]bool{page: false}, Past: map[string][]string{page: who}}
+	}
+	withBot := list(nil, bob)
+	withBot.Bots = map[string]bool{hal: true}
+	open := document.PageReaders{Public: true}
+	for name, c := range map[string]struct {
+		read, asked, now document.PageReaders
+		was, is          document.ErrandAsked
+		shown, left      []string
+	}{
+		"nobody new":                      {list(nil, bob), list(nil, bob, cy), list(nil, bob, cy), yes, yes, []string{cy}, nil},
+		"a person new":                    {list(nil), list(nil, bob), list(nil, bob, cy), yes, yes, []string{bob}, []string{cy}},
+		"the organization new":            {list(nil), list(nil, bob), everybody, yes, yes, []string{bob}, []string{document.ReadersOrg}},
+		"a link new":                      {everybody, everybody, open, yes, yes, nil, []string{document.ReadersLink}},
+		"a bot new":                       {list(nil), list(nil, bob), withBot, yes, yes, []string{bob}, []string{hal}},
+		"the organization still":          {list(nil), everybody, everybody, yes, yes, []string{document.ReadersOrg}, nil},
+		"a team still":                    {list(nil), list(nil, team), list(nil, team), yes, yes, []string{team}, nil},
+		"one the policy service adds":     {everybody, everybody, everybody, past(bob), past(bob, cy), []string{bob}, []string{cy}},
+		"a member of one let have it":     {list(nil), everybody, everybody, past(bob), past(bob, cy), []string{bob, document.ReadersOrg}, nil},
+		"a bot of one let have it":        {list(nil), everybody, everybody, yes, past(hal), []string{document.ReadersOrg}, []string{hal}},
+		"more than are asked about":       {everybody, everybody, everybody, past(bob), past(), []string{bob}, []string{document.ReadersOrg}},
+		"more than are asked about still": {everybody, everybody, everybody, past(), past(), []string{document.ReadersOrg}, nil},
+	} {
+		at := map[string]document.PageReaders{page: c.read}
+		shown := document.ErrandMisses(page, at, c.asked, c.was, nil)
+		assert.ElementsMatch(t, c.shown, shown, "%s: whom the owner is shown", name)
+		assert.Empty(t, document.ErrandMisses(page, at, c.asked, c.was, set(shown)), "%s: control: as it was asked", name)
+		assert.ElementsMatch(t, c.left, document.ErrandMisses(page, at, c.now, c.is, set(shown)), "%s: who is asked about again", name)
+	}
+
+	// Bob read the page by a team when the owner was asked, so they were
+	// not shown him; out of the team he is one the owner knows nothing of.
+	inTeam, out := list([]string{bob}, team), list(nil, team)
+	to := list(nil, bob, cy)
+	shown := document.ErrandMisses(page, map[string]document.PageReaders{page: inTeam}, to, yes, nil)
+	assert.Equal(t, []string{cy}, shown)
+	assert.Equal(t, []string{bob}, document.ErrandMisses(page, map[string]document.PageReaders{page: out}, to, yes, set(shown)))
+	assert.Equal(t, []string{bob, cy}, document.ErrandMisses(page, nil, to, yes, nil), "a page that is gone is nobody's")
+}

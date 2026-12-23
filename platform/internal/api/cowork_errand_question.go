@@ -1,0 +1,363 @@
+package api
+
+import (
+	"net/http"
+	"slices"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// What an errand's bot asks its owner and what the owner answers
+// (ADR-0395 decisions 14 and 15). The bot asks with its run's token and
+// the owner answers in their own session: no token of a bot's reaches
+// the answer.
+
+// AskMyOwner has a run ask the bot's owner something.
+func (s *Server) AskMyOwner(w http.ResponseWriter, r *http.Request, _ apigen.ErrandId) {
+	var body apigen.ErrandAskDraft
+	s.askOwner(w, r, &body, func() document.ErrandQuestion {
+		q := document.ErrandQuestion{Kind: document.ErrandAsk(body.Kind)}
+		switch q.Kind {
+		case document.ErrandAsksQuestion:
+			q.Asks = *questionFromAPI(&apigen.CoworkQuestionDraft{Text: chatQuery(body.Text), Buttons: body.Buttons})
+		case document.ErrandAsksRead:
+			q.Asks.Text, q.Pages = chatQuery(body.Text), []document.ErrandPage{{Page: chatQuery(body.Page)}}
+		case document.ErrandAsksCopy:
+			q.Skill = chatQuery(body.Skill)
+			if body.Length != nil {
+				q.Length = *body.Length
+			}
+		default:
+			// Garam's own kind and one it does not know are asked by no
+			// bot.
+			q.Kind = ""
+		}
+		return q
+	})
+}
+
+// HandBackToMyOwner has a run hand back what it could not do.
+func (s *Server) HandBackToMyOwner(w http.ResponseWriter, r *http.Request, _ apigen.ErrandId) {
+	var body apigen.ErrandHandBack
+	s.askOwner(w, r, &body, func() document.ErrandQuestion {
+		return document.ErrandQuestion{Kind: document.ErrandHandedBack, HandedBack: &document.ErrandHandBack{Done: body.Done, Left: body.Left, Why: body.Why}}
+	})
+}
+
+// askOwner asks the owner what question makes of body. Whoever reads
+// the task reads it, so it is held to what the run has read as a write
+// is. That a page is not there, or not its owner's to read, is told to
+// the owner alone.
+func (s *Server) askOwner(w http.ResponseWriter, r *http.Request, body any, question func() document.ErrandQuestion) {
+	c, err := s.runCaller(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := decodeJSON(r, body); err != nil {
+		writeError(w, err)
+		return
+	}
+	q := question()
+	if err := q.Check(); err != nil {
+		writeError(w, err)
+		return
+	}
+	page := c.user.Errand.Page
+	if err := s.mayOn(r, c, page, org.ActionDocumentWrite); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.admitErrand(r.Context(), c); err != nil {
+		writeError(w, err)
+		return
+	}
+	reads := false
+	if q.Kind == document.ErrandAsksRead {
+		if about, err := documentGRN(c.org, q.Pages[0].Page); err == nil {
+			if reads, err = s.reads(r.Context(), c.user.GRN, about); err != nil {
+				writeError(w, err)
+				return
+			}
+		}
+	}
+	err = s.writes(r, c, page, func(to document.NodeStore, _ string) error {
+		if !reads {
+			return to.AskOwner(r.Context(), c.org, q, nil)
+		}
+		asked, err := s.readersCovered(r, c.org, page, []string{q.Pages[0].Page})
+		if err != nil {
+			return err
+		}
+		return to.AskOwner(r.Context(), c.org, q, &asked)
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// runCaller is who a route of a run's own word acts for: the bot's
+// owner, under the errand its token names.
+func (s *Server) runCaller(r *http.Request) (*caller, error) {
+	if !delegatedPresented(r) {
+		return nil, errorx.New(errorx.KindUnauthenticated, "a run speaks with its own token")
+	}
+	u, err := s.delegated(r)
+	if err != nil {
+		return nil, err
+	}
+	if u.Errand == nil {
+		return nil, identity.ErrInsufficientScope
+	}
+	return s.callerIn(r, u.Errand.Org, u)
+}
+
+// AnswerErrandQuestion keeps the caller's answer to what their bot
+// asked.
+func (s *Server) AnswerErrandQuestion(w http.ResponseWriter, r *http.Request, id apigen.ErrandId, question apigen.QuestionId) {
+	_, e, err := s.myErrand(r, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body apigen.ErrandAnswerDraft
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if e.State == cowork.ErrandOver {
+		writeError(w, document.ErrErrandOver)
+		return
+	}
+	c, err := s.errandOwner(r, e.Org.Identifier, e.Page)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.mayGiveErrand(r, c, e.Page); err != nil {
+		writeError(w, err)
+		return
+	}
+	asked, err := s.cowork.ErrandQuestion(r.Context(), e, question)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	a, err := errandAnswerOf(body)
+	if err == nil && asked.Answer == nil {
+		err = asked.Takes(a)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if a.Press == document.ErrandLet && asked.Kind == document.ErrandAsksRead {
+		if err := s.mayLetRead(r, c, asked.Pages[0].Page); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	if err := s.cowork.AnswerOwner(r.Context(), e, asked.ID, a); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.writeTask(w, r, c, http.StatusOK, e.Page)
+}
+
+// mayLetRead refuses to let a bot read the page id where the caller may
+// not, which is answered as one that is not there, or where a policy
+// forbids them errands on it.
+func (s *Server) mayLetRead(r *http.Request, c *caller, id string) error {
+	page, err := documentGRN(c.org, id)
+	if err != nil {
+		return document.ErrUnknownNode
+	}
+	switch reads, err := s.reads(r.Context(), c.user.GRN, page); {
+	case err != nil:
+		return err
+	case !reads:
+		return document.ErrUnknownNode
+	}
+	return s.mayErrand(r, c, id)
+}
+
+// errandAnswerOf reads an answer, which is exactly one of its three.
+func errandAnswerOf(d apigen.ErrandAnswerDraft) (document.ErrandAnswer, error) {
+	given := 0
+	for _, there := range []bool{d.Press != nil, d.Button != nil, d.Words != nil} {
+		if there {
+			given++
+		}
+	}
+	if given != 1 {
+		return document.ErrandAnswer{}, document.ErrErrandAnswer
+	}
+	a := document.ErrandAnswer{Button: d.Button, Words: chatQuery(d.Words)}
+	if d.Press != nil {
+		if a.Press = document.ErrandPress(*d.Press); a.Press == "" {
+			return a, document.ErrErrandAnswer
+		}
+	}
+	return a, nil
+}
+
+// ownsErrand reports whether the reader is the errand's owner in
+// person. A run speaks for its owner and is told no more than whoever
+// else reads the task.
+func (v taskViewer) ownsErrand(e document.Errand) bool { return v.inPerson && v.who == e.Owner }
+
+// errandQuestion is what the errand's owner was asked last, as the
+// reader may know it: the pages, their readers and what is copied are
+// the owner's alone.
+func (v taskViewer) errandQuestion(e document.Errand) *apigen.CoworkErrandQuestion {
+	q := e.Question
+	if q == nil {
+		return nil
+	}
+	owns := v.ownsErrand(e)
+	out := &apigen.CoworkErrandQuestion{
+		Id: q.ID, Kind: apigen.CoworkErrandQuestionKind(q.Kind), Text: optional(q.Asks.Text), By: coworkPerson(e.Bot, e.BotName), At: q.At,
+		Yours: owns && q.Answer == nil && e.State == cowork.ErrandAsking,
+	}
+	if q.Kind == document.ErrandAsksQuestion {
+		buttons := buttonsToAPI(q.Asks.Buttons)
+		out.Buttons = &buttons
+	}
+	if b := q.HandedBack; b != nil {
+		out.HandedBack = &apigen.ErrandHandBack{Done: b.Done, Left: b.Left, Why: b.Why}
+	}
+	if a := q.Answer; a != nil {
+		out.Answer = &apigen.CoworkErrandAnswer{By: v.person(e.Owner), At: a.At, Button: a.Button, Words: optional(a.Words)}
+		if a.Press != "" {
+			press := apigen.CoworkErrandPress(a.Press)
+			out.Answer.Press = &press
+		}
+		if a.Button != nil && *a.Button < len(q.Asks.Buttons) {
+			out.Answer.Label = &q.Asks.Buttons[*a.Button].Label
+		}
+	}
+	if !owns {
+		return out
+	}
+	out.Skill = optional(q.Skill)
+	if q.Length > 0 {
+		out.Length = &q.Length
+	}
+	if len(q.Pages) > 0 {
+		pages := make([]apigen.CoworkErrandPage, 0, len(q.Pages))
+		for _, p := range q.Pages {
+			pages = append(pages, apigen.CoworkErrandPage{Id: p.Page, Title: v.titles[docOf(e.Org, p.Page)]})
+		}
+		readers := []apigen.CoworkErrandReader{}
+		for _, who := range readersOf(*q) {
+			readers = append(readers, v.errandReader(who))
+		}
+		out.Pages, out.Readers = &pages, &readers
+	}
+	return out
+}
+
+// readersOf are who would come to read the pages of q, each once.
+func readersOf(q document.ErrandQuestion) []string {
+	var out []string
+	for _, p := range q.Pages {
+		out = append(out, p.Readers...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func (v taskViewer) errandReader(who string) apigen.CoworkErrandReader {
+	switch who {
+	case document.ReadersOrg:
+		return apigen.CoworkErrandReader{Kind: apigen.CoworkErrandReaderOrganization}
+	case document.ReadersLink:
+		return apigen.CoworkErrandReader{Kind: apigen.CoworkErrandReaderLink}
+	}
+	name, kind := v.names[who], apigen.CoworkErrandReaderPerson
+	if g, err := grn.Parse(who); err == nil && g.ServiceType == org.ServiceTypeGroup {
+		kind = apigen.CoworkErrandReaderTeam
+	}
+	return apigen.CoworkErrandReader{Kind: kind, Id: &who, Name: &name}
+}
+
+// errandTitles answers the titles of the pages the errands' owner who
+// is asked about, but for one they may not read any more.
+func (s *Server) errandTitles(r *http.Request, who *user.User, tasks []document.TaskPage) (map[grn.GRN]string, error) {
+	type about struct {
+		org  grn.GRN
+		page string
+	}
+	var asked []about
+	for _, p := range tasks {
+		if p.Errand == nil || p.Errand.Question == nil || !who.InPerson() || p.Errand.Owner != who.GRN.String() {
+			continue
+		}
+		for _, q := range p.Errand.Question.Pages {
+			if _, err := documentGRN(p.Org, q.Page); err == nil {
+				asked = append(asked, about{p.Org, q.Page})
+			}
+		}
+	}
+	out := map[grn.GRN]string{}
+	if len(asked) == 0 {
+		return out, nil
+	}
+	reads, err := visible(s, r, &caller{user: who}, org.ActionDocumentRead, asked, func(a about) grn.GRN { return docOf(a.org, a.page) })
+	if err != nil {
+		return nil, err
+	}
+	byOrg := map[grn.GRN][]string{}
+	for _, a := range reads {
+		byOrg[a.org] = append(byOrg[a.org], a.page)
+	}
+	for o, ids := range byOrg {
+		titles, err := s.cowork.PageTitles(r.Context(), o, ids)
+		if err != nil {
+			return nil, err
+		}
+		for id, title := range titles {
+			out[docOf(o, id)] = title
+		}
+	}
+	return out, nil
+}
+
+// mayErrands answers of each of tasks, by its page, whether who may
+// have a bot of theirs do it, and why not. Whoever is not the assignee
+// is told that before any other reason. offs are the organizations that
+// turned errands off, and writes the pages who may write.
+func (s *Server) mayErrands(r *http.Request, who *user.User, tasks []document.TaskPage, offs map[grn.GRN]bool, writes map[string]bool) (map[string]apigen.CoworkMayErrand, error) {
+	out := make(map[string]apigen.CoworkMayErrand, len(tasks))
+	var ask []document.TaskPage
+	for _, p := range tasks {
+		switch {
+		case !who.InPerson() || p.Task.Assignee != who.GRN.String():
+			out[p.Node.ID] = apigen.CoworkMayErrandNotAssignee
+		case offs[p.Org]:
+			out[p.Node.ID] = apigen.CoworkMayErrandOff
+		default:
+			out[p.Node.ID] = apigen.CoworkMayErrandForbidden
+			if writes[p.Node.ID] {
+				ask = append(ask, p)
+			}
+		}
+	}
+	may, err := visible(s, r, &caller{user: who}, org.ActionDocumentErrand, ask, func(p document.TaskPage) grn.GRN { return docOf(p.Org, p.Node.ID) })
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range may {
+		out[p.Node.ID] = apigen.CoworkMayErrandYes
+	}
+	return out, nil
+}

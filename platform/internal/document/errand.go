@@ -89,6 +89,9 @@ type Errand struct {
 	Runs int
 	// Heard is when the key of the run at work was last heard.
 	Heard time.Time
+	// Question is the last its owner was asked, nil for none and where
+	// it was not read.
+	Question *ErrandQuestion
 }
 
 // At is the errand as the clock has it at now: one that waited too
@@ -206,10 +209,24 @@ type ErrandStore interface {
 	// which has the errand ask its owner, where a page the conversation
 	// read is not covered. What it writes says the errand.
 	Under(w ErrandWrite) NodeStore
+	// AskOwner has the errand of an Under store ask its owner q, which
+	// ends its run. Where q asks for a page, readers is what the policy
+	// service answered of it for the readers of the task's page, and nil
+	// for one the owner may not read: it is asked for all the same, with
+	// nobody named.
+	AskOwner(ctx context.Context, org grn.GRN, q ErrandQuestion, readers *ErrandAsked) error
+	// ErrandQuestion answers a question of an errand.
+	ErrandQuestion(ctx context.Context, e Errand, id string) (ErrandQuestion, error)
+	// AnswerOwner keeps the owner's one answer to a question of their
+	// errand, which waits for its PC again. What it lets the bot do is
+	// what the question named and no more. Whether the owner may read a
+	// page they let the bot read, the caller asks first.
+	AnswerOwner(ctx context.Context, e Errand, question string, a ErrandAnswer) error
 	// ReadOnErrand answers which of the pages ids the run of w may read
-	// by itself: the task's page and those under it that every reader of
-	// the task's page may read. Those of them that covered lets through
-	// are kept as read by its conversation, before they are answered.
+	// by itself: the task's page, those under it that every reader of the
+	// task's page may read and that covered lets through, and those its
+	// owner let it read. They are kept as read by its conversation, before
+	// they are answered.
 	ReadOnErrand(ctx context.Context, w ErrandWord, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
 	// MayReadOnErrand is ReadOnErrand of pages that are not answered yet:
 	// it keeps none as read. KeepErrandReads keeps those that are.

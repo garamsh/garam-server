@@ -343,6 +343,9 @@ func (s *fakeOrgStore) UpdateOrg(_ context.Context, g grn.GRN, p org.Patch) (*or
 		name = *p.Name
 	}
 	updated := org.NewOrganization(g, name)
+	if p.Errands != nil {
+		updated.Errands = *p.Errands
+	}
 	s.orgs[g.String()] = updated
 	return updated, nil
 }

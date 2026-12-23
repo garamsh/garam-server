@@ -683,6 +683,9 @@ func (s *Store) Tasks(ctx context.Context, org grn.GRN, who string, ids []string
 	if err != nil {
 		return nil, err
 	}
+	if err := q.readErrandQuestions(ctx, org, errands); err != nil {
+		return nil, err
+	}
 	found := map[string]document.TaskPage{}
 	for _, n := range nodes {
 		t := document.TaskOf(n)

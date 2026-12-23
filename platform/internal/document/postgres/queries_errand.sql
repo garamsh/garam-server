@@ -38,9 +38,11 @@ UPDATE cowork_errands SET state = 'over', since = now(), over_why = @why::text
 WHERE node_id = @node_id AND state <> 'over';
 
 -- name: AwaitErrand :exec
--- An errand that waits for its bot's PC, again.
+-- An errand that waits for its bot's PC, again. start_over has its next
+-- run begin a new conversation.
 UPDATE cowork_errands
-SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_at = NULL, stopped_why = NULL
+SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_at = NULL, stopped_why = NULL,
+    start_over = @start_over
 WHERE owner_grn = @owner_grn AND id = @id;
 
 -- name: HoldErrandSession :one
@@ -58,7 +60,7 @@ SELECT coalesce(max(conversation), 0)::int FROM cowork_errands WHERE node_id = @
 -- name: TakeErrand :one
 UPDATE cowork_errands
 SET state = 'working', since = now(), runs = runs + 1, session_id = @session_id::uuid, run_key = @run_key::text,
-    heard_at = now(), conversation = @conversation::int, fresh = @fresh, stopped_why = NULL
+    heard_at = now(), conversation = @conversation::int, fresh = @fresh, stopped_why = NULL, start_over = false
 WHERE owner_grn = @owner_grn AND id = @id
 RETURNING *;
 
@@ -118,10 +120,11 @@ WHERE owner_grn = @owner_grn AND id = @id AND state <> 'over';
 -- name: LiveErrandsOfOwner :many
 SELECT * FROM cowork_errands WHERE owner_grn = @owner_grn AND state <> 'over' ORDER BY made_at, id;
 
--- name: AskErrand :execrows
+-- name: AskErrand :one
 -- A run whose write waits on the owner.
 UPDATE cowork_errands SET state = 'asking', since = now()
-WHERE owner_grn = @owner_grn AND id = @id AND state = 'working' AND runs = @run;
+WHERE owner_grn = @owner_grn AND id = @id AND state = 'working' AND runs = @run
+RETURNING *;
 
 -- name: PutErrandReads :one
 -- The pages the run's conversation reads. runs is 0 where the run is
@@ -238,3 +241,40 @@ md5(concat_ws('|',
     (SELECT string_agg(g.group_grn || ' ' || g.member_grn, ',' ORDER BY g.group_grn, g.member_grn) FROM group_members g WHERE g.group_grn IN (SELECT teams.grn FROM teams)),
     (SELECT string_agg(g.group_grn || ' ' || g.resource_grn || ' ' || g.role, ',' ORDER BY g.group_grn, g.resource_grn) FROM group_grants g WHERE g.group_grn IN (SELECT teams.grn FROM teams))
 ))::text AS stamp;
+
+-- name: InsertErrandQuestion :exec
+INSERT INTO cowork_errand_questions (id, node_id, owner_grn, errand_id, conversation, said, key_version)
+VALUES (@id, @node_id, @owner_grn, @errand_id, @conversation, @said, @key_version);
+
+-- name: LastErrandQuestions :many
+-- The last question of each live errand on the pages, with its answer.
+SELECT q.id, q.node_id, q.conversation, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM cowork_errands e
+CROSS JOIN LATERAL (
+    SELECT * FROM cowork_errand_questions l WHERE l.owner_grn = e.owner_grn AND l.errand_id = e.id ORDER BY l.seq DESC LIMIT 1
+) q
+LEFT JOIN cowork_errand_answers a ON a.node_id = q.node_id AND a.question_id = q.id
+WHERE e.node_id = ANY(@nodes::uuid[]) AND e.state <> 'over';
+
+-- name: GetErrandQuestion :one
+SELECT q.id, q.node_id, q.conversation, q.at, q.said, q.key_version,
+       a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
+FROM cowork_errand_questions q
+LEFT JOIN cowork_errand_answers a ON a.node_id = q.node_id AND a.question_id = q.id
+WHERE q.owner_grn = @owner_grn AND q.errand_id = @errand_id AND q.id = @id;
+
+-- name: InsertErrandAnswer :exec
+INSERT INTO cowork_errand_answers (node_id, question_id, said, key_version)
+VALUES (@node_id, @question_id, @said, @key_version);
+
+-- name: LetErrandPage :exec
+INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+VALUES (@owner_grn, @errand_id, @question_id, @page_id, @conversation, @opens, @readers::text[]);
+
+-- name: ErrandLets :many
+-- What the owner let a live errand have, in the conversation.
+SELECT p.page_id, p.opens, p.readers FROM cowork_errand_pages p
+JOIN cowork_errands e ON e.owner_grn = p.owner_grn AND e.id = p.errand_id AND e.state <> 'over'
+WHERE p.owner_grn = @owner_grn AND p.errand_id = @errand_id
+  AND (p.opens OR p.conversation = @conversation::int);

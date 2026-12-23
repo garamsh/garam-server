@@ -24,6 +24,7 @@ import (
 var sealedInPlace = []string{
 	"cowork_changes.note", "cowork_changes.was", "cowork_comments.place", "cowork_live_checkpoints.state", "cowork_node_versions.name",
 	"cowork_task_moves.said", "cowork_questions.said", "cowork_answers.said",
+	"cowork_errand_questions.said", "cowork_errand_answers.said",
 	"cowork_blobs.file_key", "cowork_blobs.name", "cowork_blobs.media_type",
 }
 
@@ -41,8 +42,9 @@ var readableColumns = []string{
 	"cowork_changes.by_grn", "cowork_changes.cause", "cowork_changes.cause_principal",
 	"cowork_comments.author_grn", "cowork_comments.resolved_by",
 	"cowork_copies.editor_grn", "cowork_copies.owner_grn", "cowork_copies.source",
-	"cowork_errand_events.bot_grn", "cowork_errand_events.org_grn", "cowork_errand_events.owner_grn",
+	"cowork_errand_events.bot_grn", "cowork_errand_events.let_readers", "cowork_errand_events.org_grn", "cowork_errand_events.owner_grn",
 	"cowork_errand_events.state", "cowork_errand_events.why",
+	"cowork_errand_pages.owner_grn", "cowork_errand_pages.readers", "cowork_errand_questions.owner_grn",
 	"cowork_errand_reads.bot_grn", "cowork_errands.bot_grn", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
 	"cowork_errands.owner_grn", "cowork_errands.state",
 	"cowork_live_updates.editor_grn",
