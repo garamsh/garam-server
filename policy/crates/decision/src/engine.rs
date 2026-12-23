@@ -8,7 +8,7 @@ use manifest::Manifests;
 
 use crate::decision::{Decision, Outcome, Reason};
 use crate::entity_source::{EntitySlice, EntitySource};
-use crate::error::Error;
+use crate::error::{Cause, Error};
 use crate::policy_source::{OrgGrn, PolicySource};
 use crate::role_link::RoleLink;
 use crate::system_tier;
@@ -314,9 +314,7 @@ impl Engine {
 
 /// Refuses a NUL as the caller's mistake: no store can hold one, so it
 /// would otherwise surface as the store failing.
-fn entity_uid(
-    entity: EntityRef<'_>,
-) -> Result<EntityUid, Box<dyn std::error::Error + Send + Sync>> {
+pub fn entity_uid(entity: EntityRef<'_>) -> Result<EntityUid, Cause> {
     if entity.id.contains('\0') {
         return Err("an entity id holds a NUL".into());
     }

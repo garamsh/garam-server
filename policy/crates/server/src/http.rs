@@ -14,7 +14,7 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST, WWW_AUTHENTICATE};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use decision::{EntitySource, PolicySource};
+use decision::{BatchSource, EntitySource, PolicySource};
 use serde::Serialize;
 use tonic::Code;
 
@@ -71,7 +71,7 @@ impl<P, E> Binding<P, E> {
 pub(crate) fn router<P, E>(service: Service<P, E>, verifier: Verifier) -> Router
 where
     P: PolicySource + Clone + Send + Sync + 'static,
-    E: EntitySource + EntitySink + Clone + Send + Sync + 'static,
+    E: BatchSource + EntitySink + Clone + Send + Sync + 'static,
 {
     Router::new()
         .route(METADATA, get(metadata))
@@ -137,7 +137,7 @@ async fn evaluations<P, E>(
 ) -> Response
 where
     P: PolicySource + Send + Sync,
-    E: EntitySource + Send + Sync,
+    E: BatchSource + Send + Sync,
 {
     let outcome = async {
         let principal = binding.caller(&headers)?;

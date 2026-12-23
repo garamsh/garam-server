@@ -5,6 +5,7 @@
 #![cfg(test)]
 
 mod caller_tokens;
+mod held;
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -12,10 +13,11 @@ use std::str::FromStr;
 use caller_tokens::{Claims, ISSUER, claims, jwks, signer};
 use cedar_policy::{EntityId, EntityTypeName, EntityUid, EvalResult, Policy, PolicyId};
 use decision::{
-    Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role, RoleLink,
-    RoleScope,
+    BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role,
+    RoleLink, RoleScope,
 };
 use entity::{Applied, EntityChange, Error};
+use held::Held;
 use serde_json::json;
 use server::proto::policy_service_client::PolicyServiceClient;
 use server::proto::{
@@ -116,6 +118,7 @@ fn no_shell() -> Policy {
 }
 
 /// Two organizations held in memory: what the store would answer.
+#[derive(Clone)]
 struct Memory {
     engine: Engine,
     policies: BTreeMap<String, OrgPolicies>,
@@ -228,6 +231,14 @@ impl EntitySource for Memory {
                 _ => None,
             });
         Ok(EntitySlice { entities, org })
+    }
+}
+
+impl BatchSource for Memory {
+    type Held = Held<Self>;
+
+    async fn hold(&self, named: &[EntityUid]) -> Result<Held<Self>, Cause> {
+        Ok(Held::of(self.clone(), named))
     }
 }
 
