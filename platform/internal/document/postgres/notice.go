@@ -58,7 +58,8 @@ func (s *Store) Notices(ctx context.Context, ask document.NoticeQuery) ([]docume
 	for _, r := range rows {
 		n := document.Notice{
 			ID: uuidString(r.ID), OrgName: r.OrgName, Share: uuidString(r.ShareID), Comment: uuidString(r.CommentID),
-			By: r.ByGrn, ByName: r.ByName, Kind: document.NoticeKind(r.Kind), At: r.At.Time, Read: r.Read,
+			Thread: uuidString(r.ThreadID),
+			By:     r.ByGrn, ByName: r.ByName, Kind: document.NoticeKind(r.Kind), At: r.At.Time, Read: r.Read,
 		}
 		if r.NodeID.Valid {
 			n.Page = uuidString(r.NodeID)

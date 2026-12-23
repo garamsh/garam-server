@@ -26,7 +26,7 @@ WHERE comment_id = @comment_id::uuid AND (@all_told::boolean OR coalesce(user_gr
 -- outside the trash of the organizations they are active in, of their
 -- own copies and of the copies shared with them.
 SELECT k.id, k.kind, k.by_grn, cowork_name(k.by_grn)::text AS by_name, k.at, (k.read_at IS NOT NULL)::boolean AS read,
-       k.comment_id, k.node_id, k.copy_id,
+       k.comment_id, m.thread_id, k.node_id, k.copy_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, '')::text AS copy_owner, coalesce(c.source, '')::text AS copy_source, s.id AS share_id,
        coalesce(n.title, c.name, '')::text AS title, coalesce(n.title_sealed, c.name_sealed) AS title_sealed,
@@ -36,6 +36,7 @@ LEFT JOIN cowork_nodes n ON n.id = k.node_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN cowork_copies c ON c.id = k.copy_id
 LEFT JOIN cowork_shares s ON s.copy_id = k.copy_id AND s.recipient_grn = @who::text
+LEFT JOIN cowork_comments m ON m.id = k.comment_id
 WHERE (k.user_grn = @who::text OR k.bot_grn = @who::text)
   AND (@org_grn::text = '' OR n.org_grn = @org_grn::text)
   AND (NOT @copies::boolean OR k.node_id IS NULL)
