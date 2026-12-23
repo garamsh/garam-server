@@ -8,6 +8,12 @@
 # declares are tooling/ci/modules; the rest are read from go.work's
 # go.mod files and from pnpm `workspace:` dependencies.
 #
+# A change to test files alone reaches no dependent, since no other
+# module builds them: a unit test selects its module's gate, and a file
+# of a suite (<module>/tests/**/*_test.go, <module>/e2e/**) selects its
+# module. A `reads` line of the table narrows an edge further. What
+# cannot be placed as one of these takes every edge.
+#
 # Usage: tooling/ci/affected.sh <base>, from the repository root. The
 # change is everything between the merge base of <base> and HEAD and the
 # working tree, so a local run counts what is not committed yet.
@@ -28,9 +34,11 @@
 #                 selected, and `ci` then holds no shared job
 #   images        the jobs that build the images, each the images of one
 #                 job apart by a space: every image the root Makefile's
-#                 `image-check` takes, unless docs/ alone changed, which
-#                 no image is built from (.dockerignore and the two
-#                 beside the Dockerfiles)
+#                 `image-check` takes, unless docs/ and test files alone
+#                 changed and no suite on a stack is selected (no image
+#                 is built from either: .dockerignore and the two beside
+#                 the Dockerfiles leave docs/ out, and `go build` and
+#                 `next build` the tests)
 #   sharded       the modules whose suites run in shards
 
 # A module AFFECTED_OWN_JOB names has a job of its own for its gate, and
@@ -67,7 +75,10 @@ all_images="$(sed -n 's/^IMAGE_CHECK_\([a-z]*\) :=.*/\1/p' Makefile)"
 test -n "$all_images" || fail "the root Makefile names no IMAGE_CHECK_<image>"
 
 # The table, comments dropped: one "module dep dep" line each.
-rows="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$table" | grep -v '^$' || true)"
+lines="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$table" | grep -v '^$' || true)"
+rows="$(printf '%s\n' "$lines" | grep -v '^reads ' || true)"
+# "module dep path..." of each `reads` line.
+reads="$(printf '%s\n' "$lines" | sed -n 's/^reads //p')"
 test -n "$rows" || fail "$table lists no module"
 modules="$(printf '%s\n' "$rows" | awk '{print $1}')"
 count="$(printf '%s\n' "$modules" | wc -l | tr -d ' ')"
@@ -124,6 +135,26 @@ $n $m"
 	fi
 done
 
+# Each `reads` line narrows an edge that exists, and names every path of
+# the dependency that the module's files reach for.
+while read -r reader dep paths; do
+	test -n "$reader" || continue
+	printf '%s\n' "$edges" | grep -qxF "$reader $dep" \
+		|| fail "$table narrows $reader $dep, which is no edge"
+	for named in $(git grep -ohE "(\.\./)+$dep/[A-Za-z0-9_./-]+" -- "$reader" 2>/dev/null | sed 's|^\(\.\./\)*||' | sort -u); do
+		covered=''
+		for p in $paths; do
+			case $p in
+			*/) case $named in "$p"*) covered=1 ;; esac ;;
+			*) test "$named" = "$p" && covered=1 ;;
+			esac
+		done
+		test -n "$covered" || fail "$reader reads $named, which its 'reads' line in $table does not name"
+	done
+done <<READS
+$reads
+READS
+
 # The module a path falls in: the longest module folder holding it.
 module_of() {
 	best=''
@@ -168,6 +199,36 @@ select_readers() {
 select_module() { is_selected "$1" || selected="$selected$1$tab$2
 "; }
 
+# The kind of test file a path is: of a unit test, of a suite, or none.
+test_kind() {
+	case $1 in
+	"$2"/e2e/*) echo suite ;;
+	"$2"/tests/*_test.go) echo suite ;;
+	*_test.go | *.test.ts | *.test.tsx) echo unit ;;
+	esac
+}
+
+# Selects the gate of each module whose `reads` line names the path.
+select_reading() {
+	while read -r reader dep paths; do
+		test -n "$reader" || continue
+		for p in $paths; do
+			case $p in
+			*/) case $1 in "$p"*) select_gate "$reader" "reads $1" ;; esac ;;
+			*) test "$1" = "$p" && select_gate "$reader" "reads $1" ;;
+			esac
+		done
+	done <<READS
+$reads
+READS
+	return 0
+}
+
+# spread holds the modules whose change reaches their dependents, and
+# loose those of them with a file that is not Go, which no `reads` line
+# narrows.
+spread='' loose=''
+
 if test -n "${AFFECTED_EVERY:-}"; then
 	for m in $modules; do select_module "$m" "$AFFECTED_EVERY"; done
 	echo "affected: every module — $AFFECTED_EVERY"
@@ -181,27 +242,44 @@ else
 		case $f in
 		docs/*) outside="$outside $f"; select_readers "$f"; continue ;;
 		esac
-		built=1
 		if root_file "$f"; then
-			for m in $modules; do select_module "$m" "root file $f"; done
+			built=1
+			for m in $modules; do select_module "$m" "root file $f"; spread="$spread $m" loose="$loose $m"; done
 			continue
 		fi
 		m="$(module_of "$f")"
-		if test -n "$m"; then
-			select_module "$m" "changed ($f)"
-		else
-			for m in $modules; do select_module "$m" "$f, which is in no module"; done
+		if test -z "$m"; then
+			built=1
+			for m in $modules; do select_module "$m" "$f, which is in no module"; spread="$spread $m" loose="$loose $m"; done
+			continue
 		fi
+		select_reading "$f"
+		case $(test_kind "$f" "$m") in
+		unit) select_gate "$m" "unit test changed ($f)" ;;
+		suite) select_module "$m" "suite file changed ($f)" ;;
+		*)
+			built=1
+			select_module "$m" "changed ($f)"
+			spread="$spread $m"
+			case $f in *.go) ;; *) loose="$loose $m" ;; esac
+			;;
+		esac
 	done
 	test -z "$outside" || echo "affected: in no module or image, so selecting only the gates that read them:$outside"
 
-	# Every module depending on a selected one, until none is added.
+	# Every module depending on one whose change spreads, until none is
+	# added. A narrowed edge is taken for a file that is not Go alone:
+	# the paths it names selected the gate above.
 	while :; do
 		added=''
-		for m in $(printf '%s' "$selected" | cut -f1); do
+		for m in $spread; do
 			for n in $(printf '%s\n' "$edges" | awk -v m="$m" '$2 == m {print $1}'); do
-				is_selected "$n" && continue
+				case " $spread " in *" $n "*) continue ;; esac
+				if printf '%s\n' "$reads" | grep -q "^$n $m "; then
+					case " $loose " in *" $m "*) loose="$loose $n" ;; *) continue ;; esac
+				fi
 				select_module "$n" "depends on $m"
+				spread="$spread $n"
 				added=1
 			done
 		done
@@ -216,10 +294,13 @@ for m in $modules; do
 done
 n="$(printf '%s\n' "$selected$gates" | grep -c . || true)"
 echo "affected: $n of $count modules"
-ci='' shared='' suites='' stack_suites='' sharded=''
+ci='' shared='' suites='' stack_suites='' sharded='' skipped=''
 for m in $modules; do
 	reason="$(printf '%s\n' "$selected$gates" | awk -F "$tab" -v m="$m" '$1 == m {print $2}')"
-	test -n "$reason" || continue
+	if test -z "$reason"; then
+		skipped="$skipped $m"
+		continue
+	fi
 	echo "  $m: $reason"
 	if grep -q '^ci:' "$m/Makefile"; then
 		case " $own_job " in
@@ -242,6 +323,7 @@ for m in $modules; do
 $parts
 PARTS
 done
+test -z "$skipped" || echo "affected: skipped, no change reaching them:$skipped"
 shared=${shared# }
 case " $shared " in
 *" $joined "*)
@@ -258,7 +340,7 @@ esac
 test -z "$shared" || ci="$ci,\"$shared\""
 
 images=''
-if test -n "${AFFECTED_EVERY:-}$built"; then
+if test -n "${AFFECTED_EVERY:-}$built$stack_suites"; then
 	grouped='' rest=''
 	for image in $all_images; do
 		case " $image_group " in
@@ -270,6 +352,7 @@ if test -n "${AFFECTED_EVERY:-}$built"; then
 	test -z "$grouped" || images="$images,\"${grouped# }\""
 fi
 echo "affected: images [${images#,}]"
+test -n "$images" || echo 'affected: no image is built: none is made from what changed, and no suite runs on one'
 
 if test -n "${AFFECTED_OUTPUT:-}"; then
 	printf 'ci=[%s]\nsuites=[%s]\nstack-suites=[%s]\nimages=[%s]\nsharded=[%s]\n' \
