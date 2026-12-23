@@ -385,8 +385,10 @@ export function createCoworkPort(
     openLive(id, onChange, onLost) {
       let closed = false;
       let reading = false;
-      const timer = setInterval(async () => {
-        if (reading) return;
+      // A hidden tab has nobody to show the page to, and reads again as
+      // soon as it is shown.
+      const turn = async () => {
+        if (document.hidden || reading) return;
         reading = true;
         const reply = await inTime(reads.getPage(org, id)).catch(
           () => undefined,
@@ -406,10 +408,13 @@ export function createCoworkPort(
         if (wire.version < (pages.get(id)?.version ?? 0)) return;
         if (markOf(wire) === given.get(id)) return;
         onChange(told(whole(wire)));
-      }, LIVE_MS);
+      };
+      const timer = setInterval(turn, LIVE_MS);
+      document.addEventListener("visibilitychange", turn);
       const close = () => {
         closed = true;
         clearInterval(timer);
+        document.removeEventListener("visibilitychange", turn);
       };
       return { close };
     },

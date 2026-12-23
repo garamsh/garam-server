@@ -202,6 +202,42 @@ describe("an open page", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("is not read while the tab is hidden, and at once when it is shown", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    let reads = 0;
+    let version = 1;
+    server.use(
+      http.get(PAGE, () => {
+        reads += 1;
+        return HttpResponse.json(page({ version }));
+      }),
+    );
+    const door = port();
+    await door.getPage("p1");
+    const seen: number[] = [];
+    const live = door.openLive("p1", (made) => seen.push(made.version));
+    version = 2;
+    const before = reads;
+    const shown = () => document.dispatchEvent(new Event("visibilitychange"));
+
+    hidden.mockReturnValue(true);
+    shown();
+    await vi.advanceTimersByTimeAsync(LIVE_MS * 3);
+    expect(reads).toBe(before);
+
+    hidden.mockReturnValue(false);
+    shown();
+    await vi.waitFor(() => expect(seen).toEqual([2]));
+    expect(reads).toBe(before + 1);
+
+    live.close();
+    shown();
+    await vi.advanceTimersByTimeAsync(LIVE_MS);
+    expect(reads).toBe(before + 1);
+    hidden.mockRestore();
+  });
+
   it.each([403, 404])(
     "says a page is lost on a %i, forgets it and stops",
     async (status) => {
