@@ -318,7 +318,10 @@ connector is `garamsh/garam-bot-operator`'s interface
 
 - **The console reads, and declares nothing.** An instance's page
   lists the bots declared on it, each with one state from
-  `getBotAvailability` and the report's outcome for it
+  `getBotAvailability` and the report's outcome for it; the connector
+  program's instances have no page and their addresses lead to Bot
+  clusters
+  ([ADR-0405](./adr/0405-the-connectors-screen-is-a-list-of-clusters-and-no-fold-collects-what-has-no-place.md))
   ([ui-words.md](./ui-words.md) §Bot state); declaring stays the
   CLI's. These are not merged with the bot records the Bots pages
   show.

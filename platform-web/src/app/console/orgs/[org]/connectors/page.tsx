@@ -38,10 +38,7 @@ export default async function ConnectorsPage({ params, searchParams }: Params) {
   ]);
   return (
     <div className="flex flex-col gap-10">
-      <PageHeader
-        title={t("connections.title")}
-        description={t("connections.description")}
-      />
+      <PageHeader title={t("connections.title")} />
       <div id="services" className="scroll-mt-16">
         {services}
       </div>

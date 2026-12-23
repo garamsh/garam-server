@@ -53,7 +53,9 @@ describe("the bot clusters group's clusters", () => {
       "href",
       "/console/orgs/acme/connectors/clusters/field-one",
     );
-    expect(screen.getByText("Runs 0 bots")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Show the 0 bots running here" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/agents?runs=field-one");
     expect(screen.queryByText("field-one")).not.toBeInTheDocument();
     // ADR-0011: no GRN is printed.
     expect(container.textContent).not.toContain("grn:");
@@ -160,7 +162,7 @@ describe("the bot clusters group's clusters", () => {
     expect(
       within(row).getByRole("link", { name: control.name }),
     ).toBeInTheDocument();
-    expect(row).toHaveTextContent("its cluster manager is not registered");
+    expect(row).toHaveTextContent("Not connected");
     expect(
       screen.queryByRole("link", { name: "Field cluster one" }),
     ).toBeNull();
@@ -190,19 +192,6 @@ describe("the bot clusters group's clusters", () => {
       "A new Operator",
       "The control service of Field cluster two field-two",
     ]);
-  });
-
-  it("holds the model routes under Advanced, where the clusters report them", async () => {
-    const { container } = await renderPage();
-
-    const advanced = container.querySelector("details#advanced");
-    expect(advanced).not.toBeNull();
-    expect(advanced).not.toHaveAttribute("open");
-    expect(
-      within(advanced as HTMLElement).getByRole("region", {
-        name: "Model routes",
-      }),
-    ).toBeInTheDocument();
   });
 
   it("offers one way to add a cluster, and no second Connect button", async () => {
@@ -289,31 +278,6 @@ describe("the bot clusters group's clusters", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the API");
     expect(screen.queryByText("No bot clusters yet")).not.toBeInTheDocument();
-  });
-
-  it("lists the plugin registries with a form to set a credential, folded under Advanced", async () => {
-    await renderPage();
-    const registries = screen.getByRole("region", {
-      name: "Plugin registries",
-    });
-    expect(within(registries).getByText("ghcr.io")).toBeInTheDocument();
-    expect(
-      within(registries).getByLabelText("Password or token"),
-    ).toBeInTheDocument();
-  });
-
-  it("leaves the plugin registries out when garam refuses their list", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/plugin-registry-credentials`, () =>
-        problem(403, "permission_denied", "no"),
-      ),
-    );
-
-    await renderPage();
-
-    expect(
-      screen.queryByRole("region", { name: "Plugin registries" }),
-    ).toBeNull();
   });
 
   it("sends a rejected session to the login page, not to the notice", async () => {

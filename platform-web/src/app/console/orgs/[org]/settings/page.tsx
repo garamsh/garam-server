@@ -9,7 +9,6 @@ import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { PageHeader } from "../../../_components/page-header";
-import { AdvancedSection } from "../../../_components/templates/advanced-section";
 import { DangerZone } from "../../../_components/templates/danger-zone";
 import { SettingsPage } from "../../../_components/templates/settings-page";
 import {
@@ -26,10 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
 type Params = { params: Promise<{ org: string }> };
 
 /**
- * The organization's own settings: its name under General, its
- * identifier folded under Advanced (ADR-0354), and a danger zone that
- * deletes it. The model routes, plugin registries and trusted signers
- * are the clusters' and sit on the Clusters page. The page asks the
+ * The organization's own settings: its name and identifier under
+ * General, and a danger zone that deletes it (ADR-0405). The page asks the
  * server once whether the caller may rename and delete, and leaves a
  * control out only on an explicit deny; an unanswered check renders it
  * and the API refuses (ADR-0103).
@@ -83,35 +80,29 @@ export default async function OrgSettingsPage({ params }: Params) {
               ) : (
                 <RenameOrgForm org={org} name={name} />
               )}
+              <DescriptionList
+                items={[
+                  {
+                    term: t("settings.identifier"),
+                    description: <CopyId value={org} label={name} />,
+                  },
+                ]}
+              />
             </div>
           ),
         },
       ]}
       after={
-        <>
-          <AdvancedSection
-            title={t("settings.advanced")}
-            parts={[
+        permissions.get("delete") !== "denied" && (
+          <DangerZone
+            actions={[
               {
-                id: "identifier",
-                title: t("settings.identifier"),
-                content: <CopyId value={org} label={name} />,
+                title: t("settings.deleteThis"),
+                control: <DeleteOrgDialog org={org} name={name} read={read} />,
               },
             ]}
           />
-          {permissions.get("delete") !== "denied" && (
-            <DangerZone
-              actions={[
-                {
-                  title: t("settings.deleteThis"),
-                  control: (
-                    <DeleteOrgDialog org={org} name={name} read={read} />
-                  ),
-                },
-              ]}
-            />
-          )}
-        </>
+        )
       }
     />
   );

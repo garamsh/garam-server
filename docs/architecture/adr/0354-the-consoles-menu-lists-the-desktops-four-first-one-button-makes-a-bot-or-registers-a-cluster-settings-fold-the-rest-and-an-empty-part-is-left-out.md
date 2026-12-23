@@ -4,7 +4,8 @@
 > [ADR-0355](./0355-the-console-is-one-sidebar-with-the-organization-at-its-top-its-menu-as-a-tree-and-search-and-its-pages-are-set-at-a-normal-density.md) (Home's parts);
 > its menu superseded by
 > [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
-> and garam ADR-0398, not built
+> and garam ADR-0398, not built; its decision 5 superseded by
+> [ADR-0405](./0405-the-connectors-screen-is-a-list-of-clusters-and-no-fold-collects-what-has-no-place.md)
 > Date: 2026-12-21
 
 Drafted for garam#3189, the UI and UX review of the console. The

@@ -5,7 +5,6 @@ import type { connectionsEn } from "./connections.en";
 export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
   "connections.pageTitle": "커넥터 — garam",
   "connections.title": "커넥터",
-  "connections.description": "봇이 쓰는 서비스와 봇이 도는 곳입니다.",
   "connections.group": "서비스",
   "connections.list": "서비스",
   "connections.subject": "이 조직이 연결한 서비스",

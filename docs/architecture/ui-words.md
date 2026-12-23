@@ -66,8 +66,12 @@ message catalogues (`platform-web/src/lib/messages/*.en.ts` and
   not say what the page is for,** and is one sentence.
 - **The next step comes first:** where a screen leads somewhere, its
   button stands before any sentence about it.
-- **What few people change is folded** under one heading, with its
-  default kept until it is opened.
+- **What few people change is folded** under a heading that names it,
+  with its default kept until it is opened. No fold is called
+  "Advanced": what has no place on a screen is left off it
+  ([ADR-0405](./adr/0405-the-connectors-screen-is-a-list-of-clusters-and-no-fold-collects-what-has-no-place.md)).
+- **One piece of information is shown on one screen,** the one where it
+  is used.
 
 ## Bot state
 
