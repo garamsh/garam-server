@@ -16,9 +16,9 @@ INSERT INTO bot_chat_contexts AS c (org_grn, bot_grn, person_grn)
 VALUES ($1, $2, $3)
 ON CONFLICT (org_grn, bot_grn, person_grn) DO UPDATE SET person_grn = EXCLUDED.person_grn
 RETURNING c.id, EXISTS (
-    SELECT 1 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
-    WHERE t.org_grn = c.org_grn AND t.bot_grn = c.bot_grn AND m.sender_grn = c.person_grn
-      AND t.message_seq < $4 AND t.reply_id IS NOT NULL AND NOT t.reply_is_notice
+    SELECT 1 FROM org_messages m JOIN bot_chat_turns t ON t.message_id = m.id
+    WHERE m.org_grn = c.org_grn AND m.sender_grn = c.person_grn AND m.recipient_grn = c.bot_grn
+      AND m.seq < $4 AND t.bot_grn = c.bot_grn AND t.reply_id IS NOT NULL AND NOT t.reply_is_notice
 )::boolean AS continued
 `
 
@@ -26,7 +26,7 @@ type ChatContextParams struct {
 	OrgGrn     string
 	BotGrn     string
 	PersonGrn  string
-	MessageSeq int64
+	MessageSeq pgtype.Int8
 }
 
 type ChatContextRow struct {
@@ -36,7 +36,9 @@ type ChatContextRow struct {
 
 // The name of the conversation person has with the bot, drawn the first
 // time it is asked for (ADR-0403), and whether the bot itself answered
-// a turn of theirs before the one at message_seq.
+// a turn of theirs before the one at message_seq. It reads from their
+// messages to the bot, which org_messages' indexes find, since a bot's
+// turns are many and most are other people's.
 func (q *Queries) ChatContext(ctx context.Context, arg ChatContextParams) (ChatContextRow, error) {
 	row := q.db.QueryRow(ctx, chatContext,
 		arg.OrgGrn,

@@ -169,6 +169,7 @@ func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *test
 	c.turns.ready = []chat.Turn{{
 		ID: "turn-1", Cursor: "cursor-1", Attempt: 1, Sender: ada.String(), Message: "message-1",
 		Body: "ping", SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+		Context: "context-of-ada-and-a", Continued: true,
 	}}
 
 	status, _ := c.call(t, chatOf(other, ""), "", "")
@@ -179,9 +180,11 @@ func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *test
 	require.Equal(t, http.StatusOK, status, string(body))
 	var delivery machinegen.BotChatDelivery
 	require.NoError(t, json.Unmarshal(body, &delivery))
+	named, continued := "context-of-ada-and-a", true
 	assert.Equal(t, machinegen.BotChatDelivery{Cursor: "cursor-1", Attempt: 1, Turn: machinegen.BotChatTurn{
 		Id: "turn-1", Conversation: "grn:acme/iam/user/ada", Sender: "grn:acme/iam/user/ada", Message: "message-1",
 		Body: "ping", SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+		ContextId: &named, Continued: &continued,
 	}}, delivery)
 	holder := c.key.Thumbprint(t)
 	assert.Equal(t, []string{
