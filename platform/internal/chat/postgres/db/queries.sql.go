@@ -18,7 +18,7 @@ ON CONFLICT (org_grn, bot_grn, person_grn) DO UPDATE SET person_grn = EXCLUDED.p
 RETURNING c.id, EXISTS (
     SELECT 1 FROM org_messages m JOIN bot_chat_turns t ON t.message_id = m.id
     WHERE m.org_grn = c.org_grn AND m.sender_grn = c.person_grn AND m.recipient_grn = c.bot_grn
-      AND m.seq < $4 AND t.bot_grn = c.bot_grn AND t.reply_id IS NOT NULL AND NOT t.reply_is_notice
+      AND m.seq < $4::bigint AND t.bot_grn = c.bot_grn AND t.reply_id IS NOT NULL AND NOT t.reply_is_notice
 )::boolean AS continued
 `
 
@@ -26,7 +26,7 @@ type ChatContextParams struct {
 	OrgGrn     string
 	BotGrn     string
 	PersonGrn  string
-	MessageSeq pgtype.Int8
+	MessageSeq int64
 }
 
 type ChatContextRow struct {
