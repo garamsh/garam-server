@@ -82,7 +82,7 @@ func (q *queries) openMove(ctx context.Context, org grn.GRN, r db.LastTaskMovesR
 		return document.Moved{}, err
 	}
 	return document.Moved{
-		ID: uuidString(r.ID), Kind: s.Move, By: r.ByGrn, At: r.At.Time, Status: s.Status, To: s.To, Note: s.Note, Question: s.Question,
+		ID: uuidString(r.ID), Kind: s.Move, By: r.ByGrn, On: errandAuthor(r.ByGrn, r.BotName, r.ForGrn, ""), At: r.At.Time, Status: s.Status, To: s.To, Note: s.Note, Question: s.Question,
 	}, nil
 }
 
@@ -195,6 +195,12 @@ func recordTask(ctx context.Context, q *queries, org grn.GRN, n document.Node, w
 		if err := endErrand(ctx, q, pid, document.EndOf(w.Now)); err != nil {
 			return err
 		}
+	} else if w.Move.Kind == document.MoveKind(cowork.MoveReturn) {
+		// The task went on to whoever asked for it, so the bot has no
+		// more to do and its owner no turn.
+		if err := endErrand(ctx, q, pid, document.ErrandReturned); err != nil {
+			return err
+		}
 	}
 	moved := w.Move.Kind != ""
 	if moved {
@@ -290,7 +296,7 @@ func (q *queries) insertMove(ctx context.Context, org grn.GRN, pid pgtype.UUID, 
 	if err != nil {
 		return err
 	}
-	return pgxerr.Classify(q.InsertTaskMove(ctx, db.InsertTaskMoveParams{ID: id, NodeID: pid, ByGrn: m.By, Said: held, KeyVersion: version}),
+	return pgxerr.Classify(q.InsertTaskMove(ctx, db.InsertTaskMoveParams{ID: id, NodeID: pid, ByGrn: m.By, Said: held, KeyVersion: version, ErrandID: q.onErrand()}),
 		"keep the move", nil, nil)
 }
 
@@ -496,6 +502,11 @@ func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []
 // MoveTask implements document.TaskStore.
 func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step document.TaskStep) error {
 	return s.tx(ctx, org, "move a task", func(q *queries) error {
+		if s.under != nil {
+			if err := onItsTask(ctx, q, s.under.Word, id); err != nil {
+				return err
+			}
+		}
 		if err := holdReach(ctx, q, org, id, step.Given); err != nil {
 			return err
 		}
@@ -510,6 +521,11 @@ func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step 
 		next, w, err := cur.Step(who, last[cur.ID].ID, step)
 		if err != nil {
 			return err
+		}
+		if s.under != nil {
+			// The assignee's move is made by their bot, and the version
+			// it makes is the bot's too.
+			w.Move.By, next.Editor = s.under.Word.Bot, s.under.Word.Bot
 		}
 		if step.Ask != nil {
 			if next, err = next.Asking(w, uuidString(newID()), *step.Ask); err != nil {

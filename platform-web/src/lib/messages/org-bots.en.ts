@@ -15,7 +15,7 @@ export const orgBotsEn = {
   "orgBots.place": "Runs on",
   "orgBots.placeOnly": "Runs on: {place}",
   "orgBots.placeUnconnected": "{place} (never connected)",
-  "orgBots.advancedSection": "Advanced",
+  "orgBots.changeNamespace": "Change the namespace",
   "orgBots.namespace": "Namespace",
   "orgBots.namespaceHint": "The namespace on that cluster the bot runs in.",
   "orgBots.name": "Name",

@@ -27,15 +27,23 @@ type CoworkBlob struct {
 }
 
 type CoworkErrand struct {
-	OwnerGrn string
-	ID       pgtype.UUID
-	OrgGrn   string
-	NodeID   pgtype.UUID
-	BotGrn   string
-	BotName  string
-	State    string
-	Since    pgtype.Timestamptz
-	Runs     int32
-	MadeAt   pgtype.Timestamptz
-	OverWhy  pgtype.Text
+	OwnerGrn     string
+	ID           pgtype.UUID
+	OrgGrn       string
+	NodeID       pgtype.UUID
+	BotGrn       string
+	BotName      string
+	State        string
+	Since        pgtype.Timestamptz
+	Runs         int32
+	MadeAt       pgtype.Timestamptz
+	OverWhy      pgtype.Text
+	SessionID    pgtype.UUID
+	RunKey       pgtype.Text
+	HeardAt      pgtype.Timestamptz
+	Conversation pgtype.Int4
+	Fresh        bool
+	StoppedWhy   pgtype.Text
+	GoneAt       pgtype.Timestamptz
+	LeftAt       pgtype.Timestamptz
 }

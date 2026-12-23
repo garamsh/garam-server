@@ -19,6 +19,9 @@ const (
 	// MaxErrandWait is how long an errand waits for its bot's PC. One
 	// that waited longer is stopped, by the clock.
 	MaxErrandWait = 7 * 24 * time.Hour
+	// MaxErrandSilence is how long a run goes on with no word of its
+	// key. One that was silent longer is stopped, by the clock.
+	MaxErrandSilence = 10 * time.Minute
 )
 
 // Sentinel errors of errands.
@@ -34,7 +37,17 @@ var (
 	ErrErrandLive = errorx.NewWithCode(errorx.KindAlreadyExists, "cowork.errand_live",
 		"another bot has the task", nil)
 	ErrUnknownErrand = errorx.New(errorx.KindNotFound, "you have no such errand")
-	ErrErrands       = errorx.New(errorx.KindFailedPrecondition, "your bots have 50 tasks already")
+	// ErrErrandState is a run asked for of an errand that does not wait,
+	// or a word of a run that is not the one at work.
+	ErrErrandState = errorx.NewWithCode(errorx.KindFailedPrecondition, "cowork.errand_state",
+		"the errand does not stand where that can be done", nil)
+	// ErrErrandOver is a word of a run whose errand ended.
+	ErrErrandOver = errorx.NewWithCode(errorx.KindFailedPrecondition, "cowork.errand_over",
+		"the errand is over", nil)
+	// ErrErrandPC is an errand of a bot another PC has.
+	ErrErrandPC = errorx.NewWithCode(errorx.KindFailedPrecondition, "bot.other_pc",
+		"the bot is of another PC", nil)
+	ErrErrands = errorx.New(errorx.KindFailedPrecondition, "your bots have 50 tasks already")
 )
 
 // ErrandEnd is why an errand is over.
@@ -46,7 +59,11 @@ const (
 	ErrandReleased   ErrandEnd = "released"
 	ErrandReplaced   ErrandEnd = "replaced"
 	ErrandReassigned ErrandEnd = "reassigned"
-	ErrandDone       ErrandEnd = "done"
+	// ErrandReturned is a task given back to whoever asked for it.
+	ErrandReturned ErrandEnd = "returned"
+	ErrandDone     ErrandEnd = "done"
+	// ErrandUnreadable is an owner who may read the page no more.
+	ErrandUnreadable ErrandEnd = "unreadable"
 )
 
 // EndOf is why the change that left a task as after ends its errand.
@@ -70,16 +87,84 @@ type Errand struct {
 	Since   time.Time
 	// Runs is how many runs it had, so the number of the last.
 	Runs int
+	// Heard is when the key of the run at work was last heard.
+	Heard time.Time
 }
 
-// At is the errand as the clock has it at now: one that waited too long
-// has been stopped since then.
+// At is the errand as the clock has it at now: one that waited too
+// long, or whose run was silent too long, has been stopped since then.
 func (e Errand) At(now time.Time) Errand {
-	if end := e.Since.Add(MaxErrandWait); e.State == cowork.ErrandWaiting && !now.Before(end) {
+	var end time.Time
+	switch e.State {
+	case cowork.ErrandWaiting:
+		end = e.Since.Add(MaxErrandWait)
+	case cowork.ErrandWorking:
+		end = e.Heard.Add(MaxErrandSilence)
+	default:
+		return e
+	}
+	if !now.Before(end) {
 		e.State, e.Since = cowork.ErrandStopped, end
 	}
 	return e
 }
+
+// ErrandAuthor is a personal bot that wrote something on an errand, as
+// it was named when it was picked, and whom it wrote it for. OwnerName
+// is empty where the reader looks names up.
+type ErrandAuthor struct {
+	Bot, BotName, Owner, OwnerName string
+}
+
+// ErrandTaker is the PC that takes an errand: its ID as its bots'
+// records name it, the session it is signed in with, and the thumbprint
+// of the key the run's tokens are bound to.
+type ErrandTaker struct {
+	PC, Session, Key string
+	// Asked is of each page the conversation has read whether the policy
+	// service lets every reader of the task read it. Where one is not
+	// covered the run begins a new conversation.
+	Asked ErrandAsked
+}
+
+// ErrandRun is a run an errand's PC took.
+type ErrandRun struct {
+	Errand Errand
+	// Conversation is the number of the conversation the task and the
+	// bot are in, and Fresh whether this run began it.
+	Conversation int
+	Fresh        bool
+}
+
+// ErrandWord is what a token of a run says of itself.
+type ErrandWord struct {
+	Owner, Bot, ID string
+	Run            int
+	Session, Key   string
+}
+
+// ErrandStop is why a PC says a run ended.
+type ErrandStop string
+
+// Why a run ended.
+const (
+	ErrandFailed ErrandStop = "failed"
+	ErrandCutOff ErrandStop = "cut_off"
+)
+
+// ErrandClosed is why a task is over for the errand's owner, and since
+// when. The empty value is a task that is not.
+type ErrandClosed struct {
+	Why string
+	At  time.Time
+}
+
+// Why a task is over for the errand's owner.
+const (
+	ErrandTaskDone  = "done"
+	ErrandPageGone  = "page_gone"
+	ErrandOwnerLeft = "left"
+)
 
 // ErrandDraft is the pick of a bot. ID names the press, Over is the
 // task's last move and Replaces the live errand, as its maker saw them.
@@ -102,4 +187,63 @@ type ErrandStore interface {
 	// RestartErrand has a stopped errand wait for its PC again, where
 	// run is its last. Anything else changes nothing.
 	RestartErrand(ctx context.Context, owner string, e Errand, run int) error
+	// TakeErrand begins a run of an errand that waits, on the PC by. The
+	// same key again answers the run it began while that is at work.
+	TakeErrand(ctx context.Context, owner string, e Errand, by ErrandTaker) (ErrandRun, error)
+	// RunOf answers the number of the run of an errand that is at work
+	// for the bot, the session and the key of w, or ErrErrandState.
+	RunOf(ctx context.Context, w ErrandWord) (int, error)
+	// HearErrand counts a request in a run as a word of its key, and
+	// answers the errand. It refuses a run that is not the one at work,
+	// and writes down one that was silent too long as stopped. An errand
+	// whose task is done or another's, which a garam of before leaves
+	// live, it ends and refuses.
+	HearErrand(ctx context.Context, w ErrandWord) (Errand, error)
+	// Under is the store for a write made in a run of an errand. Each
+	// write holds the organization's shares as they are, the task and
+	// the errand, and is refused where the run is not the one at work,
+	// where w.Target is no page of the errand, and with ErrErrandReaders,
+	// which has the errand ask its owner, where a page the conversation
+	// read is not covered. What it writes says the errand.
+	Under(w ErrandWrite) NodeStore
+	// ReadOnErrand answers which of the pages ids the run of w may read
+	// by itself: the task's page and those under it that every reader of
+	// the task's page may read. Those of them that covered lets through
+	// are kept as read by its conversation, before they are answered.
+	ReadOnErrand(ctx context.Context, w ErrandWord, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
+	// MayReadOnErrand is ReadOnErrand of pages that are not answered yet:
+	// it keeps none as read. KeepErrandReads keeps those that are.
+	MayReadOnErrand(ctx context.Context, w ErrandWord, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
+	// KeepErrandReads keeps pages as read by the conversation of w's run,
+	// and is called before they are answered.
+	KeepErrandReads(ctx context.Context, w ErrandWord, ids []string) error
+	// ErrandStamp is what decides who reads each of the pages ids:
+	// their shares and those above them, who is in the organization
+	// and in its teams, and with which role, a team's own among them.
+	// It is ErrandUnsettled where the policy service has yet to be
+	// told of a change to any of that.
+	ErrandStamp(ctx context.Context, org grn.GRN, ids []string) (string, error)
+	// ErrandRead answers the pages the last conversation of the bot on
+	// the task has read.
+	ErrandRead(ctx context.Context, task, bot string) ([]string, error)
+	// OrgReaders answers the active members and bots of the
+	// organization, max at most.
+	OrgReaders(ctx context.Context, org grn.GRN, max int) ([]ErrandReader, error)
+	// StopErrand ends a run in the session that holds it. Where run is
+	// not the last or not at work, or another session holds it, nothing
+	// changes.
+	StopErrand(ctx context.Context, owner, id, session string, run int, why ErrandStop) error
+	// ErrandsOf answers the errands of owner's that wait for a bot of the
+	// PC pc or are at work in session, the longest waiting first.
+	ErrandsOf(ctx context.Context, owner, pc, session string) ([]Errand, error)
+	// LiveErrands answers every live errand of owner's, the oldest first.
+	LiveErrands(ctx context.Context, owner string) ([]Errand, error)
+	// EndErrand ends one errand of owner's, where it is live.
+	EndErrand(ctx context.Context, owner, id string, why ErrandEnd) error
+	// ErrandWaits reports whether an errand of owner's waits for a bot
+	// that the PC reporting as runner has.
+	ErrandWaits(ctx context.Context, owner, runner string) (bool, error)
+	// ErrandClosed answers whether an errand's task is over for its
+	// owner.
+	ErrandClosed(ctx context.Context, e Errand) (ErrandClosed, error)
 }

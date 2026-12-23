@@ -3,7 +3,7 @@
 import { CoworkProvider, useEnv } from "@garam/design/cowork/env/env.tsx";
 import { MenuEntries } from "@garam/design/cowork/page/menu-entries.tsx";
 import { trashEntry } from "@garam/design/cowork/page/more.ts";
-import { canEdit, countUnder } from "@garam/design/cowork/tree/tree.ts";
+import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +13,7 @@ import { MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { readTree, type WirePage } from "@/features/orgs/actions";
+import type { WirePage } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { useCoworkEnv } from "./env";
@@ -78,7 +78,7 @@ function RowMenu({ shell, page }: { shell: ShellCowork; page: WirePage }) {
   const t = useTranslator();
   const { t: word } = useEnv();
   const router = useRouter();
-  const { org, timeZone } = shell;
+  const { org } = shell;
   const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
   const trash = () =>
     void trashPage({
@@ -89,7 +89,6 @@ function RowMenu({ shell, page }: { shell: ShellCowork; page: WirePage }) {
       id: page.id,
       name: page.title || t("cowork.w.untitled"),
       parent: null,
-      under: countUnder(readTree(shell.tree, timeZone), page.id),
     });
   return (
     <DropdownMenu>

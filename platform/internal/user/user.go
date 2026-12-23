@@ -60,6 +60,31 @@ type User struct {
 	DelegationDevice   string
 	DelegationSession  string
 	DelegationIssuedAt time.Time
+	// Errand is the errand the request is made under, and nil for
+	// everyone else. GRN is then the errand's owner, whose rights are
+	// the most the request may do, and the request is no person's: a
+	// route that takes a person alone asks [User.InPerson]. Only the
+	// API's authentication of the errand's token sets it.
+	Errand *Errand
+}
+
+// Errand is the errand a personal bot's token is for (ADR-0395 decision
+// 12): the one task its bot may do for its owner.
+type Errand struct {
+	ID   string
+	Org  grn.GRN
+	Page string
+	Bot  grn.GRN
+	// Run is the number of the run, and Session and Key the session and
+	// the key it is held by.
+	Run          int
+	Session, Key string
+}
+
+// InPerson reports whether u is a person making the request themself,
+// and no bot, one on an errand of theirs included.
+func (u *User) InPerson() bool {
+	return u.GRN.ServiceType == ServiceType && u.OnBehalfOf.IsZero() && u.Errand == nil
 }
 
 // Preferences are what a person chose for themselves, kept with the

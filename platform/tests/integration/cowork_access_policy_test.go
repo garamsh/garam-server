@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
@@ -36,6 +37,7 @@ import (
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
+	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -105,9 +107,10 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	t.Cleanup(func() { stop(); <-done })
 	gate := policyfeed.NewGate(rp.store, svc, 10*time.Second)
 
-	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskSessions{owner: w.user("ada")}, nil,
+	documents := documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))
+	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskOrStored{deskSessions{owner: w.user("ada")}, sessions}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(regs, orgs, noPersonalBots{}), identity.WithDevices(apppg.New(p)),
+		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithDevices(apppg.New(p)),
 		identity.WithPlacedBots(botpg.New(p)))
 	require.NoError(t, err)
 	w.issuer = issuer
@@ -119,9 +122,9 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithFeed(gate).
 		WithRegistrations(regs).
 		WithIdentity(issuer).
-		WithPolicyRelay(&listedPolicies{}).
+		WithPolicyRelay(relaygrpc.New(rp.client)).
 		WithOrgEvents(orgeventpg.New(p)).
-		WithCowork(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New())))
+		WithCowork(documents)
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},

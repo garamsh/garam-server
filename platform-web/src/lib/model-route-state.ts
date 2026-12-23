@@ -1,6 +1,6 @@
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import type { MessageKey } from "@/lib/messages";
+import type { MessageKey, Translate } from "@/lib/messages";
 
 type RouteReady = components["schemas"]["RouteReady"];
 
@@ -20,4 +20,25 @@ export function routeTrouble(
     key: "modelRoutes.notReady",
     values: { reason: ready.message ?? ready.reason ?? "" },
   };
+}
+
+/**
+ * What a cluster's row says where a route it reported is not usable, and
+ * nothing where every route is ready or garam was told nothing of it.
+ */
+export function modelPathTrouble(
+  routes: { name: string; ready: RouteReady }[],
+  t: Translate,
+): string | undefined {
+  const broken = routes.find((route) => route.ready.status === "False");
+  if (broken === undefined) return undefined;
+  const { reason } = broken.ready;
+  return t(
+    reason === "KeyMissing"
+      ? "places.model.keyMissing"
+      : reason === "Rejected"
+        ? "places.model.rejected"
+        : "places.model.broken",
+    { route: broken.name },
+  );
 }

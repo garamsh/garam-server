@@ -36,7 +36,7 @@ func TestMigration000188_ACommentBecomesAConversationAndGoesBack(t *testing.T) {
 		execSQL(t, p, `INSERT INTO cowork_comments (id, node_id, author_grn, body) VALUES ($1, $2, $3, 'noted')`, id, page, ada)
 	}
 	// The store is that of the last migration.
-	require.NoError(t, m.Migrate(189))
+	require.NoError(t, m.Migrate(errandWritesMigration))
 	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	counted := liveWorld{store: store, w: registrationWorld{org: org, pool: p}}
 	countedBytes(t, counted, "after the upgrade")
@@ -52,7 +52,7 @@ func TestMigration000188_ACommentBecomesAConversationAndGoesBack(t *testing.T) {
 	require.NoError(t, store.DeleteComment(ctx, s.on, ada, first, false))
 	require.Error(t, m.Migrate(187), "the way back stops while a comment is sealed")
 	require.NoError(t, m.Force(188))
-	require.NoError(t, m.Migrate(189))
+	require.NoError(t, m.Migrate(errandWritesMigration))
 	require.NoError(t, store.Unseal(ctx))
 	require.NoError(t, m.Migrate(187))
 	var left []string

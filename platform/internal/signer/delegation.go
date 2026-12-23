@@ -66,6 +66,10 @@ type Delegation struct {
 	// KeyThumbprint is `cnf.jkt`, the RFC 7638 SHA-256 thumbprint of
 	// the key the token is bound to, base64url.
 	KeyThumbprint string
+	// Errand is the ID of the errand the token is for and Run the number
+	// of its run, carried together or not at all (ADR-0395 decision 12).
+	Errand string
+	Run    int
 }
 
 // delegationPayload is a delegation's JSON body.
@@ -82,6 +86,8 @@ type delegationPayload struct {
 	Scope     string       `json:"scope"`
 	Act       Actor        `json:"act"`
 	Cnf       confirmation `json:"cnf"`
+	Errand    string       `json:"errand,omitempty"`
+	Run       int          `json:"run,omitempty"`
 }
 
 // confirmation is the `cnf` claim (RFC 7800, RFC 9449 §6).
@@ -106,6 +112,8 @@ func (k *Key) SignDelegation(d Delegation) (string, error) {
 		return "", errorx.New(errorx.KindInvalidArgument, "signer: jti and client_id are required")
 	case !validScope(d.Scope):
 		return "", errorx.New(errorx.KindInvalidArgument, "signer: scope is one or more scope tokens")
+	case (d.Errand == "") != (d.Run == 0) || d.Run < 0:
+		return "", errorx.New(errorx.KindInvalidArgument, "signer: an errand is named with its run")
 	case d.Lifetime < time.Second:
 		return "", errorx.New(errorx.KindInvalidArgument, "signer: lifetime is under a second")
 	case d.Lifetime > MaxDelegationLifetime:
@@ -139,7 +147,9 @@ func (k *Key) SignDelegation(d Delegation) (string, error) {
 			SubjectProfile: SubjectProfileAIAgent,
 			Actor:          d.PriorActor,
 		},
-		Cnf: confirmation{JKT: d.KeyThumbprint},
+		Cnf:    confirmation{JKT: d.KeyThumbprint},
+		Errand: d.Errand,
+		Run:    d.Run,
 	})
 }
 

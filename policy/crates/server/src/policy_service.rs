@@ -653,6 +653,17 @@ where
         Ok(Response::new(done))
     }
 
+    async fn any_policy_decides(
+        &self,
+        request: Request<proto::AnyPolicyDecidesRequest>,
+    ) -> Result<Response<proto::AnyPolicyDecidesResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::any_policy_decides(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn list_audit_records(
         &self,
         request: Request<proto::ListAuditRecordsRequest>,

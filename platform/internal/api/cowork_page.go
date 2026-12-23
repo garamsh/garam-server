@@ -39,17 +39,17 @@ type pageFacts struct {
 }
 
 // accessOf is what the caller may do with each page: the policy
-// service's answer to the document actions on the page, as the role
-// the strongest of them makes, and whether the page holds shares of
-// its own (ADR-0363 decision 9), with the sheet of the page above it,
-// which says what of its values it is shown with. A bot's delegated token
-// holds no action its scope does not name, as mayOn holds it to: only the
-// read is taken as given, the page being in the answer. Who may write is
-// answered edit, whether they may comment or not, so the role never says
-// less than a change of the page would be let do. The answers are asked in
-// batches. A page the caller may no longer read has no role to answer and
-// is not in the map: its access may be withdrawn between the question
-// that listed it and this one.
+// service's answer to the document actions on the page, as the role the
+// strongest of them makes, and whether the page holds shares of its own
+// (ADR-0363 decision 9), with the sheet of the page above it, which
+// says what of its values it is shown with. A bot's delegated token
+// holds no action its scope does not name, as mayOn holds it to: only
+// the read is taken as given, the page being in the answer. Who may
+// write is answered edit, whether they may comment or not, so the role
+// never says less than a change of the page would be let do. The
+// answers are asked in batches. A page the caller may no longer read
+// has no role to answer and is not in the map: its access may be
+// withdrawn between the question that listed it and this one.
 func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (map[string]pageFacts, error) {
 	out := make(map[string]pageFacts, len(nodes))
 	if len(nodes) == 0 {
@@ -75,8 +75,8 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 		for i, n := range chunk {
 			allowed := decisions[i*per : (i+1)*per]
 			may := func(a cowork.Action) bool {
-				inScope := c.user.OnBehalfOf.IsZero() || a == cowork.ActionRead ||
-					identity.RequireScope(c.user.Scope, documentActions[a]) == nil
+				inScope := !scoped(c.user) || a == cowork.ActionRead ||
+					requireScope(c.user, documentActions[a]) == nil
 				return inScope && allowed[slices.Index(actions, a)].Allowed
 			}
 			role, reads := cowork.RoleFrom(func(a cowork.Action) bool {
@@ -135,12 +135,31 @@ func (s *Server) accessOn(r *http.Request, c *caller, n document.Node) (pageFact
 
 // visible is the pages the caller may read: the policy service's
 // answer to document.read on each page, asked in batches. A page the
-// caller has no share on, and no role over, is left out of every list.
+// caller has no share on, and no role over, is left out of every list,
+// and so is one that is not of the errand the request is made under,
+// whose run has read all that are not.
 func (s *Server) visible(r *http.Request, c *caller) document.Visible {
+	may := s.mayList(r, c)
 	return func(ctx context.Context, pages []document.Node) ([]document.Node, error) {
-		return visible(s, r.WithContext(ctx), c, org.ActionDocumentRead, pages, func(n document.Node) grn.GRN {
+		shown, err := may(ctx, pages)
+		if err != nil {
+			return nil, err
+		}
+		return shown, s.keepAnswered(r.WithContext(ctx), c, shown)
+	}
+}
+
+// mayList is visible of pages of which some may not be answered.
+// Whoever answers them keeps those first (keepAnswered).
+func (s *Server) mayList(r *http.Request, c *caller) document.Visible {
+	return func(ctx context.Context, pages []document.Node) ([]document.Node, error) {
+		shown, err := visible(s, r.WithContext(ctx), c, org.ActionDocumentRead, pages, func(n document.Node) grn.GRN {
 			return docOf(c.org, n.ID)
 		})
+		if err != nil || c.user.Errand == nil {
+			return shown, err
+		}
+		return s.ofErrand(r.WithContext(ctx), c, shown)
 	}
 }
 
@@ -259,6 +278,13 @@ func versionToPageAPI(v document.NodeVersion, withBody bool) apigen.CoworkPageVe
 		Version: v.Version, Kind: kind, Title: v.Title, Parent: optional(v.Parent), Name: optional(v.Name),
 		Properties: propertyValues(v.Properties), Editor: v.Editor, Authors: v.Authors, At: v.At,
 	}
+	if len(v.On) > 0 {
+		errands := make([]apigen.CoworkErrandAuthor, 0, len(v.On))
+		for _, a := range v.On {
+			errands = append(errands, apigen.CoworkErrandAuthor{Bot: coworkPerson(a.Bot, a.BotName), For: coworkPerson(a.Owner, a.OwnerName)})
+		}
+		out.Errands = &errands
+	}
 	if len(v.Causes) > 0 {
 		causes := make([]apigen.CoworkPageCause, 0, len(v.Causes))
 		for _, c := range v.Causes {
@@ -305,9 +331,11 @@ func withoutOf(tasks, files *bool) document.Without {
 	return document.Without{Tasks: tasks != nil && *tasks, Files: files != nil && *files}
 }
 
-// readableChildren is one page of the children of parent that the caller
-// may read, and the token of the next. It reads on past the ones they may
-// not, so the token names the last page shown and never one they were not.
+// readableChildren is one page of the children of parent that the
+// caller may read, and the token of the next. It reads on past the ones
+// they may not, so the token names the last page shown and never one
+// they were not. Those it answers are read by the errand the request is
+// made under.
 func (s *Server) readableChildren(r *http.Request, c *caller, parent string, without document.Without, p listfilter.Page) ([]document.Node, *string, error) {
 	f := p.Filter()
 	after := document.Cursor{Position: f.After.Key, ID: f.After.ID}
@@ -317,7 +345,7 @@ func (s *Server) readableChildren(r *http.Request, c *caller, parent string, wit
 		if err != nil {
 			return nil, nil, err
 		}
-		shown, err := s.visible(r, c)(r.Context(), nodes)
+		shown, err := s.mayList(r, c)(r.Context(), nodes)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -331,12 +359,29 @@ func (s *Server) readableChildren(r *http.Request, c *caller, parent string, wit
 	kept, next := listfilter.Cut(kept[:min(len(kept), f.Limit)], p, func(n document.Node) listfilter.Cursor {
 		return listfilter.Cursor{Key: n.Position, ID: n.ID}
 	})
-	return kept, next, nil
+	return kept, next, s.keepAnswered(r, c, kept)
+}
+
+// pageLister is who a list of pages is answered to: whoever reads the
+// organization's, or a run of an errand, which lists what is under a
+// page of its errand and nothing else.
+func (s *Server) pageLister(r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkPagesParams) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, s.actor)
+	if err != nil {
+		return nil, err
+	}
+	if c.user.Errand == nil {
+		return c, s.authorize(r, c.org, c.user, org.ActionDocumentRead)
+	}
+	if chatQuery(params.Parent) == "" || params.Trashed != nil && *params.Trashed {
+		return nil, identity.ErrInsufficientScope
+	}
+	return c, nil
 }
 
 // ListCoworkPages lists the children of a page, or the trash.
 func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkPagesParams) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.pageLister(r, orgSlug, params)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -394,6 +439,11 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if c.user.Errand != nil && !plainDraft(body) {
+		writeError(w, identity.ErrInsufficientScope)
+		return
+	}
+	body.Body = asWritten(c.user, body.Body)
 	d, err := pageDraftFromAPI(body)
 	if err != nil {
 		writeError(w, err)
@@ -425,8 +475,10 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 func (s *Server) createPage(ctx context.Context, r *http.Request, c *caller, d document.NodeDraft) (n document.Node, err error) {
 	err = s.giving(r, c, d.Parent, assigneeIn(d.Properties), func(given document.Given) (err error) {
 		d.Given = given
-		n, err = s.cowork.CreateNode(ctx, c.org, c.user.GRN.String(), d)
-		return err
+		return s.writes(r, c, d.Parent, func(to document.NodeStore, who string) error {
+			n, err = to.CreateNode(ctx, c.org, who, d)
+			return err
+		})
 	})
 	return n, err
 }
@@ -536,10 +588,11 @@ func (s *Server) SetCoworkPageProperties(w http.ResponseWriter, r *http.Request,
 	s.writePage(w, r, c, http.StatusOK, n, said{properties: patch})
 }
 
-// writableUnder is the pages under the page id that a change to its sheet
-// would take a value from and the caller may write: the others keep the
-// value, and nothing in the answer says there is one (ADR-0373). Each is
-// with the reach it had before the caller was asked.
+// writableUnder is the pages under the page id that a change to its
+// sheet would take a value from and the caller may write: the others
+// keep the value, and nothing in the answer says there is one
+// (ADR-0373). Each is with the reach it had before the caller was
+// asked.
 func (s *Server) writableUnder(r *http.Request, c *caller, id string, sheet func(cur *cowork.Sheet) cowork.Sheet) (map[string]string, error) {
 	reach, err := s.cowork.Unfitted(r.Context(), c.org, id, sheet)
 	if err != nil || len(reach) == 0 {

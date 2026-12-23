@@ -294,8 +294,8 @@ func (q *Queries) InsertQuestion(ctx context.Context, arg InsertQuestionParams) 
 
 const insertTaskMove = `-- name: InsertTaskMove :exec
 
-INSERT INTO cowork_task_moves (id, node_id, by_grn, said, key_version)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO cowork_task_moves (id, node_id, by_grn, said, key_version, errand_id)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertTaskMoveParams struct {
@@ -304,6 +304,7 @@ type InsertTaskMoveParams struct {
 	ByGrn      string
 	Said       []byte
 	KeyVersion int32
+	ErrandID   pgtype.UUID
 }
 
 // Tasks: what happened to each, what was asked with it, whom each names
@@ -316,13 +317,16 @@ func (q *Queries) InsertTaskMove(ctx context.Context, arg InsertTaskMoveParams) 
 		arg.ByGrn,
 		arg.Said,
 		arg.KeyVersion,
+		arg.ErrandID,
 	)
 	return err
 }
 
 const lastTaskMoves = `-- name: LastTaskMoves :many
-SELECT DISTINCT ON (m.node_id) m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version
-FROM cowork_task_moves m WHERE m.node_id = ANY($1::uuid[])
+SELECT DISTINCT ON (m.node_id) m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
+       coalesce(e.bot_name, '')::text AS bot_name, coalesce(e.owner_grn, '')::text AS for_grn
+FROM cowork_task_moves m LEFT JOIN cowork_errands e ON e.bot_grn = m.by_grn AND e.id = m.errand_id
+WHERE m.node_id = ANY($1::uuid[])
 ORDER BY m.node_id, m.seq DESC
 `
 
@@ -333,6 +337,8 @@ type LastTaskMovesRow struct {
 	At         pgtype.Timestamptz
 	Said       []byte
 	KeyVersion int32
+	BotName    string
+	ForGrn     string
 }
 
 // The latest move of each of the pages ids.
@@ -352,6 +358,8 @@ func (q *Queries) LastTaskMoves(ctx context.Context, ids []pgtype.UUID) ([]LastT
 			&i.At,
 			&i.Said,
 			&i.KeyVersion,
+			&i.BotName,
+			&i.ForGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -420,8 +428,9 @@ func (q *Queries) ListQuestions(ctx context.Context, ids []pgtype.UUID) ([]ListQ
 }
 
 const listTaskMoves = `-- name: ListTaskMoves :many
-SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version
-FROM cowork_task_moves m
+SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
+       coalesce(e.bot_name, '')::text AS bot_name, coalesce(e.owner_grn, '')::text AS for_grn
+FROM cowork_task_moves m LEFT JOIN cowork_errands e ON e.bot_grn = m.by_grn AND e.id = m.errand_id
 WHERE m.node_id = $1
   AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
        OR m.seq < (SELECT a.seq FROM cowork_task_moves a WHERE a.id = $2 AND a.node_id = $1))
@@ -442,6 +451,8 @@ type ListTaskMovesRow struct {
 	At         pgtype.Timestamptz
 	Said       []byte
 	KeyVersion int32
+	BotName    string
+	ForGrn     string
 }
 
 // What happened to the task of a page, the latest first, after the move
@@ -462,6 +473,8 @@ func (q *Queries) ListTaskMoves(ctx context.Context, arg ListTaskMovesParams) ([
 			&i.At,
 			&i.Said,
 			&i.KeyVersion,
+			&i.BotName,
+			&i.ForGrn,
 		); err != nil {
 			return nil, err
 		}

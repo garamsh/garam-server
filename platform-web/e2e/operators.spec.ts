@@ -444,16 +444,18 @@ test.describe("operators", () => {
     await expect(
       page.getByRole("link", { name: "new", exact: true }),
     ).toBeHidden();
-    // Its control service still names it, so it stands under a cluster
-    // manager that is not registered (ADR-0124).
+    // Its control service still names it, so that record is what the
+    // list keeps: under its own name, linked to its own page and not
+    // connected (ADR-0124).
+    const left = page.getByRole("row").filter({
+      has: page.getByRole("link", { name: "new-control", exact: true }),
+    });
     await expect(
-      page
-        .getByRole("row")
-        .filter({
-          has: page.getByRole("link", { name: "new-control", exact: true }),
-        })
-        .getByText("its cluster manager is not registered"),
+      left.getByText("Not connected", { exact: true }),
     ).toBeVisible();
+    await expect(
+      left.getByRole("link", { name: "new-control", exact: true }),
+    ).toHaveAttribute("href", `${clusterPages}/new-control`);
     await expect(
       page.getByRole("link", { name: "Staging cluster", exact: true }),
     ).toBeVisible();
@@ -500,7 +502,9 @@ test.describe("operators", () => {
     const seeded = table
       .getByRole("row")
       .filter({ hasText: signedIn.operatorName });
-    await expect(seeded.getByRole("time")).toBeVisible();
+    // The row says the state alone, which only a recorded contact makes
+    // Connected; when that was is on the cluster's page (ADR-0405).
+    await expect(seeded.getByText("Connected", { exact: true })).toBeVisible();
     // The control service's own identity is no controller to report.
     const hosted = table.getByRole("row").filter({ hasText: "Hosted control" });
     await expect(
@@ -510,6 +514,12 @@ test.describe("operators", () => {
 
     await page.goto(`${clusterPages}/${signedIn.operatorIdentifier}`);
     await expectHydrated(page);
+    await expect(
+      page
+        .locator("dl > div")
+        .filter({ has: page.getByText("Last contact", { exact: true }) })
+        .getByRole("time"),
+    ).toBeVisible();
     // The digest is shortened on screen and copied whole.
     await expect(
       page.getByText(`sha256:${"ab".repeat(6)}…`, { exact: true }),

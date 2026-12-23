@@ -5,7 +5,6 @@ import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
-import { countUnder } from "@garam/design/cowork/tree/tree.ts";
 import { Pin } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -19,6 +18,7 @@ import { moveReaches } from "./access";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
 import { usePort } from "./ports";
+import { withoutFiles } from "./without-files";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
 import { trashPage } from "./trash-page";
@@ -76,6 +76,8 @@ function Rows({
     }
     return read;
   }, [shell.tree, timeZone]);
+  // A drawer's files are its own to list, not rows of the tree.
+  const drawn = useMemo(() => withoutFiles(pages), [pages]);
   const roles = useMemo(
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
     [shell.tree],
@@ -118,17 +120,36 @@ function Rows({
       id,
       name: pages[id]?.title || t("cowork.w.untitled"),
       parent: pages[id]?.parent ?? null,
-      under: countUnder(pages, id),
       open: at ? (current ?? undefined) : undefined,
     });
   };
+  // A server that knows no drawers leaves a page behind, and is said so.
+  const drawer = (
+    work: () => Promise<unknown>,
+    refusal: "cowork.noDrawers" | "cowork.pageNoDrawer",
+  ) =>
+    run(() =>
+      work().catch((error: unknown) => {
+        if ((error as { code?: string }).code !== "cowork.drawer_unknown") {
+          throw error;
+        }
+        notify(t(refusal));
+      }),
+    );
+  const newDrawer = () =>
+    drawer(async () => {
+      const made = await port.createPage(null, childrenOf(null).at(-1)?.id, {
+        drawer: true,
+      });
+      open(made.id);
+    }, "cowork.pageNoDrawer");
 
   const rules = {
     owner: shell.people.find((p) => p.owner)?.id ?? "",
     orgDefault: "edit" as const,
   };
 
-  const move = ({ id, parent, before }: TreeMove) =>
+  const move = ({ id, parent, before, drawerNested }: TreeMove) =>
     run(async () => {
       const was = pages[id]?.parent ?? null;
       const siblings = childrenOf(was);
@@ -146,8 +167,12 @@ function Rows({
       );
       await port.movePage(id, parent, rest[at - 1]?.id);
       // Said after the move, with the way back.
-      if (await reaches) {
-        notify(t("cowork.w.moveChangesAccess"), {
+      const said = [
+        (await reaches) && t("cowork.w.moveChangesAccess"),
+        drawerNested && t("cowork.w.moved.nested"),
+      ].filter(Boolean);
+      if (said.length > 0) {
+        notify(said.join(" "), {
           label: t("cowork.moveBack"),
           run: () => void run(() => port.movePage(id, was, after)),
         });
@@ -176,7 +201,7 @@ function Rows({
         </ul>
       )}
       <PageTree
-        pages={pages}
+        pages={drawn}
         current={current}
         roleOn={(page) => roles.get(page.id) ?? "view"}
         rules={rules}
@@ -185,6 +210,16 @@ function Rows({
         onNewPage={(parent) => void create(parent)}
         onMove={(to) => void move(to)}
         onTrash={trash}
+        onNewDrawer={
+          shell.drawers && shell.mayWrite ? () => void newDrawer() : undefined
+        }
+        onDrawer={
+          shell.drawers
+            ? (id, on) =>
+                void drawer(() => port.setDrawer!(id, on), "cowork.noDrawers")
+            : undefined
+        }
+        mayBeDrawer={(page) => kinds.get(page.id) === "page"}
       />
     </div>
   );

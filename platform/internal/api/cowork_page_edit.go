@@ -222,6 +222,9 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		return
 	}
 	edit, err := s.pageEdit(r, c, body.CoworkPageEdit)
+	if err == nil {
+		err = s.admitErrand(r.Context(), c)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -241,7 +244,10 @@ func (s *Server) EditCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug 
 		answer, err = s.coworkEdits.Edit(r.Context(), c.org, editor, before.ID, in.home, edit)
 	} else {
 		var answers []document.EditAnswer
-		if answers, _, err = s.cowork.EditBlocks(r.Context(), c.org, editor, before.ID, in.home, false, []document.PageEdit{edit}); err == nil {
+		if err = s.writes(r, c, before.ID, func(to document.NodeStore, who string) (err error) {
+			answers, _, err = to.EditBlocks(r.Context(), c.org, who, before.ID, in.home, false, []document.PageEdit{edit})
+			return err
+		}); err == nil {
 			answer, err = answers[0], answers[0].Err
 		}
 	}

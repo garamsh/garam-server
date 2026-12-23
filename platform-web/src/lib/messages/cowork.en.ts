@@ -137,10 +137,7 @@ export const coworkEn = {
   "cowork.prop.due": "Due",
   "cowork.prop.when": "When",
   "cowork.builtin": "This property is on every page and cannot be changed.",
-  "cowork.trashed": "Moved “{name}” to the trash",
-  "cowork.trashedWithOne": "Moved “{name}” and 1 page under it to the trash",
-  "cowork.trashedWith":
-    "Moved “{name}” and {count} pages under it to the trash",
+  "cowork.trashed": "Moved “{name}”, with anything in it, to the trash",
   "cowork.template.top":
     "A top page has no parent to hold its properties or template.",
   "cowork.template.saved": "Saved as a template",
@@ -356,6 +353,9 @@ export const coworkEn = {
   "cowork.w.slash.collections": "Its pages as",
   "cowork.w.slash.links": "Link",
   "cowork.w.block.bot": "Ask a bot",
+  "cowork.noDrawers": "This organization’s server does not know drawers yet",
+  "cowork.pageNoDrawer": "No drawer could be made, only a page.",
+  "cowork.sortFailed": "That order could not be read.",
   "cowork.w.newDrawer": "New drawer",
   "cowork.w.makeDrawer": "Make it a drawer",
   "cowork.w.makePage": "Make it a page",

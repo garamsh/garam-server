@@ -68,12 +68,12 @@ var (
 
 // RetryError is a refusal that passes, with when to try again.
 type RetryError struct {
-	error
+	coded
 	After time.Duration
 }
 
 // Unwrap answers the refusal.
-func (e *RetryError) Unwrap() error { return e.error }
+func (e *RetryError) Unwrap() error { return e.coded }
 
 // PartUnderWay refuses a part that another call is storing, or may
 // still be, for that long.

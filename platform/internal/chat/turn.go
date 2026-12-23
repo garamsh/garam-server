@@ -68,6 +68,11 @@ type Turn struct {
 	Body        string
 	SentAt      time.Time
 	Traceparent string
+	// Context is garam's name of the conversation the sender has with
+	// the bot, which the bot's process continues (ADR-0403), and
+	// Continued whether the bot answered a turn of it before.
+	Context   string
+	Continued bool
 }
 
 // Reply is the chat message a bot's answer to a turn is.

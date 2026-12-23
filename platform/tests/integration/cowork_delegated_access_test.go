@@ -23,8 +23,8 @@ import (
 
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
-	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
@@ -62,15 +62,22 @@ func (s deskSessions) GetByID(_ context.Context, id string) (*authn.Session, err
 	return &authn.Session{User: s.owner, ID: id, Kind: authn.SessionCLI, Key: "device-key", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
-// noPersonalBots holds no bot an owner registered outside an
-// organization.
-type noPersonalBots struct{}
-
-func (noPersonalBots) GetPersonal(context.Context, grn.GRN) (botrecord.PersonalBot, error) {
-	return botrecord.PersonalBot{}, botrecord.ErrBotNotFound
+// deskOrStored is a desktop's one session, and those the store holds.
+type deskOrStored struct {
+	deskSessions
+	stored *authnpg.SessionStore
 }
 
-func (noPersonalBots) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) { return false, nil }
+func (s deskOrStored) Get(ctx context.Context, token string) (*authn.Session, error) {
+	return s.stored.Get(ctx, token)
+}
+
+func (s deskOrStored) GetByID(ctx context.Context, id string) (*authn.Session, error) {
+	if id == "sid-desk" {
+		return s.deskSessions.GetByID(ctx, id)
+	}
+	return s.stored.GetByID(ctx, id)
+}
 
 // asBot sends one call as the bot ada registered, by its delegated
 // token for ada's desktop, and answers the status and the body.

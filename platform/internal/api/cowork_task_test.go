@@ -33,6 +33,7 @@ type taskFake struct {
 	later     map[string]time.Time
 	doneAt    map[string]time.Time
 	errands   map[string]*document.Errand
+	run       errandFake
 	// owners are the owners of the bots a page may name, and outside who
 	// it may not.
 	owners  map[string]grn.GRN
@@ -51,7 +52,7 @@ type taskFake struct {
 func newTaskFake() taskFake {
 	return taskFake{
 		moves: map[string][]document.Moved{}, questions: map[string][]document.Asked{}, later: map[string]time.Time{}, doneAt: map[string]time.Time{}, errands: map[string]*document.Errand{},
-		owners: map[string]grn.GRN{}, outside: map[string]bool{}, origins: map[string]bool{}, at: noticeAt,
+		run: errandFake{beneath: map[string]bool{}}, owners: map[string]grn.GRN{}, outside: map[string]bool{}, origins: map[string]bool{}, at: noticeAt,
 	}
 }
 

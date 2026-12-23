@@ -6,7 +6,6 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -98,10 +97,7 @@ func (s *Server) mayReadComments(r *http.Request, w commenter) error {
 	if w.on.Node != "" {
 		return s.mayOn(r, w.c, w.on.Node, org.ActionDocumentRead)
 	}
-	if !w.who.OnBehalfOf.IsZero() {
-		return identity.RequireScope(w.who.Scope, org.ActionDocumentRead)
-	}
-	return nil
+	return requireScope(w.who, org.ActionDocumentRead)
 }
 
 // managesComments is whether w deletes what others said: on a page who
@@ -111,7 +107,7 @@ func (s *Server) managesComments(r *http.Request, w commenter) (bool, error) {
 	if w.on.Node == "" {
 		return w.on.Share == "", nil
 	}
-	if !w.who.OnBehalfOf.IsZero() && identity.RequireScope(w.who.Scope, org.ActionDocumentManage) != nil {
+	if requireScope(w.who, org.ActionDocumentManage) != nil {
 		return false, nil
 	}
 	return s.manages(r, w.c, w.on.Node)
@@ -155,14 +151,15 @@ func (s *Server) tells(r *http.Request, w commenter, body string, write func(doc
 // refusedMentions is why a bot may not mention each of whom: a comment
 // that mentions someone reaches them as a message does, so it takes
 // iam:message.send. The action is of a message to a bot, so for a person
-// it is asked on the bot itself. A person mentions whom they like.
+// it is asked on the bot itself. A person mentions whom they like, and
+// an errand's token holds no such action.
 func (s *Server) refusedMentions(r *http.Request, w commenter, whom []string) (map[string]error, error) {
-	if !isRegisteredBot(w.who) || len(whom) == 0 {
+	if w.who.Errand == nil && !isRegisteredBot(w.who) || len(whom) == 0 {
 		return nil, nil
 	}
 	out := make(map[string]error, len(whom))
-	if !w.who.OnBehalfOf.IsZero() {
-		if err := identity.RequireScope(w.who.Scope, message.ActionSend); err != nil {
+	if scoped(w.who) {
+		if err := requireScope(w.who, message.ActionSend); err != nil {
 			for _, who := range whom {
 				out[who] = err
 			}
@@ -278,8 +275,15 @@ func (s *Server) comment(w http.ResponseWriter, r *http.Request, who commenter) 
 		return
 	}
 	draft := commentDraftFromAPI(body)
-	out, err := s.tells(r, who, draft.Body, func(t document.CommentTelling) (document.Comment, error) {
-		return s.cowork.Comment(r.Context(), who.on, who.id(), draft, t)
+	out, err := s.tells(r, who, draft.Body, func(t document.CommentTelling) (out document.Comment, err error) {
+		if who.who.Errand == nil {
+			return s.cowork.Comment(r.Context(), who.on, who.id(), draft, t)
+		}
+		err = s.writes(r, who.c, who.on.Node, func(to document.NodeStore, bot string) error {
+			out, err = to.Comment(r.Context(), who.on, bot, draft, t)
+			return err
+		})
+		return out, err
 	})
 	if err != nil {
 		writeError(w, err)
@@ -360,6 +364,10 @@ func commentDraftFromAPI(in apigen.CoworkCommentDraft) document.CommentDraft {
 func commentToAPI(c document.Comment) apigen.CoworkComment {
 	out := apigen.CoworkComment{
 		Id: c.ID, Thread: optional(c.Thread), Author: c.Author, Name: c.Name, Bot: c.Bot, Body: c.Body, At: c.At, EditedAt: c.EditedAt,
+	}
+	if c.On != nil {
+		owner := coworkPerson(c.On.Owner, c.On.OwnerName)
+		out.For = &owner
 	}
 	if c.Deleted {
 		out.Deleted = &c.Deleted

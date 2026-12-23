@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
@@ -30,6 +32,21 @@ type stubClient struct {
 
 	purged   *policyv1.PurgePoliciesResponse
 	purgedIn *[]*policyv1.PurgePoliciesRequest
+
+	decides   bool
+	decidesIn *[]*policyv1.AnyPolicyDecidesRequest
+	// undecided is what the service answers in the place of decides.
+	undecided error
+}
+
+func (s stubClient) AnyPolicyDecides(
+	_ context.Context, in *policyv1.AnyPolicyDecidesRequest, _ ...grpc.CallOption,
+) (*policyv1.AnyPolicyDecidesResponse, error) {
+	*s.decidesIn = append(*s.decidesIn, in)
+	if s.undecided != nil {
+		return nil, s.undecided
+	}
+	return &policyv1.AnyPolicyDecidesResponse{Decides: s.decides}, nil
 }
 
 func (s stubClient) PurgePolicies(
@@ -95,6 +112,32 @@ func TestList_ReadsEveryKnownKindAndStatus(t *testing.T) {
 	assert.Equal(t, policyrelay.KindPermit, got[2].Kind)
 	assert.Equal(t, "p-1", got[0].ID)
 	assert.Equal(t, int32(2), got[0].DefaultVersion)
+}
+
+// TestWroteAny_AsksForAYesOrANo holds that no policy is read to learn
+// whether there is one, and that a page's share is not counted.
+func TestWroteAny_AsksForAYesOrANo(t *testing.T) {
+	for _, want := range []bool{true, false} {
+		var asked []*policyv1.AnyPolicyDecidesRequest
+		client := relaygrpc.New(stubClient{decides: want, decidesIn: &asked})
+		got, err := client.WroteAny(context.Background(), grn.Org("acme"))
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+		require.Len(t, asked, 1)
+		assert.Equal(t, grn.Org("acme").String(), asked[0].GetOrg())
+		assert.Equal(t, "doc-", asked[0].GetExceptIdPrefix())
+	}
+}
+
+// TestWroteAny_AServiceOfBeforeIsNoAnswer holds that a policy service
+// that does not know the question is not read as one that said no.
+func TestWroteAny_AServiceOfBeforeIsNoAnswer(t *testing.T) {
+	var asked []*policyv1.AnyPolicyDecidesRequest
+	client := relaygrpc.New(stubClient{decidesIn: &asked, undecided: status.Error(codes.Unimplemented, "unknown method")})
+	_, err := client.WroteAny(context.Background(), grn.Org("acme"))
+	require.Error(t, err)
+	assert.True(t, errorx.IsKind(err, errorx.KindUnimplemented), "%v", err)
+	require.Len(t, asked, 1)
 }
 
 func TestList_AnUnspecifiedOrUnknownEnumIsTheServicesFault(t *testing.T) {

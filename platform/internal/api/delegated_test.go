@@ -140,11 +140,13 @@ type delegatedRead struct {
 	issueDeclaredFor func(t *testing.T, scope ...string) string
 	// issueFor is issue for another bot and scope.
 	issueFor func(t *testing.T, bot grn.GRN, scope ...string) string
-	proving  *dpoptest.Key
-	path     string
-	body     string
-	bot      grn.GRN
-	slug     string
+	// issueErrand is issueFor for one run of an errand.
+	issueErrand func(t *testing.T, bot grn.GRN, errand string, run int, scope ...string) string
+	proving     *dpoptest.Key
+	path        string
+	body        string
+	bot         grn.GRN
+	slug        string
 	// registered is the bot as the registration route answers it.
 	registered apigen.RegisteredBot
 }
@@ -200,6 +202,15 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		t.Helper()
 		return issueBehind(t, owner, "sid-desk", bot, scope...)
 	}
+	issueErrand := func(t *testing.T, bot grn.GRN, errand string, run int, scope ...string) string {
+		t.Helper()
+		issued, err := issuer.IssueDelegation(context.Background(), identity.Delegation{
+			Owner: owner, Bot: bot, Audience: identifier, Scope: scope, ClientID: "garam-desktop", SessionID: "sid-desk",
+			KeyThumbprint: proving.Thumbprint(t), Lifetime: signer.MaxDelegationLifetime, Errand: errand, Run: run,
+		})
+		require.NoError(t, err)
+		return issued.Token
+	}
 	issueDeclaredFor := func(t *testing.T, scope ...string) string {
 		t.Helper()
 		// The token is issued while the declaration is live.
@@ -208,7 +219,7 @@ func newDelegatedReadHolding(t *testing.T, sessions deskSession, personal person
 		defer func() { declared.live = now }()
 		return issueBehind(t, orgGRNOf(f.slug), "", grn.New(f.slug, "bot", "decl-1"), scope...)
 	}
-	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, bot: botGRN, slug: slug, registered: active,
+	return delegatedRead{f: f, events: events, asked: asked, proving: proving, issueFor: issueFor, issueErrand: issueErrand, bot: botGRN, slug: slug, registered: active,
 		path: f.path("/cowork/nodes/" + planID + "/bot-read-checks"), body: `{"bot":"` + slug + `"}`,
 		issue:    func(t *testing.T) string { return issueFor(t, botGRN, "iam:document.read") },
 		declared: declared, issueDeclaredFor: issueDeclaredFor,

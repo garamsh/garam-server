@@ -3,20 +3,23 @@
 -- and an answer say is sealed in their column said.
 
 -- name: InsertTaskMove :exec
-INSERT INTO cowork_task_moves (id, node_id, by_grn, said, key_version)
-VALUES (@id, @node_id, @by_grn, @said, @key_version);
+INSERT INTO cowork_task_moves (id, node_id, by_grn, said, key_version, errand_id)
+VALUES (@id, @node_id, @by_grn, @said, @key_version, sqlc.narg('errand_id'));
 
 -- name: LastTaskMoves :many
 -- The latest move of each of the pages ids.
-SELECT DISTINCT ON (m.node_id) m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version
-FROM cowork_task_moves m WHERE m.node_id = ANY(@ids::uuid[])
+SELECT DISTINCT ON (m.node_id) m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
+       coalesce(e.bot_name, '')::text AS bot_name, coalesce(e.owner_grn, '')::text AS for_grn
+FROM cowork_task_moves m LEFT JOIN cowork_errands e ON e.bot_grn = m.by_grn AND e.id = m.errand_id
+WHERE m.node_id = ANY(@ids::uuid[])
 ORDER BY m.node_id, m.seq DESC;
 
 -- name: ListTaskMoves :many
 -- What happened to the task of a page, the latest first, after the move
 -- named, all of it for the zero UUID.
-SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version
-FROM cowork_task_moves m
+SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
+       coalesce(e.bot_name, '')::text AS bot_name, coalesce(e.owner_grn, '')::text AS for_grn
+FROM cowork_task_moves m LEFT JOIN cowork_errands e ON e.bot_grn = m.by_grn AND e.id = m.errand_id
 WHERE m.node_id = @node_id
   AND (@after_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
        OR m.seq < (SELECT a.seq FROM cowork_task_moves a WHERE a.id = @after_id AND a.node_id = @node_id))

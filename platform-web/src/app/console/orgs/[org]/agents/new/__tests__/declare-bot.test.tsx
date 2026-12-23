@@ -476,7 +476,7 @@ describe("the new bot page on a cluster that hosts bots", () => {
     ).toBeVisible();
   });
 
-  it("fills in the reported namespace under Advanced, folded", async () => {
+  it("fills in the reported namespace, folded under its own name", async () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();
     const { container } = render(
@@ -504,7 +504,7 @@ describe("the new bot page on a cluster that hosts bots", () => {
     ]);
   });
 
-  it("has the namespace typed, Advanced open, where none was reported", () => {
+  it("has the namespace typed, its fold open, where none was reported", () => {
     const { container } = render(
       <DeclareBotForm org="acme" places={[home]} canManage routes={[claude]} />,
     );

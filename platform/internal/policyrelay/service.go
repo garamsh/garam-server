@@ -166,6 +166,10 @@ type Service interface {
 	Get(ctx context.Context, w Write) (Detail, error)
 	// List reads the organization's policies.
 	List(ctx context.Context, reader grn.GRN, org grn.GRN) ([]Policy, error)
+	// WroteAny reports whether a permit or a guardrail that is not a
+	// page's share decides in the organization. It is garam's own
+	// question and tells its answer to no caller.
+	WroteAny(ctx context.Context, org grn.GRN) (bool, error)
 	// ListAudit reads a page of the organization's audit records,
 	// newest first, for a reader the service lets read them
 	// (`iam:audit.read`). An empty token reads the first page and a

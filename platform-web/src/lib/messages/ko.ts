@@ -16,7 +16,6 @@ import { botModelUsageKo } from "./bot-model-usage.ko";
 import { botPluginsKo } from "./bot-plugins.ko";
 import { botPortsKo } from "./bot-ports.ko";
 import { botScreenKo } from "./bot-screen.ko";
-import { pluginRegistriesKo } from "./plugin-registries.ko";
 import { connectionsKo } from "./connections.ko";
 import { orgBotsKo } from "./org-bots.ko";
 import { modelRoutesKo } from "./model-routes.ko";
@@ -55,7 +54,6 @@ export const ko: Record<MessageKey, string> = {
   ...botPortsKo,
   ...botScreenKo,
   ...botModelUsageKo,
-  ...pluginRegistriesKo,
   ...connectionsKo,
   ...orgBotsKo,
   ...modelRoutesKo,

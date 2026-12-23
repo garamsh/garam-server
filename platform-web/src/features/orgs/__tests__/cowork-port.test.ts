@@ -698,3 +698,134 @@ describe("reads answered out of order", () => {
     expect(cowork.wire("p1")?.commentsState?.revision).toBe(2);
   });
 });
+
+describe("a drawer", () => {
+  const list = {
+    id: "list",
+    name: "List",
+    layout: "list",
+    filter: [],
+    sort: [],
+  };
+  const marked = {
+    ...page(),
+    sheet: { properties: [], views: [list], drawer: true },
+  };
+
+  it("is made at the top, after the page named", async () => {
+    const sent = route("post", `${BASE}/pages`, () =>
+      HttpResponse.json(marked),
+    );
+
+    const made = await port().createPage(null, "p0", { drawer: true });
+
+    expect(sent[0]!.body).toEqual({ after: "p0", drawer: true });
+    expect(made.drawer).toBe(true);
+  });
+
+  it("is refused where the server answers a sheet without the mark", async () => {
+    route("post", `${BASE}/pages`, () => HttpResponse.json(page()));
+
+    await expect(
+      port().createPage(null, undefined, { drawer: true }),
+    ).rejects.toMatchObject({ code: "cowork.drawer_unknown" });
+  });
+
+  it("is marked on the sheet the page has", async () => {
+    route("get", PAGE, () =>
+      HttpResponse.json({
+        ...page({ version: 3 }),
+        sheet: { properties: [], views: [list] },
+      }),
+    );
+    const sent = route("put", `${PAGE}/sheet`, () =>
+      HttpResponse.json({ ...marked, version: 4 }),
+    );
+
+    const made = await port().setDrawer!("p1", true);
+
+    expect(sent[0]!.body).toMatchObject({
+      version: 3,
+      sheet: { drawer: true, views: [{ id: "list" }] },
+    });
+    expect(made.drawer).toBe(true);
+  });
+
+  it("reads one answer of its list and names the next", async () => {
+    route("get", PAGE, () => HttpResponse.json(marked));
+    const sent = route("post", `${PAGE}/views/list/query`, () =>
+      HttpResponse.json({ pages: [], nextPageToken: "more" }),
+    );
+    const cowork = port();
+
+    const first = await cowork.queryView("p1", "list", {
+      sort: { by: "order" },
+    });
+    await cowork.queryView("p1", "list", {
+      sort: { by: "size", desc: true },
+      after: first.next,
+    });
+
+    expect(sent).toHaveLength(2);
+    expect(first.next).toBe("more");
+    expect(sent[0]!.body).not.toHaveProperty("sort");
+    expect(sent[1]!.body).toMatchObject({
+      sort: [{ property: ".size", direction: "descending" }],
+      pageToken: "more",
+    });
+  });
+
+  it("reads one answer of the pages under one with no view of the layout", async () => {
+    route("get", PAGE, () => HttpResponse.json(page()));
+    const asked: string[] = [];
+    server.use(
+      http.get(`${BASE}/pages`, ({ request }) => {
+        asked.push(new URL(request.url).search);
+        return HttpResponse.json({ pages: [], nextPageToken: "more" });
+      }),
+    );
+    const cowork = port();
+
+    const first = await cowork.queryView("p1", "list");
+    await cowork.queryView("p1", "list", { after: first.next });
+
+    expect(asked).toEqual(["?parent=p1", "?parent=p1&pageToken=more"]);
+  });
+});
+
+describe("the order of a table", () => {
+  const byStatus = {
+    id: "list",
+    name: "List",
+    layout: "list",
+    filter: [{ property: "status", op: "equals", value: "done" }],
+    sort: [],
+  };
+  const answers = () => {
+    route("get", PAGE, () =>
+      HttpResponse.json({
+        ...page(),
+        sheet: { properties: [], views: [byStatus] },
+      }),
+    );
+    return route("post", `${PAGE}/views/list/query`, () =>
+      HttpResponse.json({ pages: [] }),
+    );
+  };
+
+  it("takes off the filter of a view it borrows", async () => {
+    const sent = answers();
+
+    await port().queryView("p1", "table", { sort: { by: "title" } });
+
+    expect(sent[0]!.body).toMatchObject({ filter: [] });
+  });
+
+  it("leaves the filter of the view of its own layout", async () => {
+    const sent = answers();
+
+    await port().queryView("p1", "list", { sort: { by: "title" } });
+
+    expect(sent[0]!.body).not.toHaveProperty("filter");
+  });
+});

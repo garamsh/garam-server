@@ -28,8 +28,18 @@ type Store struct {
 	files  Files
 	held   *document.Holder
 	// opened are the pieces of files read lately.
-	opened pieceCache
+	opened *pieceCache
 
+	// under is what a write under an errand is held to, nil for every
+	// other (Store.Under).
+	under *document.ErrandWrite
+
+	*shared
+}
+
+// shared is what the store of an errand's write shares with the one it
+// is made of.
+type shared struct {
 	mu sync.Mutex
 	// resting is until when this process leaves an older space key be
 	// (resealing.go).
@@ -39,7 +49,7 @@ type Store struct {
 // New constructs a Postgres-backed store whose live editing runs on
 // engine and which seals with keys.
 func New(pool *pgxpool.Pool, engine document.Engine, keys *seal.Keyring) *Store {
-	return &Store{pool: pool, engine: engine, keys: keys, held: document.NewHolder(document.MaxPiecesHeld), resting: map[keyNeed]time.Time{}}
+	return &Store{pool: pool, engine: engine, keys: keys, held: document.NewHolder(document.MaxPiecesHeld), opened: &pieceCache{}, shared: &shared{resting: map[keyNeed]time.Time{}}}
 }
 
 // reads answers the store's statements for one operation that runs
