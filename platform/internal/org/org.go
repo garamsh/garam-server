@@ -43,6 +43,10 @@ var (
 		"a team goes neither under itself nor under a team beneath it", nil)
 	ErrGroupTooDeep = errorx.NewWithCode(errorx.KindInvalidArgument, "group.too_deep",
 		"teams stand under one another five levels deep at most", nil)
+	// ErrGroupContact refuses a contact who could not receive the team's
+	// mail now, and one the caller may not see alike.
+	ErrGroupContact = errorx.NewWithCode(errorx.KindInvalidArgument, "group.contact_cannot_receive",
+		"a team's contact is a member of it who can receive its mail now", nil)
 	ErrGroupManagesPage = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.no_manager",
 		"a team that is the one to manage a page shared only to those listed is deleted after another person or team is made to manage it", nil)
 	ErrGroupNotFound         = errorx.New(errorx.KindNotFound, "group not found")

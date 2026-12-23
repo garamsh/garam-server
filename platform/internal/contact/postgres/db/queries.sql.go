@@ -11,10 +11,79 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteIntro = `-- name: DeleteIntro :exec
+DELETE FROM contact_intros WHERE org_grn = $1 AND entry_grn = $2
+`
+
+type DeleteIntroParams struct {
+	OrgGrn   string
+	EntryGrn string
+}
+
+func (q *Queries) DeleteIntro(ctx context.Context, arg DeleteIntroParams) error {
+	_, err := q.db.Exec(ctx, deleteIntro, arg.OrgGrn, arg.EntryGrn)
+	return err
+}
+
+const holdDeclaredBot = `-- name: HoldDeclaredBot :one
+SELECT true::boolean AS there FROM bot_declarations d JOIN instances n ON n.grn = d.instance_grn
+WHERE n.org_grn = $1 AND d.id = $2 AND d.kind = 'Bot' AND NOT d.tombstoned FOR SHARE OF d
+`
+
+type HoldDeclaredBotParams struct {
+	OrgGrn string
+	ID     string
+}
+
+func (q *Queries) HoldDeclaredBot(ctx context.Context, arg HoldDeclaredBotParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdDeclaredBot, arg.OrgGrn, arg.ID)
+	var there bool
+	err := row.Scan(&there)
+	return there, err
+}
+
+const holdMember = `-- name: HoldMember :one
+SELECT true::boolean AS there FROM org_members m
+WHERE m.org_grn = $1 AND m.user_grn = $2 FOR SHARE
+`
+
+type HoldMemberParams struct {
+	OrgGrn string
+	Grn    string
+}
+
+// Each of the three holds that whoever is introduced is there, against
+// what would end them, until the introduction is written.
+func (q *Queries) HoldMember(ctx context.Context, arg HoldMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdMember, arg.OrgGrn, arg.Grn)
+	var there bool
+	err := row.Scan(&there)
+	return there, err
+}
+
+const holdMembersBot = `-- name: HoldMembersBot :one
+SELECT true::boolean AS there FROM registered_bots b
+WHERE b.org_grn = $1 AND b.grn = $2 AND b.state = 'active' FOR SHARE
+`
+
+type HoldMembersBotParams struct {
+	OrgGrn string
+	Grn    string
+}
+
+func (q *Queries) HoldMembersBot(ctx context.Context, arg HoldMembersBotParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdMembersBot, arg.OrgGrn, arg.Grn)
+	var there bool
+	err := row.Scan(&there)
+	return there, err
+}
+
 const listDeclaredBots = `-- name: ListDeclaredBots :many
 SELECT p.grn, p.name, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role,
+       coalesce(i.about, '')::text AS intro,
        EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped
 FROM placed_bots p JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+    LEFT JOIN contact_intros i ON i.org_grn = p.org_grn AND i.entry_grn = p.grn
 WHERE p.org_grn = $1::text AND ($2::boolean OR p.id = ANY($3::text[]))
 `
 
@@ -28,6 +97,7 @@ type ListDeclaredBotsRow struct {
 	Grn     string
 	Name    string
 	Role    string
+	Intro   string
 	Stopped bool
 }
 
@@ -47,6 +117,7 @@ func (q *Queries) ListDeclaredBots(ctx context.Context, arg ListDeclaredBotsPara
 			&i.Grn,
 			&i.Name,
 			&i.Role,
+			&i.Intro,
 			&i.Stopped,
 		); err != nil {
 			return nil, err
@@ -114,12 +185,14 @@ func (q *Queries) ListExchanged(ctx context.Context, arg ListExchangedParams) ([
 }
 
 const listMembersBots = `-- name: ListMembersBots :many
-SELECT b.grn, b.name, b.owner_grn, u.nickname AS owner_name,
+SELECT b.grn, b.name, b.owner_grn, u.nickname AS owner_name, coalesce(i.about, '')::text AS intro,
        (m.suspended_at IS NOT NULL OR s.bot_grn IS NOT NULL)::boolean AS stopped
 FROM registered_bots b
     JOIN users u ON u.grn = b.owner_grn
     LEFT JOIN org_members m ON m.org_grn = b.org_grn AND m.user_grn = b.owner_grn
     LEFT JOIN bot_switch_offs s ON s.bot_grn = b.grn
+    LEFT JOIN contact_intros i ON i.org_grn = b.org_grn
+        AND i.entry_grn = replace(b.grn, '/iam/bot/reg-', '/iam/seat/')
 WHERE b.org_grn = $1 AND b.state = 'active'
   AND ($2::boolean OR b.grn = ANY($3::text[]) OR b.owner_grn = $4::text)
 `
@@ -136,6 +209,7 @@ type ListMembersBotsRow struct {
 	Name      string
 	OwnerGrn  string
 	OwnerName string
+	Intro     string
 	Stopped   bool
 }
 
@@ -161,6 +235,7 @@ func (q *Queries) ListMembersBots(ctx context.Context, arg ListMembersBotsParams
 			&i.Name,
 			&i.OwnerGrn,
 			&i.OwnerName,
+			&i.Intro,
 			&i.Stopped,
 		); err != nil {
 			return nil, err
@@ -218,8 +293,9 @@ func (q *Queries) ListMemberships(ctx context.Context, arg ListMembershipsParams
 }
 
 const listPeople = `-- name: ListPeople :many
-SELECT m.user_grn, u.nickname, (m.suspended_at IS NOT NULL)::boolean AS stopped
+SELECT m.user_grn, u.nickname, coalesce(i.about, '')::text AS intro, (m.suspended_at IS NOT NULL)::boolean AS stopped
 FROM org_members m JOIN users u ON u.grn = m.user_grn
+    LEFT JOIN contact_intros i ON i.org_grn = m.org_grn AND i.entry_grn = m.user_grn
 WHERE m.org_grn = $1 AND ($2::boolean OR m.user_grn = ANY($3::text[]))
 `
 
@@ -232,6 +308,7 @@ type ListPeopleParams struct {
 type ListPeopleRow struct {
 	UserGrn  string
 	Nickname string
+	Intro    string
 	Stopped  bool
 }
 
@@ -244,7 +321,12 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListP
 	var items []ListPeopleRow
 	for rows.Next() {
 		var i ListPeopleRow
-		if err := rows.Scan(&i.UserGrn, &i.Nickname, &i.Stopped); err != nil {
+		if err := rows.Scan(
+			&i.UserGrn,
+			&i.Nickname,
+			&i.Intro,
+			&i.Stopped,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -256,13 +338,16 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListP
 }
 
 const listTeams = `-- name: ListTeams :many
-SELECT grn, name, coalesce(parent_grn, '')::text AS parent_grn FROM groups WHERE org_grn = $1
+SELECT g.grn, g.name, coalesce(g.parent_grn, '')::text AS parent_grn, coalesce(i.about, '')::text AS about
+FROM groups g LEFT JOIN contact_intros i ON i.org_grn = g.org_grn AND i.entry_grn = g.grn
+WHERE g.org_grn = $1
 `
 
 type ListTeamsRow struct {
 	Grn       string
 	Name      string
 	ParentGrn string
+	About     string
 }
 
 func (q *Queries) ListTeams(ctx context.Context, orgGrn string) ([]ListTeamsRow, error) {
@@ -274,7 +359,12 @@ func (q *Queries) ListTeams(ctx context.Context, orgGrn string) ([]ListTeamsRow,
 	var items []ListTeamsRow
 	for rows.Next() {
 		var i ListTeamsRow
-		if err := rows.Scan(&i.Grn, &i.Name, &i.ParentGrn); err != nil {
+		if err := rows.Scan(
+			&i.Grn,
+			&i.Name,
+			&i.ParentGrn,
+			&i.About,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -283,4 +373,28 @@ func (q *Queries) ListTeams(ctx context.Context, orgGrn string) ([]ListTeamsRow,
 		return nil, err
 	}
 	return items, nil
+}
+
+const putIntro = `-- name: PutIntro :exec
+INSERT INTO contact_intros (org_grn, entry_grn, about, written_by, written_at)
+VALUES ($1, $2, $3, $4, now())
+ON CONFLICT (org_grn, entry_grn) DO UPDATE SET
+    about = EXCLUDED.about, written_by = EXCLUDED.written_by, written_at = EXCLUDED.written_at
+`
+
+type PutIntroParams struct {
+	OrgGrn    string
+	EntryGrn  string
+	About     string
+	WrittenBy string
+}
+
+func (q *Queries) PutIntro(ctx context.Context, arg PutIntroParams) error {
+	_, err := q.db.Exec(ctx, putIntro,
+		arg.OrgGrn,
+		arg.EntryGrn,
+		arg.About,
+		arg.WrittenBy,
+	)
+	return err
 }

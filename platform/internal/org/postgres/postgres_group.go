@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -126,22 +127,44 @@ func (s *Store) SearchGroups(ctx context.Context, orgGRN grn.GRN, n listfilter.N
 
 // UpdateGroup applies a GroupPatch and returns the updated Group.
 func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*org.Group, error) {
-	if p.Parent == nil {
+	if p.Parent == nil && p.Contact == nil && p.About == nil {
 		return updateGroup(ctx, s.q, g, p)
 	}
 	var out *org.Group
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		moved, err := moveGroup(ctx, q, g, *p.Parent)
+		if err := q.LockGroupPages(ctx, g.String()); err != nil {
+			return pgxerr.Classify(err, "update group", nil, nil)
+		}
+		row, err := q.GetGroup(ctx, g.String())
 		if err != nil {
+			return pgxerr.Classify(err, "update group", org.ErrGroupNotFound, nil)
+		}
+		if out, err = rowToGroup(row); err != nil {
 			return err
 		}
-		out = moved
-		if p.Name == nil && p.Roles == nil && p.Policies == nil {
-			return nil
+		if p.Name != nil || p.Roles != nil || p.Policies != nil {
+			if out, err = updateGroup(ctx, q, g, p); err != nil {
+				return err
+			}
 		}
-		out, err = updateGroup(ctx, q, g, p)
-		return err
+		if p.Parent != nil && *p.Parent != out.Parent {
+			if p.Readers != nil {
+				return p.Readers
+			}
+			if out, err = moveGroup(ctx, q, out, *p.Parent); err != nil {
+				return err
+			}
+		}
+		if p.Contact != nil {
+			if err := setContact(ctx, q, g, *p.Contact, p.Readers); err != nil {
+				return err
+			}
+		}
+		if p.About != nil {
+			return setGroupIntro(ctx, q, g, *p.About, p.By)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -149,30 +172,89 @@ func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*
 	return out, nil
 }
 
-// moveGroup puts the group under parent, or at the top where it is zero,
-// under the lock every change of the tree takes. It writes the group's
-// own row alone and no role of it, so the policy feed is told nothing
-// (ADR-0394 decision 17).
-func moveGroup(ctx context.Context, q *db.Queries, g, parent grn.GRN) (*org.Group, error) {
-	const op = "move group"
-	if err := q.LockGroupPages(ctx, g.String()); err != nil {
-		return nil, pgxerr.Classify(err, op, nil, nil)
-	}
-	row, err := q.GetGroup(ctx, g.String())
+// setContact names who receives the group's mail, nobody where contact
+// is empty. Where that is another than the one named, readers is the
+// answer, unless it is nil (ADR-0412 decision 1). The caller holds
+// LockGroupPages.
+func setContact(ctx context.Context, q *db.Queries, g grn.GRN, contact string, readers error) error {
+	const op = "set group contact"
+	faces, err := q.ListGroupFaces(ctx, []string{g.String()})
 	if err != nil {
-		return nil, pgxerr.Classify(err, op, org.ErrGroupNotFound, nil)
+		return pgxerr.Classify(err, op, nil, nil)
 	}
-	if !parent.IsZero() {
-		orgGRN, err := grn.Parse(row.OrgGrn)
+	named := ""
+	if len(faces) > 0 {
+		named = faces[0].ContactGrn
+	}
+	// Before whether they can receive, which one who may not name them is
+	// not told.
+	if contact != named && readers != nil {
+		return readers
+	}
+	if contact != "" {
+		receives, err := q.TeamContactReceives(ctx, db.TeamContactReceivesParams{GroupGrn: g.String(), ContactGrn: contact})
 		if err != nil {
-			return nil, errorx.Wrap(err, "group row org grn", errorx.KindInternal)
+			return pgxerr.Classify(err, op, nil, nil)
 		}
-		if err := checkPlace(ctx, q, op, orgGRN, g, parent); err != nil {
+		if !receives {
+			return org.ErrGroupContact
+		}
+	}
+	return pgxerr.Classify(q.SetGroupContact(ctx, db.SetGroupContactParams{
+		Grn: g.String(), ContactGrn: pgtype.Text{String: contact, Valid: contact != ""},
+		UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
+	}), op, nil, nil)
+}
+
+// setGroupIntro writes the group's introduction, or takes it away where
+// about is empty.
+func setGroupIntro(ctx context.Context, q *db.Queries, g grn.GRN, about string, by grn.GRN) error {
+	const op = "set group introduction"
+	if about == "" {
+		return pgxerr.Classify(q.DeleteGroupIntro(ctx, g.String()), op, nil, nil)
+	}
+	return pgxerr.Classify(q.SetGroupIntro(ctx, db.SetGroupIntroParams{
+		Grn: g.String(), About: about, WrittenBy: by.String(), WrittenAt: pgxtype.Timestamptz(time.Now().UTC()),
+	}), op, nil, nil)
+}
+
+// GroupFaces implements org.Store.
+func (s *Store) GroupFaces(ctx context.Context, groups ...grn.GRN) (map[grn.GRN]org.GroupFace, error) {
+	rows, err := s.q.ListGroupFaces(ctx, grnStrings(groups))
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list group faces", nil, nil)
+	}
+	out := make(map[grn.GRN]org.GroupFace, len(rows))
+	for _, row := range rows {
+		g, err := grn.Parse(row.Grn)
+		if err != nil {
+			return nil, errorx.Wrap(err, "group row grn", errorx.KindInternal)
+		}
+		face := org.GroupFace{About: row.About}
+		if row.ContactGrn != "" {
+			face.Contact = &org.GroupContact{ID: row.ContactGrn, Name: naming.OfPerson(row.PersonName), Receives: row.Receives}
+			if row.BotName != "" {
+				face.Contact.Name = naming.Shown(row.BotName)
+			}
+		}
+		out[g] = face
+	}
+	return out, nil
+}
+
+// moveGroup puts the group under parent, or at the top for a zero one.
+// The caller holds LockGroupPages. It writes the group's own row alone
+// and no role of it, so the policy feed is told nothing (ADR-0394
+// decision 17).
+func moveGroup(ctx context.Context, q *db.Queries, g *org.Group, parent grn.GRN) (*org.Group, error) {
+	const op = "move group"
+	if !parent.IsZero() {
+		if err := checkPlace(ctx, q, op, g.Organization, g.GRN, parent); err != nil {
 			return nil, err
 		}
 	}
-	row, err = q.MoveGroup(ctx, db.MoveGroupParams{
-		Grn: g.String(), ParentGrn: grnText(parent), UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
+	row, err := q.MoveGroup(ctx, db.MoveGroupParams{
+		Grn: g.GRN.String(), ParentGrn: grnText(parent), UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, op, org.ErrGroupNotFound, nil)

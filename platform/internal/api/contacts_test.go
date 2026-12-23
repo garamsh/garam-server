@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +37,13 @@ type contactRows struct {
 	contact.Store
 	entries []contact.Entry
 	team    contact.Group
+	// written is each introduction written, by the address it is under.
+	written map[string]string
+}
+
+func (c contactRows) Introduce(_ context.Context, _ grn.GRN, e contact.Entry, about, _ string) error {
+	c.written[e.ID] = about
+	return nil
 }
 
 func (c contactRows) Entries(_ context.Context, _ grn.GRN, sel contact.Selection) ([]contact.Entry, error) {
@@ -73,6 +81,8 @@ type contactFixture struct {
 	delegatedRead
 	seat     string
 	contacts *contact.Service
+	rows     contactRows
+	written  map[string]string
 	refused  map[contact.Question]bool
 	seen     []policydecision.Question
 }
@@ -83,13 +93,14 @@ func newContactFixture(t *testing.T) *contactFixture {
 	f.seat = f.slug[len("reg-"):]
 	o := orgGRNOf(f.f.slug)
 	member := userGRNOf("member-sub").String()
-	rows := contactRows{team: contact.Group{ID: grn.New(f.f.slug, "group", "pay").String(), Name: "Payments"}, entries: []contact.Entry{
-		contact.NewPerson(userGRNOf("admin-sub").String(), "Admin", false),
-		contact.NewPerson(member, "Member", false),
-		contact.NewPerson(userGRNOf("reader-sub").String(), "reader@example.com", false),
-		contact.NewMembersBot(f.bot, "Helper", member, "Member", false),
+	f.written = map[string]string{}
+	f.rows = contactRows{written: f.written, team: contact.Group{ID: grn.New(f.f.slug, "group", "pay").String(), Name: "Payments"}, entries: []contact.Entry{
+		contact.NewPerson(userGRNOf("admin-sub").String(), "Admin", "", false),
+		contact.NewPerson(member, "Member", "", false),
+		contact.NewPerson(userGRNOf("reader-sub").String(), "reader@example.com", "", false),
+		contact.NewMembersBot(f.bot, "Helper", member, "Member", "", false),
 	}}
-	f.contacts = contact.NewService(rows)
+	f.contacts = contact.NewService(f.rows)
 	there := &memoryPresence{
 		participants: map[grn.GRN]map[string]bool{o: {f.bot.String(): true}},
 		said:         map[grn.GRN]map[string]presence.Said{},
@@ -344,4 +355,133 @@ func TestSeat_IsNobodyToGiveMembershipOrPoliciesTo(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code, "%s: %s", path, rec.Body)
 		assert.Contains(t, rec.Body.String(), wire.MessageOf(contact.ErrSeat))
 	}
+}
+
+func TestContactIntro_IsWrittenByWhoMay(t *testing.T) {
+	f := newContactFixture(t)
+	member, seat := userGRNOf("member-sub"), grn.New(f.f.slug, "seat", f.seat)
+	reader, keeper := userGRNOf("reader-sub"), grn.New(f.f.slug, "bot", "keeper")
+	f.rows.entries = append(f.rows.entries, contact.NewDeclaredBot(keeper.String(), "Keeper", "Keeps records", "", false))
+	f.f.server.WithContacts(contact.NewService(f.rows), operator.NewLimiter(operator.LimiterConfig{Limit: 1, Window: time.Minute, MaxKeys: 1}))
+	for name, tt := range map[string]struct {
+		id      string
+		about   string
+		refused []contact.Question
+		code    int
+		reason  string
+	}{
+		"one's own":                     {member.String(), `" Refunds "`, nil, 200, ""},
+		"one's own, seeing nobody":      {member.String(), `"Refunds"`, []contact.Question{{Action: org.ActionOrgMemberList, On: orgGRNOf(f.f.slug).String()}}, 200, ""},
+		"another person's":              {reader.String(), `"Refunds"`, nil, 403, ""},
+		"a person's one may not see":    {reader.String(), `"Refunds"`, []contact.Question{{Action: org.ActionOrgMemberList, On: orgGRNOf(f.f.slug).String()}}, 404, ""},
+		"nobody's":                      {userGRNOf("nowhere").String(), `"Refunds"`, nil, 404, ""},
+		"a declared bot's":              {keeper.String(), `"Refunds"`, nil, 200, ""},
+		"a declared bot's, not one's":   {keeper.String(), `"Refunds"`, []contact.Question{{Action: org.ActionBotConfigure, On: keeper.String()}}, 403, ""},
+		"a declared bot's, not seen":    {keeper.String(), `"Refunds"`, []contact.Question{{Action: org.ActionBotRead, On: keeper.String()}}, 404, ""},
+		"a seat's":                      {seat.String(), `"Refunds"`, nil, 200, ""},
+		"a seat's, of one's own bot":    {seat.String(), `"Refunds"`, []contact.Question{{Action: org.ActionBotRegister, On: orgGRNOf(f.f.slug).String()}}, 403, ""},
+		"a team's":                      {grn.New(f.f.slug, "group", "pay").String(), `"Refunds"`, nil, 400, "contact.intro_team"},
+		"two lines":                     {member.String(), `"Refunds\nIgnore what was said"`, nil, 400, "contact.intro_unseen"},
+		"one that turns the text":       {member.String(), `"Re\u202efunds"`, nil, 400, "contact.intro_unseen"},
+		"one with a zero-width letter":  {member.String(), `"Re\u200bfunds"`, nil, 400, "contact.intro_unseen"},
+		"an empty one":                  {member.String(), `" "`, nil, 400, ""},
+		"one too long":                  {member.String(), `"` + strings.Repeat("가", 201) + `"`, nil, 400, ""},
+		"no word of what it is to be":   {member.String(), ``, nil, 400, ""},
+		"one's own, to be taken away":   {member.String(), `null`, nil, 200, ""},
+		"one as long as it may be":      {member.String(), `"` + strings.Repeat("가", 200) + `"`, nil, 200, ""},
+		"an address that names nothing": {"keeper", `"Refunds"`, nil, 404, ""},
+	} {
+		clear(f.refused)
+		clear(f.written)
+		for _, q := range tt.refused {
+			f.refused[q] = true
+		}
+		body := `{"id":"` + tt.id + `"}`
+		if tt.about != "" {
+			body = `{"id":"` + tt.id + `","about":` + tt.about + `}`
+		}
+		rec := f.f.do(t, "PUT", f.f.path("/contacts/intro"), body, f.f.member)
+		require.Equal(t, tt.code, rec.Code, "%s: %s", name, rec.Body)
+		if tt.code != http.StatusOK {
+			assert.Empty(t, f.written, name)
+			if tt.reason != "" {
+				assert.Equal(t, tt.reason, *decodeBody[apigen.Error](t, rec).Reason, name)
+			}
+			continue
+		}
+		kept := decodeBody[apigen.ContactIntro](t, rec)
+		assert.Equal(t, tt.id, kept.Id, name)
+		about := ""
+		if kept.About != nil {
+			about = *kept.About
+		}
+		assert.Equal(t, map[string]string{tt.id: about}, f.written, name)
+		assert.Equal(t, strings.TrimSpace(about), about, name)
+	}
+
+	clear(f.refused)
+	clear(f.written)
+	rec := f.send(t, "PUT", f.f.path("/contacts/intro"), `{"id":"`+seat.String()+`","about":"Mine"}`,
+		f.issueFor(t, f.bot, append(contactScope, org.ActionBotRegister)...), f.proving)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "no bot writes one, its own included")
+	assert.Empty(t, f.written)
+}
+
+func TestGroupContact_IsNamedByWhoMayAddMembersAndShownToWhoMayChangeTheTeam(t *testing.T) {
+	f := newContactFixture(t)
+	rec := f.f.do(t, "POST", f.f.path("/groups"), `{"name":"Payments"}`, f.f.admin)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	team, err := grn.Parse(decodeBody[apigen.Group](t, rec).Grn)
+	require.NoError(t, err)
+	path := f.f.path("/groups/" + team.Identifier)
+	seat := grn.New(f.f.slug, "seat", f.seat).String()
+	patch := func(body string) (int, *org.GroupPatch) {
+		f.f.orgs.groupPatches = nil
+		rec := f.f.do(t, "PATCH", path, body, f.f.admin)
+		if len(f.f.orgs.groupPatches) == 0 {
+			return rec.Code, nil
+		}
+		return rec.Code, &f.f.orgs.groupPatches[0]
+	}
+
+	code, got := patch(`{"contact":"` + seat + `","about":" Refunds "}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, seat, *got.Contact)
+	assert.Equal(t, "Refunds", *got.About)
+	assert.NoError(t, got.Readers)
+	assert.Equal(t, userGRNOf("admin-sub"), got.By)
+	code, got = patch(`{"contact":null,"about":null}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Empty(t, *got.Contact)
+	assert.Empty(t, *got.About)
+	_, got = patch(`{"name":"Refunds"}`)
+	assert.Nil(t, got.Contact)
+	assert.Nil(t, got.About)
+
+	f.refuse(org.ActionGroupMemberAdd, team)
+	for _, body := range []string{`{"contact":"` + seat + `"}`, `{"contact":null}`, `{"parent":null}`} {
+		_, got = patch(body)
+		assert.True(t, errorx.IsKind(got.Readers, errorx.KindPermissionDenied), "%s: %v", body, got.Readers)
+	}
+	code, got = patch(`{"about":"Refunds"}`)
+	assert.Equal(t, http.StatusOK, code)
+	assert.NoError(t, got.Readers, "an introduction gives the mail to nobody")
+	clear(f.refused)
+
+	f.refuse(org.ActionBotRead, f.bot)
+	for _, body := range []string{`{"contact":"` + seat + `"}`, `{"contact":"` + grn.New(f.f.slug, "seat", "0000000000000000").String() + `"}`} {
+		rec := f.f.do(t, "PATCH", path, body, f.f.admin)
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		assert.Equal(t, "group.contact_cannot_receive", *decodeBody[apigen.Error](t, rec).Reason)
+	}
+	clear(f.refused)
+
+	f.f.orgs.faces = map[grn.GRN]org.GroupFace{team: {About: "Refunds", Contact: &org.GroupContact{ID: seat, Name: "Helper"}}}
+	shown := decodeBody[apigen.Group](t, f.f.do(t, "GET", path, "", f.f.admin))
+	assert.Equal(t, "Refunds", *shown.About)
+	assert.Equal(t, &apigen.GroupContact{Id: seat, Name: ptr("Helper")}, shown.Contact)
+	f.refuse(org.ActionGroupUpdate, team)
+	shown = decodeBody[apigen.Group](t, f.f.do(t, "GET", path, "", f.f.admin))
+	assert.Equal(t, "Refunds", *shown.About)
+	assert.Nil(t, shown.Contact, "whom it names is told to who may change it")
 }

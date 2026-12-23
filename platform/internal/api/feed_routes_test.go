@@ -32,6 +32,7 @@ const relayed = "relayed to the policy service, which stores it in the call"
 // below until its author has read what its write raises in the outbox
 // (ADR-0165 item 1) and said whether it waits.
 var feedClassification = map[string]string{
+	"putContactIntro":      "feeds nothing: an introduction is the platform's own row (ADR-0394)",
 	"assignTaskToMyBot":    "feeds nothing: the errands are the platform's own rows (ADR-0395)",
 	"releaseTaskFromMyBot": "feeds nothing: the errands are the platform's own rows (ADR-0395)",
 	"restartMyErrand":      "feeds nothing: the errands are the platform's own rows (ADR-0395)",
