@@ -55,6 +55,8 @@ connector is `garamsh/garam-bot-operator`'s interface
   read when it was pressed
   ([ADR-0404](./adr/0404-a-personal-bot-is-named-to-people-by-its-display-name-and-an-errand-keeps-the-name-read-when-it-was-pressed.md),
   [garam ADR-0401](https://github.com/garamsh/garam/blob/082ac962ff16986c8827012a25f0257502dc38fd/docs/architecture/adr/0401-a-personal-bots-record-holds-a-display-name-which-is-what-people-read-as-the-bots-name-and-decides-nothing.md)).
+  `look` names the parts the bot is drawn with, set and kept in the same
+  way ([garam ADR-0403](https://github.com/garamsh/garam/blob/b412706d0890142373ec8ea2e8835b325ff1f660/docs/architecture/adr/0403-a-personal-bots-record-holds-the-look-it-is-drawn-with-as-names-of-parts-and-an-errand-keeps-it-as-picked.md)).
   The first PC that declares its name takes a record that names none,
   and a request that does not name the record's PC neither deletes it
   nor declares over it (`bot.other_pc`). A declared bot's GRN

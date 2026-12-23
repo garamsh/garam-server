@@ -10,7 +10,7 @@ FOR SHARE;
 -- name: HoldErrandBot :one
 -- A personal bot of the person, held against its deletion and its
 -- switch. Its name is the one people read (garam ADR-0401).
-SELECT coalesce(display_name, name)::text AS name, switched_off_at FROM personal_bots
+SELECT coalesce(display_name, name)::text AS name, look, switched_off_at FROM personal_bots
 WHERE grn = @bot_grn AND owner_grn = @owner_grn
 FOR SHARE;
 
@@ -30,8 +30,8 @@ SELECT * FROM cowork_errands WHERE node_id = ANY(@nodes::uuid[]) AND state <> 'o
 SELECT count(*) FROM cowork_errands WHERE owner_grn = @owner_grn AND state <> 'over';
 
 -- name: InsertErrand :exec
-INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name)
-VALUES (@owner_grn, @id, @org_grn, @node_id, @bot_grn, @bot_name);
+INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name, bot_look)
+VALUES (@owner_grn, @id, @org_grn, @node_id, @bot_grn, @bot_name, sqlc.narg('bot_look'));
 
 -- name: EndErrand :execrows
 UPDATE cowork_errands SET state = 'over', since = now(), over_why = @why::text
