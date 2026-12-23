@@ -4,12 +4,12 @@ import { BotLookAvatar } from "@/components/bot-look-avatar";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import type { PersonalBot } from "@/features/orgs";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { BotsEmpty } from "@garam/design/bots/empty.tsx";
 import { PlaceTag } from "@garam/design/bots/profile.tsx";
 import { BotsTable } from "@garam/design/bots/table.tsx";
 
 import { BotWords } from "../../_components/bot-words";
-import { EmptyState } from "../../_components/empty-state";
-import { PageHeader } from "../../_components/page-header";
+import { ScreenPage } from "../../_components/screen-page";
 import { useMyBots } from "./use-my-bots";
 
 const STATES = {
@@ -50,18 +50,14 @@ export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
     };
   });
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={t("shell.menu.mybots")} count={bots.length} />
+    <ScreenPage title={t("shell.menu.mybots")} count={bots.length}>
       {bots.length === 0 ? (
-        <EmptyState
-          title={t("shell.mybots.none")}
-          description={t("shell.mybots.howto")}
-        />
+        <BotsEmpty line={t("shell.mybots.howto")} />
       ) : (
         <BotWords>
           <BotsTable groups={[{ rows }]} />
         </BotWords>
       )}
-    </div>
+    </ScreenPage>
   );
 }

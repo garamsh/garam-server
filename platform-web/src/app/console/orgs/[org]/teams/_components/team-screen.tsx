@@ -23,6 +23,7 @@ import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { orgHref } from "../../../../_components/navigation";
+import { OpenMenu } from "../../../../_components/tasks/open-menu";
 
 async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   const found = await answer;
@@ -134,6 +135,7 @@ export function TeamScreen({
       t: (word: Word, values) => translate(`teams.w.${word}`, values),
       why: (error) => (error instanceof Error ? error.message : String(error)),
       looks: new Map(),
+      menu: <OpenMenu />,
       access: (to) =>
         router.push(`${base}/${encodeURIComponent(to.id)}/access`),
     }),

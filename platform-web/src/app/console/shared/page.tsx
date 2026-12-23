@@ -9,7 +9,7 @@ import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../_components/api-unreachable";
 import { EmptyState } from "../_components/empty-state";
-import { PageHeader } from "../_components/page-header";
+import { ScreenPage } from "../_components/screen-page";
 
 /** Head metadata for the shared pages route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,19 +25,17 @@ export default async function SharedWithMePage() {
   const locale = await readLocale();
   const t = translator(locale);
   const read = await lookupSharedWithMe();
-  const header = <PageHeader title={t("shell.menu.documents")} />;
+  const title = t("shell.menu.documents");
   if (read.status !== "ok") {
     return (
-      <div className="flex flex-col gap-6">
-        {header}
+      <ScreenPage title={title}>
         <ApiUnreachable subject={t("cowork.sharedWithMe.subject")} />
-      </div>
+      </ScreenPage>
     );
   }
   const pages = read.data.pages;
   return (
-    <div className="flex flex-col gap-6">
-      {header}
+    <ScreenPage title={title}>
       {pages.length === 0 ? (
         <EmptyState icon={Share2} title={t("cowork.sharedWithMe.none")} />
       ) : (
@@ -65,6 +63,6 @@ export default async function SharedWithMePage() {
           ))}
         </ul>
       )}
-    </div>
+    </ScreenPage>
   );
 }

@@ -13,7 +13,6 @@ export const teamsScreenKo: typeof teamsScreenEn = {
   "teams.w.team.add.choose": "고르기",
   "teams.w.team.add.title": "{name}에 추가",
   "teams.w.team.add.who": "누구",
-  "teams.w.team.all.bots": "봇 전체 보기",
   "teams.w.team.back": "{name}(으)로 돌아가기",
   "teams.w.team.botsUnread": "봇을 읽지 못했습니다",
   "teams.w.team.cancel": "취소",

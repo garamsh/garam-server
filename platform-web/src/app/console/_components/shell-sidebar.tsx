@@ -207,7 +207,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
     reported &&
     chats === undefined &&
     location.kind === "org" &&
-    entryOf(location.section.segment)?.id === "chat";
+    entryOf(location.section.segment, role)?.id === "chat";
 
   const row = (entry: ShellEntry): MenuRow => {
     const shown = shownItems(entry, role, hidden);
@@ -216,7 +216,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
     const open =
       segment === null
         ? location.kind === entry.id
-        : entryOf(segment)?.id === entry.id;
+        : entryOf(segment, role)?.id === entry.id;
     const unfolded = open && sublist !== null && org !== null;
     const label = t(entry.label);
     const add =
@@ -392,7 +392,6 @@ const WORDS: Record<Word, MessageKey> = {
   "menu.documents": "shell.menu.documents",
   "menu.inbox": "shell.menu.inbox",
   "menu.mybots": "shell.menu.mybots",
-  "menu.store": "store.rail",
   "menu.teams": "shell.menu.teams",
   "shell.home": "shell.orgHome",
   "shell.joinOrg": "shell.addOrg",
@@ -461,7 +460,6 @@ function SidebarContent({
               {location.kind === "org" && <PresenceBeat org={location.org} />}
             </>
           }
-          store={{ href: "/console/store", onSelect: onNavigate }}
           settings={<AppSettingsMenu />}
         />
       </MenuProvider>
@@ -481,7 +479,7 @@ function useKept({ orgs, nickname, chosen }: Props): Props {
 /**
  * The console's one sidebar (ADR-0355): the organization and the way
  * to another at its top, search, the organization's menu as a tree, and
- * the account, the store and the app's settings at its foot. It stands
+ * the account and the app's settings at its foot. It stands
  * beside the page from 768 pixels up; below that the top bar opens it
  * as a sheet.
  */

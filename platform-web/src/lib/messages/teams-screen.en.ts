@@ -13,7 +13,6 @@ export const teamsScreenEn = {
   "teams.w.team.add.choose": "Choose",
   "teams.w.team.add.title": "Add to {name}",
   "teams.w.team.add.who": "Who",
-  "teams.w.team.all.bots": "All bots",
   "teams.w.team.back": "Back to {name}",
   "teams.w.team.botsUnread": "Couldn’t read the bots",
   "teams.w.team.cancel": "Cancel",
