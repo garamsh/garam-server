@@ -220,7 +220,9 @@ func serviceEnv(t *testing.T) (addr, caFile, keyFile, issuer string) {
 
 // deliverAll sends the feed until the outbox is empty, and fails if
 // the service refuses any of it, since the state would not have
-// arrived.
+// arrived. A pass delivers nothing while another holds the feed, as the
+// loop a test runs beside this one does, so an empty pass waits for the
+// holder's to end and is not a try that found the outbox stuck.
 func deliverAll(t *testing.T, p *pgxpool.Pool, store *feedpg.Store, sender policyfeed.Sender) {
 	t.Helper()
 	for range 50 {
@@ -231,6 +233,10 @@ func deliverAll(t *testing.T, p *pgxpool.Pool, store *feedpg.Store, sender polic
 		require.Empty(t, result.ScopedSetAside, "the service refused a scoped role link")
 		if len(outboxMarks(t, p)) == 0 {
 			return
+		}
+		if result.Marks == 0 {
+			_, err = p.Exec(context.Background(), `SELECT enabled FROM policy_feed FOR UPDATE`)
+			require.NoError(t, err)
 		}
 	}
 	t.Fatal("the outbox did not empty")

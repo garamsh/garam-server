@@ -4,14 +4,18 @@
 #![cfg(test)]
 
 mod caller_tokens;
+mod held;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use caller_tokens::*;
 use cedar_policy::EntityUid;
-use decision::{Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource};
+use decision::{
+    BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource,
+};
 use entity::{Applied, EntityChange as StoreChange, Error};
+use held::Held;
 use manifest::Writer;
 use serde_json::json;
 use server::proto::entity_change::Operation;
@@ -48,6 +52,14 @@ impl EntitySource for Counting {
             entities: self.engine.entities(json!([]))?,
             org: None,
         })
+    }
+}
+
+impl BatchSource for Counting {
+    type Held = Held<Self>;
+
+    async fn hold(&self, named: &[EntityUid]) -> Result<Held<Self>, Cause> {
+        Ok(Held::of(self.clone(), named))
     }
 }
 
