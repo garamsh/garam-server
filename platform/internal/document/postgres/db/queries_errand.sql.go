@@ -14,7 +14,7 @@ import (
 const askErrand = `-- name: AskErrand :one
 UPDATE cowork_errands SET state = 'asking', since = now()
 WHERE owner_grn = $1 AND id = $2 AND state = 'working' AND runs = $3
-RETURNING owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over
+RETURNING owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look
 `
 
 type AskErrandParams struct {
@@ -48,6 +48,7 @@ func (q *Queries) AskErrand(ctx context.Context, arg AskErrandParams) (CoworkErr
 		&i.GoneAt,
 		&i.LeftAt,
 		&i.StartOver,
+		&i.BotLook,
 	)
 	return i, err
 }
@@ -461,7 +462,7 @@ func (q *Queries) ErrandWaits(ctx context.Context, arg ErrandWaitsParams) (bool,
 }
 
 const errandsOfPC = `-- name: ErrandsOfPC :many
-SELECT e.owner_grn, e.id, e.org_grn, e.node_id, e.bot_grn, e.bot_name, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.gone_at, e.left_at, e.start_over FROM cowork_errands e JOIN orgs o ON o.grn = e.org_grn AND o.errands
+SELECT e.owner_grn, e.id, e.org_grn, e.node_id, e.bot_grn, e.bot_name, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.gone_at, e.left_at, e.start_over, e.bot_look FROM cowork_errands e JOIN orgs o ON o.grn = e.org_grn AND o.errands
 WHERE e.owner_grn = $1
   AND (e.state = 'waiting' AND EXISTS (
         SELECT 1 FROM personal_bots b WHERE b.grn = e.bot_grn AND b.owner_grn = e.owner_grn AND b.pc = $2::text)
@@ -506,6 +507,7 @@ func (q *Queries) ErrandsOfPC(ctx context.Context, arg ErrandsOfPCParams) ([]Cow
 			&i.GoneAt,
 			&i.LeftAt,
 			&i.StartOver,
+			&i.BotLook,
 		); err != nil {
 			return nil, err
 		}
@@ -518,7 +520,7 @@ func (q *Queries) ErrandsOfPC(ctx context.Context, arg ErrandsOfPCParams) ([]Cow
 }
 
 const getErrand = `-- name: GetErrand :one
-SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over FROM cowork_errands WHERE owner_grn = $1 AND id = $2
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look FROM cowork_errands WHERE owner_grn = $1 AND id = $2
 `
 
 type GetErrandParams struct {
@@ -550,6 +552,7 @@ func (q *Queries) GetErrand(ctx context.Context, arg GetErrandParams) (CoworkErr
 		&i.GoneAt,
 		&i.LeftAt,
 		&i.StartOver,
+		&i.BotLook,
 	)
 	return i, err
 }
@@ -608,7 +611,7 @@ WHERE e.owner_grn = $1 AND e.id = $2 AND e.bot_grn = $3 AND e.state = 'working' 
   AND e.session_id = $5::uuid AND e.run_key = $6::text
   AND e.heard_at > now() - make_interval(secs => $7::int)
   AND o.grn = e.org_grn AND o.errands
-RETURNING e.owner_grn, e.id, e.org_grn, e.node_id, e.bot_grn, e.bot_name, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.gone_at, e.left_at, e.start_over
+RETURNING e.owner_grn, e.id, e.org_grn, e.node_id, e.bot_grn, e.bot_name, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.gone_at, e.left_at, e.start_over, e.bot_look
 `
 
 type HearErrandParams struct {
@@ -655,12 +658,13 @@ func (q *Queries) HearErrand(ctx context.Context, arg HearErrandParams) (CoworkE
 		&i.GoneAt,
 		&i.LeftAt,
 		&i.StartOver,
+		&i.BotLook,
 	)
 	return i, err
 }
 
 const holdErrand = `-- name: HoldErrand :one
-SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over FROM cowork_errands WHERE owner_grn = $1 AND id = $2 FOR UPDATE
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look FROM cowork_errands WHERE owner_grn = $1 AND id = $2 FOR UPDATE
 `
 
 type HoldErrandParams struct {
@@ -692,12 +696,13 @@ func (q *Queries) HoldErrand(ctx context.Context, arg HoldErrandParams) (CoworkE
 		&i.GoneAt,
 		&i.LeftAt,
 		&i.StartOver,
+		&i.BotLook,
 	)
 	return i, err
 }
 
 const holdErrandBot = `-- name: HoldErrandBot :one
-SELECT coalesce(display_name, name)::text AS name, switched_off_at FROM personal_bots
+SELECT coalesce(display_name, name)::text AS name, look, switched_off_at FROM personal_bots
 WHERE grn = $1 AND owner_grn = $2
 FOR SHARE
 `
@@ -709,6 +714,7 @@ type HoldErrandBotParams struct {
 
 type HoldErrandBotRow struct {
 	Name          string
+	Look          []byte
 	SwitchedOffAt pgtype.Timestamptz
 }
 
@@ -717,7 +723,7 @@ type HoldErrandBotRow struct {
 func (q *Queries) HoldErrandBot(ctx context.Context, arg HoldErrandBotParams) (HoldErrandBotRow, error) {
 	row := q.db.QueryRow(ctx, holdErrandBot, arg.BotGrn, arg.OwnerGrn)
 	var i HoldErrandBotRow
-	err := row.Scan(&i.Name, &i.SwitchedOffAt)
+	err := row.Scan(&i.Name, &i.Look, &i.SwitchedOffAt)
 	return i, err
 }
 
@@ -769,8 +775,8 @@ func (q *Queries) HoldErrandSession(ctx context.Context, arg HoldErrandSessionPa
 }
 
 const insertErrand = `-- name: InsertErrand :exec
-INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name, bot_look)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertErrandParams struct {
@@ -780,6 +786,7 @@ type InsertErrandParams struct {
 	NodeID   pgtype.UUID
 	BotGrn   string
 	BotName  string
+	BotLook  []byte
 }
 
 func (q *Queries) InsertErrand(ctx context.Context, arg InsertErrandParams) error {
@@ -790,6 +797,7 @@ func (q *Queries) InsertErrand(ctx context.Context, arg InsertErrandParams) erro
 		arg.NodeID,
 		arg.BotGrn,
 		arg.BotName,
+		arg.BotLook,
 	)
 	return err
 }
@@ -980,7 +988,7 @@ func (q *Queries) LetErrandPage(ctx context.Context, arg LetErrandPageParams) er
 }
 
 const liveErrands = `-- name: LiveErrands :many
-SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over FROM cowork_errands WHERE node_id = ANY($1::uuid[]) AND state <> 'over'
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look FROM cowork_errands WHERE node_id = ANY($1::uuid[]) AND state <> 'over'
 `
 
 func (q *Queries) LiveErrands(ctx context.Context, nodes []pgtype.UUID) ([]CoworkErrand, error) {
@@ -1013,6 +1021,7 @@ func (q *Queries) LiveErrands(ctx context.Context, nodes []pgtype.UUID) ([]Cowor
 			&i.GoneAt,
 			&i.LeftAt,
 			&i.StartOver,
+			&i.BotLook,
 		); err != nil {
 			return nil, err
 		}
@@ -1025,7 +1034,7 @@ func (q *Queries) LiveErrands(ctx context.Context, nodes []pgtype.UUID) ([]Cowor
 }
 
 const liveErrandsOfOwner = `-- name: LiveErrandsOfOwner :many
-SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over FROM cowork_errands WHERE owner_grn = $1 AND state <> 'over' ORDER BY made_at, id
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look FROM cowork_errands WHERE owner_grn = $1 AND state <> 'over' ORDER BY made_at, id
 `
 
 func (q *Queries) LiveErrandsOfOwner(ctx context.Context, ownerGrn string) ([]CoworkErrand, error) {
@@ -1058,6 +1067,7 @@ func (q *Queries) LiveErrandsOfOwner(ctx context.Context, ownerGrn string) ([]Co
 			&i.GoneAt,
 			&i.LeftAt,
 			&i.StartOver,
+			&i.BotLook,
 		); err != nil {
 			return nil, err
 		}
@@ -1201,7 +1211,7 @@ UPDATE cowork_errands
 SET state = 'working', since = now(), runs = runs + 1, session_id = $1::uuid, run_key = $2::text,
     heard_at = now(), conversation = $3::int, fresh = $4, stopped_why = NULL, start_over = false
 WHERE owner_grn = $5 AND id = $6
-RETURNING owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over
+RETURNING owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at, start_over, bot_look
 `
 
 type TakeErrandParams struct {
@@ -1244,6 +1254,7 @@ func (q *Queries) TakeErrand(ctx context.Context, arg TakeErrandParams) (CoworkE
 		&i.GoneAt,
 		&i.LeftAt,
 		&i.StartOver,
+		&i.BotLook,
 	)
 	return i, err
 }

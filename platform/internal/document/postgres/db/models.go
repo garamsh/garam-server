@@ -47,4 +47,5 @@ type CoworkErrand struct {
 	GoneAt       pgtype.Timestamptz
 	LeftAt       pgtype.Timestamptz
 	StartOver    bool
+	BotLook      []byte
 }
