@@ -26,6 +26,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -49,7 +51,7 @@ const secret = "zqsecretqz"
 var sealedTables = []string{
 	"cowork_nodes", "cowork_node_versions", "cowork_files", "cowork_live_states", "cowork_live_updates",
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
-	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_blobs",
+	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_errand_questions", "cowork_errand_answers", "cowork_blobs",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
@@ -71,6 +73,27 @@ type sealedWorld struct {
 	sent   string
 	files  documentpg.Files
 	keeper grn.GRN
+}
+
+// asksOnAnErrand has a personal bot of Bob's ask him something on the
+// task page and be answered.
+func (w sealedWorld) asksOnAnErrand(page string) {
+	w.t.Helper()
+	ctx := context.Background()
+	bob := w.sender.String()
+	// An errand's row outlives the organization of a run before.
+	execSQL(w.t, w.pool, `DELETE FROM cowork_errands WHERE owner_grn = $1`, bob)
+	scout, _, err := botrecord.DeclarePersonal(ctx, botrecordpg.New(w.pool), w.sender, botrecord.Declaration{Name: "Scout", PC: errandDesk})
+	require.NoError(w.t, err)
+	run := runWorld{errandWorld: errandWorld{taskWorld: taskWorld{t: w.t, liveWorld: liveWorld{w: w.registrationWorld, store: w.store}, bob: bob}}}
+	session := run.session()
+	run.laptop = session
+	require.NoError(w.t, run.assign(page, run.draft(page, scout.GRN)))
+	_, err = run.take(*run.task(page).Errand, session, runKey("a"))
+	require.NoError(w.t, err)
+	word := run.word(*run.task(page).Errand, 1, session, runKey("a"))
+	require.NoError(w.t, run.asks(word, page, document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{Text: secret + " asked"}}))
+	require.NoError(w.t, run.answer(page, document.ErrandAnswer{Words: secret + " answered"}))
 }
 
 func newSealedWorld(t *testing.T, name string) sealedWorld {
@@ -158,6 +181,7 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	last, err := w.store.Moves(ctx, w.org, task.ID, "", 1)
 	require.NoError(t, err)
 	require.NoError(t, w.store.MoveTask(ctx, w.org, bob, task.ID, document.TaskStep{Move: cowork.MoveTake, Over: last[0].ID, Note: secret + " move"}))
+	w.asksOnAnErrand(task.ID)
 
 	file, err := w.store.CreateNode(ctx, w.org, ada, document.NodeDraft{Title: secret + ".txt", Kind: document.NodeFile})
 	require.NoError(t, err)
@@ -240,6 +264,9 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	for i := range tasks {
 		tasks[i].Node.Size = 0
 	}
+	if err == nil {
+		err = store.ReadErrandQuestions(ctx, w.org, tasks)
+	}
 	keep("tasks", tasks, err)
 	moves, err := store.Moves(ctx, w.org, w.task, "", 10)
 	keep("moves", moves, err)
@@ -301,7 +328,7 @@ func TestCoworkSealing_NoTableHoldsWhatAPageSays(t *testing.T) {
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_nodes WHERE links <> '{}'`), "a link names a page in plaintext")
 
 	before := w.everything(w.store)
-	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move"} {
+	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move", " asked", " answered"} {
 		assert.Contains(t, before, secret+said, "the store opens what it sealed")
 	}
 	require.NoError(t, w.store.Unseal(context.Background()))
@@ -935,7 +962,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	execSQL(t, p, `INSERT INTO cowork_nodes (id, org_grn, title, body, kind, author_grn, editor_grn, size, position)
 		VALUES ($1, $2, 'Written before', 'as it was', 'page', $3, $3, 0, 'a')`, old, acme.String(), ada)
 	execSQL(t, p, `INSERT INTO cowork_files (node_id, media_type, data) VALUES ($1, 'text/plain', 'kept')`, old)
-	require.NoError(t, m.Migrate(194), "the store is that of the last migration")
+	require.NoError(t, m.Migrate(errandWritesMigration), "the store is that of the last migration")
 
 	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
 	page, err := store.Node(ctx, acme, old)
@@ -948,7 +975,7 @@ func TestMigration000186_GoesBackOnlyOnceEveryRowIsUnsealed(t *testing.T) {
 	require.Error(t, err, "the way back stops while a row is sealed")
 	assert.Contains(t, err.Error(), "garam cowork unseal")
 	require.NoError(t, m.Force(186))
-	require.NoError(t, m.Migrate(189), "back to the server that unseals")
+	require.NoError(t, m.Migrate(errandWritesMigration), "back to the server that unseals")
 	require.NoError(t, store.Unseal(ctx))
 	require.NoError(t, m.Migrate(185))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_nodes n JOIN cowork_files f ON f.node_id = n.id

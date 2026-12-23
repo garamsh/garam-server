@@ -118,9 +118,12 @@ engines differed is retired.
 
 **A batch of questions is one read of the policies**
 ([ADR-0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)):
-`Evaluations` reads an organization's policies at the first question
-that needs them and composes them once for the rest of the batch, and
-decides several questions at a time, answering in the order asked.
+`Evaluations` reads the entities of every question first, then an
+organization's policies once, composed once for the whole batch, and
+takes several questions at a time, answering in the order asked. No
+question is decided by policies older than its entities: the platform
+delivers a page's restriction before the page, so whoever finds the
+page finds it restricted.
 Nothing is kept past the request, so a write the service has answered
 is read by the next one. Each question still reads its own entities,
 by index lookups alone.
@@ -234,8 +237,14 @@ adds `repo.run`, `repo.release` and `repo.delete`, which covers a
 restore, each asked of a whole repository with no `path` and held by
 owners and administrators, and `org.delete`, held by owners alone.
 [ADR-0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
-adds `repo.propose`, asked and held as `repo.release` is. The
-platform's role table holds the ten actions. **Not built:**
+adds `repo.propose`, asked and held as `repo.release` is.
+[ADR-0407](./adr/0407-codehub-asks-to-pull-and-push-images-and-to-keep-secrets-and-no-bot-asks-for-secrets.md)
+adds `repo.image_pull`, held as `repo.read` is, and `repo.image_push`
+and `repo.secrets`, held as `repo.write` is, each asked with no `path`.
+No bot's token carries `repo.secrets`: the platform refuses a scope
+naming an action of its one list of those no bot may ask. A verb may
+hold `_`. The platform's role table holds the thirteen actions.
+**Not built:**
 codehub's outbox with a sequence per entity, which feeds its
 repositories, and the runner as an `Iam::Bot` that codehub registers
 and that holds no role by default.
@@ -1243,7 +1252,7 @@ decides where each part is read.
   (ADR-0394 decision 17). `policy_entity_state` answers no parent team,
   so a role or a share given to a team reaches its own members and none
   beneath.
-- **A personal bot under an errand, not yet its questions**
+- **A personal bot under an errand**
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
   The policy service holds no entity for a personal bot and goes on
   refusing it as an actor. A token that names an errand is asked as the
@@ -1254,11 +1263,14 @@ decides where each part is read.
   forbids to keep its pages from members' own bots, or turns off whole
   with the switch `errands`. A page is read under it only where every
   reader of the task's page may read it, and a write is made only where
-  its readers may read every page the conversation has read. The
-  platform compares them by the pages' shares, lists and links. Where
-  the organization has an active permit or guardrail that is no page's
-  share, the platform asks for each reader, 1,000 at most, and where
-  there are more no page is covered. It learns of one by
+  its readers may read every page the conversation has read, but for
+  what the owner let that errand have, for the readers they were shown.
+  The owner answers in their own session, and is asked
+  `iam:document.read` and `iam:document.errand` of a page they let it
+  read. The platform compares them by the pages' shares, lists and
+  links. Where the organization has an active permit or guardrail that
+  is no page's share, the platform asks for each reader, 1,000 at most,
+  and where there are more no page is covered. It learns of one by
   `AnyPolicyDecides`, a yes or a no that the policy service gives the
   platform alone and that no route passes on.
 - **Decided, not built: what lets a bot manage other bots**

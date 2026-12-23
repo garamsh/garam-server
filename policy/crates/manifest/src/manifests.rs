@@ -406,10 +406,11 @@ pub fn is_slug(text: &str) -> bool {
 }
 
 /// The type of an action id `<type>.<verb>` or `<type>.*`: the slug
-/// before its one dot. A role group has none.
+/// before its one dot. A role group has none. A verb may hold `_`
+/// besides what a slug holds (ADR-0407).
 fn action_type(id: &str) -> Option<&str> {
     let (kind, verb) = id.split_once('.')?;
-    (is_slug(kind) && (verb == "*" || is_slug(verb))).then_some(kind)
+    (is_slug(kind) && (verb == "*" || is_slug(&verb.replace('_', "-")))).then_some(kind)
 }
 
 /// `<type>.<verb>`, the group `<type>.*`, or the role group

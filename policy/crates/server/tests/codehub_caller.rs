@@ -203,7 +203,7 @@ async fn a_member_reads_a_fed_repository_and_an_administrator_writes_it(pool: Pg
 
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn codehub_asks_to_run_release_propose_and_delete_and_only_an_owner_deletes_the_organization(
+async fn codehub_asks_to_run_release_propose_images_secrets_and_delete_and_only_an_owner_deletes_the_organization(
     pool: PgPool,
 ) {
     seed(&pool).await;
@@ -223,6 +223,18 @@ async fn codehub_asks_to_run_release_propose_and_delete_and_only_an_owner_delete
         (LEE, "codehub:repo.propose", REPO, false),
         (ADA, "codehub:repo.propose", ORG, true),
         (ADA, "codehub:repo.release", ORG, true),
+        (OWNER, "codehub:repo.image_pull", REPO, true),
+        (ADA, "codehub:repo.image_pull", REPO, true),
+        (LEE, "codehub:repo.image_pull", REPO, true),
+        (ADA, "codehub:repo.image_pull", ORG, true),
+        (OWNER, "codehub:repo.image_push", REPO, true),
+        (ADA, "codehub:repo.image_push", REPO, true),
+        (LEE, "codehub:repo.image_push", REPO, false),
+        (ADA, "codehub:repo.image_push", ORG, true),
+        (OWNER, "codehub:repo.secrets", REPO, true),
+        (ADA, "codehub:repo.secrets", REPO, true),
+        (LEE, "codehub:repo.secrets", REPO, false),
+        (ADA, "codehub:repo.secrets", ORG, true),
         (OWNER, "codehub:repo.delete", REPO, true),
         (ADA, "codehub:repo.delete", REPO, true),
         (LEE, "codehub:repo.delete", REPO, false),

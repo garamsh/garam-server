@@ -131,12 +131,13 @@ func again(run func() error) error {
 // more than a page and the one it is under takes LockMoves before any
 // (ADR-0380).
 func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *queries) error) error {
+	var past []document.ErrandPage
 	err := s.plain(ctx, what, func(q *queries) error {
 		if _, err := memoryPage(ctx, q, org); err != nil {
 			return err
 		}
 		if s.under != nil {
-			if err := holdErrandWrite(ctx, q, org, *s.under); err != nil {
+			if err := holdErrandWrite(ctx, q, org, *s.under, &past); err != nil {
 				return err
 			}
 			q.errand = &s.under.Word
@@ -144,7 +145,7 @@ func (s *Store) tx(ctx context.Context, org grn.GRN, what string, fn func(q *que
 		return fn(q)
 	})
 	if s.under != nil && errors.Is(err, document.ErrErrandReaders) {
-		if asked := s.askReaders(ctx, org); asked != nil {
+		if asked := s.askReaders(ctx, org, past); asked != nil {
 			return asked
 		}
 	}

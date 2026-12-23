@@ -158,7 +158,7 @@ it through `garam policy-feed` (#1689, #1888).
   already forbid what a `permit` allows with a guardrail.
 - **A question may leave the `permit`s out.** `without_permits` on
   `Evaluate`, `Evaluations` or an entry decides it as a `PermitRight`
-  is decided, through `grant::evaluate_without_permits`; the AuthZEN
+  is decided, through `grant::judge_without_permits`; the AuthZEN
   binding does not carry it (ADR-0175).
 - **A write is two steps.** The service evaluates the writer, then
   stores. A writer whose role ended between them completes one write.
@@ -318,8 +318,9 @@ one implementation of the decision and of the entity write.
   it; alone it is refused as a principal the action does not apply
   to. An entry's actor replaces the request's.
 - **Evaluations are decided several at a time and answered in the
-  order asked.** Each organization's policies are read once for the
-  batch; the next request reads them again (ADR-0402). Top-level
+  order asked.** The entities of every question are read first, and
+  then each organization's policies once for the batch; the next
+  request reads them again (ADR-0402). Top-level
   `subject`, `action`, `resource` and `context` are the defaults of an
   entry that omits them, and entries that share a resource type and id
   are never merged. Only the `execute_all` semantic is served, named

@@ -43,6 +43,7 @@ func (v taskViewer) errand(e document.Errand) *apigen.CoworkErrand {
 	if v.who == e.Owner {
 		out.Since, out.Run = &e.Since, &e.Runs
 	}
+	out.Question = v.errandQuestion(e)
 	return out
 }
 

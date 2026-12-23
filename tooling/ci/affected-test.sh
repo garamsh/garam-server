@@ -16,7 +16,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT INT TERM
 
 repo=$scratch/repo
-mkdir -p "$repo/tooling/ci" "$repo/lib" "$repo/app" "$repo/web" "$repo/docs"
+mkdir -p "$repo/tooling/ci" "$repo/lib/tests" "$repo/app" "$repo/web/e2e" "$repo/docs"
 cp tooling/ci/affected.sh "$repo/tooling/ci/"
 export AFFECTED_OWN_JOB=web
 export AFFECTED_IMAGE_GROUP=page
@@ -42,6 +42,9 @@ printf 'package lib\n' >"$repo/lib/lib.go"
 printf 'package main\n' >"$repo/app/main.go"
 printf 'export {};\n' >"$repo/web/index.ts"
 printf '# Docs\n' >"$repo/docs/README.md"
+for f in lib/lib_test.go lib/tests/store_test.go; do printf 'package lib\n' >"$repo/$f"; done
+printf 'export {};\n' >"$repo/web/e2e/page.spec.ts"
+printf 'export {};\n' >"$repo/web/index.test.ts"
 printf 'IMAGE_CHECK_server := a\nIMAGE_CHECK_page := b\nIMAGE_CHECK_test := c\n' >"$repo/Makefile"
 
 git() { command git -C "$repo" -c user.name=test -c user.email=test@invalid "$@"; }
@@ -127,6 +130,60 @@ change app/main.go
 grep -qxF 'ci=["app"]' "$scratch/github-output" \
 	|| fail "app's gate has no job where web is not selected: $(cat "$scratch/github-output")"
 export AFFECTED_OWN_JOB=web AFFECTED_JOINED=lib
+
+# Test files reach no dependent: a unit test selects its module's gate
+# alone, a suite's file its module and the suites, and neither builds an
+# image that no selected suite runs on.
+selects() {
+	grep -qxF -- "$1" "$scratch/github-output" || fail "expected '$1' in: $(cat "$scratch/github-output")"
+}
+cases=$((cases + 1))
+rm -f "$scratch/github-output"
+change lib/lib_test.go
+selects 'ci=["lib"]'
+selects 'suites=[]'
+selects 'images=[]'
+has 'affected: skipped, no change reaching them: app web tooling'
+rm -f "$scratch/github-output"
+change web/index.test.ts
+selects 'ci=["web"]'
+selects 'stack-suites=[]'
+selects 'images=[]'
+
+cases=$((cases + 1))
+rm -f "$scratch/github-output"
+change lib/tests/store_test.go
+selects 'ci=["lib"]'
+selects 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]'
+selects 'images=[]'
+rm -f "$scratch/github-output"
+change web/e2e/page.spec.ts
+selects 'ci=["web"]'
+selects 'images=["server test","page"]'
+grep -q '^stack-suites=\[{"module":"web"' "$scratch/github-output" \
+	|| fail "a change to web's browser spec ran no browser suite: $(cat "$scratch/github-output")"
+
+# A `reads` line narrows its edge for Go files alone.
+cases=$((cases + 1))
+before_reads=$(git rev-parse HEAD)
+printf 'package lib\n' >"$repo/lib/read.go"
+printf 'reads app lib lib/read.go\n' >>"$repo/tooling/ci/modules"
+git add -A && git commit -qm 'a reads line'
+change lib/lib.go
+grep -q '^  app:' "$out" && fail "app was selected by a Go file it does not read: $(cat "$out")"
+has '  web: depends on lib'
+change lib/read.go
+has '  app: reads lib/read.go'
+change lib/go.mod
+has '  app: depends on lib'
+printf '// ../lib/lib.go\n' >>"$repo/app/main.go"
+git add -A && git commit -qm 'a path the line does not name'
+if (cd "$repo" && tooling/ci/affected.sh HEAD~1) >"$out" 2>&1; then
+	fail "the script passed on a path app reads and its 'reads' line does not name: $(cat "$out")"
+fi
+has "affected: app reads lib/lib.go, which its 'reads' line in tooling/ci/modules does not name"
+git checkout -q "$before_reads" -- tooling/ci/modules app/main.go
+git commit -qm 'the table and app as they were'
 
 # A file moved from one module to another changes both.
 cases=$((cases + 1))

@@ -283,6 +283,9 @@ const (
 	ActionCodehubOrgDelete        = "codehub:org.delete"
 	ActionCodehubRepoRelease      = "codehub:repo.release"
 	ActionCodehubRepoPropose      = "codehub:repo.propose"
+	ActionCodehubRepoImagePull    = "codehub:repo.image_pull"
+	ActionCodehubRepoImagePush    = "codehub:repo.image_push"
+	ActionCodehubRepoSecrets      = "codehub:repo.secrets"
 )
 
 // actions is every action above: the ones a browser-facing operation
@@ -414,7 +417,7 @@ func machineActionsHeld(member bool) []string {
 
 // codehubActions is every codehub action an admin holds, one row each,
 // and an owner holds them too. A member holds the rows marked for it:
-// it reads repositories and uses codehub, and an owner's `permit` says
+// it reads repositories, pulls their images and uses codehub, and an owner's `permit` says
 // who writes (ADR-0149 item 1). `codehub:org.delete` is the owner's
 // alone and is named in its case of Actions (ADR-0206). Named one at a
 // time and never as `codehub:*`, so an action a later milestone adds is
@@ -432,6 +435,9 @@ var codehubActions = []struct {
 	{ActionCodehubRepoDelete, false},
 	{ActionCodehubRepoRelease, false},
 	{ActionCodehubRepoPropose, false},
+	{ActionCodehubRepoImagePull, true},
+	{ActionCodehubRepoImagePush, false},
+	{ActionCodehubRepoSecrets, false},
 }
 
 // codehubActionsHeld returns the codehub actions an owner or admin

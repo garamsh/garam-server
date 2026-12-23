@@ -44,6 +44,22 @@ namespace Codehub {
       principal: [Iam::User, Iam::Bot],
       resource: [Iam::Org, Repo]
     };
+  // `repo.image_pull` and `repo.image_push` read and write its images,
+  // held as `repo.read` and `repo.write` are, and `repo.secrets` keeps
+  // the secrets its jobs are handed (ADR-0407).
+  action "repo.image_pull"
+    in [Iam::Action::"role-owner", Iam::Action::"role-admin",
+        Iam::Action::"role-member"]
+    appliesTo {
+      principal: [Iam::User, Iam::Bot],
+      resource: [Iam::Org, Repo]
+    };
+  action "repo.image_push", "repo.secrets"
+    in [Iam::Action::"role-owner", Iam::Action::"role-admin"]
+    appliesTo {
+      principal: [Iam::User, Iam::Bot],
+      resource: [Iam::Org, Repo]
+    };
   action "org.delete"
     in [Iam::Action::"role-owner"]
     appliesTo {

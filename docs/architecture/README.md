@@ -287,7 +287,13 @@ on hosted runners.
   one, or a root file or one in no module changed
   (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
   file under `docs/` selects only the gate of a module with a string
-  naming it or its folder. One `ci (…)` job runs the gate of each of
+  naming it or its folder. A change to test files alone reaches no
+  dependent: a unit test selects its module's gate, and a suite's file
+  its module. A `reads` line of the table narrows an edge to the paths
+  one module reads of another, for a change to the latter's Go files
+  alone, and `affected.sh` fails on a path the module names that the line
+  does not. No image is built where nothing but `docs/` and test files
+  changed and no suite on a stack is selected. One `ci (…)` job runs the gate of each of
   platform, policy and platform-web, and one those of the other
   selected modules, which are about as short as a job's setup; and one
   job runs each line the module's `suites-parts` prints: a target of its
@@ -3108,7 +3114,7 @@ ADRs:
   reader of the task may read it, and a write is made only where its
   readers may read all that was read; one switch turns errands off; adds
   to 0368, 0374 and 0381; supersedes 0278 and 0280 in part and 0354's
-  menu; accepted, not built
+  menu; accepted; built except the bot's face (decisions 9 and 19)
 - [0396](./adr/0396-a-cluster-bots-status-is-reported-for-one-bot-at-a-time.md)
   — a cluster bot's status report is of one bot, under its own
   credential and epoch; supersedes in part ADR-0395 (decision 3);
@@ -3150,3 +3156,8 @@ ADRs:
   — a personal bot is named to people by the `displayName` its PC
   declared, or else by its name; an errand keeps the one read when it
   was pressed, and nothing is decided by it; accepted
+- [0407](./adr/0407-codehub-asks-to-pull-and-push-images-and-to-keep-secrets-and-no-bot-asks-for-secrets.md)
+  — `codehub:repo.image_pull` is held as `repo.read` is, `image_push`
+  and `secrets` as `repo.write` is; a verb may hold `_`; no bot's token
+  carries `repo.secrets`, by one list of names; accepted, built in the
+  policy service and the platform; supersedes in part 0145

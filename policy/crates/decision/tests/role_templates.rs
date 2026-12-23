@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use decision::{Outcome, Role, RoleScope};
-use fixture::{ACME, API, BOT, ENG, KIM, LEE, WEB, World, link, policy};
+use fixture::{ACME, API, BOT, ENG, KIM, LEE, WEB, World, evaluation, link, policy};
 
 const ROLE_GO: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -319,6 +319,49 @@ fn codehub_run_release_and_delete_are_for_administrators_and_org_delete_for_owne
         let used = world.ask(&policies, LEE, "codehub:org.use", ACME);
         assert_eq!(used.outcome, Outcome::Allow, "{name} on org.use");
     }
+}
+
+#[test]
+fn codehub_images_are_held_as_the_repository_is_and_secrets_by_administrators() {
+    let world = World::new();
+
+    for (name, role, pull, push, secrets) in [
+        (
+            "Owner",
+            Role::Owner,
+            Outcome::Allow,
+            Outcome::Allow,
+            Outcome::Allow,
+        ),
+        (
+            "Admin",
+            Role::Admin,
+            Outcome::Allow,
+            Outcome::Allow,
+            Outcome::Allow,
+        ),
+        (
+            "Member",
+            Role::Member,
+            Outcome::Allow,
+            Outcome::Deny,
+            Outcome::Deny,
+        ),
+    ] {
+        let policies = world.compose(&[link(role, RoleScope::Organization, LEE, ACME)], &[]);
+
+        for (action, outcome) in [
+            ("codehub:repo.image_pull", pull),
+            ("codehub:repo.image_push", push),
+            ("codehub:repo.secrets", secrets),
+        ] {
+            let decision = world.ask(&policies, LEE, action, ACME);
+            assert_eq!(decision.outcome, outcome, "{name} on {action}");
+        }
+    }
+    // An action no manifest declares is still no question.
+    let unknown = evaluation(LEE, "codehub:repo.image_delete", ACME);
+    assert!(world.engine.request(&unknown).is_err());
 }
 
 #[test]
