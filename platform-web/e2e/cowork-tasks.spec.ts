@@ -51,7 +51,7 @@ test("sends a task with three buttons, and the one it is for answers it in the I
   await holdSession(context, baseURL, member.sessionToken);
   await page.goto(`/console/orgs/${signedIn.orgSlug}/mail`);
   await expectHydrated(page);
-  await expect(page.getByLabel("1 waiting for you")).toBeVisible();
+  await expect(page.getByText("1 waiting for you")).toBeVisible();
   // Presence: the row also names who asked and when.
   await page.getByRole("button", { name: /Ship on Monday\?/ }).click();
   await page.getByRole("button", { name: "Hold" }).click();
