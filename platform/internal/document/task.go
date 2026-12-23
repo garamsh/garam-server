@@ -79,9 +79,10 @@ func CheckNamed[V any](named map[string]V) error {
 
 // checkDeclared refuses a sheet that declares one of them.
 func checkDeclared(sheet *cowork.Sheet) error {
-	if sheet != nil && slices.ContainsFunc(sheet.Properties, func(d cowork.Definition) bool {
+	server := func(d cowork.Definition) bool {
 		return slices.Contains(serverProperties, string(d.ID))
-	}) {
+	}
+	if sheet != nil && (slices.ContainsFunc(sheet.Properties, server) || slices.ContainsFunc(sheet.Own, server)) {
 		return ErrServerProperty
 	}
 	return nil

@@ -51,7 +51,7 @@ func newMailWorld(t *testing.T, name string) mailWorld {
 
 func (w mailWorld) waiting(t *testing.T, bot grn.GRN) []registration.Mail {
 	t.Helper()
-	mail, err := w.store.Waiting(context.Background(), bot, registration.MaxMail)
+	mail, err := w.store.Waiting(context.Background(), bot, listfilter.Filter{Limit: registration.MaxMail})
 	require.NoError(t, err)
 	return mail
 }

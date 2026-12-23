@@ -1,6 +1,6 @@
 # ADR 0412: Who may add a team's members says who reads its mail, and mail with no contact stays with who received it
 
-> Status: accepted, decision 1 built; supersedes in part ADR-0394 (of
+> Status: accepted, built; supersedes in part ADR-0394 (of
 > decision 8, that who receives is worked out at each read and never
 > stored, of decision 10, what a bot that writes is asked of who
 > receives, and of decision 16, who may move a team)

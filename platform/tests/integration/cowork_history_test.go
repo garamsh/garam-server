@@ -268,7 +268,7 @@ func TestCoworkHistory_APageTheCallerMayNotWriteKeepsWhatItHolds(t *testing.T) {
 		assert.Empty(t, size(other.ID), "%s takes the value of a page bob may write", name)
 		assert.JSONEq(t, `"L"`, size(kept.ID), "%s leaves the other's", name)
 		assert.Equal(t, was.Version, l.read(t, kept.ID).Version, "%s makes no version of it", name)
-		assert.Empty(t, document.Shown(l.read(t, top.ID).Sheet, l.read(t, kept.ID).Properties), name)
+		assert.Empty(t, document.Shown(l.read(t, top.ID).Sheet, nil, l.read(t, kept.ID).Properties), name)
 	}
 
 	l.write(t, ada, kept.ID, "kept, changed\n")
@@ -397,6 +397,19 @@ func TestCoworkHistory_ABotsMemoryGoesBackInsideItsHome(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, was, n.Body)
 	assert.Equal(t, ada, n.Editor)
+
+	later, err := l.store.Remember(ctx, l.w.org, bot, document.NodeDraft{Title: "Later", Parent: page.ID})
+	require.NoError(t, err)
+	w, err := l.store.Writes(ctx, l.w.org, page.ID, home, true)
+	require.NoError(t, err)
+	_, err = l.store.Revert(ctx, l.w.org, ada, page.ID, home, document.Revert{Version: 1, Under: true,
+		Grant: document.Grant{Pages: map[string]bool{page.ID: true, later.ID: true}, Stamp: w.Stamp}})
+	require.NoError(t, err)
+	_, err = l.store.MemoryNode(ctx, l.w.org, bot, later.ID)
+	require.ErrorIs(t, err, document.ErrUnknownNode, "a revert takes what was made since")
+	trash, err := l.store.Trash(ctx, l.w.org)
+	require.NoError(t, err)
+	assert.Empty(t, trash, "a memory has no trash")
 }
 
 // TestCoworkHistory_ATakeBackMeetsAWriteMadeMeanwhile holds that what

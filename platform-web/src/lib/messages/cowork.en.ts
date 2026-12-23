@@ -138,8 +138,6 @@ export const coworkEn = {
   "cowork.prop.when": "When",
   "cowork.builtin": "This property is on every page and cannot be changed.",
   "cowork.trashed": "Moved “{name}”, with anything in it, to the trash",
-  "cowork.template.top":
-    "A top page has no parent to hold its properties or template.",
   "cowork.template.saved": "Saved as a template",
   "cowork.template.of": "Template of {name}",
   "cowork.copyOf": "Copy of {name}",
@@ -208,6 +206,9 @@ export const coworkEn = {
   "cowork.w.fromTemplate": "Start from a template",
   "cowork.w.templateFailed": "The template was not applied: {why}",
   "cowork.w.templateUnsaved": "what you wrote is not saved yet",
+  "cowork.w.template.replace": "Replace {name}?",
+  "cowork.w.template.replaceYes": "Replace",
+  "cowork.w.template.keep": "Keep it",
   "cowork.w.template.meeting": "Meeting notes",
   "cowork.w.template.todo": "To-do",
   "cowork.w.template.project": "Project",

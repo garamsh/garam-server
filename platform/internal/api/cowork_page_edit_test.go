@@ -285,15 +285,16 @@ func TestCoworkPageHistory_ARevertIsMadeWithThePagesTheCallerMayWrite(t *testing
 
 // TestCoworkPageHistory_ABotsMemoryIsTakenBackByItAndByItsOwner holds
 // garam's ADR-0363 decision 10: the operations reach a page of a bot's
-// memory, inside its home, for the bot and for whoever the policy lets
-// watch it, and for anyone else the page is not there.
+// memory, inside its home, for the bot and for its owner, and for anyone
+// else the page is not there, one who may watch the bot too (ADR-0393
+// decision 10).
 func TestCoworkPageHistory_ABotsMemoryIsTakenBackByItAndByItsOwner(t *testing.T) {
 	f, store, bot, token := newBotCoworkFixture(t)
 	other, otherToken := f.activeBot(t)
-	admin := userGRNOf("admin-sub")
-	for _, who := range []string{other.Grn, admin.String()} {
-		f.allowed[permission{mustGRN(t, who), org.ActionDocumentRead}] = true
-		f.allowed[permission{mustGRN(t, who), org.ActionDocumentWrite}] = true
+	for _, who := range []string{other.Grn, userGRNOf("admin-sub").String(), userGRNOf("reader-sub").String()} {
+		for _, action := range []string{org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionBotWatch} {
+			f.allowed[permission{mustGRN(t, who), action}] = true
+		}
 	}
 	body := "for [@Other](person:" + other.Grn + ")"
 	page, err := store.Remember(t.Context(), orgGRNOf(f.slug), mustGRN(t, bot.Grn), document.NodeDraft{Title: "Mine", Body: &body})
@@ -312,6 +313,9 @@ func TestCoworkPageHistory_ABotsMemoryIsTakenBackByItAndByItsOwner(t *testing.T)
 			assert.Equal(t, http.StatusNotFound, f.bearerDo(t, c.method, base+c.path, c.body, otherToken).Code, "another bot: "+c.path)
 		}
 	}
+	for _, who := range []*http.Cookie{f.reader, f.admin} {
+		assert.Equal(t, http.StatusNotFound, f.do(t, "GET", f.path("/cowork/nodes/"+page.ID+"/file"), "", who).Code, "its file")
+	}
 	assert.Empty(t, store.reaches, "nothing was reached")
 
 	for i, c := range calls {
@@ -328,7 +332,7 @@ func TestCoworkPageHistory_ABotsMemoryIsTakenBackByItAndByItsOwner(t *testing.T)
 	}
 	f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentWrite}] = false
 	assert.Equal(t, http.StatusNotFound, f.do(t, "POST", base+"/revert", `{"version":1}`, f.member).Code,
-		"watching the bot is not writing the page")
+		"owning the bot is not writing the page")
 	assert.Empty(t, f.store.mail, "what a memory says wakes nobody")
 }
 

@@ -2764,7 +2764,7 @@ ADRs:
   `bot-*` system permits and the platform's owner checks are gone;
   a registered bot is an entity in every state; migration 000166
   feeds both links and backfills them; accepted (garam#3155);
-  superseded in part by 0362
+  superseded in part by 0362 and 0393
 - [0352](./adr/0352-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)
   — the policy service's manifest for a sandbox executor is
   `sandbox.cedarschema`, with `Sandbox::Caller`, `Sandbox::Sandbox` and
@@ -3084,8 +3084,8 @@ ADRs:
   bot's memory is answered to it and its owner alone; a bot's AI is
   shown in every list; the old registration routes answer 410, never
   404, for the installed 0.1.0, and the one that reads does so for an
-  end or a 404 a release before; amends 0251, 0276 and 0309 in part;
-  accepted, not built
+  end or a 404 a release before; amends 0251, 0276, 0309 and 0351 in
+  part; accepted, the memory built and the seats not
 - [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
   — garam's side of garam ADR-0396: contacts are read from the rows
   there are, matched in the platform by pairs of syllables and stems
@@ -3098,8 +3098,8 @@ ADRs:
   other, five levels at most, and gives no role and is not told to the
   policy service; what a bot sends is bounded from the rows it wrote;
   who is gone is said only to who knew them; adds to 0278, 0351 decision
-  1, 0363 and 0382 decision 2; accepted, decisions 1 to 6 and 14 to 17
-  built, of 7 a declared bot's role; superseded in part by 0409
+  1, 0363 and 0382 decision 2; accepted, decisions 1 to 10 and 14 to 17
+  built; superseded in part by 0409 and 0412
 - [0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
   — garam's side of garam ADR-0398: what runs a participant holds a
   lease of 90 seconds and tells changes, a PC's in one request for all
@@ -3171,7 +3171,7 @@ ADRs:
   caller may read alone, a team under one the caller may not read is at
   the top for them in every list, who receives is named only in the tree
   they see, and a bot they may not write to is 404; supersedes in part
-  0394 (decisions 3, 5, 10 and 17); accepted, built but for who receives
+  0394 (decisions 3, 5, 10 and 17); accepted, built
 - [0411](./adr/0411-a-bot-reads-anothers-availability-by-what-it-may-read-of-that-bot-and-the-policy-service-is-moved-before-the-api.md)
   — a bot reads another's availability where it may read that bot, and
   the policy service is moved before the API in an upgrade and after it
@@ -3180,8 +3180,9 @@ ADRs:
   — a move of a team and a change of its contact ask
   `iam:group.member-add` too, which the store applies under the
   organization's lock; mail that came with no contact stays with who
-  received it; supersedes in part 0394 (decisions 8, 10 and 16);
-  accepted, the right to move built
+  received it; a bot that writes must be able to read the bot that would
+  receive; supersedes in part 0394 (decisions 8, 10 and 16); accepted,
+  built
 - [0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md)
   — a chat is named and archived per person and deleted in one
   transaction, and the conversation's name is kept until the bot says it

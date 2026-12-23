@@ -93,7 +93,7 @@ func (v *view) visibly(e Entry) []Question {
 		return []Question{readTeam(e.ID)}
 	case Bot:
 		if v.caller.Bot {
-			return []Question{readBot(e.GRN), writeBot(e.GRN)}
+			return []Question{readBot(e.GRN), writeTo(e.GRN)}
 		}
 		return []Question{readBot(e.GRN)}
 	}
@@ -160,7 +160,7 @@ func (v *view) recent(ctx context.Context) (map[string]time.Time, error) {
 	}
 	at := make(map[string]time.Time, len(exchanged))
 	for who, when := range exchanged {
-		at[addressOf(who)] = when
+		at[AddressOf(who)] = when
 	}
 	return at, nil
 }
@@ -272,6 +272,9 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 		e := v.rows[f.ID]
 		if e.Kind == Team {
 			named(e.ID)
+			if v.caller.Bot {
+				asked = append(asked, writeTo(e.ID))
+			}
 		}
 		if e.Kind == Bot && e.Owner == "" && !v.caller.Bot {
 			asked = append(asked, chatBot(e.GRN))
@@ -351,8 +354,8 @@ func (v *view) takeAlikes(looks []string) int {
 	return min(len(looks), alikeAsked)
 }
 
-// accepts is what the caller may send e. A team takes no mail yet, and
-// one person is told of no way to another.
+// accepts is what the caller may send e. A person who may read a team
+// may write to it, and one person is told of no way to another.
 func (v *view) accepts(e Entry) []Accepts {
 	out := []Accepts{}
 	if e.Stopped || e.GRN == v.caller.GRN {
@@ -361,6 +364,8 @@ func (v *view) accepts(e Entry) []Accepts {
 	switch {
 	case e.Kind == Person && v.caller.Bot:
 		out = append(out, Chat)
+	case e.Kind == Team && (!v.caller.Bot || v.may(writeTo(e.ID))):
+		out = append(out, Mail)
 	case e.Kind == Bot:
 		out = append(out, Mail)
 		if v.may(chatBot(e.GRN)) {

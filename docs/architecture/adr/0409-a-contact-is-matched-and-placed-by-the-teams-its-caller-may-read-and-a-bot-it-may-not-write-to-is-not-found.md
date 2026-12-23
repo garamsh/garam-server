@@ -1,6 +1,6 @@
 # ADR 0409: A contact is matched and placed by the teams its caller may read, and a bot it may not write to is not found
 
-> Status: accepted, built but for `receivedBy`; supersedes in part
+> Status: accepted, built; supersedes in part
 > ADR-0394 (decision 3's match by all of an entry's teams, decision 5's
 > order and number of questions, decision 10's `receivedBy` and decision
 > 17's near teams)

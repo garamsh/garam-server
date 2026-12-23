@@ -342,9 +342,10 @@ true of the platform.
 - **A registered bot works in its organization's Cowork as itself.** It
   calls the Cowork routes with the bearer of its own credential, and its
   worker role link holds `document.read` and `document.write` and not
-  `document.manage`; only the bot writes its own memory drawer, a reader
-  needs `iam:bot.watch` on the bot, and an organization narrows the rest
-  with a forbid
+  `document.manage`; only the bot writes its own memory drawer, only
+  its owner reads it beside it, by the registration and by no policy
+  (ADR-0393 decision 10), and an organization narrows the rest with a
+  forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
   [ADR-0295](./adr/0295-a-bot-finds-acts-wakes-and-remembers-in-cowork-through-typed-tools.md)).
 - **A Cowork page is an `Iam::Document`, and every page route asks the
@@ -462,7 +463,9 @@ credential) and `bot.register` on one bot. It is linked in the bot scope, `RoleS
 registration's owner to the bot, and kept until the registration is
 deleted. No organization role holds `bot.watch` or `bot.pc-host`. The
 four `bot-*` system permits are gone, and the platform's registration
-and memory routes ask the policy service instead of comparing owners.
+routes ask the policy service instead of comparing owners. A bot's
+memory alone goes by the owner its registration names (ADR-0393
+decision 10).
 
 [ADR-0319](./adr/0319-a-cowork-page-is-asked-of-a-bot-as-a-markdown-file-of-the-owners-chat-and-an-organizations-server-decides-first-whether-the-bot-may-read-its-page.md)
 asks `document.read` of a bot before the desktop hands it one of the
@@ -1250,10 +1253,18 @@ decides where each part is read.
   bot besides. A team the caller may not read adds nothing to what is
   found, and mail to a bot the caller may not write to is 404. A seat's
   address, `grn:<org>/iam/seat/<id>`, is no entity: what is asked is
-  asked on the bot in it, and no role link names one. Not built:
-  `iam:message.send` with a team as its resource, asked of the bot that
-  would receive for that team too
+  asked on the bot in it, and no role link names one
   ([ADR-0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)).
+- **Mail to a team is asked of the team and of the bot that would
+  receive it**
+  ([ADR-0412](./adr/0412-who-may-add-a-teams-members-says-who-reads-its-mail-and-mail-with-no-contact-stays-with-who-received-it.md)).
+  A bot is asked `iam:message.send` on the team and a person
+  `iam:group.read`, and one refused is told 404. Of a bot that would
+  receive, `iam:bot.read` is asked for the writer; between two bots
+  `iam:message.send` is asked both ways besides, each with whom it acts
+  for. These are probes, asked again at every list, taking and answer,
+  and one denied passes the bot over with nothing said. An answer to a
+  bot is asked of that bot as mail to it is.
 - **A team may stand under another, and the policy service is not told**
   (ADR-0394 decision 17). `policy_entity_state` answers no parent team,
   so a role or a share given to a team reaches its own members and none

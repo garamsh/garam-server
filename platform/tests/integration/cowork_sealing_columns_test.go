@@ -168,7 +168,7 @@ func TestCoworkSealing_AValueKeptOutOfSightIsSealed(t *testing.T) {
 	require.NoError(t, err)
 	child, err = w.store.Node(ctx, w.org, w.child)
 	require.NoError(t, err)
-	assert.Equal(t, kept, string(document.Shown(&sheet, child.Properties)["area"]))
+	assert.Equal(t, kept, string(document.Shown(&sheet, nil, child.Properties)["area"]))
 	require.Equal(t, kept, value())
 }
 

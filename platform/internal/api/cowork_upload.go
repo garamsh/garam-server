@@ -285,9 +285,15 @@ func (s *Server) FinishCoworkUpload(w http.ResponseWriter, r *http.Request, orgS
 }
 
 // ViewCoworkFile refuses: a file is shown from a host of its own, and
-// this garam has none.
+// this garam has none. A page of a bot's memory is as one that is not
+// there.
 func (s *Server) ViewCoworkFile(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	if _, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id); err != nil {
+	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if _, err := s.cowork.Node(r.Context(), c.org, id); err != nil {
 		writeError(w, err)
 		return
 	}
