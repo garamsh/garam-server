@@ -414,7 +414,11 @@ describe("saving a page as its parent's template", () => {
     });
 
   /** Opens a page under one the person has `role` on, and its ⋯ menu. */
-  async function menu(role: "view" | "edit", template?: string) {
+  async function menu(
+    role: "view" | "edit",
+    template?: string,
+    over: { parent?: undefined; trashedAt?: string } = {},
+  ) {
     const parent = page({
       id: "p-top",
       title: "Plans",
@@ -426,6 +430,7 @@ describe("saving a page as its parent's template", () => {
       title: "March",
       parent: "p-top",
       body: "Agenda",
+      ...over,
     });
     await open("p-child", [parent, child]);
     const written = vi.fn();
@@ -445,6 +450,21 @@ describe("saving a page as its parent's template", () => {
 
   it("is not offered under a page the person may not change", async () => {
     await menu("view");
+    expect(save()).toBeNull();
+  });
+
+  it("is offered under a page the person may change", async () => {
+    await menu("edit");
+    expect(save()).toBeInTheDocument();
+  });
+
+  it("is not offered on a top page", async () => {
+    await menu("edit", undefined, { parent: undefined });
+    expect(save()).toBeNull();
+  });
+
+  it("is not offered on a page in the trash", async () => {
+    await menu("edit", undefined, { trashedAt: "2026-01-03T00:00:00Z" });
     expect(save()).toBeNull();
   });
 

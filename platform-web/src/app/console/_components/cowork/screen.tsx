@@ -623,10 +623,7 @@ function Screen({
     });
 
   const saveTemplate = () => {
-    if (!parent) {
-      notify(t("cowork.template.top"));
-      return;
-    }
+    if (!parent) return;
     const template = toMarkdown(current.blocks, titleOf);
     void onSheet(parent, (s) => ({ ...s, template })).then((kept) => {
       if (kept) notify(t("cowork.template.saved"));
@@ -634,9 +631,8 @@ function Screen({
   };
 
   const template = parentWire?.sheet.template;
-  // A top page keeps the menu item, which says why it saves nothing.
-  const maySaveTemplate =
-    !parent || (!!parentWire && canEdit(parentWire.access.role));
+  // A top page has no sheet above it to keep a template.
+  const maySaveTemplate = !!parentWire && canEdit(parentWire.access.role);
 
   // What a template that gathers the pages inside asks of this one: a
   // table put first, and what puts the views back, which leaves views
