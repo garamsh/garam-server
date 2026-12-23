@@ -288,7 +288,11 @@ type fakeOrgStore struct {
 	members        map[string]*org.Membership
 	invitations    map[string]*org.Invitation
 	grants         []*org.GroupGrant
-	accepted       map[string]bool
+	// faces is what GroupFaces answers, and groupPatches what
+	// UpdateGroup was given.
+	faces        map[grn.GRN]org.GroupFace
+	groupPatches []org.GroupPatch
+	accepted     map[string]bool
 	// addresses is the verified address each user signs in with, as
 	// sign_in_addresses holds it (ADR-0359).
 	addresses map[grn.GRN]mail.Hash
@@ -458,6 +462,7 @@ func (s *fakeOrgStore) UpdateGroup(_ context.Context, g grn.GRN, p org.GroupPatc
 	if !ok {
 		return nil, org.ErrGroupNotFound
 	}
+	s.groupPatches = append(s.groupPatches, p)
 	name := gr.Name
 	if p.Name != nil {
 		name = *p.Name
@@ -473,6 +478,19 @@ func (s *fakeOrgStore) UpdateGroup(_ context.Context, g grn.GRN, p org.GroupPatc
 	}
 	s.groups[g.String()] = updated
 	return updated, nil
+}
+
+// GroupFaces answers what a test put in faces.
+func (s *fakeOrgStore) GroupFaces(_ context.Context, groups ...grn.GRN) (map[grn.GRN]org.GroupFace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[grn.GRN]org.GroupFace{}
+	for _, g := range groups {
+		if face, ok := s.faces[g]; ok {
+			out[g] = face
+		}
+	}
+	return out, nil
 }
 
 // GroupsAbove walks up the parents. What a place is refused for is the

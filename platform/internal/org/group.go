@@ -76,3 +76,21 @@ type NearGroups struct {
 	Beneath []GroupRef
 	Beside  []GroupRef
 }
+
+// GroupFace is what a Group tells those who would write to it.
+type GroupFace struct {
+	// About is its introduction, empty where nobody wrote one.
+	About string
+	// Contact is nil where the Group names nobody.
+	Contact *GroupContact
+}
+
+// GroupContact is who a Group names to receive its mail.
+type GroupContact struct {
+	// ID is their address, a member's bot's its seat's.
+	ID string
+	// Name is empty where there is none to show.
+	Name string
+	// Receives says they can receive now (ADR-0394 decision 8).
+	Receives bool
+}

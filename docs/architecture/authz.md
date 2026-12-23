@@ -1257,7 +1257,9 @@ decides where each part is read.
 - **A team may stand under another, and the policy service is not told**
   (ADR-0394 decision 17). `policy_entity_state` answers no parent team,
   so a role or a share given to a team reaches its own members and none
-  beneath.
+  beneath. Moving one, and naming who receives its mail, ask
+  `iam:group.member-add` on it beside `iam:group.update`
+  ([ADR-0412](./adr/0412-who-may-add-a-teams-members-says-who-reads-its-mail-and-mail-with-no-contact-stays-with-who-received-it.md)).
 - **A personal bot under an errand**
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
   The policy service holds no entity for a personal bot and goes on

@@ -377,6 +377,16 @@ func (q *Queries) DeleteGroupGrant(ctx context.Context, arg DeleteGroupGrantPara
 	return result.RowsAffected(), nil
 }
 
+const deleteGroupIntro = `-- name: DeleteGroupIntro :exec
+DELETE FROM contact_intros i USING groups g
+WHERE g.grn = $1 AND i.org_grn = g.org_grn AND i.entry_grn = g.grn
+`
+
+func (q *Queries) DeleteGroupIntro(ctx context.Context, grn string) error {
+	_, err := q.db.Exec(ctx, deleteGroupIntro, grn)
+	return err
+}
+
 const deleteGroupShares = `-- name: DeleteGroupShares :exec
 DELETE FROM cowork_shares WHERE recipient_grn = $1::text
 `
@@ -411,7 +421,7 @@ func (q *Queries) DeleteProject(ctx context.Context, grn string) (int64, error) 
 }
 
 const getGroup = `-- name: GetGroup :one
-SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn FROM groups WHERE grn = $1
+SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn FROM groups WHERE grn = $1
 `
 
 func (q *Queries) GetGroup(ctx context.Context, grn string) (Group, error) {
@@ -426,6 +436,7 @@ func (q *Queries) GetGroup(ctx context.Context, grn string) (Group, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ParentGrn,
+		&i.ContactGrn,
 	)
 	return i, err
 }
@@ -735,6 +746,59 @@ func (q *Queries) ListActiveOrgsByMember(ctx context.Context, userGrn string) ([
 	return items, nil
 }
 
+const listGroupFaces = `-- name: ListGroupFaces :many
+SELECT g.grn, coalesce(i.about, '')::text AS about, coalesce(g.contact_grn, '')::text AS contact_grn,
+       coalesce(u.nickname, '')::text AS person_name,
+       coalesce(b.name, p.name, '')::text AS bot_name,
+       (g.contact_grn IS NOT NULL AND team_contact_receives(g.grn, g.contact_grn))::boolean AS receives
+FROM groups g
+    LEFT JOIN contact_intros i ON i.org_grn = g.org_grn AND i.entry_grn = g.grn
+    LEFT JOIN org_members m ON m.org_grn = g.org_grn AND m.user_grn = g.contact_grn
+    LEFT JOIN users u ON u.grn = m.user_grn
+    LEFT JOIN registered_bots b ON b.org_grn = g.org_grn AND b.state = 'active'
+        AND g.contact_grn LIKE 'grn:%/iam/seat/%' AND b.grn = replace(g.contact_grn, '/iam/seat/', '/iam/bot/reg-')
+    LEFT JOIN placed_bots p ON p.org_grn = g.org_grn AND p.grn = g.contact_grn AND p.id = grn_id(g.contact_grn)
+WHERE g.grn = ANY($1::text[]) AND (i.about IS NOT NULL OR g.contact_grn IS NOT NULL)
+`
+
+type ListGroupFacesRow struct {
+	Grn        string
+	About      string
+	ContactGrn string
+	PersonName string
+	BotName    string
+	Receives   bool
+}
+
+// What each group's introduction says and whom it names as its contact,
+// with that one's stored name and whether they receive now.
+func (q *Queries) ListGroupFaces(ctx context.Context, grns []string) ([]ListGroupFacesRow, error) {
+	rows, err := q.db.Query(ctx, listGroupFaces, grns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupFacesRow
+	for rows.Next() {
+		var i ListGroupFacesRow
+		if err := rows.Scan(
+			&i.Grn,
+			&i.About,
+			&i.ContactGrn,
+			&i.PersonName,
+			&i.BotName,
+			&i.Receives,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGroupGrants = `-- name: ListGroupGrants :many
 SELECT gg.group_grn, gg.resource_grn, gg.role, gg.granted_by, gg.granted_at,
        coalesce(p.name, o.name)::text AS resource_name
@@ -808,7 +872,7 @@ func (q *Queries) ListGroupMembers(ctx context.Context, groupGrn string) ([]stri
 }
 
 const listGroups = `-- name: ListGroups :many
-SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn FROM groups
+SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn FROM groups
 WHERE org_grn = $1 AND grn > $2
 ORDER BY grn
 LIMIT $3
@@ -838,6 +902,7 @@ func (q *Queries) ListGroups(ctx context.Context, arg ListGroupsParams) ([]Group
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ParentGrn,
+			&i.ContactGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -991,7 +1056,7 @@ func (q *Queries) ListMemberAccess(ctx context.Context, arg ListMemberAccessPara
 }
 
 const listMemberGroups = `-- name: ListMemberGroups :many
-SELECT g.grn, g.org_grn, g.name, g.roles, g.policies, g.created_at, g.updated_at, g.parent_grn FROM groups g
+SELECT g.grn, g.org_grn, g.name, g.roles, g.policies, g.created_at, g.updated_at, g.parent_grn, g.contact_grn FROM groups g
 JOIN group_members m ON m.group_grn = g.grn
 WHERE g.org_grn = $1 AND m.member_grn = $2
   AND g.grn > $3
@@ -1031,6 +1096,7 @@ func (q *Queries) ListMemberGroups(ctx context.Context, arg ListMemberGroupsPara
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ParentGrn,
+			&i.ContactGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -1333,7 +1399,7 @@ func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error
 
 const moveGroup = `-- name: MoveGroup :one
 UPDATE groups SET parent_grn = $1, updated_at = $2 WHERE grn = $3
-RETURNING grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn
+RETURNING grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn
 `
 
 type MoveGroupParams struct {
@@ -1355,6 +1421,7 @@ func (q *Queries) MoveGroup(ctx context.Context, arg MoveGroupParams) (Group, er
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ParentGrn,
+		&i.ContactGrn,
 	)
 	return i, err
 }
@@ -1546,7 +1613,7 @@ func (q *Queries) RevokeInvitation(ctx context.Context, arg RevokeInvitationPara
 }
 
 const searchGroups = `-- name: SearchGroups :many
-SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn FROM groups
+SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn FROM groups
 WHERE org_grn = $1
   AND (name ILIKE $2 OR grn ILIKE $3)
 ORDER BY grn
@@ -1579,6 +1646,7 @@ func (q *Queries) SearchGroups(ctx context.Context, arg SearchGroupsParams) ([]G
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ParentGrn,
+			&i.ContactGrn,
 		); err != nil {
 			return nil, err
 		}
@@ -1631,6 +1699,45 @@ func (q *Queries) SearchProjects(ctx context.Context, arg SearchProjectsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const setGroupContact = `-- name: SetGroupContact :exec
+UPDATE groups SET contact_grn = $1, updated_at = $2 WHERE grn = $3
+`
+
+type SetGroupContactParams struct {
+	ContactGrn pgtype.Text
+	UpdatedAt  pgtype.Timestamptz
+	Grn        string
+}
+
+func (q *Queries) SetGroupContact(ctx context.Context, arg SetGroupContactParams) error {
+	_, err := q.db.Exec(ctx, setGroupContact, arg.ContactGrn, arg.UpdatedAt, arg.Grn)
+	return err
+}
+
+const setGroupIntro = `-- name: SetGroupIntro :exec
+INSERT INTO contact_intros (org_grn, entry_grn, about, written_by, written_at)
+SELECT g.org_grn, g.grn, $1, $2, $3 FROM groups g WHERE g.grn = $4
+ON CONFLICT (org_grn, entry_grn) DO UPDATE SET
+    about = EXCLUDED.about, written_by = EXCLUDED.written_by, written_at = EXCLUDED.written_at
+`
+
+type SetGroupIntroParams struct {
+	About     string
+	WrittenBy string
+	WrittenAt pgtype.Timestamptz
+	Grn       string
+}
+
+func (q *Queries) SetGroupIntro(ctx context.Context, arg SetGroupIntroParams) error {
+	_, err := q.db.Exec(ctx, setGroupIntro,
+		arg.About,
+		arg.WrittenBy,
+		arg.WrittenAt,
+		arg.Grn,
+	)
+	return err
 }
 
 const setOrgMemberRole = `-- name: SetOrgMemberRole :one
@@ -1692,6 +1799,22 @@ func (q *Queries) SuspendOrgMember(ctx context.Context, arg SuspendOrgMemberPara
 	return i, err
 }
 
+const teamContactReceives = `-- name: TeamContactReceives :one
+SELECT team_contact_receives($1::text, $2::text)::boolean
+`
+
+type TeamContactReceivesParams struct {
+	GroupGrn   string
+	ContactGrn string
+}
+
+func (q *Queries) TeamContactReceives(ctx context.Context, arg TeamContactReceivesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, teamContactReceives, arg.GroupGrn, arg.ContactGrn)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const unmanagedPages = `-- name: UnmanagedPages :many
 SELECT n.id FROM cowork_nodes n JOIN groups g ON g.org_grn = n.org_grn
 WHERE g.grn = $1::text AND n.listed_only AND NOT EXISTS (SELECT 1 FROM cowork_managers(n.id))
@@ -1727,7 +1850,7 @@ UPDATE groups SET
     policies   = coalesce($3::text[], policies),
     updated_at = $4
 WHERE grn = $5
-RETURNING grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn
+RETURNING grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn
 `
 
 type UpdateGroupParams struct {
@@ -1756,6 +1879,7 @@ func (q *Queries) UpdateGroup(ctx context.Context, arg UpdateGroupParams) (Group
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ParentGrn,
+		&i.ContactGrn,
 	)
 	return i, err
 }
