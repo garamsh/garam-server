@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import TeamPage from "@/app/console/orgs/[org]/teams/[team]/page";
+import TeamAccessPage from "@/app/console/orgs/[org]/teams/[team]/access/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import {
@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/orgs/acme/teams/eng",
+  usePathname: () => "/console/orgs/acme/teams/eng/access",
 }));
 
 const GROUP = `${API_URL}/v1/orgs/acme/groups/eng`;
@@ -64,14 +64,13 @@ function recordGrantWrites() {
 async function openAccess() {
   const user = userEvent.setup();
   await renderServerComponent(
-    TeamPage({ params: Promise.resolve({ org: "acme", team: "eng" }) }),
+    TeamAccessPage({ params: Promise.resolve({ org: "acme", team: "eng" }) }),
     { wrapper: TooltipProvider },
   );
-  await user.click(screen.getByRole("tab", { name: "Access" }));
   return user;
 }
 
-describe("team page, the Access tab (ADR-0363)", () => {
+describe("team permissions page (ADR-0363)", () => {
   it("lists what the team is given, by whom, and gives a project's role in one step", async () => {
     const { puts } = recordGrantWrites();
     const user = await openAccess();

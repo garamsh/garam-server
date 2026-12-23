@@ -149,13 +149,11 @@ test.describe("command palette", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams/engineering`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/projects/frontend`);
     await expectHydrated(page);
-    // The delete action is the Settings tab's, so it is offered once
-    // that tab is the page.
     await page.getByRole("tab", { name: "Settings", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Delete team", exact: true }),
+      page.getByRole("button", { name: "Delete project", exact: true }),
     ).toBeVisible();
 
     await page.keyboard.press(".");
@@ -163,13 +161,13 @@ test.describe("command palette", () => {
       name: "Actions on this page",
     });
     await expect(palette).toContainText(
-      "Removes the team and its memberships, for good; its members stay.",
+      "Removes the project and its memberships, for good.",
     );
-    await palette.getByRole("option", { name: /^Delete team/ }).click();
+    await palette.getByRole("option", { name: /^Delete project/ }).click();
 
     await expect(
       page.getByRole("alertdialog", {
-        name: `Delete ${signedIn.groupName}?`,
+        name: `Delete ${signedIn.projectName}?`,
       }),
     ).toBeVisible();
   });

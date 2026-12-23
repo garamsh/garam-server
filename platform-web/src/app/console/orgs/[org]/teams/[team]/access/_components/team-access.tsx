@@ -22,8 +22,8 @@ import {
 import { Time } from "@/components/time";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { ActionDialog } from "../../../../../_components/action-dialog";
-import { roleLabel } from "../../../../../_components/role-label";
+import { ActionDialog } from "../../../../../../_components/action-dialog";
+import { roleLabel } from "../../../../../../_components/role-label";
 
 /** A role a team can be given; `owner` is a person's alone. */
 type GrantRole = GroupGrant["role"];
@@ -70,12 +70,9 @@ export function TeamAccess({
   return (
     <section aria-labelledby="access-title" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 id="access-title" className="text-base">
-            {t("teams.grants.title")}
-          </h2>
-          <p className="text-muted-foreground">{t("teams.grants.note")}</p>
-        </div>
+        <h2 id="access-title" className="text-base">
+          {t("teams.grants.title")}
+        </h2>
         {writable && (
           <GiveAccessDialog org={org} team={team} targets={targets} />
         )}
@@ -96,8 +93,10 @@ export function TeamAccess({
                     ({t(`teams.grants.kind.${grant.kind}`)})
                   </span>
                 </span>
-                <span className="text-muted-foreground text-xs">
-                  {t("teams.grants.addedBy", { name: grant.grantedByName })} ·{" "}
+                <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
+                  <span>
+                    {t("teams.grants.addedBy", { name: grant.grantedByName })}
+                  </span>
                   <Time value={grant.grantedAt} />
                 </span>
               </div>
