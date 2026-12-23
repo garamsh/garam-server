@@ -48,13 +48,169 @@ func (h *history) change(by string, set func(*document.Fields)) {
 
 func (h *history) takeBack(who string) (document.Fields, []string) {
 	h.t.Helper()
-	out, kept, err := document.TakeBackFields(h.now, h.changes, who, cowork.Definitions(nil))
+	out, kept, err := document.TakeBackFields(h.now, h.changes, who, nil)
 	require.NoError(h.t, err)
 	return out, kept
 }
 
 func status(s string) func(*document.Fields) {
 	return func(f *document.Fields) { f.Properties["status"] = json.RawMessage(`"` + s + `"`) }
+}
+
+// TestTakeBackFields_WhatAPageIs takes changes back on a page that was
+// made a drawer, or a page again, in each way there is.
+func TestTakeBackFields_WhatAPageIs(t *testing.T) {
+	unmarked := false
+	marked, plain, views := cowork.NewDrawer(), cowork.NewSheet(), cowork.NewSheet()
+	plain.Drawer = &unmarked
+	field := cowork.NewSheet()
+	field.Properties = []cowork.Definition{{ID: "pfee", Name: "Fee", Kind: cowork.KindText}}
+	fieldMarked, fieldUnmarked := field, field
+	fieldMarked.Drawer, fieldUnmarked.Drawer = marked.Drawer, &unmarked
+	fielded := marked
+	fielded.Properties = field.Properties
+	sheet := func(s *cowork.Sheet, own bool) func(*document.Fields) {
+		return func(f *document.Fields) { f.Sheet, f.OwnSheet = s, own }
+	}
+	type step struct {
+		by  string
+		set func(*document.Fields)
+	}
+	for _, tc := range []struct {
+		name           string
+		sheet          *cowork.Sheet
+		own            bool
+		steps          []step
+		drawer, mark   bool
+		keepsTheDrawer bool
+	}{
+		{name: "a mark taken back over a to-do stays off",
+			sheet: &marked, steps: []step{{pBob, sheet(&plain, true)}, {pAda, status("doing")}},
+			keepsTheDrawer: true},
+		{name: "a drawer write taken back over a to-do leaves a page",
+			sheet: &views, steps: []step{{pBob, sheet(&views, true)}, {pAda, status("doing")}},
+			keepsTheDrawer: true},
+		{name: "a field added to a page without a sheet leaves a page",
+			steps: []step{{pAda, status("doing")}, {pBob, sheet(&field, false)}}},
+		{name: "a field added to a page with views of its own leaves a page",
+			sheet: &views, own: true, steps: []step{{pBob, sheet(&field, false)}}},
+		{name: "a drawer write alone goes back",
+			sheet: &views, own: true, steps: []step{{pBob, sheet(&views, false)}}},
+		{name: "another marked it after",
+			sheet: &views, own: true,
+			steps:  []step{{pBob, sheet(&marked, false)}, {pBob, sheet(&plain, true)}, {pAda, sheet(&marked, false)}},
+			drawer: true, mark: true, keepsTheDrawer: true},
+		{name: "another unmarked it after",
+			sheet: &views, own: true,
+			steps:          []step{{pBob, sheet(&marked, false)}, {pAda, sheet(&plain, true)}},
+			keepsTheDrawer: true},
+		{name: "a mark taken off a drawer leaves the drawer",
+			sheet: &views, steps: []step{{pBob, sheet(&marked, false)}},
+			drawer: true},
+		{name: "a drawer with fields emptied and unmarked over a to-do stays a page",
+			sheet: &fielded, steps: []step{{pBob, sheet(&plain, true)}, {pAda, status("doing")}},
+			keepsTheDrawer: true},
+		{name: "another marked and unmarked a page a field made a drawer",
+			sheet: &views, own: true,
+			steps:  []step{{pBob, sheet(&field, false)}, {pAda, sheet(&fieldMarked, false)}, {pAda, sheet(&fieldUnmarked, false)}},
+			drawer: true, keepsTheDrawer: true},
+		{name: "a drawer unmarked is one again",
+			sheet: &marked, steps: []step{{pBob, sheet(&plain, true)}},
+			drawer: true, mark: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &history{t: t, now: document.Fields{Properties: document.Properties{}, Sheet: tc.sheet, OwnSheet: tc.own}}
+			for _, s := range tc.steps {
+				h.change(s.by, s.set)
+			}
+
+			out, kept := h.takeBack(pBob)
+
+			assert.Equal(t, tc.drawer, out.Sheet != nil && !out.OwnSheet, "drawer")
+			assert.Equal(t, tc.mark, out.Sheet != nil && out.Sheet.Marked(), "mark")
+			assert.Equal(t, tc.keepsTheDrawer, slices.Contains(kept, "sheet:drawer"), "kept %v", kept)
+		})
+	}
+}
+
+// TestTakeBackFields_NeverMakesAToDoADrawer takes each principal's
+// changes back after every short run of changes by two people, and holds
+// that no page that was a to-do comes out a drawer (ADR-0410).
+func TestTakeBackFields_NeverMakesAToDoADrawer(t *testing.T) {
+	fee := []cowork.Definition{{ID: "pfee", Name: "Fee", Kind: cowork.KindText}}
+	on := true
+	// write changes the sheet as a sheet write does.
+	write := func(set func(*cowork.Sheet)) func(*document.Fields) {
+		return func(f *document.Fields) {
+			next := cowork.NewSheet()
+			if f.Sheet != nil {
+				next = *f.Sheet
+			}
+			set(&next)
+			f.OwnSheet = cowork.MadeForOwn(f.OwnSheet, f.Sheet, next)
+			f.Sheet = &next
+		}
+	}
+	ops := []func(*document.Fields){
+		write(func(s *cowork.Sheet) { s.Drawer = &on }),
+		write(func(s *cowork.Sheet) { s.Drawer = nil }),
+		write(func(s *cowork.Sheet) { s.Properties = fee }),
+		write(func(s *cowork.Sheet) { s.Properties = []cowork.Definition{} }),
+		write(func(s *cowork.Sheet) { s.Views = s.Views[:1] }),
+		write(func(s *cowork.Sheet) { s.Template = "Agenda" }),
+		write(func(s *cowork.Sheet) { s.Template = "" }),
+		write(func(s *cowork.Sheet) { s.Drawer, s.Properties, s.Template = nil, []cowork.Definition{}, "" }),
+		status("doing"),
+		func(f *document.Fields) { delete(f.Properties, "status") },
+	}
+	drawer := func(f document.Fields) bool { return f.Sheet != nil && !f.OwnSheet }
+	todo := func(f document.Fields) bool { return f.Properties["status"] != nil }
+
+	views, marked := cowork.NewSheet(), cowork.NewDrawer()
+	fielded := cowork.NewDrawer()
+	fielded.Properties = fee
+	starts := []document.Fields{{}, {Sheet: &views, OwnSheet: true}, {Sheet: &marked}, {Sheet: &fielded}}
+
+	var walk func(h history, left int)
+	walk = func(h history, left int) {
+		for _, who := range []string{pAda, pBob} {
+			out, _ := h.takeBack(who)
+			if !drawer(h.now) && (todo(h.now) || todo(out)) {
+				require.Falsef(t, drawer(out), "taking back %s: now %+v, out %+v, changes %+v", who, h.now, out, h.changes)
+			}
+		}
+		if left == 0 {
+			return
+		}
+		for _, who := range []string{pAda, pBob} {
+			for _, op := range ops {
+				next := h
+				next.changes = slices.Clone(h.changes)
+				next.change(who, op)
+				// No history holds a to-do that is a drawer.
+				if !(drawer(next.now) && todo(next.now)) {
+					walk(next, left-1)
+				}
+			}
+		}
+	}
+	for _, start := range starts {
+		start.Properties = document.Properties{}
+		walk(history{t: t, now: start}, 3)
+	}
+}
+
+// A change kept before what the sheet made of its page was recorded was
+// a drawer's.
+func TestFieldsBefore_ASheetKeptWithoutItsKindWasADrawers(t *testing.T) {
+	views := cowork.NewSheet()
+	raw, err := json.Marshal(views)
+	require.NoError(t, err)
+
+	before, err := document.Fields{Sheet: &views, OwnSheet: true}.Before(document.Was{Sheet: raw})
+
+	require.NoError(t, err)
+	assert.False(t, before.OwnSheet)
 }
 
 func TestFieldsBefore_WalksEveryChangeBack(t *testing.T) {

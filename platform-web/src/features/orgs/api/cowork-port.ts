@@ -415,7 +415,29 @@ export function createCoworkPort(
           ...(body !== undefined && { body }),
         }),
       );
-      return keep(made);
+      const copy = keep(made);
+      // The page's own definitions go with it, and their values; what
+      // its parent defines the copy has from there.
+      const own = wire.sheet.ownProperties;
+      if (!own?.length) return copy;
+      const sheeted = await changeSheet(made.id, (sheet) => ({
+        ...sheet,
+        ownProperties: own,
+      }));
+      const properties = Object.fromEntries(
+        Object.entries(wire.properties).filter(([prop]) =>
+          own.some((d) => d.id === prop),
+        ),
+      );
+      if (!Object.keys(properties).length) return sheeted;
+      return keep(
+        taken(
+          await writes.setPageProperties(org, made.id, {
+            version: sheeted.version,
+            properties,
+          }),
+        ),
+      );
     },
     async trashPage(id) {
       keep(taken(await writes.trashPage(org, id)));

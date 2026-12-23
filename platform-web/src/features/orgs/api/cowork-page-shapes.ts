@@ -67,6 +67,7 @@ export const PageShape = z.object({
   properties: z.record(z.string(), z.unknown()),
   sheet: z.object({
     properties: z.array(Definition),
+    ownProperties: z.array(Definition).optional(),
     views: z.array(View),
     template: z.string().optional(),
     drawer: z.boolean().optional(),

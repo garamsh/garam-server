@@ -43,14 +43,14 @@ func TestServerProperties_AreRefusedInEveryWriteThatNamesOne(t *testing.T) {
 			_, err = document.ApplyProperties(cur, nil, pAda, 1, map[string]json.RawMessage{id: json.RawMessage(raw)})
 			assert.ErrorIs(t, err, document.ErrServerProperty, "%s %s", id, name)
 		}
-		_, err = document.ApplySheet(cur, pAda, *sheet(id), 1)
+		_, err = document.ApplySheet(cur, nil, pAda, *sheet(id), 1)
 		assert.ErrorIs(t, err, document.ErrServerProperty, "a sheet that declares %s", id)
 
 		_, err = document.NodeDraft{Title: "x", Properties: other, Sheet: sheet("mine")}.Prepare(nil)
 		require.NoError(t, err)
 		_, err = document.ApplyProperties(cur, nil, pAda, 1, other)
 		require.NoError(t, err)
-		_, err = document.ApplySheet(cur, pAda, *sheet("mine"), 1)
+		_, err = document.ApplySheet(cur, nil, pAda, *sheet("mine"), 1)
 		require.NoError(t, err)
 	}
 }

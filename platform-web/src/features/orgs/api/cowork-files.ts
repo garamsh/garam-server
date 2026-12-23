@@ -16,6 +16,8 @@ type Schemas = components["schemas"];
 const refused = (
   status: number,
   said: Partial<Schemas["Error"]>,
+  // The `Retry-After` header: seconds, where the server says to send later.
+  later?: string | null,
 ): FileRefusal => {
   const returnsAt = said.returnsAt && Date.parse(said.returnsAt);
   return Object.assign(new Error(said.detail ?? `refused: ${status}`), {
@@ -25,6 +27,7 @@ const refused = (
     ...(said.left !== undefined && { left: said.left }),
     ...(said.returning !== undefined && { returning: said.returning }),
     ...(returnsAt && { returnsAt }),
+    ...(Number(later) > 0 && { retryAfter: Number(later) * 1000 }),
   });
 };
 
@@ -67,7 +70,11 @@ export function createFilePort(
   const send = async (path: string, init?: RequestInit) => {
     const answer = await fetch(`${cowork(org)}/${path}`, init);
     if (!answer.ok) {
-      throw refused(answer.status, await answer.json().catch(() => ({})));
+      throw refused(
+        answer.status,
+        await answer.json().catch(() => ({})),
+        answer.headers.get("retry-after"),
+      );
     }
     return answer;
   };
@@ -84,12 +91,6 @@ export function createFilePort(
     ...replyStore,
     about: fileOf,
     readAddress: async (page) => fileAddress(org, page),
-    viewAddress: async (page) =>
-      (
-        await read<Schemas["CoworkFileView"]>(`pages/${id(page)}/file/view`, {
-          method: "POST",
-        })
-      ).url,
     async download(page) {
       // A link says nothing of a refusal, so the file is asked for first.
       if (!(await fileOf(page))) throw refused(404, {});
