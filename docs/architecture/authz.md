@@ -118,9 +118,12 @@ engines differed is retired.
 
 **A batch of questions is one read of the policies**
 ([ADR-0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)):
-`Evaluations` reads an organization's policies at the first question
-that needs them and composes them once for the rest of the batch, and
-decides several questions at a time, answering in the order asked.
+`Evaluations` reads the entities of every question first, then an
+organization's policies once, composed once for the whole batch, and
+takes several questions at a time, answering in the order asked. No
+question is decided by policies older than its entities: the platform
+delivers a page's restriction before the page, so whoever finds the
+page finds it restricted.
 Nothing is kept past the request, so a write the service has answered
 is read by the next one. Each question still reads its own entities,
 by index lookups alone.
@@ -234,8 +237,14 @@ adds `repo.run`, `repo.release` and `repo.delete`, which covers a
 restore, each asked of a whole repository with no `path` and held by
 owners and administrators, and `org.delete`, held by owners alone.
 [ADR-0376](./adr/0376-codehub-asks-to-propose-to-a-repository-and-it-is-held-as-release-is.md)
-adds `repo.propose`, asked and held as `repo.release` is. The
-platform's role table holds the ten actions. **Not built:**
+adds `repo.propose`, asked and held as `repo.release` is.
+[ADR-0407](./adr/0407-codehub-asks-to-pull-and-push-images-and-to-keep-secrets-and-no-bot-asks-for-secrets.md)
+adds `repo.image_pull`, held as `repo.read` is, and `repo.image_push`
+and `repo.secrets`, held as `repo.write` is, each asked with no `path`.
+No bot's token carries `repo.secrets`: the platform refuses a scope
+naming an action of its one list of those no bot may ask. A verb may
+hold `_`. The platform's role table holds the thirteen actions.
+**Not built:**
 codehub's outbox with a sequence per entity, which feeds its
 repositories, and the runner as an `Iam::Bot` that codehub registers
 and that holds no role by default.

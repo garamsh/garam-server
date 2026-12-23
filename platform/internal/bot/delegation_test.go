@@ -490,6 +490,9 @@ func TestMintDelegation_Refuses(t *testing.T) {
 		{"an action of another service", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Scope = "codehub:repo.read sandbox:sandbox.exec"
 		}, bot.ErrScopeRefused, true},
+		{"an action no bot may ask", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.Scope = "codehub:repo.read codehub:repo.secrets"
+		}, bot.ErrScopeRefused, true},
 		{"a name the catalogue does not hold", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Scope = "codehub:repo.everything"
 		}, bot.ErrScopeRefused, true},

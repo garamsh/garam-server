@@ -290,6 +290,7 @@ func TestExchange_RefusesAScopeThatIsNotKnownActionsOfTheAudience(t *testing.T) 
 	require.GreaterOrEqual(t, len(names), 33)
 	for name, scope := range map[string]string{
 		"an unknown name":           "codehub:repo.read codehub:nothing.do",
+		"an action no bot may ask":  "codehub:repo.read codehub:repo.secrets",
 		"a repeated name":           "codehub:repo.read codehub:repo.read",
 		"a name of another service": "codehub:repo.read sandbox:" + "x",
 		"more than 32 names":        strings.Join(names[:33], " "),
@@ -356,4 +357,25 @@ func TestExchange_RefusesABotOfASuspendedOwner(t *testing.T) {
 		botExchange(desktopToken, d.assertion(t, regBot, dpoptest.NewKey(t))))
 
 	assert.ErrorIs(t, err, identity.ErrInvalidGrant)
+}
+
+// TestBotMayAsk_EveryCodehubActionWasReviewed fails when the catalogue
+// gains a codehub action nobody has decided a bot may ask: add it here,
+// or to the list [identity.BotMayAsk] reads (ADR-0407).
+func TestBotMayAsk_EveryCodehubActionWasReviewed(t *testing.T) {
+	askable := []string{
+		"codehub:org.delete", "codehub:org.use", "codehub:repo.create", "codehub:repo.delete",
+		"codehub:repo.image_pull", "codehub:repo.image_push", "codehub:repo.propose",
+		"codehub:repo.read", "codehub:repo.release", "codehub:repo.run", "codehub:repo.write",
+		"codehub:runner.administer",
+	}
+	var found []string
+	for _, action := range grn.Actions() {
+		if strings.HasPrefix(action.Name, "codehub:") && identity.BotMayAsk(action.Name) {
+			found = append(found, action.Name)
+		}
+	}
+
+	assert.ElementsMatch(t, askable, found)
+	assert.False(t, identity.BotMayAsk("codehub:repo.secrets"))
 }
