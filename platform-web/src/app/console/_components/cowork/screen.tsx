@@ -1103,9 +1103,8 @@ function useSharingWrites(
   }
   return {
     access: chosen ?? (sharing ? accessOf(sharing) : {}),
-    // `restricted` is absent where only the list changed: the server
-    // then keeps what it holds, which another may have set since this
-    // screen read it.
+    // `restricted` is absent where only a role or the list changed, and
+    // the narrowing is then left as it is.
     set(next: NonNullable<Page["share"]>, restricted?: boolean) {
       const held =
         (chosen ?? (sharing ? accessOf(sharing) : {})).restricted ?? false;
