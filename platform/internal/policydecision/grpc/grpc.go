@@ -163,21 +163,34 @@ func (c *Client) Evaluations(
 			"policy service answered %d of %d questions", len(resp.GetEvaluations()), len(qs)))
 	}
 	out := make([]policydecision.Decision, len(qs))
+	// Whose actor was refused is refused of every question alike.
+	strangers := map[[2]grn.GRN]bool{}
 	for i, r := range resp.GetEvaluations() {
 		out[i] = decision(r)
 		if !refused(out[i]) {
 			continue
 		}
+		who := [2]grn.GRN{qs[i].Subject, qs[i].Actor}
+		if strangers[who] {
+			out[i].ActorRefused = true
+			continue
+		}
 		// A refused entry names no cause, only a text, so the cause is
 		// read from the refusal of the same question asked alone
 		// (ADR-0167).
-		_, err := c.evaluate(ctx, qs[i])
+		alone, err := c.evaluate(ctx, qs[i])
 		switch {
+		case err == nil:
+			// What the batch was refused for has passed, as a bot the
+			// service heard of since.
+			out[i] = decision(alone)
+		case refusedFor(err, actorNotSubjects):
+			strangers[who], out[i].ActorRefused = true, true
 		case refusedFor(err, principalNotApplicable):
 			out[i] = policydecision.Decision{Reasons: policydecision.Reasons{}}
-		case err == nil, status.Code(err) == codes.InvalidArgument:
-			// Decided when asked alone, or refused for another cause:
-			// the entry stays as the batch gave it.
+		case status.Code(err) == codes.InvalidArgument:
+			// Refused for another cause: the entry stays as the batch
+			// gave it.
 		default:
 			return nil, wrapCall(err, "Evaluate")
 		}

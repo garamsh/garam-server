@@ -28,6 +28,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.start": "채팅 시작",
   "chat.newAbout": "채팅을 시작할 봇을 고릅니다.",
   "chat.nobody": "아직 대화할 봇이 없습니다.",
+  "chat.botsUnread": "봇 목록을 읽지 못했습니다.",
   "chat.choose": "목록에서 채팅을 선택하세요.",
   "chat.noMessages": "아직 메시지가 없습니다.",
   "chat.group": "그룹",

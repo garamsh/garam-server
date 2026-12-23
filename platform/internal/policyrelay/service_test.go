@@ -58,9 +58,11 @@ func TestBodyValidate(t *testing.T) {
 		"a role link carrying text": {Kind: policyrelay.KindRoleLink, Text: "x", Link: &policyrelay.RoleLink{
 			Role: org.RoleMember, Scope: policyrelay.ScopeOrganization, Principal: bot, Resource: orgGRN,
 		}},
-		"an unknown role":  link("root", policyrelay.ScopeOrganization, bot, orgGRN),
-		"an unknown scope": link(org.RoleMember, "everywhere", bot, orgGRN),
-		"an unknown kind":  {Kind: "statement", Text: "x"},
+		"a role for a seat's address": link(org.RoleMember, policyrelay.ScopeOrganization, mustGRN(t, "grn:acme/iam/seat/one"), orgGRN),
+		"a role on a seat's address":  link(org.RoleMember, policyrelay.ScopeTeamOrProject, bot, mustGRN(t, "grn:acme/iam/seat/one")),
+		"an unknown role":             link("root", policyrelay.ScopeOrganization, bot, orgGRN),
+		"an unknown scope":            link(org.RoleMember, "everywhere", bot, orgGRN),
+		"an unknown kind":             {Kind: "statement", Text: "x"},
 	}
 	for name, body := range refused {
 		t.Run(name, func(t *testing.T) {

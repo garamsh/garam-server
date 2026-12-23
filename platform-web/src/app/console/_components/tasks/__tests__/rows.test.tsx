@@ -183,7 +183,7 @@ describe("the name a task stands under", () => {
 });
 
 describe("why a row asks for a look", () => {
-  it("says that, and not its stage again", async () => {
+  it("says that, and its stage where there is no more to say", async () => {
     const moved = (move: "assign" | "return") => ({ ...asks, move, by: bob });
     answerTasks([
       coworkTask({ page: "a", title: "Asked", questions: 1, last: asks }),
@@ -197,7 +197,8 @@ describe("why a row asks for a look", () => {
     expect(await row("Fresh")).toHaveTextContent("New task");
     expect(await row("Back again")).toHaveTextContent("Check needed");
     expect(await row("Under way")).toHaveTextContent("Working");
-    expect(await row("Sent")).not.toHaveTextContent("Delivered");
+    expect(await row("Sent")).toHaveTextContent("Delivered");
+    expect(await row("Under way")).not.toHaveTextContent("In progress");
   });
 });
 

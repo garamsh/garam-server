@@ -1841,9 +1841,9 @@ ADRs:
   its own clock, in REP-11's order; it judges on each report, each read
   and every 30 seconds, keeps a row only where status or reason
   changed, and answers a long poll over its version; a person under
-  `iam:bot.read` and a bot of the organization read, and a bot as
-  caller waits for #2137; accepted, built (#2129); stands beside 0188
-  decision 3
+  `iam:bot.read` and a bot of the organization read; accepted, built
+  (#2129); stands beside 0188 decision 3; superseded in part by 0411
+  (decision 6, where a bot is the caller)
 - [0199](./adr/0199-a-pin-of-garams-server-root-survives-the-roots-renewal-when-the-renewal-keeps-the-key-and-a-new-key-is-a-replacement.md)
   — a renewal of garam's server root keeps its key and subject, so
   every pin survives it while the earlier certificate is valid; a
@@ -3098,8 +3098,8 @@ ADRs:
   other, five levels at most, and gives no role and is not told to the
   policy service; what a bot sends is bounded from the rows it wrote;
   who is gone is said only to who knew them; adds to 0278, 0351 decision
-  1, 0363 and 0382 decision 2; accepted, decisions 15 to 17 and what a
-  name may hold (6) built; superseded in part by 0409
+  1, 0363 and 0382 decision 2; accepted, decisions 1 to 6 and 14 to 17
+  built, of 7 a declared bot's role; superseded in part by 0409
 - [0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
   — garam's side of garam ADR-0398: what runs a participant holds a
   lease of 90 seconds and tells changes, a PC's in one request for all
@@ -3171,4 +3171,8 @@ ADRs:
   caller may read alone, a team under one the caller may not read is at
   the top for them in every list, who receives is named only in the tree
   they see, and a bot they may not write to is 404; supersedes in part
-  0394 (decisions 3, 5, 10 and 17); accepted, not built
+  0394 (decisions 3, 5, 10 and 17); accepted, built but for who receives
+- [0411](./adr/0411-a-bot-reads-anothers-availability-by-what-it-may-read-of-that-bot-and-the-policy-service-is-moved-before-the-api.md)
+  — a bot reads another's availability where it may read that bot, and
+  the policy service is moved before the API in an upgrade and after it
+  in a rollback; supersedes in part 0197 (decision 6); accepted, built

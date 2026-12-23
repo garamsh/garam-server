@@ -27,6 +27,8 @@ import (
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/contact"
+	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
@@ -288,6 +290,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithChat(chatpg.New(pool)).
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presences).
+		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
+			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: contactSearchersKept,
+		})).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
 		WithLive(documents, liveFeed).
@@ -380,6 +385,10 @@ const meetingWakeEvery = 30 * time.Second
 // historyForgottenEvery is how often `serve api` deletes what is past
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
+
+// contactSearchersKept is how many callers' searches of a minute one
+// process counts at once.
+const contactSearchersKept = 100_000
 
 // apiServer is the listener `serve api` answers on. It closes each
 // connection after one response rather than keeping it alive. The

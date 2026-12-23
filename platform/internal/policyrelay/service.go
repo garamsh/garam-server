@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 
+	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -82,6 +83,9 @@ func (b Body) Validate() error {
 	}
 	if _, err := org.ParseRole(string(l.Role)); err != nil {
 		return err
+	}
+	if contact.IsSeat(l.Principal) || contact.IsSeat(l.Resource) {
+		return contact.ErrSeat
 	}
 	switch l.Scope {
 	case ScopeOrganization:

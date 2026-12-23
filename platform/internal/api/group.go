@@ -293,7 +293,7 @@ func (s *Server) AddGroupMember(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	member, err := grn.Parse(body.MemberGrn)
+	member, err := memberNamed(body.MemberGrn)
 	if err != nil {
 		writeError(w, err)
 		return

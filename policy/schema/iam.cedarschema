@@ -88,7 +88,8 @@ namespace Iam {
   action "role-owner", "role-admin", "role-member";
   // Two roles a member's role does not hold (ADR-0351). `role-worker`
   // is the work a bot does in its organization: its Cowork, its
-  // products' board, sending and what it does on its PC. The platform
+  // products' board, sending and what it does on its PC, and reading
+  // whom it can write to (ADR-0394 decision 4). The platform
   // links it to every live bot, and a principal holds it only through
   // a link, as a person holds a role. `role-bot-owner` is held on one
   // bot alone, through the link the platform writes for the member
@@ -104,15 +105,18 @@ namespace Iam {
   action "group.*", "project.*", "policy.*"
     in ["role-owner", "role-admin"];
 
-  action "org.read", "org.member-list"
-    in ["org.*", "role-admin", "role-member"]
+  action "org.read" in ["org.*", "role-admin", "role-member"]
+    appliesTo { principal: [User, Bot], resource: [Org] };
+  action "org.member-list"
+    in ["org.*", "role-admin", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org] };
   action "org.update", "org.invite" in ["org.*", "role-admin"]
     appliesTo { principal: [User, Bot], resource: [Org] };
   action "org.delete" in ["org.*"]
     appliesTo { principal: [User, Bot], resource: [Org] };
 
-  action "group.read", "group.member-list" in ["group.*", "role-member"]
+  action "group.read", "group.member-list"
+    in ["group.*", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org, Team] };
   action "group.create", "group.update", "group.delete",
     "group.member-add", "group.member-remove" in ["group.*"]
@@ -186,7 +190,8 @@ namespace Iam {
     appliesTo { principal: [User, Bot], resource: [Org, Instance] };
   // Reading a bot, and whether it can take a message (ADR-0197). It is
   // what `agent.read` was before the rename too (ADR-0203).
-  action "bot.read" in ["role-owner", "role-admin", "role-member"]
+  action "bot.read"
+    in ["role-owner", "role-admin", "role-member", "role-worker"]
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
   // Accepting or refusing a member's offer to register a personal bot
   // with the organization, inviting a member to, and ending a
@@ -234,9 +239,11 @@ namespace Iam {
     appliesTo { principal: [User], resource: [Org] };
 
   // Presence and work items of an organization's members and bots
-  // (ADR-0278): who is online, and what each has been given to do.
-  action "presence.read" in ["role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User], resource: [Org] };
+  // (ADR-0278): who is online, and what each has been given to do. A
+  // bot is told who is online among its contacts (ADR-0394).
+  action "presence.read"
+    in ["role-owner", "role-admin", "role-member", "role-worker"]
+    appliesTo { principal: [User, Bot], resource: [Org] };
   action "presence.report" in ["role-owner", "role-admin", "role-member"]
     appliesTo { principal: [User], resource: [Org] };
   action "work.read" in ["role-owner", "role-admin", "role-member"]
