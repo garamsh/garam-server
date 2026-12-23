@@ -8,8 +8,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { dropPorts } from "@/app/console/_components/cowork/ports";
 import { CoworkScreen } from "@/app/console/_components/cowork/screen";
 import { Toasts } from "@/app/console/_components/cowork/toasts";
 import type { WirePage } from "@/features/orgs/actions";
@@ -103,6 +104,9 @@ const tab = () =>
   screen.queryByRole("tab", { name: en["cowork.w.view.table"] });
 const names = () =>
   screen.queryAllByRole("term").map((term) => term.textContent);
+
+// A port outlives its route, and would carry one test's pages into the next.
+afterEach(() => dropPorts());
 
 beforeEach(() => {
   localStorage.clear();
