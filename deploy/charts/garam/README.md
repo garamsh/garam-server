@@ -97,6 +97,14 @@ decides:
   fallback. `api.recreate: true` renders `Recreate` for the api, for the
   one upgrade whose two releases must not run together (§The Cowork root
   key in OpenBao Transit).
+- **A preStop sleep** of `preStopSeconds` (15) on every workload's
+  container, with `terminationGracePeriodSeconds` 30 s longer
+  ([ADR-0408](../../../docs/architecture/adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
+  A pod being replaced goes on serving while the endpoints, the routes in
+  front and the policy clients' DNS answers drop it. It needs Kubernetes
+  1.30 or later. `0` renders none, and a rollout then fails requests.
+  It adds that long to each replaced pod's stop, and to the gap of an
+  `api.recreate` upgrade.
 - **A headless policy Service**, `clusterIP: None` under the same name,
   so DNS answers with every ready policy pod and a caller can balance
   over them. `spec.clusterIP` is immutable, so `helm upgrade` from a
@@ -550,6 +558,7 @@ below; this section records what each item is and how to check it.
 | An ordinary TLS-terminating route from `garam.garam.sh` to `garam-web` on 3000 (the console proxies `/api/*` to `web.apiUrl`, §Choosing a release name) and from `www.garam.garam.sh` to `garam-site` on 3000 | both hosts answer over https; the chart renders no route (§Exposure is the cluster owner's) |
 | Pull of the four images from the configured OCI registry, through `image.pullSecrets` (`registry-pull`) or a node or account credential | a pod of each workload reaches `Running`; an `ImagePullBackOff` names the registry |
 | The Secrets in the table under §Producing the Secrets for a cluster, filled before the first install | `kubectl -n garam get secret` lists each name |
+| Kubernetes 1.30 or later, for the preStop sleep (§What it renders) | `kubectl version` reports a server of 1.30 or later |
 | At least two schedulable Nodes, and a `max_connections` on each database that fits two replicas of every workload that uses it (§What it renders) | `kubectl get nodes` lists two `Ready` Nodes that the workloads can run on; the database's `SHOW max_connections` is read against the pools |
 | A namespace whose PodSecurity level admits `restricted` Pods, which the chart's pods meet (`chart-security`, §What keeps it true) | every Pod is admitted |
 | Where `liveChannel.trustDomain` is set (garam-server ADR-0347): cert-manager issuing each of `serve api` and `serve machine` an SVID whose one URI SAN is `spiffe://<trustDomain>/ns/<namespace>/sa/<serviceAccount.name>`, into the Secrets `liveChannel.api.svidSecretName` and `liveChannel.machine.svidSecretName` name, and trust-manager publishing the issuing authority to the ConfigMap `liveChannel.bundle.configMapName` names (ADR-0337); pod-to-pod traffic from `garam-api` to `garam-machine` pods on `liveChannel.relayPort` | `openssl x509 -noout -ext subjectAltName` on each Secret's `tls.crt` prints that one URI; a bot workspace's `GET /v1/orgs/{org}/bots/{bot}/workspaces/{workspace}/ports` answers 200 rather than 503 once the cluster's connector holds a channel |
@@ -1115,7 +1124,9 @@ covered and fails when a count is zero:
   1`, a spread of `maxSkew: 1` over `kubernetes.io/hostname` with
   `DoNotSchedule` selecting the workload's own pods, a `RollingUpdate`
   of `maxUnavailable: 0` and `maxSurge: 1` and no `Recreate`, and a
-  policy Service with `clusterIP: None`; and a render with
+  policy Service with `clusterIP: None`; the preStop sleep and grace
+  period ADR-0408 asks of each; a render for Kubernetes 1.30 and a
+  refused one for 1.29, by the chart's `kubeVersion`; and a render with
   `api.recreate`, for `Recreate` on the api and on nothing else.
 - `chart-owner-files` — the render of `ci/full-values.yaml`, which
   names the signing key's Secret for api and machine alike, Sign in
@@ -1214,7 +1225,7 @@ what each is complete over is recorded here rather than inferred.
   runs as is the image's fact, not this render's, and nothing here reads
   it.
 - `chart-replicas` is complete over **the replica count, budget, spread,
-  rollout and the policy Service's headlessness** as the two renders
+  rollout, preStop and the policy Service's headlessness** as the two renders
   state them. It reads no scheduler: whether a pod is placed, or
   whether a drain is refused, is not read, and a Node count the cluster
   lacks passes it.
