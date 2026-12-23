@@ -19,7 +19,6 @@ export async function trashPage({
   parent,
   under,
   open,
-  done,
 }: {
   port: ReturnType<typeof usePort>;
   org: string;
@@ -31,8 +30,6 @@ export async function trashPage({
   under: number;
   /** The open page, where it goes with this one. */
   open?: string;
-  /** What is read again after the move, and after the way back. */
-  done?: () => void;
 }) {
   const said = (error: unknown) =>
     notify(error instanceof Error ? error.message : String(error));
@@ -42,7 +39,6 @@ export async function trashPage({
     said(error);
     return;
   }
-  done?.();
   notify(
     under > 1
       ? t("cowork.trashedWith", { name, count: under })
@@ -53,7 +49,6 @@ export async function trashPage({
       label: t("cowork.w.undo"),
       run: () =>
         void port.restorePage(id).then(() => {
-          done?.();
           if (open) router.push(coworkHref(org, open));
         }, said),
     },
