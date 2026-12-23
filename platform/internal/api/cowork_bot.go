@@ -29,9 +29,10 @@ const meetingWakesPerSweep = 100
 var errNoMemory = errorx.New(errorx.KindNotFound, "no memory of that bot here")
 
 // ownsMemory says whether c is the person whose bot's memory it is,
-// asking themself, which the end of a registration does not change. The memory is that person's and no policy is asked,
-// so that no permit an organization writes opens it (ADR-0393 decision
-// 10). A bot that is not registered has nobody.
+// asking themself, which the end of a registration does not change. The
+// memory is that person's and no policy is asked, so that no permit an
+// organization writes opens it (ADR-0393 decision 10). A bot that is
+// not registered has nobody.
 func (s *Server) ownsMemory(r *http.Request, c *caller, bot grn.GRN) (bool, error) {
 	if s.registrations == nil || !c.user.InPerson() {
 		return false, nil
