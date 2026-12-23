@@ -116,6 +116,10 @@ type Was struct {
 	Title      *string                    `json:"title,omitempty"`
 	Properties map[string]json.RawMessage `json:"properties,omitempty"`
 	Sheet      json.RawMessage            `json:"sheet,omitempty"`
+	// OwnSheet is [Node.OwnSheet] beside Sheet, which the sheet alone
+	// does not say. A change kept before it was recorded has none, and
+	// every sheet kept then was a drawer's.
+	OwnSheet *bool `json:"ownSheet,omitempty"`
 }
 
 var null = json.RawMessage("null")
@@ -143,12 +147,12 @@ func WasOf(before, after Fields) (Was, error) {
 			w.Properties[id] = null
 		}
 	}
-	if !sameJSON(before.Sheet, after.Sheet) {
+	if !sameJSON(before.Sheet, after.Sheet) || before.OwnSheet != after.OwnSheet {
 		raw, err := json.Marshal(before.Sheet)
 		if err != nil {
 			return Was{}, errorx.Wrap(err, "keep the sheet", errorx.KindInternal)
 		}
-		w.Sheet = raw
+		w.Sheet, w.OwnSheet = raw, &before.OwnSheet
 	}
 	return w, nil
 }
@@ -169,10 +173,13 @@ type Fields struct {
 	Title      string
 	Properties Properties
 	Sheet      *cowork.Sheet
+	OwnSheet   bool
 }
 
 // FieldsOf are the fields of n.
-func FieldsOf(n Node) Fields { return Fields{Title: n.Title, Properties: n.Properties, Sheet: n.Sheet} }
+func FieldsOf(n Node) Fields {
+	return Fields{Title: n.Title, Properties: n.Properties, Sheet: n.Sheet, OwnSheet: n.OwnSheet}
+}
 
 // Before answers the fields as they were before the change that keeps
 // w.
@@ -199,7 +206,7 @@ func (f Fields) Before(w Was) (Fields, error) {
 		if err := json.Unmarshal(w.Sheet, &sheet); err != nil {
 			return Fields{}, errorx.Wrap(err, "read a sheet's change", errorx.KindInternal)
 		}
-		f.Sheet = sheet
+		f.Sheet, f.OwnSheet = sheet, w.OwnSheet != nil && *w.OwnSheet
 	}
 	return f, nil
 }
@@ -217,6 +224,8 @@ const (
 	fieldProperty = "property"
 	fieldEntry    = "sheet"
 	fieldView     = "view"
+	// fieldOwn is an entry of the properties the page keeps to itself.
+	fieldOwn = "ownProperty"
 	// fieldTemplate is the body a new child starts with, which a sheet
 	// holds beside its entries.
 	fieldTemplate = "template"
@@ -260,6 +269,9 @@ func (f Fields) all() map[field]held {
 	for i, d := range sheet.Properties {
 		out[field{fieldEntry, string(d.ID)}] = held{raw: encode(d), at: i}
 	}
+	for i, d := range sheet.Own {
+		out[field{fieldOwn, string(d.ID)}] = held{raw: encode(d), at: i}
+	}
 	for i, v := range sheet.Views {
 		out[field{fieldView, v.ID}] = held{raw: encode(v), at: i}
 	}
@@ -272,18 +284,39 @@ func (f Fields) all() map[field]held {
 	return out
 }
 
+func marks(s *cowork.Sheet) bool { return s != nil && s.Marked() }
+
+// drawer says whether the page is a drawer where a node type is read
+// off the sheet (ADR-0410).
+func (f Fields) drawer() bool { return f.Sheet != nil && !f.OwnSheet }
+
 // TakeBackFields answers now with the fields principal changed last put
 // back to what they held before that principal's first change in
 // changes, the newest first, and the fields someone else changed after,
-// which stay. defs are the properties the page's parent gives it.
-func TakeBackFields(now Fields, changes []Change, principal string, defs cowork.Defined) (Fields, []string, error) {
+// which stay. in is the page above, nil at the top. The sheet is put
+// back first, so that a value is read by the properties it leaves. A
+// property of the page's own that would go while a value of it stays
+// is kept.
+func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (Fields, []string, error) {
 	last := map[field]string{}
 	back := map[field]held{}
 	after := now
+	// Who last changed whether the page is a drawer or its mark, and
+	// whether it was one before principal's first such change, where they
+	// made one.
+	kindBy, changed, wasDrawer := "", false, false
 	for _, c := range changes {
 		before, err := after.Before(c.Was)
 		if err != nil {
 			return Fields{}, nil, err
+		}
+		if before.drawer() != after.drawer() || marks(before.Sheet) != marks(after.Sheet) {
+			if kindBy == "" {
+				kindBy = c.By
+			}
+			if c.By == principal {
+				changed, wasDrawer = true, before.drawer()
+			}
 		}
 		was, is := before.all(), after.all()
 		for f := range is {
@@ -305,7 +338,7 @@ func TakeBackFields(now Fields, changes []Change, principal string, defs cowork.
 		after = before
 	}
 	kept := []string{}
-	var sheet []field
+	var sheet, values []field
 	out := now
 	is := now.all()
 	for _, f := range slices.SortedFunc(keys(back), func(a, b field) int { return strings.Compare(a.String(), b.String()) }) {
@@ -321,28 +354,99 @@ func TakeBackFields(now Fields, changes []Change, principal string, defs cowork.
 		case f.inSheet():
 			sheet = append(sheet, f)
 		default:
-			next, ok := out.put(f, h, defs)
-			if !ok {
+			values = append(values, f)
+		}
+	}
+	sheet = slices.DeleteFunc(sheet, func(f field) bool {
+		if f.of != fieldOwn || string(back[f].raw) != string(null) {
+			return false
+		}
+		value := field{fieldProperty, f.id}
+		left := is[value].raw
+		if slices.Contains(values, value) {
+			left = back[value].raw
+		}
+		if left == nil || string(left) == string(null) {
+			return false
+		}
+		kept = append(kept, f.String())
+		return true
+	})
+	if len(sheet) > 0 {
+		next, err := out.putSheet(sheet, back)
+		if err != nil {
+			// What others put in the sheet since rests on what would go, as a
+			// view on a property: the sheet stays as it is.
+			for _, f := range sheet {
 				kept = append(kept, f.String())
-				continue
 			}
+		} else {
 			out = next
 		}
 	}
-	if len(sheet) == 0 {
-		return out, kept, nil
-	}
-	next, err := out.putSheet(sheet, back)
-	if err != nil {
-		// What others put in the sheet since rests on what would go, as a
-		// view on a property: the sheet stays as it is.
-		for _, f := range sheet {
-			kept = append(kept, f.String())
+	// The mark is one of the sheet's entries and is not all that makes a
+	// drawer, so what the page is goes back by its own last change.
+	switch {
+	case out.Sheet == nil:
+		out.OwnSheet = false
+	case changed && kindBy == principal && wasDrawer:
+		out.OwnSheet = false
+	case changed && kindBy == principal:
+		// A sheet that still gives the pages under it something is a
+		// drawer's.
+		out.OwnSheet = cowork.MadeForOwn(true, nil, *out.Sheet)
+		if !out.OwnSheet {
+			kept = append(kept, field{of: fieldDrawer}.String())
 		}
-		slices.Sort(kept)
-		return out, kept, nil
+	default:
+		out.OwnSheet = cowork.MadeForOwn(now.OwnSheet, now.Sheet, *out.Sheet)
 	}
-	return next, kept, nil
+	// Someone else decided what the page is after principal did.
+	if changed && kindBy != principal && out.drawer() != wasDrawer {
+		kept = append(kept, field{of: fieldDrawer}.String())
+	}
+	putValues := func(f Fields) (Fields, []string) {
+		var refused []string
+		defs := Defined(in, f.Sheet)
+		for _, at := range values {
+			next, ok := f.put(at, back[at], defs)
+			if !ok {
+				refused = append(refused, at.String())
+				continue
+			}
+			f = next
+		}
+		return f, refused
+	}
+	before := out
+	out, refused := putValues(out)
+	// A to-do or a schedule is not made a drawer (ADR-0410).
+	marking := marks(out.Sheet) && !marks(now.Sheet)
+	if (marking || out.drawer() && !now.drawer()) &&
+		(tasked(out.Properties) || !now.drawer() && tasked(now.Properties)) {
+		unmarked := *out.Sheet
+		if marking {
+			unmarked.Drawer = nil
+		}
+		switch {
+		case now.drawer():
+			out.Sheet = &unmarked
+		case cowork.MadeForOwn(true, nil, unmarked):
+			out.Sheet, out.OwnSheet = &unmarked, true
+		default:
+			// What would come back makes a drawer without the mark too: the
+			// sheet stays as it is, and the values are read by it.
+			for _, f := range sheet {
+				kept = append(kept, f.String())
+			}
+			before.Sheet, before.OwnSheet = now.Sheet, now.OwnSheet
+			out, refused = putValues(before)
+		}
+		kept = append(kept, field{of: fieldDrawer}.String())
+	}
+	kept = append(kept, refused...)
+	slices.Sort(kept)
+	return out, slices.Compact(kept), nil
 }
 
 func keys(m map[field]held) func(yield func(field) bool) {
@@ -389,12 +493,15 @@ func (f Fields) putSheet(fields []field, back map[field]held) (Fields, error) {
 	sheet := Node{Sheet: f.Sheet}.SheetOf()
 	sheet.Properties = slices.Clone(sheet.Properties)
 	sheet.Views = slices.Clone(sheet.Views)
+	sheet.Own = slices.Clone(sheet.Own)
 	for _, at := range fields {
 		h := back[at]
 		var err error
 		switch at.of {
 		case fieldEntry:
 			sheet.Properties, err = putEntry(sheet.Properties, h, func(d cowork.Definition) bool { return string(d.ID) == at.id })
+		case fieldOwn:
+			sheet.Own, err = putEntry(sheet.Own, h, func(d cowork.Definition) bool { return string(d.ID) == at.id })
 		case fieldView:
 			sheet.Views, err = putEntry(sheet.Views, h, func(v cowork.View) bool { return v.ID == at.id })
 		case fieldTemplate:

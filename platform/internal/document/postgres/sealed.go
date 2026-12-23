@@ -333,7 +333,7 @@ func (q *queries) sealNode(ctx context.Context, org grn.GRN, id pgtype.UUID, n d
 	if err != nil {
 		return nodeContent{}, err
 	}
-	cols, err := encodeColumns(n.Properties, n.Sheet)
+	cols, err := encodeColumns(n.Properties, n.Sheet, n.OwnSheet)
 	if err != nil {
 		return nodeContent{}, err
 	}
@@ -398,7 +398,7 @@ func (q *queries) openNode(ctx context.Context, org grn.GRN, r db.GetNodeRow) (d
 	if n.Properties, err = decodeProperties(held[1]); err != nil {
 		return document.Node{}, err
 	}
-	if n.Sheet, err = decodeSheet(held[2]); err != nil {
+	if n.Sheet, n.OwnSheet, err = decodeSheet(held[2]); err != nil {
 		return document.Node{}, err
 	}
 	if r.KeyVersion > 0 {
@@ -585,7 +585,8 @@ func (q *queries) nodeSheet(ctx context.Context, org grn.GRN, r db.NodeSheetsRow
 	if err != nil {
 		return nil, err
 	}
-	return decodeSheet(held[0])
+	sheet, _, err := decodeSheet(held[0])
+	return sheet, err
 }
 
 // versionOf says how a version is kept beside what the page says in it.
@@ -619,7 +620,7 @@ func (q *queries) insertVersion(ctx context.Context, org grn.GRN, n document.Nod
 
 // versionNode is the page id as v has it.
 func versionNode(id string, v document.NodeVersion) document.Node {
-	return document.Node{ID: id, Parent: v.Parent, Title: v.Title, Body: v.Body, Properties: v.Properties, Sheet: v.Sheet, Version: v.Version}
+	return document.Node{ID: id, Parent: v.Parent, Title: v.Title, Body: v.Body, Properties: v.Properties, Sheet: v.Sheet, OwnSheet: v.OwnSheet, Version: v.Version}
 }
 
 // setVersion writes the kept version v of the page id again, under one
@@ -761,7 +762,7 @@ func (q *queries) openVersion(ctx context.Context, org grn.GRN, id string, r db.
 	if v.Properties, err = decodeProperties(held[1]); err != nil {
 		return document.NodeVersion{}, err
 	}
-	if v.Sheet, err = decodeSheet(held[2]); err != nil {
+	if v.Sheet, v.OwnSheet, err = decodeSheet(held[2]); err != nil {
 		return document.NodeVersion{}, err
 	}
 	if r.HasBody {
