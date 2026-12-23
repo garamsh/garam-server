@@ -28,8 +28,7 @@ var errBotNotVisible = bot.ErrBotNotFound
 // GetBotAvailability answers whether a bot of the caller's own
 // organization can take a message, holding up to wait for a change of
 // the version the caller holds (ADR-0197). Only a bot reads, under
-// policy as `iam:bot.read` on its organization; a bot is not yet a
-// principal this route admits.
+// policy as `iam:bot.read` on the bot it asks about (ADR-0411).
 func (s *Server) GetBotAvailability(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.GetBotAvailabilityParams) {
 	reader, _, ok := fenced(w, r)
 	if !ok {
@@ -49,7 +48,7 @@ func (s *Server) GetBotAvailability(w http.ResponseWriter, r *http.Request, botG
 		writeError(w, errBotNotVisible)
 		return
 	}
-	allowed, err := s.allows(r.Context(), askedAs(reader, nil), org.ActionBotRead, grn.Org(reader.Organization))
+	allowed, err := s.allows(r.Context(), askedAs(reader, nil), org.ActionBotRead, target)
 	if err != nil {
 		writeError(w, err)
 		return

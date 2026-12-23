@@ -67,6 +67,13 @@ func (v *view) may(q Question) bool { return v.allowed[q] }
 
 func (v *view) mayReadTeam(id string) bool { return v.may(readTeam(id)) }
 
+// mayLookIn says whether id is a team of the organization the caller
+// may read.
+func (v *view) mayLookIn(id string) bool {
+	_, ok := v.tree.groups[id]
+	return ok && v.mayReadTeam(id)
+}
+
 // mayReadMembers says whether the caller may see that somebody is in a
 // team.
 func (v *view) mayReadMembers(team string) bool {
@@ -259,8 +266,6 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 			named(m.Team)
 		}
 	}
-	alike := map[string][]string{}
-	var others []string
 	for _, f := range page {
 		e := v.rows[f.ID]
 		if e.Kind == Team {
@@ -269,18 +274,19 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 		if e.Kind == Bot && e.Owner == "" && !v.caller.Bot {
 			asked = append(asked, chatBot(e.GRN))
 		}
-		looks := index.LookAlikes(e.ID)
-		alike[e.ID] = looks[:min(len(looks), alikeAsked)]
-		others = append(others, alike[e.ID]...)
 	}
-	if err := v.askAbout(ctx, others, asked); err != nil {
+	if err := v.learn(ctx, asked); err != nil {
+		return nil, false, err
+	}
+	alike, err := v.alike(ctx, index, page)
+	if err != nil {
 		return nil, false, err
 	}
 	for i, f := range page {
 		e := v.rows[f.ID]
 		out[i] = Contact{
 			Entry: e, Match: string(f.Match), Teams: []Placed{}, Accepts: v.accepts(e),
-			Alike:      slices.ContainsFunc(alike[e.ID], v.visible),
+			Alike:      alike[e.ID],
 			AnswersFor: e.Owner != "" && v.may(readPeople(v.org)),
 		}
 		if e.Kind == Team {
@@ -295,6 +301,40 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 		}
 	}
 	return out, more, nil
+}
+
+// alike says of which of page another the caller may see has a name
+// that looks the same. It asks about alikeAsked of each at once until
+// one is seen, and of each entry about no more than askedInAll.
+func (v *view) alike(ctx context.Context, index *contacts.Index, page []contacts.Found) (map[string]bool, error) {
+	seen, left := map[string]bool{}, map[string][]string{}
+	for _, f := range page {
+		if looks := index.LookAlikes(f.ID); len(looks) > 0 {
+			left[f.ID] = looks[:min(len(looks), askedInAll)]
+		}
+	}
+	for len(left) > 0 {
+		var round []string
+		for _, looks := range left {
+			round = append(round, looks[:min(len(looks), alikeAsked)]...)
+		}
+		if err := v.askAbout(ctx, round, nil); err != nil {
+			return nil, err
+		}
+		for id, looks := range left {
+			n := min(len(looks), alikeAsked)
+			switch {
+			case slices.ContainsFunc(looks[:n], v.visible):
+				seen[id] = true
+				delete(left, id)
+			case n == len(looks):
+				delete(left, id)
+			default:
+				left[id] = looks[n:]
+			}
+		}
+	}
+	return seen, nil
 }
 
 // accepts is what the caller may send e. A team takes no mail yet, and

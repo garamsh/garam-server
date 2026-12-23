@@ -38,7 +38,8 @@ const (
 	// many in a round, and so many before a search stops looking.
 	askedAtOnce = 200
 	askedInAll  = 1000
-	// alikeAsked is the most look-alikes of one entry asked about.
+	// alikeAsked is how many look-alikes of one entry are asked about at
+	// once.
 	alikeAsked = 20
 	// indexFor is how long what is prepared for matching is kept.
 	indexFor = 30 * time.Second

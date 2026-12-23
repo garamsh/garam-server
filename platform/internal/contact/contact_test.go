@@ -37,9 +37,12 @@ type world struct {
 	down    bool
 	// asked has each call to the policy service.
 	asked [][]contact.Question
+	// selected has each reading of entries.
+	selected []contact.Selection
 }
 
 func (w *world) Entries(_ context.Context, _ grn.GRN, sel contact.Selection) ([]contact.Entry, error) {
+	w.selected = append(w.selected, sel)
 	var out []contact.Entry
 	for _, e := range w.entries {
 		if sel.Every || slices.Contains(sel.GRNs, e.GRN) || sel.Owner != "" && e.Owner == sel.Owner {
@@ -399,6 +402,27 @@ func TestSearch_InATeam(t *testing.T) {
 	}
 }
 
+// TestSearch_ATeamThatIsNotThereIsAskedAboutToo has the policy service
+// permit everything, a team of another organization included.
+func TestSearch_ATeamThatIsNotThereIsAskedAboutToo(t *testing.T) {
+	w := small()
+	for _, id := range []string{team("nowhere"), "grn:other/iam/group/ops"} {
+		for _, s := range []contact.Search{{Team: id}, {Team: id, Wordings: []string{"Lee"}}} {
+			w.down, w.asked = false, nil
+			_, err := contact.NewService(w).Search(context.Background(), acme, w.asPerson("kim"), s)
+			assert.ErrorIs(t, err, contact.ErrTeamNotFound)
+			require.Len(t, w.asked, 1)
+			for _, action := range []string{org.ActionGroupRead, org.ActionGroupMemberList} {
+				assert.Contains(t, w.asked[0], contact.Question{Action: action, On: id})
+			}
+
+			w.down = true
+			_, err = contact.NewService(w).Search(context.Background(), acme, w.asPerson("kim"), s)
+			assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err), "as one that is there")
+		}
+	}
+}
+
 func TestSearch_TellsTwoOfOneNameApart(t *testing.T) {
 	w := small()
 	w.membersBot("two", "Refunds", "park")
@@ -410,6 +434,32 @@ func TestSearch_TellsTwoOfOneNameApart(t *testing.T) {
 	found = w.search(t, w.asPerson("kim"), words("Refunds"))
 	require.Len(t, found.Contacts, 1)
 	assert.False(t, found.Contacts[0].Alike, "nobody the caller may not see is told of")
+}
+
+// TestSearch_TellsOfALookAlikeBehindManyHiddenOnes has more of one name
+// that the caller may not see than are asked about at once.
+func TestSearch_TellsOfALookAlikeBehindManyHiddenOnes(t *testing.T) {
+	w := small()
+	for i := range 50 {
+		id := fmt.Sprintf("a%02d", i)
+		w.declared(id, "Night desk", "")
+		w.refuse(org.ActionBotRead, bot(id))
+	}
+	w.declared("y", "Night desk", "")
+	w.declared("z", "Night desk", "")
+	look := func() []contact.Contact {
+		looked, err := contact.NewService(w).Lookup(context.Background(), acme, w.asPerson("kim"), []string{bot("z")})
+		require.NoError(t, err)
+		return slices.Collect(maps.Values(looked.At))
+	}
+	found := look()
+	require.Len(t, found, 1)
+	assert.True(t, found[0].Alike)
+
+	w.refuse(org.ActionBotRead, bot("y"))
+	found = look()
+	require.Len(t, found, 1)
+	assert.False(t, found[0].Alike, "where none of them may be seen")
 }
 
 // TestSearch_KeepsTheOneCalledSoPastTheFirstRound has more who do the
@@ -473,8 +523,15 @@ func TestLookup_LeavesOutWhatIsNotThereAndWhatIsNotSeenAlike(t *testing.T) {
 		seat("one"), bot("reg-one"), person("lee"), team("ops"), bot("deploy"),
 		bot("nobody"), seat("nobody"), "grn:other/iam/seat/one", "grn:other/iam/group/ops", "nonsense",
 	}
+	addresses = append(addresses, "\x00", person("lee")+"\x00", team("ops")+"\x00", "grn:acme/iam/bot/\xff")
 	looked, err := contact.NewService(w).Lookup(context.Background(), acme, w.asPerson("kim"), addresses)
 	require.NoError(t, err)
+	for _, sel := range w.selected {
+		for _, id := range sel.GRNs {
+			_, err := grn.Parse(id)
+			assert.NoError(t, err, "only an address is read by: %q", id)
+		}
+	}
 	assert.ElementsMatch(t, addresses[:4], slices.Collect(maps.Keys(looked.At)))
 	assert.Equal(t, seat("one"), looked.At[bot("reg-one")].ID, "a member's bot is answered as its seat")
 	assert.Equal(t, "Owner kim", looked.At[seat("one")].OwnerName)

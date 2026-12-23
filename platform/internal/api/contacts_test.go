@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/wire"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -70,9 +71,10 @@ func (contactRows) Exchanged(context.Context, grn.GRN, string, time.Time) (map[s
 // of its team, one of whom signed in with an email address as a name.
 type contactFixture struct {
 	delegatedRead
-	seat    string
-	refused map[contact.Question]bool
-	seen    []policydecision.Question
+	seat     string
+	contacts *contact.Service
+	refused  map[contact.Question]bool
+	seen     []policydecision.Question
 }
 
 func newContactFixture(t *testing.T) *contactFixture {
@@ -87,6 +89,7 @@ func newContactFixture(t *testing.T) *contactFixture {
 		contact.NewPerson(userGRNOf("reader-sub").String(), "reader@example.com", false),
 		contact.NewMembersBot(f.bot, "Helper", member, "Member", false),
 	}}
+	f.contacts = contact.NewService(rows)
 	there := &memoryPresence{
 		participants: map[grn.GRN]map[string]bool{o: {f.bot.String(): true}},
 		said:         map[grn.GRN]map[string]presence.Said{},
@@ -94,7 +97,7 @@ func newContactFixture(t *testing.T) *contactFixture {
 	require.NoError(t, there.Report(testCtx(t), presence.Word{
 		Org: o, Runner: "pc", Who: f.bot.String(), Doing: presence.Doing{Status: presence.AtWork},
 	}, time.Now().UTC()))
-	f.f.server.WithPresence(there).WithContacts(contact.NewService(rows),
+	f.f.server.WithPresence(there).WithContacts(f.contacts,
 		operator.NewLimiter(operator.LimiterConfig{Limit: 3, Window: time.Minute, MaxKeys: 10}))
 	clear(f.f.allowed)
 	f.f.probe = func(q policydecision.Question) bool {
@@ -191,10 +194,51 @@ func TestContacts_ATokenIsHeldToWhatItCarries(t *testing.T) {
 
 func TestContacts_WithoutADecisionAnswersNothing(t *testing.T) {
 	f := newContactFixture(t)
-	f.f.fault = policydecision.ErrActorNotSubjects
-	for _, path := range []string{"/contacts", "/contacts/search?q=Admin", "/contacts/lookup?id=" + f.bot.String()} {
+	paths := []string{
+		"/contacts", "/contacts/search?q=Admin", "/contacts/lookup?id=" + f.bot.String(),
+		"/contacts/search?team=" + url.QueryEscape(grn.New(f.f.slug, "group", "pay").String()),
+		"/contacts/search?team=" + url.QueryEscape(grn.New(f.f.slug, "group", "nowhere").String()),
+	}
+	f.f.server.WithContacts(f.contacts, operator.NewLimiter(operator.LimiterConfig{Limit: 9, Window: time.Minute, MaxKeys: 10}))
+	f.f.fault = errorx.New(errorx.KindUnavailable, "the policy service is away")
+	for _, path := range paths {
 		rec := f.f.do(t, "GET", f.f.path(path), "", f.f.member)
 		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, "%s: %s", path, rec.Body)
+	}
+	f.f.fault = policydecision.ErrActorNotSubjects
+	for _, path := range paths {
+		rec := f.asBot(t, path, contactScope...)
+		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, "a bot the service has not heard of: %s: %s", path, rec.Body)
+	}
+}
+
+// TestSeatMail_BothQuestionsAreAskedAtOnce has what is refused, and a
+// bot that is not there, asked about alike.
+func TestSeatMail_BothQuestionsAreAskedAtOnce(t *testing.T) {
+	f := newContactFixture(t)
+	other := grn.New(f.f.slug, "bot", "reg-0000000000000001")
+	token := f.issueFor(t, f.bot, message.ActionSend)
+	for name, refused := range map[string][]string{
+		"to be read": {org.ActionBotRead}, "to be sent to": {message.ActionSend}, "for either": {org.ActionBotRead, message.ActionSend},
+	} {
+		clear(f.refused)
+		for _, action := range refused {
+			f.refuse(action, other)
+		}
+		var asked []string
+		grants := f.f.grants
+		f.f.grants = func(q policydecision.Question) bool {
+			if q.Resource == other {
+				asked = append(asked, q.Action)
+			}
+			return grants(q)
+		}
+		before := f.f.batches.Load()
+		rec := f.send(t, "POST", f.f.path("/registered-bots/"+other.Identifier+"/mail"), `{"body":"hi"}`, token, f.proving)
+		f.f.grants = grants
+		assert.Equal(t, http.StatusNotFound, rec.Code, "not %s: %s", name, rec.Body)
+		assert.ElementsMatch(t, []string{org.ActionBotRead, message.ActionSend}, asked, "not %s", name)
+		assert.Equal(t, before+1, f.f.batches.Load(), "not %s", name)
 	}
 }
 

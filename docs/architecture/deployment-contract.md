@@ -698,6 +698,26 @@ feed already signs with, and a deployment that does not want it on
 that listener leaves the issuer unset there: that exchange
 then answers 503.
 
+## The order of the policy service and the API
+
+**The policy service goes first in an upgrade and last in a rollback**
+([ADR-0411](./adr/0411-a-bot-reads-anothers-availability-by-what-it-may-read-of-that-bot-and-the-policy-service-is-moved-before-the-api.md)).
+The API asks the policy service about actions on kinds of resource its
+schema names, and an earlier schema refuses a question it does not know,
+which the API reads as a denial. A newer policy service answers all an
+earlier API asks.
+
+| Moved first | Until the other is moved |
+|---|---|
+| the policy service, in an upgrade | nothing changes |
+| the API, in an upgrade | a bot's mail to another bot is answered 404, and a bot's contacts leave out who it may send to |
+| the API, in a rollback | nothing changes |
+| the policy service, in a rollback | as the API first in an upgrade |
+
+The chart rolls both out at once, so a deployment that cannot take that
+answer for the length of a rollout moves the policy service's image in
+an upgrade of its own.
+
 ## The migrate job
 
 `migrate` applies all pending migrations and exits

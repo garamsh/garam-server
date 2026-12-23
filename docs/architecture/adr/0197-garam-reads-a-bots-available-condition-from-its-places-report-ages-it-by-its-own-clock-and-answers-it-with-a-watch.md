@@ -1,6 +1,7 @@
 # ADR 0197: garam reads a bot's Available condition from its place's report, ages it by its own clock, and answers it with a watch
 
-> Status: accepted
+> Status: accepted; superseded in part by ADR-0411 (decision 6's
+> resource, where a bot is the caller)
 > Date: 2026-11-29
 
 Append-only: once merged, the body below is not rewritten. A fact later

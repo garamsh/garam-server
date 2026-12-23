@@ -104,9 +104,9 @@ func (s *Server) answersTo(ctx context.Context, c *caller, questions []contact.Q
 	}
 	for from := 0; from < len(asked); from += evaluationsPerCall {
 		chunk := asked[from:min(from+evaluationsPerCall, len(asked))]
-		decisions, err := s.decisions.Evaluations(ctx, chunk)
+		decisions, err := s.together(ctx, chunk)
 		if err != nil {
-			return nil, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+			return nil, err
 		}
 		for i := range chunk {
 			answers[at[from+i]] = decisions[i].Allowed
@@ -268,14 +268,12 @@ func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, target grn.GRN) (r
 	if isRegisteredBot(u) {
 		actions = append(actions, message.ActionSend)
 	}
-	for _, action := range actions {
-		allowed, err := s.allows(r, c, target, action)
-		if err != nil {
-			return registration.Mail{}, err
-		}
-		if !allowed {
-			return registration.Mail{}, registration.ErrBotNotFound
-		}
+	allowed, err := s.allowsEach(r.Context(), c, target, actions)
+	if err != nil {
+		return registration.Mail{}, err
+	}
+	if !allowed {
+		return registration.Mail{}, registration.ErrBotNotFound
 	}
 	if u.GRN == target {
 		return registration.Mail{}, registration.ErrOwnMail
@@ -288,6 +286,50 @@ func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, target grn.GRN) (r
 		return registration.Mail{}, err
 	}
 	return s.registrations.Send(audit.OnBehalfOf(r.Context(), u.OnBehalfOf), target, u.GRN, req.Body)
+}
+
+// allowsEach asks whether c may do each of actions on target, in one
+// call, so that how long a refusal takes does not say which of them it
+// is of.
+func (s *Server) allowsEach(ctx context.Context, c *caller, target grn.GRN, actions []string) (bool, error) {
+	asked := make([]policydecision.Question, len(actions))
+	for i, action := range actions {
+		asked[i] = partiesOf(c.user)
+		asked[i].Action, asked[i].Resource = action, askedOn(target)
+		asked[i].WithoutPermits = actionRules[action].withoutPermits
+	}
+	decisions, err := s.together(ctx, asked)
+	if err != nil {
+		return false, err
+	}
+	return !slices.ContainsFunc(decisions, func(d policydecision.Decision) bool { return !d.Allowed }), nil
+}
+
+// together asks one caller's questions in one call, and answers an
+// error as evaluate does. A batch denies a question the service would
+// not take and does not say why, so where a bot acts one of those is
+// asked alone: the service may not have heard of the bot yet, which is
+// no answer about what was asked.
+func (s *Server) together(ctx context.Context, asked []policydecision.Question) ([]policydecision.Decision, error) {
+	decisions, err := s.decisions.Evaluations(ctx, asked)
+	if err != nil {
+		return nil, s.issuer.Undecided(ctx, asked[0], err)
+	}
+	refused := slices.IndexFunc(decisions, func(d policydecision.Decision) bool {
+		for reason := range d.Reasons {
+			if reason.PolicyID == "" && reason.Error != "" {
+				return true
+			}
+		}
+		return false
+	})
+	if refused < 0 || asked[refused].Actor.IsZero() {
+		return decisions, nil
+	}
+	if _, err := s.decisions.Evaluate(ctx, asked[refused]); err != nil {
+		return nil, s.issuer.Undecided(ctx, asked[refused], err)
+	}
+	return decisions, nil
 }
 
 // memberNamed reads who is to be a member of a team or a project, which

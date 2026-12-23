@@ -204,9 +204,8 @@ func (s *Service) Search(ctx context.Context, orgGRN grn.GRN, c Caller, search S
 	}
 	asked := v.atFirst()
 	if search.Team != "" {
-		if _, ok := v.tree.groups[search.Team]; !ok {
-			return Found{}, ErrTeamNotFound
-		}
+		// One that is not there is asked about too, so that nothing tells
+		// it from one the caller may not read.
 		asked = append(asked, readTeam(search.Team), readMembers(search.Team))
 		for _, id := range v.tree.under(search.Team) {
 			asked = append(asked, readTeam(id))
@@ -235,7 +234,7 @@ func (v *view) standing(ctx context.Context, search Search, asked []Question) ([
 	if err := v.learn(ctx, asked); err != nil {
 		return nil, err
 	}
-	if !v.mayReadTeam(search.Team) {
+	if !v.mayLookIn(search.Team) {
 		return nil, ErrTeamNotFound
 	}
 	var rows []Entry
@@ -313,7 +312,7 @@ func (v *view) matching(ctx context.Context, search Search, asked []Question) ([
 func (v *view) among(ctx context.Context, search Search) (func(id string) bool, error) {
 	var in map[string]bool
 	if search.Team != "" {
-		if !v.mayReadTeam(search.Team) {
+		if !v.mayLookIn(search.Team) {
 			return nil, ErrTeamNotFound
 		}
 		in = map[string]bool{}
@@ -349,10 +348,14 @@ func (s *Service) Lookup(ctx context.Context, orgGRN grn.GRN, c Caller, addresse
 	}
 	sel := Selection{}
 	for _, a := range addresses {
-		if g, err := grn.Parse(a); err == nil && IsSeat(g) && g.Organization == orgGRN.Identifier {
-			a = BotIn(orgGRN, g.Identifier).String()
+		g, err := grn.Parse(a)
+		if err != nil {
+			continue
 		}
-		sel.GRNs = append(sel.GRNs, a)
+		if IsSeat(g) && g.Organization == orgGRN.Identifier {
+			g = BotIn(orgGRN, g.Identifier)
+		}
+		sel.GRNs = append(sel.GRNs, g.String())
 	}
 	if _, err := v.read(ctx, sel); err != nil {
 		return Looked{}, err
