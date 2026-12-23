@@ -55,16 +55,6 @@ export {
   type ConnectionProvider,
 } from "./api/connections";
 export {
-  listPluginRegistryCredentials,
-  type PluginRegistryCredential,
-} from "./api/plugin-registry-credentials";
-export {
-  readTrustPolicy,
-  type InstanceTrustPolicy,
-  type TrustPolicySpec,
-  type TrustPolicyView,
-} from "./api/trust-policy";
-export {
   readBotPlugins,
   type BotPlugin,
   type BotPluginWrite,

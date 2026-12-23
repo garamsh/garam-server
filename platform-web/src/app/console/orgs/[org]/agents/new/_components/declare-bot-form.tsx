@@ -195,7 +195,7 @@ export function DeclareBotForm({
         className="rounded-lg border px-3 py-2 [&[open]]:pb-4"
       >
         <summary className="cursor-pointer rounded-md py-1 text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-          {t("orgBots.advancedSection")}
+          {t("orgBots.changeNamespace")}
         </summary>
         <div className="mt-3 flex flex-col gap-4">
           {watched.length > 1 ? (

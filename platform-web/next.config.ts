@@ -82,6 +82,8 @@ const nextConfig: NextConfig = {
   // Clusters, Apps and Connections became Connectors (ADR-0387); a query
   // such as `?connect` carries over. `/members` alone is Admin's list of
   // members (ADR-0271), so only a person's page below it is redirected.
+  // The connector program's own pages, and its instances', are gone: a
+  // cluster is wholly its row on the connectors screen.
   async redirects() {
     return [
       ["/console/orgs/:org/members/:path+", "people/:path*"],
@@ -104,6 +106,10 @@ const nextConfig: NextConfig = {
       ["/console/orgs/:org/apps", "connectors#services"],
       ["/console/orgs/:org/apps/:path+", "connectors/services/:path*"],
       ["/console/orgs/:org/connectors/services", "connectors#services"],
+      [
+        "/console/orgs/:org/connectors/services/garam-bot-connector/:path*",
+        "connectors#bot-clusters",
+      ],
       ["/console/orgs/:org/connections", "connectors"],
     ].map(([source, destination]) => ({
       source,

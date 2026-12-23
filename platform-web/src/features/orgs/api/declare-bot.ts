@@ -130,8 +130,7 @@ export async function declareBot(
     }
     return refusal(error);
   }
-  revalidatePath(
-    `/console/orgs/${org}/connectors/services/${installation}/${instance}`,
-  );
+  // The clusters' list counts each cluster's bots.
+  revalidatePath(`/console/orgs/${org}/connectors`, "layout");
   return { status: "declared", name, installation, instance };
 }

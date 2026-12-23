@@ -185,11 +185,6 @@ function status(operator: string) {
   return within(row).getAllByRole("cell")[headers.indexOf("Status")]!;
 }
 
-/** The time `operator`'s row says it last made contact. */
-function contactOf(operator: string) {
-  return within(status(operator)).getByRole("time").getAttribute("datetime");
-}
-
 describe("an operator's page: its reported images and last contact", () => {
   it("shows each image by name and reference, its digest shortened and copied whole, when they were reported, and the last contact", async () => {
     acme([service({ answer: answering(reportFrom(fieldOne.grn)) })]);
@@ -394,8 +389,8 @@ describe("an operator's page: its reported images and last contact", () => {
   });
 });
 
-describe("the clusters list: each cluster's last contact", () => {
-  it("asks every service whose grant carries iam:operator.read and shows each cluster's contact from the service that serves it", async () => {
+describe("the clusters list: each cluster's state", () => {
+  it("asks every service whose grant carries iam:operator.read and says each cluster is connected from the service that serves it", async () => {
     const asked = acme(
       [
         service({ answer: answering(reportFrom(fieldOne.grn)) }),
@@ -417,13 +412,13 @@ describe("the clusters list: each cluster's last contact", () => {
     await renderList();
 
     await vi.waitFor(() =>
-      expect(contactOf("Field cluster two")).toBe("2026-10-12T00:00:00.000Z"),
+      expect(status("Field cluster two")).toHaveTextContent("Connected"),
     );
-    expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z");
+    expect(status("Field cluster one")).toHaveTextContent("Connected");
     expect(asked).toEqual({ hosted: 1, "hosted-two": 1 });
   });
 
-  it("says no contact for a cluster none was read of, and a control service as itself", async () => {
+  it("claims nothing of a cluster none was read of, and a control service as itself", async () => {
     acme(
       [
         service({
@@ -445,7 +440,7 @@ describe("the clusters list: each cluster's last contact", () => {
 
     // The control: the cluster the answering service reported on.
     await vi.waitFor(() =>
-      expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z"),
+      expect(status("Field cluster one")).toHaveTextContent("Connected"),
     );
     // Neither was heard from, and neither has a control service naming
     // it; the one whose service did not answer claims nothing.
@@ -484,30 +479,6 @@ describe("the clusters list: each cluster's last contact", () => {
     );
   });
 
-  it("keeps the report heard from later where two services hold one", async () => {
-    acme([
-      service({
-        answer: answering(
-          reportFrom(fieldOne.grn, {
-            lastContactAt: "2026-10-01T00:00:00Z",
-          }),
-        ),
-      }),
-      service({
-        identifier: "hosted-two",
-        name: "Second control",
-        endpoint: "https://second.example.test",
-        answer: answering(reportFrom(fieldOne.grn)),
-      }),
-    ]);
-
-    await renderList();
-
-    await vi.waitFor(() =>
-      expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z"),
-    );
-  });
-
   it("with no control service registered, shows no notice and says each cluster is not connected", async () => {
     acme([]);
 
@@ -538,7 +509,7 @@ describe("the clusters list: each cluster's last contact", () => {
     expect(again).toEqual({ hosted: 1 });
   });
 
-  it("shows no contact and asks nothing only where the server denies iam:operator.read", async () => {
+  it("claims no connection and asks nothing only where the server denies iam:operator.read", async () => {
     const asked = acme([
       service({ answer: answering(reportFrom(fieldOne.grn)) }),
     ]);
@@ -551,7 +522,7 @@ describe("the clusters list: each cluster's last contact", () => {
     deciding("unknown");
     await renderList();
     await vi.waitFor(() =>
-      expect(contactOf("Field cluster one")).toBe("2026-10-15T09:30:00.000Z"),
+      expect(status("Field cluster one")).toHaveTextContent("Connected"),
     );
   });
 });

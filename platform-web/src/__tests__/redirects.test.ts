@@ -63,6 +63,16 @@ describe("old console addresses", () => {
     ]);
   });
 
+  it("send the connector program's pages to the cluster list", async () => {
+    await expectMoves([
+      ["connectors/services/garam-bot-connector", "connectors#bot-clusters"],
+      [
+        "connectors/services/garam-bot-connector/i-1a2b",
+        "connectors#bot-clusters",
+      ],
+    ]);
+  });
+
   it("send a person's old page under Members to People, and leave the members list alone", async () => {
     expect(await redirectOf("/console/orgs/acme/members/alice")).toBe(
       "/console/orgs/acme/people/alice",

@@ -558,16 +558,7 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
   { path: "/orgs/acme/presence", guarded: true, body: { entries: [] } },
   { path: "/orgs/acme/registered-bots", guarded: true, body: { bots: [] } },
   { path: "/orgs/acme/chat/bots", guarded: true, body: { bots: [] } },
-  {
-    path: "/orgs/acme/plugin-registry-credentials",
-    guarded: true,
-    body: {
-      credentials: [
-        { host: "ghcr.io", set: true },
-        { host: "registry.example.com:5000", set: false },
-      ],
-    },
-  },
+  { path: "/orgs/acme/model-routes", guarded: true, body: { routes: [] } },
   {
     path: "/orgs/acme/bots/1c3d5e7f90a2b4c6/events",
     guarded: true,

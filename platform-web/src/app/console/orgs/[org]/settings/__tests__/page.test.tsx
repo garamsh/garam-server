@@ -29,7 +29,7 @@ function params(org: string) {
 const refused = (status: number) => problem(status, "permission_denied", "no");
 
 describe("organization settings", () => {
-  it("offers the name to edit, the rest folded under Advanced, and the danger zone", async () => {
+  it("offers the name to edit, the identifier beside it, and the danger zone", async () => {
     const { container } = await renderServerComponent(
       OrgSettingsPage(params("acme")),
     );
@@ -40,20 +40,11 @@ describe("organization settings", () => {
     const general = screen.getByRole("region", { name: "General" });
     expect(within(general).getByLabelText("Name")).toHaveValue("Acme");
     expect(
-      within(general).queryByRole("button", {
-        name: "Copy the identifier of Acme: acme",
-      }),
-    ).not.toBeInTheDocument();
-    // General is the one section; everything else is one folded part.
-    const advanced = container.querySelector("details#advanced");
-    expect(advanced).not.toBeNull();
-    expect(advanced).not.toHaveAttribute("open");
-    expect(advanced).toHaveTextContent(/^Advanced/);
-    expect(
-      within(advanced as HTMLElement).getByRole("button", {
+      within(general).getByRole("button", {
         name: "Copy the identifier of Acme: acme",
       }),
     ).toBeInTheDocument();
+    expect(container.querySelector("details")).toBeNull();
     // The clusters' own settings are on the Clusters page, not here.
     expect(
       screen.queryByRole("region", { name: "Model routes" }),
