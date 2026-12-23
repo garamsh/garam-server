@@ -185,6 +185,33 @@ describe("the Cowork row", () => {
     expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/trash");
   });
 
+  it("offers Cowork in a new tab from its menu", async () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkRowActions />
+      </LocaleProvider>,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: en["cowork.w.rowMore"] }),
+    );
+
+    const item = screen.getByRole("menuitem", {
+      name: "Open in a new tab",
+    });
+    expect(item).toHaveAttribute("href", "/console/orgs/acme/cowork");
+    expect(item).toHaveAttribute("target", "_blank");
+  });
+
   it("offers no new page to a caller who may not write", () => {
     render(
       <LocaleProvider locale="en">

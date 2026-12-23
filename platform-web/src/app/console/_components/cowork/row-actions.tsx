@@ -18,7 +18,7 @@ import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
 
 const ACTION =
-  "absolute top-1 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:top-0 max-md:size-11";
+  "flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring max-md:size-11";
 
 /**
  * A new page, and the way to Cowork's home, the bots' memory and the
@@ -65,7 +65,7 @@ function Actions({
           onClick={() => void create()}
           aria-label={t("cowork.w.newPage")}
           title={t("cowork.w.newPage")}
-          className={`${ACTION} right-15 max-md:right-20`}
+          className={ACTION}
         >
           <Plus aria-hidden className="size-4" />
         </button>
@@ -74,11 +74,19 @@ function Actions({
         <DropdownMenuTrigger
           aria-label={t("cowork.w.rowMore")}
           title={t("cowork.w.rowMore")}
-          className={`${ACTION} right-8 max-md:right-9`}
+          className={ACTION}
+          data-more
         >
           <MoreHorizontal aria-hidden className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
+          {/* The row's right click opens this menu in place of the
+              browser's, so it offers what that one did for a link. */}
+          <DropdownMenuItem asChild>
+            <a href={coworkHref(org)} target="_blank" rel="noopener">
+              {t("shell.openNewTab")}
+            </a>
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => go(coworkHref(org))}>
             {t("cowork.w.home")}
           </DropdownMenuItem>

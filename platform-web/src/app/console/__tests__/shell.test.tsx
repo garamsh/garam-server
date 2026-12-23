@@ -98,10 +98,9 @@ describe("the sidebar's top and foot", () => {
     expect(
       within(menu).getByRole("menuitem", { name: /Beta/ }),
     ).toHaveAttribute("aria-current", "true");
+    await user.keyboard("{Escape}");
     expect(
-      within(menu).getByRole("menuitem", {
-        name: "Join or create an organization",
-      }),
+      screen.getByRole("link", { name: "Join or create an organization" }),
     ).toHaveAttribute("href", "/console/orgs");
   });
 
@@ -976,8 +975,8 @@ describe("the menu's Inbox row", () => {
     answerTasks([coworkTask({ page: "p-1", title: "Review" })]);
     renderSidebar("member");
 
-    const row = await screen.findByText("1 waiting for you");
-    expect(row.closest("li")).toHaveTextContent("Inbox");
+    const count = await screen.findByLabelText("1 waiting for you");
+    expect(count.closest("li")).toHaveTextContent("Inbox");
   });
 });
 

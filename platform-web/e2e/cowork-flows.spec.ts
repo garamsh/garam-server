@@ -99,7 +99,7 @@ test("changing whose task it is withdraws what it was asking", async ({
   await holdSession(context, baseURL, first.sessionToken);
   await page.goto(`/console/orgs/${signedIn.orgSlug}/mail`);
   await expectHydrated(page);
-  await expect(page.getByText("1 waiting for you")).toBeHidden();
+  await expect(page.getByLabel("1 waiting for you")).toBeHidden();
   await context.clearCookies();
   await holdSession(context, baseURL, signedIn.sessionToken);
   await page.goto(address);
