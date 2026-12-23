@@ -3161,3 +3161,7 @@ ADRs:
   and `secrets` as `repo.write` is; a verb may hold `_`; no bot's token
   carries `repo.secrets`, by one list of names; accepted, built in the
   policy service and the platform; supersedes in part 0145
+- [0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)
+  — every workload sleeps 15 s in preStop and the policy client resolves
+  the policy Service again within 5 s, so a rollout fails no request in
+  the test's rollout; accepted, built in the chart and the platform

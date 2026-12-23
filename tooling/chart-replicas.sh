@@ -4,7 +4,8 @@
 # PodDisruptionBudget of `maxUnavailable: 1`, a spread over Nodes
 # (`maxSkew: 1`, `kubernetes.io/hostname`, `DoNotSchedule`) selecting
 # the workload's own pods, a `RollingUpdate` with `maxUnavailable: 0`
-# and `maxSurge: 1`, and a headless policy Service; and that
+# and `maxSurge: 1`, and a headless policy Service; the preStop and
+# grace period ADR-0408 asks of each; and that
 # `api.recreate` turns the api alone to `Recreate` (ADR-0379). Each is a line a
 # render carries and a template edit can drop without any other check
 # noticing: the pods still run, one replica at a time.
@@ -16,7 +17,7 @@
 
 set -e
 workloads='api machine policy web site'
-echo "chart-replicas: $(echo $workloads | wc -w) workloads in 2 value files — replicas, budget, spread, rollout and the policy Service only, $CHART_DIR/README.md §What the checks are complete over"
+echo "chart-replicas: $(echo $workloads | wc -w) workloads in 2 value files — replicas, budget, spread, rollout, preStop and the policy Service only, $CHART_DIR/README.md §What the checks are complete over"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
@@ -52,6 +53,12 @@ for values in "$CHART_DEFAULT_VALUES" "$CHART_FULL_VALUES"; do
 			echo "$spread" | grep -qF -- "$line" \
 				|| { echo "chart-replicas: $n: $w's spread lacks '$line'"; exit 1; }
 		done
+		# A pod goes on serving while what sends to it drops it (ADR-0408).
+		test "$(awk '/^          lifecycle:$/ { getline a; getline b; getline c; print a b c }' "$dep")" \
+			= '            preStop:              sleep:                seconds: 15' \
+			|| { echo "chart-replicas: $n: $w has no preStop sleep of 15 s"; exit 1; }
+		grep -q '^      terminationGracePeriodSeconds: 45$' "$dep" \
+			|| { echo "chart-replicas: $n: $w's grace period is not the preStop and 30 s"; exit 1; }
 		grep -q '^  maxUnavailable: 1$' "$pdb" \
 			|| { echo "chart-replicas: $n: $w's budget is not maxUnavailable 1"; exit 1; }
 		grep -q "app.kubernetes.io/component: $w\$" "$pdb" \
@@ -64,7 +71,7 @@ for values in "$CHART_DEFAULT_VALUES" "$CHART_FULL_VALUES"; do
 	done
 	test -n "$svc" && grep -q '^  clusterIP: None$' "$svc" \
 		|| { echo "chart-replicas: $n: the policy Service is not headless"; exit 1; }
-	echo "chart-replicas: $n — 5 workloads at their counts, each with a budget, a spread and a rolling update; the policy Service headless"
+	echo "chart-replicas: $n — 5 workloads at their counts, each with a budget, a spread, a rolling update and a preStop; the policy Service headless"
 done
 $HELM template garam "$CHART_DIR" --values "$CHART_DEFAULT_VALUES" --set api.recreate=true >"$out/raw"
 test "$(awk '/^---$/ { d = 0 } /^  name: garam-api$/ { d = 1 } /^    type: Recreate$/ && d { a++ } /type: Recreate/ { n++ } END { print a "/" n }' "$out/raw")" = 1/1 \

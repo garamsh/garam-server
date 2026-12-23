@@ -751,6 +751,12 @@ nowhere else: one that reached the bound and dropped what was still in
 flight writes a line at warn naming the bound, and one that finished
 inside it writes none (#1064).
 
+Under the chart, SIGTERM reaches a container only after its preStop
+sleep, 15 s by default, during which the process serves as before while
+the endpoints, the routes and the policy clients' DNS answers drop the
+pod; the grace period is the sleep and 30 s
+([ADR-0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
+
 The bound is the binary's, not the deployment's (`shutdownGrace` in
 `platform/internal/cli/shutdown.go`): a `terminationGracePeriodSeconds`
 below ten seconds truncates in-flight work, and nothing the process does
@@ -813,6 +819,12 @@ read-only decision calls on `UNAVAILABLE`. The pool setting is in
 the code too (#2021): `idle_in_transaction_session_timeout` of 60 s on
 every connection of `openPool`.
 
+- **A replaced pod serves until nothing sends to it.** Every workload
+  sleeps in preStop, and the policy client resolves the policy
+  Service's name again within 5 s of losing a connection rather than
+  grpc-go's 30 s
+  ([ADR-0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
+  A decision that reaches no pod still fails and is a refusal.
 - **The database is the coordinator.** No leader election exists, and
   none is needed: the feed pass, the message claim, the signing-key
   rotation, the policy denial cap and the policy writes each serialize
@@ -988,6 +1000,9 @@ that would assert one:
 - [ADR-0118](./adr/0118-every-legacy-path-goes-now-with-nothing-migrated-and-the-certificate-path-goes-with-them.md)
   — the certificate path goes, and the sealed authority rows and the
   key-encryption key stay
+- [ADR-0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)
+  — a replaced pod serves until nothing sends to it, and a policy
+  client resolves again within seconds
 - [ADR-0178](./adr/0178-every-workload-runs-two-replicas-spread-across-nodes-and-the-database-stays-the-coordinator.md)
   — every workload runs two replicas spread across Nodes, the database
   stays the coordinator, and an upgrade rolls (proposed, not built)
