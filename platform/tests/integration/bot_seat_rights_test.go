@@ -1,6 +1,8 @@
 package integration_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -131,10 +133,19 @@ func TestBotSeatRights_TheNextBotHasWhatWasConfirmedAndNoMore(t *testing.T) {
 	late, err := w.seats.RolesDue(ctx, grn.GRN{})
 	require.NoError(t, err)
 	assert.Empty(t, late, "the request that gave it tells it")
+	taken, down := 0, errors.New("the policy service is down")
+	take := func(answer error) func(context.Context) error {
+		return func(context.Context) error { taken++; return answer }
+	}
+	require.ErrorIs(t, w.seats.RoleTold(ctx, due[0], false, take(down)), down)
+	waits, err := w.seats.RolesDue(ctx, bot)
+	require.NoError(t, err)
+	assert.Equal(t, due, waits, "one that was not taken is told again")
+	require.NoError(t, w.seats.RoleTold(ctx, due[0], false, take(nil)))
+	assert.Equal(t, 2, taken)
 	for _, given := range []bool{false, true} {
-		left, err := w.seats.RoleTold(ctx, due[0], given)
-		require.NoError(t, err)
-		assert.False(t, left, "told twice is told once")
+		require.NoError(t, w.seats.RoleTold(ctx, due[0], given, take(nil)))
+		assert.Equal(t, 2, taken, "what another replica told stays as it is")
 	}
 	assert.Equal(t, []string{"role " + w.org.String() + " member"}, kindsOf(w.kept(t, made.GRN).LeftOut), "the policy service refused it to who confirmed it")
 
@@ -314,9 +325,9 @@ func TestBotSeatRights_ARoleToldOfABotThatLeftIsTakenAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, due, 1)
 	require.NoError(t, w.seats.Remove(ctx, w.org, made.GRN, w.admin, bot))
-	left, err := w.seats.RoleTold(ctx, due[0], true)
-	require.NoError(t, err)
-	assert.True(t, left)
+	taken := false
+	require.NoError(t, w.seats.RoleTold(ctx, due[0], true, func(context.Context) error { taken = true; return nil }))
+	assert.True(t, taken)
 }
 
 // TestBotSeatMail_IsGivenByTheOperationsOfBefore holds that whatever

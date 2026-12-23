@@ -439,4 +439,5 @@ are confirmed, how what is registered today moves, and what an installed
   server or one it replaces, so a trigger on `bot_seats` gives it with
   whichever fills the seat. A bot that writes to an empty seat is asked
   `iam:message.send` of the organization, since who comes next is not
-  known, and the action applies to one for that.
+  known, and of each team the seat is in, and the action applies to an
+  organization for that.

@@ -27,9 +27,9 @@ func (b leavingBot) RolesDue(context.Context, grn.GRN) ([]seat.Role, error) {
 	return []seat.Role{b.role}, nil
 }
 
-func (b leavingBot) RoleTold(_ context.Context, role seat.Role, given bool) (bool, error) {
+func (b leavingBot) RoleTold(ctx context.Context, _ seat.Role, given bool, take func(context.Context) error) error {
 	b.told <- given
-	return role == b.role, nil
+	return take(ctx)
 }
 
 // purging is a policy service that stores what it is given and says what

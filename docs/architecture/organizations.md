@@ -82,7 +82,8 @@ each, under the organization's lock, over the tables of
 - **Mail to an empty seat is its sender's until a bot comes.** Nobody
   else reads it, the seat says how many wait, and what fills the seat
   gives them to the bot, an approval of before too. A bot that writes to
-  one is asked `iam:message.send` of the organization. A seat that is deleted sends each back.
+  one is asked `iam:message.send` of the organization and of each of the
+  seat's teams. A seat that is deleted sends each back.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.

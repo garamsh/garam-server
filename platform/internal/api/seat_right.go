@@ -370,19 +370,18 @@ func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	given := err == nil
 	switch errorx.KindOf(err) {
 	case errorx.KindPermissionDenied, errorx.KindInvalidArgument, errorx.KindNotFound, errorx.KindFailedPrecondition:
-		err = s.takeRole(ctx, role)
+		err = nil
 	}
 	if err != nil {
 		return err
 	}
-	left, err := s.seats.RoleTold(ctx, role, given)
-	if err != nil || !left {
-		return err
-	}
-	return s.takeRole(ctx, role)
+	return s.seats.RoleTold(ctx, role, given, func(ctx context.Context) error { return s.takeRole(ctx, role) })
 }
 
-// takeRole deletes the policy a role of a bot in a seat is.
+// takeRole deletes the policy a role of a bot in a seat is. One of a bot
+// that left is not tried again where the policy service does not answer.
+// It does no harm there: a registration that ended is never active again,
+// so nobody acts as that bot, and its other role links stay as well.
 func (s *Server) takeRole(ctx context.Context, role seat.Role) error {
 	_, err := s.policyRelay.Purge(ctx, policyrelay.Purge{
 		Actor: role.By, Org: role.Organization, Entities: []grn.GRN{role.Bot}, Within: role.Policy,

@@ -59,8 +59,7 @@ func (s *Server) mailSeat(r *http.Request, c *caller, address grn.GRN, body *str
 		return apigen.SeatMail{}, err
 	}
 	if empty {
-		// The next bot is not known, so its organization is asked about.
-		err = s.reaches(r.Context(), c, c.org, mailing(c))
+		err = s.mayLeave(r.Context(), c, address)
 	} else {
 		err = s.mayMail(r.Context(), c, bot)
 	}
@@ -73,9 +72,6 @@ func (s *Server) mailSeat(r *http.Request, c *caller, address grn.GRN, body *str
 		}
 	}
 	ctx := audit.OnBehalfOf(r.Context(), c.user.OnBehalfOf)
-	if empty && s.seats == nil {
-		return apigen.SeatMail{}, errNoSeats
-	}
 	if empty {
 		m, err := s.seats.Leave(ctx, c.org, address, c.user.GRN, *body)
 		return seatMailToAPI(m), err
@@ -109,6 +105,30 @@ func (s *Server) mayMail(ctx context.Context, c *caller, bot grn.GRN) error {
 		return registration.ErrOwnMail
 	}
 	return nil
+}
+
+// mayLeave refuses unless c may leave mail at an empty seat. The next bot
+// is not known, so its organization is asked about, and of a bot that
+// writes each team of the seat as well, which the next bot is put in.
+func (s *Server) mayLeave(ctx context.Context, c *caller, address grn.GRN) error {
+	if s.seats == nil {
+		return errNoSeats
+	}
+	asked := questionsOn(c, c.org, mailing(c))
+	if isRegisteredBot(c.user) {
+		held, err := s.seats.Get(ctx, c.org, address)
+		if err != nil {
+			return err
+		}
+		for _, team := range held.Teams {
+			asked = append(asked, questionsOn(c, team.GRN, []string{message.ActionSend})...)
+		}
+	}
+	allowed, err := s.allowsAll(ctx, asked)
+	if err == nil && !allowed {
+		err = registration.ErrBotNotFound
+	}
+	return err
 }
 
 // mailing is what is asked of who writes to a bot.

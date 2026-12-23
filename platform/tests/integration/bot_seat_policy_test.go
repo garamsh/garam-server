@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/message"
@@ -21,6 +22,7 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
+	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -192,6 +194,56 @@ func TestBotSeatAPI_TheBotHasWhatWasConfirmedAndNoMore(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"team", "role", "page", "role"}, kinds, "what the bot had, and what was added")
 	w.refused(http.StatusForbidden, "", "bob", http.MethodGet, seat+"/rights", nil)
+}
+
+// leavingAs is the policy service of a server whose bot leaves its seat
+// once a role is linked to it.
+type leavingAs struct {
+	policyrelay.Service
+	linked func()
+}
+
+func (l leavingAs) Activate(ctx context.Context, w policyrelay.Write) error {
+	err := l.Service.Activate(ctx, w)
+	l.linked()
+	return err
+}
+
+// TestBotSeatAPI_ARoleOfABotThatLeftWhileItWasLinkedIsGone holds that the
+// policy service keeps no role that was linked too late.
+func TestBotSeatAPI_ARoleOfABotThatLeftWhileItWasLinkedIsGone(t *testing.T) {
+	w := newSeatHTTP(t)
+	acme := orgRootGRN("acme")
+	address, seat := w.make("ada", nil)
+	role := w.add("ada", seat, map[string]any{"kind": "role", "resource": acme.String(), "role": "member"})
+	bot := w.accept("bob", w.ask("ada", address, "bob", role))
+	relay := relaygrpc.New(w.rp.client)
+	naming, err := relay.Naming(t.Context(), acme, bot)
+	require.NoError(t, err)
+	require.Len(t, naming, 1)
+	_, err = relay.Purge(t.Context(), policyrelay.Purge{Actor: w.user("ada"), Org: acme, Entities: []grn.GRN{bot}})
+	require.NoError(t, err)
+	require.Empty(t, w.linked(bot))
+	execSQL(t, w.pool, `INSERT INTO bot_seat_roles (policy_id, request_id, right_id, org_grn, bot_grn, resource, role, by_grn, made_at)
+		SELECT 'told-late', request_id, right_id, $1, $2, $1, 'member', $3, now() - interval '1 hour' FROM bot_seat_request_rights WHERE right_id = $4`,
+		acme.String(), bot.String(), w.user("ada").String(), role)
+
+	linked := make(chan []string, 1)
+	srv := new(api.Server).WithSeats(seatpg.New(w.pool)).WithPolicyRelay(leavingAs{relay, func() {
+		had := w.linked(bot)
+		w.ok(http.StatusNoContent, "ada", http.MethodDelete, seat+"/bot?bot="+url.QueryEscape(bot.String()), nil)
+		linked <- had
+	}})
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+	go srv.TellSeatRoles(ctx, 10*time.Millisecond)
+	select {
+	case had := <-linked:
+		assert.Equal(t, []string{"member " + acme.String()}, had)
+	case <-ctx.Done():
+		require.NoError(t, ctx.Err())
+	}
+	assert.Eventually(t, func() bool { return len(w.linked(bot)) == 0 }, 10*time.Second, 20*time.Millisecond)
 }
 
 // TestBotSeatAPI_WhatTheLastBotWasLinkedByHandIsRead has an organization
@@ -419,6 +471,20 @@ func TestBotSeatAPI_ABotThatMaySendToNobodyLeavesNothingAtASeat(t *testing.T) {
 	status, said := w.asBot(http.MethodPost, seat+"/mail", map[string]any{"body": "Psst."}, message.ActionSend)
 	assert.Equal(t, http.StatusNotFound, status, said)
 	w.ok(http.StatusCreated, "dee", http.MethodPost, seat+"/mail", map[string]any{"body": "Hello."})
+}
+
+// TestBotSeatAPI_ATeamNoBotMaySendToHasSeatsNoBotMaySendTo holds that a
+// guardrail on a team is one on its empty seats, and on no other.
+func TestBotSeatAPI_ATeamNoBotMaySendToHasSeatsNoBotMaySendTo(t *testing.T) {
+	w := newSeatHTTP(t)
+	_, inTeam := w.make("ada", map[string]any{"teams": []string{w.eng.String()}})
+	_, apart := w.make("ada", nil)
+	w.guards("quiet team", `forbid (principal is Iam::Bot, action == Iam::Action::"message.send", resource in Iam::Team::"`+w.eng.String()+`");`)
+	for seat, want := range map[string]int{inTeam: http.StatusNotFound, apart: http.StatusCreated} {
+		status, said := w.asBot(http.MethodPost, seat+"/mail", map[string]any{"body": "Psst."}, message.ActionSend)
+		assert.Equal(t, want, status, said)
+	}
+	w.ok(http.StatusCreated, "dee", http.MethodPost, inTeam+"/mail", map[string]any{"body": "Hello."})
 }
 
 // TestBotMemoryAPI_ItsOwnerReadsAndDeletesIt holds ADR-0393 decision 10:

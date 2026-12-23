@@ -152,7 +152,9 @@ type RightStore interface {
 	// than a request does.
 	RolesDue(ctx context.Context, bot grn.GRN) ([]Role, error)
 	// RoleTold ends the wait of a role: the policy service has it, or
-	// refused it to who confirmed it, and it is left out. It answers
-	// whether the bot left meanwhile, whose role is to be taken again.
-	RoleTold(ctx context.Context, role Role, given bool) (left bool, err error)
+	// refused it to who confirmed it, and it is left out. take takes it
+	// from the bot again. It is called where this call is what leaves
+	// the role out, which waits on where take fails, and where the bot
+	// left meanwhile. A role another replica told stays.
+	RoleTold(ctx context.Context, role Role, given bool, take func(context.Context) error) error
 }

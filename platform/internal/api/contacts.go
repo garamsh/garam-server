@@ -346,12 +346,22 @@ func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, target grn.GRN) (r
 // call, so that how long a refusal takes does not say which of them it
 // is of.
 func (s *Server) allowsEach(ctx context.Context, c *caller, target grn.GRN, actions []string) (bool, error) {
+	return s.allowsAll(ctx, questionsOn(c, target, actions))
+}
+
+// questionsOn asks of each of actions whether c may do it on target.
+func questionsOn(c *caller, target grn.GRN, actions []string) []policydecision.Question {
 	asked := make([]policydecision.Question, len(actions))
 	for i, action := range actions {
 		asked[i] = partiesOf(c.user)
 		asked[i].Action, asked[i].Resource = action, askedOn(target)
 		asked[i].WithoutPermits = actionRules[action].withoutPermits
 	}
+	return asked
+}
+
+// allowsAll answers whether every one of asked is allowed.
+func (s *Server) allowsAll(ctx context.Context, asked []policydecision.Question) (bool, error) {
 	decisions, err := s.together(ctx, asked)
 	if err != nil {
 		return false, err
