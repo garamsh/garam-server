@@ -269,7 +269,10 @@ them, and by search the rest that its policies let it see. A team gains
 an introduction and a contact, a member or a bot of it who receives the
 team's mail. An email address is never answered as a name. A member's
 bot is answered as its seat, `grn:<org>/iam/seat/<id>`, whose id is the
-registration's until seats are built and after.
+registration's until seats are built and after. An entry is matched by
+those of its teams alone that the caller may read, and a team under one
+the caller may not read stands at the top for them
+([ADR-0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)).
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service

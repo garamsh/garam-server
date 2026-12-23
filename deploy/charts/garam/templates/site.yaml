@@ -21,11 +21,13 @@ spec:
 {{- include "garam.serviceAccountName" (dict "root" $ "component" "site") }}
 {{- include "garam.imagePullSecrets" . }}
 {{- include "garam.topologySpread" (dict "root" $ "component" "site") }}
+{{- include "garam.terminationGrace" (dict "root" $) }}
 {{- include "garam.podSecurityContext" (dict "root" $ "name" "site") }}
       containers:
         - name: site
           image: {{ include "garam.image" (dict "root" $ "name" "site") }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+{{- include "garam.preStop" (dict "root" $) }}
 {{- include "garam.containerSecurityContext" . }}
           env:
             # The `/api/*` target, read when the process starts
