@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -176,6 +177,19 @@ func refuseNotDelegable(err error) error {
 	return err
 }
 
+// botUnaskable is every catalogue action no bot's token carries,
+// named one by one and read by every exchange that takes a bot's
+// scope (ADR-0407). A token's scope is what may be asked and a service
+// may decide a bot's call as its owner's, so an action listed here
+// stays the owner's own.
+var botUnaskable = []string{"codehub:repo.secrets"}
+
+// BotMayAsk reports whether a bot's token may carry action in its
+// scope. It says nothing of whether the catalogue holds action.
+func BotMayAsk(action string) bool {
+	return !slices.Contains(botUnaskable, action)
+}
+
 // askedActions reports whether scope is one to maxScope distinct names
 // of actions in the catalogue of the service audience stands for: the
 // policy audience for any service's, codehub for its own. It decides
@@ -191,6 +205,9 @@ func askedActions(audience string, scope []string) bool {
 	}
 	known := map[string]bool{}
 	for _, action := range grn.Actions() {
+		if !BotMayAsk(action.Name) {
+			continue
+		}
 		if strings.HasPrefix(action.Name, prefix) {
 			known[action.Name] = true
 		}

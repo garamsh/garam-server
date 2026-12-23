@@ -3118,3 +3118,8 @@ ADRs:
   — a batch of questions reads and composes an organization's policies
   once, keeps nothing past the request, and is decided several
   questions at a time, answered in the order asked; accepted
+- [0407](./adr/0407-codehub-asks-to-pull-and-push-images-and-to-keep-secrets-and-no-bot-asks-for-secrets.md)
+  — `codehub:repo.image_pull` is held as `repo.read` is, `image_push`
+  and `secrets` as `repo.write` is; a verb may hold `_`; no bot's token
+  carries `repo.secrets`, by one list of names; accepted, built in the
+  policy service and the platform; supersedes in part 0145

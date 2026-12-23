@@ -69,7 +69,13 @@ fn a_type_without_a_caller_is_named() {
 fn an_action_that_is_not_type_verb_is_named() {
     // A bare verb, the hyphen form ADR-0143 wrote, a second dot, and a
     // role group with no name.
-    for refused in ["read", "repo-read", "repo.read.all", "role-"] {
+    for refused in [
+        "read",
+        "repo-read",
+        "repo.read.all",
+        "role-",
+        "repo_image.pull",
+    ] {
         let manifests = codehub_with(
             r#"action "repo.run", "repo.release", "repo.delete", "repo.propose""#,
             &format!(r#"action "{refused}", "repo.release", "repo.delete", "repo.propose""#),

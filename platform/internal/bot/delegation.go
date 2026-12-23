@@ -335,8 +335,8 @@ func garamActionsOf(scope string) ([]string, error) {
 }
 
 // actionsOf answers scope's names, each an action the catalogue holds
-// under service, or ErrScopeRefused where scope names none or anything
-// else (check 5).
+// under service that a bot may ask (ADR-0407), or ErrScopeRefused where
+// scope names none or anything else (check 5).
 func actionsOf(service, scope string) ([]string, error) {
 	names := strings.Fields(scope)
 	if len(names) == 0 {
@@ -347,7 +347,7 @@ func actionsOf(service, scope string) ([]string, error) {
 		known[action.Name] = true
 	}
 	for _, name := range names {
-		if !strings.HasPrefix(name, service+":") || !known[name] {
+		if !strings.HasPrefix(name, service+":") || !known[name] || !identity.BotMayAsk(name) {
 			return nil, ErrScopeRefused
 		}
 	}
