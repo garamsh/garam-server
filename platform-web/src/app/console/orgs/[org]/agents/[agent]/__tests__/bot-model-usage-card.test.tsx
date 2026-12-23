@@ -17,6 +17,30 @@ function renderCard(usage: Parameters<typeof BotModelUsageCard>[0]["usage"]) {
 }
 
 describe("bot model usage card (garam#3103)", () => {
+  it("says one request and one token as one", () => {
+    renderCard({
+      status: "ok",
+      data: {
+        period: "2026-12-01",
+        models: [
+          {
+            bot,
+            route: "anthropic",
+            model: "claude-sonnet",
+            requests: 1,
+            inputTokens: 1,
+            outputTokens: 1,
+            refused: 0,
+            limits: 0,
+          },
+        ],
+      },
+    });
+    expect(
+      screen.getByText("1 request, 1 token in, 1 token out, 0 refused"),
+    ).toBeVisible();
+  });
+
   it("shows this bot's lines alone, in the desktop's words, and a limit reached", () => {
     renderCard({
       status: "ok",
@@ -55,7 +79,7 @@ describe("bot model usage card (garam#3103)", () => {
         "1,200 requests, 34,000 tokens in, 5,600 tokens out, 2 refused",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/reached a limit 1 times/)).toBeInTheDocument();
+    expect(screen.getByText(/reached a limit 1 time,/)).toBeInTheDocument();
     expect(screen.queryByText(/gpt through openai/)).not.toBeInTheDocument();
     expect(screen.getByText(/never counts toward a plan/)).toBeInTheDocument();
   });

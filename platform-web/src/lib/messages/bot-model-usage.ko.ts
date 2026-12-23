@@ -9,9 +9,15 @@ export const botModelUsageKo: Record<keyof typeof botModelUsageEn, string> = {
   "botModelUsage.refused": "모델 사용량을 볼 권한이 없습니다.",
   "botModelUsage.unread": "garam이 이 봇의 모델 사용량을 읽지 못했습니다.",
   "botModelUsage.model": "{model} ({route} 경로)",
-  "botModelUsage.usageLine":
-    "요청 {requests}개, 입력 토큰 {input}개, 출력 토큰 {output}개, 거절 {refused}개",
-  "botModelUsage.limitsReached": "한도에 {count}번 닿음, 마지막",
+  "botModelUsage.usageLine": "{requests}, {input}, {output}, 거절 {refused}개",
+  "botModelUsage.requests.one": "요청 {count}개",
+  "botModelUsage.requests.other": "요청 {count}개",
+  "botModelUsage.tokensIn.one": "입력 토큰 {count}개",
+  "botModelUsage.tokensIn.other": "입력 토큰 {count}개",
+  "botModelUsage.tokensOut.one": "출력 토큰 {count}개",
+  "botModelUsage.tokensOut.other": "출력 토큰 {count}개",
+  "botModelUsage.limitsReached.one": "한도에 {count}번 닿음, 마지막",
+  "botModelUsage.limitsReached.other": "한도에 {count}번 닿음, 마지막",
   "botModelUsage.limitName.requests": "분당 요청",
   "botModelUsage.limitName.tokens": "하루 토큰",
   "botModelUsage.note":
