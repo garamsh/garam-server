@@ -1,6 +1,6 @@
 //! What `serve` listens on and what `policy serve` refuses to start
-//! without. This suite reads no database: a refused token never reaches
-//! a store, and the pool below points at nothing.
+//! without. One test reads a database, and says so; to the rest a refused
+//! token never reaches a store, and the pool below points at nothing.
 
 #![cfg(test)]
 
@@ -18,8 +18,8 @@ use listening::{Pair, bound, trusting};
 use server::proto::policy_service_client::PolicyServiceClient;
 use server::proto::{Action, EvaluateRequest, Resource, Subject};
 use server::{Error, ProbeError, Verifier, connect, probe, serve};
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{ConnectOptions, PgPool};
 use tonic::Code;
 use tonic::transport::Channel;
 
@@ -121,11 +121,11 @@ async fn health_reads_nothing_outside_the_process_and_ready_reads_the_database()
 }
 
 /// ADR-0414 decision 4.
-#[tokio::test]
+#[sqlx::test(migrations = false)]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn a_connection_compiles_no_statement() {
-    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is set");
-    let pool = connect(&url).await.expect("the database answers");
+async fn a_connection_compiles_no_statement(_: PgPoolOptions, database: PgConnectOptions) {
+    let url = database.to_url_lossy();
+    let pool = connect(url.as_str()).await.expect("the database answers");
     let jit: String = sqlx::query_scalar("SHOW jit")
         .fetch_one(&pool)
         .await
