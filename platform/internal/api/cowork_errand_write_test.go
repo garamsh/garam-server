@@ -327,8 +327,11 @@ func TestErrandWrites_AreHeldToEveryPageTheRunRead(t *testing.T) {
 	require.Equal(t, http.StatusCreated, comment().Code, "it is asked again where the run read more")
 	assert.True(t, e.store.run.wrote[0].Asked.Lets[read])
 	e.store.run.more = 3
-	assert.Equal(t, http.StatusConflict, comment().Code)
+	later := comment()
+	assert.Equal(t, http.StatusConflict, later.Code)
 	assert.Zero(t, e.store.run.more)
+	assert.NotEmpty(t, later.Header().Get("Retry-After"))
+	assert.Contains(t, problemDetail(t, later), "try again in a few seconds")
 
 	e.policies.wrote, e.store.run.readers = true, []string{reader.String()}
 	hidden := docGRN(e.f.slug, read)
@@ -339,6 +342,11 @@ func TestErrandWrites_AreHeldToEveryPageTheRunRead(t *testing.T) {
 	e.policies.down = errorx.New(errorx.KindUnavailable, "down")
 	assert.Equal(t, http.StatusServiceUnavailable, comment().Code, "a service that does not answer is no yes")
 	assert.Len(t, e.store.run.wrote, wrote)
+	e.policies.down = errorx.New(errorx.KindUnimplemented, "unknown method")
+	assert.Equal(t, http.StatusNotImplemented, comment().Code, "nor is one of before that does not know the question")
+	assert.Len(t, e.store.run.wrote, wrote)
+	assert.Equal(t, cowork.ErrandWorking, e.store.errands[e.page].State, "and the owner is asked nothing for it")
+	e.policies.down = errorx.New(errorx.KindUnavailable, "down")
 
 	// The PC's next run is told by the same question.
 	held := e.store.errands[e.page]

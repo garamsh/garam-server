@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
@@ -33,12 +35,17 @@ type stubClient struct {
 
 	decides   bool
 	decidesIn *[]*policyv1.AnyPolicyDecidesRequest
+	// undecided is what the service answers in the place of decides.
+	undecided error
 }
 
 func (s stubClient) AnyPolicyDecides(
 	_ context.Context, in *policyv1.AnyPolicyDecidesRequest, _ ...grpc.CallOption,
 ) (*policyv1.AnyPolicyDecidesResponse, error) {
 	*s.decidesIn = append(*s.decidesIn, in)
+	if s.undecided != nil {
+		return nil, s.undecided
+	}
 	return &policyv1.AnyPolicyDecidesResponse{Decides: s.decides}, nil
 }
 
@@ -120,6 +127,17 @@ func TestWroteAny_AsksForAYesOrANo(t *testing.T) {
 		assert.Equal(t, grn.Org("acme").String(), asked[0].GetOrg())
 		assert.Equal(t, "doc-", asked[0].GetExceptIdPrefix())
 	}
+}
+
+// TestWroteAny_AServiceOfBeforeIsNoAnswer holds that a policy service
+// that does not know the question is not read as one that said no.
+func TestWroteAny_AServiceOfBeforeIsNoAnswer(t *testing.T) {
+	var asked []*policyv1.AnyPolicyDecidesRequest
+	client := relaygrpc.New(stubClient{decidesIn: &asked, undecided: status.Error(codes.Unimplemented, "unknown method")})
+	_, err := client.WroteAny(context.Background(), grn.Org("acme"))
+	require.Error(t, err)
+	assert.True(t, errorx.IsKind(err, errorx.KindUnimplemented), "%v", err)
+	require.Len(t, asked, 1)
 }
 
 func TestList_AnUnspecifiedOrUnknownEnumIsTheServicesFault(t *testing.T) {

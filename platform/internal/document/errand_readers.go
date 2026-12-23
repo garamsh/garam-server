@@ -1,6 +1,10 @@
 package document
 
-import "github.com/garamsh/garam/lib/errorx"
+import (
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+)
 
 // What an errand's bot writes is read by whoever reads the page it goes
 // to, so all of them must be readers of every page its conversation has
@@ -13,7 +17,7 @@ var (
 		"somebody who can read this page cannot read what you have read: your owner is asked about it", nil)
 	// ErrErrandReadMore is a write whose bot read another page, or whose
 	// pages are read by others, since the policy service was asked.
-	ErrErrandReadMore = errorx.New(errorx.KindAborted, "what the bot read, or who reads it, changed meanwhile: try again")
+	ErrErrandReadMore = errorx.New(errorx.KindAborted, "what you read, or who reads it, has just changed: try again in a few seconds")
 	// ErrErrandMention is a page an errand's bot writes that newly
 	// mentions somebody. A mention tells them as a message does, which an
 	// errand's token does not ask for, on a page as in a comment.
@@ -23,6 +27,9 @@ var (
 	// for one that is not there too, so it tells of no page.
 	ErrErrandPage = errorx.New(errorx.KindPermissionDenied, "it is not a page of the errand")
 )
+
+// ErrandAgain is ErrErrandReadMore with when to try again.
+func ErrandAgain(after time.Duration) error { return &RetryError{ErrErrandReadMore, after} }
 
 // PageList is whom the list of a page shared only to those listed
 // names, and Within who is on it by a team it names.

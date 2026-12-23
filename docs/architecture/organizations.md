@@ -698,7 +698,8 @@ the task's page and the errand's row, and is refused with
 `cowork.errand_readers`, the errand then `asking`, where a reader of the
 page written to may not read a page that was read. What the policy
 service answered holds while `ErrandStamp` is what it was before it was
-asked, and is asked again otherwise. `takeMyErrand` asks the same of the
+asked, and is asked again otherwise, a second in all, after which the
+bot is told to try again later. `takeMyErrand` asks the same of the
 task's page and begins a new conversation where it fails. A move, a
 change and a comment hold the bot as their writer and the errand's ID
 (`errand_id`), and their readers are answered whose the bot was, after

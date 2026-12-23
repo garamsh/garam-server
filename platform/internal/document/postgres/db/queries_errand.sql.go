@@ -348,7 +348,8 @@ md5(concat_ws('|',
     (SELECT string_agg(n.id || ' ' || cowork_reach(n.id), ',' ORDER BY n.id) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])),
     (SELECT string_agg(m.user_grn || ' ' || m.role || ' ' || (m.suspended_at IS NULL), ',' ORDER BY m.user_grn) FROM org_members m WHERE m.org_grn = $1),
     (SELECT string_agg(b.grn || ' ' || b.active || ' ' || coalesce(b.owner_grn, ''), ',' ORDER BY b.grn, b.active) FROM cowork_parties b WHERE b.org_grn = $1 AND b.bot),
-    (SELECT string_agg(g.group_grn || ' ' || g.member_grn, ',' ORDER BY g.group_grn, g.member_grn) FROM group_members g WHERE g.group_grn IN (SELECT teams.grn FROM teams))
+    (SELECT string_agg(g.group_grn || ' ' || g.member_grn, ',' ORDER BY g.group_grn, g.member_grn) FROM group_members g WHERE g.group_grn IN (SELECT teams.grn FROM teams)),
+    (SELECT string_agg(g.group_grn || ' ' || g.resource_grn || ' ' || g.role, ',' ORDER BY g.group_grn, g.resource_grn) FROM group_grants g WHERE g.group_grn IN (SELECT teams.grn FROM teams))
 ))::text AS stamp
 `
 

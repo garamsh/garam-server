@@ -591,6 +591,10 @@ func TestCoworkErrandWrites_AnAnswerOfAnotherMomentIsAskedAgain(t *testing.T) {
 	w.read(word, under)
 	team := grn.New("errand-stamp", "group", "eng")
 	require.NoError(t, w.w.orgs.CreateGroup(ctx, org.NewGroup(team, "eng", w.w.org)))
+	sales := grn.New("errand-stamp", "group", "sales")
+	require.NoError(t, w.w.orgs.CreateGroup(ctx, org.NewGroup(sales, "sales", w.w.org)))
+	execSQL(t, w.w.pool, `INSERT INTO group_grants (group_grn, resource_grn, role, granted_by, granted_at) VALUES ($1, $2, 'member', $3, now())`,
+		sales.String(), w.w.org.String(), w.ada)
 	cy := w.member("cy")
 	for name, change := range map[string]func(){
 		"a share of the task": func() {
@@ -607,6 +611,13 @@ func TestCoworkErrandWrites_AnAnswerOfAnotherMomentIsAskedAgain(t *testing.T) {
 		},
 		"a member of a team": func() {
 			execSQL(t, w.w.pool, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, team.String(), cy)
+		},
+		"a role of a team": func() {
+			execSQL(t, w.w.pool, `INSERT INTO group_grants (group_grn, resource_grn, role, granted_by, granted_at) VALUES ($1, $2, 'member', $3, now())`,
+				team.String(), w.w.org.String(), w.ada)
+		},
+		"another role of a team": func() {
+			execSQL(t, w.w.pool, `UPDATE group_grants SET role = 'admin' WHERE group_grn = $1`, sales.String())
 		},
 		"a bot": func() { w.registered("Hal") },
 		"what the policy service has yet to be told": func() {

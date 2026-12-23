@@ -217,10 +217,11 @@ type ErrandStore interface {
 	// KeepErrandReads keeps pages as read by the conversation of w's run,
 	// and is called before they are answered.
 	KeepErrandReads(ctx context.Context, w ErrandWord, ids []string) error
-	// ErrandStamp is what decides who reads each of the pages ids: their
-	// shares and those above them, who is in the organization and in its
-	// teams, and with which role. It is ErrandUnsettled where the policy
-	// service has yet to be told of a change to any of that.
+	// ErrandStamp is what decides who reads each of the pages ids:
+	// their shares and those above them, who is in the organization
+	// and in its teams, and with which role, a team's own among them.
+	// It is ErrandUnsettled where the policy service has yet to be
+	// told of a change to any of that.
 	ErrandStamp(ctx context.Context, org grn.GRN, ids []string) (string, error)
 	// ErrandRead answers the pages the last conversation of the bot on
 	// the task has read.

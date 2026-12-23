@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -29,6 +30,14 @@ var errandMoves = map[cowork.Move]bool{
 // policies of its own are each asked about. Where there are more, no
 // page is covered.
 const maxErrandReaders = evaluationsPerCall
+
+// errandPauses are how long a write waits before each time it asks
+// again who reads what the run read, which is about how long a change
+// takes to reach the policy service. errandAgain is when the bot is
+// told to try where that was not enough.
+var errandPauses = []time.Duration{200 * time.Millisecond, 800 * time.Millisecond}
+
+const errandAgain = 5 * time.Second
 
 // scoped reports whether u speaks by a token that names its actions.
 func scoped(u *user.User) bool { return !u.OnBehalfOf.IsZero() || u.Errand != nil }
@@ -126,14 +135,14 @@ func idsOfPages(pages []document.Node) []string {
 
 // writes runs do with the store a write to the page target goes to and
 // who writes it: the caller, and under an errand its bot, held to what
-// the run has read. It is run again where the run read more meanwhile.
+// the run has read. It is run again where the run read more meanwhile,
+// or the policy service has yet to be told who reads the pages.
 func (s *Server) writes(r *http.Request, c *caller, target string, do func(to document.NodeStore, who string) error) error {
 	on := c.user.Errand
 	if on == nil {
 		return do(s.cowork, c.user.GRN.String())
 	}
-	var err error
-	for range grantTries {
+	for i := 0; ; i++ {
 		read, err2 := s.cowork.ErrandRead(r.Context(), on.Page, on.Bot.String())
 		if err2 != nil {
 			return err2
@@ -142,12 +151,19 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 		if err2 != nil {
 			return err2
 		}
-		err = do(s.cowork.Under(document.ErrandWrite{Word: errandWord(c.user), Target: target, Asked: asked}), on.Bot.String())
-		if !errors.Is(err, document.ErrErrandReadMore) {
+		err := do(s.cowork.Under(document.ErrandWrite{Word: errandWord(c.user), Target: target, Asked: asked}), on.Bot.String())
+		switch {
+		case !errors.Is(err, document.ErrErrandReadMore):
 			return err
+		case i == len(errandPauses):
+			return document.ErrandAgain(errandAgain)
+		}
+		select {
+		case <-time.After(errandPauses[i]):
+		case <-r.Context().Done():
+			return errorx.Wrap(r.Context().Err(), "write on an errand", errorx.KindUnavailable)
 		}
 	}
-	return err
 }
 
 // readersCovered answers of each of pages whether the policy service
