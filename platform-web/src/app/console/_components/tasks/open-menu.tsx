@@ -22,7 +22,7 @@ export function OpenMenu() {
       aria-label={t("shell.sidebar")}
       onClick={() => window.dispatchEvent(new Event(OPEN_SIDEBAR))}
     >
-      <Menu className="size-5" />
+      <Menu className="size-5" strokeWidth={1.7} />
     </Button>
   );
 }
