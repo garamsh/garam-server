@@ -65,6 +65,9 @@ const (
 	colMoveSaid     = "cowork_task_moves.said"
 	colQuestionSaid = "cowork_questions.said"
 	colAnswerSaid   = "cowork_answers.said"
+
+	colErrandQuestionSaid = "cowork_errand_questions.said"
+	colErrandAnswerSaid   = "cowork_errand_answers.said"
 )
 
 var (

@@ -64,7 +64,7 @@ func (w errandWorld) state(id string) cowork.ErrandState {
 func (w errandWorld) events(id string) []string {
 	w.t.Helper()
 	rows, err := w.w.pool.Query(context.Background(),
-		`SELECT state || coalesce(' ' || why, '') FROM cowork_errand_events WHERE owner_grn = $1 AND errand_id = $2 ORDER BY id`, w.bob, id)
+		`SELECT state || coalesce(' ' || why, '') FROM cowork_errand_events WHERE owner_grn = $1 AND errand_id = $2 AND let_page IS NULL ORDER BY id`, w.bob, id)
 	require.NoError(w.t, err)
 	defer rows.Close()
 	var out []string

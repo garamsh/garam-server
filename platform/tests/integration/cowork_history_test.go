@@ -17,6 +17,13 @@ import (
 // hold with what its rows hold.
 func countedBytes(t *testing.T, l liveWorld, when string) {
 	t.Helper()
+	// A database gone back to before migration 203 has no such tables.
+	asked := ""
+	if countRows(t, l.w.pool, `SELECT count(*) FROM pg_tables WHERE tablename = 'cowork_errand_answers' AND schemaname = current_schema()`) == 1 {
+		asked = `
+			+ coalesce((SELECT sum(octet_length(said)) FROM cowork_errand_questions WHERE node_id = n.id), 0)
+			+ coalesce((SELECT sum(octet_length(said)) FROM cowork_errand_answers WHERE node_id = n.id), 0)`
+	}
 	assert.Zero(t, countRows(t, l.w.pool, `SELECT count(*) FROM cowork_nodes n FULL JOIN cowork_page_bytes b ON b.node_id = n.id
 		WHERE b.bytes IS DISTINCT FROM n.size
 			+ coalesce((SELECT sum(size) FROM cowork_node_versions WHERE node_id = n.id), 0)
@@ -28,7 +35,7 @@ func countedBytes(t *testing.T, l liveWorld, when string) {
 			+ coalesce((SELECT sum(coalesce(octet_length(note), 0) + coalesce(octet_length(was), 0)) FROM cowork_changes WHERE node_id = n.id), 0)
 			+ coalesce((SELECT sum(octet_length(said)) FROM cowork_task_moves WHERE node_id = n.id), 0)
 			+ coalesce((SELECT sum(octet_length(said)) FROM cowork_questions WHERE node_id = n.id), 0)
-			+ coalesce((SELECT sum(octet_length(said)) FROM cowork_answers WHERE node_id = n.id), 0)
+			+ coalesce((SELECT sum(octet_length(said)) FROM cowork_answers WHERE node_id = n.id), 0)`+asked+`
 			OR b.org_grn IS DISTINCT FROM n.org_grn`), when)
 	used, err := l.store.Usage(context.Background(), l.w.org)
 	require.NoError(t, err)

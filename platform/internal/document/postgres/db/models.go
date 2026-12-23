@@ -46,4 +46,5 @@ type CoworkErrand struct {
 	StoppedWhy   pgtype.Text
 	GoneAt       pgtype.Timestamptz
 	LeftAt       pgtype.Timestamptz
+	StartOver    bool
 }

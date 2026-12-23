@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -75,7 +76,8 @@ func TestCoworkErrand_IsAskedOfThePersonAndSaysAStatusOnlyToWhoSeesOne(t *testin
 	f.allowed[permission{member, org.ActionPresenceRead}] = false
 	given := f.task(t, "PUT", path, body, f.member, http.StatusOK)
 	require.NotNil(t, given.Errand)
-	assert.Nil(t, given.MayErrand, "nothing offers an errand before a bot can do one")
+	require.NotNil(t, given.MayErrand)
+	assert.Equal(t, apigen.CoworkMayErrandYes, *given.MayErrand)
 	assert.Equal(t, apigen.CoworkErrandGiven, given.Errand.State)
 	assert.Equal(t, "Scout", given.Errand.Bot.Name)
 	assert.True(t, given.Errand.Bot.Bot)
@@ -303,6 +305,26 @@ var errandWrites = map[string]string{
 	"/cowork/nodes/{node}/comments":   `{"body":"noted"}`,
 }
 
+// runWords are the routes a run says something of itself by, with what
+// each says.
+var runWords = map[string]string{
+	"/keep": `{}`, "/ask": `{"kind":"question","text":"Which?"}`, "/hand-back": `{"done":"","left":"all","why":"no key"}`,
+}
+
+// quill is another personal bot of the member's.
+var quill = grn.New(grn.RootOwner, "bot", "pb-quill")
+
+// ownedPersonalBots are the root's bots, each with its owner.
+type ownedPersonalBots map[grn.GRN]grn.GRN
+
+func (p ownedPersonalBots) GetPersonal(ctx context.Context, g grn.GRN) (botrecord.PersonalBot, error) {
+	return ownedPersonalBot{bot: g, owner: p[g]}.GetPersonal(ctx, g)
+}
+
+func (p ownedPersonalBots) SwitchedOff(ctx context.Context, owner, g grn.GRN) (bool, error) {
+	return ownedPersonalBot{}.SwitchedOff(ctx, owner, g)
+}
+
 // errandFixture is a task of the member's that Scout is at work on, and
 // a token of its first run.
 type errandFixture struct {
@@ -318,7 +340,7 @@ type errandFixture struct {
 func newErrandFixture(t *testing.T) errandFixture {
 	t.Helper()
 	member, scout := userGRNOf("member-sub"), grn.New(grn.RootOwner, "bot", "pb-scout")
-	d := newDelegatedReadHolding(t, deskSession{}, ownedPersonalBot{bot: scout, owner: member})
+	d := newDelegatedReadHolding(t, deskSession{}, ownedPersonalBots{scout: member, quill: member})
 	e := errandFixture{delegatedRead: d, store: newBotCowork(), scout: scout, errand: uuid.NewString()}
 	e.policies = &ownPolicies{}
 	d.f.server.WithCowork(e.store).WithPolicyRelay(e.policies)
@@ -362,7 +384,10 @@ func TestErrandToken_ReachesItsListAndNoOtherRoute(t *testing.T) {
 	mux := &patterns{ServeMux: http.NewServeMux()}
 	apigen.HandlerWithOptions(e.f.server, apigen.StdHTTPServerOptions{BaseRouter: mux})
 	require.Greater(t, len(mux.all), 200)
-	listed := map[string]bool{"POST /v1/me/errands/{errand}/keep": true}
+	listed := map[string]bool{}
+	for route := range runWords {
+		listed["POST /v1/me/errands/{errand}"+route] = true
+	}
 	for _, route := range errandReads {
 		route, _, _ = strings.Cut(route, "?")
 		listed["GET /v1/orgs/{org}"+route] = true
@@ -380,6 +405,8 @@ func TestErrandToken_ReachesItsListAndNoOtherRoute(t *testing.T) {
 		if listed[pattern] {
 			if write := errandWrites[strings.TrimPrefix(pattern, "POST /v1/orgs/{org}")]; method == "POST" && write != "" {
 				body = e.body(write, e.page)
+			} else if word := runWords[strings.TrimPrefix(pattern, "POST /v1/me/errands/{errand}")]; word != "" {
+				body = word
 			} else if strings.HasSuffix(pattern, "/cowork/pages") {
 				path += "?parent=" + e.page
 			}

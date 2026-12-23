@@ -5,7 +5,7 @@
 > added to by
 > [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
 > (a personal bot's token names an errand, which is read on each
-> request, not built)
+> request)
 > Date: 2026-12-22
 
 Drafted by the worker building S7 of the bot identity standard's plan.

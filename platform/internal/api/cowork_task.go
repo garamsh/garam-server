@@ -34,6 +34,15 @@ type taskViewer struct {
 	writes map[string]bool
 	// statuses are the organizations whose statuses the reader may see.
 	statuses map[grn.GRN]bool
+	// inPerson is whether the reader is a person in their own session,
+	// and titles what the pages their errands ask about are called.
+	inPerson bool
+	titles   map[grn.GRN]string
+	// shut are those a policy forbids the reader errands on.
+	shut map[grn.GRN]bool
+	// errands says of each page whether the reader may have a bot of
+	// theirs do its task.
+	errands map[string]apigen.CoworkMayErrand
 }
 
 func (v taskViewer) person(id string) apigen.CoworkTaskPerson { return coworkPerson(id, v.names[id]) }
@@ -58,14 +67,19 @@ func (v taskViewer) move(m document.Moved) apigen.CoworkTaskMove {
 	}
 }
 
+func buttonsToAPI(buttons []cowork.Button) []apigen.CoworkButton {
+	out := make([]apigen.CoworkButton, 0, len(buttons))
+	for _, b := range buttons {
+		out = append(out, apigen.CoworkButton{Label: b.Label, Kind: apigen.CoworkButtonKind(b.Kind), Note: optional(b.Note)})
+	}
+	return out
+}
+
 // question is a question asked with the task t.
 func (v taskViewer) question(t cowork.Task, q document.Asked) apigen.CoworkQuestion {
 	out := apigen.CoworkQuestion{
-		Id: q.ID, Text: q.Question.Text, Buttons: make([]apigen.CoworkButton, 0, len(q.Question.Buttons)),
+		Id: q.ID, Text: q.Question.Text, Buttons: buttonsToAPI(q.Question.Buttons),
 		By: v.person(q.By), At: q.At, Yours: q.Open() && t.Answers(v.who, q.By), WithdrawnAt: q.WithdrawnAt,
-	}
-	for _, b := range q.Question.Buttons {
-		out.Buttons = append(out.Buttons, apigen.CoworkButton{Label: b.Label, Kind: apigen.CoworkButtonKind(b.Kind), Note: optional(b.Note)})
 	}
 	if a := q.Answer; a != nil {
 		out.Answer = &apigen.CoworkAnswer{Button: a.Button, Words: optional(a.Words), By: v.person(a.By), At: a.At}
@@ -104,6 +118,9 @@ func (v taskViewer) task(p document.TaskPage) (apigen.CoworkTask, error) {
 	if p.Errand != nil {
 		out.Errand = v.errand(*p.Errand)
 	}
+	if may, asked := v.errands[p.Node.ID]; asked {
+		out.MayErrand = &may
+	}
 	if v.writes[p.Node.ID] {
 		for _, m := range append(t.MovesOf(v.who), cowork.MoveAssign) {
 			out.Moves = append(out.Moves, apigen.CoworkTaskMoveKind(m))
@@ -121,12 +138,15 @@ func namesOf(p document.TaskPage) []string {
 	if p.Last.On != nil {
 		ids = append(ids, p.Last.On.Owner)
 	}
+	if p.Errand != nil && p.Errand.Question != nil {
+		ids = append(ids, readersOf(*p.Errand.Question)...)
+	}
 	return ids
 }
 
 // viewer answers who's viewer over ids.
 func (s *Server) viewer(r *http.Request, who *user.User, ids []string) (taskViewer, error) {
-	v := taskViewer{who: who.GRN.String()}
+	v := taskViewer{who: who.GRN.String(), inPerson: who.InPerson()}
 	ids = slices.DeleteFunc(slices.Compact(slices.Sorted(slices.Values(ids))), func(id string) bool { return id == "" })
 	var err error
 	v.names, err = s.cowork.Names(r.Context(), ids)
@@ -142,8 +162,17 @@ func (s *Server) tasksToAPI(r *http.Request, who *user.User, pages []document.Ta
 	if len(pages) == 0 {
 		return out, nil
 	}
+	byOrg := map[grn.GRN][]document.TaskPage{}
+	for _, p := range pages {
+		byOrg[p.Org] = append(byOrg[p.Org], p)
+	}
+	for o, of := range byOrg {
+		if err := s.cowork.ReadErrandQuestions(r.Context(), o, of); err != nil {
+			return nil, err
+		}
+	}
 	var ids []string
-	orgs, errands := map[grn.GRN]string{}, map[grn.GRN]bool{}
+	orgs, errands, offs := map[grn.GRN]string{}, map[grn.GRN]bool{}, map[grn.GRN]bool{}
 	for _, p := range pages {
 		errands[p.Org] = errands[p.Org] || p.Errand != nil
 		ids = append(ids, namesOf(p)...)
@@ -152,7 +181,7 @@ func (s *Server) tasksToAPI(r *http.Request, who *user.User, pages []document.Ta
 			if err != nil {
 				return nil, err
 			}
-			orgs[p.Org] = o.Name
+			orgs[p.Org], offs[p.Org] = o.Name, !o.Errands
 		}
 	}
 	v, err := s.viewer(r, who, ids)
@@ -169,6 +198,12 @@ func (s *Server) tasksToAPI(r *http.Request, who *user.User, pages []document.Ta
 	v.orgs, v.writes = orgs, make(map[string]bool, len(writes))
 	for _, p := range writes {
 		v.writes[p.Node.ID] = true
+	}
+	if v.errands, err = s.mayErrands(r, who, pages, offs, v.writes); err != nil {
+		return nil, err
+	}
+	if v.titles, v.shut, err = s.errandTitles(r, who, pages); err != nil {
+		return nil, err
 	}
 	for _, p := range pages {
 		t, err := v.task(p)

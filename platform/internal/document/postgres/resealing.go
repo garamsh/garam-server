@@ -175,6 +175,8 @@ var sealedTables = []table{
 	onNode("cowork_task_moves", "node_id", "t.id", "0", "t.id::text", column{"said", colMoveSaid, asGiven}),
 	onNode("cowork_questions", "node_id", "t.id", "0", "t.id::text", column{"said", colQuestionSaid, asGiven}),
 	onNode("cowork_answers", "node_id", "t.question_id", "0", "t.question_id::text", column{"said", colAnswerSaid, asGiven}),
+	onNode("cowork_errand_questions", "node_id", "t.id", "0", "t.id::text", column{"said", colErrandQuestionSaid, asGiven}),
+	onNode("cowork_errand_answers", "node_id", "t.question_id", "0", "t.question_id::text", column{"said", colErrandAnswerSaid, asGiven}),
 	{
 		name: "cowork_copies", from: "cowork_copies t", lock: "t",
 		owner: "t.owner_grn", person: true, page: "t.id", key: "t.id", sub: "0", row: "''", counted: 2,

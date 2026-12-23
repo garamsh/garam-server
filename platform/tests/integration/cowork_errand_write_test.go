@@ -21,7 +21,7 @@ import (
 
 // errandWritesMigration is the last migration the page store reads and
 // writes the columns of. A test that takes a schema there names it.
-const errandWritesMigration = 202
+const errandWritesMigration = 203
 
 // lets is a policy service that lets every reader read every page.
 func lets(ids []string) (map[string]bool, error) {
@@ -344,7 +344,7 @@ func TestCoworkErrandWrites_WaitOnTheOwnerWhereAReaderDidNotReadIt(t *testing.T)
 		before, version := w.task(page), w.version(page)
 		err := write(word, page)
 		require.ErrorIs(t, err, document.ErrErrandReaders, name)
-		assert.True(t, errorx.IsKind(err, errorx.KindPermissionDenied), "%s: %v", name, err)
+		assert.True(t, errorx.IsKind(err, errorx.KindFailedPrecondition), "%s: %v", name, err)
 		assert.Equal(t, cowork.ErrandAsking, w.state(e.ID), name)
 		assert.Equal(t, before.Last.ID, w.task(page).Last.ID, name)
 		assert.Equal(t, version, w.version(page), name)
