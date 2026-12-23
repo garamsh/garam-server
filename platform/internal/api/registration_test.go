@@ -204,10 +204,17 @@ func (m *memoryRegistrations) Send(ctx context.Context, g, person grn.GRN, body 
 	return mail, nil
 }
 
-func (m *memoryRegistrations) Waiting(_ context.Context, g grn.GRN, max int) ([]registration.Mail, error) {
+// follows says whether an entry comes after the one c names, in a list
+// that begins with the oldest.
+func follows(at time.Time, id string, c listfilter.Cursor) bool {
+	then, err := c.Time()
+	return err != nil || at.After(then) || at.Equal(then) && id > c.ID
+}
+
+func (m *memoryRegistrations) Waiting(_ context.Context, g grn.GRN, f listfilter.Filter) ([]registration.Mail, error) {
 	var out []registration.Mail
 	for _, x := range m.mail {
-		if x.Bot == g && x.Direction == registration.DirectionIn && !m.taken[x.ID] && len(out) < max {
+		if x.Bot == g && x.Direction == registration.DirectionIn && !m.taken[x.ID] && len(out) < f.Limit && follows(x.CreatedAt, x.ID, f.After) {
 			out = append(out, x)
 		}
 	}

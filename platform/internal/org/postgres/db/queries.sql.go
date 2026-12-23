@@ -115,6 +115,25 @@ func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberPara
 	return result.RowsAffected(), nil
 }
 
+const answerTeamMail = `-- name: AnswerTeamMail :exec
+INSERT INTO team_mail (org_grn, team_grn, team_name, direction, by_garam, for_grn, body, in_reply_to)
+SELECT m.org_grn, m.team_grn, g.name, 'out', true, m.writer_grn, $1, m.id
+FROM team_mail m JOIN groups g ON g.grn = m.team_grn
+WHERE m.team_grn = $2 AND m.direction = 'in' AND m.answered_at IS NULL
+`
+
+type AnswerTeamMailParams struct {
+	Body string
+	Grn  string
+}
+
+// garam answers each piece of the group's mail that nobody did, before
+// the group is deleted: nobody is left to (ADR-0394 decision 9).
+func (q *Queries) AnswerTeamMail(ctx context.Context, arg AnswerTeamMailParams) error {
+	_, err := q.db.Exec(ctx, answerTeamMail, arg.Body, arg.Grn)
+	return err
+}
+
 const claimInvitation = `-- name: ClaimInvitation :one
 UPDATE invitations SET accepted_at = $1
 WHERE token = $2 AND accepted_at IS NULL
@@ -418,6 +437,16 @@ func (q *Queries) DeleteProject(ctx context.Context, grn string) (int64, error) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteTeamMail = `-- name: DeleteTeamMail :exec
+DELETE FROM team_mail WHERE team_grn = $1 AND direction = 'in'
+`
+
+// What was answered stays with whom it was for.
+func (q *Queries) DeleteTeamMail(ctx context.Context, grn string) error {
+	_, err := q.db.Exec(ctx, deleteTeamMail, grn)
+	return err
 }
 
 const getGroup = `-- name: GetGroup :one

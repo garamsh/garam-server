@@ -116,31 +116,55 @@ func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusCreated, apigen.RegisteredBotCredential{Bot: b.GRN.String(), Token: cred.Token})
 }
 
-// ListRegisteredBotMail answers the mail waiting for the bot that
-// presents its credential, the oldest of it in one page. A team's mail
-// and the pages it needs are not built.
-func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, _ apigen.ListRegisteredBotMailParams) {
-	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
+// ListRegisteredBotMail answers a page of the mail waiting for the bot
+// that presents its credential, the oldest first: its own, what teams
+// answered it, and with teamMail what it receives for a team.
+func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, params apigen.ListRegisteredBotMailParams) {
+	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	mail, err := s.registrations.Waiting(r.Context(), held, registration.MaxMail)
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, registration.MaxMail)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, mailListToAPI(mail))
+	mail, err := s.registrations.Waiting(r.Context(), who.GRN, p.Filter())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := mailListToAPI(mail)
+	var stopped *listfilter.Cursor
+	if s.teamMail != nil {
+		c := &caller{org: orgGRN(orgSlug), user: who}
+		teams, at, err := s.teamMailOfBot(r.Context(), c, p, params.TeamMail != nil && *params.TeamMail)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out.Mail, stopped = append(out.Mail, teams...), at
+	}
+	out.Mail, out.NextPageToken = pageOfBotMail(out.Mail, p.Size, stopped)
+	writeJSON(w, http.StatusOK, out)
 }
 
-// TakeRegisteredBotMail marks mail the bot read as taken.
+// TakeRegisteredBotMail marks mail the bot read as taken, and has it
+// hold a piece it receives for a team.
 func (s *Server) TakeRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, mail apigen.RegisteredBotMailId) {
-	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
+	who, err := s.botActor(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.registrations.Take(r.Context(), held, mail); err != nil {
+	err = s.registrations.Take(r.Context(), who.GRN, mail)
+	if errorx.IsKind(err, errorx.KindNotFound) && s.teamMail != nil {
+		if err = s.teamMail.TakeAnswer(r.Context(), orgGRN(orgSlug), who.GRN, mail); errorx.IsKind(err, errorx.KindNotFound) {
+			_, err = s.teamMail.Hold(r.Context(), orgGRN(orgSlug), mail, partyIn(who), s.maySend)
+		}
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -166,6 +190,15 @@ func (s *Server) ReplyRegisteredBotMail(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	held, err := s.registrations.Held(r.Context(), who.GRN, mail)
+	if errorx.IsKind(err, errorx.KindNotFound) && s.teamMail != nil {
+		out, err := s.answerAsTeam(r, &caller{org: orgGRN(orgSlug), user: who}, mail, req.Body)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, out)
+		return
+	}
 	if err != nil {
 		writeError(w, err)
 		return

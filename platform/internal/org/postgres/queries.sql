@@ -225,6 +225,18 @@ SELECT EXISTS (
 -- name: DeleteGroupShares :exec
 DELETE FROM cowork_shares WHERE recipient_grn = @group_grn::text;
 
+-- name: AnswerTeamMail :exec
+-- garam answers each piece of the group's mail that nobody did, before
+-- the group is deleted: nobody is left to (ADR-0394 decision 9).
+INSERT INTO team_mail (org_grn, team_grn, team_name, direction, by_garam, for_grn, body, in_reply_to)
+SELECT m.org_grn, m.team_grn, g.name, 'out', true, m.writer_grn, @body, m.id
+FROM team_mail m JOIN groups g ON g.grn = m.team_grn
+WHERE m.team_grn = @grn AND m.direction = 'in' AND m.answered_at IS NULL;
+
+-- name: DeleteTeamMail :exec
+-- What was answered stays with whom it was for.
+DELETE FROM team_mail WHERE team_grn = @grn AND direction = 'in';
+
 -- name: DeleteGroup :execrows
 DELETE FROM groups WHERE grn = $1;
 

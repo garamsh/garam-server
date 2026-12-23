@@ -342,8 +342,15 @@ func grnStrings(gs []grn.GRN) []string {
 	return out
 }
 
+// teamDeleted is what garam answers mail that waited for a team when it
+// was deleted. It names nobody to write to instead: who may be told of
+// whom is the policy service's to say, and it is not asked here.
+const teamDeleted = "The team this was written to was deleted, and nobody had answered it. " +
+	"Look for who does its work now, or write to an owner or an administrator of the organization."
+
 // DeleteGroup removes the Group with the given GRN and puts those
-// directly under it where it stood.
+// directly under it where it stood. Whoever wrote mail to it that nobody
+// answered is told.
 func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete group", org.ErrGroupNotFound,
 		func(q *db.Queries) (int64, error) {
@@ -377,6 +384,12 @@ func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 			}
 			err = q.LiftGroupsBeneath(ctx, db.LiftGroupsBeneathParams{Grn: g.String(), UpdatedAt: pgxtype.Timestamptz(time.Now().UTC())})
 			if err != nil {
+				return 0, err
+			}
+			if err := q.AnswerTeamMail(ctx, db.AnswerTeamMailParams{Grn: g.String(), Body: teamDeleted}); err != nil {
+				return 0, err
+			}
+			if err := q.DeleteTeamMail(ctx, g.String()); err != nil {
 				return 0, err
 			}
 			return q.DeleteGroup(ctx, g.String())

@@ -298,8 +298,32 @@ person in the team who is not suspended, a declared bot in it that is
 switched on, and a member's bot that is switched on and in it together
 with its owner. One who no longer can stays named, and `Group.contact`,
 which who may change the team reads, says so with `receives`.
-Not built: a team's mail and who receives it, what a bot keeps, and who
-is gone.
+
+**A team's mail is `team_mail`**, kept by `internal/teammail`: a row is
+one piece to a team, `in`, or one answer in its name, `out`. One
+function says who receives a piece: the team's own contact, else the one
+of the nearest team above, else the owners and administrators who are
+not suspended. A piece that came while the team named nobody who could
+keeps who received it, so a move of the team and another contact above
+show it to nobody new (ADR-0412). Its writer never receives it, and a
+bot the writer may not write to is passed over, which the policy service
+is asked before the transaction that writes. The transaction decides
+again under the organization's lock in its shared form, and begins again
+where it meets a bot that was not asked about. `sendTeamMail` stores a
+piece, 1,000 waiting at a team and 100 of one writer's, which it counts
+under a lock on the team's mail taken after the organization's. A person
+has `listMyTeamMail`, `takeTeamMail`, `replyTeamMail` and
+`listMyTeamReplies`, whose answers they read, as those of
+`listMyBotReplies`, while they are a member and not suspended. A bot has the routes of its own mail, where a
+team's is listed for a client that asks with `teamMail`. The first who
+takes a piece holds it while they receive, one piece has one answer, and
+only who wrote the piece reads it. `receivedBy`, at a send, among the
+contacts and on a team, names whose contact receives where the caller
+may read every team up to that one, and is absent otherwise. A deleted
+team leaves an answer of garam's to each piece nobody answered. An
+account and a bot take what they wrote and what was answered them along,
+and are named in no piece they held or received.
+None of it wakes a bot. Not built: what a bot keeps, and who is gone.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service

@@ -55,6 +55,9 @@ FROM (
     SELECT m.bot_grn, m.created_at
     FROM registered_bot_mail m WHERE m.from_bot_grn = @who AND m.created_at > @since
     UNION ALL
+    SELECT m.team_grn, m.created_at
+    FROM team_mail m WHERE m.writer_grn = @who AND m.direction = 'in' AND m.org_grn = @org_grn::text AND m.created_at > @since
+    UNION ALL
     SELECT o.who_grn, o.moved_at
     FROM cowork_task_people w
         JOIN cowork_task_people o ON o.node_id = w.node_id AND o.who_grn <> w.who_grn

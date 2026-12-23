@@ -1253,10 +1253,18 @@ decides where each part is read.
   bot besides. A team the caller may not read adds nothing to what is
   found, and mail to a bot the caller may not write to is 404. A seat's
   address, `grn:<org>/iam/seat/<id>`, is no entity: what is asked is
-  asked on the bot in it, and no role link names one. Not built:
-  `iam:message.send` with a team as its resource, asked of the bot that
-  would receive for that team too
+  asked on the bot in it, and no role link names one
   ([ADR-0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)).
+- **Mail to a team is asked of the team and of the bot that would
+  receive it**
+  ([ADR-0412](./adr/0412-who-may-add-a-teams-members-says-who-reads-its-mail-and-mail-with-no-contact-stays-with-who-received-it.md)).
+  A bot is asked `iam:message.send` on the team and a person
+  `iam:group.read`, and one refused is told 404. Of a bot that would
+  receive, `iam:bot.read` is asked for the writer; between two bots
+  `iam:message.send` is asked both ways besides, each with whom it acts
+  for. These are probes, asked again at every list, taking and answer,
+  and one denied passes the bot over with nothing said. An answer to a
+  bot is asked of that bot as mail to it is.
 - **A team may stand under another, and the policy service is not told**
   (ADR-0394 decision 17). `policy_entity_state` answers no parent team,
   so a role or a share given to a team reaches its own members and none
