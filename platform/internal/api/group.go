@@ -217,8 +217,8 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 	patch := org.GroupPatch{Name: body.Name, Parent: parent, Roles: roles, About: about, Contact: named, By: u.GRN}
 	if parent != nil || named != nil {
 		// Whoever reads what others wrote to the group is decided as its
-		// members are (garam ADR-0411 decision 3). The store says whether
-		// this change gives it to another.
+		// members are (ADR-0412 decision 1). The store says whether this
+		// changes it.
 		err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupMemberAdd)
 		if err != nil && !errorx.IsKind(err, errorx.KindPermissionDenied) {
 			writeError(w, err)

@@ -292,8 +292,8 @@ says nothing does not say that there is none.
 
 **A team names who receives its mail**, `groups.contact_grn`, by
 address. `updateGroup` takes only one who can receive then
-(`group.contact_cannot_receive`), and asks `iam:group.member-add` where
-another receives after it. `team_contact_receives` says who can: a
+(`group.contact_cannot_receive`), and asks `iam:group.member-add` first
+where that is another than the one named, or nobody. `team_contact_receives` says who can: a
 person in the team who is not suspended, a declared bot in it that is
 switched on, and a member's bot that is switched on and in it together
 with its owner. One who no longer can stays named, and `Group.contact`,

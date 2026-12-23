@@ -19,18 +19,20 @@ that, and it gives neither a team's members nor its mail otherwise.
 
 ## Decision
 
-1. **A change of `parent`, and a change of `contact` that gives the mail
-   to another, ask `iam:group.member-add` on the team beside what
-   ADR-0394 asks.**
+1. **A change of `parent` and a change of `contact` ask
+   `iam:group.member-add` on the team beside what ADR-0394 asks.**
    - The route asks it before the write and hands the store the refusal.
      **The store decides under the organization's lock whether this
      change needs it**, from the row it is about to write: a `parent`
-     that is another, or a contact other than the one who receives now.
+     that is another, or a contact other than the one named.
      So nothing that changes between the question and the write lets a
      change through, and a body that repeats what is there is not
      refused.
-   - A contact who cannot receive now and is taken away gives the mail
-     to nobody new. Naming one always asks.
+   - Taking away a contact who cannot receive now asks it too: one who
+     is suspended would come back to the team's mail, and once they are
+     not named they do not.
+   - Whether the one named can receive is said after it, so a caller
+     without the right does not learn who can by naming them.
    - A denial is recorded as any other, also where the store then finds
      that the change needed nothing.
 2. **`team_mail` keeps who received a piece that came while the team

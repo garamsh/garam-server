@@ -3177,7 +3177,7 @@ ADRs:
   the policy service is moved before the API in an upgrade and after it
   in a rollback; supersedes in part 0197 (decision 6); accepted, built
 - [0412](./adr/0412-who-may-add-a-teams-members-says-who-reads-its-mail-and-mail-with-no-contact-stays-with-who-received-it.md)
-  — a move of a team, and a contact that gives its mail to another, ask
+  — a move of a team and a change of its contact ask
   `iam:group.member-add` too, which the store applies under the
   organization's lock; mail that came with no contact stays with who
   received it; supersedes in part 0394 (decisions 8, 10 and 16);

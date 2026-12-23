@@ -173,18 +173,23 @@ func (s *Store) UpdateGroup(ctx context.Context, g grn.GRN, p org.GroupPatch) (*
 }
 
 // setContact names who receives the group's mail, nobody where contact
-// is empty. Where that gives the mail to another, readers is the
-// answer, unless it is nil (garam ADR-0411 decision 3). The caller
-// holds LockGroupPages.
+// is empty. Where that is another than the one named, readers is the
+// answer, unless it is nil (ADR-0412 decision 1). The caller holds
+// LockGroupPages.
 func setContact(ctx context.Context, q *db.Queries, g grn.GRN, contact string, readers error) error {
 	const op = "set group contact"
 	faces, err := q.ListGroupFaces(ctx, []string{g.String()})
 	if err != nil {
 		return pgxerr.Classify(err, op, nil, nil)
 	}
-	received := ""
-	if len(faces) > 0 && faces[0].Receives {
-		received = faces[0].ContactGrn
+	named := ""
+	if len(faces) > 0 {
+		named = faces[0].ContactGrn
+	}
+	// Before whether they can receive, which one who may not name them is
+	// not told.
+	if contact != named && readers != nil {
+		return readers
 	}
 	if contact != "" {
 		receives, err := q.TeamContactReceives(ctx, db.TeamContactReceivesParams{GroupGrn: g.String(), ContactGrn: contact})
@@ -194,9 +199,6 @@ func setContact(ctx context.Context, q *db.Queries, g grn.GRN, contact string, r
 		if !receives {
 			return org.ErrGroupContact
 		}
-	}
-	if contact != received && readers != nil {
-		return readers
 	}
 	return pgxerr.Classify(q.SetGroupContact(ctx, db.SetGroupContactParams{
 		Grn: g.String(), ContactGrn: pgtype.Text{String: contact, Valid: contact != ""},

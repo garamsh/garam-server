@@ -37,7 +37,7 @@ type GroupPatch struct {
 	Policies []string
 	// Readers is why the caller may not change who reads what others
 	// wrote to the Group, nil where they may. It is answered to a change
-	// of Parent, and to one of Contact that gives the mail to another.
+	// of Parent and to one of Contact.
 	Readers error
 }
 

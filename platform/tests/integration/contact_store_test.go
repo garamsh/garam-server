@@ -348,5 +348,8 @@ func TestGroupReaders_AreChangedByWhoMayChangeThem(t *testing.T) {
 	assert.Equal(t, "Payments", got.Name, "a refused change writes no part of it")
 
 	w.exec(t, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, owner)
-	require.NoError(t, patch(org.GroupPatch{Contact: &nobody}, refused), "one who receives nothing gives it to nobody else by going")
+	assert.ErrorIs(t, patch(org.GroupPatch{Contact: &nobody}, refused), refused, "taking away one who is suspended, who would come back to it")
+	outside := w.second.String()
+	assert.ErrorIs(t, patch(org.GroupPatch{Contact: &outside}, refused), refused, "and not whether that one can receive")
+	assert.ErrorIs(t, patch(org.GroupPatch{Contact: &outside}, nil), org.ErrGroupContact)
 }
