@@ -59,6 +59,18 @@ impl Policies {
     }
 }
 
+/// One question and the entities it is decided on, with no policy read
+/// yet. [`Engine::judge`] takes only this, so no decision's policies are
+/// read before its entities: the platform delivers a page's `forbid`
+/// before the page, and whoever reads the page then reads the `forbid`.
+#[derive(Debug)]
+pub struct Gathered {
+    request: Request,
+    principal: EntityUid,
+    slice: EntitySlice,
+    sender: Option<OrgGrn>,
+}
+
 /// Holds the schema and the system tier, and decides.
 #[derive(Debug, Clone)]
 pub struct Engine {
@@ -196,6 +208,16 @@ impl Engine {
         entities: &E,
         evaluation: &Evaluation<'_>,
     ) -> Result<Decision, Error> {
+        let gathered = self.gather(entities, evaluation).await?;
+        self.judge(policies, &gathered).await
+    }
+
+    /// Reads the entities a question is decided on.
+    pub async fn gather<E: EntitySource>(
+        &self,
+        entities: &E,
+        evaluation: &Evaluation<'_>,
+    ) -> Result<Gathered, Error> {
         let request = self.request(evaluation)?;
         let (Some(principal), Some(resource)) = (request.principal(), request.resource()) else {
             return Err(Error::Evaluation("a concrete entity is required".into()));
@@ -205,10 +227,31 @@ impl Engine {
             .await
             .map_err(Error::EntityRead)?;
         let sender = self.sender_org(&request, &slice);
+        Ok(Gathered {
+            principal: principal.clone(),
+            request,
+            slice,
+            sender,
+        })
+    }
+
+    /// Reads the policies of a gathered question and decides it. Policies
+    /// shared by several questions are read after the last is gathered.
+    pub async fn judge<P: PolicySource + Sync>(
+        &self,
+        policies: &P,
+        gathered: &Gathered,
+    ) -> Result<Decision, Error> {
+        let Gathered {
+            request,
+            principal,
+            slice,
+            sender,
+        } = gathered;
         let composed = policies
             .composed(self, principal, slice.org.as_ref(), sender.as_ref())
             .await?;
-        Ok(self.decide(&request, &composed, &slice.entities))
+        Ok(self.decide(request, &composed, &slice.entities))
     }
 
     /// Decides an organization's side of a question its bot asks: it is
