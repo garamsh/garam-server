@@ -28,6 +28,7 @@ import type {
   ViewType,
 } from "@garam/design/cowork/port/model.ts";
 import type { Days } from "@garam/design/cowork/port/port.ts";
+import { useShownSort } from "@garam/design/cowork/collection/use-shown-sort.ts";
 import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { Download } from "lucide-react";
@@ -64,6 +65,7 @@ import { ExportDialog } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
 import { ViewActions } from "./view-actions";
+import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
@@ -293,15 +295,41 @@ function Screen({
     publicLink: Boolean(sharing?.publication),
   };
 
+  // A drawer shows what it holds, though that be nothing.
   const gathers =
     current !== null &&
-    (current.collection || wires.some((w) => w.parent === id));
+    (current.drawer ||
+      current.collection ||
+      wires.some((w) => w.parent === id));
+  const { sort: order, sortBy } = useShownSort(id);
+  const sort = useMemo(
+    () => ({ by: order.by, desc: order.desc }),
+    [order.by, order.desc],
+  );
+  // How many answers of a long list are drawn: one until the person
+  // asks for more, and one again of another list.
+  const list = `${id} ${view} ${sort.by} ${sort.desc}`;
+  const [asked, setAsked] = useState({ list, answers: 1 });
+  const answers = asked.list === list ? asked.answers : 1;
+  const [unread, setUnread] = useState(false);
   useEffect(() => {
     if (!gathers || !view) return;
     let going = true;
-    port.queryView(id, view, { days }).then(
-      ({ pages: found }) => {
+    const readRows = async () => {
+      const found: Page[] = [];
+      let after: string | undefined;
+      for (let answer = 0; answer < answers; answer++) {
+        const part = await port.queryView(id, view, { days, sort, after });
+        found.push(...part.pages);
+        after = part.next;
+        if (after === undefined) break;
+      }
+      return { found, after };
+    };
+    readRows().then(
+      ({ found, after }) => {
         if (!going) return;
+        setUnread(after !== undefined);
         // A title still on its way stays over the one just read.
         setItems(
           found.map((item) => ({
@@ -318,7 +346,7 @@ function Screen({
       going = false;
     };
     // `wires` changes where a write anywhere in the tree was kept.
-  }, [port, writes, id, view, days, gathers, tick, wires]);
+  }, [port, writes, id, view, days, sort, answers, gathers, tick, wires]);
 
   if (live.fault) {
     const { status } = live.fault as Error & { status?: number };
@@ -345,7 +373,7 @@ function Screen({
   }
   pages[id] = current;
   // A task is left out wherever a page is picked.
-  const choices = tasks ? withoutTasks(pages) : pages;
+  const choices = withoutFiles(tasks ? withoutTasks(pages) : pages);
 
   // A list written over one that was not read would drop whom it named,
   // so sharing waits for every page the access here comes from.
@@ -793,6 +821,7 @@ function Screen({
           <Collection
             page={collected}
             view={view}
+            sort={sort}
             items={items}
             counts={Object.fromEntries(
               items.map((x) => [
@@ -803,6 +832,14 @@ function Screen({
             readOnly={readOnly}
             actions={{
               go,
+              sortBy,
+              showMore: unread
+                ? () => setAsked({ list, answers: answers + 1 })
+                : undefined,
+              mayWrite: (of) => {
+                const role = port.wire(of.id)?.access.role;
+                return !!role && canEdit(role);
+              },
               create: async (values) => {
                 const made = await createIn(id);
                 if (Object.keys(values).length > 0) {

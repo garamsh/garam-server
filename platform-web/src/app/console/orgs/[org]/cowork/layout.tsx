@@ -56,6 +56,7 @@ export default async function CoworkLayout({
         <ReportShellCowork
           org={org}
           tree={tree.data.pages}
+          drawers={tree.data.drawers === true}
           pins={pins.status === "ok" ? pins.data.pages : []}
           memory={memory}
           people={people}

@@ -349,6 +349,7 @@ export const coworkEn = {
   "cowork.w.slash.collections": "Its pages as",
   "cowork.w.slash.links": "Link",
   "cowork.w.block.bot": "Ask a bot",
+  "cowork.noDrawers": "This organization’s server does not know drawers yet",
   "cowork.w.newDrawer": "New drawer",
   "cowork.w.makeDrawer": "Make it a drawer",
   "cowork.w.makePage": "Make it a page",

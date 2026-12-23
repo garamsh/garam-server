@@ -208,3 +208,79 @@ describe("the Cowork row", () => {
     ).toBeNull();
   });
 });
+
+describe("drawers in the tree", () => {
+  const drawer = coworkPage({
+    id: "p-drawer",
+    title: "Scans",
+    position: "c",
+    sheet: { properties: [], views: [], drawer: true },
+  });
+  const column = (drawers: boolean) =>
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[
+            drawer,
+            coworkPage({
+              id: "p-file",
+              title: "Receipt",
+              kind: "file",
+              parent: "p-drawer",
+              file: { mediaType: "application/pdf", bytes: 9 },
+            }),
+          ]}
+          pins={[]}
+          drawers={drawers}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+        <Toasts />
+      </LocaleProvider>,
+    );
+
+  it("offers a new one only where the server keeps them", async () => {
+    column(false);
+
+    await screen.findByRole("treeitem", { name: /Scans/ });
+    expect(
+      screen.queryByRole("button", { name: en["cowork.w.newDrawer"] }),
+    ).toBeNull();
+  });
+
+  it("makes one and opens it", async () => {
+    const made: unknown[] = [];
+    server.use(
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        made.push(await request.json());
+        return HttpResponse.json({ ...drawer, id: "p-new" });
+      }),
+    );
+    column(true);
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole("button", { name: en["cowork.w.newDrawer"] }),
+    );
+
+    await vi.waitFor(() =>
+      expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-new"),
+    );
+    expect(made).toEqual([{ after: "p-drawer", drawer: true }]);
+  });
+
+  it("draws no row for a drawer's file", async () => {
+    column(true);
+    const user = userEvent.setup();
+
+    const row = await screen.findByRole("treeitem", { name: /Scans/ });
+    row.focus();
+    await user.keyboard("{ArrowRight}");
+
+    expect(screen.queryByRole("treeitem", { name: /Receipt/ })).toBeNull();
+  });
+});

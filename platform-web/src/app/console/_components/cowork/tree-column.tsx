@@ -18,6 +18,7 @@ import { moveReaches } from "./access";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
 import { usePort } from "./ports";
+import { withoutFiles } from "./without-files";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
 
@@ -74,6 +75,8 @@ function Rows({
     }
     return read;
   }, [shell.tree, timeZone]);
+  // A drawer's files are its own to list, not rows of the tree.
+  const drawn = useMemo(() => withoutFiles(pages), [pages]);
   const roles = useMemo(
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
     [shell.tree],
@@ -101,6 +104,24 @@ function Rows({
   const create = (parent: string | null) =>
     run(async () => {
       const made = await port.createPage(parent, childrenOf(parent).at(-1)?.id);
+      open(made.id);
+    });
+
+  // A server that knows no drawers leaves a page behind, and is said so.
+  const drawer = (work: () => Promise<unknown>) =>
+    run(() =>
+      work().catch((error: unknown) => {
+        if ((error as { code?: string }).code !== "cowork.drawer_unknown") {
+          throw error;
+        }
+        notify(t("cowork.noDrawers"));
+      }),
+    );
+  const newDrawer = () =>
+    drawer(async () => {
+      const made = await port.createPage(null, childrenOf(null).at(-1)?.id, {
+        drawer: true,
+      });
       open(made.id);
     });
 
@@ -157,7 +178,7 @@ function Rows({
         </ul>
       )}
       <PageTree
-        pages={pages}
+        pages={drawn}
         current={current}
         roleOn={(page) => roles.get(page.id) ?? "view"}
         rules={rules}
@@ -165,6 +186,15 @@ function Rows({
         onOpen={open}
         onNewPage={(parent) => void create(parent)}
         onMove={(to) => void move(to)}
+        onNewDrawer={
+          shell.drawers && shell.mayWrite ? () => void newDrawer() : undefined
+        }
+        onDrawer={
+          shell.drawers
+            ? (id, on) => void drawer(() => port.setDrawer!(id, on))
+            : undefined
+        }
+        mayBeDrawer={(page) => kinds.get(page.id) === "page"}
       />
     </div>
   );

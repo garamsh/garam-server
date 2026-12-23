@@ -192,6 +192,22 @@ export async function listPages(
   });
 }
 
+/**
+ * One answer of the list of a page's children, in their own order, with
+ * the token of the pages that follow.
+ */
+export async function listChildren(
+  org: string,
+  parent: string,
+  pageToken?: string,
+) {
+  return reply(() => {
+    const query = new URLSearchParams({ parent: Id.parse(parent) });
+    if (pageToken !== undefined) query.set("pageToken", pageToken);
+    return called(`${cowork(org)}/pages?${query}`, PageListParser);
+  });
+}
+
 export async function getPage(org: string, id: string) {
   return reply(() => called(pagePath(org, id), PageParser));
 }
@@ -278,20 +294,13 @@ export async function queryView(
   view: string,
   query: Schemas["CoworkViewQuery"],
 ) {
-  return reply(async () => {
-    const rows: Schemas["CoworkPage"][] = [];
-    let pageToken: string | undefined;
-    do {
-      const found = await called(
-        `${pagePath(org, id)}/views/${encodeURIComponent(Id.parse(view))}/query`,
-        ViewAnswerParser,
-        send("POST", { ...query, pageToken }),
-      );
-      rows.push(...found.pages);
-      pageToken = found.nextPageToken;
-    } while (pageToken !== undefined);
-    return rows;
-  });
+  return reply(() =>
+    called(
+      `${pagePath(org, id)}/views/${encodeURIComponent(Id.parse(view))}/query`,
+      ViewAnswerParser,
+      send("POST", query),
+    ),
+  );
 }
 
 /** The versions kept of a page, each with its body. */

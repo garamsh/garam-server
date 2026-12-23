@@ -14,6 +14,7 @@ import {
 import {
   getPage,
   getSharing,
+  listChildren,
   listPageBlocks,
   listPages,
   listVersions,
@@ -57,6 +58,10 @@ const READS = {
     z.tuple([Id, Id.nullable(), z.boolean(), z.boolean().optional()]),
     listPages,
   ),
+  listChildren: read(
+    z.union([z.tuple([Id, Id]), z.tuple([Id, Id, Token])]),
+    listChildren,
+  ),
   queryView: read(
     z.tuple([
       Id,
@@ -66,6 +71,16 @@ const READS = {
         timeZone: z.string().max(128),
         from: z.string().max(64).optional(),
         to: z.string().max(64).optional(),
+        sort: z
+          .array(
+            z.object({
+              property: z.string().max(128),
+              direction: z.enum(["ascending", "descending"]),
+            }),
+          )
+          .max(5)
+          .optional(),
+        pageToken: Token.optional(),
       }),
     ]),
     queryView,

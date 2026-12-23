@@ -353,6 +353,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.slash.collections": "안의 페이지를",
   "cowork.w.slash.links": "연결",
   "cowork.w.block.bot": "봇에게 맡기기",
+  "cowork.noDrawers": "이 조직의 서버는 아직 서랍을 몰라요",
   "cowork.w.newDrawer": "새 서랍",
   "cowork.w.makeDrawer": "서랍으로 바꾸기",
   "cowork.w.makePage": "페이지로 바꾸기",

@@ -58,6 +58,7 @@ function over<F extends (...args: never[]) => Promise<unknown>>(
 
 export const getPage = over<typeof pages.getPage>("getPage");
 export const listPages = over<typeof pages.listPages>("listPages");
+export const listChildren = over<typeof pages.listChildren>("listChildren");
 export const queryView = over<typeof pages.queryView>("queryView");
 export const listVersions = over<typeof pages.listVersions>("listVersions");
 export const listPageBlocks =

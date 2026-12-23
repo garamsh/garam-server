@@ -380,3 +380,62 @@ describe("an empty page started from a built-in template", () => {
     expect(at.stale).not.toHaveBeenCalled();
   });
 });
+
+describe("a drawer's long list", () => {
+  const drawer = coworkPage({
+    id: "p-drawer",
+    title: "Scans",
+    body: "",
+    sheet: {
+      properties: [],
+      drawer: true,
+      views: [{ id: "list", name: "List", layout: "list", ...unsorted }],
+    },
+  });
+  const file = (id: string, title: string) =>
+    coworkPage({ id, title, kind: "file", parent: "p-drawer" });
+
+  it("draws the next answer as it is asked for, and in the order picked", async () => {
+    const asked: unknown[] = [];
+    await open("p-drawer", [drawer, file("p-one", "One")]);
+    server.use(
+      http.post(`${BASE}/pages/p-drawer/views/list/query`, async (sent) => {
+        const body = (await sent.request.json()) as { pageToken?: string };
+        asked.push(body);
+        return HttpResponse.json(
+          body.pageToken
+            ? { pages: [file("p-two", "Two")] }
+            : { pages: [file("p-one", "One")], nextPageToken: "more" },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    const sortName = async () => {
+      await user.click(
+        screen.getByRole("button", { name: en["cowork.w.drawer.sort.order"] }),
+      );
+      await user.click(
+        screen.getByRole("menuitem", {
+          name: en["cowork.w.drawer.sort.title"],
+        }),
+      );
+    };
+
+    await sortName();
+    await user.click(
+      await screen.findByRole("button", {
+        name: en["cowork.w.drawer.showMore"],
+      }),
+    );
+
+    expect(await screen.findByText("Two")).toBeInTheDocument();
+    expect(screen.getByText("One")).toBeInTheDocument();
+    expect(asked.at(-1)).toMatchObject({
+      pageToken: "more",
+      sort: [{ property: "title", direction: "ascending" }],
+    });
+    expect(
+      screen.queryByRole("button", { name: en["cowork.w.drawer.showMore"] }),
+    ).toBeNull();
+  });
+});
