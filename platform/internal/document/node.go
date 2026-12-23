@@ -293,7 +293,8 @@ type NodeStore interface {
 	// AllChildren answers every child of parent outside the trash, with
 	// no body, for a view to filter and sort.
 	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
-	// Trash answers the pages in the trash whose parent is not.
+	// Trash answers the pages in the trash whose parent is not, and none
+	// of the bots' memory, which has no trash.
 	Trash(ctx context.Context, org grn.GRN) ([]Node, error)
 	// PageTitles answers, by the id asked, the title of each page of ids
 	// that a member reaches and that is outside the trash; a page that is

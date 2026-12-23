@@ -215,6 +215,10 @@ are confirmed, how what is registered today moves, and what an installed
       `deleteMyBotMemory` answer the person it names, a member still or
       not. An organization's deletion takes them with everything else,
       and a person's account takes its own.
+    - Whose memory it is is kept apart from the registration, whose row
+      may go: today a member who leaves takes it with them, and then
+      nothing says whose the pages are. The seats' migration decides
+      whether those of who left before can be given back.
     - New pages are refused `app.update_needed` once no supported
       desktop writes them.
 11. **The AI is `ai` on a bot in every list a member reads**: an engine,

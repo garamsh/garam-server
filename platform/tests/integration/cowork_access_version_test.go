@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -313,4 +314,59 @@ func (w *accessWorld) emptyInbox(who string) {
 	}
 	assert.Empty(w.t, notices["notices"])
 	assert.Zero(w.t, notices["unread"])
+}
+
+// TestDocumentAccess_AMemorysPagesAreInNoTrash holds that a page of a
+// bot's memory that goes with a revert of the one it is under is in
+// neither trash list, whoever asks, comes back by a version alone, and
+// is as one that is not there on the file's view.
+func TestDocumentAccess_AMemorysPagesAreInNoTrash(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	ctx, acme := context.Background(), orgRootGRN("acme")
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	was, now := "prefers mornings\n", "prefers evenings\n"
+	page, err := store.Remember(ctx, acme, w.bot.GRN, document.NodeDraft{Title: "Lesson", Body: &was})
+	require.NoError(t, err)
+	child, err := store.Remember(ctx, acme, w.bot.GRN, document.NodeDraft{Title: "Later", Parent: page.ID})
+	require.NoError(t, err)
+	_, err = store.ChangeMemory(ctx, acme, w.bot.GRN, page.ID, document.NodeChange{Body: &now, Version: 1})
+	require.NoError(t, err)
+	mine := w.page("Mine", "page")["id"].(string)
+	status, _ := w.as("ada", http.MethodDelete, pages+"/"+mine, nil)
+	require.Equal(t, http.StatusOK, status)
+	require.Eventually(t, func() bool { return len(outboxMarks(t, w.pool)) == 0 }, 10*time.Second, 50*time.Millisecond,
+		"the service holds the bot's home")
+
+	path := pages + "/" + page.ID
+	status, out := w.as("ada", http.MethodPost, path+"/revert", map[string]any{"version": 1, "under": true})
+	require.Equal(t, http.StatusOK, status, out)
+	_, err = store.MemoryNode(ctx, acme, w.bot.GRN, child.ID)
+	require.ErrorIs(t, err, document.ErrUnknownNode, "the revert took it")
+
+	for _, who := range []string{"ada", "bob", "oli"} {
+		for at, rows := range map[string]string{pages + "?trashed=true": "pages", nodes + "?parent=/.trash": "nodes"} {
+			status, out := w.as(who, http.MethodGet, at, nil)
+			require.Equal(t, http.StatusOK, status, out)
+			listed := []any{}
+			for _, row := range out[rows].([]any) {
+				listed = append(listed, row.(map[string]any)["id"])
+			}
+			assert.Equal(t, []any{mine}, listed, "%s %s", who, at)
+		}
+		status, _ = w.as(who, http.MethodPost, pages+"/"+child.ID+"/restore", map[string]any{})
+		assert.Equal(t, http.StatusNotFound, status, who+" takes it out of a trash")
+		missing, none := w.as(who, http.MethodPost, pages+"/"+uuid.NewString()+"/file/view", nil)
+		status, out := w.as(who, http.MethodPost, path+"/file/view", nil)
+		assert.Equal(t, missing, status, who)
+		assert.Equal(t, http.StatusNotFound, status, who)
+		if who != "ada" {
+			assert.Equal(t, none, out, who+" is told nothing of it")
+		}
+	}
+	status, out = w.as("ada", http.MethodPost, path+"/revert", map[string]any{"version": 2, "under": true})
+	require.Equal(t, http.StatusOK, status, out)
+	back, err := store.MemoryNode(ctx, acme, w.bot.GRN, child.ID)
+	require.NoError(t, err, "a version brings it back")
+	assert.Equal(t, "Later", back.Title)
 }
