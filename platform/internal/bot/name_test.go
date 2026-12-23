@@ -20,6 +20,7 @@ func TestParseName_RefusesWhatTheRowCannotHold(t *testing.T) {
 		{name: "only whitespace", in: " \t\n"},
 		{name: "past the length bound", in: strings.Repeat("가", 101)},
 		{name: "nul byte", in: "field\x00bot"},
+		{name: "a zero-width character", in: "field\u200bbot"},
 		{name: "not valid utf-8", in: "field \xff"},
 	}
 	for _, tt := range tests {

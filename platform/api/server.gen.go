@@ -4904,6 +4904,9 @@ type CoworkPage struct {
 	// Runs The runs of the bots it was assigned to, the oldest first; absent where none ran.
 	Runs *[]CoworkRun `json:"runs,omitempty"`
 
+	// Shared Whether the page itself is shared with anyone but the caller, a person, a bot or a team. Absent where it is not.
+	Shared *bool `json:"shared,omitempty"`
+
 	// Sheet What a page says of its children (ADR-0356 decision 2).
 	Sheet CoworkSheet `json:"sheet"`
 
@@ -5572,9 +5575,18 @@ type CoworkSharedPageList struct {
 
 // CoworkSharing defines model for CoworkSharing.
 type CoworkSharing struct {
+	// ListedAbove The ID of the nearest page above this one that only those listed reach, which narrows this page too. Absent where none does.
+	ListedAbove *string `json:"listedAbove,omitempty"`
+
 	// ListedOnly Whether only those listed reach the page and the pages under it.
-	ListedOnly  bool               `json:"listedOnly"`
-	Publication *CoworkPublication `json:"publication,omitempty"`
+	ListedOnly bool `json:"listedOnly"`
+
+	// Managers The GRNs of the people who manage the page now, by their role in the organization or by a share, as many as the server asked about. Their names are those `shares` and `recipients` give. Answered only where the request asks for it.
+	Managers *[]string `json:"managers,omitempty"`
+
+	// ManagersPartial True where more might manage the page than the server asked about, so `managers` is not all of them. Absent otherwise.
+	ManagersPartial *bool              `json:"managersPartial,omitempty"`
+	Publication     *CoworkPublication `json:"publication,omitempty"`
 
 	// Recipients Who it may be shared with.
 	Recipients []CoworkRecipient `json:"recipients"`
@@ -9170,6 +9182,12 @@ type ListCoworkRoomMessagesParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// GetCoworkSharingParams defines parameters for GetCoworkSharing.
+type GetCoworkSharingParams struct {
+	// Managers Whether to answer `managers` too. The server asks who manages one person at a time, so a caller asks for it only to show it.
+	Managers *bool `form:"managers,omitempty" json:"managers,omitempty"`
+}
+
 // SearchCoworkPagesParams defines parameters for SearchCoworkPages.
 type SearchCoworkPagesParams struct {
 	Q string `form:"q" json:"q"`
@@ -10624,7 +10642,7 @@ type ServerInterface interface {
 	PostCoworkRoomMessage(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// GetCoworkSharing Who a page is shared with and whether it is published. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/sharing)
-	GetCoworkSharing(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	GetCoworkSharing(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID, params GetCoworkSharingParams)
 	// SetCoworkShares Set who a page is shared with. Requires `iam:document.manage`.
 	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/sharing)
 	SetCoworkShares(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
@@ -17121,8 +17139,24 @@ func (siw *ServerInterfaceWrapper) GetCoworkSharing(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCoworkSharingParams
+
+	// ------------- Optional query parameter "managers" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "managers", r.URL.Query(), &params.Managers, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "managers"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "managers", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetCoworkSharing(w, r, org, coworkNodeID)
+		siw.Handler.GetCoworkSharing(w, r, org, coworkNodeID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {

@@ -6,6 +6,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -81,10 +82,8 @@ func (g *googleProvider) Exchange(ctx context.Context, code, verifier string) (*
 	if err := idToken.Claims(&claims); err != nil {
 		return nil, errorx.Wrap(err, "id token claims", errorx.KindUnauthenticated)
 	}
-	nickname := claims.Name
-	if nickname == "" {
-		nickname = claims.Email
-	}
+	// An email address is nobody's name to show (ADR-0394 decision 6).
+	nickname := naming.OfPerson(claims.Name)
 	if nickname == "" {
 		nickname = idToken.Subject
 	}

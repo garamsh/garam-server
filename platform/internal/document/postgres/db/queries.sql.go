@@ -3554,6 +3554,54 @@ func (q *Queries) LockSubtree(ctx context.Context, arg LockSubtreeParams) ([]pgt
 	return items, nil
 }
 
+const managerCandidates = `-- name: ManagerCandidates :many
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $3
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+), named AS (
+    SELECT s.recipient_grn AS who FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
+    UNION
+    SELECT m.member_grn FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
+    JOIN group_members m ON m.group_grn = s.recipient_grn
+)
+SELECT o.user_grn FROM org_members o LEFT JOIN named ON named.who = o.user_grn
+WHERE o.org_grn = $1 AND o.suspended_at IS NULL
+  AND (named.who IS NOT NULL OR o.role IN ('owner', 'admin'))
+ORDER BY (named.who IS NULL), (o.role <> 'owner'), o.created_at, o.user_grn
+LIMIT $2::int
+`
+
+type ManagerCandidatesParams struct {
+	OrgGrn string
+	Most   int32
+	ID     pgtype.UUID
+}
+
+// The members who may manage a page: the owners and admins of its
+// organization, and whoever the shares of the page or of a page above it
+// give manage, by name or through a team. Those named by a share come
+// first, so a bound on the answer drops the roles' before them.
+func (q *Queries) ManagerCandidates(ctx context.Context, arg ManagerCandidatesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, managerCandidates, arg.OrgGrn, arg.Most, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_grn string
+		if err := rows.Scan(&user_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, user_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markSpaceKeyEmptied = `-- name: MarkSpaceKeyEmptied :exec
 UPDATE cowork_space_keys
 SET emptied_at = CASE WHEN $1::boolean THEN coalesce(emptied_at, now()) END
@@ -3785,31 +3833,41 @@ func (q *Queries) OrgsWithoutSpaceKey(ctx context.Context) ([]string, error) {
 }
 
 const ownNodes = `-- name: OwnNodes :many
-SELECT n.id FROM cowork_nodes n
-WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])
+SELECT n.id,
+       EXISTS (SELECT 1 FROM cowork_shares s
+               WHERE s.node_id = n.id AND s.recipient_grn <> $1::text) AS shared
+FROM cowork_nodes n
+WHERE n.org_grn = $2 AND n.id = ANY($3::uuid[])
   AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id))
 `
 
 type OwnNodesParams struct {
+	Caller string
 	OrgGrn string
 	Ids    []pgtype.UUID
 }
 
-// Which of ids hold access of their own: shared with someone, or
-// shared only to those listed.
-func (q *Queries) OwnNodes(ctx context.Context, arg OwnNodesParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, ownNodes, arg.OrgGrn, arg.Ids)
+type OwnNodesRow struct {
+	ID     pgtype.UUID
+	Shared bool
+}
+
+// Which of ids hold access of their own, shared with someone or shared
+// only to those listed, and whether someone other than caller is among
+// those it is shared with.
+func (q *Queries) OwnNodes(ctx context.Context, arg OwnNodesParams) ([]OwnNodesRow, error) {
+	rows, err := q.db.Query(ctx, ownNodes, arg.Caller, arg.OrgGrn, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []OwnNodesRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i OwnNodesRow
+		if err := rows.Scan(&i.ID, &i.Shared); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

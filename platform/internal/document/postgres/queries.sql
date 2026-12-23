@@ -816,11 +816,36 @@ SELECT listed_only FROM cowork_nodes WHERE id = @id AND org_grn = @org_grn;
 UPDATE cowork_nodes SET listed_only = @listed_only WHERE id = @id AND org_grn = @org_grn;
 
 -- name: OwnNodes :many
--- Which of ids hold access of their own: shared with someone, or
--- shared only to those listed.
-SELECT n.id FROM cowork_nodes n
+-- Which of ids hold access of their own, shared with someone or shared
+-- only to those listed, and whether someone other than caller is among
+-- those it is shared with.
+SELECT n.id,
+       EXISTS (SELECT 1 FROM cowork_shares s
+               WHERE s.node_id = n.id AND s.recipient_grn <> @caller::text) AS shared
+FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
   AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id));
+
+-- name: ManagerCandidates :many
+-- The members who may manage a page: the owners and admins of its
+-- organization, and whoever the shares of the page or of a page above it
+-- give manage, by name or through a team. Those named by a share come
+-- first, so a bound on the answer drops the roles' before them.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+), named AS (
+    SELECT s.recipient_grn AS who FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
+    UNION
+    SELECT m.member_grn FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
+    JOIN group_members m ON m.group_grn = s.recipient_grn
+)
+SELECT o.user_grn FROM org_members o LEFT JOIN named ON named.who = o.user_grn
+WHERE o.org_grn = @org_grn AND o.suspended_at IS NULL
+  AND (named.who IS NOT NULL OR o.role IN ('owner', 'admin'))
+ORDER BY (named.who IS NULL), (o.role <> 'owner'), o.created_at, o.user_grn
+LIMIT @most::int;
 
 -- name: KeepNodeShares :exec
 DELETE FROM cowork_shares WHERE node_id = @node_id

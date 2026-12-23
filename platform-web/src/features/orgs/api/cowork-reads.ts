@@ -64,6 +64,7 @@ export const listVersions = over<typeof pages.listVersions>("listVersions");
 export const listPageBlocks =
   over<typeof pages.listPageBlocks>("listPageBlocks");
 export const getSharing = over<typeof pages.getSharing>("getSharing");
+export const getManagers = over<typeof pages.getManagers>("getManagers");
 export const getTask = over<typeof tasks.getTask>("getTask");
 export const listPageTasks = over<typeof tasks.listPageTasks>("listPageTasks");
 export const listQuestions = over<typeof tasks.listQuestions>("listQuestions");

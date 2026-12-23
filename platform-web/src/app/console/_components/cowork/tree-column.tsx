@@ -65,8 +65,9 @@ function Rows({
   const current = location.kind === "org" ? (location.item ?? null) : null;
   const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
   const { people, teams } = useEnv();
-  // A row is marked where its page holds access of its own, which the
-  // tree says: no share list is read to draw it.
+  // A page with access of its own takes none from those above, which the
+  // tree says: no share list is read to draw it. A row is marked where the
+  // server says its page is shared.
   const pages = useMemo(() => {
     const read = readTree(shell.tree, timeZone);
     for (const { id, access, reserved } of shell.tree) {
@@ -156,7 +157,9 @@ function Rows({
       const after = siblings[siblings.findIndex((p) => p.id === id) - 1]?.id;
       const rest = childrenOf(parent).filter((p) => p.id !== id);
       const at = before ? rest.findIndex((p) => p.id === before) : rest.length;
-      const reaches = moveReaches(
+      // Asked before the move: the sharing read after it says where the
+      // page went.
+      const reaches = await moveReaches(
         port,
         shell.tree,
         pages,
@@ -164,11 +167,11 @@ function Rows({
         parent,
         { ...rules, teams },
         people.map((p) => p.id),
-      );
+      ).catch(() => false);
       await port.movePage(id, parent, rest[at - 1]?.id);
       // Said after the move, with the way back.
       const said = [
-        (await reaches) && t("cowork.w.moveChangesAccess"),
+        reaches && t("cowork.w.moveChangesAccess"),
         drawerNested && t("cowork.w.moved.nested"),
       ].filter(Boolean);
       if (said.length > 0) {

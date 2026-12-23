@@ -28,6 +28,7 @@ func TestValidateOffer(t *testing.T) {
 		{"an isolated bot", with(func(o *registration.Offer) { o.Isolation = registration.IsolationIsolated }), true},
 		{"a blank name", with(func(o *registration.Offer) { o.Name = " " }), false},
 		{"a name with a NUL", with(func(o *registration.Offer) { o.Name = "a\x00b" }), false},
+		{"a name with a direction character", with(func(o *registration.Offer) { o.Name = "a\u202eb" }), false},
 		{"a long name", with(func(o *registration.Offer) { o.Name = strings.Repeat("n", registration.MaxName+1) }), false},
 		{"no SOUL", with(func(o *registration.Offer) { o.Soul = "" }), false},
 		{"a SOUL with a NUL", with(func(o *registration.Offer) { o.Soul = "a\x00" }), false},

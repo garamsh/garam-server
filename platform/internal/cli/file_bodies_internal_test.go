@@ -85,7 +85,7 @@ func (*keptFiles) ParentSheets(context.Context, grn.GRN, []string) (map[string]*
 	return nil, nil
 }
 
-func (*keptFiles) Own(context.Context, grn.GRN, []string) (map[string]bool, error) {
+func (*keptFiles) Own(context.Context, grn.GRN, string, []string) (map[string]document.Own, error) {
 	return nil, nil
 }
 
