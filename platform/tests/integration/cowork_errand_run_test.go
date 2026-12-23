@@ -4,7 +4,9 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
 )
 
 const errandDesk = "desk-0123456789abcdef"
@@ -115,6 +118,74 @@ func TestCoworkErrandRuns_ARunIsTakenOnce(t *testing.T) {
 	assert.Equal(t, won.run.Errand.Runs, again.Errand.Runs)
 	assert.True(t, again.Fresh)
 	assert.Equal(t, []string{"waiting", "working"}, w.events(e.ID))
+}
+
+// TestCoworkErrandRuns_ATakeWaitsForThePersonsDeletionHoldingNothingOfTheirs
+// has a deletion of the person hold the organization's lock, as it does
+// before it takes the session.
+func TestCoworkErrandRuns_ATakeWaitsForThePersonsDeletionHoldingNothingOfTheirs(t *testing.T) {
+	w := newRunWorld(t, "rundeletion")
+	ctx := context.Background()
+	_, e := w.picked()
+	tx, err := w.w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, w.w.org.String())
+	require.NoError(t, err)
+	took := started(func() error {
+		_, err := w.take(e, w.desk, runKey("a"))
+		return err
+	})
+	require.Eventually(t, func() bool {
+		return countRows(t, w.w.pool, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`) > 0
+	}, 10*time.Second, 10*time.Millisecond, "the take waits for the lock")
+	_, err = tx.Exec(ctx, `SELECT FROM sessions WHERE id = $1 FOR UPDATE NOWAIT`, w.desk)
+	require.NoError(t, err, "the take holds the session while it waits")
+	_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE id = $1`, w.desk)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+	err = <-took
+	require.True(t, errorx.IsKind(err, errorx.KindUnauthenticated), "%v", err)
+	assert.Equal(t, cowork.ErrandWaiting, w.state(e.ID))
+}
+
+// errandRunsMigration is the migration that adds the runs.
+const errandRunsMigration = 200
+
+// TestMigrationErrandRuns_GoesDownAndUpAgainOverRowsInEveryState holds
+// that a run at work, which loses its session and its key on the way
+// down, does not keep the migration from being applied again.
+func TestMigrationErrandRuns_GoesDownAndUpAgainOverRowsInEveryState(t *testing.T) {
+	databaseURL := isolatedSchema(t, pool(t), "migrate_errand_runs")
+	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = m.Close() })
+	require.NoError(t, m.Migrate(errandRunsMigration))
+	p := connect(t, databaseURL, nil)
+	const owner = "grn:root/iam/user/ada"
+	for state, columns := range map[string]string{
+		"waiting": `NULL, NULL, NULL, NULL, NULL, NULL`,
+		"working": `gen_random_uuid(), repeat('k', 43), now(), 1, NULL, NULL`,
+		"asking":  `gen_random_uuid(), repeat('k', 43), now(), 1, NULL, NULL`,
+		"stopped": `gen_random_uuid(), repeat('k', 43), now(), 1, 'cut_off', NULL`,
+		"over":    `gen_random_uuid(), repeat('k', 43), now(), 1, NULL, 'device_gone'`,
+	} {
+		execSQL(t, p, `INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name, runs, state,
+				session_id, run_key, heard_at, conversation, stopped_why, over_why)
+			SELECT $1, gen_random_uuid(), 'grn:root/iam/org/acme', gen_random_uuid(), 'grn:root/iam/bot/pb-scout', 'Scout', 1, $2, `+columns, owner, state)
+	}
+	in := func(state string) int {
+		return countRows(t, p, `SELECT count(*) FROM cowork_errands WHERE state = $1`, state)
+	}
+	require.Equal(t, 1, in("working"))
+
+	require.NoError(t, m.Steps(-1), "down")
+	assert.Zero(t, in("working"))
+	assert.Equal(t, 2, in("stopped"))
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_errands WHERE over_why = 'released'`))
+	require.NoError(t, m.Steps(1), "and up again")
+	assert.Equal(t, 5, countRows(t, p, `SELECT count(*) FROM cowork_errands`))
 }
 
 func TestCoworkErrandRuns_OnlyTheRunAtWorkIsHeard(t *testing.T) {

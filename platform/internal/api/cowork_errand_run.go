@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
 	"regexp"
 
@@ -72,6 +73,12 @@ func (s *Server) mayUnderErrand(r *http.Request, c *caller, id string) error {
 	case on.Page != id:
 		return errNotOfErrand
 	}
+	return s.mayGoOn(r, c)
+}
+
+// mayGoOn refuses a run whose owner may read the errand's page no more,
+// which ends the errand, and where a policy forbids them errands there.
+func (s *Server) mayGoOn(r *http.Request, c *caller) error {
 	reads, err := s.errandReadable(r, c.user.GRN, *c.user.Errand)
 	if err != nil {
 		return err
@@ -79,7 +86,7 @@ func (s *Server) mayUnderErrand(r *http.Request, c *caller, id string) error {
 	if !reads {
 		return document.ErrErrandOver
 	}
-	return s.mayErrand(r, c, id)
+	return s.mayErrand(r, c, c.user.Errand.Page)
 }
 
 // errandReadable reports whether the owner may still read the errand's
@@ -156,7 +163,9 @@ func (s *Server) writeErrand(w http.ResponseWriter, r *http.Request, owner, id s
 }
 
 // ListMyErrands lists the errands a PC of the caller's is to do or has
-// in hand. None is over, so none is asked whether it is closed.
+// in hand. None is over, so none is asked whether it is closed. One
+// on a page the caller may not read, or that the policy service does
+// not answer for, is left out and stands: a list ends nothing.
 func (s *Server) ListMyErrands(w http.ResponseWriter, r *http.Request, params apigen.ListMyErrandsParams) {
 	current, err := s.myErrands(r)
 	if err != nil {
@@ -170,10 +179,10 @@ func (s *Server) ListMyErrands(w http.ResponseWriter, r *http.Request, params ap
 	}
 	out := apigen.MyErrandList{Errands: []apigen.MyErrand{}}
 	for _, e := range errands {
-		reads, err := s.errandReadable(r, current.user.GRN, user.Errand{ID: e.ID, Org: e.Org, Page: e.Page})
+		reads, err := s.reads(r.Context(), current.user.GRN, docOf(e.Org, e.Page))
 		if err != nil {
-			writeError(w, err)
-			return
+			slog.WarnContext(r.Context(), "an errand is left out of its PC's list",
+				slog.String("errand", e.ID), slog.String("error", err.Error()))
 		}
 		if !reads {
 			continue
@@ -257,7 +266,7 @@ func (s *Server) KeepMyErrandRun(w http.ResponseWriter, r *http.Request, _ apige
 		writeError(w, err)
 		return
 	}
-	if err := s.mayErrand(r, c, u.Errand.Page); err != nil {
+	if err := s.mayGoOn(r, c); err != nil {
 		writeError(w, err)
 		return
 	}

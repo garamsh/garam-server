@@ -8,6 +8,50 @@
 -- session, and the session's end is what ends the errand.
 SET LOCAL lock_timeout = '5s';
 
+-- The triggers on the tables everybody writes come first, in the order
+-- the server locks those tables, so that the errands are not held while
+-- this waits for one of them. A function's columns are read when it
+-- runs.
+CREATE FUNCTION cowork_errands_of_session_end() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE cowork_errands SET state = 'over', since = now(), over_why = 'device_gone'
+    WHERE session_id = OLD.id AND state <> 'over';
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER cowork_errands_end_with_session
+    AFTER DELETE ON sessions
+    FOR EACH ROW EXECUTE FUNCTION cowork_errands_of_session_end();
+
+CREATE FUNCTION cowork_errands_owner_left() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE cowork_errands SET left_at = now() WHERE owner_grn = OLD.user_grn AND org_grn = OLD.org_grn;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER cowork_errands_left_with_member
+    AFTER DELETE ON org_members
+    FOR EACH ROW EXECUTE FUNCTION cowork_errands_owner_left();
+
+CREATE FUNCTION cowork_errands_page_gone() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE cowork_errands SET gone_at = coalesce(OLD.trashed_at, now()) WHERE node_id = OLD.id;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER cowork_errands_gone_with_page
+    AFTER DELETE ON cowork_nodes
+    FOR EACH ROW EXECUTE FUNCTION cowork_errands_page_gone();
+
 ALTER TABLE cowork_errands
     ADD COLUMN session_id   uuid,
     ADD COLUMN run_key      text CHECK (run_key ~ '^[A-Za-z0-9_-]{43}$'),
@@ -46,43 +90,3 @@ BEGIN
     RETURN NULL;
 END
 $$;
-
-CREATE FUNCTION cowork_errands_of_session_end() RETURNS trigger
-    LANGUAGE plpgsql
-AS $$
-BEGIN
-    UPDATE cowork_errands SET state = 'over', since = now(), over_why = 'device_gone'
-    WHERE session_id = OLD.id AND state <> 'over';
-    RETURN NULL;
-END
-$$;
-
-CREATE TRIGGER cowork_errands_end_with_session
-    AFTER DELETE ON sessions
-    FOR EACH ROW EXECUTE FUNCTION cowork_errands_of_session_end();
-
-CREATE FUNCTION cowork_errands_page_gone() RETURNS trigger
-    LANGUAGE plpgsql
-AS $$
-BEGIN
-    UPDATE cowork_errands SET gone_at = coalesce(OLD.trashed_at, now()) WHERE node_id = OLD.id;
-    RETURN NULL;
-END
-$$;
-
-CREATE TRIGGER cowork_errands_gone_with_page
-    AFTER DELETE ON cowork_nodes
-    FOR EACH ROW EXECUTE FUNCTION cowork_errands_page_gone();
-
-CREATE FUNCTION cowork_errands_owner_left() RETURNS trigger
-    LANGUAGE plpgsql
-AS $$
-BEGIN
-    UPDATE cowork_errands SET left_at = now() WHERE owner_grn = OLD.user_grn AND org_grn = OLD.org_grn;
-    RETURN NULL;
-END
-$$;
-
-CREATE TRIGGER cowork_errands_left_with_member
-    AFTER DELETE ON org_members
-    FOR EACH ROW EXECUTE FUNCTION cowork_errands_owner_left();

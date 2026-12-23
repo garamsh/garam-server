@@ -662,8 +662,9 @@ deleted and the member suspended or gone each end it in the transaction
 that did it, the last three by a trigger; the row stays, with no foreign
 key. `cowork_errand_events` is its audit, in no word of the task
 (`platform/migrations/000198_cowork_errands.up.sql`). An errand on a page
-its owner may read no more is ended when it is next touched, and its
-owner takes one back without reading the page.
+its owner may read no more is ended by the next request or word of its
+run, and by a new errand that meets the 50. A PC's list only leaves it
+out. Its owner takes one back without reading the page.
 
 **A run of an errand**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)

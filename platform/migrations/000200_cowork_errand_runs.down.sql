@@ -1,8 +1,8 @@
 SET LOCAL lock_timeout = '5s';
 
+DROP TRIGGER cowork_errands_end_with_session ON sessions;
 DROP TRIGGER cowork_errands_left_with_member ON org_members;
 DROP TRIGGER cowork_errands_gone_with_page ON cowork_nodes;
-DROP TRIGGER cowork_errands_end_with_session ON sessions;
 DROP FUNCTION cowork_errands_owner_left();
 DROP FUNCTION cowork_errands_page_gone();
 DROP FUNCTION cowork_errands_of_session_end();
@@ -20,6 +20,10 @@ $$;
 ALTER TABLE cowork_errand_events
     DROP COLUMN session_id,
     DROP COLUMN run;
+
+-- A run at work loses its session and its key with the columns below,
+-- so nobody could keep it or end it, and 000200 would refuse it again.
+UPDATE cowork_errands SET state = 'stopped', since = now() WHERE state = 'working';
 
 -- The reason of before that says most nearly what these did.
 UPDATE cowork_errands SET over_why = 'released' WHERE over_why IN ('device_gone', 'unreadable');

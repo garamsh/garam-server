@@ -262,7 +262,8 @@ func runFrom(r db.CoworkErrand) (document.ErrandRun, error) {
 }
 
 // TakeErrand implements document.ErrandStore. The session is held
-// first, as its end takes it before the errands.
+// before the errands, as where it ends, and after the organization's
+// lock, as where its person is deleted.
 func (s *Store) TakeErrand(ctx context.Context, owner string, e document.Errand, by document.ErrandTaker) (document.ErrandRun, error) {
 	var run document.ErrandRun
 	session, err := nodeID(by.Session)
@@ -270,6 +271,9 @@ func (s *Store) TakeErrand(ctx context.Context, owner string, e document.Errand,
 		return run, errorx.New(errorx.KindUnauthenticated, "no session")
 	}
 	err = s.tx(ctx, e.Org, "begin a run", func(q *queries) error {
+		if err := q.LockMoves(ctx, e.Org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
 		if _, err := q.HoldErrandSession(ctx, db.HoldErrandSessionParams{ID: session, OwnerGrn: owner}); err != nil {
 			return pgxerr.Classify(err, "read the session", errorx.New(errorx.KindUnauthenticated, "no session"), nil)
 		}

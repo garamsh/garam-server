@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -15,7 +16,10 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -220,9 +224,57 @@ func TestMyErrand_ThePCTakesARunInItsSessionAndSaysHowItEnded(t *testing.T) {
 	assert.Equal(t, apigen.ErrandTaskDone, ended.Closed.Why)
 	assert.Equal(t, ended, decodeBody[apigen.MyErrand](t, e.f.do(t, "GET", path, "", e.f.member)))
 
-	e.f.allowed[permission{member, org.ActionDocumentRead}] = false
-	assert.Empty(t, list(), "one on a page its owner may read no more")
-	assert.Empty(t, e.store.errands, "and it is ended")
+}
+
+// TestMyErrands_TheListLeavesOutWhatIsNotReadAndEndsNothing holds that
+// one refusal, or one failure of the policy service, costs a PC that
+// errand's line and no more.
+func TestMyErrands_TheListLeavesOutWhatIsNotReadAndEndsNothing(t *testing.T) {
+	e := newErrandFixture(t)
+	second := *e.store.errands[e.page]
+	second.ID, second.Page = uuid.NewString(), e.other
+	e.store.errands[e.other] = &second
+	list := func() []string {
+		rec := e.f.do(t, "GET", "/me/errands?pc=desk-0123456789abcdef", "", e.f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		ids := []string{}
+		for _, one := range decodeBody[apigen.MyErrandList](t, rec).Errands {
+			ids = append(ids, one.Id)
+		}
+		return ids
+	}
+	require.ElementsMatch(t, []string{e.errand, second.ID}, list(), "control")
+
+	e.f.probe = func(q policydecision.Question) bool { return !strings.HasSuffix(q.Resource.String(), e.page) }
+	assert.Equal(t, []string{second.ID}, list(), "refused")
+	e.f.probe = nil
+	assert.Len(t, list(), 2, "a refusal that was withdrawn")
+	page, err := grn.Parse("grn:" + e.f.slug + "/iam/document/" + e.page)
+	require.NoError(t, err)
+	e.f.faultOn = map[grn.GRN]error{page: errors.New("the policy service is away")}
+	assert.Equal(t, []string{second.ID}, list(), "not answered for")
+	assert.Len(t, e.store.errands, 2)
+}
+
+// TestErrandUser_IsHeldToItsOrganizationAndToPages holds the two checks
+// that stand behind the closed list of routes.
+func TestErrandUser_IsHeldToItsOrganizationAndToPages(t *testing.T) {
+	e := newErrandFixture(t)
+	member := userGRNOf("member-sub")
+	other := orgGRNOf("elsewhere")
+	require.NoError(t, e.f.orgs.AddMember(testCtx(t), org.NewMembership(other, member, org.RoleMember)))
+	home := orgGRNOf(e.f.slug)
+	person := &user.User{GRN: member}
+	run := &user.User{GRN: member, Scope: []string{org.ActionDocumentRead},
+		Errand: &user.Errand{ID: e.errand, Org: home, Page: e.page, Bot: e.scout}}
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+
+	require.NoError(t, e.f.server.CallerIn(r, home, run))
+	require.NoError(t, e.f.server.CallerIn(r, other, person), "control: its owner is a member there")
+	require.ErrorIs(t, e.f.server.CallerIn(r, other, run), identity.ErrInsufficientScope)
+
+	require.NoError(t, e.f.server.AuthorizedCaller(r, home, home, person, org.ActionDocumentRead), "control: its owner may")
+	require.ErrorIs(t, e.f.server.AuthorizedCaller(r, home, home, run, org.ActionDocumentRead), identity.ErrInsufficientScope)
 }
 
 // patterns are the routes the API registers.
@@ -362,6 +414,15 @@ func TestErrandToken_ReadsTheTasksPageForItsOwnerAndNothingElse(t *testing.T) {
 	e.f.allowed[permission{member, org.ActionDocumentRead}] = false
 	refused(t, e.ask(t, "GET", page), http.StatusConflict, "cowork.errand_over")
 	assert.Empty(t, e.store.errands, "an errand on a page its owner may read no more is ended")
+}
+
+func TestErrandKeep_ARunWhoseOwnerReadsThePageNoMoreIsOver(t *testing.T) {
+	e := newErrandFixture(t)
+	keep := func() *httptest.ResponseRecorder { return e.ask(t, "POST", "/me/errands/"+e.errand+"/keep") }
+	require.Equal(t, http.StatusNoContent, keep().Code, "control")
+	e.f.allowed[permission{userGRNOf("member-sub"), org.ActionDocumentRead}] = false
+	refused(t, keep(), http.StatusConflict, "cowork.errand_over")
+	assert.Empty(t, e.store.errands)
 }
 
 // TestErrand_AnOwnerWhoReadsThePageNoMoreTakesItBack holds that an

@@ -82,6 +82,27 @@ func TestExchange_AnErrandsTokenIsForItsRunAlone(t *testing.T) {
 	}
 }
 
+// TestAcceptDelegation_RefusesAnErrandsToken holds the one thing that
+// keeps a run's token from the machine API.
+func TestAcceptDelegation_RefusesAnErrandsToken(t *testing.T) {
+	scout := grn.New(grn.RootOwner, "bot", "pb-scout")
+	d := newDesktop(t, ada)
+	bound := dpoptest.NewKey(t)
+	issuer := errandIssuer(t, d, scout, oneRun{Owner: ada.String(), Bot: scout.String(), ID: errandID, Session: "sid-desktop", Key: bound.Thumbprint(t)})
+	req := botExchange(desktopToken, d.assertion(t, scout, bound))
+	req.Audience, req.Scope, req.Errand = issuer.Identifier(), "iam:document.read", errandID
+	issued, err := issuer.Exchange(t.Context(), req)
+	require.NoError(t, err)
+
+	asked := presenting(t, issued.Token, bound)
+	_, err = issuer.AcceptDelegation(t.Context(), asked, botRoute, issued.Token)
+	require.ErrorIs(t, err, identity.ErrInsufficientScope)
+	got, err := issuer.AcceptErrandOrDelegation(t.Context(), asked, botRoute, issued.Token)
+	require.NoError(t, err, "control: the same request, whose proof the refusal did not spend")
+	assert.Equal(t, errandID, got.Errand)
+	assert.Equal(t, 3, got.Run)
+}
+
 func errandIssuer(t *testing.T, d desktop, scout grn.GRN, errands identity.Errands) *identity.Issuer {
 	t.Helper()
 	return desktopIssuer(t, d, func(i *identity.Issuer) {
