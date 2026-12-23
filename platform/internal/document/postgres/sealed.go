@@ -95,6 +95,16 @@ type queries struct {
 	// them (Store.transact).
 	fetched map[keyNeed]fetchedKey
 	missing []keyNeed
+	// errand is the run what is written is made in, nil for every other.
+	errand *document.ErrandWord
+}
+
+// onErrand is the errand a row that is written names.
+func (q *queries) onErrand() pgtype.UUID {
+	if q.errand == nil {
+		return pgtype.UUID{}
+	}
+	return mustID(q.errand.ID)
 }
 
 // keyNeed is a space key to have the root key open, or to have made
@@ -689,6 +699,7 @@ func (q *queries) insertChange(ctx context.Context, org grn.GRN, next document.N
 			return err
 		}
 	}
+	arg.ErrandID = q.onErrand()
 	return pgxerr.Classify(q.InsertChange(ctx, arg), "keep the change", nil, nil)
 }
 
@@ -1019,6 +1030,7 @@ func (q *queries) openComment(ctx context.Context, owner seal.Owner, on pgtype.U
 	}
 	c := document.Comment{
 		ID: id, Thread: uuidString(r.ThreadID), Author: r.AuthorGrn, Name: r.Name, Bot: r.Bot, Body: string(held[0]),
+		On: errandAuthor(r.AuthorGrn, r.Name, r.ForGrn, r.ForName),
 		At: r.CreatedAt.Time, Deleted: r.Deleted,
 	}
 	if r.EditedAt.Valid {

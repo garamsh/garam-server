@@ -121,9 +121,11 @@ const (
 
 // Moved is one thing that happened to a task.
 type Moved struct {
-	ID     string
-	Kind   MoveKind
-	By     string
+	ID   string
+	Kind MoveKind
+	By   string
+	// On is the errand By made it on, nil on any other.
+	On     *ErrandAuthor
 	At     time.Time
 	Status cowork.Status
 	To     string

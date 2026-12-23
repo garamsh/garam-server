@@ -43,7 +43,7 @@ var readableColumns = []string{
 	"cowork_copies.editor_grn", "cowork_copies.owner_grn", "cowork_copies.source",
 	"cowork_errand_events.bot_grn", "cowork_errand_events.org_grn", "cowork_errand_events.owner_grn",
 	"cowork_errand_events.state", "cowork_errand_events.why",
-	"cowork_errands.bot_grn", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
+	"cowork_errand_reads.bot_grn", "cowork_errands.bot_grn", "cowork_errands.bot_name", "cowork_errands.org_grn", "cowork_errands.over_why",
 	"cowork_errands.owner_grn", "cowork_errands.state",
 	"cowork_live_updates.editor_grn",
 	"cowork_meetings.note_taker", "cowork_meetings.started_by",

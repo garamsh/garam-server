@@ -568,6 +568,56 @@ func (q *Queries) EndMeeting(ctx context.Context, id pgtype.UUID) (pgtype.Timest
 	return ended_at, err
 }
 
+const errandAuthors = `-- name: ErrandAuthors :many
+SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
+FROM cowork_changes c JOIN cowork_errands e ON e.bot_grn = c.by_grn AND e.id = c.errand_id
+LEFT JOIN users u ON u.grn = e.owner_grn
+WHERE c.node_id = $1 AND NOT c.marker AND c.version > $2 AND c.version <= $3
+ORDER BY c.version, e.bot_grn, e.bot_name
+`
+
+type ErrandAuthorsParams struct {
+	NodeID       pgtype.UUID
+	AfterVersion int32
+	Through      int32
+}
+
+type ErrandAuthorsRow struct {
+	Version   int32
+	BotGrn    string
+	BotName   string
+	OwnerGrn  string
+	OwnerName string
+}
+
+// The bots that changed a page on an errand, and whose each was, by the
+// version each change made.
+func (q *Queries) ErrandAuthors(ctx context.Context, arg ErrandAuthorsParams) ([]ErrandAuthorsRow, error) {
+	rows, err := q.db.Query(ctx, errandAuthors, arg.NodeID, arg.AfterVersion, arg.Through)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErrandAuthorsRow
+	for rows.Next() {
+		var i ErrandAuthorsRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.BotGrn,
+			&i.BotName,
+			&i.OwnerGrn,
+			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const foldLiveState = `-- name: FoldLiveState :exec
 UPDATE cowork_live_states SET state = '', key_version = $1, state_sealed = $2, revision = $3
 WHERE node_id = $4
@@ -1032,10 +1082,10 @@ func (q *Queries) InRoom(ctx context.Context, arg InRoomParams) (bool, error) {
 }
 
 const insertChange = `-- name: InsertChange :exec
-INSERT INTO cowork_changes (id, node_id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, at)
+INSERT INTO cowork_changes (id, node_id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, at, errand_id)
 SELECT $1, v.node_id, v.version, $2, $3, $4, $5, $6,
-       $7, $8, $9, $10, $11, v.at
-FROM cowork_node_versions v WHERE v.node_id = $12 AND v.version = $13
+       $7, $8, $9, $10, $11, v.at, $12
+FROM cowork_node_versions v WHERE v.node_id = $13 AND v.version = $14
 `
 
 type InsertChangeParams struct {
@@ -1050,6 +1100,7 @@ type InsertChangeParams struct {
 	Note           []byte
 	Was            []byte
 	KeyVersion     int32
+	ErrandID       pgtype.UUID
 	NodeID         pgtype.UUID
 	Version        int32
 }
@@ -1068,6 +1119,7 @@ func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) erro
 		arg.Note,
 		arg.Was,
 		arg.KeyVersion,
+		arg.ErrandID,
 		arg.NodeID,
 		arg.Version,
 	)
