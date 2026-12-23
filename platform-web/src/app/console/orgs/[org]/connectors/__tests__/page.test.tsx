@@ -53,12 +53,8 @@ describe("the connectors screen", () => {
   it("lists a cluster once, among the bot clusters", async () => {
     await renderPage();
 
-    expect(screen.getAllByRole("link", { name: fieldBot.name })).toHaveLength(
-      1,
-    );
-    expect(
-      within(clusters()).getByRole("link", { name: fieldBot.name }),
-    ).toBeInTheDocument();
+    expect(screen.getAllByText(fieldBot.name)).toHaveLength(1);
+    expect(within(clusters()).getByText(fieldBot.name)).toBeInTheDocument();
     // Nor is the connector program listed as a service.
     expect(within(services()).queryByText("Bot connector")).toBeNull();
   });

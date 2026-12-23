@@ -5,10 +5,7 @@ import Link from "next/link";
 
 import { DataTable, type ColumnDef } from "@/components/data-table";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
-import { Time } from "@/components/time";
-import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { withSlot } from "@/lib/messages/slot";
 
 import { EmptyState } from "../../../../../_components/empty-state";
 import {
@@ -18,6 +15,7 @@ import {
   type ReportsRead,
   type ReportsSource,
 } from "./operator-reports";
+import { ClusterRowMenu } from "./cluster-row-menu";
 import type { OperatorRow } from "./operator-pairs";
 
 /** One instance of an installed connector. */
@@ -27,7 +25,15 @@ export type AppPlace = {
   name: string;
   /** Its connector's name, where it is not the connector program's. */
   app: string | undefined;
-  href: string;
+  /** Its connector. */
+  installation: string;
+  /** Its page; a cluster of the connector program has none. */
+  href: string | undefined;
+  /** Why a model route it reported cannot be used. */
+  modelTrouble: string | undefined;
+  /** The connector's last reported version. */
+  version: string | undefined;
+  canDisconnect: boolean;
   /** Undefined where its declared bots were not read. */
   bots: number | undefined;
   /** Null where it never made contact, undefined where not read. */
@@ -67,31 +73,13 @@ function idOf(place: Place): string {
 
 const LINK = "underline-offset-4 hover:underline focus-visible:underline";
 
-function Sub({ children }: { children: React.ReactNode }) {
-  return <span className="text-xs text-muted-foreground">{children}</span>;
-}
-
-function runs(t: Translate, bots: number): string {
-  return t(bots === 1 ? "places.runs.one" : "places.runs.other", {
-    count: bots,
-  });
-}
-
-/** A place's name over how many bots it runs, where that is known. */
-function Named({
-  name,
-  of,
-  bots,
-}: {
-  name: React.ReactNode;
-  of?: React.ReactNode;
-  bots?: React.ReactNode;
-}) {
+function Named({ name, of }: { name: React.ReactNode; of?: React.ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="font-medium wrap-anywhere">{name}</span>
-      {of !== undefined && <Sub>{of}</Sub>}
-      {bots !== undefined && <Sub>{bots}</Sub>}
+      {of !== undefined && (
+        <span className="text-xs text-muted-foreground">{of}</span>
+      )}
     </div>
   );
 }
@@ -103,7 +91,6 @@ function PlaceCell({
   place: Place;
   placesHref: string;
 }) {
-  const t = useTranslator();
   switch (place.kind) {
     case "cluster": {
       // Where no manager is registered, the control service that still
@@ -124,7 +111,6 @@ function PlaceCell({
               identifier
             )
           }
-          bots={place.bots === undefined ? undefined : runs(t, place.bots)}
         />
       );
     }
@@ -132,36 +118,42 @@ function PlaceCell({
       return (
         <Named
           name={
-            <Link href={place.href} className={LINK}>
-              {place.name}
-            </Link>
+            place.href === undefined ? (
+              place.name
+            ) : (
+              <Link href={place.href} className={LINK}>
+                {place.name}
+              </Link>
+            )
           }
           of={place.app}
-          bots={place.bots === undefined ? undefined : runs(t, place.bots)}
         />
       );
   }
 }
 
-/**
- * One state per row: dot and word, and under them a short sentence where
- * it says more than the word does.
- */
-function State({
-  tone,
-  word,
-  children,
-}: {
-  tone: StatusTone;
-  word: string;
-  children?: React.ReactNode;
-}) {
+/** The number of bots a place runs, leading to those bots. */
+function BotsCell({ place, botsHref }: { place: Place; botsHref: string }) {
+  const t = useTranslator();
+  const identifier =
+    place.kind === "app" ? place.identifier : place.operator.identifier;
+  if (place.bots === undefined) {
+    return <span className="text-muted-foreground">—</span>;
+  }
   return (
-    <div className="flex flex-col items-start gap-1">
-      <StatusDot tone={tone} label={word} />
-      {children !== undefined && <Sub>{children}</Sub>}
-    </div>
+    <Link
+      href={`${botsHref}?runs=${encodeURIComponent(identifier)}`}
+      aria-label={t("places.bots.open", { count: place.bots })}
+      className="underline underline-offset-4"
+    >
+      {place.bots}
+    </Link>
   );
+}
+
+/** One state per row: dot and word. */
+function State({ tone, word }: { tone: StatusTone; word: string }) {
+  return <StatusDot tone={tone} label={word} />;
 }
 
 /**
@@ -185,59 +177,31 @@ function ClusterState({
   }
   const report = reports === null ? null : reportOf(reports, operator.grn);
   if (report?.status === "control-service") {
-    return (
-      <State tone="neutral" word={t("places.state.controlService")}>
-        {t("places.state.notACluster")}
-      </State>
-    );
+    return <State tone="neutral" word={t("places.state.controlService")} />;
   }
   const at =
     report?.status === "reported" ? report.report?.lastContactAt : undefined;
   if (at !== undefined) {
-    return (
-      <State tone="ok" word={t("places.state.connected")}>
-        {withSlot(
-          t("places.state.lastContact", { when: "{when}" }),
-          "when",
-          <Time value={at} />,
-        )}
-      </State>
-    );
+    return <State tone="ok" word={t("places.state.connected")} />;
   }
   // A read that failed may be hiding a contact, so nothing is claimed.
   if (
     report?.status === "unchecked" &&
     reports?.answers.some((answer) => answer.read.status !== "ok")
   ) {
-    return (
-      <State tone="neutral" word={t("places.state.notChecked")}>
-        {t("places.state.notRead")}
-      </State>
-    );
+    return <State tone="neutral" word={t("places.state.notChecked")} />;
   }
   if (!operator.controlService) {
     return <State tone="neutral" word={t("places.state.notConnected")} />;
   }
   if (!operator.manager) {
-    return (
-      <State tone="neutral" word={t("places.state.notConnected")}>
-        {t("places.state.noManager")}
-      </State>
-    );
+    return <State tone="neutral" word={t("places.state.notConnected")} />;
   }
   if (report === null) {
-    return (
-      <State tone="neutral" word={t("places.state.notChecked")}>
-        {t("places.state.notShown")}
-      </State>
-    );
+    return <State tone="neutral" word={t("places.state.notChecked")} />;
   }
   if (report.status !== "reported") {
-    return (
-      <State tone="neutral" word={t("places.state.notChecked")}>
-        {t("places.state.notRead")}
-      </State>
-    );
+    return <State tone="neutral" word={t("places.state.notChecked")} />;
   }
   return <State tone="neutral" word={t("places.state.noReport")} />;
 }
@@ -255,41 +219,37 @@ function StatusCell({
       return <ClusterState operator={place.operator} reports={reports} />;
     case "app":
       if (place.lastContact === undefined) {
-        return (
-          <State tone="neutral" word={t("places.state.notChecked")}>
-            {t("places.state.notRead")}
-          </State>
-        );
+        return <State tone="neutral" word={t("places.state.notChecked")} />;
       }
       if (place.lastContact === null) {
         return <State tone="neutral" word={t("places.state.noReport")} />;
       }
-      return (
-        <State tone="ok" word={t("places.state.connected")}>
-          {withSlot(
-            t("places.state.lastContact", { when: "{when}" }),
-            "when",
-            <Time value={place.lastContact} />,
-          )}
-        </State>
-      );
+      if (place.modelTrouble !== undefined) {
+        return <State tone="warn" word={place.modelTrouble} />;
+      }
+      return <State tone="ok" word={t("places.state.connected")} />;
   }
 }
 
 /**
  * Every place of the organization, one row each (ADR-0204): a cluster
  * as its manager and the control service whose record names it
- * (ADR-0124), and a connector's instance. A row is the place's name over
- * how many bots it runs; identifiers are on the place's own page, and
- * search still matches them. Where `reports` is given, a cluster's
- * status says when it last made contact (#1047); a page passes null
+ * (ADR-0124), and a connector's instance. A row is the place's name, its
+ * state, how many bots it runs and, for an instance, what a person does
+ * with it. Search still matches identifiers. Where `reports` is given, a
+ * manager's state follows its last contact (#1047); a page passes null
  * where the server denies the caller that read.
  */
 export function PlaceTable({
+  org,
+  botsHref,
   placesHref,
   places,
   reports,
 }: {
+  org: string;
+  /** The bot list, which a count narrows to its place. */
+  botsHref: string;
   placesHref: string;
   places: Place[];
   reports: ReportsSource | null;
@@ -311,6 +271,31 @@ export function PlaceTable({
       enableSorting: false,
       enableGlobalFilter: false,
       cell: ({ row }) => <StatusCell place={row.original} reports={read} />,
+    },
+    {
+      id: "bots",
+      header: t("places.col.bots"),
+      enableSorting: false,
+      enableGlobalFilter: false,
+      cell: ({ row }) => <BotsCell place={row.original} botsHref={botsHref} />,
+    },
+    {
+      id: "actions",
+      header: () => <span className="sr-only">{t("places.col.actions")}</span>,
+      enableSorting: false,
+      enableGlobalFilter: false,
+      cell: ({ row: { original: place } }) =>
+        place.kind === "app" ? (
+          <ClusterRowMenu
+            org={org}
+            installation={place.installation}
+            instance={place.identifier}
+            name={place.name}
+            version={place.version}
+            upgradable={place.app === undefined}
+            canDisconnect={place.canDisconnect}
+          />
+        ) : null,
     },
   ];
 

@@ -3,7 +3,6 @@
 export const connectionsEn = {
   "connections.pageTitle": "Connectors — garam",
   "connections.title": "Connectors",
-  "connections.description": "The services bots use and where bots run.",
   "connections.group": "Services",
   "connections.list": "Services",
   "connections.subject": "this organization's connected services",

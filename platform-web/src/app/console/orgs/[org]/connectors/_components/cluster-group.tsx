@@ -1,16 +1,13 @@
-import Link from "next/link";
-
 import {
   CONNECTOR,
   listHostedOperators,
   listInstanceBots,
   listModelRoutes,
-  listPluginRegistryCredentials,
-  readTrustPolicy,
   lookupAgents,
   lookupApps,
   lookupInstallations,
   lookupInstanceContact,
+  lookupInstanceReport,
   lookupInstances,
   lookupOperators,
   lookupProjects,
@@ -18,28 +15,30 @@ import {
   type App,
 } from "@/features/orgs";
 import { Banner } from "@garam/design/components/banner";
+import { Button } from "@garam/design/ui/button";
 import { readLocale } from "@/lib/locale-server";
-import { translator } from "@/lib/messages";
+import { translator, type Translate } from "@/lib/messages";
+import { modelPathTrouble } from "@/lib/model-route-state";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
 import { RefusedRead } from "../../../../_components/refused-read";
-import { AdvancedSection } from "../../../../_components/templates/advanced-section";
 import { Section } from "../../../../_components/section";
 import { CreateInstanceDialog } from "../services/[app]/_components/create-instance-dialog";
 import { InstallDialog } from "../services/_components/install-dialog";
 import { ConnectOperatorDialog } from "../clusters/_components/connect-operator-dialog";
-import { ModelRoutes } from "../clusters/_components/model-routes";
+import {
+  AllowBotsDialog,
+  ProgramMenu,
+} from "../clusters/_components/program-menu";
 import { pairOperators } from "../clusters/_components/operator-pairs";
 import {
   PlaceTable,
   type AppPlace,
   type Place,
 } from "../clusters/_components/place-table";
-import { PluginRegistries } from "../clusters/_components/plugin-registries";
 import { reportsSource } from "../clusters/_components/reports-source";
-import { TrustedSigners } from "../clusters/_components/trusted-signers";
 
 /**
  * The instances that are places bots run: the connector program's,
@@ -52,17 +51,24 @@ import { TrustedSigners } from "../clusters/_components/trusted-signers";
  * installing it takes where it has not, and `registered` how many
  * clusters it registered.
  */
-async function appPlaces(org: string): Promise<{
+async function appPlaces(
+  org: string,
+  t: Translate,
+  canDisconnect: (installation: string) => boolean,
+): Promise<{
   places: AppPlace[];
   refused: boolean;
   unreachable: boolean;
   connector: boolean;
   install: App | undefined;
   registered: number;
+  /** Whether the connector program holds bot hosting. */
+  connectorHosts: boolean;
 }> {
-  const [apps, installations] = await Promise.all([
+  const [apps, installations, routes] = await Promise.all([
     lookupApps(org),
     lookupInstallations(org),
+    listModelRoutes(org),
   ]);
   if (apps.status !== "ok" || installations.status !== "ok") {
     const statuses = [apps.status, installations.status];
@@ -73,6 +79,7 @@ async function appPlaces(org: string): Promise<{
       connector: false,
       install: undefined,
       registered: 0,
+      connectorHosts: false,
     };
   }
   const installed = new Set(
@@ -98,18 +105,46 @@ async function appPlaces(org: string): Promise<{
       const places = await Promise.all(
         instances.data.map(async (instance): Promise<AppPlace> => {
           const identifier = slugFromGrn(instance.grn);
+          const program = app.slug === CONNECTOR;
+          // The connector program's report names its version too.
           const [contact, bots] = await Promise.all([
-            lookupInstanceContact(org, app.slug, identifier),
+            program
+              ? lookupInstanceReport(org, app.slug, identifier)
+              : lookupInstanceContact(org, app.slug, identifier),
             listInstanceBots(org, app.slug, identifier),
           ]);
           return {
             kind: "app",
             identifier,
             name: instance.name,
-            app: app.slug === CONNECTOR ? undefined : app.name,
-            href: orgHref(org, `connectors/services/${app.slug}/${identifier}`),
+            app: program ? undefined : app.name,
+            installation: app.slug,
+            // The connector program has no page of its own: a
+            // cluster of it is wholly its row here.
+            href: program
+              ? undefined
+              : orgHref(org, `connectors/services/${app.slug}/${identifier}`),
             bots: bots.status === "ok" ? bots.data.length : undefined,
-            lastContact: contact.status === "ok" ? contact.data : undefined,
+            lastContact:
+              contact.status !== "ok"
+                ? undefined
+                : typeof contact.data === "object" && contact.data !== null
+                  ? contact.data.lastContactAt
+                  : contact.data,
+            version:
+              contact.status === "ok" &&
+              typeof contact.data === "object" &&
+              contact.data !== null
+                ? contact.data.connectorVersion
+                : undefined,
+            modelTrouble:
+              routes.status === "ok"
+                ? modelPathTrouble(
+                    routes.data.filter((r) => r.instanceGrn === instance.grn),
+                    t,
+                  )
+                : undefined,
+            canDisconnect: canDisconnect(app.slug),
           };
         }),
       );
@@ -127,6 +162,7 @@ async function appPlaces(org: string): Promise<{
     registered: listed
       .filter((l) => l.slug === CONNECTOR)
       .reduce((n, l) => n + l.places.length, 0),
+    connectorHosts: hosting.has(CONNECTOR),
   };
 }
 
@@ -161,35 +197,41 @@ export async function ClusterGroup({
   register?: string;
 }) {
   const t = translator(await readLocale());
-  const [
-    operators,
-    hosted,
-    apps,
-    agents,
-    modelRoutes,
-    registries,
-    trustPolicy,
-    projects,
-    permissions,
-  ] = await Promise.all([
+  // Asked first: a row offers disconnecting only where it is not denied.
+  const permissions = await checkPermissions(org, {
+    register: { action: "iam:operator.register" },
+    readReports: { action: "iam:operator.read" },
+    install: { action: "iam:installation.create" },
+    createInstance: {
+      action: "iam:instance.register",
+      resource: { type: "installation", id: CONNECTOR },
+    },
+    disconnect: {
+      action: "iam:instance.delete",
+      resource: { type: "installation", id: CONNECTOR },
+    },
+    host: {
+      action: "iam:installation.update",
+      resource: { type: "installation", id: CONNECTOR },
+    },
+    uninstall: {
+      action: "iam:installation.delete",
+      resource: { type: "installation", id: CONNECTOR },
+    },
+  });
+  const [operators, hosted, apps, agents, projects] = await Promise.all([
     lookupOperators(org),
     listHostedOperators(org),
-    appPlaces(org),
+    appPlaces(
+      org,
+      t,
+      // Another connector's instance answers its own page's check.
+      (installation) =>
+        installation === CONNECTOR &&
+        permissions.get("disconnect") !== "denied",
+    ),
     lookupAgents(org),
-    listModelRoutes(org),
-    listPluginRegistryCredentials(org),
-    readTrustPolicy(org),
     lookupProjects(org),
-    checkPermissions(org, {
-      rename: { action: "iam:org.update" },
-      register: { action: "iam:operator.register" },
-      readReports: { action: "iam:operator.read" },
-      install: { action: "iam:installation.create" },
-      createInstance: {
-        action: "iam:instance.register",
-        resource: { type: "installation", id: CONNECTOR },
-      },
-    }),
   ]);
 
   const placesHref = orgHref(org, "connectors/clusters");
@@ -204,8 +246,22 @@ export async function ClusterGroup({
   // Where the program is not installed yet, the same button installs it
   // first. The older Operator registration opens only from the link a
   // cluster's own setup sends a person to.
+  const canHost = permissions.get("host") !== "denied";
+  const canRemove = permissions.get("uninstall") !== "denied";
+  // Bots cannot reach garam from a cluster until the program holds bot
+  // hosting. Before a first cluster the grant is asked for outright;
+  // after one, it was withdrawn and the menu allows it again.
+  const blocked = apps.connector && !apps.connectorHosts;
   const actions = (
     <>
+      {blocked && apps.registered === 0 && canHost && (
+        <AllowBotsDialog
+          org={org}
+          installation={CONNECTOR}
+          label={t("places.program.allow")}
+          trigger={<Button>{t("places.program.allow")}</Button>}
+        />
+      )}
       {apps.connector && permissions.get("createInstance") !== "denied" && (
         <CreateInstanceDialog
           org={org}
@@ -240,91 +296,17 @@ export async function ClusterGroup({
           }
         />
       )}
+      {apps.connector && (canHost || canRemove) && (
+        <ProgramMenu
+          org={org}
+          installation={CONNECTOR}
+          canHost={canHost}
+          hosting={apps.connectorHosts}
+          canRemove={canRemove}
+        />
+      )}
     </>
   );
-
-  // What the clusters report and what their plugins are read with: the
-  // organization's model routes, the credentials of its plugin
-  // registries (garam-server ADR 0335) and its trusted signers, each
-  // left out where garam refuses the read. Writing one is
-  // `iam:org.update`.
-  const canWrite = permissions.get("rename") !== "denied";
-  const advanced = [
-    ...(modelRoutes.status === "forbidden"
-      ? []
-      : [
-          {
-            id: "model-routes",
-            title: t("modelRoutes.title"),
-            content:
-              modelRoutes.status === "ok" ? (
-                <ModelRoutes routes={modelRoutes.data} t={t} />
-              ) : (
-                <p className="text-muted-foreground">
-                  {t("modelRoutes.unread")}
-                </p>
-              ),
-          },
-        ]),
-    ...(registries.status === "forbidden"
-      ? []
-      : [
-          {
-            id: "plugin-registries",
-            title: t("pluginRegistries.title"),
-            content:
-              registries.status === "ok" ? (
-                <PluginRegistries
-                  org={org}
-                  registries={registries.data}
-                  canWrite={canWrite}
-                />
-              ) : (
-                <p className="text-muted-foreground">
-                  {t("pluginRegistries.unread")}
-                </p>
-              ),
-          },
-        ]),
-    ...(trustPolicy.status === "forbidden"
-      ? []
-      : [
-          {
-            id: "trusted-signers",
-            title: t("settings.signers.title"),
-            content:
-              trustPolicy.status === "ok" ? (
-                <TrustedSigners
-                  org={org}
-                  view={trustPolicy.data}
-                  canWrite={canWrite}
-                />
-              ) : (
-                <p className="text-muted-foreground">
-                  {t("settings.signers.unread")}
-                </p>
-              ),
-          },
-        ]),
-    // The connector program itself: its grant of bot hosting and its
-    // removal.
-    ...(apps.connector
-      ? [
-          {
-            id: "connector-program",
-            title: t("places.program.title"),
-            content: (
-              <Link
-                href={orgHref(org, `connectors/services/${CONNECTOR}`)}
-                className="underline underline-offset-4"
-              >
-                {t("places.program.open")}
-              </Link>
-            ),
-          },
-        ]
-      : []),
-  ];
 
   const bots = agents.status === "ok" ? agents.data : undefined;
   const places: Place[] = [
@@ -358,7 +340,6 @@ export async function ClusterGroup({
     <Section
       region
       title={t("nav.places")}
-      description={t("places.lead")}
       count={complete ? places.length : undefined}
       action={<div className="flex flex-wrap gap-2">{actions}</div>}
     >
@@ -369,11 +350,16 @@ export async function ClusterGroup({
           <RefusedRead key={subject} subject={subject} />
         ) : null,
       )}
+      {blocked && apps.registered > 0 && (
+        <Banner tone="warn" title={t("places.program.blocked")} />
+      )}
       {/* Only a whole list says none is registered. */}
       {none && <Banner tone="info" title={t("places.none.title")} />}
       {/* An empty table beside an unread list would claim there is none. */}
       {(places.length > 0 || (complete && !none)) && (
         <PlaceTable
+          org={org}
+          botsHref={orgHref(org, "agents")}
           placesHref={placesHref}
           places={places}
           reports={
@@ -383,7 +369,6 @@ export async function ClusterGroup({
           }
         />
       )}
-      <AdvancedSection title={t("settings.advanced")} parts={advanced} />
     </Section>
   );
 }

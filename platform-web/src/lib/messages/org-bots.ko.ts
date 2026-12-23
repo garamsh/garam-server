@@ -13,7 +13,7 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.place": "어디서 실행",
   "orgBots.placeOnly": "어디서 실행: {place}",
   "orgBots.placeUnconnected": "{place} (연결된 적 없음)",
-  "orgBots.advancedSection": "고급",
+  "orgBots.changeNamespace": "네임스페이스 바꾸기",
   "orgBots.namespace": "네임스페이스",
   "orgBots.namespaceHint": "그 클러스터에서 봇이 도는 네임스페이스입니다.",
   "orgBots.name": "이름",

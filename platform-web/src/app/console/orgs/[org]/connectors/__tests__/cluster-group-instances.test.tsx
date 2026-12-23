@@ -45,12 +45,11 @@ describe("the bot clusters group's instances", () => {
     await renderPlaces();
 
     const places = screen.getByRole("table", { name: "Clusters" });
+    // The connector program's cluster has no page of its own.
+    expect(within(places).getByText(fieldBot.name)).toBeInTheDocument();
     expect(
-      within(places).getByRole("link", { name: fieldBot.name }),
-    ).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/connectors/services/garam-bot-connector/i-1a2b3c",
-    );
+      within(places).queryByRole("link", { name: fieldBot.name }),
+    ).toBeNull();
     expect(places).not.toHaveTextContent("PC");
   });
 

@@ -53,17 +53,6 @@ export {
   type StartConnectionState,
 } from "./api/connection-writes";
 export {
-  deletePluginRegistryCredential,
-  putPluginRegistryCredential,
-  type DeletePluginRegistryCredentialState,
-  type PutPluginRegistryCredentialState,
-} from "./api/plugin-registry-credential-writes";
-export {
-  deleteTrustPolicy,
-  putTrustPolicy,
-  type TrustPolicyWriteState,
-} from "./api/write-trust-policy";
-export {
   grantInstallationBotHosting,
   withdrawInstallationBotHosting,
   type InstallationBotHostingState,
