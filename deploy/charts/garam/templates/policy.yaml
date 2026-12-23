@@ -20,6 +20,7 @@ spec:
 {{- include "garam.serviceAccountName" (dict "root" $ "component" "policy") }}
 {{- include "garam.imagePullSecrets" . }}
 {{- include "garam.topologySpread" (dict "root" $ "component" "policy") }}
+{{- include "garam.terminationGrace" (dict "root" $) }}
       # The volume below is projected 0440, so its group owner decides
       # who reads it. fsGroup makes that group the containers', without
       # which the copy cannot open its source.
@@ -35,6 +36,7 @@ spec:
         - name: policy
           image: {{ include "garam.image" (dict "root" $ "name" "policy") }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+{{- include "garam.preStop" (dict "root" $) }}
 {{- include "garam.containerSecurityContext" . }}
           args: ["serve"]
           env:

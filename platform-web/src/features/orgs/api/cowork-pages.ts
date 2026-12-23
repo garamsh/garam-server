@@ -419,6 +419,22 @@ export async function getSharing(org: string, id: string) {
   );
 }
 
+/**
+ * Who manages a page, null where the server does not tell. The server asks
+ * about each member it may be, so it is read for the share window alone.
+ */
+export async function getManagers(org: string, id: string) {
+  return reply(async () => {
+    const sharing = await called(
+      `${cowork(org)}/nodes/${encodeURIComponent(Id.parse(id))}/sharing?managers=true`,
+      SharingParser,
+    );
+    return sharing.managers
+      ? { who: sharing.managers, partial: sharing.managersPartial }
+      : null;
+  });
+}
+
 /** The pages whose title or body holds the words, the best first. */
 export async function searchPages(org: string, words: string) {
   return reply(async () => {

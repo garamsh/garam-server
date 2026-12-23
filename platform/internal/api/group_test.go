@@ -75,6 +75,35 @@ func TestGroupFlow_RoleEnforcement(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
+// A name that holds what nobody sees is refused when it is written, by
+// whichever route.
+func TestNames_RefuseWhatNobodySees(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
+	f.permit(
+		permission{ownerGRN, org.ActionGroupCreate}, permission{ownerGRN, org.ActionGroupUpdate},
+		permission{ownerGRN, org.ActionProjectCreate}, permission{ownerGRN, org.ActionProjectUpdate},
+	)
+	group := createGroup(t, f, owner, slug, "eng")
+	project := createProject(t, f, owner, slug, "web")
+	for name, call := range map[string][2]string{
+		"a new team":        {"POST", "/orgs/" + slug + "/groups"},
+		"a team renamed":    {"PATCH", "/orgs/" + slug + "/groups/" + group},
+		"a new project":     {"POST", "/orgs/" + slug + "/projects"},
+		"a project renamed": {"PATCH", "/orgs/" + slug + "/projects/" + project},
+		"a person renamed":  {"PATCH", "/me"},
+	} {
+		field := "name"
+		if call[1] == "/me" {
+			field = "nickname"
+		}
+		rec := f.do(t, call[0], call[1], `{"`+field+`":"Pay\u202ements"}`, owner)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, name)
+	}
+}
+
 func TestGroupMembers_Lifecycle(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")

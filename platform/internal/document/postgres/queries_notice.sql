@@ -5,9 +5,9 @@
 -- Tells each of whom, people and bots, of a comment on a page or on a
 -- copy, never its writer. Told of it before, one keeps that notice,
 -- which is a new one, unread, where it only now mentions them.
-INSERT INTO cowork_notices AS k (node_id, copy_id, comment_id, user_grn, bot_grn, by_grn, kind)
+INSERT INTO cowork_notices AS k (node_id, copy_id, comment_id, user_grn, bot_grn, by_grn, kind, errand_id)
 SELECT sqlc.narg('node_id'), sqlc.narg('copy_id'), @comment_id::uuid,
-       CASE WHEN grn_type(w.who) <> 'bot' THEN w.who END, CASE WHEN grn_type(w.who) = 'bot' THEN w.who END, @by_grn, @kind
+       CASE WHEN grn_type(w.who) <> 'bot' THEN w.who END, CASE WHEN grn_type(w.who) = 'bot' THEN w.who END, @by_grn, @kind, sqlc.narg('errand_id')
 FROM (SELECT DISTINCT who FROM unnest(@whom::text[]) AS t(who)) w
 WHERE w.who <> @by_grn AND (grn_type(w.who) = 'bot' OR EXISTS (SELECT 1 FROM users u WHERE u.grn = w.who))
 ON CONFLICT (comment_id, coalesce(user_grn, bot_grn)) WHERE comment_id IS NOT NULL
@@ -24,14 +24,16 @@ WHERE comment_id = @comment_id::uuid AND (@all_told::boolean OR coalesce(user_gr
 -- name: ListNotices :many
 -- What Cowork tells one person or bot, the latest first: of the pages
 -- outside the trash of the organizations they are active in, of their
--- own copies and of the copies shared with them.
-SELECT k.id, k.kind, k.by_grn, cowork_name(k.by_grn)::text AS by_name, k.at, (k.read_at IS NOT NULL)::boolean AS read,
+-- own copies and of the copies shared with them. A bot on an errand is
+-- named and drawn as it was when it was picked.
+SELECT k.id, k.kind, k.by_grn, coalesce(e.bot_name, cowork_name(k.by_grn))::text AS by_name, e.bot_look, k.at, (k.read_at IS NOT NULL)::boolean AS read,
        k.comment_id, k.node_id, k.copy_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, '')::text AS copy_owner, coalesce(c.source, '')::text AS copy_source, s.id AS share_id,
        coalesce(n.title, c.name, '')::text AS title, coalesce(n.title_sealed, c.name_sealed) AS title_sealed,
        coalesce(n.key_version, c.key_version, 0)::integer AS key_version
 FROM cowork_notices k
+LEFT JOIN cowork_errands e ON e.bot_grn = k.by_grn AND e.id = k.errand_id
 LEFT JOIN cowork_nodes n ON n.id = k.node_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN cowork_copies c ON c.id = k.copy_id

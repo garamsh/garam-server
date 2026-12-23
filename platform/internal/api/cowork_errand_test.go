@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
@@ -25,9 +26,18 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// scoutLook is how Scout was drawn when it was picked.
+var scoutLook = botlook.Look{Color: "mint", Head: "beret"}
+
+func drawnAsScout(t *testing.T, got *apigen.BotLook) {
+	t.Helper()
+	head := "beret"
+	assert.Equal(t, &apigen.BotLook{Color: "mint", Head: &head}, got)
+}
+
 func (s *botCowork) AssignErrand(_ context.Context, of grn.GRN, owner, page string, d document.ErrandDraft) error {
 	s.errands[page] = &document.Errand{
-		ID: d.ID, Org: of, Page: page, Owner: owner, Bot: d.Bot, BotName: "Scout", State: cowork.ErrandWaiting, Since: s.at,
+		ID: d.ID, Org: of, Page: page, Owner: owner, Bot: d.Bot, BotName: "Scout", BotLook: scoutLook, State: cowork.ErrandWaiting, Since: s.at,
 	}
 	return nil
 }
@@ -81,6 +91,8 @@ func TestCoworkErrand_IsAskedOfThePersonAndSaysAStatusOnlyToWhoSeesOne(t *testin
 	assert.Equal(t, apigen.CoworkErrandGiven, given.Errand.State)
 	assert.Equal(t, "Scout", given.Errand.Bot.Name)
 	assert.True(t, given.Errand.Bot.Bot)
+	drawnAsScout(t, given.Errand.Bot.Look)
+	assert.Nil(t, given.Errand.Owner.Look, "a person has none")
 	require.NotNil(t, given.Errand.Since)
 	require.NotNil(t, given.Errand.Run)
 
@@ -353,7 +365,7 @@ func newErrandFixture(t *testing.T) errandFixture {
 	e.page, e.other = made.Page, other.Page
 	d.f.task(t, "POST", "/cowork/pages/"+e.page+"/task/moves", `{"move":"take","over":"`+made.Last.Id+`"}`, d.f.member, http.StatusOK)
 	e.store.errands[e.page] = &document.Errand{
-		ID: e.errand, Org: orgGRNOf(d.f.slug), Page: e.page, Owner: member.String(), Bot: scout.String(), BotName: "Scout",
+		ID: e.errand, Org: orgGRNOf(d.f.slug), Page: e.page, Owner: member.String(), Bot: scout.String(), BotName: "Scout", BotLook: scoutLook,
 		State: cowork.ErrandWorking, Since: time.Now(), Heard: time.Now(), Runs: 1,
 	}
 	e.token = d.issueErrand(t, scout, e.errand, 1, org.ActionDocumentRead, org.ActionDocumentWrite)

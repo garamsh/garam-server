@@ -278,6 +278,7 @@ func tell(ctx context.Context, q *queries, org grn.GRN, before *document.Node, n
 	for _, t := range tells {
 		if err := q.PutNotices(ctx, db.PutNoticesParams{
 			NodeID: pid, ByGrn: next.Editor, Kind: string(t.Kind), OrgGrn: org.String(), Whom: t.Whom, Owner: t.Owner,
+			ErrandID: q.onErrand(),
 		}); err != nil {
 			return pgxerr.Classify(err, "tell of a change", nil, nil)
 		}
@@ -331,7 +332,9 @@ func creditVersions(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUI
 	for i := len(versions) - 1; i >= 0; i-- {
 		v := &versions[i]
 		for ; wrote < len(on) && int(on[wrote].Version) <= v.Version; wrote++ {
-			v.On = creditErrand(v.On, on[wrote])
+			if v.On, err = creditErrand(v.On, on[wrote]); err != nil {
+				return err
+			}
 		}
 		if who := by[v.Version]; who != nil {
 			v.Authors = who
@@ -359,7 +362,9 @@ func creditErrands(ctx context.Context, q *queries, pid pgtype.UUID, v *document
 		return pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
 	}
 	for _, a := range on {
-		v.On = creditErrand(v.On, a)
+		if v.On, err = creditErrand(v.On, a); err != nil {
+			return err
+		}
 	}
 	return nil
 }

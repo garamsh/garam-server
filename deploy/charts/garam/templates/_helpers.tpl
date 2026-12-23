@@ -515,6 +515,29 @@ Deployment spec.
 {{- end -}}
 
 {{/*
+Has a container go on serving for `preStopSeconds` after its pod starts to
+terminate, while the endpoints, the routes and a caller's DNS answer drop
+it (ADR-0408). Takes `root`. Indented for a container.
+*/}}
+{{- define "garam.preStop" }}
+{{- if .root.Values.preStopSeconds }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ int .root.Values.preStopSeconds }}
+{{- end }}
+{{- end -}}
+
+{{/*
+The preStop counts against a pod's grace period, so the period is the preStop
+and Kubernetes' default of 30 s after it. Takes `root`. Indented for a pod
+spec.
+*/}}
+{{- define "garam.terminationGrace" }}
+      terminationGracePeriodSeconds: {{ add (int .root.Values.preStopSeconds) 30 }}
+{{- end -}}
+
+{{/*
 Spreads a workload's pods over Nodes: no Node holds more than one pod
 more than another (`maxSkew: 1`), and a pod that cannot be placed stays
 Pending rather than doubling up (`DoNotSchedule`), so the loss of one

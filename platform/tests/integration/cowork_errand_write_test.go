@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -21,7 +23,7 @@ import (
 
 // errandWritesMigration is the last migration the page store reads and
 // writes the columns of. A test that takes a schema there names it.
-const errandWritesMigration = 203
+const errandWritesMigration = 205
 
 // lets is a policy service that lets every reader read every page.
 func lets(ids []string) (map[string]bool, error) {
@@ -124,7 +126,7 @@ func TestCoworkErrandWrites_SayTheBotAndWhose(t *testing.T) {
 	w := newRunWorld(t, "errand-writes")
 	page, e, word := w.taken()
 	require.NoError(t, w.progress(word, page))
-	_, err := w.comment(word, page)
+	noted, err := w.comment(word, page)
 	require.NoError(t, err)
 	made, err := w.under(word, page, page).CreateNode(ctx, w.w.org, word.Bot, document.NodeDraft{Title: "Notes", Parent: page, Body: text("one\n"),
 		Given: document.Given{Reach: w.reach(page)}})
@@ -136,10 +138,18 @@ func TestCoworkErrandWrites_SayTheBotAndWhose(t *testing.T) {
 	require.NoError(t, answers[0].Err)
 	require.True(t, answers[0].Applied())
 
+	picked := botlook.Look{Color: "mint", Head: "beret"}
+	assert.Equal(t, picked, e.BotLook)
+	_, _, err = botrecord.DeclarePersonal(ctx, w.bots, w.w.sender,
+		botrecord.Declaration{Name: "Scout", PC: errandDesk, Look: botlook.Look{Color: "coral"}})
+	require.NoError(t, err)
+	assert.Equal(t, picked, w.task(page).Errand.BotLook, "drawn anew, the errand keeps the look it was picked with")
 	require.NoError(t, w.bots.DeletePersonal(ctx, w.w.sender, w.scout, errandDesk))
-	want := document.ErrandAuthor{Bot: word.Bot, BotName: e.BotName, Owner: w.bob}
+	want := document.ErrandAuthor{Bot: word.Bot, BotName: e.BotName, Owner: w.bob, BotLook: picked}
 	named := want
 	require.NoError(t, w.w.pool.QueryRow(ctx, `SELECT nickname FROM users WHERE grn = $1`, w.bob).Scan(&named.OwnerName))
+
+	assert.Equal(t, &named, noted.On)
 
 	moves, err := w.store.Moves(ctx, w.w.org, page, "", 100)
 	require.NoError(t, err)
@@ -182,6 +192,70 @@ func TestCoworkErrandWrites_SayTheBotAndWhose(t *testing.T) {
 	var owners int
 	require.NoError(t, w.w.pool.QueryRow(ctx, `SELECT count(*) FROM cowork_changes WHERE errand_id IS NOT NULL AND by_grn = $1`, w.bob).Scan(&owners))
 	assert.Zero(t, owners)
+}
+
+// TestCoworkErrandWrites_ABotPickedAgainIsOneAndAsItWasLast holds what
+// is said of a bot that wrote on two errands of a page with another
+// name and look on each: a version names it once, as on the later, and
+// a notice as on the errand that told it, when the bot is gone too.
+func TestCoworkErrandWrites_ABotPickedAgainIsOneAndAsItWasLast(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-again")
+	page, _, word := w.taken()
+	write := func(word document.ErrandWord, body string) {
+		t.Helper()
+		answers, _, err := w.under(word, page, page).EditBlocks(ctx, w.w.org, word.Bot, page, "", false,
+			[]document.PageEdit{{Blocks: []document.BlockEdit{{Text: text(body)}}}})
+		require.NoError(t, err)
+		require.NoError(t, answers[0].Err)
+	}
+	write(word, "first")
+	on := document.CommentsOn{Org: w.w.org, Node: page}
+	begun, err := w.store.Comment(ctx, on, w.ada, document.CommentDraft{Body: "how far"}, document.CommentTelling{})
+	require.NoError(t, err)
+	noted, err := w.under(word, page, page).Comment(ctx, on, word.Bot, document.CommentDraft{Body: "half", Thread: begun.Thread},
+		document.CommentTelling{Readers: map[string]bool{w.ada: true}})
+	require.NoError(t, err)
+
+	require.NoError(t, w.store.ReleaseErrand(ctx, w.w.org, w.bob, page))
+	last := botlook.Look{Color: "coral", Tool: "pen"}
+	_, _, err = botrecord.DeclarePersonal(ctx, w.bots, w.w.sender,
+		botrecord.Declaration{Name: "Scout", PC: errandDesk, DisplayName: "정찰", Look: last})
+	require.NoError(t, err)
+	require.NoError(t, w.assign(page, w.draft(page, w.scout)))
+	again := *w.task(page).Errand
+	_, err = w.take(again, w.desk, runKey("c"))
+	require.NoError(t, err)
+	word = w.word(again, 1, w.desk, runKey("c"))
+	write(word, "second")
+	require.NoError(t, w.under(word, page, page).MoveTask(ctx, w.w.org, w.bob, page,
+		document.TaskStep{Move: cowork.MoveFinish, Over: w.task(page).Last.ID}))
+	require.NoError(t, w.bots.DeletePersonal(ctx, w.w.sender, w.scout, errandDesk))
+
+	versions, err := w.store.Versions(ctx, w.w.org, page, "")
+	require.NoError(t, err)
+	named := 0
+	for _, v := range versions {
+		if len(v.On) == 0 {
+			continue
+		}
+		named++
+		require.Len(t, v.On, 1, "one bot is named once")
+	}
+	require.Positive(t, named)
+	assert.Equal(t, "정찰", versions[0].On[0].BotName)
+	assert.Equal(t, last, versions[0].On[0].BotLook)
+
+	told, err := w.store.Notices(ctx, document.NoticeQuery{Who: w.w.owner, Max: 10})
+	require.NoError(t, err)
+	by := map[string]document.Notice{}
+	for _, n := range told {
+		by[n.Comment] = n
+	}
+	assert.Equal(t, "정찰", by[""].ByName, "%+v", told)
+	assert.Equal(t, last, by[""].ByLook)
+	assert.Equal(t, "Scout", by[noted.ID].ByName, "%+v", told)
+	assert.Equal(t, botlook.Look{Color: "mint", Head: "beret"}, by[noted.ID].ByLook)
 }
 
 // TestCoworkErrandWrites_AreOfTheRunAtWork holds that the write reads

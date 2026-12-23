@@ -387,12 +387,14 @@ GROUP BY v.version, c.by_grn ORDER BY v.version, min(c.seq);
 
 -- name: ErrandAuthors :many
 -- The bots that changed a page on an errand, and whose each was, by the
--- version each change made.
-SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
+-- version each change made, the errand a bot wrote on last after its
+-- others.
+SELECT c.version, e.bot_grn, e.bot_name, e.bot_look, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
 FROM cowork_changes c JOIN cowork_errands e ON e.bot_grn = c.by_grn AND e.id = c.errand_id
 LEFT JOIN users u ON u.grn = e.owner_grn
 WHERE c.node_id = @node_id AND NOT c.marker AND c.version > @after_version AND c.version <= @through
-ORDER BY c.version, e.bot_grn, e.bot_name;
+GROUP BY c.version, e.owner_grn, e.id, u.nickname
+ORDER BY c.version, max(c.seq);
 
 -- name: SaidChanges :many
 -- The changes of a page whose writer said what they were for.
@@ -814,11 +816,36 @@ SELECT listed_only FROM cowork_nodes WHERE id = @id AND org_grn = @org_grn;
 UPDATE cowork_nodes SET listed_only = @listed_only WHERE id = @id AND org_grn = @org_grn;
 
 -- name: OwnNodes :many
--- Which of ids hold access of their own: shared with someone, or
--- shared only to those listed.
-SELECT n.id FROM cowork_nodes n
+-- Which of ids hold access of their own, shared with someone or shared
+-- only to those listed, and whether someone other than caller is among
+-- those it is shared with.
+SELECT n.id,
+       EXISTS (SELECT 1 FROM cowork_shares s
+               WHERE s.node_id = n.id AND s.recipient_grn <> @caller::text) AS shared
+FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
   AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id));
+
+-- name: ManagerCandidates :many
+-- The members who may manage a page: the owners and admins of its
+-- organization, and whoever the shares of the page or of a page above it
+-- give manage, by name or through a team. Those named by a share come
+-- first, so a bound on the answer drops the roles' before them.
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.id = @id
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+), named AS (
+    SELECT s.recipient_grn AS who FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
+    UNION
+    SELECT m.member_grn FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
+    JOIN group_members m ON m.group_grn = s.recipient_grn
+)
+SELECT o.user_grn FROM org_members o LEFT JOIN named ON named.who = o.user_grn
+WHERE o.org_grn = @org_grn AND o.suspended_at IS NULL
+  AND (named.who IS NOT NULL OR o.role IN ('owner', 'admin'))
+ORDER BY (named.who IS NULL), (o.role <> 'owner'), o.created_at, o.user_grn
+LIMIT @most::int;
 
 -- name: KeepNodeShares :exec
 DELETE FROM cowork_shares WHERE node_id = @node_id
@@ -1070,13 +1097,14 @@ WHERE cardinality(ARRAY(SELECT t FROM unnest(w.at) t WHERE t > clock_timestamp()
 -- Tells the members among whom, and, where owner is set, the person
 -- whose bot made it, of a change someone else made, in place of what
 -- they were told of the page before.
-INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind)
-SELECT @node_id, m.user_grn, @by_grn, @kind FROM org_members m
+INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind, errand_id)
+SELECT @node_id, m.user_grn, @by_grn, @kind, sqlc.narg('errand_id') FROM org_members m
 WHERE m.org_grn = @org_grn AND m.user_grn <> @by_grn
   AND (m.user_grn = ANY(@whom::text[])
        OR (@owner::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = @by_grn)))
 ON CONFLICT (node_id, user_grn) WHERE comment_id IS NULL
-DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now(), read_at = NULL;
+DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, errand_id = EXCLUDED.errand_id,
+    at = now(), read_at = NULL;
 
 -- name: InsertLiveState :exec
 INSERT INTO cowork_live_states (node_id, state, revision, key_version, state_sealed) VALUES (@node_id, '', 0, @key_version, @state_sealed);
