@@ -38,7 +38,8 @@ test.describe("teams", () => {
       page.getByRole("heading", { name: signedIn.groupName }),
     ).toBeVisible();
 
-    await page.goto(teams);
+    await page.goBack();
+    await expect(page).toHaveURL(teams);
     await expect(card(page, signedIn.groupName)).toBeVisible();
   });
 
@@ -219,6 +220,20 @@ test.describe("teams", () => {
   ];
 
   for (const theme of ["light", "dark"] as const) {
+    test(`a team's delete dialog passes axe in the ${theme} theme`, async ({
+      page,
+      signedIn,
+    }) => {
+      await useTheme(page, theme);
+      await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
+      await expectHydrated(page);
+      await choose(page, signedIn.groupName, "Delete");
+      await expect(
+        page.getByRole("dialog", { name: `Delete ${signedIn.groupName}?` }),
+      ).toBeVisible();
+      expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
+    });
+
     for (const view of views) {
       test(`${view.name} passes axe in the ${theme} theme`, async ({
         page,

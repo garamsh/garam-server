@@ -106,7 +106,10 @@ test.describe("an agent as a member", () => {
     await adding
       .getByRole("button", { name: "Add member", exact: true })
       .click();
-    const member = page.getByRole("listitem").filter({ hasText: identifier });
+    const member = page
+      .getByRole("list", { name: "Members" })
+      .getByRole("listitem")
+      .filter({ hasText: identifier });
     await expect(member).toContainText("Bot");
     await page.reload();
     await expect(member).toContainText("Bot");

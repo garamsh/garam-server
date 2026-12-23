@@ -160,8 +160,15 @@ test.describe("command palette", () => {
     const palette = page.getByRole("dialog", {
       name: "Actions on this page",
     });
+    await expect(palette).toContainText(
+      "Removes the project and its memberships, for good.",
+    );
     await palette.getByRole("option", { name: /^Delete project/ }).click();
 
-    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await expect(
+      page.getByRole("alertdialog", {
+        name: `Delete ${signedIn.projectName}?`,
+      }),
+    ).toBeVisible();
   });
 });

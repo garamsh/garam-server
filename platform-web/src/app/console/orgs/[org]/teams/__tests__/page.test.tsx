@@ -281,6 +281,95 @@ describe("teams screen", () => {
     await waitFor(() => expect(gone).toBe(true));
   });
 
+  it("says why a member could not be added", async () => {
+    server.use(
+      // The team holds no one, so someone is left to offer.
+      http.get(`${API_URL}/v1/orgs/acme/groups/eng/members`, () =>
+        HttpResponse.json([]),
+      ),
+      http.post(`${API_URL}/v1/orgs/acme/groups/eng/members`, () =>
+        problem(409, "conflict", "already a member"),
+      ),
+    );
+    at.path = "/console/orgs/acme/teams/eng";
+    await show();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add member" }));
+    const dialog = await screen.findByRole("dialog");
+    const who = within(dialog).getByRole<HTMLSelectElement>("combobox", {
+      name: "Who",
+    });
+    const offered = [...who.options].find((option) => option.value !== "");
+    fireEvent.change(who, { target: { value: offered!.value } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add member" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "it already exists or has just changed",
+    );
+  });
+
+  it("says why a member could not be removed", async () => {
+    server.use(
+      http.delete(`${API_URL}/v1/orgs/acme/groups/eng/members/:member`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+    at.path = "/console/orgs/acme/teams/eng";
+    await show();
+
+    await openActions();
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Remove from Engineering" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "you don’t have permission",
+    );
+  });
+
+  it("keeps the team and says why when it may not be deleted", async () => {
+    server.use(
+      http.delete(`${API_URL}/v1/orgs/acme/groups/eng`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+    await show();
+
+    fireEvent.contextMenu(await card("Engineering"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "you don’t have permission",
+    );
+  });
+
+  it("removes a member from the one team and leaves their other", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.delete(
+        `${API_URL}/v1/orgs/acme/groups/:team/members/:member`,
+        ({ params }) => {
+          asked.push(String(params.team));
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+    at.path = "/console/orgs/acme/teams/eng";
+    await show();
+
+    await openActions();
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Remove from Engineering" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+
+    await waitFor(() => expect(asked).toEqual(["eng"]));
+  });
+
   it("leaves what the account may not do where it is, and says why", async () => {
     server.use(
       http.post(
