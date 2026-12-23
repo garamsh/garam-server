@@ -480,6 +480,79 @@ describe("an empty page started from a built-in template", () => {
   });
 });
 
+describe("saving a page as its parent's template", () => {
+  const save = () =>
+    screen.queryByRole("menuitem", {
+      name: new RegExp(en["cowork.w.saveTemplate"]),
+    });
+
+  /** Opens a page under one the person has `role` on, and its ⋯ menu. */
+  async function menu(
+    role: "view" | "edit",
+    template?: string,
+    over: { parent?: undefined; trashedAt?: string } = {},
+  ) {
+    const parent = page({
+      id: "p-top",
+      title: "Plans",
+      access: { role, own: false },
+      sheet: { ...untouched, ...(template && { template }) },
+    });
+    const child = page({
+      id: "p-child",
+      title: "March",
+      parent: "p-top",
+      body: "Agenda",
+      ...over,
+    });
+    await open("p-child", [parent, child]);
+    const written = vi.fn();
+    server.use(
+      http.put(`${BASE}/pages/p-top/sheet`, async ({ request }) => {
+        written(await request.json());
+        return HttpResponse.json(parent);
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
+    await screen.findByRole("menuitem", {
+      name: new RegExp(en["cowork.w.asMarkdown"]),
+    });
+    return { user, written };
+  }
+
+  it("is not offered under a page the person may not change", async () => {
+    await menu("view");
+    expect(save()).toBeNull();
+  });
+
+  it("is offered under a page the person may change", async () => {
+    await menu("edit");
+    expect(save()).toBeInTheDocument();
+  });
+
+  it("is not offered on a top page", async () => {
+    await menu("edit", undefined, { parent: undefined });
+    expect(save()).toBeNull();
+  });
+
+  it("is not offered on a page in the trash", async () => {
+    await menu("edit", undefined, { trashedAt: "2026-01-03T00:00:00Z" });
+    expect(save()).toBeNull();
+  });
+
+  it("asks before it replaces the parent's template", async () => {
+    const at = await menu("edit", "Old lines");
+    await at.user.click(save()!);
+    await at.user.click(
+      await screen.findByRole("button", {
+        name: en["cowork.w.template.keep"],
+      }),
+    );
+    expect(at.written).not.toHaveBeenCalled();
+  });
+});
+
 describe("a drawer's long list", () => {
   const drawer = coworkPage({
     id: "p-drawer",

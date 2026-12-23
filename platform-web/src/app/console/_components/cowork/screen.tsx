@@ -660,10 +660,7 @@ function Screen({
     });
 
   const saveTemplate = () => {
-    if (!parent) {
-      notify(t("cowork.template.top"));
-      return;
-    }
+    if (!parent) return;
     const template = toMarkdown(current.blocks, titleOf);
     void onSheet(parent, (s) => ({ ...s, template })).then((kept) => {
       if (kept) notify(t("cowork.template.saved"));
@@ -671,6 +668,8 @@ function Screen({
   };
 
   const template = parentWire?.sheet.template;
+  // A top page has no sheet above it to keep a template.
+  const maySaveTemplate = !!parentWire && canEdit(parentWire.access.role);
 
   // What a template that gathers the pages inside asks of this one: a
   // table put first, and what puts the views back, which leaves views
@@ -932,7 +931,7 @@ function Screen({
           trash,
           // A file page is not duplicated (ADR-0388).
           ...(ownWire.kind !== "file" && { duplicate }),
-          ...(ownWire.kind === "page" && { saveTemplate }),
+          ...(ownWire.kind === "page" && maySaveTemplate && { saveTemplate }),
           applyTemplate: () => {
             if (template) live.setBlocks(fromMarkdown(template, viewer));
           },
