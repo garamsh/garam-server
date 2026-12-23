@@ -11,7 +11,6 @@ import type {
 import type {
   CommentPort,
   CoworkPort,
-  Days,
   Named,
   TaskPort,
 } from "@garam/design/cowork/port/port.ts";
@@ -415,14 +414,18 @@ export function createCoworkPort(
       return { close };
     },
 
-    async queryView(id, layout: ViewType, days?: Days) {
+    // Every page of the answer is read, so there is no `next`.
+    async queryView(id, layout: ViewType, options) {
+      const days = options?.days;
       const view = (await current(id)).sheet.views.find(
         (v) => v.layout === layout,
       );
       // A calendar is asked for the days it shows; until it has told
       // them, every page inside is listed.
       if (!view || (layout === "calendar" && !days)) {
-        return keepList(taken(await reads.listPages(org, id, false)));
+        return {
+          pages: keepList(taken(await reads.listPages(org, id, false))),
+        };
       }
       const rows = taken(
         await reads.queryView(org, id, view.id, {
@@ -434,7 +437,7 @@ export function createCoworkPort(
             }),
         }),
       );
-      return rows.map((wire, at) => keep(wire, at));
+      return { pages: rows.map((wire, at) => keep(wire, at)) };
     },
 
     async findPages(query): Promise<Named[]> {

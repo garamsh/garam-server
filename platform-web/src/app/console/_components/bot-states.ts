@@ -6,9 +6,9 @@ import {
   lookupInstanceReport,
   slugFromGrn,
   type ChatBot,
-  type PresenceStatus,
+  type FaceStatus,
   type RegisteredBot,
-  type lookupPresence,
+  type lookupStatuses,
 } from "@/features/orgs";
 import type { Translate } from "@/lib/messages";
 
@@ -29,7 +29,41 @@ const PRESENCE_TONE = {
   online: "ok",
   away: "warn",
   offline: "neutral",
-} as const satisfies Record<PresenceStatus, StatusTone>;
+  working: "info",
+} as const satisfies Record<FaceStatus, StatusTone>;
+
+/** A bot's state as a status dot draws it; `working` turns its ring. */
+export type ShownState = {
+  tone: StatusTone;
+  label: string;
+  working?: boolean;
+};
+
+/** A bot as its presence has it. */
+export function presenceState(status: FaceStatus, t: Translate): ShownState {
+  return status === "working"
+    ? { tone: PRESENCE_TONE[status], label: t("chat.working"), working: true }
+    : { tone: PRESENCE_TONE[status], label: t(`people.presence.${status}`) };
+}
+
+/**
+ * The state drawn for a cluster's bot: one that is on (`ok`) as its
+ * presence has it, and any other state as it is, ahead of presence. An on
+ * bot stays "On" without a presence read or without an entry in it: a bot
+ * whose runtime reports no presence has none, which is not being offline.
+ */
+export function shownState(
+  state: ShownState,
+  presence: Awaited<ReturnType<typeof lookupStatuses>>,
+  grn: string,
+  t: Translate,
+): ShownState {
+  const status = presence.status === "ok" ? presence.data.get(grn) : undefined;
+  if (state.tone !== "ok" || status === undefined) {
+    return { tone: state.tone, label: state.label };
+  }
+  return presenceState(status, t);
+}
 
 /** A cluster bot's state, with what its cluster said of a setup it refused. */
 export type ClusterBotState = BotState & {
@@ -136,9 +170,9 @@ export async function clusterBotState(
  */
 export function registeredBotState(
   bot: RegisteredBot,
-  presence: Awaited<ReturnType<typeof lookupPresence>>,
+  presence: Awaited<ReturnType<typeof lookupStatuses>>,
   t: Translate,
-): BotState {
+): BotState & ShownState {
   if (presence.status !== "ok") {
     return {
       tone: "neutral",
@@ -147,9 +181,5 @@ export function registeredBotState(
     };
   }
   const status = presence.data.get(bot.grn) ?? "offline";
-  return {
-    tone: PRESENCE_TONE[status],
-    label: t(`people.presence.${status}`),
-    sentence: null,
-  };
+  return { ...presenceState(status, t), sentence: null };
 }

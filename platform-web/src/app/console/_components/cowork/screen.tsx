@@ -299,8 +299,8 @@ function Screen({
   useEffect(() => {
     if (!gathers || !view) return;
     let going = true;
-    port.queryView(id, view, days).then(
-      (found) => {
+    port.queryView(id, view, { days }).then(
+      ({ pages: found }) => {
         if (!going) return;
         // A title still on its way stays over the one just read.
         setItems(
