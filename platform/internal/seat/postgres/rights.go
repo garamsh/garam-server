@@ -24,6 +24,10 @@ import (
 // service of it itself, before RolesDue answers it to anybody.
 const roleWait = time.Minute
 
+// takeWait is how long a role is held while it is taken. The other
+// changes to the organization's seats wait for it.
+const takeWait = 5 * time.Second
+
 // maxRoles bounds one read of the roles the policy service is to be
 // told.
 const maxRoles = 1000
@@ -278,6 +282,8 @@ func (s *Store) RoleTold(ctx context.Context, role seat.Role, given bool, take f
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
 	of, err := q.RoleTold(ctx, role.Policy)
+	taking, stop := context.WithTimeout(ctx, takeWait)
+	defer stop()
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Another replica told it, or the bot left.
 		seated, err := q.InSeat(ctx, role.Bot.String())
@@ -287,7 +293,7 @@ func (s *Store) RoleTold(ctx context.Context, role seat.Role, given bool, take f
 		if seated {
 			return nil
 		}
-		return take(ctx)
+		return take(taking)
 	}
 	if err != nil {
 		return pgxerr.Classify(err, "end the wait of a role", nil, nil)
@@ -296,7 +302,7 @@ func (s *Store) RoleTold(ctx context.Context, role seat.Role, given bool, take f
 		if err := q.LeaveOut(ctx, db.LeaveOutParams{RequestID: of.RequestID, RightID: of.RightID}); err != nil {
 			return pgxerr.Classify(err, "write what was left out", nil, nil)
 		}
-		if err := take(ctx); err != nil {
+		if err := take(taking); err != nil {
 			return err
 		}
 	}

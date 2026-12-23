@@ -115,20 +115,27 @@ func (s *Server) mayLeave(ctx context.Context, c *caller, address grn.GRN) error
 		return errNoSeats
 	}
 	asked := questionsOn(c, c.org, mailing(c))
+	// A seat that is not there is said once the question is answered, so
+	// that how long a refusal takes tells no address.
+	var held seat.Seat
+	var missing error
 	if isRegisteredBot(c.user) {
-		held, err := s.seats.Get(ctx, c.org, address)
-		if err != nil {
-			return err
+		held, missing = s.seats.Get(ctx, c.org, address)
+		if missing != nil && !errorx.IsKind(missing, errorx.KindNotFound) {
+			return missing
 		}
 		for _, team := range held.Teams {
 			asked = append(asked, questionsOn(c, team.GRN, []string{message.ActionSend})...)
 		}
 	}
 	allowed, err := s.allowsAll(ctx, asked)
-	if err == nil && !allowed {
-		err = registration.ErrBotNotFound
+	if err != nil {
+		return err
 	}
-	return err
+	if !allowed {
+		return registration.ErrBotNotFound
+	}
+	return missing
 }
 
 // mailing is what is asked of who writes to a bot.
