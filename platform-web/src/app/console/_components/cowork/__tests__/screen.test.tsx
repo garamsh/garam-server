@@ -276,6 +276,49 @@ describe("a page's properties", () => {
     await waitFor(() => expect(names()).toEqual(["Budget"]));
   });
 
+  it("renames and removes a property of the page's own", async () => {
+    const sheets: { ownProperties: { name: string }[] }[] = [];
+    let held = page({
+      id: "p-top",
+      title: "Top",
+      sheet: {
+        properties: [],
+        views: [],
+        ownProperties: [{ id: "budget", name: "Budget", kind: "text" }],
+      },
+      properties: { budget: "ten" },
+    });
+    await open("p-top", [held]);
+    server.use(
+      http.put(`${BASE}/pages/p-top/sheet`, async ({ request }) => {
+        const { sheet } = (await request.json()) as { sheet: never };
+        sheets.push(sheet);
+        held = { ...held, sheet, version: held.version + 1 };
+        return HttpResponse.json(held);
+      }),
+      http.get(`${BASE}/pages/p-top`, () => HttpResponse.json(held)),
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Budget" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: en["cowork.w.rename"] }),
+    );
+    const input = screen.getByRole("textbox", { name: en["cowork.w.rename"] });
+    await user.clear(input);
+    await user.keyboard("Cost{Enter}");
+    await waitFor(() => expect(names()).toEqual(["Cost"]));
+
+    await user.click(screen.getByRole("button", { name: "Cost" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: en["cowork.w.removeProp"] }),
+    );
+    await waitFor(() => expect(sheets).toHaveLength(2));
+    expect(sheets.map((s) => s.ownProperties.map((p) => p.name))).toEqual([
+      ["Cost"],
+      [],
+    ]);
+  });
+
   it("lists none without a value, and offers them to add", async () => {
     await open("p-in", [TOP, page(CHILD)]);
 

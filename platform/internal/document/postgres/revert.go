@@ -241,6 +241,7 @@ func (r *revert) content(ctx context.Context, cur document.Node, was document.No
 	}
 	next := cur
 	next.Title, next.Body, next.Sheet, next.Editor = was.Title, was.Body, was.Sheet, r.editor
+	next.OwnSheet = was.OwnSheet
 	next.Properties = document.FitOver(in, was.Sheet, was.Properties, cur.Properties)
 	if err := checkRoom(ctx, r.q, r.org, next.Properties); errors.Is(err, document.ErrRoom) {
 		next.Properties = withValue(next.Properties, string(cowork.PropertyRoom), nil)

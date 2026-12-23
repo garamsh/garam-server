@@ -279,8 +279,11 @@ func (f Fields) all() map[field]held {
 // TakeBackFields answers now with the fields principal changed last put
 // back to what they held before that principal's first change in
 // changes, the newest first, and the fields someone else changed after,
-// which stay. defs are the properties the page has.
-func TakeBackFields(now Fields, changes []Change, principal string, defs cowork.Defined) (Fields, []string, error) {
+// which stay. in is the page above, nil at the top. The sheet is put
+// back first, so that a value is read by the properties it leaves. A
+// property of the page's own that would go while a value of it stays
+// is kept.
+func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (Fields, []string, error) {
 	last := map[field]string{}
 	back := map[field]held{}
 	after := now
@@ -309,7 +312,7 @@ func TakeBackFields(now Fields, changes []Change, principal string, defs cowork.
 		after = before
 	}
 	kept := []string{}
-	var sheet []field
+	var sheet, values []field
 	out := now
 	is := now.all()
 	for _, f := range slices.SortedFunc(keys(back), func(a, b field) int { return strings.Compare(a.String(), b.String()) }) {
@@ -325,28 +328,47 @@ func TakeBackFields(now Fields, changes []Change, principal string, defs cowork.
 		case f.inSheet():
 			sheet = append(sheet, f)
 		default:
-			next, ok := out.put(f, h, defs)
-			if !ok {
+			values = append(values, f)
+		}
+	}
+	sheet = slices.DeleteFunc(sheet, func(f field) bool {
+		if f.of != fieldOwn || string(back[f].raw) != string(null) {
+			return false
+		}
+		value := field{fieldProperty, f.id}
+		left := is[value].raw
+		if slices.Contains(values, value) {
+			left = back[value].raw
+		}
+		if left == nil || string(left) == string(null) {
+			return false
+		}
+		kept = append(kept, f.String())
+		return true
+	})
+	if len(sheet) > 0 {
+		next, err := out.putSheet(sheet, back)
+		if err != nil {
+			// What others put in the sheet since rests on what would go, as a
+			// view on a property: the sheet stays as it is.
+			for _, f := range sheet {
 				kept = append(kept, f.String())
-				continue
 			}
+		} else {
 			out = next
 		}
 	}
-	if len(sheet) == 0 {
-		return out, kept, nil
-	}
-	next, err := out.putSheet(sheet, back)
-	if err != nil {
-		// What others put in the sheet since rests on what would go, as a
-		// view on a property: the sheet stays as it is.
-		for _, f := range sheet {
+	defs := Defined(in, out.Sheet)
+	for _, f := range values {
+		next, ok := out.put(f, back[f], defs)
+		if !ok {
 			kept = append(kept, f.String())
+			continue
 		}
-		slices.Sort(kept)
-		return out, kept, nil
+		out = next
 	}
-	return next, kept, nil
+	slices.Sort(kept)
+	return out, kept, nil
 }
 
 func keys(m map[field]held) func(yield func(field) bool) {

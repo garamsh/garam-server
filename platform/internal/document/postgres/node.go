@@ -62,17 +62,28 @@ func decodeProperties(b []byte) (document.Properties, error) {
 	return p, nil
 }
 
+// keptSheet is the sheet column: the page's sheet, and the mark kept
+// with it.
+type keptSheet struct {
+	cowork.Sheet
+	OwnSheet bool `json:"ownSheet,omitempty"`
+}
+
 // decodeSheet reads the sheet column, null or JSON's null where the
-// page never was given one.
-func decodeSheet(b []byte) (*cowork.Sheet, error) {
+// page never was given one, and whether the page has it only for its
+// own properties.
+func decodeSheet(b []byte) (*cowork.Sheet, bool, error) {
 	if len(b) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
-	var s *cowork.Sheet
+	var s *keptSheet
 	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, errorx.Wrap(err, "read page sheet", errorx.KindInternal)
+		return nil, false, errorx.Wrap(err, "read page sheet", errorx.KindInternal)
 	}
-	return s, nil
+	if s == nil {
+		return nil, false, nil
+	}
+	return &s.Sheet, s.OwnSheet, nil
 }
 
 func encode(v any) ([]byte, error) {
@@ -87,7 +98,7 @@ func encode(v any) ([]byte, error) {
 // keeps them before they are sealed.
 type columns struct{ props, sheet []byte }
 
-func encodeColumns(props document.Properties, sheet *cowork.Sheet) (columns, error) {
+func encodeColumns(props document.Properties, sheet *cowork.Sheet, ownSheet bool) (columns, error) {
 	var c columns
 	var err error
 	if props == nil {
@@ -96,14 +107,18 @@ func encodeColumns(props document.Properties, sheet *cowork.Sheet) (columns, err
 	if c.props, err = encode(props); err != nil {
 		return columns{}, err
 	}
-	c.sheet, err = encode(sheet)
+	var kept *keptSheet
+	if sheet != nil {
+		kept = &keptSheet{Sheet: *sheet, OwnSheet: ownSheet}
+	}
+	c.sheet, err = encode(kept)
 	return c, err
 }
 
 // weight is the bytes the row of a page that says what n says keeps,
 // each value sealed.
 func weight(n document.Node) (int64, error) {
-	c, err := encodeColumns(n.Properties, n.Sheet)
+	c, err := encodeColumns(n.Properties, n.Sheet, n.OwnSheet)
 	return int64(len(n.Title) + len(n.Body) + len(c.props) + len(c.sheet) + 4*seal.Overhead), err
 }
 
@@ -573,6 +588,7 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body, File: file,
 		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
 	}
+	made.OwnSheet = d.Sheet != nil && cowork.MadeForOwn(false, nil, *d.Sheet)
 	var task *document.TaskWrite
 	if start != nil {
 		made, task, err = start(made)
@@ -796,6 +812,8 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			}
 		}
 		if c.Sheet != nil {
+			// A write of a drawer says the page is one.
+			next.OwnSheet = false
 			set, err := document.ApplySheet(next, in, editor, c.Sheet(next.Sheet), next.Version)
 			switch {
 			case err == nil:

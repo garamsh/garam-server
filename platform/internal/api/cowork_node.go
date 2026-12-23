@@ -91,7 +91,7 @@ func walk(path string, list func(parent string) ([]document.Node, error)) (strin
 func legacyType(n document.Node) apigen.CoworkNodeType {
 	v := n.Built()
 	switch {
-	case n.Sheet != nil:
+	case n.Sheet != nil && !n.OwnSheet:
 		return apigen.CoworkDrawerNode
 	case !v[cowork.PropertyWhen].Empty():
 		return apigen.CoworkScheduleNode
@@ -213,10 +213,9 @@ func (s *Server) legacyNode(r *http.Request, c *caller, n document.Node, parent 
 	full := "/" + strings.Join(path, "/")
 	above := "/" + strings.Join(path[:len(path)-1], "/")
 	props := apigen.CoworkProperties{}
-	defs := document.Defined(parent, n.Sheet)
-	for id, raw := range n.Properties {
-		def, defined := defs[cowork.PropertyID(id)]
-		if !defined || slices.Contains(builtinIDs, cowork.PropertyID(id)) {
+	for _, def := range legacyDefinitions(parent, n.Sheet) {
+		raw, held := n.Properties[string(def.ID)]
+		if !held {
 			continue
 		}
 		if v, ok := legacyValue(def, raw); ok {
@@ -314,6 +313,29 @@ func (s *Server) writeLegacyList(w http.ResponseWriter, r *http.Request, c *call
 // apart, so it refuses rather than pick one.
 var errAmbiguous = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.ambiguous", "two pages share this name; name the page by its ID", nil)
 
+// legacyDefinitions are the properties a node names as its fields, one
+// a name: the parent's first, then the page's own under a name the
+// parent has not taken.
+func legacyDefinitions(parent *document.Node, own *cowork.Sheet) []cowork.Definition {
+	var all []cowork.Definition
+	if parent != nil && parent.Sheet != nil {
+		all = append(all, parent.Sheet.Properties...)
+	}
+	if own != nil {
+		all = append(all, own.Own...)
+	}
+	named := map[string]bool{}
+	out := make([]cowork.Definition, 0, len(all))
+	for _, d := range all {
+		if named[d.Name] || slices.Contains(builtinIDs, d.ID) {
+			continue
+		}
+		named[d.Name] = true
+		out = append(out, d)
+	}
+	return out
+}
+
 var errField = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.property", "the page's children have no such field", nil)
 
 // legacyProperties reads the fields of a node by name as the values of
@@ -324,12 +346,12 @@ func legacyProperties(parent *document.Node, own *cowork.Sheet, in map[string]an
 	if len(in) == 0 {
 		return out, nil
 	}
-	defs := document.Defined(parent, own)
+	defs := legacyDefinitions(parent, own)
 	for name, v := range in {
 		var def cowork.Definition
 		found := false
 		for _, d := range defs {
-			if d.Name == name && !slices.Contains(builtinIDs, d.ID) {
+			if d.Name == name {
 				def, found = d, true
 				break
 			}
@@ -846,7 +868,7 @@ func legacyVersion(v document.NodeVersion, path string, withBody bool) apigen.Co
 	}
 	props := apigen.CoworkProperties{}
 	out := apigen.CoworkNodeVersion{Version: v.Version, Kind: kind, Path: path, Properties: props, Editor: v.Editor, At: v.At}
-	if v.Sheet != nil {
+	if v.Sheet != nil && !v.OwnSheet {
 		out.Drawer = legacyDrawer(*v.Sheet)
 	}
 	if withBody {

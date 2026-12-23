@@ -145,6 +145,10 @@ type Node struct {
 	// Sheet is what the page says of its children, nil where it was
 	// never given one.
 	Sheet *cowork.Sheet
+	// OwnSheet is set where the page has a sheet only for the properties
+	// it keeps to itself, which does not make it a drawer. It is kept
+	// with the sheet and is never answered.
+	OwnSheet bool
 	// Links are the IDs of the pages and views its body links.
 	Links []string
 	// TrashedAt is set on a page in the trash and on everything under
@@ -184,6 +188,7 @@ type NodeVersion struct {
 	Body       string
 	Properties Properties
 	Sheet      *cowork.Sheet
+	OwnSheet   bool
 	Editor     string
 	// FileID is the ID of the file the page had, '' where the version
 	// recorded none, which does not say that it had none.
@@ -647,6 +652,7 @@ func ApplySheet(cur Node, in *Node, editor string, sheet cowork.Sheet, version i
 	}
 	next.Properties = withoutRemoved(cur.Properties, parent, cur.Sheet, &sheet)
 	next.Sheet = &sheet
+	next.OwnSheet = cowork.MadeForOwn(cur.OwnSheet, cur.Sheet, sheet)
 	next.Editor = editor
 	next.Version = cur.Version + 1
 	return next, nil

@@ -48,7 +48,7 @@ func (h *history) change(by string, set func(*document.Fields)) {
 
 func (h *history) takeBack(who string) (document.Fields, []string) {
 	h.t.Helper()
-	out, kept, err := document.TakeBackFields(h.now, h.changes, who, cowork.Definitions(nil))
+	out, kept, err := document.TakeBackFields(h.now, h.changes, who, nil)
 	require.NoError(h.t, err)
 	return out, kept
 }

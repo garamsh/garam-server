@@ -457,6 +457,7 @@ func (s *Store) versionAt(ctx context.Context, q *queries, org grn.GRN, cur docu
 		Version: v, Kind: kindEdit, Title: fields.Title, Parent: kept.Parent, Body: kept.Body, Properties: fields.Properties,
 		Sheet: fields.Sheet, FileID: kept.FileID, Editor: own.By, Authors: []string{own.By}, At: own.At,
 	}
+	out.OwnSheet = fields.Sheet != nil && cowork.MadeForOwn(kept.OwnSheet, kept.Sheet, *fields.Sheet)
 	if !revised {
 		return out, nil
 	}
@@ -746,12 +747,13 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		if err != nil {
 			return err
 		}
-		fields, left, err := document.TakeBackFields(document.FieldsOf(cur), changes, of.Principal, document.Defined(in, cur.Sheet))
+		fields, left, err := document.TakeBackFields(document.FieldsOf(cur), changes, of.Principal, in)
 		if err != nil {
 			return err
 		}
 		next := cur
 		next.Title, next.Properties, next.Sheet, next.Editor = fields.Title, fields.Properties, fields.Sheet, editor
+		next.OwnSheet = fields.Sheet != nil && cowork.MadeForOwn(cur.OwnSheet, cur.Sheet, *fields.Sheet)
 		if err := checkRoom(ctx, q, org, next.Properties); errors.Is(err, document.ErrRoom) {
 			// The room it named before is gone since: what it names now
 			// stays.

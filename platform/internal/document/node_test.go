@@ -210,7 +210,7 @@ func TestTakeBackFields_PutsAPagesOwnPropertyBack(t *testing.T) {
 	require.NoError(t, err)
 
 	got, kept, err := document.TakeBackFields(document.Fields{Sheet: &now},
-		[]document.Change{{By: alice, Was: was}}, alice, cowork.Definitions(nil))
+		[]document.Change{{By: alice, Was: was}}, alice, nil)
 
 	require.NoError(t, err)
 	assert.Empty(t, kept)
