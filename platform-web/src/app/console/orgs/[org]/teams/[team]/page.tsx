@@ -4,22 +4,19 @@ import { getGroup } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
-import TeamsPage from "../page";
-
 /** Head metadata for a team's route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("teams.page.pageTitle") };
 }
 
-type Props = {
-  params: Promise<{ org: string; team: string }>;
-  searchParams: Promise<{ view?: string; kind?: string }>;
-};
+type Props = { params: Promise<{ org: string; team: string }> };
 
-/** The Teams screen with one team open, which the address names. */
-export default async function TeamPage(props: Props) {
-  const { org, team } = await props.params;
-  // A team that isn't there answers 404 (ADR-0011).
+/**
+ * One team open on the Teams screen, which the layout draws: nothing,
+ * unless the team isn't there, which answers 404 (ADR-0011).
+ */
+export default async function TeamPage({ params }: Props) {
+  const { org, team } = await params;
   await getGroup(org, team);
-  return <TeamsPage {...props} />;
+  return null;
 }

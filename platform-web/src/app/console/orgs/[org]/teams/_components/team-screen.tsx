@@ -5,7 +5,7 @@ import type { TeamsPort } from "@garam/design/teams/port.ts";
 import { TeamsScreen, type TeamsPart } from "@garam/design/teams/teams.tsx";
 import type { Word } from "@garam/design/teams/words.ts";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 
 import {
   changeTeam,
@@ -151,8 +151,14 @@ export function TeamScreen({
     }),
     [translate, router, base],
   );
-  return (
-    <div data-fill className="flex h-full min-h-0 flex-1 flex-col">
+  // A team's permissions are a page of the console's own under this
+  // layout.
+  if (team?.includes("/")) return children;
+  const screen = (
+    <div
+      data-fill
+      className="flex h-full min-h-0 flex-1 flex-col peer-[:not(:empty)]:hidden"
+    >
       <TeamsProvider env={env}>
         <TeamsScreen
           port={port}
@@ -184,10 +190,21 @@ export function TeamScreen({
           }}
         >
           <div className="flex flex-col gap-6 overflow-y-auto p-4 md:p-10">
-            {children}
+            {team === undefined && children}
           </div>
         </TeamsScreen>
       </TeamsProvider>
     </div>
+  );
+  // A team's route draws nothing, unless it says the team isn't there.
+  // Its own boundary keeps that answer from holding back the screen's
+  // streamed markup.
+  return (
+    <>
+      <div className="peer contents">
+        <Suspense>{team !== undefined && children}</Suspense>
+      </div>
+      {screen}
+    </>
   );
 }

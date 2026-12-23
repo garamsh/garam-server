@@ -2,8 +2,11 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import TeamPage from "@/app/console/orgs/[org]/teams/[team]/page";
+import TeamsLayout from "@/app/console/orgs/[org]/teams/layout";
 import TeamsPage from "@/app/console/orgs/[org]/teams/page";
 import { API_URL } from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
@@ -49,15 +52,17 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-const show = () =>
-  renderServerComponent(
-    TeamsPage({
-      params: Promise.resolve({ org: "acme" }),
-      searchParams: Promise.resolve(
-        Object.fromEntries(new URLSearchParams(at.query)),
-      ),
-    }),
-  );
+// The layout around the page, as the router nests them.
+const show = async () => {
+  const params = Promise.resolve({ org: "acme" });
+  const page = await TeamsPage({
+    params,
+    searchParams: Promise.resolve(
+      Object.fromEntries(new URLSearchParams(at.query)),
+    ),
+  });
+  return renderServerComponent(TeamsLayout({ params, children: page }));
+};
 
 const card = async (name: string) =>
   (await screen.findByRole("heading", { level: 2, name })).closest("li")!;
@@ -90,6 +95,20 @@ describe("teams screen", () => {
     expect(
       screen.getByRole("searchbox", { name: "Find a member" }),
     ).toBeInTheDocument();
+  });
+
+  it("answers a team that isn't there as not found", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/groups/none`, () =>
+        problem(404, "not_found", "No such team."),
+      ),
+    );
+
+    await expect(
+      TeamPage({
+        params: Promise.resolve({ org: "acme", team: "none" }),
+      }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("keeps the view in the address", async () => {
@@ -161,6 +180,21 @@ describe("teams screen", () => {
     ).toBeInTheDocument();
   });
 
+  it("says the account may not read the teams, and draws none", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+
+    await show();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "you don’t have permission",
+    );
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+  });
+
   it("lists the people alone, under the screen's own title and filter", async () => {
     at.query = "view=list&kind=person";
 
@@ -188,9 +222,7 @@ describe("teams screen", () => {
 
     await show();
 
-    expect(replace).toHaveBeenCalledWith(
-      "/console/orgs/acme/teams?view=list",
-    );
+    expect(replace).toHaveBeenCalledWith("/console/orgs/acme/teams?view=list");
   });
 
   it("opens a member of a team in the list of people", async () => {

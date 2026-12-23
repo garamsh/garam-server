@@ -328,8 +328,9 @@ section whose entries each have a page of their own declares it there
 too, and People, Bots, Teams, Projects, Connectors and
 Permissions do: `…/people/{person}` is a person's page, `…/projects/{project}` a
 project's,
-`/console/orgs/{org}/teams/{team}` is a team's page and `…/teams/new`
-creates one, `…/agents/{agent}` is a bot's, `…/agents/new`
+`/console/orgs/{org}/teams/{team}` is a team's page, drawn by the
+Teams section's layout so that moving between the list and a team keeps
+what was read, `…/agents/{agent}` is a bot's, `…/agents/new`
 is the one page that makes one, and `…/agents/declare` sends a saved
 link there,
 `…/connectors/clusters/{operator}` is
