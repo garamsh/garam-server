@@ -116,6 +116,18 @@ its store and its tables are removed (ADR-0177), and so is the
 `PolicyManager` seam. The parity matrix that reported where the two
 engines differed is retired.
 
+**A batch of questions is one read of the policies**
+([ADR-0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)):
+`Evaluations` reads the entities of every question first, then an
+organization's policies once, composed once for the whole batch, and
+takes several questions at a time, answering in the order asked. No
+question is decided by policies older than its entities: the platform
+delivers a page's restriction before the page, so whoever finds the
+page finds it restricted.
+Nothing is kept past the request, so a write the service has answered
+is read by the next one. Each question still reads its own entities,
+by index lookups alone.
+
 **An outside service asks the policy service** under
 [ADR-0348](./adr/0348-the-policy-service-decides-for-registered-outside-services-by-the-names-mvmd-gives-and-an-outside-service-asks-only-of-its-own-organizations-resources.md):
 a service garam does not run, such as the node agent of a sandbox
