@@ -53,6 +53,9 @@ CREATE TABLE bot_seat_terms (
     job          text NOT NULL CHECK (char_length(job) <= 128),
     instructions text NOT NULL CHECK (char_length(instructions) BETWEEN 1 AND 65536),
     written_by   text NOT NULL,
+    -- They are a member's words for their own bot, and not the
+    -- organization's.
+    by_member    boolean NOT NULL,
     written_at   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (seat_grn, version)
 );
@@ -251,8 +254,8 @@ BEGIN
            CASE WHEN a.state = 'filled' THEN coalesce(v_bot.decided_at, v_bot.created_at) END,
            v_bot.created_at
     FROM (SELECT CASE v_bot.state WHEN 'active' THEN 'filled' ELSE 'applied' END AS state) a;
-    INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, written_at)
-    VALUES (v_seat, v_bot.soul_version, v_bot.name, '', v_bot.soul, v_bot.owner_grn, v_bot.created_at);
+    INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, by_member, written_at)
+    VALUES (v_seat, v_bot.soul_version, v_bot.name, '', v_bot.soul, v_bot.owner_grn, true, v_bot.created_at);
     INSERT INTO bot_seat_teams (seat_grn, group_grn)
     SELECT v_seat, g.grn FROM group_members m JOIN groups g ON g.grn = m.group_grn
     WHERE m.member_grn = p_bot AND g.org_grn = v_bot.org_grn;
@@ -361,8 +364,8 @@ BEGIN
         WHERE grn = v_seat.grn;
         v_what := 'approved';
     ELSE
-        INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by)
-        SELECT v_seat.grn, NEW.soul_version, NEW.name, t.job, NEW.soul, NEW.owner_grn
+        INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, by_member)
+        SELECT v_seat.grn, NEW.soul_version, NEW.name, t.job, NEW.soul, NEW.owner_grn, true
         FROM bot_seat_terms t WHERE t.seat_grn = v_seat.grn AND t.version = v_seat.version;
         UPDATE bot_seats SET version = NEW.soul_version WHERE grn = v_seat.grn;
         UPDATE bot_seat_requests SET version = NEW.soul_version WHERE id = v_req.id;
@@ -422,3 +425,100 @@ END
 $$;
 CREATE TRIGGER bot_seats_of_member AFTER INSERT OR DELETE ON org_members
     FOR EACH ROW EXECUTE FUNCTION bot_seats_of_member();
+
+-- A seat's address leads to its bot by the bot's row, and no more by the
+-- identifier of the one that came first (ADR-0394 decision 14).
+CREATE INDEX registered_bots_seat_idx ON registered_bots (seat_grn) WHERE state = 'active';
+CREATE OR REPLACE FUNCTION team_contact_receives(p_group text, p_contact text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM groups g
+            JOIN group_members gm ON gm.group_grn = g.grn
+            JOIN org_members m ON m.org_grn = g.org_grn AND m.user_grn = gm.member_grn
+        WHERE g.grn = p_group AND gm.member_grn = p_contact AND m.suspended_at IS NULL
+    ) OR EXISTS (
+        SELECT 1 FROM groups g
+            JOIN group_members gm ON gm.group_grn = g.grn
+            JOIN placed_bots p ON p.org_grn = g.org_grn AND p.grn = gm.member_grn
+        WHERE g.grn = p_group AND gm.member_grn = p_contact AND p.id = grn_id(p_contact)
+          AND NOT EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p_contact)
+    ) OR EXISTS (
+        SELECT 1 FROM groups g
+            JOIN registered_bots b ON b.org_grn = g.org_grn
+            JOIN org_members m ON m.org_grn = b.org_grn AND m.user_grn = b.owner_grn
+            JOIN group_members gb ON gb.group_grn = g.grn AND gb.member_grn = b.grn
+            JOIN group_members go ON go.group_grn = g.grn AND go.member_grn = b.owner_grn
+        WHERE g.grn = p_group AND b.seat_grn = p_contact
+          AND b.state = 'active' AND m.suspended_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = b.grn)
+    )
+$$;
+
+CREATE OR REPLACE VIEW team_mail_read AS
+SELECT m.id, m.org_grn, m.team_grn, coalesce(g.name, m.team_name)::text AS team_name, m.direction,
+       coalesce(m.writer_grn, '')::text AS writer_grn,
+       coalesce(wu.nickname, '')::text AS writer_person_name,
+       coalesce(wb.name, wp.name, '')::text AS writer_bot_name,
+       coalesce(wm.user_grn, wb.owner_grn, wp.org_grn, '')::text AS writer_owner,
+       m.by_garam, coalesce(m.for_grn, '')::text AS for_grn, coalesce(m.in_reply_to, '')::text AS in_reply_to, m.created_at,
+       coalesce(m.received, '')::text AS received,
+       coalesce(m.via_grn, '')::text AS via_grn, coalesce(m.via_contact, '')::text AS via_contact,
+       (m.via_grn IS NOT NULL AND team_contact_receives(m.via_grn, m.via_contact))::boolean AS via_receives,
+       coalesce(vb.owner_grn, '')::text AS via_owner,
+       coalesce(m.holder_grn, '')::text AS holder_grn, coalesce(hu.nickname, '')::text AS holder_person_name,
+       coalesce(hb.name, hp.name, '')::text AS holder_bot_name,
+       m.held_at, m.answered_at, m.taken_at,
+       coalesce(ws.seat_grn, '')::text AS writer_seat, coalesce(vb.grn, '')::text AS via_bot, coalesce(hb.grn, '')::text AS holder_bot
+FROM team_mail m
+    LEFT JOIN groups g ON g.grn = m.team_grn
+    LEFT JOIN org_members wm ON wm.org_grn = m.org_grn AND wm.user_grn = m.writer_grn
+    LEFT JOIN users wu ON wu.grn = m.writer_grn
+    LEFT JOIN registered_bots wb ON wb.org_grn = m.org_grn AND wb.grn = m.writer_grn AND wb.state = 'active'
+    LEFT JOIN registered_bots ws ON ws.org_grn = m.org_grn AND ws.grn = m.writer_grn
+    LEFT JOIN placed_bots wp ON wp.org_grn = m.org_grn AND wp.grn = m.writer_grn AND wp.id = grn_id(m.writer_grn)
+    LEFT JOIN registered_bots vb ON vb.org_grn = m.org_grn AND vb.seat_grn = m.via_contact AND vb.state = 'active'
+    LEFT JOIN users hu ON hu.grn = m.holder_grn
+    LEFT JOIN registered_bots hb ON hb.org_grn = m.org_grn AND hb.seat_grn = m.holder_grn AND hb.state = 'active'
+    LEFT JOIN placed_bots hp ON hp.org_grn = m.org_grn AND hp.grn = m.holder_grn AND hp.id = grn_id(m.holder_grn);
+
+-- What a seat holds and received for a team is the seat's, and stays
+-- for its next bot.
+CREATE OR REPLACE FUNCTION team_mail_clear_row() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_bot text;
+BEGIN
+    IF TG_TABLE_NAME = 'bot_declarations' THEN
+        IF OLD.kind = 'Bot' AND (TG_OP = 'DELETE' OR NEW.tombstoned) THEN
+            v_bot := 'grn:' || grn_org(OLD.instance_grn) || '/iam/bot/' || OLD.id;
+            IF bot_is(v_bot, 'declared') THEN
+                PERFORM team_mail_clear(v_bot);
+            END IF;
+        END IF;
+    ELSE
+        PERFORM team_mail_clear(OLD.grn);
+    END IF;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER team_mail_clear_seat AFTER DELETE ON bot_seats
+    FOR EACH ROW EXECUTE FUNCTION team_mail_clear_row();
+
+-- Putting the bot in a seat in a team, or taking it out, does the same
+-- to the seat. Changing the seat's teams changes the seat's alone.
+CREATE FUNCTION bot_seat_teams_follow() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO bot_seat_teams (seat_grn, group_grn)
+        SELECT s.grn, NEW.group_grn FROM bot_seats s WHERE s.bot_grn = NEW.member_grn
+        ON CONFLICT DO NOTHING;
+    ELSE
+        DELETE FROM bot_seat_teams t USING bot_seats s
+        WHERE s.bot_grn = OLD.member_grn AND t.seat_grn = s.grn AND t.group_grn = OLD.group_grn;
+    END IF;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER bot_seat_teams_follow AFTER INSERT OR DELETE ON group_members
+    FOR EACH ROW EXECUTE FUNCTION bot_seat_teams_follow();

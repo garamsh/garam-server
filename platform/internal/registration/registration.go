@@ -219,6 +219,9 @@ type Store interface {
 	// newest first.
 	ListAll(ctx context.Context, org grn.GRN) ([]Bot, error)
 	Get(ctx context.Context, bot grn.GRN) (*Bot, error)
+	// InSeat answers the bot in the seat at an address, or
+	// ErrBotNotFound.
+	InSeat(ctx context.Context, seat grn.GRN) (grn.GRN, error)
 	// MemoryOwner answers the person whose the memory of a bot is, which
 	// no end of its registration changes, or ErrBotNotFound.
 	MemoryOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error)

@@ -288,9 +288,12 @@ configure it and a member's bot's for who may register one with the
 organization, and `updateGroup` a team's. It goes with what it is of. A
 declared bot is introduced by its role until somebody writes one. No
 bot's token writes any. An email address is never answered as a name. A
-member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, whose
-id is the registration's until seats are built and after, and
-`sendSeatMail` stores mail for the bot in it. A caller searches 60 times
+member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, read
+from `bot_seats`, so the next bot of a seat is at the same address, and
+`sendSeatMail` stores mail for the bot in it. A seat with no bot is
+answered to who may read the organization's bots (`iam:bot.read`), and
+is written nothing yet. A seat stands in the teams of `bot_seat_teams`,
+which putting its bot in a team or out of one changes too. A caller searches 60 times
 a minute, counted by each process. An entry is matched by
 those of its teams alone that the caller may read, and a team under one
 the caller may not read stands at the top for them

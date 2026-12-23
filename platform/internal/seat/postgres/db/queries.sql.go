@@ -258,8 +258,8 @@ func (q *Queries) InsertSeat(ctx context.Context, arg InsertSeatParams) error {
 }
 
 const insertTerms = `-- name: InsertTerms :exec
-INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, by_member)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertTermsParams struct {
@@ -269,6 +269,7 @@ type InsertTermsParams struct {
 	Job          string
 	Instructions string
 	WrittenBy    string
+	ByMember     bool
 }
 
 func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error {
@@ -279,6 +280,7 @@ func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error 
 		arg.Job,
 		arg.Instructions,
 		arg.WrittenBy,
+		arg.ByMember,
 	)
 	return err
 }
@@ -832,7 +834,7 @@ func (q *Queries) TeamsOfSeats(ctx context.Context, seats []string) ([]TeamsOfSe
 }
 
 const terms = `-- name: Terms :one
-SELECT seat_grn, version, name, job, instructions, written_by, written_at FROM bot_seat_terms WHERE seat_grn = $1 AND version = $2
+SELECT seat_grn, version, name, job, instructions, written_by, by_member, written_at FROM bot_seat_terms WHERE seat_grn = $1 AND version = $2
 `
 
 type TermsParams struct {
@@ -850,6 +852,7 @@ func (q *Queries) Terms(ctx context.Context, arg TermsParams) (BotSeatTerm, erro
 		&i.Job,
 		&i.Instructions,
 		&i.WrittenBy,
+		&i.ByMember,
 		&i.WrittenAt,
 	)
 	return i, err

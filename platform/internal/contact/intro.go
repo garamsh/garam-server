@@ -64,7 +64,7 @@ func (s *Service) Introduce(
 	case e.Kind == Person:
 		return "", ErrIntroRefused
 	}
-	if e.Owner != "" {
+	if e.InSeat() {
 		err = authorize(org.ActionBotRegister, orgGRN)
 	} else if at, err = grn.Parse(e.GRN); err == nil {
 		err = authorize(org.ActionBotConfigure, at)

@@ -187,7 +187,7 @@ func (t step) make(ctx context.Context, by grn.GRN, terms seat.Terms, p db.Inser
 	if err := t.q.InsertSeat(ctx, p); err != nil {
 		return "", pgxerr.Classify(err, "make seat", nil, nil)
 	}
-	return p.Grn, t.terms(ctx, p.Grn, by, 1, terms)
+	return p.Grn, t.terms(ctx, p.Grn, by, p.Provisional, 1, terms)
 }
 
 // freeAddress draws an address no seat has or had.
@@ -208,9 +208,11 @@ func (t step) freeAddress(ctx context.Context) (string, error) {
 	}
 }
 
-func (t step) terms(ctx context.Context, address string, by grn.GRN, version int32, terms seat.Terms) error {
+// terms writes a version, whose words are the member's where byMember
+// says so and the organization's otherwise.
+func (t step) terms(ctx context.Context, address string, by grn.GRN, byMember bool, version int32, terms seat.Terms) error {
 	return pgxerr.Classify(t.q.InsertTerms(ctx, db.InsertTermsParams{
-		SeatGrn: address, Version: version, Name: terms.Name, Job: terms.Job, Instructions: terms.Instructions, WrittenBy: by.String(),
+		SeatGrn: address, Version: version, Name: terms.Name, Job: terms.Job, Instructions: terms.Instructions, WrittenBy: by.String(), ByMember: byMember,
 	}), "write terms", nil, nil)
 }
 
@@ -312,7 +314,7 @@ func (s *Store) ChangeTerms(ctx context.Context, org, address, by grn.GRN, versi
 			return seat.ErrChanged
 		}
 		next := held.Version + 1
-		if err := t.terms(ctx, held.Grn, by, next, terms); err != nil {
+		if err := t.terms(ctx, held.Grn, by, false, next, terms); err != nil {
 			return err
 		}
 		if err := t.q.SetVersion(ctx, db.SetVersionParams{Version: next, Grn: held.Grn}); err != nil {

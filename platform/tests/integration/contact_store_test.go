@@ -52,17 +52,18 @@ func TestContactStore_ReadsTheOrganizationsRows(t *testing.T) {
 	entries, err := s.Entries(ctx, w.org, contact.Selection{Every: true})
 	require.NoError(t, err)
 	all := byID(entries)
-	seat := contact.SeatOf(w.registered).String()
+	seat := w.seatOf(w.registered).String()
 	assert.Len(t, all, 6)
-	assert.Equal(t, contact.Entry{ID: w.owner.String(), Kind: contact.Person, GRN: w.owner.String(), Name: "Ada"}, all[w.owner.String()])
+	assert.Equal(t, contact.Entry{ID: w.owner.String(), Kind: contact.Person, GRN: w.owner.String(), Name: "Ada", ByMember: true, AboutByMember: true}, all[w.owner.String()])
 	assert.Empty(t, all[mailed.String()].Name)
 	assert.Equal(t, contact.Entry{
 		ID: seat, Kind: contact.Bot, GRN: w.registered.String(), Name: "Reviewer", Owner: w.owner.String(), OwnerName: "Ada",
+		ByMember: true, AboutByMember: true,
 	}, all[seat])
 	assert.Equal(t, "Answers questions about refunds", all[w.declared.String()].About)
 	assert.NotContains(t, all, w.foreign.String())
 
-	some, err := s.Entries(ctx, w.org, contact.Selection{GRNs: []string{w.declared.String(), w.foreign.String()}, Owner: w.owner.String()})
+	some, err := s.Entries(ctx, w.org, contact.Selection{Addresses: []string{w.declared.String(), w.foreign.String()}, Owner: w.owner.String()})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{w.declared.String(), seat}, []string{some[0].ID, some[1].ID})
 	assert.Len(t, some, 2)
@@ -84,8 +85,14 @@ func TestContactStore_ReadsTheOrganizationsRows(t *testing.T) {
 	entries, err = s.Entries(ctx, w.org, contact.Selection{Every: true})
 	require.NoError(t, err)
 	all = byID(entries)
-	assert.NotContains(t, all, seat)
+	require.Contains(t, all, seat, "a seat stands with no bot in it")
+	assert.True(t, all[seat].Vacant())
 	assert.NotContains(t, all, w.second.String())
+
+	w.exec(t, `DELETE FROM bot_seats WHERE grn = $1`, seat)
+	entries, err = s.Entries(ctx, w.org, contact.Selection{Every: true})
+	require.NoError(t, err)
+	assert.NotContains(t, byID(entries), seat)
 }
 
 func TestContactStore_ReadsTheTeamsAndWhoIsInThem(t *testing.T) {
@@ -122,11 +129,11 @@ func TestContactStore_ReadsTheTeamsAndWhoIsInThem(t *testing.T) {
 	assert.ElementsMatch(t, every, some)
 	some, err = s.Memberships(ctx, w.org, nil, []string{w.declared.String()})
 	require.NoError(t, err)
-	assert.Equal(t, []contact.Membership{{Team: under.String(), Member: w.declared.String()}}, some)
+	assert.Equal(t, []contact.Membership{{Team: under.String(), Address: w.declared.String()}}, some)
 
 	// A seat's address is stored by none of the routes that look up whom
 	// they are given.
-	seat := contact.SeatOf(w.registered)
+	seat := w.seatOf(w.registered)
 	resolves, err := productpg.New(w.pool).Resolves(ctx, w.org, seat.String())
 	require.NoError(t, err)
 	assert.False(t, resolves, "as a product's manager or a process's owner")
@@ -159,7 +166,7 @@ func TestContactStore_ReadsWhomOneExchangedSomethingWith(t *testing.T) {
 		task, w.owner.String(), w.declared.String())
 
 	for who, want := range map[grn.GRN][]string{
-		w.declared:   {w.registered.String(), w.sender.String(), w.owner.String()},
+		w.declared:   {w.seatOf(w.registered).String(), w.sender.String(), w.owner.String()},
 		w.registered: {w.declared.String()},
 		w.sender:     {w.declared.String()},
 		w.owner:      {w.declared.String()},
@@ -213,7 +220,7 @@ func TestContactStore_AnIntroductionGoesWithWhatItIsOf(t *testing.T) {
 	entries, err := s.Entries(ctx, w.org, contact.Selection{Every: true})
 	require.NoError(t, err)
 	all := byID(entries)
-	seat := contact.SeatOf(w.registered).String()
+	seat := w.seatOf(w.registered).String()
 	require.Equal(t, map[string]string{w.declared.String(): "Its role"}, about())
 	for _, id := range []string{person.String(), seat, w.declared.String()} {
 		require.NoError(t, s.Introduce(ctx, w.org, all[id], "First", w.owner.String()))
@@ -251,7 +258,7 @@ func TestGroupContact_ReceivesWhileItCan(t *testing.T) {
 	w := newMailWorld(t, "receives")
 	g := grn.New(w.org.Identifier, "group", "receives-team")
 	require.NoError(t, w.orgs.CreateGroup(ctx, org.NewGroup(g, "Payments", w.org)))
-	seat := contact.SeatOf(w.registered).String()
+	seat := w.seatOf(w.registered).String()
 	name := func(who string, readers error) error {
 		_, err := w.orgs.UpdateGroup(ctx, g, org.GroupPatch{Contact: &who, Readers: readers})
 		return err

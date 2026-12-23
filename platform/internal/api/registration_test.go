@@ -65,6 +65,7 @@ func (m *memoryRegistrations) add(o, owner grn.GRN, b registration.Bot) registra
 	b.GRN = registration.NewBotGRN(o, "reg-"+strconv.Itoa(len(m.bots)+1))
 	b.Organization, b.Owner, b.OwnerName = o, owner, "Owner"
 	b.CreatedAt = time.Unix(0, 0).UTC()
+	b.Seat = strings.Replace(b.GRN.String(), "/iam/bot/reg-", "/iam/seat/", 1)
 	m.bots = append(m.bots, b)
 	return b
 }
@@ -187,6 +188,17 @@ func (m *memoryRegistrations) Get(_ context.Context, g grn.GRN) (*registration.B
 		return &c, nil
 	}
 	return nil, registration.ErrBotNotFound
+}
+
+func (m *memoryRegistrations) InSeat(_ context.Context, seat grn.GRN) (grn.GRN, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, b := range m.bots {
+		if b.Seat == seat.String() && b.State == registration.StateActive {
+			return b.GRN, nil
+		}
+	}
+	return grn.GRN{}, registration.ErrBotNotFound
 }
 
 // MemoryOwner names whom the registration does: the store keeps it apart

@@ -3,6 +3,85 @@
 -- mail, which the schema of before has no place for. Whose the memory
 -- of a bot with no registration is, is not known any more.
 SET LOCAL lock_timeout = '5s';
+DROP TRIGGER bot_seat_teams_follow ON group_members;
+DROP FUNCTION bot_seat_teams_follow();
+DROP TRIGGER team_mail_clear_seat ON bot_seats;
+CREATE OR REPLACE FUNCTION team_mail_clear_row() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_bot text;
+BEGIN
+    IF TG_TABLE_NAME = 'bot_declarations' THEN
+        IF OLD.kind = 'Bot' AND (TG_OP = 'DELETE' OR NEW.tombstoned) THEN
+            v_bot := 'grn:' || grn_org(OLD.instance_grn) || '/iam/bot/' || OLD.id;
+            IF bot_is(v_bot, 'declared') THEN
+                PERFORM team_mail_clear(v_bot);
+            END IF;
+        END IF;
+    ELSE
+        PERFORM team_mail_clear(OLD.grn);
+        IF TG_TABLE_NAME = 'registered_bots' THEN
+            -- It held and received by its seat's address.
+            PERFORM team_mail_clear(replace(OLD.grn, '/iam/bot/reg-', '/iam/seat/'));
+        END IF;
+    END IF;
+    RETURN NULL;
+END
+$$;
+DROP VIEW team_mail_read;
+CREATE VIEW team_mail_read AS
+SELECT m.id, m.org_grn, m.team_grn, coalesce(g.name, m.team_name)::text AS team_name, m.direction,
+       coalesce(m.writer_grn, '')::text AS writer_grn,
+       coalesce(wu.nickname, '')::text AS writer_person_name,
+       coalesce(wb.name, wp.name, '')::text AS writer_bot_name,
+       coalesce(wm.user_grn, wb.owner_grn, wp.org_grn, '')::text AS writer_owner,
+       m.by_garam, coalesce(m.for_grn, '')::text AS for_grn, coalesce(m.in_reply_to, '')::text AS in_reply_to, m.created_at,
+       coalesce(m.received, '')::text AS received,
+       coalesce(m.via_grn, '')::text AS via_grn, coalesce(m.via_contact, '')::text AS via_contact,
+       (m.via_grn IS NOT NULL AND team_contact_receives(m.via_grn, m.via_contact))::boolean AS via_receives,
+       coalesce(vb.owner_grn, '')::text AS via_owner,
+       coalesce(m.holder_grn, '')::text AS holder_grn, coalesce(hu.nickname, '')::text AS holder_person_name,
+       coalesce(hb.name, hp.name, '')::text AS holder_bot_name,
+       m.held_at, m.answered_at, m.taken_at
+FROM team_mail m
+    LEFT JOIN groups g ON g.grn = m.team_grn
+    LEFT JOIN org_members wm ON wm.org_grn = m.org_grn AND wm.user_grn = m.writer_grn
+    LEFT JOIN users wu ON wu.grn = m.writer_grn
+    LEFT JOIN registered_bots wb ON wb.org_grn = m.org_grn AND wb.grn = m.writer_grn AND wb.state = 'active'
+    LEFT JOIN placed_bots wp ON wp.org_grn = m.org_grn AND wp.grn = m.writer_grn AND wp.id = grn_id(m.writer_grn)
+    LEFT JOIN registered_bots vb ON vb.org_grn = m.org_grn AND m.via_contact LIKE 'grn:%/iam/seat/%'
+        AND vb.grn = replace(m.via_contact, '/iam/seat/', '/iam/bot/reg-')
+    LEFT JOIN users hu ON hu.grn = m.holder_grn
+    LEFT JOIN registered_bots hb ON hb.org_grn = m.org_grn AND m.holder_grn LIKE 'grn:%/iam/seat/%'
+        AND hb.grn = replace(m.holder_grn, '/iam/seat/', '/iam/bot/reg-')
+    LEFT JOIN placed_bots hp ON hp.org_grn = m.org_grn AND hp.grn = m.holder_grn AND hp.id = grn_id(m.holder_grn);
+CREATE OR REPLACE FUNCTION team_contact_receives(p_group text, p_contact text) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM groups g
+            JOIN group_members gm ON gm.group_grn = g.grn
+            JOIN org_members m ON m.org_grn = g.org_grn AND m.user_grn = gm.member_grn
+        WHERE g.grn = p_group AND gm.member_grn = p_contact AND m.suspended_at IS NULL
+    ) OR EXISTS (
+        SELECT 1 FROM groups g
+            JOIN group_members gm ON gm.group_grn = g.grn
+            JOIN placed_bots p ON p.org_grn = g.org_grn AND p.grn = gm.member_grn
+        WHERE g.grn = p_group AND gm.member_grn = p_contact AND p.id = grn_id(p_contact)
+          AND NOT EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p_contact)
+    ) OR EXISTS (
+        SELECT 1 FROM groups g
+            JOIN registered_bots b ON b.org_grn = g.org_grn
+            JOIN org_members m ON m.org_grn = b.org_grn AND m.user_grn = b.owner_grn
+            JOIN group_members gb ON gb.group_grn = g.grn AND gb.member_grn = b.grn
+            JOIN group_members go ON go.group_grn = g.grn AND go.member_grn = b.owner_grn
+        WHERE g.grn = p_group AND p_contact LIKE 'grn:%/iam/seat/%'
+          AND b.grn = replace(p_contact, '/iam/seat/', '/iam/bot/reg-')
+          AND b.state = 'active' AND m.suspended_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = b.grn)
+    )
+$$;
+DROP INDEX registered_bots_seat_idx;
+
 DROP TRIGGER bot_seats_of_member ON org_members;
 DROP FUNCTION bot_seats_of_member();
 DROP TRIGGER bot_seat_follow_deleted ON registered_bots;

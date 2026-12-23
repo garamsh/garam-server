@@ -206,3 +206,6 @@ WHERE b.org_grn = @org_grn
   AND (t.opened_at < @before OR (t.opened_at = @before AND t.id < @before_id::text))
 ORDER BY t.opened_at DESC, t.id DESC
 LIMIT @max;
+
+-- name: BotInSeat :one
+SELECT grn FROM registered_bots WHERE seat_grn = @seat_grn::text AND state = 'active';

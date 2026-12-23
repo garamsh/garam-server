@@ -7,11 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/contact"
+	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -431,6 +434,72 @@ func TestBotSeat_LeavingOpensTheSeat(t *testing.T) {
 	execSQL(t, w.pool, `DELETE FROM users WHERE grn = $1`, w.owner.String())
 	_, err = w.store.MemoryOwner(ctx, bot)
 	assert.ErrorIs(t, err, registration.ErrBotNotFound)
+}
+
+// TestBotSeat_ItsAddressIsReadFromTheSeat holds ADR-0394 decision 14:
+// one address leads to whichever bot is in the seat, and its place in a
+// team stays while it has none.
+func TestBotSeat_ItsAddressIsReadFromTheSeat(t *testing.T) {
+	ctx := t.Context()
+	w := newSeatWorld(t, "seataddress")
+	entries, mail := contactpg.New(w.pool), teammailpg.New(w.pool)
+	made := w.make(t)
+	team := grn.New(w.org.Identifier, org.ServiceTypeGroup, "seataddress-team")
+	require.NoError(t, w.orgs.CreateGroup(ctx, org.NewGroup(team, "Ops", w.org)))
+	at := func() contact.Entry {
+		t.Helper()
+		found, err := entries.Entries(ctx, w.org, contact.Selection{Addresses: []string{made.GRN.String()}})
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		return found[0]
+	}
+	teams := func(who string) []contact.Membership {
+		t.Helper()
+		found, err := entries.Memberships(ctx, w.org, nil, []string{who})
+		require.NoError(t, err)
+		return found
+	}
+	receives := func() bool {
+		t.Helper()
+		return w.count(t, `SELECT count(*) WHERE team_contact_receives($1, $2)`, team.String(), made.GRN.String()) == 1
+	}
+
+	assert.True(t, at().Vacant())
+	_, err := w.store.InSeat(ctx, made.GRN)
+	assert.ErrorIs(t, err, registration.ErrBotNotFound)
+
+	first := w.fill(t, w.ask(t, made, w.owner), w.owner).Bot
+	assert.Equal(t, first.String(), at().GRN)
+	assert.Empty(t, teams(first.String()))
+	join := func(person grn.GRN) {
+		execSQL(t, w.pool, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, team.String(), person.String())
+	}
+	join(w.owner)
+	require.NoError(t, w.orgs.AddGroupMember(ctx, team, first))
+	want := []contact.Membership{{Team: team.String(), Address: made.GRN.String()}}
+	assert.Equal(t, want, teams(first.String()), "a bot put in a team brings its seat")
+	assert.True(t, receives())
+
+	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, ""))
+	assert.True(t, at().Vacant())
+	assert.Equal(t, want, teams(made.GRN.String()), "the seat stays in its team")
+	assert.False(t, receives(), "and receives nothing for it")
+
+	second := w.fill(t, w.ask(t, made, w.sender), w.sender).Bot
+	assert.Equal(t, second.String(), at().GRN)
+	leads, err := w.store.InSeat(ctx, made.GRN)
+	require.NoError(t, err)
+	assert.Equal(t, second, leads)
+	address, err := mail.Address(ctx, second.String())
+	require.NoError(t, err)
+	assert.Equal(t, made.GRN.String(), address)
+	assert.False(t, receives(), "a place in a team is not the next bot's by itself")
+
+	join(w.sender)
+	require.NoError(t, w.orgs.AddGroupMember(ctx, team, second))
+	assert.True(t, receives())
+	require.NoError(t, w.orgs.RemoveGroupMember(ctx, team, second))
+	assert.Empty(t, teams(made.GRN.String()), "a bot taken out of a team takes its seat")
 }
 
 // TestBotSeat_TheOperationsOfBeforeKeepTheSeat holds that an app or a

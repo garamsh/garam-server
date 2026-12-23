@@ -481,3 +481,16 @@ func TestRegistrationStore_AFloodNeitherErasesNorHidesEntries(t *testing.T) {
 		`SELECT count(*) FROM registered_bot_access_traces WHERE bot_grn = $1 AND target = 'credential'`, b.GRN.String()),
 		"a rotation is written beside a full record")
 }
+
+// seatOf is the address of the seat a member's bot is in.
+func (w registrationWorld) seatOf(bot grn.GRN) grn.GRN {
+	var address string
+	if err := w.pool.QueryRow(context.Background(), `SELECT seat_grn FROM registered_bots WHERE grn = $1`, bot.String()).Scan(&address); err != nil {
+		panic(err)
+	}
+	g, err := grn.Parse(address)
+	if err != nil {
+		panic(err)
+	}
+	return g
+}

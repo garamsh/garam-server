@@ -32,8 +32,8 @@ INSERT INTO bot_seats (grn, org_grn, state, version, keeper_grn, instructions_sh
 VALUES (@grn, @org_grn, @state, 1, sqlc.narg('keeper_grn'), @instructions_shown, @provisional);
 
 -- name: InsertTerms :exec
-INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by)
-VALUES (@seat_grn, @version, @name, @job, @instructions, @written_by);
+INSERT INTO bot_seat_terms (seat_grn, version, name, job, instructions, written_by, by_member)
+VALUES (@seat_grn, @version, @name, @job, @instructions, @written_by, @by_member);
 
 -- name: Terms :one
 SELECT * FROM bot_seat_terms WHERE seat_grn = @seat_grn AND version = @version;

@@ -166,6 +166,15 @@ func (s *Store) End(ctx context.Context, bot grn.GRN) error {
 	})
 }
 
+// InSeat implements registration.Store.
+func (s *Store) InSeat(ctx context.Context, seat grn.GRN) (grn.GRN, error) {
+	bot, err := s.q.BotInSeat(ctx, seat.String())
+	if err != nil {
+		return grn.GRN{}, pgxerr.Classify(err, "read who is in the seat", registration.ErrBotNotFound, nil)
+	}
+	return grn.Parse(bot)
+}
+
 // MemoryOwner implements registration.Store.
 func (s *Store) MemoryOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	owner, err := s.q.MemoryOwner(ctx, bot.String())

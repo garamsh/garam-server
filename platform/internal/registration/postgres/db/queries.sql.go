@@ -41,6 +41,17 @@ func (q *Queries) AuthenticateRegisteredBot(ctx context.Context, tokenHash strin
 	return bot_grn, err
 }
 
+const botInSeat = `-- name: BotInSeat :one
+SELECT grn FROM registered_bots WHERE seat_grn = $1::text AND state = 'active'
+`
+
+func (q *Queries) BotInSeat(ctx context.Context, seatGrn string) (string, error) {
+	row := q.db.QueryRow(ctx, botInSeat, seatGrn)
+	var grn string
+	err := row.Scan(&grn)
+	return grn, err
+}
+
 const botMailOrg = `-- name: BotMailOrg :one
 SELECT COALESCE(bot_mail_org($1::text), '')::text AS org_grn
 `

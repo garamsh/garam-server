@@ -46,5 +46,6 @@ type BotSeatTerm struct {
 	Job          string
 	Instructions string
 	WrittenBy    string
+	ByMember     bool
 	WrittenAt    pgtype.Timestamptz
 }

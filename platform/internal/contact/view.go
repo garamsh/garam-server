@@ -92,6 +92,11 @@ func (v *view) visibly(e Entry) []Question {
 	case Team:
 		return []Question{readTeam(e.ID)}
 	case Bot:
+		if e.Vacant() {
+			// No policy names a seat, so one with no bot is asked as
+			// listing the seats is (ADR-0394 decision 14).
+			return []Question{readBot(v.org.String())}
+		}
 		if v.caller.Bot {
 			return []Question{readBot(e.GRN), writeTo(e.GRN)}
 		}
@@ -120,7 +125,7 @@ func (v *view) kindOf(id string) Kind {
 
 // read reads the members and bots sel names, and answers them.
 func (v *view) read(ctx context.Context, sel Selection) ([]Entry, error) {
-	if len(sel.GRNs) == 0 && sel.Owner == "" {
+	if len(sel.Addresses) == 0 && sel.Owner == "" {
 		return nil, nil
 	}
 	rows, err := v.service.store.Entries(ctx, v.org, sel)
@@ -140,11 +145,11 @@ func (v *view) memberships(ctx context.Context, teams, members []string) ([]Memb
 	return v.service.store.Memberships(ctx, v.org, teams, members)
 }
 
-// ownTeams are those of the caller's teams it may see it is in.
+// ownTeams are those of own, the caller's, it may see it is in.
 func (v *view) ownTeams(own []Membership) []string {
 	var teams []string
 	for _, m := range own {
-		if m.Member == v.caller.GRN && v.mayReadMembers(m.Team) {
+		if v.mayReadMembers(m.Team) {
 			teams = append(teams, m.Team)
 		}
 	}
@@ -154,15 +159,7 @@ func (v *view) ownTeams(own []Membership) []string {
 // recent answers the addresses the caller exchanged mail or a task with
 // lately, and when last.
 func (v *view) recent(ctx context.Context) (map[string]time.Time, error) {
-	exchanged, err := v.service.store.Exchanged(ctx, v.org, v.caller.GRN, v.service.now().Add(-recentFor))
-	if err != nil {
-		return nil, err
-	}
-	at := make(map[string]time.Time, len(exchanged))
-	for who, when := range exchanged {
-		at[AddressOf(who)] = when
-	}
-	return at, nil
+	return v.service.store.Exchanged(ctx, v.org, v.caller.GRN, v.service.now().Add(-recentFor))
 }
 
 // answer is the first n of found that the caller may see, and whether
@@ -213,14 +210,7 @@ func (v *view) askAbout(ctx context.Context, ids []string, asked []Question) err
 		if _, have := v.rows[id]; have {
 			continue
 		}
-		g, err := grn.Parse(id)
-		if err != nil {
-			continue
-		}
-		if IsSeat(g) {
-			g = BotIn(v.org, g.Identifier)
-		}
-		sel.GRNs = append(sel.GRNs, g.String())
+		sel.Addresses = append(sel.Addresses, id)
 	}
 	if _, err := v.read(ctx, sel); err != nil {
 		return err
@@ -246,7 +236,7 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 	var members []string
 	for _, f := range page {
 		if e := v.rows[f.ID]; e.Kind != Team {
-			members = append(members, e.GRN)
+			members = append(members, e.ID)
 		}
 	}
 	memberships, err := v.memberships(ctx, nil, members)
@@ -263,7 +253,7 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 	}
 	for _, m := range memberships {
 		if _, ok := v.tree.groups[m.Team]; ok {
-			in[m.Member] = append(in[m.Member], m.Team)
+			in[m.Address] = append(in[m.Address], m.Team)
 			asked = append(asked, readMembers(m.Team))
 			named(m.Team)
 		}
@@ -276,7 +266,7 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 				asked = append(asked, writeTo(e.ID))
 			}
 		}
-		if e.Kind == Bot && e.Owner == "" && !v.caller.Bot {
+		if e.Kind == Bot && !e.InSeat() && !v.caller.Bot {
 			asked = append(asked, chatBot(e.GRN))
 		}
 	}
@@ -294,7 +284,7 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 		if e.Kind == Team {
 			out[i].Path = v.tree.path(e.ID, v.mayReadTeam)
 		}
-		for _, team := range in[e.GRN] {
+		for _, team := range in[e.ID] {
 			if v.mayReadMembers(team) {
 				out[i].Teams = append(out[i].Teams, Placed{
 					ID: team, Name: v.tree.groups[team].Name, Path: v.tree.path(team, v.mayReadTeam),
@@ -366,7 +356,7 @@ func (v *view) accepts(e Entry) []Accepts {
 		out = append(out, Chat)
 	case e.Kind == Team && (!v.caller.Bot || v.may(writeTo(e.ID))):
 		out = append(out, Mail)
-	case e.Kind == Bot:
+	case e.Kind == Bot && !e.Vacant():
 		out = append(out, Mail)
 		if v.may(chatBot(e.GRN)) {
 			out = append(out, Chat)
