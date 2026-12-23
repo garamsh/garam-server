@@ -74,6 +74,10 @@ BEGIN
         END IF;
     ELSE
         PERFORM team_mail_clear(OLD.grn);
+        IF TG_TABLE_NAME = 'registered_bots' THEN
+            -- It held and received by its seat's address.
+            PERFORM team_mail_clear(replace(OLD.grn, '/iam/bot/reg-', '/iam/seat/'));
+        END IF;
     END IF;
     RETURN NULL;
 END

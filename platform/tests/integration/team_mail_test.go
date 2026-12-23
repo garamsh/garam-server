@@ -581,6 +581,31 @@ func TestTeamMail_GoesWithWhoWroteIt(t *testing.T) {
 	assert.Empty(t, w.reads(w.sender))
 }
 
+// TestTeamMail_ADeletedBotIsNamedInNothingItReceived has a bot of each
+// kind hold a piece that it received for the team beneath the one that
+// names it, and go.
+func TestTeamMail_ADeletedBotIsNamedInNothingItReceived(t *testing.T) {
+	w := newTeamMailWorld(t, "tmbotgone")
+	named := func() int {
+		return w.count(t, `SELECT count(holder_grn) + count(held_at) + count(via_contact) FROM team_mail WHERE org_grn = $1`, w.org.String())
+	}
+	for _, bot := range []struct {
+		who     grn.GRN
+		address string
+		remove  string
+	}{
+		{w.registered, w.seat(), `DELETE FROM registered_bots WHERE grn = 'grn:' || $1 || '/iam/bot/' || $2`},
+		{w.declared, w.declared.String(), `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE grn_org(instance_grn) = $1 AND id = $2`},
+	} {
+		w.names(w.top, bot.address)
+		require.NoError(t, w.take(bot.who, w.sent(w.cy, w.team, "held by "+bot.address)))
+		require.Equal(t, 3, named())
+		w.exec(t, bot.remove, w.org.Identifier, bot.who.Identifier)
+		assert.Zero(t, named(), bot.address)
+	}
+	assert.Len(t, w.reads(w.admin), 2, "the mail waits for who receives now")
+}
+
 // TestTeamMail_WaitingMailOfABotIsPaged holds the pages a bot's own
 // mail has had since a team's is among it.
 func TestTeamMail_WaitingMailOfABotIsPaged(t *testing.T) {
