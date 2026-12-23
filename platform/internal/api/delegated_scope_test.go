@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
@@ -44,7 +45,8 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 	store := &memoryProducts{}
 	d.f.server.WithProducts(store).WithMarket(store).
 		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
-		WithChat(struct{ chat.Store }{}).WithPresence(struct{ presence.Store }{}).
+		WithChat(struct{ chat.Store }{}).
+		WithContacts(contact.NewService(struct{ contact.Store }{}), nil).WithPresence(struct{ presence.Store }{}).
 		WithOrgEvents(struct{ orgevent.Store }{}).WithBotUsage(struct{ bot.UsageStore }{}).
 		WithTrustPolicies(struct{ bot.TrustPolicyStore }{}).
 		WithBotRecords(struct{ botrecord.Store }{}, memoryPlaces{}).

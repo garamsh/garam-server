@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/mail"
@@ -102,6 +103,11 @@ type Server struct {
 	chats      chat.Store
 	orgEvents  orgevent.Store
 	presences  presence.Store
+	// contacts answers whom a member or a bot can write to (ADR-0394),
+	// and contactSearches bounds each caller's searches; nil answers
+	// those routes unavailable.
+	contacts        *contact.Service
+	contactSearches *operator.Limiter
 	// presenceStream is what streamPresence follows, nil where the
 	// server follows none.
 	presenceStream *presenceStream

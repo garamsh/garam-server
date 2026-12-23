@@ -74,6 +74,10 @@ type Reasons map[Reason]struct{}
 type Decision struct {
 	Allowed bool
 	Reasons Reasons
+	// ActorRefused says the service refused the question's Actor as
+	// Evaluate's ErrActorNotSubjects does, so what was asked was not
+	// decided.
+	ActorRefused bool
 }
 
 // ErrActorNotSubjects is the service's refusal of a question whose
@@ -99,7 +103,7 @@ func Undecided(err error) error {
 // one Decision per question, in order. Both fail closed: an error
 // comes with a denying Decision, and a caller treats it as a denial.
 // Evaluate answers [ErrActorNotSubjects] for an Actor that is not the
-// Subject's; Evaluations denies that entry alone.
+// Subject's; Evaluations denies that entry alone, ActorRefused.
 type Service interface {
 	Evaluate(ctx context.Context, q Question) (Decision, error)
 	Evaluations(ctx context.Context, qs []Question) ([]Decision, error)

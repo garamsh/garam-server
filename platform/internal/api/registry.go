@@ -89,8 +89,11 @@ func describe(name string) (apigen.GrnDescription, error) {
 	}
 	slices.Sort(applies)
 	d := apigen.GrnDescription{
-		Grn: name, Known: true, Service: &g.Service, Type: &g.ServiceType,
-		EntityType: &entity, Actions: &applies,
+		Grn: name, Known: true, Service: &g.Service, Type: &g.ServiceType, Actions: &applies,
+	}
+	// A seat's address names no entity a policy knows.
+	if entity != "" {
+		d.EntityType = &entity
 	}
 	if parent := g.Parent(); parent != "" {
 		d.Parent = &parent

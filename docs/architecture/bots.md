@@ -244,8 +244,8 @@ connector is `garamsh/garam-bot-operator`'s interface
   `getBotAvailability` is a long poll over that row's version, woken
   through the Postgres channel `garam_bot_availability`. A person with
   `iam:bot.read` on the organization reads it on `serve api`, and a
-  bot of the organization on `serve machine`; a bot as caller is not
-  built (#2137).
+  bot of the organization with `iam:bot.read` on the bot it asks about
+  on `serve machine` (ADR-0411).
 - **A workspace the place stopped on its own runs again on a word in
   the Bot's spec.** `startBotWorkspace` (`POST
   /orgs/{org}/bots/{bot}/start`) writes the time into the Bot

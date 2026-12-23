@@ -757,8 +757,8 @@ func TestRegistration_StaysInsideTheOrganizationAndItsPolicy(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", f.botPath(waiting, "/approval"), `{"soulVersion":1}`, f.admin).Code,
 		"an administrator the policy denies iam:bot.register")
 	delete(f.allowed, permission{userGRNOf("reader-sub"), org.ActionBotRead})
-	assert.Equal(t, http.StatusForbidden, f.do(t, "POST", f.botPath(bot, "/mail"), `{"body":"hi"}`, f.reader).Code,
-		"a member the policy denies iam:bot.read")
+	assert.Equal(t, http.StatusNotFound, f.do(t, "POST", f.botPath(bot, "/mail"), `{"body":"hi"}`, f.reader).Code,
+		"a member the policy denies iam:bot.read is told what one that is not there is (ADR-0409)")
 }
 
 // TestRegistration_HoldsItsBounds holds what a request may carry.

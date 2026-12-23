@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -144,7 +145,8 @@ func (f *fixture) permit(perms ...permission) {
 // answers stubs the policy service to answer each question as decide
 // says, alone or in a batch. An error comes with the denying zero
 // Decision, as the service's client answers one; in a batch it is the
-// batch's.
+// batch's, but for a bot that is not its subject's, whose entry alone
+// is denied.
 func (f *fixture) answers(decide func(policydecision.Question) (bool, error)) {
 	f.decisions.EXPECT().Evaluate(mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, q policydecision.Question) (policydecision.Decision, error) {
@@ -160,6 +162,10 @@ func (f *fixture) answers(decide func(policydecision.Question) (bool, error)) {
 			out := make([]policydecision.Decision, len(qs))
 			for i, q := range qs {
 				allowed, err := decide(q)
+				if errors.Is(err, policydecision.ErrActorNotSubjects) {
+					out[i] = policydecision.Decision{ActorRefused: true, Reasons: policydecision.Reasons{{Error: err.Error()}: {}}}
+					continue
+				}
 				if err != nil {
 					return nil, err
 				}
