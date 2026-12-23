@@ -14,13 +14,13 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	"golang.org/x/oauth2"
 
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -218,11 +218,10 @@ func (a *appleProvider) Exchange(ctx context.Context, code, verifier string) (*I
 		return nil, errorx.Wrap(err, "id token claims", errorx.KindUnauthenticated)
 	}
 	subject := AppleSubject(idToken.Subject)
-	nickname := claims.Email
-	if nickname == "" || isPrivateRelay(nickname) {
-		nickname = subject
-	}
-	identity := &Identity{Subject: subject, Nickname: nickname}
+	// The token names nobody, and an email address is nobody's name to
+	// show (ADR-0394 decision 6): FormNickname has the name, where
+	// there is one.
+	identity := &Identity{Subject: subject, Nickname: subject}
 	// A private relay address is Apple's, not the mailbox an invitation
 	// is mailed to, so it verifies nothing an invitation can match.
 	if bool(claims.EmailVerified) && claims.Email != "" && !isPrivateRelay(claims.Email) {
@@ -297,15 +296,11 @@ func (a *appleProvider) FormNickname(form url.Values) string {
 	return CleanNickname(user.Name.FirstName + " " + user.Name.LastName)
 }
 
-// CleanNickname strips control characters, collapses the space around
-// the rest, and bounds the result to maxFormNickname runes.
+// CleanNickname strips what nobody sees, collapses the space around the
+// rest, and bounds the result to maxFormNickname runes. An email address
+// is cleaned to nothing.
 func CleanNickname(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, s)
+	s = naming.OfPerson(s)
 	s = strings.Join(strings.Fields(s), " ")
 	if runes := []rune(s); len(runes) > maxFormNickname {
 		s = strings.TrimSpace(string(runes[:maxFormNickname]))

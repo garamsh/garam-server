@@ -163,6 +163,13 @@ func TestGoogleProvider_Exchange(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "117421510527410544321", identity.Subject)
 	assert.Equal(t, "Ada Lovelace", identity.Nickname)
+
+	for name, claimed := range map[string]any{"no name": nil, "an email address as the name": "ada@example.com"} {
+		issuer.claims["name"] = claimed
+		identity, err := p.Exchange(ctx, "code", "verifier")
+		require.NoError(t, err, name)
+		assert.Equal(t, identity.Subject, identity.Nickname, name)
+	}
 }
 
 func TestGoogleProvider_ExchangeBadSignature(t *testing.T) {
