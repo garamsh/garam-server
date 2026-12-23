@@ -269,6 +269,7 @@ export const coworkEn = {
   "cowork.w.share.restrictedHere": "Only those listed",
   "cowork.w.share.org": "Everyone in the organization",
   "cowork.w.share.narrowed": "Narrowed on this page",
+  "cowork.w.share.narrowedAbove": "Narrowed above",
   "cowork.w.share.orgDefault": "The organization's default role",
   "cowork.w.share.inherited": "Inherited from {page}",
   "cowork.w.share.orgDefaultWhere": "This page and those inside",

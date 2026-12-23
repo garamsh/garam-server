@@ -7,6 +7,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -48,6 +49,9 @@ func publicationToAPI(p document.Publication) apigen.CoworkPublication {
 
 func sharingToAPI(s document.Sharing) apigen.CoworkSharing {
 	out := apigen.CoworkSharing{Shares: sharesToAPI(s.Shares), Recipients: recipientsToAPI(s.Recipients), ListedOnly: s.ListedOnly}
+	if s.ListedAbove != "" {
+		out.ListedAbove = &s.ListedAbove
+	}
 	if s.Publication != nil {
 		p := publicationToAPI(*s.Publication)
 		out.Publication = &p
@@ -120,7 +124,9 @@ func writeExport(w http.ResponseWriter, name, body string, format apigen.CoworkE
 }
 
 // GetCoworkSharing answers who a page is shared with.
-func (s *Server) GetCoworkSharing(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID) {
+func (s *Server) GetCoworkSharing(
+	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkNodeID, params apigen.GetCoworkSharingParams,
+) {
 	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentRead, id)
 	if err != nil {
 		writeError(w, err)
@@ -131,7 +137,57 @@ func (s *Server) GetCoworkSharing(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, sharingToAPI(out))
+	answer := sharingToAPI(out)
+	if params.Managers != nil && *params.Managers {
+		managers, partial, err := s.managersOf(r, c, id)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		answer.Managers = &managers
+		if partial {
+			answer.ManagersPartial = &partial
+		}
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// managersAsked is the most members the policy service is asked about
+// when a page's managers are read, all in one batch. Only the sharing read
+// asks, and only where the request wants them: no list of pages does.
+const managersAsked = 200
+
+// managersOf is who of the members who may manage the page id, by their
+// role or by a share, the policy service says does, and whether more are
+// left than were asked about.
+func (s *Server) managersOf(r *http.Request, c *caller, id string) ([]string, bool, error) {
+	// One past the bound tells whether it cut any off.
+	candidates, err := s.cowork.ManagerCandidates(r.Context(), c.org, id, managersAsked+1)
+	if err != nil {
+		return nil, false, err
+	}
+	out := []string{}
+	if len(candidates) == 0 {
+		return out, false, nil
+	}
+	partial := len(candidates) > managersAsked
+	candidates = candidates[:min(len(candidates), managersAsked)]
+	questions := make([]policydecision.Question, len(candidates))
+	for i, who := range candidates {
+		questions[i] = policydecision.Question{
+			Subject: who, Action: org.ActionDocumentManage, Resource: docOf(c.org, id), Probe: true,
+		}
+	}
+	decisions, err := s.decisions.Evaluations(r.Context(), questions)
+	if err != nil {
+		return nil, false, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+	}
+	for i, who := range candidates {
+		if decisions[i].Allowed {
+			out = append(out, who.String())
+		}
+	}
+	return out, partial, nil
 }
 
 // SetCoworkShares sets who a page is shared with.

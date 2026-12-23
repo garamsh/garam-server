@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { CoworkRowActions } from "@/app/console/_components/cowork/row-actions";
@@ -67,13 +67,6 @@ describe("moving a page in the tree", () => {
     );
     const user = userEvent.setup();
     const row = await screen.findByRole("treeitem", { name: /Plan/ });
-    // The restriction is read after the tree is drawn.
-    await vi.waitFor(() =>
-      expect(
-        screen.getByTitle(en["cowork.w.shareChanged"]),
-      ).toBeInTheDocument(),
-    );
-
     fireEvent.keyDown(row, { key: "ArrowRight", altKey: true });
     expect(
       await screen.findByText(en["cowork.w.moveChangesAccess"]),
@@ -88,7 +81,96 @@ describe("moving a page in the tree", () => {
   });
 });
 
+describe("moving a page that keeps access of its own", () => {
+  it.each([
+    ["takes it from above", false],
+    ["narrows itself too", true],
+  ])(
+    "says who reaches a page that %s changes once out from under a restricted one",
+    async (_, listedOnly) => {
+      // Once moved, nothing above narrows it, and the reads answer late.
+      let moved = false;
+      server.use(
+        // The page above is not the mover's to read.
+        http.get(`${BASE}/nodes/p-private/sharing`, () =>
+          HttpResponse.json({}, { status: 403 }),
+        ),
+        http.get(`${BASE}/nodes/p-plan/sharing`, async () => {
+          await delay(50);
+          return HttpResponse.json({
+            shares: [],
+            recipients: [],
+            listedOnly,
+            ...(!moved && { listedAbove: "p-private" }),
+          });
+        }),
+        http.post(`${BASE}/pages/p-plan/move`, () => {
+          moved = true;
+          return HttpResponse.json(PLAN);
+        }),
+      );
+      render(
+        <LocaleProvider locale="en">
+          <ReportShellCowork
+            org="acme"
+            tree={[
+              PRIVATE,
+              {
+                ...PLAN,
+                parent: "p-private",
+                access: { role: "manage", own: true },
+              },
+            ]}
+            pins={[]}
+            people={[
+              { id: BOB, name: "Bob", bot: false, you: true, owner: false },
+            ]}
+            teams={[]}
+            timeZone="Asia/Seoul"
+            mayWrite
+          />
+          <CoworkColumn />
+          <Toasts />
+        </LocaleProvider>,
+      );
+      fireEvent.keyDown(
+        await screen.findByRole("treeitem", { name: /Private/ }),
+        { key: "ArrowRight" },
+      );
+
+      fireEvent.keyDown(await screen.findByRole("treeitem", { name: /Plan/ }), {
+        key: "ArrowLeft",
+        altKey: true,
+      });
+
+      expect(
+        await screen.findByText(en["cowork.w.moveChangesAccess"]),
+      ).toBeInTheDocument();
+    },
+  );
+});
+
 describe("a row of the tree", () => {
+  it("has no shared mark for access of its own that shares it with nobody", () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[{ ...PLAN, access: { role: "manage", own: true } }]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByRole("treeitem", { name: /Plan/ })).toBeInTheDocument();
+    expect(screen.queryByTitle(en["cowork.w.shareChanged"])).toBeNull();
+  });
+
   it("has the icon of its page's kind", () => {
     render(
       <LocaleProvider locale="en">

@@ -1,5 +1,6 @@
 import { toMarkdown } from "@garam/design/cowork/editor/markdown.ts";
 import type {
+  Managers,
   Block,
   Grant,
   Page,
@@ -95,6 +96,8 @@ export interface WebCoworkPort
     change: (sheet: WireSheet) => WireSheet,
   ) => Promise<Page>;
   sharing: (id: string) => Promise<Schemas["CoworkSharing"]>;
+  /** Who manages a page, null where the server does not tell. */
+  managers: (id: string) => Promise<Managers | null>;
   setSharing: (
     id: string,
     grants: Grant[],
@@ -264,7 +267,7 @@ export function createCoworkPort(
   ) {
     const { shares } = taken(await reads.getSharing(org, id));
     const held = new Map(shares.map((s) => [s.recipient, s.pageOnly]));
-    shared.delete(id);
+    shared.clear();
     taken(
       await writes.setPageShares(org, id, {
         shares: grants.map(({ who, role }) => ({
@@ -275,7 +278,7 @@ export function createCoworkPort(
         ...(listedOnly !== undefined && { listedOnly }),
       }),
     );
-    shared.delete(id);
+    shared.clear();
   }
 
   const changeSheet: WebCoworkPort["changeSheet"] = async (id, change) => {
@@ -538,8 +541,11 @@ export function createCoworkPort(
       const { shares } = await sharingOf(id);
       return shares.map((s) => ({ who: s.recipient, role: s.role }));
     },
-    setShares: (id, grants) => writeShares(id, grants),
+    setShares: writeShares,
     sharing: sharingOf,
+    async managers(id) {
+      return taken(await reads.getManagers(org, id));
+    },
     setSharing: writeShares,
     async publish(id, on) {
       taken(await writes.publishPage(org, id, on));

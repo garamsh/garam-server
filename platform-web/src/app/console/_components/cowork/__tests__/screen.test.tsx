@@ -14,6 +14,7 @@ import { dropPorts } from "@/app/console/_components/cowork/ports";
 import { CoworkScreen } from "@/app/console/_components/cowork/screen";
 import { Toasts } from "@/app/console/_components/cowork/toasts";
 import type { WirePage } from "@/features/orgs/actions";
+import type { CoworkSharing } from "@/features/orgs";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
@@ -70,6 +71,8 @@ function open(
     pageToken?: string;
     sort?: unknown;
   }) => Response | Promise<Response>,
+  // Who the page is shared with, as the server drew it.
+  sharing: CoworkSharing | null = null,
 ) {
   answerCowork([...pages, ...beside]);
   server.use(
@@ -95,7 +98,7 @@ function open(
         timeZone={timeZone}
         mayWrite
         commentsServed={false}
-        sharing={null}
+        sharing={sharing}
         messages={null}
         backlinks={[]}
         pinned={false}
@@ -769,5 +772,79 @@ describe("a card moved on a drawer's board", () => {
 
   it("changes its column alone in any other order", async () => {
     expect((await drop("title")).join()).not.toContain("/move");
+  });
+});
+
+describe("who a page is shared with", () => {
+  const held: CoworkSharing = {
+    shares: [
+      {
+        id: "s1",
+        recipient: BOB,
+        name: "Bob",
+        bot: false,
+        role: "view",
+        by: BOB,
+        at: "2026-12-01T00:00:00Z",
+      },
+    ],
+    listedOnly: false,
+    recipients: [],
+  };
+
+  it("leaves the narrowing to the server unless it is what changed", async () => {
+    const sent: { listedOnly?: boolean }[] = [];
+    await open("p-top", [TOP], [], undefined, held);
+    server.use(
+      http.get(`${BASE}/nodes/p-top/sharing`, () => HttpResponse.json(held)),
+      http.put(`${BASE}/nodes/p-top/sharing`, async ({ request }) => {
+        sent.push((await request.json()) as { listedOnly?: boolean });
+        return HttpResponse.json(held);
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", {
+        name: new RegExp(`^${en["cowork.w.share"]}`),
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: en["cowork.w.role.view"],
+      }),
+    );
+    await user.click(
+      screen.getByRole("menuitem", {
+        name: new RegExp(`^${en["cowork.w.role.comment"]}`),
+      }),
+    );
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).not.toHaveProperty("listedOnly");
+
+    await user.click(
+      within(dialog).getByRole("checkbox", {
+        name: new RegExp(en["cowork.w.share.restrict"]),
+      }),
+    );
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.listedOnly).toBe(true);
+  });
+
+  it("locks the narrowing where the sharing was not read", async () => {
+    await open("p-top", [TOP]);
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", {
+        name: new RegExp(`^${en["cowork.w.share"]}`),
+      }),
+    );
+
+    expect(
+      within(await screen.findByRole("dialog")).getByRole("checkbox", {
+        name: new RegExp(en["cowork.w.share.restrict"]),
+      }),
+    ).toBeDisabled();
   });
 });
