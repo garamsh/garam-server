@@ -22,7 +22,10 @@
 #                 module's `suites-parts` prints: a target of its suites
 #                 and the verbs of deploy/local that bring up its stack
 #   stack-suites  those of them whose stack runs this repository's
-#                 images, which `backend-up` starts
+#                 images, which `backend-up` starts; the one of the
+#                 module AFFECTED_JOINED names carries the shared job's
+#                 modules as "gates" and runs their gates, when both are
+#                 selected, and `ci` then holds no shared job
 #   images        the jobs that build the images, each the images of one
 #                 job apart by a space: every image the root Makefile's
 #                 `image-check` takes, unless docs/ alone changed, which
@@ -37,6 +40,10 @@
 # second, for the same reason: one job for all of them takes about seven
 # minutes, and every suite on a stack waits for it.
 
+# The gates of the shared job run in the job of AFFECTED_JOINED's suites
+# where that module is one of them: the two together are shorter than the
+# longest job, and take one runner less.
+
 set -eu
 
 # What the repository root owns: a change to any of them can reach every
@@ -50,6 +57,7 @@ test -f "$table" || { echo "affected: $table not found — run from the reposito
 
 own_job=${AFFECTED_OWN_JOB:-platform policy platform-web}
 image_group=${AFFECTED_IMAGE_GROUP:-console site}
+joined=${AFFECTED_JOINED:-site-web}
 scratch_output=$(mktemp)
 trap 'rm -f "$scratch_output"' EXIT INT TERM
 
@@ -77,6 +85,7 @@ done
 for m in $own_job; do
 	listed "$m" || fail "AFFECTED_OWN_JOB names $m, and $table lists no such module"
 done
+listed "$joined" || fail "AFFECTED_JOINED names $joined, and $table lists no such module"
 for dep in $(printf '%s\n' "$rows" | awk '{for (i = 2; i <= NF; i++) print $i}'); do
 	listed "$dep" || fail "$table names $dep as a dependency, and lists no such module"
 done
@@ -233,7 +242,20 @@ for m in $modules; do
 $parts
 PARTS
 done
-test -z "$shared" || ci="$ci,\"${shared# }\""
+shared=${shared# }
+case " $shared " in
+*" $joined "*)
+	key="{\"module\":\"$joined\","
+	case $stack_suites in
+	*"$key"*)
+		stack_suites="${stack_suites%%"$key"*}{\"gates\":\"$shared\",\"module\":\"$joined\",${stack_suites#*"$key"}"
+		echo "affected: the gates of $shared run in the job of $joined's suites"
+		shared=''
+		;;
+	esac
+	;;
+esac
+test -z "$shared" || ci="$ci,\"$shared\""
 
 images=''
 if test -n "${AFFECTED_EVERY:-}$built"; then

@@ -184,11 +184,15 @@ jobs:
           overwrite: true
 
   # Those that run the stack on this repository's images, which are the
-  # ones `image` built and checked.
+  # ones `image` built and checked. The one that carries `gates` runs
+  # those modules' fast gates first, on the clean tree, and fails for
+  # them after its suite ran (tooling/ci/affected.sh).
   stack-suites:
     needs: [changes, image]
     if: needs.changes.outputs.stack-suites != '[]'
-    name: ${{ matrix.suite.target }} (${{ matrix.suite.module }})
+    name: >-
+      ${{ matrix.suite.target }} (${{ matrix.suite.module }})${{
+      matrix.suite.gates && format(' + ci ({0})', matrix.suite.gates) || '' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -201,7 +205,14 @@ jobs:
       - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
-          module: ${{ matrix.suite.module }}
+          module: ${{ matrix.suite.gates || matrix.suite.module }}
+      - id: gates
+        if: matrix.suite.gates
+        continue-on-error: true
+        env:
+          MODULES: ${{ matrix.suite.gates }}
+          STACK_PREBUILT: ''
+        run: make ci MODULES="$MODULES"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: image-*
@@ -225,6 +236,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
           overwrite: true
+      - if: ${{ !cancelled() && steps.gates.outcome == 'failure' }}
+        run: |
+          echo "the gates above failed" >&2
+          exit 1
 
   # The one check branch protection needs (#1661). It fails when a job
   # above failed or was cancelled, and when one was skipped although
