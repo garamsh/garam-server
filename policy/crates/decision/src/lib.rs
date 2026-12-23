@@ -11,8 +11,8 @@ mod role_link;
 mod system_tier;
 
 pub use decision::{Decision, Outcome, Reason};
-pub use engine::{Engine, EntityRef, Evaluation, Policies};
+pub use engine::{Engine, EntityRef, Evaluation, Gathered, Policies};
 pub use entity_source::{EntitySlice, EntitySource};
 pub use error::{Cause, Error};
-pub use policy_source::{OrgGrn, OrgPolicies, PolicySource};
+pub use policy_source::{OnePass, OrgGrn, OrgPolicies, PolicySource};
 pub use role_link::{Role, RoleLink, RoleScope};

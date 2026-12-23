@@ -38,12 +38,18 @@ const GLOBEX_ORG: Named = ("Iam::Org", GLOBEX);
 const LEE: Named = ("Iam::User", "grn:acme/iam/user/lee");
 /// A member of acme holding no role.
 const MIA: Named = ("Iam::User", "grn:acme/iam/user/mia");
+/// Suspended in acme: the links are still there, the membership is not.
+const SUE: Named = ("Iam::User", "grn:acme/iam/user/sue");
+/// A member of acme holding no role, whom a permit lets read.
+const NOA: Named = ("Iam::User", "grn:acme/iam/user/noa");
 /// Lee's bot, registered with acme and holding the worker role.
 const HELPER: &str = "grn:acme/iam/bot/helper";
 /// Lee's bot, holding no role.
 const IDLE: &str = "grn:acme/iam/bot/idle";
 /// Mia's bot, holding the worker role.
 const MIAS: &str = "grn:acme/iam/bot/mias";
+/// Sue's bot, suspended with her owner, its worker link still there.
+const SUES: &str = "grn:acme/iam/bot/sues";
 /// Acme's own bot, declared by the organization, holding the worker
 /// role. It has no owner, so it acts for acme.
 const HOUSE: &str = "grn:acme/iam/bot/house";
@@ -94,6 +100,21 @@ fn sandbox_permits() -> Vec<Policy> {
         .collect()
 }
 
+/// Lets noa read acme.
+fn noa_reads() -> Policy {
+    let text = format!(
+        r#"permit (principal == Iam::User::"{}", action == Iam::Action::"document.read", resource in Iam::Org::"{ACME}");"#,
+        NOA.1
+    );
+    Policy::parse(Some(PolicyId::new("noa-reads")), text).unwrap()
+}
+
+/// Keeps every bot of acme from one tool.
+fn no_shell() -> Policy {
+    let text = r#"forbid (principal, action == Iam::Action::"bot.tool-call", resource) when { context.tool == "shell" };"#;
+    Policy::parse(Some(PolicyId::new("no-shell")), text).unwrap()
+}
+
 /// Two organizations held in memory: what the store would answer.
 struct Memory {
     engine: Engine,
@@ -114,9 +135,11 @@ impl Memory {
                 ),
                 link("mias-worker", Role::Worker, ("Iam::Bot", MIAS), ACME_ORG),
                 link("house-worker", Role::Worker, ("Iam::Bot", HOUSE), ACME_ORG),
+                link("sue-member", Role::Member, SUE, ACME_ORG),
+                link("sues-worker", Role::Worker, ("Iam::Bot", SUES), ACME_ORG),
             ],
-            guardrails: Vec::new(),
-            permits: sandbox_permits(),
+            guardrails: vec![no_shell()],
+            permits: [sandbox_permits(), vec![noa_reads()]].concat(),
         };
         let globex = OrgPolicies {
             links: vec![link(
@@ -146,11 +169,16 @@ impl Memory {
                 "parents": [],
             }));
         }
-        for user in [LEE.1, MIA.1] {
+        for (user, parents) in [
+            (LEE.1, vec![members(ACME)]),
+            (MIA.1, vec![members(ACME)]),
+            (NOA.1, vec![members(ACME)]),
+            (SUE.1, vec![]),
+        ] {
             list.push(json!({
                 "uid": {"type": "Iam::User", "id": user},
                 "attrs": {},
-                "parents": [members(ACME)],
+                "parents": parents,
             }));
         }
         for (bot, home, owner) in [
@@ -170,6 +198,14 @@ impl Memory {
                 "parents": [members(home), in_org(home)],
             }));
         }
+        list.push(json!({
+            "uid": {"type": "Iam::Bot", "id": SUES},
+            "attrs": {
+                "org": org(ACME),
+                "owner": {"__entity": {"type": "Iam::User", "id": SUE.1}},
+            },
+            "parents": [],
+        }));
         self.engine.entities(json!(list)).unwrap()
     }
 }
@@ -702,4 +738,97 @@ async fn a_person_is_allowed_what_a_bot_does_only_with_the_bot_named() {
         allowed(sent_by_bot).await,
         "the owner's message.send with its bot"
     );
+}
+
+/// An answer as text: the decision, the policies that made it and any
+/// fault.
+fn said(answer: &EvaluateResponse) -> String {
+    let faults: Vec<&str> = answer
+        .context
+        .iter()
+        .flat_map(|context| context.reasons.iter())
+        .map(|reason| reason.error.as_str())
+        .filter(|fault| !fault.is_empty())
+        .collect();
+    format!("{} {:?} {faults:?}", answer.decision, policies_of(answer))
+}
+
+/// Bots asked for their owners, a suspended member and that member's
+/// bot, contexts and questions without permits: a batch answers each as
+/// it is answered alone, whichever is asked first.
+#[tokio::test]
+async fn a_batch_answers_each_question_as_it_is_answered_alone() {
+    let tool = |name: &str, actor: Option<Actor>| {
+        with_context(
+            question(LEE, "iam:bot.tool-call", ("Iam::Bot", HELPER), actor),
+            &[("tool", text(name)), ("acted", flag(true))],
+        )
+    };
+    let read = |who: Named, actor: Option<&str>| question(who, READ, ACME_ORG, actor.map(bot));
+    let mut asked = vec![
+        ("a member", true, read(LEE, None)),
+        ("a member with no role", false, read(MIA, None)),
+        ("a member's bot", true, read(LEE, Some(HELPER))),
+        ("a member's bot with no role", false, read(LEE, Some(IDLE))),
+        ("a bot over its owner", false, read(MIA, Some(MIAS))),
+        ("another member's bot", false, read(LEE, Some(MIAS))),
+        ("the organization's bot", true, read(ACME_ORG, Some(HOUSE))),
+        ("the organization alone", false, read(ACME_ORG, None)),
+        (
+            "another organization's bot",
+            false,
+            read(GLOBEX_ORG, Some(RIVAL)),
+        ),
+        ("a suspended member", false, read(SUE, None)),
+        ("a suspended member's bot", false, read(SUE, Some(SUES))),
+        ("a tool", true, tool("github", Some(bot(HELPER)))),
+        ("a forbidden tool", false, tool("shell", Some(bot(HELPER)))),
+        ("a tool with no bot", false, tool("github", None)),
+        ("a permitted member", true, read(NOA, None)),
+        (
+            "a permitted member without permits",
+            false,
+            EvaluateRequest {
+                without_permits: true,
+                ..read(NOA, None)
+            },
+        ),
+    ];
+    for _ in 0..2 {
+        asked.reverse();
+        let entries = asked.iter().map(|(_, _, one)| Evaluation {
+            subject: one.subject.clone(),
+            action: one.action.clone(),
+            resource: one.resource.clone(),
+            context: one.context.clone(),
+            actor: one.actor.clone(),
+            without_permits: Some(one.without_permits),
+            ..Evaluation::default()
+        });
+        let batch = EvaluationsRequest {
+            evaluations: entries.collect(),
+            ..EvaluationsRequest::default()
+        };
+
+        let answers = client()
+            .await
+            .evaluations(as_caller("platform", batch))
+            .await
+            .unwrap()
+            .into_inner()
+            .evaluations;
+
+        assert_eq!(answers.len(), asked.len());
+        for ((name, allowed, one), answer) in asked.iter().zip(&answers) {
+            assert_eq!(answer.decision, *allowed, "{name}: {}", said(answer));
+            match ask(one.clone()).await {
+                Ok(alone) => assert_eq!(said(answer), said(&alone), "{name}"),
+                // Refused alone, and in a batch denied with that fault.
+                Err(refused) => {
+                    let fault = &answer.context.as_ref().unwrap().reasons[0].error;
+                    assert_eq!(fault, refused.message(), "{name}");
+                }
+            }
+        }
+    }
 }

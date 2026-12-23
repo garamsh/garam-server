@@ -3114,3 +3114,7 @@ ADRs:
   `operator_identifiers` takes it as the record is written, neither the
   operator's nor the organization's deletion gives it back, and a taken
   one is one 409; supersedes in part 0124
+- [0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)
+  — a batch of questions reads and composes an organization's policies
+  once, keeps nothing past the request, and is decided several
+  questions at a time, answered in the order asked; accepted
