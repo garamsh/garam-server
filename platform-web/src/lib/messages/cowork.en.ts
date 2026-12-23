@@ -134,6 +134,9 @@ export const coworkEn = {
   "cowork.prop.when": "When",
   "cowork.builtin": "This property is on every page and cannot be changed.",
   "cowork.trashed": "Moved “{name}” to the trash",
+  "cowork.trashedWithOne": "Moved “{name}” and 1 page under it to the trash",
+  "cowork.trashedWith":
+    "Moved “{name}” and {count} pages under it to the trash",
   "cowork.template.top":
     "A top page has no parent to hold its properties or template.",
   "cowork.template.saved": "Saved as a template",

@@ -1,6 +1,5 @@
 import { LayoutGrid } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { getOrg, lookupCoworkRootPages } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -9,7 +8,7 @@ import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { coworkHref, TYPE_ICON } from "../../../_components/cowork/links";
+import { HomePages } from "../../../_components/cowork/home-pages";
 import { NewPageButton } from "../../../_components/cowork/new-page-button";
 import { EmptyState } from "../../../_components/empty-state";
 import { PageHeader } from "../../../_components/page-header";
@@ -74,22 +73,7 @@ export default async function CoworkHome({
           action={newPage}
         />
       ) : (
-        <ul className="flex flex-col divide-y">
-          {pages.map((page) => {
-            const Icon = TYPE_ICON[page.kind];
-            return (
-              <li key={page.id}>
-                <Link
-                  href={coworkHref(org, page.id)}
-                  className="flex items-center gap-3 py-2 text-sm underline-offset-4 hover:underline"
-                >
-                  <Icon aria-hidden className="size-4 text-muted-foreground" />
-                  {page.title || t("cowork.w.untitled")}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <HomePages org={org} pages={pages} />
       )}
     </div>
   );
