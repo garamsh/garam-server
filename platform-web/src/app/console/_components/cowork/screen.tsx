@@ -634,6 +634,9 @@ function Screen({
   };
 
   const template = parentWire?.sheet.template;
+  // A top page keeps the menu item, which says why it saves nothing.
+  const maySaveTemplate =
+    !parent || (!!parentWire && canEdit(parentWire.access.role));
 
   // What a template that gathers the pages inside asks of this one: a
   // table put first, and what puts the views back, which leaves views
@@ -881,7 +884,7 @@ function Screen({
           trash,
           // A file page is not duplicated (ADR-0388).
           ...(ownWire.kind !== "file" && { duplicate }),
-          ...(ownWire.kind === "page" && { saveTemplate }),
+          ...(ownWire.kind === "page" && maySaveTemplate && { saveTemplate }),
           applyTemplate: () => {
             if (template) live.setBlocks(fromMarkdown(template, viewer));
           },

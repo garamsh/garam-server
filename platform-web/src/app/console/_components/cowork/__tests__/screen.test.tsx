@@ -407,6 +407,59 @@ describe("an empty page started from a built-in template", () => {
   });
 });
 
+describe("saving a page as its parent's template", () => {
+  const save = () =>
+    screen.queryByRole("menuitem", {
+      name: new RegExp(en["cowork.w.saveTemplate"]),
+    });
+
+  /** Opens a page under one the person has `role` on, and its ⋯ menu. */
+  async function menu(role: "view" | "edit", template?: string) {
+    const parent = page({
+      id: "p-top",
+      title: "Plans",
+      access: { role, own: false },
+      sheet: { ...untouched, ...(template && { template }) },
+    });
+    const child = page({
+      id: "p-child",
+      title: "March",
+      parent: "p-top",
+      body: "Agenda",
+    });
+    await open("p-child", [parent, child]);
+    const written = vi.fn();
+    server.use(
+      http.put(`${BASE}/pages/p-top/sheet`, async ({ request }) => {
+        written(await request.json());
+        return HttpResponse.json(parent);
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
+    await screen.findByRole("menuitem", {
+      name: new RegExp(en["cowork.w.asMarkdown"]),
+    });
+    return { user, written };
+  }
+
+  it("is not offered under a page the person may not change", async () => {
+    await menu("view");
+    expect(save()).toBeNull();
+  });
+
+  it("asks before it replaces the parent's template", async () => {
+    const at = await menu("edit", "Old lines");
+    await at.user.click(save()!);
+    await at.user.click(
+      await screen.findByRole("button", {
+        name: en["cowork.w.template.keep"],
+      }),
+    );
+    expect(at.written).not.toHaveBeenCalled();
+  });
+});
+
 describe("a drawer's long list", () => {
   const drawer = coworkPage({
     id: "p-drawer",
