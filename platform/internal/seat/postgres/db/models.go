@@ -23,6 +23,7 @@ type BotSeat struct {
 	PcName            pgtype.Text
 	FilledAt          pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
+	UnreadBot         pgtype.Text
 }
 
 type BotSeatRequest struct {

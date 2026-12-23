@@ -58,7 +58,7 @@ func (w seatWorld) make(t testing.TB) seat.Seat {
 
 func (w seatWorld) ask(t testing.TB, s seat.Seat, member grn.GRN) seat.Seat {
 	t.Helper()
-	asked, err := w.seats.Ask(t.Context(), w.org, s.GRN, w.admin, member, s.Last.Number)
+	asked, err := w.seats.Ask(t.Context(), w.org, s.GRN, w.admin, member, s.Last.Number, nil)
 	require.NoError(t, err)
 	require.Equal(t, seat.Asked, asked.State)
 	return asked
@@ -138,7 +138,7 @@ func TestBotSeat_BothWaysEndInOneSeatAndOneRegistration(t *testing.T) {
 func approveSeat(t testing.TB, w seatWorld, applied seat.Mine) seat.Seat {
 	t.Helper()
 	require.Equal(t, seat.MyApplied, applied.State)
-	s, err := w.seats.Approve(t.Context(), w.org, w.admin, applied.Request.ID, applied.Last.Number)
+	s, err := w.seats.Approve(t.Context(), w.org, w.admin, applied.Request.ID, applied.Last.Number, nil)
 	require.NoError(t, err)
 	require.Equal(t, seat.Asked, s.State)
 	require.NotEqual(t, applied.Request.ID, s.Request.ID, "an approval opens a request of its own")
@@ -182,10 +182,10 @@ func TestBotSeat_AnAnswerIsToWhatWasRead(t *testing.T) {
 	ctx := t.Context()
 	w := newSeatWorld(t, "seatread")
 	made := w.make(t)
-	_, err := w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.owner, 2)
+	_, err := w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.owner, 2, nil)
 	require.ErrorIs(t, err, seat.ErrChanged)
 	first := w.ask(t, made, w.owner)
-	_, err = w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.sender, 1)
+	_, err = w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.sender, 1, nil)
 	require.ErrorIs(t, err, seat.ErrState, "one is asked at a time")
 	_, err = w.seats.Accept(ctx, w.org, w.sender, first.Request.ID, acceptance(1, laptop))
 	require.ErrorIs(t, err, seat.ErrRequestNotFound, "another's request is not there")
@@ -211,7 +211,7 @@ func TestBotSeat_AnAnswerIsToWhatWasRead(t *testing.T) {
 	_, err = w.seats.Accept(ctx, w.org, w.sender, applied.Request.ID, acceptance(2, laptop))
 	require.ErrorIs(t, err, seat.ErrState, "an application that is not approved is not accepted")
 	require.NoError(t, w.seats.Withdraw(ctx, w.org, w.sender, applied.Request.ID, 2))
-	_, err = w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 2)
+	_, err = w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 2, nil)
 	require.ErrorIs(t, err, seat.ErrChanged, "one that was withdrawn is not approved")
 
 	next := w.fill(t, w.ask(t, changed, w.sender), w.sender).Bot
@@ -366,7 +366,7 @@ func TestBotSeat_ASuspendedMemberTakesNoStep(t *testing.T) {
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.owner.String())
 	for name, step := range map[string]func() error{
-		"ask": func() error { return err2(w.seats.Ask(ctx, w.org, open.GRN, w.admin, w.owner, 1)) },
+		"ask": func() error { return err2(w.seats.Ask(ctx, w.org, open.GRN, w.admin, w.owner, 1, nil)) },
 		"accept": func() error {
 			return err2(w.seats.Accept(ctx, w.org, w.owner, asked.Request.ID, acceptance(1, laptop)))
 		},
@@ -374,7 +374,7 @@ func TestBotSeat_ASuspendedMemberTakesNoStep(t *testing.T) {
 		"apply":        func() error { return err2(w.seats.Apply(ctx, w.org, open.GRN, w.owner, 1)) },
 		"apply anew":   func() error { return err2(w.seats.ApplyNew(ctx, w.org, w.owner, seatTerms)) },
 		"withdraw":     func() error { return w.seats.Withdraw(ctx, w.org, w.owner, applied.Request.ID, 1) },
-		"approve":      func() error { return err2(w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 1)) },
+		"approve":      func() error { return err2(w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 1, nil)) },
 		"answer terms": func() error { return err2(w.seats.AnswerTerms(ctx, w.org, made.GRN, w.owner, 2, true)) },
 		"move": func() error {
 			return err2(w.seats.MoveTo(ctx, w.org, made.GRN, w.owner, filled.Bot, laptop.ID, tower))
@@ -385,8 +385,8 @@ func TestBotSeat_ASuspendedMemberTakesNoStep(t *testing.T) {
 	}
 	stranger := grnOf("user", "seatsusp-stranger")
 	require.NoError(t, w.users.Create(ctx, user.New(stranger, "Eve")))
-	assert.ErrorIs(t, err2(w.seats.Ask(ctx, w.org, open.GRN, w.admin, stranger, 1)), seat.ErrMemberUnknown)
-	assert.ErrorIs(t, err2(w.seats.Ask(ctx, w.org, open.GRN, w.admin, filled.Bot, 1)), seat.ErrMemberUnknown, "a bot is not asked")
+	assert.ErrorIs(t, err2(w.seats.Ask(ctx, w.org, open.GRN, w.admin, stranger, 1, nil)), seat.ErrMemberUnknown)
+	assert.ErrorIs(t, err2(w.seats.Ask(ctx, w.org, open.GRN, w.admin, filled.Bot, 1, nil)), seat.ErrMemberUnknown, "a bot is not asked")
 }
 
 // TestBotSeat_LeavingOpensTheSeat holds decision 7: what the member's
@@ -676,9 +676,9 @@ func TestBotSeat_HoldsItsBounds(t *testing.T) {
 	}
 	_, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err, "a registration of before counts once")
-	require.ErrorIs(t, err2(w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.owner, 1)), registration.ErrTooManyRegistrations)
+	require.ErrorIs(t, err2(w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.owner, 1, nil)), registration.ErrTooManyRegistrations)
 	require.ErrorIs(t, err2(w.seats.Apply(ctx, w.org, made.GRN, w.owner, 1)), registration.ErrTooManyRegistrations)
-	require.NoError(t, err2(w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.sender, 1)))
+	require.NoError(t, err2(w.seats.Ask(ctx, w.org, made.GRN, w.admin, w.sender, 1, nil)))
 	execSQL(t, w.pool, `INSERT INTO bot_seats (grn, org_grn, state, version, instructions_shown)
 		SELECT 'grn:seatbounds/iam/seat/many' || n, $1, 'open', 1, true FROM generate_series(1, $2) n`, w.org.String(), seat.MaxSeats-2)
 	w.make(t)
@@ -687,9 +687,9 @@ func TestBotSeat_HoldsItsBounds(t *testing.T) {
 	// What members apply for takes no seat until it is approved.
 	applied, err := w.seats.ApplyNew(ctx, w.org, w.sender, seatTerms)
 	require.NoError(t, err)
-	require.ErrorIs(t, err2(w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 1)), seat.ErrTooMany)
+	require.ErrorIs(t, err2(w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 1, nil)), seat.ErrTooMany)
 	execSQL(t, w.pool, `DELETE FROM bot_seats WHERE grn = 'grn:seatbounds/iam/seat/many1'`)
-	require.NoError(t, err2(w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 1)))
+	require.NoError(t, err2(w.seats.Approve(ctx, w.org, w.admin, applied.Request.ID, 1, nil)))
 	execSQL(t, w.pool, `INSERT INTO bot_seats (grn, org_grn, state, version, instructions_shown, provisional)
 		SELECT 'grn:seatbounds/iam/seat/asked' || n, $1, 'applied', 1, false, true FROM generate_series(1, $2) n`, w.org.String(), seat.MaxApplications-registration.MaxOpen)
 	require.ErrorIs(t, err2(w.seats.ApplyNew(ctx, w.org, w.sender, seatTerms)), seat.ErrTooManyApplications)

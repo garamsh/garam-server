@@ -14,9 +14,13 @@ import (
 )
 
 // Ask implements seat.Store.
-func (s *Store) Ask(ctx context.Context, org, address, by, member grn.GRN, version int) (out seat.Seat, err error) {
+func (s *Store) Ask(ctx context.Context, org, address, by, member grn.GRN, version int, rights []string) (out seat.Seat, err error) {
 	err = s.step(ctx, org, func(t step) error {
-		if _, err := t.begin(ctx, seat.Ask, address, by, member, version); err != nil {
+		id, err := t.begin(ctx, seat.Ask, address, by, member, version)
+		if err != nil {
+			return err
+		}
+		if err := t.confirm(ctx, address.String(), id, rights); err != nil {
 			return err
 		}
 		out, err = get(ctx, t.q, org, address.String())
@@ -113,7 +117,7 @@ func (s *Store) ApplyNew(ctx context.Context, org, member grn.GRN, terms seat.Te
 }
 
 // Approve implements seat.Store.
-func (s *Store) Approve(ctx context.Context, org, by grn.GRN, request string, version int) (out seat.Seat, err error) {
+func (s *Store) Approve(ctx context.Context, org, by grn.GRN, request string, version int, rights []string) (out seat.Seat, err error) {
 	err = s.step(ctx, org, func(t step) error {
 		q, held, err := t.request(ctx, request, seat.ByMember, grn.GRN{}, version)
 		if err != nil {
@@ -140,9 +144,13 @@ func (s *Store) Approve(ctx context.Context, org, by grn.GRN, request string, ve
 		if err := t.q.AgreeTo(ctx, db.AgreeToParams{KeeperGrn: text(by.String()), Grn: held.Grn}); err != nil {
 			return pgxerr.Classify(err, "agree to the seat", nil, nil)
 		}
-		if _, err := t.open(ctx, seat.ByOrganization, "approved", by, db.OpenRequestParams{
+		id, err := t.open(ctx, seat.ByOrganization, "approved", by, db.OpenRequestParams{
 			SeatGrn: held.Grn, MemberGrn: q.MemberGrn, Version: q.Version, ByGrn: text(by.String()), BotGrn: q.BotGrn,
-		}); err != nil {
+		})
+		if err != nil {
+			return err
+		}
+		if err := t.confirm(ctx, held.Grn, id, rights); err != nil {
 			return err
 		}
 		out, err = get(ctx, t.q, org, held.Grn)
@@ -283,6 +291,12 @@ func (t step) fill(ctx context.Context, member grn.GRN, request string, a seat.A
 	}
 	if err := t.q.Fill(ctx, db.FillParams{BotGrn: text(bot.String()), PcID: text(a.PC.ID), PcName: text(a.PC.Name), Grn: held.Grn}); err != nil {
 		return "", pgxerr.Classify(err, "fill seat", nil, nil)
+	}
+	if err := t.give(ctx, q, bot, a.May); err != nil {
+		return "", err
+	}
+	if err := t.q.GiveMail(ctx, db.GiveMailParams{SeatGrn: held.Grn, BotGrn: bot.String()}); err != nil {
+		return "", pgxerr.Classify(err, "give the bot what waited", nil, nil)
 	}
 	return bot.String(), t.move(ctx, db.MoveParams{
 		SeatGrn: held.Grn, What: "accepted", Version: number(q.Version), RequestID: text(q.ID), BotGrn: text(bot.String()),

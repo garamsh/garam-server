@@ -219,6 +219,9 @@ type Acceptance struct {
 	Isolation registration.Isolation
 	// AI is nil where the PC did not tell it.
 	AI *registration.AI
+	// May names the entries confirmed with the request that whoever
+	// confirmed them may give now. The rest is left out.
+	May []string
 }
 
 // ValidateTerms refuses terms past the bounds.

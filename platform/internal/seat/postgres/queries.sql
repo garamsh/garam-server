@@ -203,3 +203,152 @@ FROM page p
     LEFT JOIN bot_seat_requests q ON q.id = p.id
     LEFT JOIN users qu ON qu.grn = q.member_grn
 ORDER BY p.at DESC, p.id DESC;
+
+-- name: Rights :many
+-- What the next bot of a seat may be given, or what was confirmed with
+-- the requests named and left out. `there` says whether it is still
+-- something that can be given, and `name` what it is called, but for a
+-- page, whose title is sealed.
+SELECT r.seat_grn::text AS seat_grn, r.id::text AS id, r.kind::text AS kind, r.resource::text AS resource, r.role::text AS role,
+       coalesce(g.name, p.name, o.name, '')::text AS name,
+       (r.kind = 'policy' OR coalesce(g.grn, p.grn, o.grn, c.name, n.id::text) IS NOT NULL)::boolean AS there
+FROM (SELECT l.seat_grn, l.id, l.kind, l.resource, l.role FROM bot_seat_rights l WHERE l.seat_grn = @list_of::text
+      UNION ALL
+      SELECT q.seat_grn, x.right_id, x.kind, x.resource, x.role
+      FROM bot_seats s JOIN bot_seat_requests q ON q.seat_grn = s.grn AND q.bot_grn = s.bot_grn AND q.ended_as = 'accepted'
+          JOIN bot_seat_request_rights x ON x.request_id = q.id AND x.left_out
+      WHERE s.grn = ANY(@left_out_of::text[])
+      UNION ALL
+      SELECT q.seat_grn, x.right_id, x.kind, x.resource, x.role
+      FROM bot_seat_requests q JOIN bot_seat_request_rights x ON x.request_id = q.id
+      WHERE q.id = @confirmed_with::text) r
+    LEFT JOIN groups g ON r.kind IN ('team', 'role') AND g.grn = r.resource AND g.org_grn = @org_grn
+    LEFT JOIN projects p ON r.kind IN ('project', 'role') AND p.grn = r.resource AND p.org_grn = @org_grn
+    LEFT JOIN orgs o ON r.kind = 'role' AND o.grn = r.resource AND o.grn = @org_grn
+    LEFT JOIN connections c ON r.kind = 'app_connection' AND c.org_grn = @org_grn AND c.name = r.resource
+    LEFT JOIN cowork_nodes n ON r.kind = 'page' AND n.org_grn = @org_grn AND n.id::text = r.resource AND n.trashed_at IS NULL
+ORDER BY r.kind, 6, r.resource, r.role;
+
+-- name: UnreadBot :one
+SELECT coalesce(unread_bot, '')::text AS bot FROM bot_seats WHERE org_grn = @org_grn AND grn = @grn;
+
+-- name: ReadBot :execrows
+-- That the policies naming the bot that left are on the list now.
+UPDATE bot_seats SET unread_bot = NULL WHERE grn = @grn AND unread_bot = @bot::text;
+
+-- name: DropRolesOfBot :exec
+DELETE FROM bot_seat_rights WHERE seat_grn = @seat_grn AND from_bot AND kind IN ('role', 'policy');
+
+-- name: PutRight :one
+INSERT INTO bot_seat_rights (seat_grn, kind, resource, role, from_bot)
+VALUES (@seat_grn, @kind, @resource, @role, @from_bot)
+ON CONFLICT (seat_grn, kind, resource, role) DO UPDATE SET from_bot = bot_seat_rights.from_bot AND EXCLUDED.from_bot
+RETURNING id;
+
+-- name: DropRight :exec
+DELETE FROM bot_seat_rights WHERE seat_grn = @seat_grn AND id = @id;
+
+-- name: DropConfirmed :exec
+-- What an administrator takes off the list is given with no request
+-- that waits either.
+DELETE FROM bot_seat_request_rights x USING bot_seat_requests q
+WHERE q.id = x.request_id AND q.seat_grn = @seat_grn AND q.ended_at IS NULL AND x.right_id = @right_id;
+
+-- name: Confirm :exec
+INSERT INTO bot_seat_request_rights (request_id, right_id, kind, resource, role)
+SELECT @request_id::text, r.id, r.kind, r.resource, r.role FROM bot_seat_rights r
+WHERE r.seat_grn = @seat_grn AND r.id = ANY(@ids::text[]);
+
+-- name: LeaveOut :exec
+UPDATE bot_seat_request_rights SET left_out = true WHERE request_id = @request_id AND right_id = @right_id;
+
+-- name: GiveTeam :execrows
+INSERT INTO group_members (group_grn, member_grn)
+SELECT g.grn, @bot_grn::text FROM groups g WHERE g.org_grn = @org_grn AND g.grn = @grn
+ON CONFLICT DO NOTHING;
+
+-- name: GiveProject :execrows
+INSERT INTO project_members (project_grn, member_grn)
+SELECT p.grn, @bot_grn::text FROM projects p WHERE p.org_grn = @org_grn AND p.grn = @grn
+ON CONFLICT DO NOTHING;
+
+-- name: GiveConnection :execrows
+INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
+SELECT c.org_grn, c.name, @bot_grn::text FROM connections c WHERE c.org_grn = @org_grn AND c.name = @name
+ON CONFLICT DO NOTHING;
+
+-- name: GiveRole :exec
+INSERT INTO bot_seat_roles (policy_id, request_id, right_id, org_grn, bot_grn, resource, role, by_grn)
+VALUES (@policy_id, @request_id, @right_id, @org_grn, @bot_grn, @resource, @role, @by_grn);
+
+-- name: RolesDue :many
+-- The roles of a bot, or those anybody waits for since before a time,
+-- that the policy service is still to be told.
+SELECT policy_id, org_grn, bot_grn, resource, role, by_grn FROM bot_seat_roles
+WHERE (@bot_grn::text = '' OR bot_grn = @bot_grn) AND made_at <= @before
+ORDER BY made_at, policy_id
+LIMIT @max;
+
+-- name: RoleTold :one
+DELETE FROM bot_seat_roles WHERE policy_id = @policy_id RETURNING request_id, right_id;
+
+-- name: Waiting :many
+-- What waits for the next bot of each seat, and the open tasks of the
+-- one in it.
+SELECT s.grn AS seat_grn, count(m.id) AS messages, min(m.created_at)::timestamptz AS since,
+       (SELECT count(*) FROM cowork_task_people p
+            JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
+            JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = s.org_grn
+        WHERE p.who_grn = s.bot_grn) AS tasks
+FROM bot_seats s LEFT JOIN bot_seat_mail m ON m.seat_grn = s.grn
+WHERE s.grn = ANY(@seats::text[])
+GROUP BY s.grn;
+
+-- name: Writers :many
+-- Who wrote what waits at each seat, whoever has waited longest first.
+SELECT w.seat_grn, w.who::text AS who, cowork_name(w.who)::text AS name FROM (
+    SELECT f.*, row_number() OVER (PARTITION BY f.seat_grn ORDER BY f.since, f.who) AS place FROM (
+        SELECT m.seat_grn, coalesce(m.person_grn, m.from_bot_grn) AS who, min(m.created_at) AS since
+        FROM bot_seat_mail m WHERE m.seat_grn = ANY(@seats::text[]) GROUP BY 1, 2) f) w
+WHERE w.place <= @max::bigint
+ORDER BY w.seat_grn, w.place;
+
+-- name: SeatForMail :one
+-- Holds who is in a seat until the mail for it is stored.
+SELECT coalesce(bot_grn, '')::text AS bot FROM bot_seats WHERE org_grn = @org_grn AND grn = @grn FOR SHARE;
+
+-- name: CountMail :one
+SELECT count(*) FROM bot_seat_mail WHERE seat_grn = @seat_grn;
+
+-- name: PutMail :one
+INSERT INTO bot_seat_mail (seat_grn, person_grn, from_bot_grn, body)
+VALUES (@seat_grn, sqlc.narg('person_grn'), sqlc.narg('from_bot_grn'), @body)
+RETURNING id, created_at;
+
+-- name: MailOf :many
+-- What a person or a bot wrote that waits at an organization's seats.
+SELECT m.id, m.seat_grn, m.body, m.created_at FROM bot_seat_mail m JOIN bot_seats s ON s.grn = m.seat_grn
+WHERE s.org_grn = @org_grn
+  AND (m.person_grn = @writer::text OR m.from_bot_grn = @writer)
+  AND (sqlc.narg('after')::timestamptz IS NULL OR (m.created_at, m.id) > (sqlc.narg('after')::timestamptz, @after_id::text))
+ORDER BY m.created_at, m.id
+LIMIT @max;
+
+-- name: TakeMail :execrows
+DELETE FROM bot_seat_mail WHERE id = @id AND seat_grn = @seat_grn AND coalesce(person_grn, from_bot_grn) = @writer::text;
+
+-- name: MailGiven :one
+-- Whether a bot of the seat has been given the piece the writer wrote.
+SELECT EXISTS (SELECT 1 FROM registered_bot_mail m JOIN registered_bots b ON b.grn = m.bot_grn
+    WHERE m.id = @id AND b.seat_grn = @seat_grn::text AND coalesce(m.person_grn, m.from_bot_grn) = @writer::text)::boolean AS given;
+
+-- name: GiveMail :exec
+-- What waited is the new bot's, with the time it was written.
+WITH taken AS (DELETE FROM bot_seat_mail WHERE seat_grn = @seat_grn RETURNING *)
+INSERT INTO registered_bot_mail (id, bot_grn, person_grn, from_bot_grn, direction, body, created_at)
+SELECT t.id, @bot_grn::text, t.person_grn, t.from_bot_grn, 'in', t.body, t.created_at FROM taken t;
+
+-- name: Confirmer :one
+-- Who confirmed what goes with a request of the member's that waits.
+SELECT q.seat_grn, coalesce(q.by_grn, '')::text AS by_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn
+WHERE q.id = @id AND s.org_grn = @org_grn AND q.member_grn = @member_grn;

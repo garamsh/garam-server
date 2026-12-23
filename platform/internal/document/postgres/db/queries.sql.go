@@ -4016,6 +4016,30 @@ func (q *Queries) PageManaged(ctx context.Context, id pgtype.UUID) (bool, error)
 	return exists, err
 }
 
+const pageToGive = `-- name: PageToGive :one
+SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
+       (SELECT count(*) FROM cowork_shares s WHERE s.node_id = n.id) AS shares
+FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = $2 FOR UPDATE
+`
+
+type PageToGiveParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type PageToGiveRow struct {
+	Kind    string
+	Trashed bool
+	Shares  int64
+}
+
+func (q *Queries) PageToGive(ctx context.Context, arg PageToGiveParams) (PageToGiveRow, error) {
+	row := q.db.QueryRow(ctx, pageToGive, arg.OrgGrn, arg.ID)
+	var i PageToGiveRow
+	err := row.Scan(&i.Kind, &i.Trashed, &i.Shares)
+	return i, err
+}
+
 const pagesPastHistory = `-- name: PagesPastHistory :many
 SELECT DISTINCT u.node_id FROM cowork_live_updates u
 WHERE u.at < clock_timestamp() - $1::double precision * interval '1 second' AND u.node_id > $2

@@ -1149,3 +1149,8 @@ SELECT n.id, n.title, n.title_sealed, n.key_version
 FROM cowork_nodes n
 WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL
   AND (n.reserved IS NOT NULL OR NOT EXISTS (SELECT 1 FROM up WHERE up.page = n.id AND up.in_memory));
+
+-- name: PageToGive :one
+SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
+       (SELECT count(*) FROM cowork_shares s WHERE s.node_id = n.id) AS shares
+FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = @id FOR UPDATE;
