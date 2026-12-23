@@ -11,6 +11,7 @@ export const shellEn = {
   "shell.closeSidebar": "Close the sidebar",
   "shell.search": "Find",
   "shell.switchOrg": "{name}, switch organization",
+  "shell.openNewTab": "Open in a new tab",
   "shell.settings": "Display settings",
   "shell.theme": "Theme",
   "shell.theme.system": "System",
