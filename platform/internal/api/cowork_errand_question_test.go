@@ -52,7 +52,9 @@ func (s *botCowork) AnswerOwner(_ context.Context, e document.Errand, _ string, 
 func (s *botCowork) PageTitles(_ context.Context, _ grn.GRN, ids []string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, id := range ids {
-		out[id] = s.nodes[id].Title
+		if n, there := s.nodes[id]; there {
+			out[id] = n.Title
+		}
 	}
 	return out, nil
 }
@@ -222,8 +224,17 @@ func TestErrandQuestion_ThePagesAndTheirReadersAreToldToTheOwnerAlone(t *testing
 	}
 	hidden := docGRN(e.f.slug, e.other)
 	e.f.probe = func(q policydecision.Question) bool { return q.Resource != hidden }
-	assert.Equal(t, []apigen.CoworkErrandPage{{Id: e.other}}, *see(e.f.member).Pages, "a page its owner may read no more has no title")
+	unreadable := []apigen.CoworkErrandPage{{Id: e.other, Unreadable: new(true)}}
+	assert.Equal(t, unreadable, *see(e.f.member).Pages, "a page its owner may read no more has no title")
 	e.f.probe = nil
+	page := e.store.nodes[e.other]
+	untitled := page
+	untitled.Title = ""
+	e.store.nodes[e.other] = untitled
+	assert.Equal(t, []apigen.CoworkErrandPage{{Id: e.other}}, *see(e.f.member).Pages, "one with no title is theirs to let")
+	delete(e.store.nodes, e.other)
+	assert.Equal(t, unreadable, *see(e.f.member).Pages, "one that is gone is not")
+	e.store.nodes[e.other] = page
 
 	e.asking(document.ErrandQuestion{Kind: document.ErrandAsksCopy, Skill: "review", Length: 40})
 	assert.Equal(t, "review", *see(e.f.member).Skill)

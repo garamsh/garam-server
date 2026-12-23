@@ -255,7 +255,12 @@ func (v taskViewer) errandQuestion(e document.Errand) *apigen.CoworkErrandQuesti
 	if len(q.Pages) > 0 {
 		pages := make([]apigen.CoworkErrandPage, 0, len(q.Pages))
 		for _, p := range q.Pages {
-			pages = append(pages, apigen.CoworkErrandPage{Id: p.Page, Title: v.titles[docOf(e.Org, p.Page)]})
+			title, reads := v.titles[docOf(e.Org, p.Page)]
+			page := apigen.CoworkErrandPage{Id: p.Page, Title: title}
+			if !reads {
+				page.Unreadable = new(true)
+			}
+			pages = append(pages, page)
 		}
 		readers := []apigen.CoworkErrandReader{}
 		for _, who := range readersOf(*q) {

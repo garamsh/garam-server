@@ -707,14 +707,15 @@ it is deleted too. A `return` ends the errand.
 **What the bot asks its owner**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
 decisions 14 and 15). A run asks with `askMyOwner`, a question, a page
-the errand may not read or the running of a skill on another task, and
-hands back with `handBackToMyOwner`; garam asks by itself where a write
-or a new run would tell what was read to who may not read it. The errand
-is `asking` from then on and its run is over. Whoever reads the task
-reads the words, so they are held to what was read as a write is. The
-page, its title, who would come to read it and the skill are the
-owner's alone, and that the owner may not read a page asked for is told
-to them and to no bot. `cowork_errand_questions` holds each question and
+the errand may not read or a write that copies its instructions or a
+skill, and hands back with `handBackToMyOwner`; garam asks by itself
+where a write or a new run would tell what was read to who may not read
+it. The errand is `asking` from then on and its run is over. Whoever
+reads the task reads the words, so they are held to what was read as a
+write is. The page, its title, who would come to read it and the skill
+are the owner's alone, and that the owner may not read a page asked for
+is told to them, as `unreadable`, and to no bot.
+`cowork_errand_questions` holds each question and
 `cowork_errand_answers` its one answer, both sealed.
 
 `answerErrandQuestion` is served to the owner's own session and to no
@@ -724,9 +725,10 @@ those readers by that errand; pages that were read are let in that
 conversation. A reader who is not among them has the owner asked again,
 and nothing is let once the errand is over. Letting the whole
 organization have a page holds for whoever joins it, and for no bot of
-it by itself. `start_over` has the next run begin a new conversation.
-A task's `mayErrand` says `not_assignee` before any other reason, then
-`off`, then `forbidden`.
+it by itself. `cowork_errand_events` keeps each `let` with its page and
+its readers after the page is gone. `start_over` has the next run begin
+a new conversation. A task's `mayErrand` says `not_assignee` before any
+other reason, then `off`, then `forbidden`.
 
 ### A person's lists of every organization
 

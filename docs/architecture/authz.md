@@ -1267,10 +1267,10 @@ decides where each part is read.
   what the owner let that errand have, for the readers they were shown.
   The owner answers in their own session, and is asked
   `iam:document.read` and `iam:document.errand` of a page they let it
-  read. The platform compares them by the pages' shares, lists and links. Where
-  the organization has an active permit or guardrail that is no page's
-  share, the platform asks for each reader, 1,000 at most, and where
-  there are more no page is covered. It learns of one by
+  read. The platform compares them by the pages' shares, lists and
+  links. Where the organization has an active permit or guardrail that
+  is no page's share, the platform asks for each reader, 1,000 at most,
+  and where there are more no page is covered. It learns of one by
   `AnyPolicyDecides`, a yes or a no that the policy service gives the
   platform alone and that no route passes on.
 - **Decided, not built: what lets a bot manage other bots**

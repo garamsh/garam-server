@@ -130,8 +130,8 @@ const ErrandUnsettled = "unsettled"
 // ErrandAsked is what the policy service answered about pages, asked
 // for the readers of one: of each page, whether it lets all of those
 // read it, and Past who of them it does not, none where there are more
-// than are asked about. Stamp is that of the pages before it was asked, and "" where
-// the answer rests on nothing that stamp tells of.
+// than are asked about. Stamp is that of the pages before it was
+// asked, and "" where the answer rests on nothing that stamp tells of.
 type ErrandAsked struct {
 	Lets  map[string]bool
 	Past  map[string][]string

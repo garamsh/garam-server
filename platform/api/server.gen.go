@@ -4347,8 +4347,11 @@ type CoworkErrandDraft struct {
 type CoworkErrandPage struct {
 	Id string `json:"id"`
 
-	// Title Its title now, empty where its owner may not read it any more.
+	// Title Its title now, empty where it has none and where it is `unreadable`.
 	Title string `json:"title"`
+
+	// Unreadable True where the errand's owner may not read the page or it is not there: `let` to a question of the kind `read` then answers 404. Absent otherwise.
+	Unreadable *bool `json:"unreadable,omitempty"`
 }
 
 // CoworkErrandPress A button of garam's own, never one the bot offers.
@@ -4535,7 +4538,7 @@ type CoworkLiveWriting struct {
 	Until time.Time `json:"until"`
 }
 
-// CoworkMayErrand Whether the caller may have a bot of theirs do the task, and why not: it is not assigned to them, its organization turned errands off, or a policy forbids `iam:document.errand` on it.
+// CoworkMayErrand Whether the caller may have a bot of theirs do the task, and why not: it is not assigned to them, its organization turned errands off, or a policy forbids `iam:document.errand` on it. Where several hold the first of `not_assignee`, `off` and `forbidden`, in that order, is answered.
 type CoworkMayErrand string
 
 // CoworkMeeting defines model for CoworkMeeting.
@@ -5589,7 +5592,7 @@ type CoworkTask struct {
 	// Later Until when the caller put it off; absent where they did not.
 	Later *time.Time `json:"later,omitempty"`
 
-	// MayErrand Whether the caller may have a bot of theirs do the task, and why not: it is not assigned to them, its organization turned errands off, or a policy forbids `iam:document.errand` on it.
+	// MayErrand Whether the caller may have a bot of theirs do the task, and why not: it is not assigned to them, its organization turned errands off, or a policy forbids `iam:document.errand` on it. Where several hold the first of `not_assignee`, `off` and `forbidden`, in that order, is answered.
 	MayErrand *CoworkMayErrand `json:"mayErrand,omitempty"`
 
 	// Moves The moves the caller may make now, `assign` where they may write the page.
