@@ -975,8 +975,16 @@ describe("the menu's Inbox row", () => {
     answerTasks([coworkTask({ page: "p-1", title: "Review" })]);
     renderSidebar("member");
 
-    const count = await screen.findByLabelText("1 waiting for you");
-    expect(count.closest("li")).toHaveTextContent("Inbox");
+    expect(
+      await screen.findByRole("link", { name: /^Inbox ?1 waiting for you$/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("carries none where the server holds no tasks", async () => {
+    renderSidebar("member");
+
+    await new Promise((done) => setTimeout(done, 50));
+    expect(screen.getByRole("link", { name: "Inbox" })).toBeInTheDocument();
   });
 });
 

@@ -1,3 +1,4 @@
+import { openMore } from "@garam/design/teams/context-menu.ts";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -210,6 +211,31 @@ describe("the Cowork row", () => {
     });
     expect(item).toHaveAttribute("href", "/console/orgs/acme/cowork");
     expect(item).toHaveAttribute("target", "_blank");
+  });
+
+  it("opens the row's menu on a right click", async () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <div data-testid="row" onContextMenu={openMore}>
+          <CoworkRowActions />
+        </div>
+      </LocaleProvider>,
+    );
+
+    fireEvent.contextMenu(screen.getByTestId("row"));
+
+    expect(
+      await screen.findByRole("menuitem", { name: "Open in a new tab" }),
+    ).toBeInTheDocument();
   });
 
   it("offers no new page to a caller who may not write", () => {

@@ -17,7 +17,6 @@ import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
 import { Inbox } from "../inbox";
-import { useYoursCount } from "../yours-badge";
 
 // One router for every render, as Next gives.
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {} }));
@@ -431,24 +430,6 @@ describe("the Inbox", () => {
     link.addEventListener("click", (event) => event.preventDefault());
     await userEvent.click(link);
     await waitFor(() => expect(state.bodies).toContainEqual({ ids: ["n1"] }));
-  });
-});
-
-describe("the menu's number", () => {
-  function Yours() {
-    return <p>{useYoursCount() ?? "none"}</p>;
-  }
-
-  it("is the count of the person's turn", async () => {
-    answerTasks(tasks());
-    draw(<Yours />);
-    expect(await screen.findByText("1")).toBeInTheDocument();
-  });
-
-  it("is none where the server holds no tasks", async () => {
-    draw(<Yours />);
-    await settle();
-    expect(screen.getByText("none")).toBeInTheDocument();
   });
 });
 
