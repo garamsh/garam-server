@@ -12,6 +12,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
@@ -136,7 +137,7 @@ func (i *Issuer) exchangeForBot(ctx context.Context, req ExchangeRequest, sessio
 		return Exchanged{}, errNoProofs
 	}
 	scope := strings.Fields(req.Scope)
-	if !askedActions(req.Audience, scope) {
+	if !askedActions(req.Audience, scope) || req.Errand != "" && !errandScope(scope) {
 		return Exchanged{}, ErrInvalidRequest
 	}
 	if session.Key == "" {
@@ -146,7 +147,8 @@ func (i *Issuer) exchangeForBot(ctx context.Context, req ExchangeRequest, sessio
 	if err != nil {
 		return Exchanged{}, err
 	}
-	if asserted.Key != session.Key || !isGRNOf(asserted.Bot, "bot") || asserted.Bot.Organization == grn.RootOwner {
+	if asserted.Key != session.Key || !isGRNOf(asserted.Bot, "bot") ||
+		(asserted.Bot.Organization == grn.RootOwner) != (req.Errand != "") {
 		return Exchanged{}, ErrInvalidGrant
 	}
 	lifetime := min(signer.MaxDelegationLifetime, session.ExpiresAt.Sub(now)).Truncate(time.Second)
@@ -159,9 +161,18 @@ func (i *Issuer) exchangeForBot(ctx context.Context, req ExchangeRequest, sessio
 		}
 		return Exchanged{}, err
 	}
+	run := 0
+	if req.Errand != "" {
+		if run, err = i.runAtWork(ctx, document.ErrandWord{
+			Owner: session.User.String(), Bot: asserted.Bot.String(), ID: req.Errand, Session: session.ID, Key: asserted.Bound,
+		}); err != nil {
+			return Exchanged{}, err
+		}
+	}
 	issued, err := i.IssueDelegation(ctx, Delegation{
 		Owner: session.User, Bot: asserted.Bot, Audience: req.Audience, Scope: scope,
 		ClientID: session.Name, SessionID: session.ID, KeyThumbprint: asserted.Bound, Lifetime: lifetime,
+		Errand: req.Errand, Run: run,
 	})
 	return issued, refuseNotDelegable(err)
 }

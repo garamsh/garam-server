@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 )
 
@@ -23,17 +24,21 @@ func TestDocumentAccess_AnErrandIsTheAssigneesUnlessAPolicyForbidsIt(t *testing.
 	id := w.page("Ship", "page")["id"].(string)
 	status, task := w.assign("ada", id, w.user("bob").String())
 	require.Equal(t, http.StatusOK, status, task)
-	bot := declarePersonal(t, postgres.New(w.pool), w.user("bob"), "Scout")
-	pick := func(who string) (int, map[string]any) {
+	bots := postgres.New(w.pool)
+	bot := declarePersonal(t, bots, w.user("bob"), "Scout")
+	adas := declarePersonal(t, bots, w.user("ada"), "Clerk")
+	pick := func(who string, bot botrecord.PersonalBot) (int, map[string]any) {
 		return w.as(who, http.MethodPut, tasks+"/"+id+"/errand", map[string]any{
 			"id": uuid.NewString(), "bot": bot.GRN.String(), "over": task["last"].(map[string]any)["id"],
 		})
 	}
-	status, out := pick("ada")
+	status, out := pick("ada", adas)
 	require.Equal(t, http.StatusForbidden, status, out)
 	assert.Equal(t, "cowork.task_party", reason(out))
+	status, out = pick("ada", bot)
+	require.Equal(t, http.StatusNotFound, status, out)
 
-	status, out = pick("bob")
+	status, out = pick("bob", bot)
 	require.Equal(t, http.StatusOK, status, out)
 	assert.NotContains(t, out, "mayErrand")
 	errand := out["errand"].(map[string]any)

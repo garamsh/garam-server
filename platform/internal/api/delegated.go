@@ -39,13 +39,18 @@ func delegatedPresented(r *http.Request) bool {
 // read on this request (ADR-0374 decisions 1 and 2). A refusal after
 // the bot was read is recorded as a refused use of the bot's
 // credential; the caller is told no more than that the token is not
-// accepted.
+// accepted. A personal bot's token stands for its owner, held to the
+// errand it names (ADR-0395 decision 12).
 func (s *Server) delegated(r *http.Request) (*user.User, error) {
 	if s.issuer == nil {
 		return nil, errorx.New(errorx.KindUnavailable, "no bot token is accepted on this listener")
 	}
 	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	accepted, err := s.issuer.AcceptDelegation(r.Context(), r, s.issuer.Identifier()+r.URL.EscapedPath(), token)
+	accepted, err := s.issuer.AcceptErrandOrDelegation(r.Context(), r, s.issuer.Identifier()+r.URL.EscapedPath(), token)
+	var on *user.Errand
+	if err == nil {
+		on, err = s.errandOf(r, accepted)
+	}
 	if err != nil {
 		if !accepted.Bot.IsZero() && s.credentialRecorder != nil {
 			device, _ := grn.Parse(accepted.ClientID)
@@ -54,6 +59,9 @@ func (s *Server) delegated(r *http.Request) (*user.User, error) {
 				errorx.KindOf(err)))
 		}
 		return nil, err
+	}
+	if on != nil {
+		return &user.User{GRN: accepted.Owner, Scope: accepted.Scope, Errand: on}, nil
 	}
 	return &user.User{GRN: accepted.Bot, OnBehalfOf: accepted.Owner, Scope: accepted.Scope,
 		DelegationDevice: accepted.ClientID, DelegationSession: accepted.SessionID,

@@ -62,7 +62,14 @@ func (s *Server) ReportMyRunner(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.RunnerState{Revision: revision, Refused: refused, Errands: false})
+	waits := false
+	if s.cowork != nil {
+		if waits, err = s.cowork.ErrandWaits(r.Context(), u.GRN.String(), report.Runner()); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, apigen.RunnerState{Revision: revision, Refused: refused, Errands: waits})
 }
 
 // runnerBots reads the bots a report names, the last word of each.

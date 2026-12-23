@@ -12,9 +12,4 @@ output-options:
   exclude-operation-ids:
     - answerErrandQuestion
     - askMyOwner
-    - endMyErrandRun
-    - getMyErrand
     - handBackToMyOwner
-    - keepMyErrandRun
-    - listMyErrands
-    - takeMyErrand
