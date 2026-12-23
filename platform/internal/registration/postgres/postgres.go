@@ -275,8 +275,14 @@ func unsent(ctx context.Context, q *db.Queries, p db.SendRegisteredBotMailParams
 // optionalText is s, NULL where empty.
 func optionalText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 
-func (s *Store) Waiting(ctx context.Context, botGRN grn.GRN, max int) ([]registration.Mail, error) {
-	rows, err := s.q.ListWaitingMailOfBot(ctx, db.ListWaitingMailOfBotParams{BotGrn: botGRN.String(), Max: int32(max)})
+func (s *Store) Waiting(ctx context.Context, botGRN grn.GRN, f listfilter.Filter) ([]registration.Mail, error) {
+	after, err := pgxtype.AfterTime(f.After)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListWaitingMailOfBot(ctx, db.ListWaitingMailOfBotParams{
+		BotGrn: botGRN.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list waiting mail", nil, nil)
 	}

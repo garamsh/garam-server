@@ -539,13 +539,16 @@ FROM registered_bot_mail m
 WHERE m.bot_grn = $1 AND m.direction = 'in' AND m.taken_at IS NULL
   AND (EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn)
     OR bot_mail_org(m.from_bot_grn) = bot_mail_org(m.bot_grn))
+  AND ($2::timestamptz IS NULL OR (m.created_at, m.id) > ($2::timestamptz, $3::text))
 ORDER BY m.created_at, m.id
-LIMIT $2
+LIMIT $4
 `
 
 type ListWaitingMailOfBotParams struct {
-	BotGrn string
-	Max    int32
+	BotGrn  string
+	After   pgtype.Timestamptz
+	AfterID string
+	Max     int32
 }
 
 type ListWaitingMailOfBotRow struct {
@@ -559,7 +562,12 @@ type ListWaitingMailOfBotRow struct {
 }
 
 func (q *Queries) ListWaitingMailOfBot(ctx context.Context, arg ListWaitingMailOfBotParams) ([]ListWaitingMailOfBotRow, error) {
-	rows, err := q.db.Query(ctx, listWaitingMailOfBot, arg.BotGrn, arg.Max)
+	rows, err := q.db.Query(ctx, listWaitingMailOfBot,
+		arg.BotGrn,
+		arg.After,
+		arg.AfterID,
+		arg.Max,
+	)
 	if err != nil {
 		return nil, err
 	}

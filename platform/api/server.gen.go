@@ -9448,6 +9448,27 @@ type ListMyOrgMailParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListMyTeamMailParams defines parameters for ListMyTeamMail.
+type ListMyTeamMailParams struct {
+	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
+	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListMyTeamRepliesParams defines parameters for ListMyTeamReplies.
+type ListMyTeamRepliesParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListOrgsParams defines parameters for ListOrgs.
 type ListOrgsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -10279,6 +10300,9 @@ type UpdateGroupJSONRequestBody = GroupPatch
 // PutGroupGrantJSONRequestBody defines body for PutGroupGrant for application/json ContentType.
 type PutGroupGrantJSONRequestBody = GroupGrantPut
 
+// SendTeamMailJSONRequestBody defines body for SendTeamMail for application/json ContentType.
+type SendTeamMailJSONRequestBody = TeamMailBody
+
 // AddGroupMemberJSONRequestBody defines body for AddGroupMember for application/json ContentType.
 type AddGroupMemberJSONRequestBody = MemberRef
 
@@ -10454,6 +10478,9 @@ type ReviseBotSoulJSONRequestBody = BotSoul
 
 // SendSeatMailJSONRequestBody defines body for SendSeatMail for application/json ContentType.
 type SendSeatMailJSONRequestBody = BotMailBody
+
+// ReplyTeamMailJSONRequestBody defines body for ReplyTeamMail for application/json ContentType.
+type ReplyTeamMailJSONRequestBody = BotMailBody
 
 // TransferOrgOwnershipJSONRequestBody defines body for TransferOrgOwnership for application/json ContentType.
 type TransferOrgOwnershipJSONRequestBody = OwnershipTransfer
@@ -10829,6 +10856,12 @@ type ServerInterface interface {
 	// RevokeMySession Revoke one of the signed-in user's sessions.
 	// (DELETE /v1/me/sessions/{session})
 	RevokeMySession(w http.ResponseWriter, r *http.Request, session string)
+	// ListMyTeamMail List the mail of teams that the signed-in person receives and nobody has answered.
+	// (GET /v1/me/team-mail)
+	ListMyTeamMail(w http.ResponseWriter, r *http.Request, params ListMyTeamMailParams)
+	// ListMyTeamReplies List what teams answered the signed-in person.
+	// (GET /v1/me/team-replies)
+	ListMyTeamReplies(w http.ResponseWriter, r *http.Request, params ListMyTeamRepliesParams)
 	// ListOrgs List organizations the caller belongs to.
 	// (GET /v1/orgs)
 	ListOrgs(w http.ResponseWriter, r *http.Request, params ListOrgsParams)
@@ -11346,6 +11379,9 @@ type ServerInterface interface {
 	// DeleteGroupGrant Take a team's role on a resource away. Requires `iam:policy.attach` on the organization.
 	// (DELETE /v1/orgs/{org}/groups/{group}/grants/{resource})
 	DeleteGroupGrant(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug, grantResourceGrn GrantResourceGrn)
+	// SendTeamMail Mail a team at its address. Requires the `member` role, or is a bot of the organization's.
+	// (POST /v1/orgs/{org}/groups/{group}/mail)
+	SendTeamMail(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
 	// ListGroupMembers List a group's members. Requires the `member` role.
 	// (GET /v1/orgs/{org}/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, org Org, groupSlug GroupSlug)
@@ -11771,6 +11807,12 @@ type ServerInterface interface {
 	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/send-events)
 	ListSendEvents(w http.ResponseWriter, r *http.Request, org Org, params ListSendEventsParams)
+	// ReplyTeamMail Answer a piece of a team's mail in the team's name. Requires receiving it.
+	// (POST /v1/orgs/{org}/team-mail/{mail}/reply)
+	ReplyTeamMail(w http.ResponseWriter, r *http.Request, org Org, teamMailId TeamMailId)
+	// TakeTeamMail Take a piece of a team's mail, so that nobody else answers it. Requires receiving it.
+	// (POST /v1/orgs/{org}/team-mail/{mail}/taking)
+	TakeTeamMail(w http.ResponseWriter, r *http.Request, org Org, teamMailId TeamMailId)
 	// TransferOrgOwnership Hand the caller's ownership to another member. Requires `iam:org.delete`.
 	// (POST /v1/orgs/{org}/transfer-ownership)
 	TransferOrgOwnership(w http.ResponseWriter, r *http.Request, org Org)
@@ -13899,6 +13941,111 @@ func (siw *ServerInterfaceWrapper) RevokeMySession(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeMySession(w, r, session)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyTeamMail operation middleware
+func (siw *ServerInterfaceWrapper) ListMyTeamMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyTeamMailParams
+
+	// ------------- Optional query parameter "org" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "org", r.URL.Query(), &params.OnlyOrg, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "org"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyTeamMail(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyTeamReplies operation middleware
+func (siw *ServerInterfaceWrapper) ListMyTeamReplies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyTeamRepliesParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyTeamReplies(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20262,6 +20409,41 @@ func (siw *ServerInterfaceWrapper) DeleteGroupGrant(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// SendTeamMail operation middleware
+func (siw *ServerInterfaceWrapper) SendTeamMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "group" -------------
+	var groupSlug GroupSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &groupSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendTeamMail(w, r, org, groupSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGroupMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListGroupMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -26007,6 +26189,76 @@ func (siw *ServerInterfaceWrapper) ListSendEvents(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ReplyTeamMail operation middleware
+func (siw *ServerInterfaceWrapper) ReplyTeamMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "mail" -------------
+	var teamMailId TeamMailId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mail", r.PathValue("mail"), &teamMailId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mail", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplyTeamMail(w, r, org, teamMailId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeTeamMail operation middleware
+func (siw *ServerInterfaceWrapper) TakeTeamMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "mail" -------------
+	var teamMailId TeamMailId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mail", r.PathValue("mail"), &teamMailId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mail", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeTeamMail(w, r, org, teamMailId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // TransferOrgOwnership operation middleware
 func (siw *ServerInterfaceWrapper) TransferOrgOwnership(w http.ResponseWriter, r *http.Request) {
 
@@ -26767,6 +27019,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/contacts/search", wrapper.SearchContacts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/contacts/lookup", wrapper.LookupContacts)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/contacts/intro", wrapper.PutContactIntro)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/mail", wrapper.SendTeamMail)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/team-mail/{mail}/taking", wrapper.TakeTeamMail)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/team-mail/{mail}/reply", wrapper.ReplyTeamMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/mail", wrapper.SendSeatMail)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.GetGroup)
@@ -26827,6 +27082,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/runner", wrapper.ReportMyRunner)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chats", wrapper.ListMyChats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-mail", wrapper.ListMyTeamMail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-replies", wrapper.ListMyTeamReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.ListRegisteredBots)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots", wrapper.RequestBotRegistration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-registrations", wrapper.ListBotRegistrations)

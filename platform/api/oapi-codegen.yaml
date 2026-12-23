@@ -6,10 +6,3 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # A team's mail is not built: garam answers none of its routes.
-  exclude-operation-ids:
-    - sendTeamMail
-    - takeTeamMail
-    - replyTeamMail
-    - listMyTeamMail
-    - listMyTeamReplies

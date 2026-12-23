@@ -4,7 +4,7 @@ mod fixture;
 
 use cedar_policy::PolicyId;
 use decision::{Outcome, Reason};
-use fixture::{BOT, PEER, RIVAL, World, policy, worker_id, workers};
+use fixture::{BOT, ENG, PEER, RIVAL, World, policy, worker_id, workers};
 
 #[test]
 fn a_bot_sends_inside_its_organization_through_its_worker_link() {
@@ -50,5 +50,32 @@ fn an_organization_narrows_sending_with_a_forbid() {
     );
 
     let control = world.ask(&policies, PEER, "iam:message.send", BOT);
+    assert_eq!(control.outcome, Outcome::Allow);
+}
+
+#[test]
+fn a_bot_mails_a_team_of_its_organization_until_a_forbid_names_the_team() {
+    let world = World::new();
+    let allowed = world.ask(
+        &world.compose(&workers(), &[]),
+        BOT,
+        "iam:message.send",
+        ENG,
+    );
+    assert_eq!(allowed.outcome, Outcome::Allow);
+    assert_eq!(allowed.reasons, vec![Reason::Policy(worker_id(BOT))]);
+
+    let guardrail = policy(
+        "leave-eng-alone",
+        r#"forbid (
+            principal is Iam::Bot,
+            action == Iam::Action::"message.send",
+            resource == Iam::Team::"grn:acme/iam/group/eng"
+        );"#,
+    );
+    let policies = world.compose(&workers(), &[guardrail]);
+    let refused = world.ask(&policies, BOT, "iam:message.send", ENG);
+    assert_eq!(refused.outcome, Outcome::Deny);
+    let control = world.ask(&policies, BOT, "iam:message.send", PEER);
     assert_eq!(control.outcome, Outcome::Allow);
 }

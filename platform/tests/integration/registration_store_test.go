@@ -108,7 +108,7 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 
 	m, err := w.store.Send(ctx, b.GRN, w.sender, "hello")
 	require.NoError(t, err)
-	waiting, err := w.store.Waiting(ctx, b.GRN, registration.MaxMail)
+	waiting, err := w.store.Waiting(ctx, b.GRN, listfilter.Filter{Limit: registration.MaxMail})
 	require.NoError(t, err)
 	require.Len(t, waiting, 1)
 	reply, err := w.store.Reply(ctx, b.GRN, m.ID, "hi back")

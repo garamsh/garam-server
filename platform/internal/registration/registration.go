@@ -221,8 +221,9 @@ type Store interface {
 	// A bot's send is recorded in the transaction that stores it, for
 	// the owner audit.OnBehalfOf marked ctx with (ADR-0106).
 	Send(ctx context.Context, bot, writer grn.GRN, body string) (Mail, error)
-	// Waiting answers the mail the bot has not taken, oldest first.
-	Waiting(ctx context.Context, bot grn.GRN, max int) ([]Mail, error)
+	// Waiting answers the mail the bot has not taken, oldest first, after
+	// the one f names.
+	Waiting(ctx context.Context, bot grn.GRN, f listfilter.Filter) ([]Mail, error)
 	// Take marks the bot's mail taken, once; taking it again changes
 	// nothing.
 	Take(ctx context.Context, bot grn.GRN, id string) error

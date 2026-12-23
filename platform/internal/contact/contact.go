@@ -153,9 +153,9 @@ func isMembersBot(g grn.GRN) bool {
 	return g.ServiceType == registration.ServiceType && strings.HasPrefix(g.Identifier, registration.IdentifierPrefix)
 }
 
-// addressOf is where who is written to: a member's bot at its seat, and
+// AddressOf is where who is written to: a member's bot at its seat, and
 // anybody else at their own GRN.
-func addressOf(who string) string {
+func AddressOf(who string) string {
 	if g, err := grn.Parse(who); err == nil && isMembersBot(g) {
 		return SeatOf(g).String()
 	}
