@@ -64,10 +64,9 @@ export function useOwnAccess(
 }
 
 /**
- * Whether moving a page under `parent` changes who may reach it, which
- * takes the grants of the pages it takes its access from before and
- * after. One that keeps its own takes none, and changes only by leaving
- * or entering what a page above narrows.
+ * Whether moving a page under `parent` changes who may reach it: what
+ * narrows it from above changes, or, for a page with no access of its
+ * own, the grants it takes. Asked before the move.
  */
 export async function moveReaches(
   port: WebCoworkPort,

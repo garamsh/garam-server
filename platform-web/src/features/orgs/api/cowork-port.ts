@@ -267,7 +267,7 @@ export function createCoworkPort(
   ) {
     const { shares } = taken(await reads.getSharing(org, id));
     const held = new Map(shares.map((s) => [s.recipient, s.pageOnly]));
-    shared.delete(id);
+    shared.clear();
     taken(
       await writes.setPageShares(org, id, {
         shares: grants.map(({ who, role }) => ({
@@ -278,7 +278,7 @@ export function createCoworkPort(
         ...(listedOnly !== undefined && { listedOnly }),
       }),
     );
-    shared.delete(id);
+    shared.clear();
   }
 
   const changeSheet: WebCoworkPort["changeSheet"] = async (id, change) => {

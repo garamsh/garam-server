@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { CoworkRowActions } from "@/app/console/_components/cowork/row-actions";
@@ -82,60 +82,72 @@ describe("moving a page in the tree", () => {
 });
 
 describe("moving a page that keeps access of its own", () => {
-  it("says who reaches it changes once out from under a restricted page", async () => {
-    server.use(
-      // The page above is not the mover's to read.
-      http.get(`${BASE}/nodes/p-private/sharing`, () =>
-        HttpResponse.json({}, { status: 403 }),
-      ),
-      http.get(`${BASE}/nodes/p-plan/sharing`, () =>
-        HttpResponse.json({
-          shares: [],
-          recipients: [],
-          listedOnly: false,
-          listedAbove: "p-private",
+  it.each([
+    ["takes it from above", false],
+    ["narrows itself too", true],
+  ])(
+    "says who reaches a page that %s changes once out from under a restricted one",
+    async (_, listedOnly) => {
+      // Once moved, nothing above narrows it, and the reads answer late.
+      let moved = false;
+      server.use(
+        // The page above is not the mover's to read.
+        http.get(`${BASE}/nodes/p-private/sharing`, () =>
+          HttpResponse.json({}, { status: 403 }),
+        ),
+        http.get(`${BASE}/nodes/p-plan/sharing`, async () => {
+          await delay(50);
+          return HttpResponse.json({
+            shares: [],
+            recipients: [],
+            listedOnly,
+            ...(!moved && { listedAbove: "p-private" }),
+          });
         }),
-      ),
-      http.post(`${BASE}/pages/p-plan/move`, () => HttpResponse.json(PLAN)),
-    );
-    render(
-      <LocaleProvider locale="en">
-        <ReportShellCowork
-          org="acme"
-          tree={[
-            PRIVATE,
-            {
-              ...PLAN,
-              parent: "p-private",
-              access: { role: "manage", own: true },
-            },
-          ]}
-          pins={[]}
-          people={[
-            { id: BOB, name: "Bob", bot: false, you: true, owner: false },
-          ]}
-          teams={[]}
-          timeZone="Asia/Seoul"
-          mayWrite
-        />
-        <CoworkColumn />
-        <Toasts />
-      </LocaleProvider>,
-    );
-    fireEvent.keyDown(
-      await screen.findByRole("treeitem", { name: /Private/ }),
-      { key: "ArrowRight" },
-    );
+        http.post(`${BASE}/pages/p-plan/move`, () => {
+          moved = true;
+          return HttpResponse.json(PLAN);
+        }),
+      );
+      render(
+        <LocaleProvider locale="en">
+          <ReportShellCowork
+            org="acme"
+            tree={[
+              PRIVATE,
+              {
+                ...PLAN,
+                parent: "p-private",
+                access: { role: "manage", own: true },
+              },
+            ]}
+            pins={[]}
+            people={[
+              { id: BOB, name: "Bob", bot: false, you: true, owner: false },
+            ]}
+            teams={[]}
+            timeZone="Asia/Seoul"
+            mayWrite
+          />
+          <CoworkColumn />
+          <Toasts />
+        </LocaleProvider>,
+      );
+      fireEvent.keyDown(
+        await screen.findByRole("treeitem", { name: /Private/ }),
+        { key: "ArrowRight" },
+      );
 
-    fireEvent.keyDown(await screen.findByRole("treeitem", { name: /Plan/ }), {
-      key: "ArrowLeft",
-      altKey: true,
-    });
+      fireEvent.keyDown(await screen.findByRole("treeitem", { name: /Plan/ }), {
+        key: "ArrowLeft",
+        altKey: true,
+      });
 
-    expect(
-      await screen.findByText(en["cowork.w.moveChangesAccess"]),
-    ).toBeInTheDocument();
-  });
+      expect(
+        await screen.findByText(en["cowork.w.moveChangesAccess"]),
+      ).toBeInTheDocument();
+    },
+  );
 });
 
 describe("a row of the tree", () => {
