@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -111,6 +112,14 @@ type Turns interface {
 	// garam answered with a notice takes the bot's answer after it. A
 	// turn the bot was not handed is ErrNoTurn.
 	ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (Reply, bool, error)
+	// Forgets answers a page of the names of the bot's deleted
+	// conversations it has not acknowledged, the oldest first, and the
+	// token of the next page, nil on the last (ADR-0413). p's cursor is
+	// one a page of this list answered; another is listfilter.ErrToken.
+	Forgets(ctx context.Context, bot grn.GRN, p listfilter.Page) ([]string, *string, error)
+	// Forgot takes the name conversation off the bot's list; one not on
+	// it is no error.
+	Forgot(ctx context.Context, bot grn.GRN, conversation string) error
 }
 
 // Admit answers whether a turn's sender may still chat with the bot as
@@ -121,7 +130,8 @@ type Admit func(ctx context.Context, t Turn) (bool, error)
 type Orphans interface {
 	// EndOrphanedTurns completes open turns whose bot has no live
 	// declaration in the turn's organization, each answered with
-	// NoticeUnanswered.
+	// NoticeUnanswered, and drops the names kept to be forgotten by a
+	// bot that asks no more.
 	EndOrphanedTurns(ctx context.Context) error
 }
 

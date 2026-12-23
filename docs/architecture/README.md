@@ -3183,3 +3183,7 @@ ADRs:
   received it; a bot that writes must be able to read the bot that would
   receive; supersedes in part 0394 (decisions 8, 10 and 16); accepted,
   built
+- [0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md)
+  — a chat is named and archived per person and deleted in one
+  transaction, and the conversation's name is kept until the bot says it
+  forgot; the server's side of garam ADR-0413; accepted

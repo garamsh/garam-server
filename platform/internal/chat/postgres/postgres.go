@@ -130,6 +130,9 @@ func (s *Store) Post(ctx context.Context, org grn.GRN, sender string, toGroup bo
 	if err != nil {
 		return chat.Message{}, pgxerr.Classify(err, "post message", nil, nil)
 	}
+	if err := unarchive(ctx, q, org.String(), sender, d.To); err != nil {
+		return chat.Message{}, err
+	}
 	if err := addTurn(ctx, q, org, sender, d.To, row.ID, row.Seq.Int64); err != nil {
 		return chat.Message{}, err
 	}
@@ -179,7 +182,7 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p lis
 	page.Conversations = make([]chat.Conversation, 0, len(rows))
 	for _, r := range rows {
 		c := chat.Conversation{
-			With: r.WithGrn, IsGroup: r.IsGroup, Unread: int(r.Unread),
+			With: r.WithGrn, IsGroup: r.IsGroup, Unread: int(r.Unread), Name: r.Name, Archived: r.Archived,
 			Place: listfilter.Cursor{Key: strconv.FormatInt(r.LastSeq, 10), ID: r.WithGrn},
 		}
 		if r.LastID.Valid {
@@ -205,7 +208,7 @@ func (s *Store) Parties(ctx context.Context, org grn.GRN, with []string) (map[st
 	}
 	out := make(map[string]chat.Party, len(names))
 	for _, n := range names {
-		out[n.Grn] = chat.Party{Name: n.Name}
+		out[n.Grn] = chat.Party{Name: n.Name, Gone: n.Gone}
 	}
 	for _, t := range teams {
 		p := out[t.MemberGrn]
@@ -240,6 +243,106 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 		})
 	}
 	return page, nil
+}
+
+// SetSettings implements chat.Store. The organization's chat is locked,
+// so no setting is left of a chat deleted meanwhile.
+func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, set chat.Settings) error {
+	return s.inTx(ctx, "set chat settings", func(q *db.Queries) error {
+		if err := q.LockOrgChat(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+		}
+		had, err := q.HasDirectChat(ctx, db.HasDirectChatParams{OrgGrn: org.String(), Me: me, Peer: with})
+		if err != nil {
+			return pgxerr.Classify(err, "read direct chat", nil, nil)
+		}
+		if !had {
+			had, err = q.InGroup(ctx, db.InGroupParams{OrgGrn: org.String(), GroupGrn: with, Who: me})
+			if err != nil {
+				return pgxerr.Classify(err, "read group membership", nil, nil)
+			}
+		}
+		if !had {
+			return chat.ErrNoChat
+		}
+		params := db.SetChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: with}
+		if set.Name != nil {
+			params.Name = pgtype.Text{String: *set.Name, Valid: true}
+		}
+		if set.Archived != nil {
+			params.Archived = pgtype.Bool{Bool: *set.Archived, Valid: true}
+		}
+		if err := q.SetChatSettings(ctx, params); err != nil {
+			return pgxerr.Classify(err, "keep chat settings", nil, nil)
+		}
+		return nil
+	})
+}
+
+// Delete implements chat.Store. Locks are taken in the order a reply
+// takes them, the chat's turns and then the organization's chat, and
+// the conversation's name is moved after the messages: deleting those
+// waits for a claim in flight, which would otherwise draw a name that
+// outlived the chat.
+func (s *Store) Delete(ctx context.Context, org grn.GRN, me, bot string) error {
+	return s.inTx(ctx, "delete chat", func(q *db.Queries) error {
+		if _, err := q.LockChatTurns(ctx, db.LockChatTurnsParams{OrgGrn: org.String(), BotGrn: bot, PersonGrn: me}); err != nil {
+			return pgxerr.Classify(err, "lock the chat's turns", nil, nil)
+		}
+		if err := q.LockOrgChat(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+		}
+		n, err := q.DeleteDirectChat(ctx, db.DeleteDirectChatParams{OrgGrn: org.String(), Me: me, Peer: bot})
+		if err != nil {
+			return pgxerr.Classify(err, "delete messages", nil, nil)
+		}
+		if n == 0 {
+			return chat.ErrNoChat
+		}
+		if err := q.DeleteChatMarks(ctx, db.DeleteChatMarksParams{OrgGrn: org.String(), Me: me, Peer: bot}); err != nil {
+			return pgxerr.Classify(err, "delete read marks", nil, nil)
+		}
+		if err := q.DeleteChatSettings(ctx, db.DeleteChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: bot}); err != nil {
+			return pgxerr.Classify(err, "delete chat settings", nil, nil)
+		}
+		if err := q.ForgetChatContext(ctx, db.ForgetChatContextParams{OrgGrn: org.String(), BotGrn: bot, PersonGrn: me}); err != nil {
+			return pgxerr.Classify(err, "keep the conversation to forget", nil, nil)
+		}
+		return nil
+	})
+}
+
+// Forgets implements chat.Turns.
+func (s *Store) Forgets(ctx context.Context, bot grn.GRN, p listfilter.Page) ([]string, *string, error) {
+	after, err := seqCursor(p.After, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := s.q.ListChatForgets(ctx, db.ListChatForgetsParams{BotGrn: bot.String(), After: after, Max: int32(p.Filter().Limit)})
+	if err != nil {
+		return nil, nil, pgxerr.Classify(err, "list conversations to forget", nil, nil)
+	}
+	rows, next := listfilter.Cut(rows, p, func(r db.ListChatForgetsRow) listfilter.Cursor {
+		return listfilter.Cursor{Key: strconv.FormatInt(r.Seq, 10), ID: uuid.UUID(r.ContextID.Bytes).String()}
+	})
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = uuid.UUID(r.ContextID.Bytes).String()
+	}
+	return out, next, nil
+}
+
+// Forgot implements chat.Turns. Every name kept is a UUID, so another
+// is on no list.
+func (s *Store) Forgot(ctx context.Context, bot grn.GRN, conversation string) error {
+	u, err := uuid.Parse(conversation)
+	if err != nil {
+		return nil
+	}
+	if err := s.q.DeleteChatForget(ctx, db.DeleteChatForgetParams{BotGrn: bot.String(), ContextID: pgtype.UUID{Bytes: u, Valid: true}}); err != nil {
+		return pgxerr.Classify(err, "take the forgotten conversation off", nil, nil)
+	}
+	return nil
 }
 
 // Read implements chat.Store.
@@ -402,6 +505,9 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 // EndOrphanedTurns implements chat.Orphans, ending at most
 // chat.OrphanBatch turns a call.
 func (s *Store) EndOrphanedTurns(ctx context.Context) error {
+	if err := s.q.DropOrphanedChatForgets(ctx); err != nil {
+		return pgxerr.Classify(err, "drop orphaned chat forgets", nil, nil)
+	}
 	orphans, err := s.q.OrphanedChatTurns(ctx, chat.OrphanBatch)
 	if err != nil {
 		return pgxerr.Classify(err, "read orphaned chat turns", nil, nil)
@@ -490,6 +596,9 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (
 	if err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "post chat reply", nil, nil)
 	}
+	if err := unarchive(ctx, q, t.OrgGrn, bot.String(), t.SenderGrn); err != nil {
+		return chat.Reply{}, false, err
+	}
 	if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: row.ID, ID: pgtype.UUID{Bytes: id, Valid: true}}); err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "keep chat reply", nil, nil)
 	}
@@ -497,6 +606,15 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (
 		return chat.Reply{}, false, pgxerr.Classify(err, "commit chat reply", nil, nil)
 	}
 	return chat.Reply{ID: uuid.UUID(row.ID.Bytes).String(), SentAt: row.SentAt.Time}, true, nil
+}
+
+// unarchive takes the chat of sender and recipient out of the archive,
+// for a message one of them wrote.
+func unarchive(ctx context.Context, q *db.Queries, org, sender, recipient string) error {
+	if err := q.UnarchiveChat(ctx, db.UnarchiveChatParams{OrgGrn: org, Sender: sender, Recipient: recipient}); err != nil {
+		return pgxerr.Classify(err, "unarchive chat", nil, nil)
+	}
+	return nil
 }
 
 // interval is d as Postgres's interval.
