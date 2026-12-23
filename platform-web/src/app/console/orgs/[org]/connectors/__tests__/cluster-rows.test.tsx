@@ -128,9 +128,9 @@ describe("a cluster's row", () => {
     expect(deleted).toBe(0);
 
     await user.type(within(dialog).getByRole("textbox"), fieldBot.name);
-    await expect(
-      user.click(within(dialog).getByRole("button", { name: "Disconnect" })),
-    ).resolves.toBeUndefined();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Disconnect" }),
+    );
 
     await vi.waitFor(() => expect(deleted).toBe(1));
   });
