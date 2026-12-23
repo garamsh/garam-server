@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
-    "@garam/design": "github:garamsh/garam#7e5c3078cbaf09bad37021316b7b4050013bc962&path:/lib/design",
-    "@garam/platform-sdk-ts": "github:garamsh/garam#7e5c3078cbaf09bad37021316b7b4050013bc962&path:/lib/platform-sdk-ts",
+    "@garam/design": "github:garamsh/garam#f20ea558a9e1343affe5fb5954770bfe03019f70&path:/lib/design",
+    "@garam/platform-sdk-ts": "github:garamsh/garam#f20ea558a9e1343affe5fb5954770bfe03019f70&path:/lib/platform-sdk-ts",
     "@novnc/novnc": "1.7.0",
     "@tanstack/react-table": "8.21.3",
     "class-variance-authority": "^0.7.1",
@@ -31,7 +31,7 @@
     "react-dom": "19.2.4",
     "server-only": "^0.0.1",
     "tw-animate-css": "^1.4.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.11.0",
