@@ -25,6 +25,13 @@ export function BotModelUsageCard({
   locale: Locale;
 }) {
   const number = new Intl.NumberFormat(locale);
+  const counted = (
+    word: "requests" | "tokensIn" | "tokensOut" | "limitsReached",
+    count: number,
+  ) =>
+    t(`botModelUsage.${word}.${count === 1 ? "one" : "other"}`, {
+      count: number.format(count),
+    });
   const body = () => {
     if (usage.status === "forbidden") {
       return (
@@ -56,17 +63,15 @@ export function BotModelUsageCard({
               </span>
               <span>
                 {t("botModelUsage.usageLine", {
-                  requests: number.format(line.requests),
-                  input: number.format(line.inputTokens),
-                  output: number.format(line.outputTokens),
+                  requests: counted("requests", line.requests),
+                  input: counted("tokensIn", line.inputTokens),
+                  output: counted("tokensOut", line.outputTokens),
                   refused: number.format(line.refused),
                 })}
               </span>
               {line.limits > 0 && line.lastLimitAt !== undefined && (
                 <span className="text-muted-foreground">
-                  {t("botModelUsage.limitsReached", {
-                    count: number.format(line.limits),
-                  })}{" "}
+                  {counted("limitsReached", line.limits)}{" "}
                   <Time value={line.lastLimitAt} />
                 </span>
               )}
