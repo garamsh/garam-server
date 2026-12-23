@@ -219,6 +219,9 @@ type NodeDraft struct {
 	Properties Properties
 	// Sheet is what the new page says of its children.
 	Sheet *cowork.Sheet
+	// Drawer says the page is made as a drawer, as the node operations
+	// make one with or without a field (garam ADR-0410).
+	Drawer bool
 	// Given is whom the page is shared with for the task its values make
 	// of it.
 	Given Given
@@ -504,7 +507,7 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 	d.Properties = props
 	if d.Sheet != nil {
 		// A draft has no reserved name: only Cowork itself makes those.
-		if err := cowork.CheckDrawer(d.Kind, d.Parent, "", *d.Sheet, nil); err != nil {
+		if err := cowork.CheckDrawer(d.Kind, d.Parent, "", tasked(d.Properties), *d.Sheet, nil); err != nil {
 			return NodeDraft{}, err
 		}
 		if err := d.Sheet.Check(nil); err != nil {
@@ -512,6 +515,15 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 		}
 	}
 	return d, nil
+}
+
+// tasked says whether values make their page a to-do or a schedule.
+func tasked(values Properties) bool {
+	held := make(map[cowork.PropertyID]json.RawMessage, len(values))
+	for id, v := range values {
+		held[cowork.PropertyID(id)] = v
+	}
+	return cowork.Tasked(held)
 }
 
 // checkValues applies a patch of values over cur by the properties
@@ -622,7 +634,7 @@ func ApplySheet(cur Node, in *Node, editor string, sheet cowork.Sheet, version i
 		return Node{}, ErrConflict
 	}
 	sheet = sheet.Keep(cur.Sheet)
-	if err := cowork.CheckDrawer(cur.Kind, cur.Parent, string(cur.Reserved), sheet, cur.Sheet); err != nil {
+	if err := cowork.CheckDrawer(cur.Kind, cur.Parent, string(cur.Reserved), tasked(cur.Properties), sheet, cur.Sheet); err != nil {
 		return Node{}, err
 	}
 	sheet = sheet.AddList(cur.Sheet)

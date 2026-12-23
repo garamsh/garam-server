@@ -588,7 +588,7 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body, File: file,
 		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
 	}
-	made.OwnSheet = d.Sheet != nil && cowork.MadeForOwn(false, nil, *d.Sheet)
+	made.OwnSheet = d.Sheet != nil && !d.Drawer && cowork.MadeForOwn(false, nil, *d.Sheet)
 	var task *document.TaskWrite
 	if start != nil {
 		made, task, err = start(made)
@@ -812,11 +812,11 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			}
 		}
 		if c.Sheet != nil {
-			// A write of a drawer says the page is one.
-			next.OwnSheet = false
 			set, err := document.ApplySheet(next, in, editor, c.Sheet(next.Sheet), next.Version)
 			switch {
 			case err == nil:
+				// A write of a drawer says the page is one.
+				set.OwnSheet = false
 				if err := s.keep(ctx, q, org, next, &set, write{kind: kindSheet}); err != nil {
 					return err
 				}

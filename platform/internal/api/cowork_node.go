@@ -553,7 +553,7 @@ func legacyDraft(body apigen.CoworkNodeDraft, editor, parentID string, parent *d
 		switch *body.Type {
 		case apigen.CoworkDrawerNode:
 			sheet := legacySheet(body.Drawer, nil)
-			d.Sheet = &sheet
+			d.Sheet, d.Drawer = &sheet, true
 		case apigen.CoworkTodoNode:
 			maps.Copy(props, legacyTodoValues(todoOrEmpty(body.Todo)))
 			defaultTodo(props, editor)
