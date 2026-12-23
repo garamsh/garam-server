@@ -72,6 +72,7 @@ func TestCoworkNotices_ACommentsTellPeopleAndBotsBesideThePagesOwn(t *testing.T)
 	assert.Len(t, told(bob, false), 2)
 	require.NoError(t, q.DeleteCommentNotices(ctx, documentdb.DeleteCommentNoticesParams{CommentID: id(comment.ID), AllTold: true}))
 	assert.Equal(t, []string{"assigned "}, kinds(told(bob, false)))
+	assert.Empty(t, told(bob, false)[0].Thread, "a change to the page is of no conversation")
 
 	_, err = l.store.PutCopy(ctx, ada.String(), "n-1", document.CopyWrite{Name: "Diary", Body: "x"})
 	require.NoError(t, err)
@@ -90,6 +91,7 @@ func TestCoworkNotices_ACommentsTellPeopleAndBotsBesideThePagesOwn(t *testing.T)
 	require.Len(t, told(ada, false), 1)
 	assert.Equal(t, "n-1", told(ada, false)[0].Page, "to its owner a copy is their own page")
 	assert.Equal(t, "Diary", told(ada, false)[0].Title)
+	assert.Equal(t, told(ada, false)[0].Comment, told(ada, false)[0].Thread)
 	assert.True(t, told(ada, false)[0].Org.IsZero())
 
 	// A list of every organization asks for one at a time, and for the
@@ -170,9 +172,14 @@ func TestCoworkNotices_ACommentTellsWhomItMentionsAndWhoWroteThere(t *testing.T)
 	fourth := reply(bob, first, "and again")
 	assert.Equal(t, []string{"replied " + fourth, "replied " + third, "replied " + second}, told(ada))
 	assert.Equal(t, []string{"replied " + fourth, "mentioned " + third, "mentioned " + first}, told(bot), "one notice of one comment")
+	ns, err := l.store.Notices(ctx, document.NoticeQuery{Who: bot, Max: 20})
+	require.NoError(t, err)
+	for _, n := range ns {
+		assert.Equal(t, first, n.Thread, "a reply is in the conversation, and what began it is too")
+	}
 	assert.Empty(t, told(bob), "nobody is told of their own")
 
-	_, err := l.store.Comment(ctx, s.on, ada.String(), document.CommentDraft{Body: "ok", Thread: first},
+	_, err = l.store.Comment(ctx, s.on, ada.String(), document.CommentDraft{Body: "ok", Thread: first},
 		document.CommentTelling{Readers: map[string]bool{bob.String(): false, bot.String(): false}})
 	require.NoError(t, err)
 	assert.Empty(t, told(bob), "nor who wrote there and may not read the page")

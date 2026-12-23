@@ -21,6 +21,7 @@ import {
   beginningOf,
   TaskReply,
 } from "@garam/design/cowork/task/task-window.tsx";
+import { partyOf } from "@garam/design/inbox/party.ts";
 import { Button } from "@garam/design/ui/button";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -38,7 +39,6 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { useCoworkEnv } from "../cowork/env";
 import { coworkHref } from "../cowork/links";
-import { partyOf } from "./party";
 import { useTaskComments } from "./task-comments";
 import { useWebTasks } from "./task-env";
 import { usePolled } from "./use-polled";
