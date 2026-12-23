@@ -520,22 +520,49 @@ function Screen({
       reload();
     });
 
-  const addOption = async (of: string | null, prop: string, option: string) => {
+  // A sheet keeps what a page gives the pages inside it and what is its
+  // own apart.
+  type List = "properties" | "ownProperties";
+  const listed =
+    (
+      list: List,
+      change: (defs: WireSheet["properties"]) => WireSheet["properties"] = (
+        defs,
+      ) => defs,
+    ) =>
+    (s: WireSheet): WireSheet => ({
+      ...s,
+      [list]: change(s[list] ?? []),
+    });
+
+  const addOption = async (
+    of: string | null,
+    prop: string,
+    option: string,
+    list: List = "properties",
+  ) => {
     if (!of || isBuiltin(prop)) {
       notify(t("cowork.builtin"));
       return "";
     }
     const made = { id: newId(), name: option, color: "gray" as const };
-    const kept = await onSheet(of, (s) => ({
-      ...s,
-      properties: s.properties.map((p) =>
-        p.id === prop ? { ...p, options: [...(p.options ?? []), made] } : p,
+    const kept = await onSheet(
+      of,
+      listed(list, (defs) =>
+        defs.map((p) =>
+          p.id === prop ? { ...p, options: [...(p.options ?? []), made] } : p,
+        ),
       ),
-    }));
+    );
     return kept ? made.id : "";
   };
 
-  const addProp = async (of: string, prop: string, kind: Kind) => {
+  const addProp = async (
+    of: string,
+    prop: string,
+    kind: Kind,
+    list: List = "properties",
+  ) => {
     const made: PropDef = {
       id: newId(),
       name: prop,
@@ -546,10 +573,10 @@ function Screen({
       }),
     };
     try {
-      const next = await port.changeSheet(of, (s) => ({
-        ...s,
-        properties: [
-          ...s.properties,
+      const next = await port.changeSheet(
+        of,
+        listed(list, (defs) => [
+          ...defs,
           {
             ...made,
             kind,
@@ -558,8 +585,8 @@ function Screen({
               color: "gray" as const,
             })),
           },
-        ],
-      }));
+        ]),
+      );
       if (of === id) live.adopt(next);
     } catch (error) {
       notify(said(error));
@@ -572,26 +599,36 @@ function Screen({
   const changeProp = (
     of: string | null,
     prop: string,
-    change: (s: WireSheet) => WireSheet,
+    change: (defs: WireSheet["properties"]) => WireSheet["properties"],
+    list: List = "properties",
   ) => {
     if (!of || isBuiltin(prop)) {
       notify(t("cowork.builtin"));
       return;
     }
-    void onSheet(of, change);
+    void onSheet(of, listed(list, change));
   };
-  const renameProp = (of: string | null, prop: string, to: string) =>
-    changeProp(of, prop, (s) => ({
-      ...s,
-      properties: s.properties.map((p) =>
-        p.id === prop ? { ...p, name: to } : p,
-      ),
-    }));
-  const removeProp = (of: string | null, prop: string) =>
-    changeProp(of, prop, (s) => ({
-      ...s,
-      properties: s.properties.filter((p) => p.id !== prop),
-    }));
+  const renameProp = (
+    of: string | null,
+    prop: string,
+    to: string,
+    list?: List,
+  ) =>
+    changeProp(
+      of,
+      prop,
+      (defs) => defs.map((p) => (p.id === prop ? { ...p, name: to } : p)),
+      list,
+    );
+  const removeProp = (of: string | null, prop: string, list?: List) =>
+    changeProp(of, prop, (defs) => defs.filter((p) => p.id !== prop), list);
+  // Where the page shown holds a property: its own list, where nothing
+  // above it defines the ID, else what its parent gives it.
+  const listOf = (prop: string): [string | null, List] =>
+    !parentWire?.sheet.properties.some((p) => p.id === prop) &&
+    current.own?.some((p) => p.id === prop)
+      ? [id, "ownProperties"]
+      : [parent, "properties"];
 
   /** Makes a page inside `of`, after the last one there. */
   const createIn = async (of: string | null, title = "") => {
@@ -869,14 +906,28 @@ function Screen({
           showView,
           setValue: (prop, value) => setValue(id, prop, value),
           handTo: (bot) => setValue(id, "assignee", bot),
-          addOption: (prop, option) => addOption(parent, prop, option),
-          // A top page has no page above it to define a property.
-          ...(parent && {
+          addOption: (prop, option) => {
+            const [of, list] = listOf(prop);
+            return addOption(of, prop, option, list);
+          },
+          // A page with nothing above it takes the property for itself
+          // alone, where the server answers it a list of its own.
+          ...((parent || current.own) && {
             addProp: (prop: string, kind: Kind) =>
-              void run(() => addProp(parent, prop, kind)),
+              run(() =>
+                parent
+                  ? addProp(parent, prop, kind)
+                  : addProp(id, prop, kind, "ownProperties"),
+              ).then((made) => !!made),
           }),
-          renameProp: (prop, to) => renameProp(parent, prop, to),
-          removeProp: (prop) => removeProp(parent, prop),
+          renameProp: (prop, to) => {
+            const [of, list] = listOf(prop);
+            renameProp(of, prop, to, list);
+          },
+          removeProp: (prop) => {
+            const [of, list] = listOf(prop);
+            removeProp(of, prop, list);
+          },
           trash,
           // A file page is not duplicated (ADR-0388).
           ...(ownWire.kind !== "file" && { duplicate }),
@@ -978,10 +1029,10 @@ function Screen({
                 });
               },
               moveProp: (prop, before) =>
-                changeProp(id, prop, (s) => {
-                  const moved = s.properties.find((p) => p.id === prop);
-                  if (!moved) return s;
-                  const rest = s.properties.filter((p) => p.id !== prop);
+                changeProp(id, prop, (defs) => {
+                  const moved = defs.find((p) => p.id === prop);
+                  if (!moved) return defs;
+                  const rest = defs.filter((p) => p.id !== prop);
                   // The built-in columns stand first: before one of them
                   // is first of the page's own.
                   const at =
@@ -989,7 +1040,7 @@ function Screen({
                       ? 0
                       : rest.findIndex((p) => p.id === before);
                   rest.splice(at < 0 ? rest.length : at, 0, moved);
-                  return { ...s, properties: rest };
+                  return rest;
                 }),
               addProp: (prop, kind) => addProp(id, prop, kind),
               renameProp: (prop, to) => renameProp(id, prop, to),

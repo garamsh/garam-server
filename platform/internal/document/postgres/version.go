@@ -449,7 +449,7 @@ func (s *Store) versionAt(ctx context.Context, q *queries, org grn.GRN, cur docu
 	if made <= 0 || changes[made-1].Marker {
 		return document.NodeVersion{}, document.ErrVersion
 	}
-	fields := document.Fields{Title: kept.Title, Properties: kept.Properties, Sheet: kept.Sheet}
+	fields := document.FieldsOf(document.Node{Title: kept.Title, Properties: kept.Properties, Sheet: kept.Sheet, OwnSheet: kept.OwnSheet})
 	revised := false
 	for _, c := range slices.Backward(changes[made:]) {
 		if fields, err = fields.Before(c.Was); err != nil {
@@ -462,6 +462,7 @@ func (s *Store) versionAt(ctx context.Context, q *queries, org grn.GRN, cur docu
 		Version: v, Kind: kindEdit, Title: fields.Title, Parent: kept.Parent, Body: kept.Body, Properties: fields.Properties,
 		Sheet: fields.Sheet, FileID: kept.FileID, Editor: own.By, Authors: []string{own.By}, At: own.At,
 	}
+	out.OwnSheet = fields.OwnSheet
 	if !revised {
 		return out, nil
 	}
@@ -751,12 +752,13 @@ func (s *Store) takeBack(ctx context.Context, org grn.GRN, editor, id, reach str
 		if err != nil {
 			return err
 		}
-		fields, left, err := document.TakeBackFields(document.FieldsOf(cur), changes, of.Principal, document.Defined(in))
+		fields, left, err := document.TakeBackFields(document.FieldsOf(cur), changes, of.Principal, in)
 		if err != nil {
 			return err
 		}
 		next := cur
 		next.Title, next.Properties, next.Sheet, next.Editor = fields.Title, fields.Properties, fields.Sheet, editor
+		next.OwnSheet = fields.OwnSheet
 		if err := checkRoom(ctx, q, org, next.Properties); errors.Is(err, document.ErrRoom) {
 			// The room it named before is gone since: what it names now
 			// stays.
