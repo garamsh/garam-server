@@ -9,6 +9,7 @@ import { projectsEn } from "./projects.en";
 import { homeEn } from "./home.en";
 import { tasksEn } from "./tasks.en";
 import { teamsEn } from "./teams.en";
+import { teamsScreenEn } from "./teams-screen.en";
 import { orgsEn } from "./orgs.en";
 import { adminEn } from "./admin.en";
 import { botModelUsageEn } from "./bot-model-usage.en";
@@ -60,6 +61,7 @@ export const en = {
   ...orgsEn,
   ...tasksEn,
   ...teamsEn,
+  ...teamsScreenEn,
   ...homeEn,
   ...projectsEn,
   ...permissionsEn,

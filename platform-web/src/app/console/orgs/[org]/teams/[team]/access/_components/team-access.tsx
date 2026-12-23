@@ -22,8 +22,8 @@ import {
 import { Time } from "@/components/time";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { ActionDialog } from "../../../../../_components/action-dialog";
-import { roleLabel } from "../../../../../_components/role-label";
+import { ActionDialog } from "../../../../../../_components/action-dialog";
+import { roleLabel } from "../../../../../../_components/role-label";
 
 /** A role a team can be given; `owner` is a person's alone. */
 type GrantRole = GroupGrant["role"];

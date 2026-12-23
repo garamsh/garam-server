@@ -55,7 +55,7 @@ function asMember() {
 const ROUTES = [
   ["overview", () => OverviewPage(params), "this organization's overview"],
   ["members", () => MembersPage(withSearch), "this organization's members"],
-  ["teams", () => TeamsPage(params), "this organization's teams"],
+  ["teams", () => TeamsPage(withSearch), "this organization's teams"],
   ["projects", () => ProjectsPage(params), "this organization's projects"],
   [
     "connectors",

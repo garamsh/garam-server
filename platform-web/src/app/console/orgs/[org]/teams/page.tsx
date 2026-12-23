@@ -1,84 +1,50 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import { Button } from "@garam/design/ui/button";
-import { getOrg, lookupGroups, slugFromGrn } from "@/features/orgs";
+import { getOrg, lookupGroups } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
-import { checkPermissions } from "@/lib/permission-check";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { NEW_ITEM, orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
-import { ListPage } from "../../../_components/templates/list-page";
-import { TeamTable } from "./_components/team-table";
+import PeoplePage from "../people/page";
+import AgentsPage from "../agents/page";
+import { TeamScreen } from "./_components/team-screen";
 
 /** Head metadata for the teams route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("teams.pageTitle") };
 }
 
-type Params = { params: Promise<{ org: string }> };
+type Props = {
+  params: Promise<{ org: string }>;
+  searchParams: Promise<{ view?: string; kind?: string }>;
+};
 
 /**
- * The organization's groups, each opening a page of its own. A team is
- * how the console presents a group (ADR-0072): the API, its GRN and its
- * permissions are the group's.
- *
- * The organization is read for itself, so one the caller cannot read
- * answers 404 (ADR-0011); inside one it can read, a refused list says
- * so rather than showing none. The page asks the server whether the
- * caller may create a team and leaves the action out only when the
- * answer is no.
+ * The organization's teams (garam ADR-0398), with the lists of its
+ * people and of its bots beside them. The organization is read for
+ * itself, so one the caller cannot read answers 404 (ADR-0011).
  */
-export default async function TeamsPage({ params }: Params) {
+export default async function TeamsPage({ params, searchParams }: Props) {
   const t = translator(await readLocale());
-  const { org } = await params;
-  const [organization, teams, permissions] = await Promise.all([
+  const [{ org }, query] = await Promise.all([params, searchParams]);
+  const [organization, teams] = await Promise.all([
     getOrg(org),
     lookupGroups(org),
-    checkPermissions(org, { create: { action: "iam:group.create" } }),
   ]);
-
-  const create = permissions.get("create") !== "denied" && (
-    <Button asChild>
-      <Link href={`${orgHref(org, "teams")}/${NEW_ITEM}`}>
-        {t("teams.create")}
-      </Link>
-    </Button>
-  );
-
-  if (organization.status === "unreachable" || teams.status === "unreachable") {
-    return (
-      <ListPage title={t("teams.title")}>
-        <ApiUnreachable subject={t("teams.subject")} />
-      </ListPage>
-    );
+  if (organization.status === "unreachable") {
+    return <ApiUnreachable subject={t("teams.subject")} />;
   }
   if (teams.status === "forbidden") {
-    return (
-      <ListPage title={t("teams.title")} primaryAction={create}>
-        <RefusedRead subject={t("teams.subject")} />
-      </ListPage>
-    );
+    return <RefusedRead subject={t("teams.subject")} />;
   }
-
-  // An empty list holds the action itself, so it is not offered twice.
+  const kind = query.view === "list" ? query.kind : undefined;
   return (
-    <ListPage
-      title={t("teams.title")}
-      primaryAction={teams.data.length > 0 && create}
-    >
-      <TeamTable
-        org={org}
-        emptyAction={create}
-        teams={teams.data.map((team) => ({
-          name: team.name,
-          identifier: slugFromGrn(team.grn),
-          roles: team.roles,
-          grants: team.grants,
-        }))}
-      />
-    </ListPage>
+    <TeamScreen org={org}>
+      {kind === "person" && (
+        <PeoplePage params={params} searchParams={Promise.resolve({})} />
+      )}
+      {kind === "bot" && <AgentsPage params={params} searchParams={Promise.resolve({})} />}
+    </TeamScreen>
   );
 }

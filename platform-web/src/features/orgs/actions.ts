@@ -113,7 +113,6 @@ export {
 } from "./api/update-org-member";
 export { createOrg, type CreateOrgState } from "./api/create-org";
 export { createProject, type CreateProjectState } from "./api/create-project";
-export { deleteGroup, type DeleteGroupState } from "./api/delete-group";
 export { deleteOrg, type DeleteOrgState } from "./api/delete-org";
 export { grantDelegation, type DelegationState } from "./api/grant-delegation";
 export { withdrawDelegation } from "./api/withdraw-delegation";
@@ -169,7 +168,6 @@ export {
   type FoundObject,
   type ObjectSearch,
 } from "./api/search-org-objects";
-export { updateGroup, type UpdateGroupState } from "./api/update-group";
 export {
   updateOperator,
   type UpdateOperatorState,
@@ -261,3 +259,16 @@ export {
   type WirePage,
   type WireSheet,
 } from "./api/cowork-model";
+export {
+  changeTeam,
+  endTeam,
+  joinTeam,
+  leaveTeam,
+  makeTeam,
+  readPeople,
+  readReports,
+  readTeamBots,
+  readTeamMembers,
+  readTeams,
+  type Answer,
+} from "./api/team-port";
