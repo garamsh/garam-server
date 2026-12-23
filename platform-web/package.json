@@ -58,7 +58,7 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "4.1.10",
-    "ws": "8.18.3"
+    "ws": "8.23.0"
   },
   "packageManager": "pnpm@11.11.0"
 }
