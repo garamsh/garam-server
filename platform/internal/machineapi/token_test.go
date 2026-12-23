@@ -40,7 +40,8 @@ func TestSpecification_EveryOperationButTheExemptOnesTakesAToken(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal(raw, &spec))
 
 	exempt := map[string]bool{assertionExchangeRoute: true, keySetRoute: true, introspectionRoute: true, botMailboxRoute: true,
-		botMailboxAckRoute: true, botChatRoute: true, botChatReplyRoute: true}
+		botMailboxAckRoute: true, botChatRoute: true, botChatReplyRoute: true,
+		botChatForgetsRoute: true, botChatForgotRoute: true}
 	listed, bearer, every := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	operations := 0
 	for path, methods := range spec.Paths {

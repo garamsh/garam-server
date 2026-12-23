@@ -92,5 +92,8 @@ export function chatNames(reads: ChatNameReads) {
       .sort((a, b) => a.name.localeCompare(b.name));
   };
 
-  return { nameOf, candidates };
+  /** The name a list gave, where one did. */
+  const listed = (grn: string) => names.get(grn);
+
+  return { nameOf, listed, candidates };
 }
