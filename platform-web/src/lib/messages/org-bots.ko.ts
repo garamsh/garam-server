@@ -4,7 +4,10 @@ import type { orgBotsEn } from "./org-bots.en";
 
 export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.noModelRoute":
-    "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
+    "이 클러스터에는 쓸 수 있는 모델이 없어서 봇을 만들 수 없습니다.",
+  "orgBots.noUsableModel": "이 클러스터에는 지금 쓸 수 있는 모델이 없습니다.",
+  "orgBots.modelSetup": "모델 추가하는 방법",
+  "orgBots.modelAsk": "관리자에게 모델을 추가해 달라고 하세요.",
   "orgBots.noKeyForEngine":
     "이 클러스터에는 {harness}용 모델 경로가 없습니다. 다른 엔진을 고르거나, 클러스터에 그 엔진용 경로를 등록하세요.",
   "orgBots.place": "어디서 실행",
@@ -21,7 +24,14 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.harness": "엔진",
   "orgBots.engineSection": "엔진과 모델",
   "orgBots.model": "모델",
-  "orgBots.modelHint": "모델 경로가 허락한 모델 하나입니다.",
+  "orgBots.modelChoose": "모델 고르기",
+  "orgBots.modelSearch": "모델 검색",
+  "orgBots.modelNone": "찾는 모델이 없습니다.",
+  "orgBots.modelRecommended": "추천",
+  "orgBots.modelOther": "기타",
+  "orgBots.modelEngine": "엔진의 기본 모델",
+  "orgBots.modelGone":
+    "{model} 모델은 이제 쓸 수 없습니다. 다른 모델을 골라 저장하세요.",
   "orgBots.modelHintAny": "비우면 엔진의 기본 모델입니다.",
   "orgBots.route": "모델 경로",
   "orgBots.workspaceClass": "워크스페이스 클래스",

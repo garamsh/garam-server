@@ -12,6 +12,7 @@ export const orgMailKo: Record<keyof typeof orgMailEn, string> = {
   "orgMail.orgUnread": "{name}의 메일을 불러오지 못함",
   "orgMail.outsideUnread": "나간 조직의 메일을 불러오지 못함",
   "orgMail.retryOrg": "{name} 다시 시도",
+  "orgMail.olderOf": "{name}의 이전 메일",
   "orgMail.retry": "다시 시도",
   "orgMail.none": "아직 모든 구성원에게 보낸 메일이 없습니다.",
   "orgMail.unreachable": "메일을 읽지 못했습니다. 잠시 후 다시 시도하세요.",

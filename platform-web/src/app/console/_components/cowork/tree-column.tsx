@@ -5,6 +5,7 @@ import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
+import { countUnder } from "@garam/design/cowork/tree/tree.ts";
 import { Pin } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -20,6 +21,7 @@ import { coworkHref, TYPE_ICON } from "./links";
 import { usePort } from "./ports";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
+import { trashPage } from "./trash-page";
 
 const ROW =
   "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium";
@@ -104,6 +106,23 @@ function Rows({
       open(made.id);
     });
 
+  const trash = (id: string) => {
+    // The open page goes where it is this one or one under it.
+    let at = current;
+    while (at && at !== id) at = pages[at]?.parent ?? null;
+    void trashPage({
+      port,
+      org,
+      t,
+      router,
+      id,
+      name: pages[id]?.title || t("cowork.w.untitled"),
+      parent: pages[id]?.parent ?? null,
+      under: countUnder(pages, id),
+      open: at ? (current ?? undefined) : undefined,
+    });
+  };
+
   const rules = {
     owner: shell.people.find((p) => p.owner)?.id ?? "",
     orgDefault: "edit" as const,
@@ -165,6 +184,7 @@ function Rows({
         onOpen={open}
         onNewPage={(parent) => void create(parent)}
         onMove={(to) => void move(to)}
+        onTrash={trash}
       />
     </div>
   );

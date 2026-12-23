@@ -28,6 +28,10 @@ type Params = {
     tab?: string;
     /** Organizations asked for again, each read alone. */
     retry?: string | string[];
+    /** The one organization whose older mail this page is of. */
+    only?: string;
+    /** Counts the askings, so that asking again is another address. */
+    try?: string;
   }>;
 };
 
@@ -41,12 +45,18 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const { org } = await params;
   // The page older than the one before it, by the token that page
   // answered.
-  const { page: older, tab, retry } = (await searchParams) ?? {};
+  const {
+    page: older,
+    tab,
+    retry,
+    only,
+    try: tried,
+  } = (await searchParams) ?? {};
   const asked = [retry ?? []].flat();
   const locale = await readLocale();
   const t = translator(locale);
   const [read, served, session] = await Promise.all([
-    lookupMyOrgMail(older),
+    lookupMyOrgMail(older, only),
     tasksServed(),
     getSession(),
   ]);
@@ -96,13 +106,21 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
       .filter((one) => asked.includes(one.org))
       .map(async (one) => ({
         org: one.org,
+        name: one.name,
         read: await lookupMyOrgMail(older, one.org),
       })),
   );
   const found = alone.flatMap((one) =>
     one.read.status === "ok" &&
     one.read.data.orgs?.every((o) => o.state === "read") !== false
-      ? [{ org: one.org, mail: one.read.data.mail }]
+      ? [
+          {
+            org: one.org,
+            name: one.name,
+            mail: one.read.data.mail,
+            next: one.read.data.nextPageToken,
+          },
+        ]
       : [],
   );
   const missed = lacking.filter(
@@ -125,14 +143,18 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     const query = new URLSearchParams();
     if (older) query.set("page", older);
     if (inbox) query.set("tab", "notices");
+    if (only) query.set("only", only);
     for (const one of new Set([...asked, ...orgs])) query.append("retry", one);
+    query.set("try", String((Number(tried) || 0) + 1));
     return orgHref(org, query.size ? `mail?${query}` : "mail");
   };
+  const pageHref = (page: string, of?: string) =>
+    orgHref(
+      org,
+      `mail?${new URLSearchParams({ page, ...(of ? { only: of } : {}) })}`,
+    );
   const olderHref = read.data.nextPageToken
-    ? orgHref(
-        org,
-        `mail?${new URLSearchParams({ page: read.data.nextPageToken })}`,
-      )
+    ? pageHref(read.data.nextPageToken, only)
     : undefined;
   return framed(
     <>
@@ -171,7 +193,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
           ))}
         </ul>
       )}
-      {(older || olderHref) && (
+      {(older || olderHref || found.some((part) => part.next)) && (
         <nav aria-label={t("orgMail.pages")} className="flex gap-4">
           {older && (
             <Link
@@ -185,6 +207,19 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
             <Link className="underline" href={olderHref}>
               {t("orgMail.older")}
             </Link>
+          )}
+          {/* What was read alone goes on by its own token. */}
+          {found.map(
+            (part) =>
+              part.next && (
+                <Link
+                  key={part.org}
+                  className="underline"
+                  href={pageHref(part.next, part.org)}
+                >
+                  {t("orgMail.olderOf", { name: part.name })}
+                </Link>
+              ),
           )}
         </nav>
       )}

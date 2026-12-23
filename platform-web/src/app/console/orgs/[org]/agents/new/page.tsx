@@ -9,6 +9,7 @@ import {
   type ControlReach,
 } from "@/components/control-notice";
 import {
+  CONNECTOR,
   getOrg,
   hostedFor,
   listHostedOperators,
@@ -66,6 +67,10 @@ export default async function NewAgentPage({ params }: Params) {
     checkPermissions(org, {
       create: { action: "iam:bot.create" },
       publish: { action: "iam:bot-template.publish" },
+      manage: {
+        action: "iam:instance.register",
+        resource: { type: "installation", id: CONNECTOR },
+      },
     }),
   ]);
   const header = <PageHeader title={t("agentPage.new.title")} />;
@@ -107,6 +112,7 @@ export default async function NewAgentPage({ params }: Params) {
         <DeclareBotForm
           org={org}
           places={places.data}
+          canManage={permissions.get("manage") !== "denied"}
           routes={routes.status === "ok" ? routes.data : null}
           classes={Object.fromEntries(answered.map((r) => [r.key, r.classes]))}
           namespaces={Object.fromEntries(
