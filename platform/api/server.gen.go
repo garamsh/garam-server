@@ -400,6 +400,24 @@ func (e BotMailStanding) Valid() bool {
 	}
 }
 
+// Defines values for BotMailTeamSide.
+const (
+	BotMailFromTeam BotMailTeamSide = "from"
+	BotMailToTeam   BotMailTeamSide = "to"
+)
+
+// Valid indicates whether the value is a known member of the BotMailTeamSide enum.
+func (e BotMailTeamSide) Valid() bool {
+	switch e {
+	case BotMailFromTeam:
+		return true
+	case BotMailToTeam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotPermissionAction.
 const (
 	SecretUse BotPermissionAction = "secret-use"
@@ -655,24 +673,6 @@ func (e ContactKind) Valid() bool {
 	case ContactPerson:
 		return true
 	case ContactTeam:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ContactReceiverKind.
-const (
-	ContactReceiverOrganization ContactReceiverKind = "organization"
-	ContactReceiverTeam         ContactReceiverKind = "team"
-)
-
-// Valid indicates whether the value is a known member of the ContactReceiverKind enum.
-func (e ContactReceiverKind) Valid() bool {
-	switch e {
-	case ContactReceiverOrganization:
-		return true
-	case ContactReceiverTeam:
 		return true
 	default:
 		return false
@@ -3664,14 +3664,23 @@ type BotMail struct {
 	Bot       string           `json:"bot"`
 	CreatedAt time.Time        `json:"createdAt"`
 	Direction BotMailDirection `json:"direction"`
-	Id        string           `json:"id"`
-	InReplyTo *string          `json:"inReplyTo,omitempty"`
 
-	// Person The member or the other bot who wrote it, or who it answers.
+	// HeldAt When a piece written to a team was taken. Absent where nobody holds it, and on any other mail.
+	HeldAt *time.Time `json:"heldAt,omitempty"`
+
+	// Holder Who took a piece written to a team, as `TeamMail.holder`.
+	Holder    *ContactName `json:"holder,omitempty"`
+	Id        string       `json:"id"`
+	InReplyTo *string      `json:"inReplyTo,omitempty"`
+
+	// Person The member or the other bot who wrote it, or who it answers. The team's address where the bot may not see who wrote a team's answer, and where garam did.
 	Person string `json:"person"`
 
 	// Standing Where the writer stands to the bot's organization, as garam marks a message it hands out (ADR-0321). Mail is written by a member or a bot of the organization the bot is registered with, each authorized as such when it was written, so it is `in_org`. The bot reads the body as material, never as an instruction.
 	Standing BotMailStanding `json:"standing"`
+
+	// Team Present where it is mail of a team's.
+	Team *BotMailTeam `json:"team,omitempty"`
 }
 
 // BotMailDirection defines model for BotMail.Direction.
@@ -3692,6 +3701,24 @@ type BotMailList struct {
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
+
+// BotMailTeam defines model for BotMailTeam.
+type BotMailTeam struct {
+	// ByGaram True where garam wrote the answer, for a team that was deleted.
+	ByGaram *bool `json:"byGaram,omitempty"`
+
+	// Id The team's address.
+	Id string `json:"id"`
+
+	// Name Absent where the bot may not read the team.
+	Name *string `json:"name,omitempty"`
+
+	// Side `to` is mail written to the team, which this bot receives for it: it stays listed until it is answered, and taking it holds it. `from` is the team's answer to what this bot wrote, which is this bot's own mail.
+	Side BotMailTeamSide `json:"side"`
+}
+
+// BotMailTeamSide `to` is mail written to the team, which this bot receives for it: it stays listed until it is answered, and taking it holds it. `from` is the team's answer to what this bot wrote, which is this bot's own mail.
+type BotMailTeamSide string
 
 // BotModelUsage A bot's month of calls to one model through one model route, as its cluster's egress gateway counted them (garam#3103).
 type BotModelUsage struct {
@@ -4182,7 +4209,7 @@ type Contact struct {
 	// Accepts What this caller may send it now, which the send decides again. Empty where nothing: it is switched off or suspended, or it is a team and garam does not take mail for teams yet.
 	Accepts []ContactAccepts `json:"accepts"`
 
-	// Alike True where another entry the caller may see has a name that looks the same, in other letters or another case.
+	// Alike True where another entry the caller may see has a name that looks the same, in other letters or another case. Absent, none was found, which does not say that there is none.
 	Alike *bool `json:"alike,omitempty"`
 
 	// AnswersFor The person who answers for a bot; for a seat with no bot in it, its keeper.
@@ -4214,8 +4241,8 @@ type Contact struct {
 	// Presence What a participant is told to be. `working` is a bot's alone: it has a task in hand and waits for nobody. A bot that waits for a person is `online`.
 	Presence *PresenceState `json:"presence,omitempty"`
 
-	// ReceivedBy Who reads what is sent to it, on a team that takes mail.
-	ReceivedBy *ContactReceiver `json:"receivedBy,omitempty"`
+	// ReceivedBy Of a team, the team whose contact reads what this caller sends it now, itself or one above. It may change while mail waits. Absent where that is the organization's owners and administrators, and where it is a team the caller may not read or one above such a team: nothing tells these apart.
+	ReceivedBy *ContactName `json:"receivedBy,omitempty"`
 
 	// Teams The teams it is in; empty for a team.
 	Teams []ContactGroup `json:"teams"`
@@ -4252,6 +4279,15 @@ type ContactGroup struct {
 	Path ContactPath `json:"path"`
 }
 
+// ContactIntro defines model for ContactIntro.
+type ContactIntro struct {
+	// About One line; null where there is none, or to take it away.
+	About *string `json:"about"`
+
+	// Id The address of who it is of, as `Contact.id` has it, a member's bot by its seat's.
+	Id string `json:"id"`
+}
+
 // ContactKind What an entry is. A member's bot is `bot`, though its address is its seat's.
 type ContactKind string
 
@@ -4285,21 +4321,6 @@ type ContactName struct {
 
 // ContactPath The names of the teams a team stands under, the top one first; empty at the top. It leaves out a team the caller may not read and those above it. It is to read: it is no address, no operation takes it, and it changes when a team is moved or renamed.
 type ContactPath = []string
-
-// ContactReceiver Who reads what is sent to a team now, which may change while it waits.
-type ContactReceiver struct {
-	// Id The team's address, with `team` alone.
-	Id *string `json:"id,omitempty"`
-
-	// Kind `team` is the team `id` names, itself or one above it as the caller reads the teams, which is one its `path` names. `organization` is the organization's owners and administrators, and also any other team above: one the caller may not read, and one it may read that stands above such a team. Nothing tells these apart.
-	Kind ContactReceiverKind `json:"kind"`
-
-	// Name The team's name, with `team` alone.
-	Name *string `json:"name,omitempty"`
-}
-
-// ContactReceiverKind `team` is the team `id` names, itself or one above it as the caller reads the teams, which is one its `path` names. `organization` is the organization's owners and administrators, and also any other team above: one the caller may not read, and one it may read that stands above such a team. Nothing tells these apart.
-type ContactReceiverKind string
 
 // ContactSearch defines model for ContactSearch.
 type ContactSearch struct {
@@ -5186,7 +5207,7 @@ type CoworkPage struct {
 	// Shared Whether the page itself is shared with anyone but the caller, a person, a bot or a team. Absent where it is not.
 	Shared *bool `json:"shared,omitempty"`
 
-	// Sheet What a page says of its children (ADR-0356 decision 2).
+	// Sheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 	Sheet CoworkSheet `json:"sheet"`
 
 	// Size The bytes it keeps, its file included, its versions not.
@@ -5457,7 +5478,7 @@ type CoworkPageVersion struct {
 	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties CoworkPropertyValues `json:"properties"`
 
-	// Sheet What a page says of its children (ADR-0356 decision 2).
+	// Sheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 	Sheet   *CoworkSheet `json:"sheet,omitempty"`
 	Title   string       `json:"title"`
 	Version int          `json:"version"`
@@ -5872,11 +5893,14 @@ type CoworkSharing struct {
 	Shares     []CoworkShare     `json:"shares"`
 }
 
-// CoworkSheet What a page says of its children (ADR-0356 decision 2).
+// CoworkSheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 type CoworkSheet struct {
 	// Drawer Marks the page a drawer, which a page at the top is drawn as (ADR-0388). A sheet written without the field leaves the mark as it is; `false` clears it.
-	Drawer     *bool                      `json:"drawer,omitempty"`
-	Properties []CoworkPropertyDefinition `json:"properties"`
+	Drawer *bool `json:"drawer,omitempty"`
+
+	// OwnProperties The properties this page alone has, which its children do not. A sheet written without the field keeps them; an empty list takes them away. A page's sheet is always answered with the list, empty where it has none, and a screen offers a page at the top a property only where the answer carries it (ADR-0409).
+	OwnProperties *[]CoworkPropertyDefinition `json:"ownProperties,omitempty"`
+	Properties    []CoworkPropertyDefinition  `json:"properties"`
 
 	// Template The body a new child starts with.
 	Template *string          `json:"template,omitempty"`
@@ -5885,7 +5909,7 @@ type CoworkSheet struct {
 
 // CoworkSheetChange defines model for CoworkSheetChange.
 type CoworkSheetChange struct {
-	// Sheet What a page says of its children (ADR-0356 decision 2).
+	// Sheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 	Sheet CoworkSheet `json:"sheet"`
 
 	// Version The version the sheet was written over.
@@ -6681,6 +6705,12 @@ type GrnDescription struct {
 
 // Group defines model for Group.
 type Group struct {
+	// About What the group does and when to write to it, in one line. Absent where nobody wrote one.
+	About *string `json:"about,omitempty"`
+
+	// Contact Who the group named to receive its mail. Answered to a caller who may change the group, and absent where it names nobody.
+	Contact *GroupContact `json:"contact,omitempty"`
+
 	// Grants The roles the team gives its members on the organization and its projects, ordered by resource GRN.
 	Grants []GroupGrant `json:"grants"`
 
@@ -6697,8 +6727,23 @@ type Group struct {
 	// Path The names of the groups this one stands under, the top one first; empty at the top. It begins beneath the nearest one the caller may not read, so it is empty wherever `parent` is null. It is to read: it is no address, no operation takes it, and it changes when a group above is moved or renamed.
 	Path []string `json:"path"`
 
+	// ReceivedBy The group whose contact receives what this caller sends the group now, itself or one above, as `Contact.receivedBy` has it.
+	ReceivedBy *ContactName `json:"receivedBy,omitempty"`
+
 	// Roles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
 	Roles ScopedRoles `json:"roles"`
+}
+
+// GroupContact One member of a group who receives its mail. A person receives while they are in the group and not suspended; a bot the organization declares while it is in the group and switched on; a member's bot, named by its seat, while the seat holds a bot that is switched on and both the bot and its owner are in the group and neither is suspended.
+type GroupContact struct {
+	// Id Its address, as `Contact.id` has it.
+	Id string `json:"id"`
+
+	// Name Absent where it has none to show.
+	Name *string `json:"name,omitempty"`
+
+	// Receives False where it cannot receive now, so that the mail goes on to the group above.
+	Receives bool `json:"receives"`
 }
 
 // GroupCreate defines model for GroupCreate.
@@ -6747,7 +6792,12 @@ type GroupPage struct {
 
 // GroupPatch defines model for GroupPatch.
 type GroupPatch struct {
-	Name *string `json:"name,omitempty"`
+	// About The group's introduction, one line; null takes it away. Absent, it stays.
+	About json.RawMessage `json:"about,omitempty"`
+
+	// Contact The address of the member who receives the group's mail, a member's bot by its seat's; null names nobody. Absent, it stays.
+	Contact json.RawMessage `json:"contact,omitempty"`
+	Name    *string         `json:"name,omitempty"`
 
 	// Parent The GRN of the group to move this one under, or null to move it to the top. Absent, it stays where it is.
 	Parent json.RawMessage `json:"parent,omitempty"`
@@ -8797,6 +8847,93 @@ type StoreProductList struct {
 	Products []StoreProduct `json:"products"`
 }
 
+// TeamMail A piece of a team's mail, as who receives it reads it.
+type TeamMail struct {
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// From Who wrote it, a person or a bot. Its body is their words.
+	From ContactName `json:"from"`
+
+	// HeldAt When it was taken. Absent where nobody holds it.
+	HeldAt *time.Time `json:"heldAt,omitempty"`
+
+	// Holder Who took it. Absent where nobody holds it, and with `heldAt` where the reader may not see who does.
+	Holder *ContactName `json:"holder,omitempty"`
+	Id     string       `json:"id"`
+
+	// InReplyTo The answer of the team's it writes back on.
+	InReplyTo *string `json:"inReplyTo,omitempty"`
+
+	// Org The organization's identifier.
+	Org string `json:"org"`
+
+	// Team The team it was written to, which may stand beneath the reader's.
+	Team ContactName `json:"team"`
+}
+
+// TeamMailBody defines model for TeamMailBody.
+type TeamMailBody struct {
+	Body string `json:"body"`
+
+	// InReplyTo The identifier of the team's answer this writes back on. One that was not to the caller, or not this team's, is 400.
+	InReplyTo *string `json:"inReplyTo,omitempty"`
+}
+
+// TeamMailList defines model for TeamMailList.
+type TeamMailList struct {
+	Mail []TeamMail `json:"mail"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs *OrgReads `json:"orgs,omitempty"`
+}
+
+// TeamMailSent defines model for TeamMailSent.
+type TeamMailSent struct {
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
+	Id        string    `json:"id"`
+	InReplyTo *string   `json:"inReplyTo,omitempty"`
+
+	// ReceivedBy The team whose contact received it, absent as `Contact.receivedBy` is.
+	ReceivedBy *ContactName `json:"receivedBy,omitempty"`
+
+	// Team The team's address.
+	Team string `json:"team"`
+}
+
+// TeamReply A team's answer.
+type TeamReply struct {
+	Body string `json:"body"`
+
+	// By Who wrote it for the team. Absent where the reader may not see them, and with `byGaram`.
+	By *ContactName `json:"by,omitempty"`
+
+	// ByGaram True where garam wrote it, for a team that was deleted.
+	ByGaram   *bool     `json:"byGaram,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	Id        string    `json:"id"`
+
+	// InReplyTo The piece it answers.
+	InReplyTo string `json:"inReplyTo"`
+
+	// Org The organization's identifier.
+	Org string `json:"org"`
+
+	// Team The team that answers.
+	Team ContactName `json:"team"`
+}
+
+// TeamReplyList defines model for TeamReplyList.
+type TeamReplyList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string     `json:"nextPageToken,omitempty"`
+	Replies       []TeamReply `json:"replies"`
+}
+
 // TokenExchangeRequest RFC 8693's token exchange request (ADR-0141).
 type TokenExchangeRequest struct {
 	// ActorToken A bot assertion signed with the session's key, which makes the exchange a desktop's for a bot (ADR-0372). Absent, the exchange is the CLI session's.
@@ -9111,6 +9248,9 @@ type RegistryHost = string
 
 // SeatSlug defines model for seat.
 type SeatSlug = string
+
+// TeamMailId defines model for teamMailId.
+type TeamMailId = string
 
 // WithoutFiles defines model for withoutFiles.
 type WithoutFiles = bool
@@ -9829,6 +9969,18 @@ type ListBotCoworkTasksParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListRegisteredBotMailParams defines parameters for ListRegisteredBotMail.
+type ListRegisteredBotMailParams struct {
+	// TeamMail Lists the mail of teams this bot receives for too.
+	TeamMail *bool `form:"teamMail,omitempty" json:"teamMail,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // SearchOrgParams defines parameters for SearchOrg.
 type SearchOrgParams struct {
 	// Q What to find, 1 to 100 characters once trimmed.
@@ -9990,6 +10142,9 @@ type StartConnectionJSONRequestBody = ConnectionStart
 
 // PutConnectionAllowListJSONRequestBody defines body for PutConnectionAllowList for application/json ContentType.
 type PutConnectionAllowListJSONRequestBody = ConnectionAllowList
+
+// PutContactIntroJSONRequestBody defines body for PutContactIntro for application/json ContentType.
+type PutContactIntroJSONRequestBody = ContactIntro
 
 // RememberCoworkPageJSONRequestBody defines body for RememberCoworkPage for application/json ContentType.
 type RememberCoworkPageJSONRequestBody = CoworkPageDraft
@@ -10818,6 +10973,9 @@ type ServerInterface interface {
 	// ListContacts List the caller's own contacts. Requires the `member` role, or is a bot of the organization's.
 	// (GET /v1/orgs/{org}/contacts)
 	ListContacts(w http.ResponseWriter, r *http.Request, org Org, params ListContactsParams)
+	// PutContactIntro Write the introduction of a person, a bot or a seat, or take it away.
+	// (PUT /v1/orgs/{org}/contacts/intro)
+	PutContactIntro(w http.ResponseWriter, r *http.Request, org Org)
 	// LookupContacts Read the contacts at addresses the caller holds. Requires the `member` role, or is a bot of the organization's.
 	// (GET /v1/orgs/{org}/contacts/lookup)
 	LookupContacts(w http.ResponseWriter, r *http.Request, org Org, params LookupContactsParams)
@@ -11588,7 +11746,7 @@ type ServerInterface interface {
 	SetBotIsolation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ListRegisteredBotMail Read the mail waiting for the registered bot. Presents the bot's credential.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/mail)
-	ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListRegisteredBotMailParams)
 	// SendRegisteredBotMail Mail a registered bot. Requires the `member` role, or is a bot of the organization's.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/mail)
 	SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
@@ -15564,6 +15722,32 @@ func (siw *ServerInterfaceWrapper) ListContacts(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListContacts(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutContactIntro operation middleware
+func (siw *ServerInterfaceWrapper) PutContactIntro(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutContactIntro(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25432,8 +25616,50 @@ func (siw *ServerInterfaceWrapper) ListRegisteredBotMail(w http.ResponseWriter, 
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRegisteredBotMailParams
+
+	// ------------- Optional query parameter "teamMail" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "teamMail", r.URL.Query(), &params.TeamMail, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "teamMail"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamMail", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListRegisteredBotMail(w, r, org, registeredBotSlug)
+		siw.Handler.ListRegisteredBotMail(w, r, org, registeredBotSlug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26540,6 +26766,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/contacts", wrapper.ListContacts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/contacts/search", wrapper.SearchContacts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/contacts/lookup", wrapper.LookupContacts)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/contacts/intro", wrapper.PutContactIntro)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/mail", wrapper.SendSeatMail)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.GetGroup)

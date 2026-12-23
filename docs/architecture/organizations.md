@@ -251,7 +251,11 @@ team that holds a grant asks `iam:policy.attach` as well.
 decisions 15 to 17). `groups.parent_grn` names it, null at the top, and
 at most five levels stand under one another. `createGroup` and
 `updateGroup` take `parent`, and ask `iam:group.update` of the team a
-team goes under beside what each asks already. Every write that sets a
+team goes under beside what each asks already. A move, to the top too,
+also asks `iam:group.member-add` on the team, since it says who reads
+what others wrote to it
+([ADR-0412](./adr/0412-who-may-add-a-teams-members-says-who-reads-its-mail-and-mail-with-no-contact-stays-with-who-received-it.md)).
+Every write that sets a
 parent and every deletion of a team holds the organization's lock
 (`LockPages`), so two moves cannot close a circle together. A move
 writes the one row, and a deletion puts the teams directly beneath where
@@ -268,8 +272,13 @@ An organization's people, bots and teams are answered as one directory by
 teams' members and the teams above, beneath and beside them, and by
 search the rest that its policies let it see. `internal/contact` reads
 them from the rows there are, and keeps what it matches by for 30
-seconds in the process. A declared bot is introduced by its role, and
-nobody else is yet. An email address is never answered as a name. A
+seconds in the process. `contact_intros` holds what somebody wrote of
+each, one line of at most 200 characters, none of them unseen:
+`putContactIntro` writes a person's own, a declared bot's for who may
+configure it and a member's bot's for who may register one with the
+organization, and `updateGroup` a team's. It goes with what it is of. A
+declared bot is introduced by its role until somebody writes one. No
+bot's token writes any. An email address is never answered as a name. A
 member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, whose
 id is the registration's until seats are built and after, and
 `sendSeatMail` stores mail for the bot in it. A caller searches 60 times
@@ -280,8 +289,17 @@ the caller may not read stands at the top for them
 An entry says that another looks the same where one the caller may see
 does. A request asks about 1,000 look-alikes at most, and an entry that
 says nothing does not say that there is none.
-Not built: an introduction somebody writes, a team's contact, who
-receives the team's mail, what a bot keeps, and who is gone.
+
+**A team names who receives its mail**, `groups.contact_grn`, by
+address. `updateGroup` takes only one who can receive then
+(`group.contact_cannot_receive`), and asks `iam:group.member-add` where
+another receives after it. `team_contact_receives` says who can: a
+person in the team who is not suspended, a declared bot in it that is
+switched on, and a member's bot that is switched on and in it together
+with its owner. One who no longer can stays named, and `Group.contact`,
+which who may change the team reads, says so with `receives`.
+Not built: a team's mail and who receives it, what a bot keeps, and who
+is gone.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service

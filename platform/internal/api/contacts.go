@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"time"
@@ -27,6 +28,8 @@ var contactActions = []string{
 	org.ActionOrgMemberList, org.ActionBotRead, org.ActionGroupRead, org.ActionGroupMemberList, message.ActionSend,
 }
 
+var errNoContacts = errorx.New(errorx.KindUnavailable, "contacts are not configured")
+
 // WithContacts sets the service that answers the contacts, and the
 // limiter of each caller's searches. A server without them answers
 // those routes unavailable.
@@ -40,7 +43,7 @@ func (s *Server) WithContacts(contacts *contact.Service, searches *operator.Limi
 // who it answers to.
 func (s *Server) contactCall(r *http.Request, orgSlug apigen.Org) (*caller, contact.Caller, error) {
 	if s.contacts == nil {
-		return nil, contact.Caller{}, errorx.New(errorx.KindUnavailable, "contacts are not configured")
+		return nil, contact.Caller{}, errNoContacts
 	}
 	u, err := s.delegatedOrSession(r)
 	if err != nil {
@@ -50,14 +53,19 @@ func (s *Server) contactCall(r *http.Request, orgSlug apigen.Org) (*caller, cont
 	if err != nil {
 		return nil, contact.Caller{}, err
 	}
-	me := contact.Caller{GRN: u.GRN.String(), Bot: isRegisteredBot(u)}
+	return c, s.contactCaller(c), nil
+}
+
+// contactCaller is c as the contacts know it.
+func (s *Server) contactCaller(c *caller) contact.Caller {
+	me := contact.Caller{GRN: c.user.GRN.String(), Bot: isRegisteredBot(c.user)}
 	if me.Bot {
-		me.Owner = u.OnBehalfOf.String()
+		me.Owner = c.user.OnBehalfOf.String()
 	}
 	me.Ask = func(ctx context.Context, questions []contact.Question) ([]bool, error) {
 		return s.answersTo(ctx, c, questions)
 	}
-	return c, me, nil
+	return me
 }
 
 // reachingCaller resolves u in the organization and holds a bot's token
@@ -225,6 +233,79 @@ func (s *Server) LookupContacts(w http.ResponseWriter, r *http.Request, orgSlug 
 	writeJSON(w, http.StatusOK, out)
 }
 
+// PutContactIntro writes the introduction of the caller themself, or of
+// a bot they may change. It takes a session, so no bot writes one.
+func (s *Server) PutContactIntro(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	u, err := s.currentUser(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if s.contacts == nil {
+		writeError(w, errNoContacts)
+		return
+	}
+	c, err := s.reachingCaller(r, orgSlug, u)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body introBody
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	about, err := introPatch(body.About)
+	if err == nil && about == nil {
+		err = errorx.New(errorx.KindInvalidArgument, "about is required")
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	id, err := s.contacts.Introduce(r.Context(), c.org, s.contactCaller(c), body.Id, *about,
+		func(action string, on grn.GRN) error { return s.authorizeOn(r, c.org, on, u, action) })
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.ContactIntro{Id: id, About: given(*about)})
+}
+
+// introBody is apigen.ContactIntro with an about that is not there told
+// from one that is null.
+type introBody struct {
+	Id    string          `json:"id"`
+	About json.RawMessage `json:"about"`
+}
+
+// introPatch reads an introduction to write: nil where the body has
+// none, and empty where it is to be taken away.
+func introPatch(raw json.RawMessage) (*string, error) {
+	written, err := textPatch(raw, "about")
+	if err != nil || written == nil || string(raw) == "null" {
+		return written, err
+	}
+	line, err := contact.CheckIntro(*written)
+	return &line, err
+}
+
+// textPatch reads a member that may be null: nil where the body has
+// none, and empty where it is null.
+func textPatch(raw json.RawMessage, member string) (*string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var named *string
+	if err := json.Unmarshal(raw, &named); err != nil {
+		return nil, errorx.New(errorx.KindInvalidArgument, member+" is text or null")
+	}
+	if named == nil {
+		return new(string), nil
+	}
+	return named, nil
+}
+
 // SendSeatMail stores mail for the bot in a seat. A seat whose bot the
 // caller may not write to is answered as one that is not there
 // (ADR-0409 decision 3).
@@ -388,6 +469,9 @@ func contactToAPI(c contact.Contact, there map[string]apigen.PresenceState) apig
 	}
 	if c.About != "" {
 		by := apigen.ContactAboutByOrganization
+		if c.Kind == contact.Person {
+			by = apigen.ContactAboutBySelf
+		}
 		out.About, out.AboutBy = &c.About, &by
 	}
 	if c.Kind == contact.Team {

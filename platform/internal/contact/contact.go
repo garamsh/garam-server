@@ -6,6 +6,7 @@
 package contact
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -85,7 +86,8 @@ type Entry struct {
 	// GRN is its own, which policies, memberships and presence name.
 	GRN  string
 	Name string
-	// About is what it does, in the organization's words.
+	// About is what it does: what somebody wrote of it, or a declared
+	// bot's role where nobody did.
 	About string
 	// Owner is the member whose bot it is, empty for any other.
 	Owner     string
@@ -96,22 +98,23 @@ type Entry struct {
 }
 
 // NewPerson is a member's entry.
-func NewPerson(who, nickname string, suspended bool) Entry {
-	return Entry{ID: who, Kind: Person, GRN: who, Name: naming.OfPerson(nickname), Stopped: suspended}
+func NewPerson(who, nickname, intro string, suspended bool) Entry {
+	return Entry{ID: who, Kind: Person, GRN: who, Name: naming.OfPerson(nickname), About: intro, Stopped: suspended}
 }
 
 // NewMembersBot is the entry of a bot a member registered, at its
 // seat's address.
-func NewMembersBot(bot grn.GRN, name, owner, ownerName string, stopped bool) Entry {
+func NewMembersBot(bot grn.GRN, name, owner, ownerName, intro string, stopped bool) Entry {
 	return Entry{
-		ID: SeatOf(bot).String(), Kind: Bot, GRN: bot.String(), Name: naming.Shown(name),
+		ID: SeatOf(bot).String(), Kind: Bot, GRN: bot.String(), Name: naming.Shown(name), About: intro,
 		Owner: owner, OwnerName: naming.OfPerson(ownerName), Stopped: stopped,
 	}
 }
 
-// NewDeclaredBot is the entry of a bot the organization declares.
-func NewDeclaredBot(bot, name, role string, stopped bool) Entry {
-	return Entry{ID: bot, Kind: Bot, GRN: bot, Name: naming.Shown(name), About: aboutOf(role), Stopped: stopped}
+// NewDeclaredBot is the entry of a bot the organization declares, which
+// its role introduces until somebody writes an introduction.
+func NewDeclaredBot(bot, name, role, intro string, stopped bool) Entry {
+	return Entry{ID: bot, Kind: Bot, GRN: bot, Name: naming.Shown(name), About: cmp.Or(intro, aboutOf(role)), Stopped: stopped}
 }
 
 // aboutOf is a role as the one line an introduction is.
@@ -174,6 +177,8 @@ type Group struct {
 	ID     string
 	Name   string
 	Parent string
+	// About is its introduction, empty where nobody wrote one.
+	About string
 }
 
 // Membership is somebody's being in a team, by their own GRN.
@@ -197,6 +202,10 @@ type Store interface {
 	// then, by their own GRN, and when last. It may hold some of another
 	// organization.
 	Exchanged(ctx context.Context, org grn.GRN, who string, since time.Time) (map[string]time.Time, error)
+	// Introduce keeps the introduction of e, a person or a bot, or takes
+	// it away where about is empty. One who is there no longer is
+	// ErrEntryNotFound.
+	Introduce(ctx context.Context, org grn.GRN, e Entry, about, by string) error
 }
 
 // Question is whether the caller may take an action on something.

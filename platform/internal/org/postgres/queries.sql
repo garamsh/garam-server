@@ -128,6 +128,38 @@ WHERE org_grn = sqlc.arg('org_grn')
   AND (name ILIKE sqlc.arg('pattern') OR grn ILIKE sqlc.arg('id_pattern'))
 ORDER BY grn;
 
+-- name: SetGroupContact :exec
+UPDATE groups SET contact_grn = sqlc.narg('contact_grn'), updated_at = @updated_at WHERE grn = @grn;
+
+-- name: TeamContactReceives :one
+SELECT team_contact_receives(@group_grn::text, @contact_grn::text)::boolean;
+
+-- name: SetGroupIntro :exec
+INSERT INTO contact_intros (org_grn, entry_grn, about, written_by, written_at)
+SELECT g.org_grn, g.grn, @about, @written_by, @written_at FROM groups g WHERE g.grn = @grn
+ON CONFLICT (org_grn, entry_grn) DO UPDATE SET
+    about = EXCLUDED.about, written_by = EXCLUDED.written_by, written_at = EXCLUDED.written_at;
+
+-- name: DeleteGroupIntro :exec
+DELETE FROM contact_intros i USING groups g
+WHERE g.grn = @grn AND i.org_grn = g.org_grn AND i.entry_grn = g.grn;
+
+-- name: ListGroupFaces :many
+-- What each group's introduction says and whom it names as its contact,
+-- with that one's stored name and whether they receive now.
+SELECT g.grn, coalesce(i.about, '')::text AS about, coalesce(g.contact_grn, '')::text AS contact_grn,
+       coalesce(u.nickname, '')::text AS person_name,
+       coalesce(b.name, p.name, '')::text AS bot_name,
+       (g.contact_grn IS NOT NULL AND team_contact_receives(g.grn, g.contact_grn))::boolean AS receives
+FROM groups g
+    LEFT JOIN contact_intros i ON i.org_grn = g.org_grn AND i.entry_grn = g.grn
+    LEFT JOIN org_members m ON m.org_grn = g.org_grn AND m.user_grn = g.contact_grn
+    LEFT JOIN users u ON u.grn = m.user_grn
+    LEFT JOIN registered_bots b ON b.org_grn = g.org_grn AND b.state = 'active'
+        AND g.contact_grn LIKE 'grn:%/iam/seat/%' AND b.grn = replace(g.contact_grn, '/iam/seat/', '/iam/bot/reg-')
+    LEFT JOIN placed_bots p ON p.org_grn = g.org_grn AND p.grn = g.contact_grn AND p.id = grn_id(g.contact_grn)
+WHERE g.grn = ANY(@grns::text[]) AND (i.about IS NOT NULL OR g.contact_grn IS NOT NULL);
+
 -- name: UpdateGroup :one
 UPDATE groups SET
     name       = coalesce(sqlc.narg('name'), name),

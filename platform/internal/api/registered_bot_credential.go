@@ -117,8 +117,9 @@ func (s *Server) IssueRegisteredBotCredential(w http.ResponseWriter, r *http.Req
 }
 
 // ListRegisteredBotMail answers the mail waiting for the bot that
-// presents its credential.
-func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
+// presents its credential, the oldest of it in one page. A team's mail
+// and the pages it needs are not built.
+func (s *Server) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug, _ apigen.ListRegisteredBotMailParams) {
 	held, err := s.botCall(r, orgSlug, bot, message.ActionSend)
 	if err != nil {
 		writeError(w, err)
