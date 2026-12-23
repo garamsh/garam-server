@@ -9,6 +9,7 @@ import { projectsKo } from "./projects.ko";
 import { homeKo } from "./home.ko";
 import { tasksKo } from "./tasks.ko";
 import { teamsKo } from "./teams.ko";
+import { teamsScreenKo } from "./teams-screen.ko";
 import { orgsKo } from "./orgs.ko";
 import { adminKo } from "./admin.ko";
 import { botModelUsageKo } from "./bot-model-usage.ko";
@@ -59,6 +60,7 @@ export const ko: Record<MessageKey, string> = {
   ...orgsKo,
   ...tasksKo,
   ...teamsKo,
+  ...teamsScreenKo,
   ...homeKo,
   ...projectsKo,
   ...permissionsKo,

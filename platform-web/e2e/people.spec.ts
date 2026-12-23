@@ -107,7 +107,7 @@ test.describe("people", () => {
     await expect(page.getByText("Added 2 members")).toBeVisible();
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams/engineering`);
-    const members = page.getByRole("region", { name: "Members" });
+    const members = page.getByRole("list", { name: "Members" });
     await expect(members).toContainText(signedIn.nickname);
     await expect(members).toContainText(member.nickname);
   });

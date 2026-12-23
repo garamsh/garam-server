@@ -62,7 +62,7 @@ test.describe("console shell", () => {
     signedIn,
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
-    const link = page.getByRole("link", {
+    const link = page.getByRole("button", {
       name: signedIn.groupName,
       exact: true,
     });

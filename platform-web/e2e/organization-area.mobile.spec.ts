@@ -9,7 +9,6 @@ const ROUTES = [
   { name: "Home", segment: "" },
   { name: "Projects", segment: "/projects" },
   { name: "Teams", segment: "/teams" },
-  { name: "a new team", segment: "/teams/new" },
   { name: "a team's page", segment: "/teams/engineering" },
   { name: "People", segment: "/people" },
   { name: "Members", segment: "/members" },
