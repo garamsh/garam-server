@@ -90,6 +90,10 @@ type Accepted struct {
 	KeyThumbprint string
 	// IssuedAt is `iat`, which a key withdrawn since is told by.
 	IssuedAt time.Time
+	// Errand is the errand the token is for and Run the number of its
+	// run, both empty for any other token.
+	Errand string
+	Run    int
 }
 
 // AcceptDelegation answers the bot's token a request to a route of
@@ -109,7 +113,21 @@ type Accepted struct {
 // other reason spends no proof. A token refused after its owner and bot
 // were read answers them beside the error, so the refusal can be
 // recorded under the bot it was for.
+//
+// A token for an errand is refused: it is taken by the routes an errand
+// has, which ask [Issuer.AcceptErrandOrDelegation].
 func (i *Issuer) AcceptDelegation(ctx context.Context, r *http.Request, served, token string) (Accepted, error) {
+	return i.accept(ctx, r, served, token, false)
+}
+
+// AcceptErrandOrDelegation is [Issuer.AcceptDelegation] that answers an
+// errand's token too. That the errand stands and the route is one of
+// its own is the caller's to ask.
+func (i *Issuer) AcceptErrandOrDelegation(ctx context.Context, r *http.Request, served, token string) (Accepted, error) {
+	return i.accept(ctx, r, served, token, true)
+}
+
+func (i *Issuer) accept(ctx context.Context, r *http.Request, served, token string, errands bool) (Accepted, error) {
 	if i.proofs == nil || i.botOwners == nil {
 		return Accepted{}, errorx.New(errorx.KindUnavailable, "identity: no bot token is accepted here")
 	}
@@ -124,6 +142,9 @@ func (i *Issuer) AcceptDelegation(ctx context.Context, r *http.Request, served, 
 	_, accepted, err := i.acceptBound(ctx, token, checked.KeyThumbprint, i.issuer)
 	if err != nil {
 		return accepted, err
+	}
+	if accepted.Errand != "" && !errands {
+		return accepted, ErrInsufficientScope
 	}
 	if err := checked.Spend(ctx); err != nil {
 		return Accepted{}, err
@@ -147,7 +168,8 @@ func (i *Issuer) acceptBound(ctx context.Context, token, proofKey, audience stri
 		return signer.Claims{}, Accepted{}, ErrDelegationRefused
 	}
 	accepted := Accepted{Owner: owner, Bot: bot, ClientID: claims.ClientID, SessionID: claims.SessionID,
-		Scope: strings.Fields(claims.Scope), KeyThumbprint: proofKey, IssuedAt: claims.IssuedAt.UTC()}
+		Scope: strings.Fields(claims.Scope), KeyThumbprint: proofKey, IssuedAt: claims.IssuedAt.UTC(),
+		Errand: claims.Errand, Run: claims.Run}
 	if err := i.readSwitches(ctx, owner, bot, claims.ClientID, claims.SessionID); err != nil {
 		return signer.Claims{}, accepted, err
 	}

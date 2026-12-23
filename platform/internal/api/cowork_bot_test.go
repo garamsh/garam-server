@@ -21,6 +21,10 @@ import (
 // botCowork is a Cowork store that keeps the pages the routes for bots
 // read and write; what a test does not reach is the embedded nil store.
 type botCowork struct {
+	// heard are the words of runs it was asked for.
+	heard []document.ErrandWord
+	// takers are the PCs that took a run.
+	takers []document.ErrandTaker
 	document.NodeStore
 	nodes  map[string]document.Node
 	memory map[string]string // a memory page's id to the bot it is of

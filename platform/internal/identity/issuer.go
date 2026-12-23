@@ -135,6 +135,8 @@ type Issuer struct {
 	// instances reads a cluster's device where a token it asked for is
 	// accepted, nil where the issuer is given none (ADR-0374).
 	instances Instances
+	// errands reads the run a token is asked for of an errand.
+	errands Errands
 	// placed reads whether an organization's declared bot is still
 	// declared, nil where the issuer is given none.
 	placed PlacedBots
@@ -283,6 +285,10 @@ type ExchangeRequest struct {
 	ActorToken     string
 	ActorTokenType string
 	Scope          string
+	// Errand is the errand a personal bot's token is for (ADR-0395
+	// decision 12). It is taken with an ActorToken and garam's own
+	// audience alone.
+	Errand string
 }
 
 // Exchanged is the exchange's answer.
@@ -313,6 +319,10 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 		return Exchanged{}, ErrInvalidRequest
 	case req.ActorToken == "" && (req.ActorTokenType != "" || req.Scope != ""):
 		return Exchanged{}, ErrInvalidRequest
+	case req.Errand != "" && req.ActorToken == "":
+		return Exchanged{}, ErrInvalidRequest
+	case req.Errand != "" && req.Audience != i.issuer:
+		return Exchanged{}, ErrInvalidTarget
 	case req.ActorToken != "" && req.ActorTokenType != TokenTypeJWT:
 		return Exchanged{}, ErrInvalidRequest
 	case !knownAudience(req.Audience) && !(req.ActorToken != "" && req.Audience == i.issuer):

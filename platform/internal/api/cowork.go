@@ -158,12 +158,15 @@ func (s *Server) mayAsked(r *http.Request, c *caller, id, action string, context
 	if err != nil {
 		return err
 	}
-	if !c.user.OnBehalfOf.IsZero() {
+	if !c.user.OnBehalfOf.IsZero() || c.user.Errand != nil {
 		// A bot's delegated token is held to what it was asked for
 		// (ADR-0374 decision 2).
 		if err := identity.RequireScope(c.user.Scope, action); err != nil {
 			return err
 		}
+	}
+	if err := s.mayUnderErrand(r, c, id); err != nil {
+		return err
 	}
 	d, err := s.asksIn(r, c, target, action, context)
 	if err != nil {

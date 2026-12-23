@@ -12,7 +12,8 @@ import (
 )
 
 const awaitErrand = `-- name: AwaitErrand :exec
-UPDATE cowork_errands SET state = 'waiting', since = now()
+UPDATE cowork_errands
+SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_at = NULL, stopped_why = NULL
 WHERE owner_grn = $1 AND id = $2
 `
 
@@ -56,8 +57,138 @@ func (q *Queries) EndErrand(ctx context.Context, arg EndErrandParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const endErrandOf = `-- name: EndErrandOf :execrows
+UPDATE cowork_errands SET state = 'over', since = now(), over_why = $1::text
+WHERE owner_grn = $2 AND id = $3 AND state <> 'over'
+`
+
+type EndErrandOfParams struct {
+	Why      string
+	OwnerGrn string
+	ID       pgtype.UUID
+}
+
+func (q *Queries) EndErrandOf(ctx context.Context, arg EndErrandOfParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endErrandOf, arg.Why, arg.OwnerGrn, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const errandBotPC = `-- name: ErrandBotPC :one
+SELECT pc FROM personal_bots WHERE grn = $1 AND owner_grn = $2
+`
+
+type ErrandBotPCParams struct {
+	BotGrn   string
+	OwnerGrn string
+}
+
+func (q *Queries) ErrandBotPC(ctx context.Context, arg ErrandBotPCParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, errandBotPC, arg.BotGrn, arg.OwnerGrn)
+	var pc pgtype.Text
+	err := row.Scan(&pc)
+	return pc, err
+}
+
+const errandOwnerIn = `-- name: ErrandOwnerIn :one
+SELECT EXISTS (SELECT 1 FROM org_members WHERE org_grn = $1 AND user_grn = $2)
+`
+
+type ErrandOwnerInParams struct {
+	OrgGrn   string
+	OwnerGrn string
+}
+
+func (q *Queries) ErrandOwnerIn(ctx context.Context, arg ErrandOwnerInParams) (bool, error) {
+	row := q.db.QueryRow(ctx, errandOwnerIn, arg.OrgGrn, arg.OwnerGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const errandWaits = `-- name: ErrandWaits :one
+SELECT EXISTS (
+    SELECT 1 FROM cowork_errands e
+    JOIN orgs o ON o.grn = e.org_grn AND o.errands
+    JOIN presence_states p ON p.participant_grn = e.bot_grn AND p.runner = $1
+    WHERE e.owner_grn = $2 AND e.state = 'waiting'
+      AND e.since > now() - make_interval(secs => $3::int))
+`
+
+type ErrandWaitsParams struct {
+	Runner      string
+	OwnerGrn    string
+	WaitSeconds int32
+}
+
+// Whether an errand waits for a bot the PC of the runner says it has.
+func (q *Queries) ErrandWaits(ctx context.Context, arg ErrandWaitsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, errandWaits, arg.Runner, arg.OwnerGrn, arg.WaitSeconds)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const errandsOfPC = `-- name: ErrandsOfPC :many
+SELECT e.owner_grn, e.id, e.org_grn, e.node_id, e.bot_grn, e.bot_name, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.gone_at, e.left_at FROM cowork_errands e JOIN orgs o ON o.grn = e.org_grn AND o.errands
+WHERE e.owner_grn = $1
+  AND (e.state = 'waiting' AND EXISTS (
+        SELECT 1 FROM personal_bots b WHERE b.grn = e.bot_grn AND b.owner_grn = e.owner_grn AND b.pc = $2::text)
+    OR e.state = 'working' AND e.session_id = $3::uuid)
+ORDER BY e.since, e.id
+`
+
+type ErrandsOfPCParams struct {
+	OwnerGrn  string
+	Pc        string
+	SessionID pgtype.UUID
+}
+
+// What waits for a bot of the PC, and what the session has in hand.
+func (q *Queries) ErrandsOfPC(ctx context.Context, arg ErrandsOfPCParams) ([]CoworkErrand, error) {
+	rows, err := q.db.Query(ctx, errandsOfPC, arg.OwnerGrn, arg.Pc, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoworkErrand
+	for rows.Next() {
+		var i CoworkErrand
+		if err := rows.Scan(
+			&i.OwnerGrn,
+			&i.ID,
+			&i.OrgGrn,
+			&i.NodeID,
+			&i.BotGrn,
+			&i.BotName,
+			&i.State,
+			&i.Since,
+			&i.Runs,
+			&i.MadeAt,
+			&i.OverWhy,
+			&i.SessionID,
+			&i.RunKey,
+			&i.HeardAt,
+			&i.Conversation,
+			&i.Fresh,
+			&i.StoppedWhy,
+			&i.GoneAt,
+			&i.LeftAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getErrand = `-- name: GetErrand :one
-SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why FROM cowork_errands WHERE owner_grn = $1 AND id = $2
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at FROM cowork_errands WHERE owner_grn = $1 AND id = $2
 `
 
 type GetErrandParams struct {
@@ -80,12 +211,77 @@ func (q *Queries) GetErrand(ctx context.Context, arg GetErrandParams) (CoworkErr
 		&i.Runs,
 		&i.MadeAt,
 		&i.OverWhy,
+		&i.SessionID,
+		&i.RunKey,
+		&i.HeardAt,
+		&i.Conversation,
+		&i.Fresh,
+		&i.StoppedWhy,
+		&i.GoneAt,
+		&i.LeftAt,
+	)
+	return i, err
+}
+
+const hearErrand = `-- name: HearErrand :one
+UPDATE cowork_errands e SET heard_at = now()
+FROM orgs o
+WHERE e.owner_grn = $1 AND e.id = $2 AND e.bot_grn = $3 AND e.state = 'working' AND e.runs = $4
+  AND e.session_id = $5::uuid AND e.run_key = $6::text
+  AND e.heard_at > now() - make_interval(secs => $7::int)
+  AND o.grn = e.org_grn AND o.errands
+RETURNING e.owner_grn, e.id, e.org_grn, e.node_id, e.bot_grn, e.bot_name, e.state, e.since, e.runs, e.made_at, e.over_why, e.session_id, e.run_key, e.heard_at, e.conversation, e.fresh, e.stopped_why, e.gone_at, e.left_at
+`
+
+type HearErrandParams struct {
+	OwnerGrn       string
+	ID             pgtype.UUID
+	BotGrn         string
+	Run            int32
+	SessionID      pgtype.UUID
+	RunKey         string
+	UnheardSeconds int32
+}
+
+// A request in a run counts as a word of its key. It finds nothing
+// where the run is not the one at work.
+func (q *Queries) HearErrand(ctx context.Context, arg HearErrandParams) (CoworkErrand, error) {
+	row := q.db.QueryRow(ctx, hearErrand,
+		arg.OwnerGrn,
+		arg.ID,
+		arg.BotGrn,
+		arg.Run,
+		arg.SessionID,
+		arg.RunKey,
+		arg.UnheardSeconds,
+	)
+	var i CoworkErrand
+	err := row.Scan(
+		&i.OwnerGrn,
+		&i.ID,
+		&i.OrgGrn,
+		&i.NodeID,
+		&i.BotGrn,
+		&i.BotName,
+		&i.State,
+		&i.Since,
+		&i.Runs,
+		&i.MadeAt,
+		&i.OverWhy,
+		&i.SessionID,
+		&i.RunKey,
+		&i.HeardAt,
+		&i.Conversation,
+		&i.Fresh,
+		&i.StoppedWhy,
+		&i.GoneAt,
+		&i.LeftAt,
 	)
 	return i, err
 }
 
 const holdErrand = `-- name: HoldErrand :one
-SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why FROM cowork_errands WHERE owner_grn = $1 AND id = $2 FOR UPDATE
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at FROM cowork_errands WHERE owner_grn = $1 AND id = $2 FOR UPDATE
 `
 
 type HoldErrandParams struct {
@@ -108,6 +304,14 @@ func (q *Queries) HoldErrand(ctx context.Context, arg HoldErrandParams) (CoworkE
 		&i.Runs,
 		&i.MadeAt,
 		&i.OverWhy,
+		&i.SessionID,
+		&i.RunKey,
+		&i.HeardAt,
+		&i.Conversation,
+		&i.Fresh,
+		&i.StoppedWhy,
+		&i.GoneAt,
+		&i.LeftAt,
 	)
 	return i, err
 }
@@ -167,6 +371,23 @@ func (q *Queries) HoldErrandOwner(ctx context.Context, ownerGrn string) (string,
 	return grn, err
 }
 
+const holdErrandSession = `-- name: HoldErrandSession :one
+SELECT id FROM sessions WHERE id = $1 AND user_grn = $2 FOR KEY SHARE
+`
+
+type HoldErrandSessionParams struct {
+	ID       pgtype.UUID
+	OwnerGrn string
+}
+
+// The session a run is taken in, held against its end.
+func (q *Queries) HoldErrandSession(ctx context.Context, arg HoldErrandSessionParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, holdErrandSession, arg.ID, arg.OwnerGrn)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertErrand = `-- name: InsertErrand :exec
 INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -193,8 +414,48 @@ func (q *Queries) InsertErrand(ctx context.Context, arg InsertErrandParams) erro
 	return err
 }
 
+const lapseErrand = `-- name: LapseErrand :execrows
+UPDATE cowork_errands
+SET state = 'stopped', since = heard_at + make_interval(secs => $1::int), stopped_why = 'unheard'
+WHERE owner_grn = $2 AND id = $3 AND state = 'working'
+  AND heard_at <= now() - make_interval(secs => $1::int)
+`
+
+type LapseErrandParams struct {
+	UnheardSeconds int32
+	OwnerGrn       string
+	ID             pgtype.UUID
+}
+
+// A run whose key was not heard in time, written as the clock has it.
+func (q *Queries) LapseErrand(ctx context.Context, arg LapseErrandParams) (int64, error) {
+	result, err := q.db.Exec(ctx, lapseErrand, arg.UnheardSeconds, arg.OwnerGrn, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const lastErrandConversation = `-- name: LastErrandConversation :one
+SELECT coalesce(max(conversation), 0)::int FROM cowork_errands WHERE node_id = $1 AND bot_grn = $2
+`
+
+type LastErrandConversationParams struct {
+	NodeID pgtype.UUID
+	BotGrn string
+}
+
+// The conversation the task and the bot were last in; 0 where none was
+// begun.
+func (q *Queries) LastErrandConversation(ctx context.Context, arg LastErrandConversationParams) (int32, error) {
+	row := q.db.QueryRow(ctx, lastErrandConversation, arg.NodeID, arg.BotGrn)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const liveErrands = `-- name: LiveErrands :many
-SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why FROM cowork_errands WHERE node_id = ANY($1::uuid[]) AND state <> 'over'
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at FROM cowork_errands WHERE node_id = ANY($1::uuid[]) AND state <> 'over'
 `
 
 func (q *Queries) LiveErrands(ctx context.Context, nodes []pgtype.UUID) ([]CoworkErrand, error) {
@@ -218,6 +479,58 @@ func (q *Queries) LiveErrands(ctx context.Context, nodes []pgtype.UUID) ([]Cowor
 			&i.Runs,
 			&i.MadeAt,
 			&i.OverWhy,
+			&i.SessionID,
+			&i.RunKey,
+			&i.HeardAt,
+			&i.Conversation,
+			&i.Fresh,
+			&i.StoppedWhy,
+			&i.GoneAt,
+			&i.LeftAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveErrandsOfOwner = `-- name: LiveErrandsOfOwner :many
+SELECT owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at FROM cowork_errands WHERE owner_grn = $1 AND state <> 'over' ORDER BY made_at, id
+`
+
+func (q *Queries) LiveErrandsOfOwner(ctx context.Context, ownerGrn string) ([]CoworkErrand, error) {
+	rows, err := q.db.Query(ctx, liveErrandsOfOwner, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoworkErrand
+	for rows.Next() {
+		var i CoworkErrand
+		if err := rows.Scan(
+			&i.OwnerGrn,
+			&i.ID,
+			&i.OrgGrn,
+			&i.NodeID,
+			&i.BotGrn,
+			&i.BotName,
+			&i.State,
+			&i.Since,
+			&i.Runs,
+			&i.MadeAt,
+			&i.OverWhy,
+			&i.SessionID,
+			&i.RunKey,
+			&i.HeardAt,
+			&i.Conversation,
+			&i.Fresh,
+			&i.StoppedWhy,
+			&i.GoneAt,
+			&i.LeftAt,
 		); err != nil {
 			return nil, err
 		}
@@ -240,8 +553,38 @@ func (q *Queries) OrgHasErrands(ctx context.Context, orgGrn string) (bool, error
 	return errands, err
 }
 
+const stopErrand = `-- name: StopErrand :execrows
+UPDATE cowork_errands SET state = 'stopped', since = now(), stopped_why = $1::text
+WHERE owner_grn = $2 AND id = $3 AND state = 'working' AND runs = $4 AND session_id = $5::uuid
+  AND heard_at > now() - make_interval(secs => $6::int)
+`
+
+type StopErrandParams struct {
+	Why            string
+	OwnerGrn       string
+	ID             pgtype.UUID
+	Run            int32
+	SessionID      pgtype.UUID
+	UnheardSeconds int32
+}
+
+func (q *Queries) StopErrand(ctx context.Context, arg StopErrandParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stopErrand,
+		arg.Why,
+		arg.OwnerGrn,
+		arg.ID,
+		arg.Run,
+		arg.SessionID,
+		arg.UnheardSeconds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const stopWaitingErrand = `-- name: StopWaitingErrand :exec
-UPDATE cowork_errands SET state = 'stopped', since = $1
+UPDATE cowork_errands SET state = 'stopped', since = $1, stopped_why = 'waited'
 WHERE owner_grn = $2 AND id = $3 AND state = 'waiting'
 `
 
@@ -255,4 +598,55 @@ type StopWaitingErrandParams struct {
 func (q *Queries) StopWaitingErrand(ctx context.Context, arg StopWaitingErrandParams) error {
 	_, err := q.db.Exec(ctx, stopWaitingErrand, arg.Since, arg.OwnerGrn, arg.ID)
 	return err
+}
+
+const takeErrand = `-- name: TakeErrand :one
+UPDATE cowork_errands
+SET state = 'working', since = now(), runs = runs + 1, session_id = $1::uuid, run_key = $2::text,
+    heard_at = now(), conversation = $3::int, fresh = $4, stopped_why = NULL
+WHERE owner_grn = $5 AND id = $6
+RETURNING owner_grn, id, org_grn, node_id, bot_grn, bot_name, state, since, runs, made_at, over_why, session_id, run_key, heard_at, conversation, fresh, stopped_why, gone_at, left_at
+`
+
+type TakeErrandParams struct {
+	SessionID    pgtype.UUID
+	RunKey       string
+	Conversation int32
+	Fresh        bool
+	OwnerGrn     string
+	ID           pgtype.UUID
+}
+
+func (q *Queries) TakeErrand(ctx context.Context, arg TakeErrandParams) (CoworkErrand, error) {
+	row := q.db.QueryRow(ctx, takeErrand,
+		arg.SessionID,
+		arg.RunKey,
+		arg.Conversation,
+		arg.Fresh,
+		arg.OwnerGrn,
+		arg.ID,
+	)
+	var i CoworkErrand
+	err := row.Scan(
+		&i.OwnerGrn,
+		&i.ID,
+		&i.OrgGrn,
+		&i.NodeID,
+		&i.BotGrn,
+		&i.BotName,
+		&i.State,
+		&i.Since,
+		&i.Runs,
+		&i.MadeAt,
+		&i.OverWhy,
+		&i.SessionID,
+		&i.RunKey,
+		&i.HeardAt,
+		&i.Conversation,
+		&i.Fresh,
+		&i.StoppedWhy,
+		&i.GoneAt,
+		&i.LeftAt,
+	)
+	return i, err
 }

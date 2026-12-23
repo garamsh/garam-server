@@ -72,6 +72,11 @@ type Claims struct {
 	// (ADR-0362 decision 2), read and never written by [Key.Sign].
 	ClientID string
 	Scope    string
+	// Errand and Run are the errand a delegation is for and the number
+	// of its run (ADR-0395 decision 12), read and never written by
+	// [Key.Sign].
+	Errand string
+	Run    int
 }
 
 // payload is the token's JSON body. aud is a string, never an array.
@@ -92,6 +97,8 @@ type payload struct {
 	// [Key.Sign].
 	ClientID string `json:"client_id,omitempty"`
 	Scope    string `json:"scope,omitempty"`
+	Errand   string `json:"errand,omitempty"`
+	Run      int    `json:"run,omitempty"`
 	// Cnf is read and never written: [Key.Sign] binds no key, and a
 	// delegation is signed from delegationPayload.
 	Cnf *confirmation `json:"cnf,omitempty"`
@@ -344,5 +351,7 @@ func (k *Key) verify(token string, now time.Time) (Claims, string, error) {
 		Nonce:     p.Nonce,
 		ClientID:  p.ClientID,
 		Scope:     p.Scope,
+		Errand:    p.Errand,
+		Run:       p.Run,
 	}, bound, nil
 }

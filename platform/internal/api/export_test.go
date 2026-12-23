@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"maps"
+	"net/http"
 	"slices"
 	"testing"
 	"time"
@@ -28,6 +29,19 @@ func SetLiveKeepAlive(d time.Duration) time.Duration {
 
 // PartiesOf is who a question about u is asked of.
 func PartiesOf(u *user.User) policydecision.Question { return partiesOf(u) }
+
+// CallerIn is whether u is admitted to org at all.
+func (s *Server) CallerIn(r *http.Request, org grn.GRN, u *user.User) error {
+	_, err := s.callerIn(r, org, u)
+	return err
+}
+
+// AuthorizedCaller is whether u may do action on target, which is not a
+// page.
+func (s *Server) AuthorizedCaller(r *http.Request, org, target grn.GRN, u *user.User, action string) error {
+	_, err := s.authorizedCaller(r, org, target, u, action)
+	return err
+}
 
 // HoldPresenceStream takes one of who's streams of org.
 func (s *Server) HoldPresenceStream(who, org grn.GRN) (func(), bool) {
