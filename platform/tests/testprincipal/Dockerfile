@@ -12,12 +12,17 @@ FROM mirror.gcr.io/library/golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a1
 
 WORKDIR /src
 
-# platform/go.mod replaces lib/policy-sdk-go with its folder
-# (ADR-0132), so that module's manifest comes along; garam's modules it
-# requires download at the version it pins (ADR-0333).
+# From FROM to the end of this download the instructions are those of
+# deploy/local/Dockerfile, which says what each is for, so the two
+# builds of one run share the download's layer: change them together.
 COPY platform/go.mod platform/go.sum ./platform/
 COPY lib/policy-sdk-go/go.mod lib/policy-sdk-go/go.sum ./lib/policy-sdk-go/
-RUN go -C platform mod download
+RUN for attempt in 1 2 3; do \
+      go -C platform mod download && exit 0; \
+      [ "$attempt" = 3 ] && exit 1; \
+      echo "go mod download: attempt $attempt failed; retrying" >&2; \
+      sleep $((attempt * 10)); \
+    done
 
 COPY . .
 # CGO_ENABLED=0 is what makes both executables static: the consumer
