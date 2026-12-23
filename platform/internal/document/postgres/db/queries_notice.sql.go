@@ -30,7 +30,7 @@ func (q *Queries) DeleteCommentNotices(ctx context.Context, arg DeleteCommentNot
 
 const listNotices = `-- name: ListNotices :many
 SELECT k.id, k.kind, k.by_grn, coalesce(e.bot_name, cowork_name(k.by_grn))::text AS by_name, e.bot_look, k.at, (k.read_at IS NOT NULL)::boolean AS read,
-       k.comment_id, k.node_id, k.copy_id,
+       k.comment_id, m.thread_id, k.node_id, k.copy_id,
        coalesce(n.org_grn, '')::text AS org_grn, coalesce(o.name, '')::text AS org_name,
        coalesce(c.owner_grn, '')::text AS copy_owner, coalesce(c.source, '')::text AS copy_source, s.id AS share_id,
        coalesce(n.title, c.name, '')::text AS title, coalesce(n.title_sealed, c.name_sealed) AS title_sealed,
@@ -41,6 +41,7 @@ LEFT JOIN cowork_nodes n ON n.id = k.node_id
 LEFT JOIN orgs o ON o.grn = n.org_grn
 LEFT JOIN cowork_copies c ON c.id = k.copy_id
 LEFT JOIN cowork_shares s ON s.copy_id = k.copy_id AND s.recipient_grn = $1::text
+LEFT JOIN cowork_comments m ON m.id = k.comment_id
 WHERE (k.user_grn = $1::text OR k.bot_grn = $1::text)
   AND ($2::text = '' OR n.org_grn = $2::text)
   AND (NOT $3::boolean OR k.node_id IS NULL)
@@ -72,6 +73,7 @@ type ListNoticesRow struct {
 	At          pgtype.Timestamptz
 	Read        bool
 	CommentID   pgtype.UUID
+	ThreadID    pgtype.UUID
 	NodeID      pgtype.UUID
 	CopyID      pgtype.UUID
 	OrgGrn      string
@@ -114,6 +116,7 @@ func (q *Queries) ListNotices(ctx context.Context, arg ListNoticesParams) ([]Lis
 			&i.At,
 			&i.Read,
 			&i.CommentID,
+			&i.ThreadID,
 			&i.NodeID,
 			&i.CopyID,
 			&i.OrgGrn,

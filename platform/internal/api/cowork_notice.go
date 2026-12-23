@@ -280,6 +280,7 @@ func noticeToAPI(n document.Notice) apigen.CoworkNotice {
 	out := apigen.CoworkNotice{
 		Id: n.ID, Title: n.Title, Kind: apigen.CoworkNoticeKind(n.Kind), By: errandBot(n.By, n.ByName, n.ByLook), At: n.At, Read: n.Read,
 		Page: optional(n.Page), Share: optional(n.Share), Comment: optional(n.Comment),
+		Thread: optional(n.Thread),
 	}
 	if !n.Org.IsZero() {
 		out.Org, out.OrgName = &n.Org.Identifier, &n.OrgName
