@@ -10,7 +10,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261223045349-b0e324a7d1fe
+	github.com/garamsh/garam/api v0.0.0-20261223060307-b412706d0890
 	github.com/garamsh/garam/bot/api v0.24.1-0.20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
@@ -36,6 +36,7 @@ require (
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
 	go.opentelemetry.io/proto/otlp v1.11.0
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.61.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
@@ -244,7 +245,6 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
-	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/exp v0.0.0-20261011100332-faecfb24eb49 // indirect
 	golang.org/x/sys v0.51.0 // indirect

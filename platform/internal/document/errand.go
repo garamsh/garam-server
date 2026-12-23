@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -80,9 +81,11 @@ type Errand struct {
 	Org   grn.GRN
 	Page  string
 	Owner string
-	// Bot is the personal bot, and BotName its name when it was picked.
+	// Bot is the personal bot, and BotName and BotLook its name and its
+	// look when it was picked.
 	Bot     string
 	BotName string
+	BotLook botlook.Look
 	State   cowork.ErrandState
 	Since   time.Time
 	// Runs is how many runs it had, so the number of the last.
@@ -113,10 +116,11 @@ func (e Errand) At(now time.Time) Errand {
 }
 
 // ErrandAuthor is a personal bot that wrote something on an errand, as
-// it was named when it was picked, and whom it wrote it for. OwnerName
+// it was named and drawn when it was picked, and whom it wrote it for. OwnerName
 // is empty where the reader looks names up.
 type ErrandAuthor struct {
 	Bot, BotName, Owner, OwnerName string
+	BotLook                        botlook.Look
 }
 
 // ErrandTaker is the PC that takes an errand: its ID as its bots'

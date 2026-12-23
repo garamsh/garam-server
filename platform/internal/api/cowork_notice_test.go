@@ -193,6 +193,23 @@ func TestListMyCoworkNotices_CopiesThatFailLeaveTheOrganizationsNotices(t *testi
 	assert.Equal(t, apigen.OrgReadUnavailable, *got.OutsideOrgs)
 }
 
+// TestListMyCoworkNotices_DrawTheBotOfAnErrand holds ADR-0395 decision
+// 19 of a notice.
+func TestListMyCoworkNotices_DrawTheBotOfAnErrand(t *testing.T) {
+	f, store, bot, _ := newBotCoworkFixture(t)
+	f.server.WithOrgEvents(&memoryOrgEvents{orgs: &memoryOrgs{}})
+	tellAll(f, store, bot.Grn)
+	f.probe = nil
+	store.notices[0].By, store.notices[0].ByName, store.notices[0].ByLook = "grn:root/iam/bot/scout", "Scout", scoutLook
+
+	got := decodeBody[apigen.CoworkNoticeList](t, f.do(t, "GET", "/me/cowork/notices", "", f.member)).Notices
+	require.Greater(t, len(got), 1)
+	assert.Equal(t, "Scout", got[0].By.Name)
+	assert.True(t, got[0].By.Bot)
+	drawnAsScout(t, got[0].By.Look)
+	assert.Nil(t, got[1].By.Look, "nobody else has one")
+}
+
 // TestReadMyCoworkNotices_TakesNamesOrAnEndAndNotBoth holds the two
 // ways to mark notices read.
 func TestReadMyCoworkNotices_TakesNamesOrAnEndAndNotBoth(t *testing.T) {

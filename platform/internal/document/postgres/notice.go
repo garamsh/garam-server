@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -28,7 +29,7 @@ func tellOfComment(ctx context.Context, q *queries, at commentPlace, by string, 
 		return nil
 	}
 	return pgxerr.Classify(q.PutCommentNotices(ctx, db.PutCommentNoticesParams{
-		NodeID: at.node, CopyID: at.copy, CommentID: at.comment, ByGrn: by, Kind: string(kind), Whom: whom,
+		NodeID: at.node, CopyID: at.copy, CommentID: at.comment, ByGrn: by, Kind: string(kind), Whom: whom, ErrandID: q.onErrand(),
 	}), "tell of a comment", nil, nil)
 }
 
@@ -56,10 +57,14 @@ func (s *Store) Notices(ctx context.Context, ask document.NoticeQuery) ([]docume
 	}
 	out := make([]document.Notice, 0, len(rows))
 	for _, r := range rows {
+		look, err := botlook.FromColumn(r.BotLook)
+		if err != nil {
+			return nil, err
+		}
 		n := document.Notice{
 			ID: uuidString(r.ID), OrgName: r.OrgName, Share: uuidString(r.ShareID), Comment: uuidString(r.CommentID),
 			Thread: uuidString(r.ThreadID),
-			By:     r.ByGrn, ByName: r.ByName, Kind: document.NoticeKind(r.Kind), At: r.At.Time, Read: r.Read,
+			By:     r.ByGrn, ByName: r.ByName, ByLook: look, Kind: document.NoticeKind(r.Kind), At: r.At.Time, Read: r.Read,
 		}
 		if r.NodeID.Valid {
 			n.Page = uuidString(r.NodeID)

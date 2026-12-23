@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -75,6 +76,14 @@ func (s *Server) inboxBot(r *http.Request, orgSlug apigen.Org, slug apigen.Regis
 func coworkPerson(id, name string) apigen.CoworkTaskPerson {
 	g, err := grn.Parse(id)
 	return apigen.CoworkTaskPerson{Id: id, Name: name, Bot: err == nil && g.ServiceType == registration.ServiceType}
+}
+
+// errandBot is coworkPerson with the look of a bot on an errand, none
+// for anybody else.
+func errandBot(id, name string, look botlook.Look) apigen.CoworkTaskPerson {
+	p := coworkPerson(id, name)
+	p.Look = lookToAPI(look)
+	return p
 }
 
 // told keeps the notices of the pages who may read, but for a page whose
@@ -269,7 +278,7 @@ func (s *Server) eachNotice(r *http.Request, q document.NoticeQuery, who *user.U
 
 func noticeToAPI(n document.Notice) apigen.CoworkNotice {
 	out := apigen.CoworkNotice{
-		Id: n.ID, Title: n.Title, Kind: apigen.CoworkNoticeKind(n.Kind), By: coworkPerson(n.By, n.ByName), At: n.At, Read: n.Read,
+		Id: n.ID, Title: n.Title, Kind: apigen.CoworkNoticeKind(n.Kind), By: errandBot(n.By, n.ByName, n.ByLook), At: n.At, Read: n.Read,
 		Page: optional(n.Page), Share: optional(n.Share), Comment: optional(n.Comment),
 		Thread: optional(n.Thread),
 	}
