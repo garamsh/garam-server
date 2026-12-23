@@ -20,9 +20,16 @@ name: ci
 # verified the same way. A pull request into any other branch starts
 # nothing.
 
+# A draft is not checked: `changes` is skipped and the jobs that need it
+# with it, so `ci-ok` runs alone and fails on a skip nothing allows,
+# never passing a head that nothing read. `ready_for_review` starts the
+# run of the same head, and `converted_to_draft` cancels the one in
+# progress.
+
 on:
   pull_request:
     branches: [main, dev, "goal/**"]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [dev]
     # No image and no suite reads docs/; docs.yml runs the gates that do.
@@ -54,6 +61,7 @@ jobs:
   # A promotion into `main` runs every module (git.md §Promotion), as a
   # push to `dev` does.
   changes:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     outputs:
       ci: ${{ steps.affected.outputs.ci }}
