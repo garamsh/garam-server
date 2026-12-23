@@ -34,6 +34,8 @@ export const shellEn = {
   "shell.menu.teams": "Teams",
   "shell.mybots.none": "You have no bots of your own yet",
   "shell.mybots.howto": "Bots of your own are made in the garam PC app.",
+  "shell.mybots.working": "Working",
+  "shell.mybots.online": "Online",
   "shell.mybots.off": "Switched off",
   "shell.mybots.subject": "your bots",
   "shell.menu.chat": "Chat",

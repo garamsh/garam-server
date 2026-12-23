@@ -32,6 +32,7 @@ export function NewPageButton({
   );
   return (
     <Button
+      variant="outline"
       disabled={!hydrated || making}
       onClick={async () => {
         setMaking(true);

@@ -25,12 +25,7 @@ export default async function SharedWithMePage() {
   const locale = await readLocale();
   const t = translator(locale);
   const read = await lookupSharedWithMe();
-  const header = (
-    <PageHeader
-      title={t("shell.menu.documents")}
-      description={t("cowork.sharedWithMe.said")}
-    />
-  );
+  const header = <PageHeader title={t("shell.menu.documents")} />;
   if (read.status !== "ok") {
     return (
       <div className="flex flex-col gap-6">
@@ -55,13 +50,15 @@ export default async function SharedWithMePage() {
               >
                 {page.name}
               </Link>
-              <p className="text-sm text-muted-foreground">
-                {page.kind === "node"
-                  ? t("cowork.shared.fromOrg", { org: page.orgName ?? "" })
-                  : t("cowork.shared.fromPerson", {
-                      name: page.ownerName || page.owner,
-                    })}{" "}
-                · {t(`cowork.share.${page.role}`)} ·{" "}
+              <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                <span>
+                  {page.kind === "node"
+                    ? t("cowork.shared.fromOrg", { org: page.orgName ?? "" })
+                    : t("cowork.shared.fromPerson", {
+                        name: page.ownerName || page.owner,
+                      })}
+                </span>
+                <span>{t(`cowork.share.${page.role}`)}</span>
                 <LocalTime value={page.changedAt} locale={locale} />
               </p>
             </li>

@@ -61,7 +61,7 @@ export default async function CoworkHome({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={found.data.name}
+        title={t("cowork.title")}
         count={pages.length > 0 ? pages.length : undefined}
       >
         {pages.length > 0 && newPage}

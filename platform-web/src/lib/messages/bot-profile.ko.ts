@@ -21,6 +21,7 @@ export const botProfileKo: Record<keyof typeof botProfileEn, string> = {
   "bots.state": "상태",
   "bots.ai": "AI 모델",
   "bots.where": "실행 위치",
+  "bots.everywhere": "전체",
   "bots.pick": "{name} 선택",
   "bots.pickAll": "봇 모두 선택",
   "bots.picked": "{count}개 선택",

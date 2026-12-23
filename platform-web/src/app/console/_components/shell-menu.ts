@@ -2,7 +2,7 @@ import {
   Bot,
   FileText,
   Inbox,
-  LayoutGrid,
+  NotebookText,
   MessageCircle,
   Settings,
   Users,
@@ -97,7 +97,7 @@ export const ORG_MENU: readonly ShellEntry[] = [
   {
     id: "cowork",
     label: "shell.menu.cowork",
-    icon: LayoutGrid,
+    icon: NotebookText,
     items: [{ label: "shell.cowork.cowork", segment: "cowork" }],
   },
   {

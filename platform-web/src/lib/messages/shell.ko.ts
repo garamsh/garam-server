@@ -35,6 +35,8 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.menu.teams": "팀",
   "shell.mybots.none": "아직 내 봇이 없습니다",
   "shell.mybots.howto": "내 봇은 garam PC 앱에서 만듭니다.",
+  "shell.mybots.working": "작업 중",
+  "shell.mybots.online": "온라인",
   "shell.mybots.off": "꺼짐",
   "shell.mybots.subject": "내 봇",
   "shell.menu.chat": "채팅",

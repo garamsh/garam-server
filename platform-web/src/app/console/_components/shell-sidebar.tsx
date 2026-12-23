@@ -18,6 +18,7 @@ import {
 } from "@garam/design/ui/sheet";
 import { useLast } from "@/hooks/use-last";
 import type { MessageKey } from "@/lib/messages";
+import { cn } from "@garam/design/lib/utils";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
@@ -141,6 +142,9 @@ function sublistOf(
   // Cowork's tree is the Cowork route's to read; elsewhere Cowork is
   // one page.
   if (entry.id === "cowork") return cowork ? ("cowork" as const) : null;
+  // The Teams screen holds its people and bots itself. A member has no
+  // such screen, so their row keeps the pages under it.
+  if (entry.id === "teams" && shown[0]?.segment === "teams") return null;
   // An entry whose one list is its own page holds nothing further.
   return shown.length > 1 ? shown : null;
 }
@@ -283,7 +287,13 @@ function useRows(org: string | null, onNavigate?: () => void) {
         ? {
             out: true,
             content: (
-              <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
+              // Cowork's tree indents its own rows.
+              <div
+                className={cn(
+                  "animate-in pt-0.5 pb-1.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none",
+                  sublist !== "cowork" && "pl-4.5",
+                )}
+              >
                 {sublist === "chat" ? (
                   <ChatList org={org} chats={chats} onNavigate={onNavigate} />
                 ) : sublist === "cowork" ? (

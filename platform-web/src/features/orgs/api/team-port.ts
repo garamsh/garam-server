@@ -40,6 +40,18 @@ import { lookupRegisteredBots } from "./registered-bots";
  */
 export type Answer<T> = { ok: true; data: T } | { ok: false; message: string };
 
+// The refusals with a reason of their own to say.
+const WHY: Record<
+  string,
+  | "teams.w.why.mailTeamFull"
+  | "teams.w.why.mailSenderFull"
+  | "teams.w.why.mailSelf"
+> = {
+  "mail.team_full": "teams.w.why.mailTeamFull",
+  "mail.sender_full": "teams.w.why.mailSenderFull",
+  "message.self": "teams.w.why.mailSelf",
+};
+
 async function write<T>(made: () => Promise<T>): Promise<Answer<T>> {
   try {
     return { ok: true, data: await made() };
@@ -48,6 +60,9 @@ async function write<T>(made: () => Promise<T>): Promise<Answer<T>> {
     if (error instanceof GaramUnreachableError) {
       return { ok: false, message: t("teams.w.why.unreachable") };
     }
+    const said =
+      error instanceof GaramApiError && WHY[error.reason?.code ?? ""];
+    if (said) return { ok: false, message: t(said) };
     if (error instanceof GaramApiError && error.status === 403) {
       return { ok: false, message: t("teams.w.why.forbidden") };
     }
@@ -242,8 +257,8 @@ export async function readTeamsScreen(org: string) {
     grn: group.grn,
     name: group.name,
     parent: group.parent ?? "",
-    roles: group.roles,
-    grants: group.grants,
+    about: group.about ?? "",
+    contact: group.contact?.id ?? "",
   }));
   const ids = teams.map((team) => team.id);
   const [[members, theirs, presence], holds, refused] = await Promise.all([
@@ -318,6 +333,18 @@ export async function leaveTeam(org: string, team: string, member: string) {
       `${groupPath(org, team)}/members/${orgPath(member)}`,
       z.unknown(),
       { method: "DELETE" },
+    );
+  });
+}
+
+export async function mailTeam(org: string, team: string, body: string) {
+  return write(async () => {
+    await garamFetchAuthenticated(
+      `${groupPath(org, team)}/mail`,
+      z.unknown(),
+      json("POST", {
+        body,
+      } satisfies components["schemas"]["TeamMailBody"]),
     );
   });
 }

@@ -13,8 +13,8 @@ import { PageHeader } from "../../_components/page-header";
 import { useMyBots } from "./use-my-bots";
 
 const STATES = {
-  working: { tone: "ok", word: "people.work.state.working" },
-  online: { tone: "ok", word: "people.presence.online" },
+  working: { tone: "ok", word: "shell.mybots.working" },
+  online: { tone: "ok", word: "shell.mybots.online" },
   away: { tone: "warn", word: "people.presence.away" },
   offline: { tone: "neutral", word: "people.presence.offline" },
 } as const satisfies Record<string, { tone: StatusTone; word: string }>;
@@ -43,6 +43,7 @@ export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
         />
       ),
       word: state ? t(state.word) : "",
+      where: bot.pcName ?? undefined,
       place: bot.pcName && (
         <PlaceTag place="pc" label={bot.pcName} title={bot.pcName} />
       ),

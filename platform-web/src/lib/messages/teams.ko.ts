@@ -34,7 +34,6 @@ export const teamsKo: Record<keyof typeof teamsEn, string> = {
   "teamMember.label.unnamedMember": "등록된 이름이 없는 구성원",
   "teams.page.access": "접근 권한",
   "teams.access.give": "접근 권한 주기",
-  "teams.tag.grant": "{name}의 {role}",
   "teams.grants.title": "접근 권한",
   "teams.grants.empty": "이 팀에 준 접근 권한이 없습니다.",
   "teams.grants.kind.organization": "조직",
