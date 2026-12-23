@@ -142,6 +142,9 @@ FROM (
     SELECT m.bot_grn, m.created_at
     FROM registered_bot_mail m WHERE m.from_bot_grn = $1 AND m.created_at > $2
     UNION ALL
+    SELECT m.team_grn, m.created_at
+    FROM team_mail m WHERE m.writer_grn = $1 AND m.direction = 'in' AND m.org_grn = $3::text AND m.created_at > $2
+    UNION ALL
     SELECT o.who_grn, o.moved_at
     FROM cowork_task_people w
         JOIN cowork_task_people o ON o.node_id = w.node_id AND o.who_grn <> w.who_grn
