@@ -203,7 +203,7 @@ export function Inbox({
   const only = named.has(chosen ?? "") ? chosen : undefined;
 
   const [mailless, setMailless] = useState(false);
-  // Nothing has come at all: the screen is its name and one line.
+  // Nothing has come at all: the screen is its heading and one line.
   const empty =
     mailless &&
     !open.failure &&
@@ -231,28 +231,22 @@ export function Inbox({
             empty ? "w-full" : "w-full border-r md:w-105"
           } ${selected ? "hidden md:flex" : ""}`}
         >
-          <InboxTabs
-            title={t("tasks.title")}
-            label={t("tasks.tabs")}
-            shown={tab}
-            show={setTab}
-            tabs={
-              empty
-                ? []
-                : [
-                    {
-                      key: "tasks",
-                      label: t("tasks.tasks"),
-                      count: number(yours),
-                    },
-                    {
-                      key: "notices",
-                      label: t("tasks.notifications"),
-                      count: number(unread),
-                    },
-                  ]
-            }
-          />
+          <div className={empty ? "md:w-101" : undefined}>
+            <InboxTabs
+              title={t("tasks.title")}
+              label={t("tasks.tabs")}
+              shown={tab}
+              show={setTab}
+              tabs={[
+                { key: "tasks", label: t("tasks.tasks"), count: number(yours) },
+                {
+                  key: "notices",
+                  label: t("tasks.notifications"),
+                  count: number(unread),
+                },
+              ]}
+            />
+          </div>
           {empty && <InboxEmpty line={t("tasks.empty")} />}
           {!empty && (
             <div className="flex flex-col gap-2 px-3 pb-1 empty:hidden">

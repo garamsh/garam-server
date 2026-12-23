@@ -209,7 +209,7 @@ describe("the mail an administrator sent to every member", () => {
     expect(await screen.findByText("Welcome")).toBeInTheDocument();
   });
 
-  it("is the Inbox's name and one line where nothing has come at all", async () => {
+  it("is the Inbox's heading and one line where nothing has come at all", async () => {
     language.value = "en";
     answerTasks([]);
     answer([]);
@@ -219,7 +219,7 @@ describe("the mail an administrator sent to every member", () => {
     });
 
     expect(await screen.findByText("Nothing for you.")).toBeInTheDocument();
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
   it("is in Korean", async () => {

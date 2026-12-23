@@ -14,12 +14,13 @@ export default function InboxLoading() {
       <InboxTabs
         title={t("tasks.title")}
         label={t("tasks.tabs")}
-        tabs={[]}
-        shown=""
+        tabs={[
+          { key: "tasks", label: t("tasks.tasks") },
+          { key: "notices", label: t("tasks.notifications") },
+        ]}
+        shown="tasks"
         show={() => {}}
-      >
-        {null}
-      </InboxTabs>
+      />
       <RowsLoading />
     </div>
   );

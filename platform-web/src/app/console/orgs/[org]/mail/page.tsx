@@ -71,17 +71,24 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
         person={session.user.grn}
         initialTab={older || tab === "notices" ? "notices" : "tasks"}
       >
-        <section
-          aria-label={t("orgMail.title")}
-          className="flex flex-col gap-4"
-        >
-          <h2 className="text-sm font-semibold text-muted-foreground">
-            {t("orgMail.title")}
-          </h2>
-          <Suspense fallback={<RowsLoading />}>
-            {body.then((read) => read.body)}
-          </Suspense>
-        </section>
+        <Suspense fallback={<RowsLoading />}>
+          {body.then((read) =>
+            // Where no mail came there is nothing to head.
+            read.bare ? (
+              read.body
+            ) : (
+              <section
+                aria-label={t("orgMail.title")}
+                className="flex flex-col gap-4"
+              >
+                <h2 className="text-sm font-semibold text-muted-foreground">
+                  {t("orgMail.title")}
+                </h2>
+                {read.body}
+              </section>
+            ),
+          )}
+        </Suspense>
       </Inbox>
     );
   }
@@ -110,7 +117,7 @@ async function mail({
   tried?: string;
   locale: Locale;
   inbox: boolean;
-}): Promise<{ body: React.ReactNode; count?: number }> {
+}): Promise<{ body: React.ReactNode; count?: number; bare?: boolean }> {
   const t = translator(locale);
   const read = await lookupMyOrgMail(older, only);
   if (read.status !== "ok") {
@@ -187,9 +194,9 @@ async function mail({
     ? pageHref(read.data.nextPageToken, only)
     : undefined;
   const none = listed.length === 0 && missed.length === 0 && !outside;
+  if (inbox && none && !older) return { body: <NoMail />, bare: true };
   const body = (
     <>
-      {inbox && none && !older && <NoMail />}
       {missed.map((one) => (
         <UnreadLine
           key={one.org}
