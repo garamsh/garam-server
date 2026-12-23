@@ -556,6 +556,15 @@ export function createCoworkPort(
       });
     },
 
+    async searchUnder(under, query): Promise<Named[]> {
+      const found = taken(await actions.searchPages(org, query.trim(), under));
+      return found.map((wire) => {
+        const parent = wire.parent !== under && wire.parent;
+        const where = parent ? titleOf(parent) : undefined;
+        return { id: wire.id, name: wire.title, ...(where && { where }) };
+      });
+    },
+
     async roleOn(id): Promise<Role | null> {
       return (await current(id)).access.role;
     },

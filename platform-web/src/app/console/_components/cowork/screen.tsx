@@ -274,6 +274,8 @@ function Screen({
   const [history, setHistory] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [preview, setPreview] = useState<Version | null>(null);
+  // The page whose pages are being searched.
+  const [finding, setFinding] = useState<string>();
   const [picking, setPicking] = useState<{
     done: (picked: string | { title: string }) => void;
   }>();
@@ -964,6 +966,7 @@ function Screen({
               go,
               // A file kept in the drawer is a page of it.
               kept: reload,
+              find: () => setFinding(id),
               sortBy,
               // The list stays one read in part while more of it is on
               // its way, and asks for nothing further until that is in.
@@ -1103,6 +1106,18 @@ function Screen({
       />
       {versions.fault && <Refusal>{versions.fault.message}</Refusal>}
       {ownWire.kind === "page" && <ViewActions showView={showView} />}
+      {finding === id && (
+        <Palette
+          pages={pages}
+          open
+          picking={false}
+          close={() => setFinding(undefined)}
+          go={go}
+          pick={() => {}}
+          commands={[]}
+          under={(query) => port.searchUnder!(finding, query)}
+        />
+      )}
       {picking && (
         <Palette
           pages={choices}
