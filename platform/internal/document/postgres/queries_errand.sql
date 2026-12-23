@@ -9,8 +9,8 @@ FOR SHARE;
 
 -- name: HoldErrandBot :one
 -- A personal bot of the person, held against its deletion and its
--- switch.
-SELECT name, switched_off_at FROM personal_bots
+-- switch. Its name is the one people read (garam ADR-0401).
+SELECT coalesce(display_name, name)::text AS name, switched_off_at FROM personal_bots
 WHERE grn = @bot_grn AND owner_grn = @owner_grn
 FOR SHARE;
 
