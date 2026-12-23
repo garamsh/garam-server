@@ -288,7 +288,8 @@ func TestMigration000192_TeamsStandAtTheTopAndGoBack(t *testing.T) {
 	require.NoError(t, m.Migrate(192))
 	g := newGroupTree(t, p)
 	assert.Empty(t, g.path("eng"))
-	require.NoError(t, g.move("eng", "ops"))
+	execSQL(t, p, `UPDATE groups SET parent_grn = '`+outboxTeam2+`' WHERE grn = '`+outboxTeam+`'`)
+	assert.Equal(t, []string{"ops"}, g.path("eng"))
 	require.NoError(t, m.Migrate(190))
 	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM groups`))
 	require.NoError(t, m.Migrate(192), "and up again")
@@ -379,8 +380,13 @@ func TestGroupRoutes_WhereATeamStandsIsAskedOfBothAndToldAsFarAsItMayBeRead(t *t
 	got = placed(s.send(t, "GET", groups+"/"+made, "", s.ada))
 	assert.Equal(t, []string{"engineering"}, got.Path)
 
+	s.decisions.forbidOn(s.danGRN, org.ActionGroupMemberAdd, grn.New("acme", org.ServiceTypeGroup, "eng"))
+	for _, body := range []string{`{"parent":null}`, under("web")} {
+		assert.Contains(t, refused(s.send(t, "PATCH", groups+"/eng", body, s.dan)), "403", "who reads what waits for it is not dan's to say")
+	}
+	placed(s.send(t, "PATCH", groups+"/eng", under("ops"), s.dan))
 	got = placed(s.send(t, "PATCH", groups+"/eng", `{"parent":null}`, s.ada))
-	assert.Nil(t, got.Parent, "to the top is asked of the team alone")
+	assert.Nil(t, got.Parent, "to the top is asked of no team above")
 	got = placed(s.send(t, "GET", groups+"/eng", "", s.dan))
 	assert.Nil(t, got.Parent)
 }

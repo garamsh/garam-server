@@ -412,6 +412,8 @@ export const coworkEn = {
   "cowork.w.file.returning":
     "The room of deleted files comes back after 7 days.",
   "cowork.w.file.onPC": "On the owner's PC",
+  "cowork.w.errand.read.tooMany":
+    "Too many people would read this to allow it.",
   "cowork.w.errand.wrote": "{bot} wrote this for {owner}",
   "cowork.w.block.file": "File",
   "cowork.w.block.p": "Text",

@@ -25,7 +25,7 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	var body groupCreate
+	var body apigen.GroupCreate
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
@@ -131,7 +131,7 @@ func (s *Server) ListGroups(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, groupPageView{Groups: views, NextPageToken: next})
+	writeJSON(w, http.StatusOK, apigen.GroupPage{Groups: views, NextPageToken: next})
 }
 
 // GetGroup returns a group of the org. Requires the member role.
@@ -159,9 +159,9 @@ func (s *Server) GetGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	writeJSON(w, http.StatusOK, out)
 }
 
-// UpdateGroup renames a group, sets its roles or moves it, the last
-// where the caller may change the group it goes under too. Requires the
-// admin role.
+// UpdateGroup renames a group, introduces it, sets its roles or its
+// contact, or moves it, the last where the caller may change the group
+// it goes under too. Requires the admin role.
 func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, groupSlug apigen.GroupSlug) {
 	u, err := s.currentUser(r)
 	if err != nil {
@@ -173,7 +173,7 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	var body groupPatch
+	var body apigen.GroupPatch
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
@@ -193,7 +193,7 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 		writeError(w, err)
 		return
 	}
-	parent, err := body.parentPatch()
+	parent, err := parentPatch(body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -204,7 +204,29 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 			return
 		}
 	}
-	gr, err := s.orgs.UpdateGroup(r.Context(), groupGRN(orgSlug, groupSlug), org.GroupPatch{Name: body.Name, Parent: parent, Roles: roles})
+	about, err := introPatch(body.About)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	named, err := s.contactPatch(r, c, body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	patch := org.GroupPatch{Name: body.Name, Parent: parent, Roles: roles, About: about, Contact: named, By: u.GRN}
+	if parent != nil || named != nil {
+		// Whoever reads what others wrote to the group is decided as its
+		// members are (ADR-0412 decision 1). The store says whether this
+		// changes it.
+		err := s.authorizeOn(r, orgGRN(orgSlug), groupGRN(orgSlug, groupSlug), u, org.ActionGroupMemberAdd)
+		if err != nil && !errorx.IsKind(err, errorx.KindPermissionDenied) {
+			writeError(w, err)
+			return
+		}
+		patch.Readers = err
+	}
+	gr, err := s.orgs.UpdateGroup(r.Context(), groupGRN(orgSlug, groupSlug), patch)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -366,6 +388,7 @@ func groupToAPI(g *org.Group, grants []*org.GroupGrant) apigen.Group {
 		Name:   g.Name,
 		OrgGrn: g.Organization.String(),
 		Roles:  rolesToAPI(g.Roles),
+		Path:   []string{},
 		Grants: []apigen.GroupGrant{},
 	}
 	for _, gg := range grants {

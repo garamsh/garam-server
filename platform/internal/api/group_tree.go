@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -11,45 +10,41 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// groupView is a group with where it stands (ADR-0394 decision 15). The
-// pinned api module has no member for that yet, so it is said here.
-type groupView struct {
-	apigen.Group
-	Parent *string  `json:"parent"`
-	Path   []string `json:"path"`
-}
-
-// groupPageView is apigen.GroupPage of groupView.
-type groupPageView struct {
-	Groups        []groupView `json:"groups"`
-	NextPageToken *string     `json:"nextPageToken,omitempty"`
-}
-
-// groupCreate and groupPatch are the bodies with the place they name. In
-// a patch, a place that is absent is empty here and one that is null is
-// not.
-type groupCreate struct {
-	apigen.GroupCreate
-	Parent *string `json:"parent"`
-}
-
-type groupPatch struct {
-	apigen.GroupPatch
-	Parent json.RawMessage `json:"parent"`
-}
-
 // parentPatch reads where a patch moves the group: nil where it does not,
 // and zero for the top.
-func (p groupPatch) parentPatch() (*grn.GRN, error) {
-	if len(p.Parent) == 0 {
-		return nil, nil
+func parentPatch(p apigen.GroupPatch) (*grn.GRN, error) {
+	named, err := textPatch(p.Parent, "parent")
+	if err != nil || named == nil {
+		return nil, err
 	}
-	var named *string
-	if err := json.Unmarshal(p.Parent, &named); err != nil {
-		return nil, errorx.New(errorx.KindInvalidArgument, "parent is a GRN or null")
+	if *named == "" && string(p.Parent) == "null" {
+		return &grn.GRN{}, nil
 	}
-	parent, err := parentGRN(named)
+	parent, err := grn.Parse(*named)
 	return &parent, err
+}
+
+// contactPatch reads whom a patch names to receive the group's mail, by
+// the address they are kept under: nil where it says nothing of it, and
+// empty for nobody. One c may not see is refused as one who cannot
+// receive.
+func (s *Server) contactPatch(r *http.Request, c *caller, p apigen.GroupPatch) (*string, error) {
+	named, err := textPatch(p.Contact, "contact")
+	if err != nil || named == nil || string(p.Contact) == "null" {
+		return named, err
+	}
+	if s.contacts == nil {
+		return nil, errNoContacts
+	}
+	looked, err := s.contacts.Lookup(r.Context(), c.org, s.contactCaller(c), []string{*named})
+	if err != nil {
+		return nil, err
+	}
+	found, ok := looked.At[*named]
+	if !ok {
+		return nil, org.ErrGroupContact
+	}
+	return &found.ID, nil
 }
 
 // parentGRN reads the parent a body names, zero for none.
@@ -77,24 +72,40 @@ func (s *Server) authorizeParent(r *http.Request, orgSlug string, u *user.User, 
 }
 
 // groupViews renders groups with those of grants that are their own and
-// where c sees each stand. The groups above are asked about as a list
+// where c sees each stand, and with whom one names as its contact where
+// c may change it. The groups above are asked about as a list
 // asks, and one c may not read ends the path beneath it: the group under
 // it stands at the top for c, with no sign that it does not.
-func (s *Server) groupViews(r *http.Request, c *caller, groups []*org.Group, grants []*org.GroupGrant) ([]groupView, error) {
+func (s *Server) groupViews(r *http.Request, c *caller, groups []*org.Group, grants []*org.GroupGrant) ([]apigen.Group, error) {
+	named := make([]grn.GRN, len(groups))
 	under := make([]grn.GRN, 0, len(groups))
-	for _, g := range groups {
+	for i, g := range groups {
+		named[i] = g.GRN
 		if !g.Parent.IsZero() {
 			under = append(under, g.GRN)
 		}
 	}
+	faces, err := s.orgs.GroupFaces(r.Context(), named...)
+	if err != nil {
+		return nil, err
+	}
+	var asked []grn.GRN
+	for g, face := range faces {
+		if face.Contact != nil {
+			asked = append(asked, g)
+		}
+	}
+	changed, err := readableSet(s, r, c, org.ActionGroupUpdate, asked)
+	if err != nil {
+		return nil, err
+	}
 	above := map[grn.GRN][]org.GroupRef{}
 	readable := map[grn.GRN]bool{}
 	if len(under) > 0 {
-		var err error
 		if above, err = s.orgs.GroupsAbove(r.Context(), under...); err != nil {
 			return nil, err
 		}
-		var named []grn.GRN
+		named = nil
 		for _, refs := range above {
 			for _, ref := range refs {
 				named = append(named, ref.GRN)
@@ -104,9 +115,13 @@ func (s *Server) groupViews(r *http.Request, c *caller, groups []*org.Group, gra
 			return nil, err
 		}
 	}
-	out := make([]groupView, 0, len(groups))
+	out := make([]apigen.Group, 0, len(groups))
 	for _, g := range groups {
-		v := groupView{Group: groupToAPI(g, grants), Path: []string{}}
+		v := groupToAPI(g, grants)
+		v.About = given(faces[g.GRN].About)
+		if contact := faces[g.GRN].Contact; contact != nil && changed[g.GRN] {
+			v.Contact = &apigen.GroupContact{Id: contact.ID, Name: given(contact.Name), Receives: contact.Receives}
+		}
 		for i, ref := range above[g.GRN] {
 			if !readable[ref.GRN] {
 				break
@@ -124,14 +139,14 @@ func (s *Server) groupViews(r *http.Request, c *caller, groups []*org.Group, gra
 
 // groupWithGrants renders one group with the grants it holds and where c
 // sees it stand.
-func (s *Server) groupWithGrants(r *http.Request, c *caller, g *org.Group) (groupView, error) {
+func (s *Server) groupWithGrants(r *http.Request, c *caller, g *org.Group) (apigen.Group, error) {
 	grants, err := s.orgs.ListGroupGrants(r.Context(), g.GRN)
 	if err != nil {
-		return groupView{}, err
+		return apigen.Group{}, err
 	}
 	views, err := s.groupViews(r, c, []*org.Group{g}, grants)
 	if err != nil {
-		return groupView{}, err
+		return apigen.Group{}, err
 	}
 	return views[0], nil
 }
