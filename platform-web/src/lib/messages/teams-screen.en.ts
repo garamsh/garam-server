@@ -76,6 +76,7 @@ export const teamsScreenEn = {
   "teams.w.team.view.list": "List",
   "teams.w.why.conflict":
     "it already exists or has just changed. Read again and retry",
+  "teams.w.why.failed": "it didn’t go through. Try again in a moment",
   "teams.w.why.forbidden": "you don’t have permission",
   "teams.w.why.unreachable":
     "the server couldn’t be reached. Try again in a moment",

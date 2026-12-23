@@ -1,5 +1,6 @@
 "use server";
 
+import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 
 import {
@@ -22,11 +23,11 @@ import {
 
 import { agentDisplayName, directoryAgents } from "../agent-directory";
 import {
+  GroupMemberParser,
   GroupParser,
   lookupAgents,
   lookupGroups,
   lookupOrgMembers,
-  listGroupMembers,
   orgPath,
 } from "./orgs";
 import { lookupChatBots } from "./chat";
@@ -52,7 +53,10 @@ async function write<T>(made: () => Promise<T>): Promise<Answer<T>> {
     if (error instanceof GaramApiError && error.status === 409) {
       return { ok: false, message: t("teams.w.why.conflict") };
     }
-    return { ok: false, message: refusal(error).message };
+    // What garam said of it is for the log; a redirect goes on.
+    unstable_rethrow(error);
+    console.error(error);
+    return { ok: false, message: t("teams.w.why.failed") };
   }
 }
 
@@ -161,11 +165,26 @@ const TEAM_ACTS = [
   ["delete", "iam:group.delete"],
 ] as const;
 
+// Who a team holds, or null where that read failed: whatever the
+// failure, it is that team's alone.
+async function held(org: string, team: string) {
+  try {
+    const members = await garamFetchAuthenticated(
+      `${groupPath(org, team)}/members`,
+      z.array(GroupMemberParser),
+    );
+    return members.map((member) => member.memberGrn);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error(error);
+    return null;
+  }
+}
+
 // What the account may not do, as the screen names it.
 async function denied(org: string, teams: string[]) {
   const asked: [string, PermissionCheck][] = [
     ["create", { action: "iam:group.create" }],
-    ["access", { action: "iam:policy.attach" }],
     ...teams.flatMap((id) =>
       TEAM_ACTS.map(([act, action]): [string, PermissionCheck] => [
         `${act}:${id}`,
@@ -212,19 +231,9 @@ export async function readTeamsScreen(org: string) {
     grants: group.grants,
   }));
   const ids = teams.map((team) => team.id);
-  const [[members, theirs, presence], held, refused] = await Promise.all([
+  const [[members, theirs, presence], holds, refused] = await Promise.all([
     found,
-    Promise.all(
-      ids.map(async (id) => {
-        const answer = await listGroupMembers(org, id);
-        return [
-          id,
-          answer.status === "ok"
-            ? answer.data.map((member) => member.memberGrn)
-            : null,
-        ] as const;
-      }),
-    ),
+    Promise.all(ids.map(async (id) => [id, await held(org, id)] as const)),
     denied(org, ids),
   ]);
   return {
@@ -235,7 +244,7 @@ export async function readTeamsScreen(org: string) {
       bots: theirs.bots,
       botsPartly: theirs.partly,
       presence,
-      held: Object.fromEntries(held),
+      held: Object.fromEntries(holds),
       denied: refused,
     },
   };

@@ -151,6 +151,7 @@ test.describe("command palette", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/projects/frontend`);
     await expectHydrated(page);
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Delete project", exact: true }),
     ).toBeVisible();

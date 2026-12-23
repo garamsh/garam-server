@@ -75,6 +75,7 @@ export const teamsScreenKo: typeof teamsScreenEn = {
   "teams.w.team.view.list": "리스트",
   "teams.w.why.conflict":
     "이미 있거나 방금 바뀌었어요. 새로 읽고 다시 해 주세요",
+  "teams.w.why.failed": "바꾸지 못했어요. 잠시 뒤 다시 해 주세요",
   "teams.w.why.forbidden": "권한이 없습니다",
   "teams.w.why.unreachable": "서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요",
   "teams.w.title": "권한",
