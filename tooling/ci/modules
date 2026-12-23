@@ -33,6 +33,15 @@ platform/yjs
 # check-gen reads platform/go.mod for the lib/grn version it compares
 # the catalogue with.
 policy platform deploy/local
+# A `reads` line narrows one of the edges above, `reads <module> <dep>
+# <path>...`, for a change to the dependency that holds Go files alone:
+# the module's gate runs where one of the paths changed, and nothing of
+# it where none did. Any other file of the dependency (go.mod, a
+# Makefile, a migration) takes the whole edge. affected.sh fails on a
+# path the module reads and its line does not name.
+# The audience test `make -C policy check-gen` runs is in identity; the
+# role templates' test reads the other two.
+reads policy platform platform/internal/identity/ platform/internal/org/role.go platform/internal/document/document.go
 # The chart's checks read the environment names the platform, the
 # console, the site and the policy service declare.
 deploy/charts platform platform-web site-web policy

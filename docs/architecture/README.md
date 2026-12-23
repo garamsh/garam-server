@@ -287,7 +287,13 @@ on hosted runners.
   one, or a root file or one in no module changed
   (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
   file under `docs/` selects only the gate of a module with a string
-  naming it or its folder. One `ci (…)` job runs the gate of each of
+  naming it or its folder. A change to test files alone reaches no
+  dependent: a unit test selects its module's gate, and a suite's file
+  its module. A `reads` line of the table narrows an edge to the paths
+  one module reads of another, for a change to the latter's Go files
+  alone, and `affected.sh` fails on a path the module names that the line
+  does not. No image is built where nothing but `docs/` and test files
+  changed and no suite on a stack is selected. One `ci (…)` job runs the gate of each of
   platform, policy and platform-web, and one those of the other
   selected modules, which are about as short as a job's setup; and one
   job runs each line the module's `suites-parts` prints: a target of its
