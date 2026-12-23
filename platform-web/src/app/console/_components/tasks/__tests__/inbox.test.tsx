@@ -84,9 +84,7 @@ describe("the Inbox", () => {
     inbox();
     expect(await screen.findByText("Review the plan")).toBeInTheDocument();
     expect(screen.getByText("My own note")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Globex" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Globex" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Tasks/ })).toHaveTextContent(
       "Tasks1",
     );
@@ -101,9 +99,7 @@ describe("the Inbox", () => {
     expect(screen.queryByText("Review the plan")).toBeNull();
     expect(screen.getByText("My own note")).toBeInTheDocument();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "All" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "All" }));
     expect(screen.getByText("Review the plan")).toBeInTheDocument();
   });
 
