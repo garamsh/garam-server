@@ -171,7 +171,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const listed =
     chats.status === "ok" ? chats.data : { conversations: [], unread: 0 };
   const conversations = listed.conversations.filter((c) => c.org === org);
-  const candidates = startable(me, new Set(conversations.map((c) => c.with)));
+  const candidates = startable(me);
 
   const listedChats = await readable(shellChats(listed, timeZone));
   if (open === undefined || thread === undefined) {
