@@ -57,6 +57,84 @@ func status(s string) func(*document.Fields) {
 	return func(f *document.Fields) { f.Properties["status"] = json.RawMessage(`"` + s + `"`) }
 }
 
+// TestTakeBackFields_WhatAPageIs takes changes back on a page that was
+// made a drawer, or a page again, in each way there is.
+func TestTakeBackFields_WhatAPageIs(t *testing.T) {
+	unmarked := false
+	marked, plain, views := cowork.NewDrawer(), cowork.NewSheet(), cowork.NewSheet()
+	plain.Drawer = &unmarked
+	field := cowork.NewSheet()
+	field.Properties = []cowork.Definition{{ID: "pfee", Name: "Fee", Kind: cowork.KindText}}
+	sheet := func(s *cowork.Sheet, own bool) func(*document.Fields) {
+		return func(f *document.Fields) { f.Sheet, f.OwnSheet = s, own }
+	}
+	type step struct {
+		by  string
+		set func(*document.Fields)
+	}
+	for _, tc := range []struct {
+		name           string
+		sheet          *cowork.Sheet
+		own            bool
+		steps          []step
+		drawer, mark   bool
+		keepsTheDrawer bool
+	}{
+		{name: "a mark taken back over a to-do stays off",
+			sheet: &marked, steps: []step{{pBob, sheet(&plain, true)}, {pAda, status("doing")}},
+			keepsTheDrawer: true},
+		{name: "a drawer write taken back over a to-do leaves a page",
+			sheet: &views, steps: []step{{pBob, sheet(&views, true)}, {pAda, status("doing")}},
+			keepsTheDrawer: true},
+		{name: "a field added to a page without a sheet leaves a page",
+			steps: []step{{pAda, status("doing")}, {pBob, sheet(&field, false)}}},
+		{name: "a field added to a page with views of its own leaves a page",
+			sheet: &views, own: true, steps: []step{{pBob, sheet(&field, false)}}},
+		{name: "a drawer write alone goes back",
+			sheet: &views, own: true, steps: []step{{pBob, sheet(&views, false)}}},
+		{name: "another marked it after",
+			sheet: &views, own: true,
+			steps:  []step{{pBob, sheet(&marked, false)}, {pBob, sheet(&plain, true)}, {pAda, sheet(&marked, false)}},
+			drawer: true, mark: true, keepsTheDrawer: true},
+		{name: "another unmarked it after",
+			sheet: &views, own: true,
+			steps:          []step{{pBob, sheet(&marked, false)}, {pAda, sheet(&plain, true)}},
+			keepsTheDrawer: true},
+		{name: "a mark taken off a drawer leaves the drawer",
+			sheet: &views, steps: []step{{pBob, sheet(&marked, false)}},
+			drawer: true},
+		{name: "a drawer unmarked is one again",
+			sheet: &marked, steps: []step{{pBob, sheet(&plain, true)}},
+			drawer: true, mark: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &history{t: t, now: document.Fields{Properties: document.Properties{}, Sheet: tc.sheet, OwnSheet: tc.own}}
+			for _, s := range tc.steps {
+				h.change(s.by, s.set)
+			}
+
+			out, kept := h.takeBack(pBob)
+
+			assert.Equal(t, tc.drawer, out.Sheet != nil && !out.OwnSheet, "drawer")
+			assert.Equal(t, tc.mark, out.Sheet != nil && out.Sheet.Marked(), "mark")
+			assert.Equal(t, tc.keepsTheDrawer, slices.Contains(kept, "sheet:drawer"), "kept %v", kept)
+		})
+	}
+}
+
+// A change kept before what the sheet made of its page was recorded was
+// a drawer's.
+func TestFieldsBefore_ASheetKeptWithoutItsKindWasADrawers(t *testing.T) {
+	views := cowork.NewSheet()
+	raw, err := json.Marshal(views)
+	require.NoError(t, err)
+
+	before, err := document.Fields{Sheet: &views, OwnSheet: true}.Before(document.Was{Sheet: raw})
+
+	require.NoError(t, err)
+	assert.False(t, before.OwnSheet)
+}
+
 func TestFieldsBefore_WalksEveryChangeBack(t *testing.T) {
 	h := &history{t: t, now: document.Fields{Title: "A", Properties: document.Properties{}}}
 	states := []document.Fields{h.now}

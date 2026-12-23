@@ -117,7 +117,8 @@ type Was struct {
 	Properties map[string]json.RawMessage `json:"properties,omitempty"`
 	Sheet      json.RawMessage            `json:"sheet,omitempty"`
 	// OwnSheet is [Node.OwnSheet] beside Sheet, which the sheet alone
-	// does not say. A change kept before it was recorded has none.
+	// does not say. A change kept before it was recorded has none, and
+	// every sheet kept then was a drawer's.
 	OwnSheet *bool `json:"ownSheet,omitempty"`
 }
 
@@ -205,12 +206,7 @@ func (f Fields) Before(w Was) (Fields, error) {
 		if err := json.Unmarshal(w.Sheet, &sheet); err != nil {
 			return Fields{}, errorx.Wrap(err, "read a sheet's change", errorx.KindInternal)
 		}
-		if w.OwnSheet != nil {
-			f.OwnSheet = *w.OwnSheet
-		} else {
-			f.OwnSheet = sheet != nil && cowork.MadeForOwn(f.OwnSheet, f.Sheet, *sheet)
-		}
-		f.Sheet = sheet
+		f.Sheet, f.OwnSheet = sheet, w.OwnSheet != nil && *w.OwnSheet
 	}
 	return f, nil
 }
@@ -290,6 +286,10 @@ func (f Fields) all() map[field]held {
 
 func marks(s *cowork.Sheet) bool { return s != nil && s.Marked() }
 
+// drawer says whether the page is a drawer where a node type is read
+// off the sheet (ADR-0410).
+func (f Fields) drawer() bool { return f.Sheet != nil && !f.OwnSheet }
+
 // TakeBackFields answers now with the fields principal changed last put
 // back to what they held before that principal's first change in
 // changes, the newest first, and the fields someone else changed after,
@@ -301,16 +301,22 @@ func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (F
 	last := map[field]string{}
 	back := map[field]held{}
 	after := now
-	// Whether principal marked the page a drawer, and if so whether its
-	// sheet made it none before the first time they did.
-	marked, own := false, false
+	// Who last changed whether the page is a drawer or its mark, and
+	// whether it was one before principal's first such change, where they
+	// made one.
+	kindBy, changed, wasDrawer := "", false, false
 	for _, c := range changes {
 		before, err := after.Before(c.Was)
 		if err != nil {
 			return Fields{}, nil, err
 		}
-		if c.By == principal && !marks(before.Sheet) && marks(after.Sheet) {
-			marked, own = true, before.Sheet == nil || before.OwnSheet
+		if before.drawer() != after.drawer() || marks(before.Sheet) != marks(after.Sheet) {
+			if kindBy == "" {
+				kindBy = c.By
+			}
+			if c.By == principal {
+				changed, wasDrawer = true, before.drawer()
+			}
 		}
 		was, is := before.all(), after.all()
 		for f := range is {
@@ -378,12 +384,20 @@ func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (F
 			out = next
 		}
 	}
+	// The mark is one of the sheet's entries and is not all that makes a
+	// drawer, so what the page is goes back by its own last change.
 	switch {
 	case out.Sheet == nil:
 		out.OwnSheet = false
-	case marked && marks(now.Sheet) && !marks(out.Sheet):
-		// The mark goes back: the page is what it was before it.
-		out.OwnSheet = own && cowork.MadeForOwn(true, nil, *out.Sheet)
+	case changed && kindBy == principal && wasDrawer:
+		out.OwnSheet = false
+	case changed && kindBy == principal:
+		// A sheet that still gives the pages under it something is a
+		// drawer's.
+		out.OwnSheet = cowork.MadeForOwn(true, nil, *out.Sheet)
+		if !out.OwnSheet {
+			kept = append(kept, field{of: fieldDrawer}.String())
+		}
 	default:
 		out.OwnSheet = cowork.MadeForOwn(now.OwnSheet, now.Sheet, *out.Sheet)
 	}
@@ -396,8 +410,22 @@ func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (F
 		}
 		out = next
 	}
+	// A to-do or a schedule is not made a drawer (ADR-0410), which the
+	// values as they are now left say.
+	marking := marks(out.Sheet) && !marks(now.Sheet)
+	if (marking || out.drawer() && !now.drawer()) && tasked(out.Properties) {
+		sheet := *out.Sheet
+		if marking {
+			sheet.Drawer = nil
+		}
+		out.Sheet = &sheet
+		if !now.drawer() {
+			out.OwnSheet = cowork.MadeForOwn(true, nil, sheet)
+		}
+		kept = append(kept, field{of: fieldDrawer}.String())
+	}
 	slices.Sort(kept)
-	return out, kept, nil
+	return out, slices.Compact(kept), nil
 }
 
 func keys(m map[field]held) func(yield func(field) bool) {
