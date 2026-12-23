@@ -72,12 +72,15 @@ export function AllowBotsDialog({
  */
 export function ProgramMenu({
   org,
+  orgName,
   installation,
   canHost,
   hosting,
   canRemove,
 }: {
   org: string;
+  /** What the person types to confirm the removal. */
+  orgName: string;
   installation: string;
   /** Whether the caller may change the grant. */
   canHost: boolean;
@@ -105,7 +108,7 @@ export function ProgramMenu({
             <MoreHorizontal aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-auto">
           {canHost && (
             <DropdownMenuItem onSelect={() => setOpen("hosting")}>
               {t(hosting ? "places.program.stop" : "places.program.allowAgain")}
@@ -155,7 +158,7 @@ export function ProgramMenu({
         confirmLabel={t("places.program.remove")}
         pendingLabel={t("places.program.removing")}
         destructive
-        typed={{ phrase: installation, mono: true }}
+        typed={{ phrase: orgName }}
         done={(state) => state.status !== "error"}
         open={open === "remove"}
         onOpenChange={change("remove")}

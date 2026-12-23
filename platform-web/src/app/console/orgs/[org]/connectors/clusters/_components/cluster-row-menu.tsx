@@ -69,7 +69,7 @@ export function ClusterRowMenu({
             <MoreHorizontal aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-auto">
           {upgradable && (
             <DropdownMenuItem asChild>
               <a href={UPGRADE_GUIDE} target="_blank" rel="noreferrer">

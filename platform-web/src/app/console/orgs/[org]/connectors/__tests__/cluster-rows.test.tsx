@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Component, type ReactNode } from "react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,16 +11,22 @@ import {
   answerPermissionChecks,
   botConnectorInstallation,
   fieldBot,
+  acme,
 } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
-vi.mock("next/navigation", () => ({
+// The real `unstable_rethrow` tells a redirect from a failed request,
+// so the mocked one carries the digest a real redirect does.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
   redirect: (url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
+    throw Object.assign(new Error(`NEXT_REDIRECT:${url}`), {
+      digest: `NEXT_REDIRECT;push;${url};307;`,
+    });
   },
   usePathname: () => "/console/orgs/acme/connectors",
   useRouter: () => ({ refresh: () => {} }),
@@ -29,10 +36,30 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const ORG = `${API_URL}/v1/orgs/acme`;
 
+/** Shows where an action's `redirect()` lands. */
+class Navigation extends Component<
+  { children: ReactNode },
+  { to: string | null }
+> {
+  state = { to: null };
+  static getDerivedStateFromError(error: Error) {
+    return { to: error.message };
+  }
+  render() {
+    return this.state.to ?? this.props.children;
+  }
+}
+
 function renderClusters() {
   return renderServerComponent(
     ClusterGroup({ org: "acme", connect: undefined }),
-    { wrapper: TooltipProvider },
+    {
+      wrapper: ({ children }) => (
+        <Navigation>
+          <TooltipProvider>{children}</TooltipProvider>
+        </Navigation>
+      ),
+    },
   );
 }
 
@@ -132,7 +159,12 @@ describe("a cluster's row", () => {
       within(dialog).getByRole("button", { name: "Disconnect" }),
     );
 
-    await vi.waitFor(() => expect(deleted).toBe(1));
+    expect(
+      await screen.findByText(
+        "NEXT_REDIRECT:/console/orgs/acme/connectors#bot-clusters",
+      ),
+    ).toBeInTheDocument();
+    expect(deleted).toBe(1);
   });
 
   it("offers no disconnect to a caller the server denies it", async () => {
@@ -176,6 +208,28 @@ describe("the menu for every cluster", () => {
     expect(screen.getByRole("alertdialog")).toHaveTextContent(
       "This cannot be undone.",
     );
+  });
+
+  it("removes only once the organization's name is typed", async () => {
+    server.use(installation(true));
+    const user = userEvent.setup();
+    await renderClusters();
+
+    await user.click(screen.getByRole("button", actions));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Remove every cluster connection" }),
+    );
+    const dialog = screen.getByRole("alertdialog");
+    const confirm = within(dialog).getByRole("button", {
+      name: "Remove every cluster connection",
+    });
+    expect(dialog).not.toHaveTextContent("garam-bot-connector");
+    await user.type(within(dialog).getByRole("textbox"), "garam-bot-connector");
+    expect(confirm).toBeDisabled();
+
+    await user.clear(within(dialog).getByRole("textbox"));
+    await user.type(within(dialog).getByRole("textbox"), acme.name);
+    expect(confirm).toBeEnabled();
   });
 
   it("offers allowing again, and says bots are blocked, where hosting was withdrawn", async () => {

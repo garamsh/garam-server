@@ -1,5 +1,6 @@
 import {
   CONNECTOR,
+  getOrg,
   listHostedOperators,
   listInstanceBots,
   listModelRoutes,
@@ -219,20 +220,22 @@ export async function ClusterGroup({
       resource: { type: "installation", id: CONNECTOR },
     },
   });
-  const [operators, hosted, apps, agents, projects] = await Promise.all([
-    lookupOperators(org),
-    listHostedOperators(org),
-    appPlaces(
-      org,
-      t,
-      // Another connector's instance answers its own page's check.
-      (installation) =>
-        installation === CONNECTOR &&
-        permissions.get("disconnect") !== "denied",
-    ),
-    lookupAgents(org),
-    lookupProjects(org),
-  ]);
+  const [organization, operators, hosted, apps, agents, projects] =
+    await Promise.all([
+      getOrg(org),
+      lookupOperators(org),
+      listHostedOperators(org),
+      appPlaces(
+        org,
+        t,
+        // Another connector's instance answers its own page's check.
+        (installation) =>
+          installation === CONNECTOR &&
+          permissions.get("disconnect") !== "denied",
+      ),
+      lookupAgents(org),
+      lookupProjects(org),
+    ]);
 
   const placesHref = orgHref(org, "connectors/clusters");
   const clusters =
@@ -247,7 +250,10 @@ export async function ClusterGroup({
   // first. The older Operator registration opens only from the link a
   // cluster's own setup sends a person to.
   const canHost = permissions.get("host") !== "denied";
-  const canRemove = permissions.get("uninstall") !== "denied";
+  // Removing is confirmed with the organization's name, so it is offered
+  // only where that was read.
+  const canRemove =
+    organization.status === "ok" && permissions.get("uninstall") !== "denied";
   // Bots cannot reach garam from a cluster until the program holds bot
   // hosting. Before a first cluster the grant is asked for outright;
   // after one, it was withdrawn and the menu allows it again.
@@ -299,6 +305,7 @@ export async function ClusterGroup({
       {apps.connector && (canHost || canRemove) && (
         <ProgramMenu
           org={org}
+          orgName={organization.status === "ok" ? organization.data.name : ""}
           installation={CONNECTOR}
           canHost={canHost}
           hosting={apps.connectorHosts}
