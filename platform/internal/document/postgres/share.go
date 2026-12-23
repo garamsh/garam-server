@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -112,6 +113,17 @@ func readSharing(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) 
 		return document.Sharing{}, pgxerr.Classify(err, "read whether the page is listed only", nil, nil)
 	}
 	out.ListedOnly = listed
+	chain, err := q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: pid})
+	if err != nil {
+		return document.Sharing{}, pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
+	}
+	// The chain holds the page itself where it is narrowed.
+	for _, up := range uuidStrings(chain) {
+		if up != uuidStrings([]pgtype.UUID{pid})[0] {
+			out.ListedAbove = up
+			break
+		}
+	}
 	pub, err := q.GetPublication(ctx, pid)
 	switch {
 	case err == nil:
@@ -335,8 +347,8 @@ func uuidStrings(ids []pgtype.UUID) []string {
 }
 
 // Own implements document.ShareStore.
-func (s *Store) Own(ctx context.Context, org grn.GRN, ids []string) (map[string]bool, error) {
-	out := map[string]bool{}
+func (s *Store) Own(ctx context.Context, org grn.GRN, caller string, ids []string) (map[string]document.Own, error) {
+	out := map[string]document.Own{}
 	uuids := make([]pgtype.UUID, 0, len(ids))
 	for _, id := range ids {
 		if pid, err := nodeID(id); err == nil {
@@ -346,12 +358,33 @@ func (s *Store) Own(ctx context.Context, org grn.GRN, ids []string) (map[string]
 	if len(uuids) == 0 {
 		return out, nil
 	}
-	rows, err := s.reads().OwnNodes(ctx, db.OwnNodesParams{OrgGrn: org.String(), Ids: uuids})
+	rows, err := s.reads().OwnNodes(ctx, db.OwnNodesParams{Caller: caller, OrgGrn: org.String(), Ids: uuids})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read which pages hold access of their own", nil, nil)
 	}
 	for _, r := range rows {
-		out[uuidString(r)] = true
+		out[uuidString(r.ID)] = document.Own{Access: true, Shared: r.Shared}
+	}
+	return out, nil
+}
+
+// ManagerCandidates implements document.ShareStore.
+func (s *Store) ManagerCandidates(ctx context.Context, org grn.GRN, id string, most int) ([]grn.GRN, error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.reads().ManagerCandidates(ctx, db.ManagerCandidatesParams{OrgGrn: org.String(), ID: pid, Most: int32(most)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who may manage the page", nil, nil)
+	}
+	out := make([]grn.GRN, 0, len(rows))
+	for _, r := range rows {
+		g, err := grn.Parse(r)
+		if err != nil {
+			return nil, errorx.Wrap(err, "a member's GRN", errorx.KindInternal)
+		}
+		out = append(out, g)
 	}
 	return out, nil
 }

@@ -523,3 +523,75 @@ func TestDocumentAccess_TheRoutesOfEveryFamilyAskOnThePage(t *testing.T) {
 	require.Equal(t, http.StatusOK, status)
 	assert.Equal(t, "Plans", got["title"], "the page is as it was")
 }
+
+// TestDocumentAccess_APageSaysItIsSharedAndItsSharingWhoManagesIt reads
+// the mark a list gives a page shared with somebody else, and the people
+// the policy service says manage it: by their role in the organization,
+// by a share with them or with their team, and not by the role on a page
+// shared only to those listed.
+func TestDocumentAccess_APageSaysItIsSharedAndItsSharingWhoManagesIt(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	id := w.page("Plans", "page")["id"].(string)
+	alone := w.page("Mine", "page")["id"].(string)
+	w.shareWith(alone, w.user("ada"), "manage")
+	status, out := w.share(id, map[string]any{"shares": []map[string]any{
+		{"recipient": w.user("bob").String(), "role": "view"}, {"recipient": w.eng.String(), "role": "manage"},
+	}})
+	require.Equal(t, http.StatusOK, status, out)
+	managers := func(who string) any {
+		status, out := w.as(who, http.MethodGet, nodes+"/"+id+"/sharing?managers=true", nil)
+		require.Equal(t, http.StatusOK, status, out)
+		return out["managers"]
+	}
+	want := []any{w.user("ada").String(), w.user("dee").String(), w.user("oli").String()}
+	assert.ElementsMatch(t, want, managers("ada"))
+	assert.NotContains(t, out, "managers", "a write asks about nobody")
+	_, out = w.as("ada", http.MethodGet, nodes+"/"+id+"/sharing", nil)
+	assert.NotContains(t, out, "managers", "nor a read that does not want them")
+
+	shared := func(who string) map[string]any {
+		status, out := w.as(who, http.MethodGet, pages, nil)
+		require.Equal(t, http.StatusOK, status, out)
+		marks := map[string]any{}
+		for _, p := range out["pages"].([]any) {
+			p := p.(map[string]any)
+			if p["id"] == id || p["id"] == alone {
+				marks[p["id"].(string)] = p["shared"]
+			}
+		}
+		return marks
+	}
+	assert.Equal(t, map[string]any{id: true, alone: nil}, shared("ada"), "a share with the caller alone is no mark")
+	assert.Equal(t, map[string]any{id: true, alone: true}, shared("bob"))
+
+	assert.ElementsMatch(t, want, managers("bob"), "whoever reads the list reads who manages")
+
+	status, out = w.share(id, map[string]any{
+		"shares":     []map[string]any{{"recipient": w.eng.String(), "role": "manage"}},
+		"listedOnly": true,
+	})
+	require.Equal(t, http.StatusOK, status, out)
+	assert.ElementsMatch(t, []any{w.user("ada").String(), w.user("dee").String()}, managers("ada"),
+		"an owner who is not listed does not manage it")
+}
+
+func TestDocumentAccess_ASharingSaysWhatAPageAboveNarrows(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("view")
+	top := w.page("Plans", "page")["id"].(string)
+	under := w.child("Notes", top)["id"].(string)
+
+	status, out := w.share(top, map[string]any{"shares": []map[string]any{}, "listedOnly": true})
+	require.Equal(t, http.StatusOK, status, out)
+	assert.NotContains(t, out, "listedAbove", "a page is not above itself")
+	shares := out["shares"]
+	require.NotEmpty(t, shares, "narrowing lists the caller")
+	status, out = w.share(top, map[string]any{"shares": shares, "listedOnly": true})
+	require.Equal(t, http.StatusOK, status, "the list as answered is taken back: %v", out)
+
+	status, out = w.as("ada", http.MethodGet, nodes+"/"+under+"/sharing", nil)
+	require.Equal(t, http.StatusOK, status, out)
+	assert.Equal(t, top, out["listedAbove"])
+	assert.Equal(t, false, out["listedOnly"])
+}

@@ -331,6 +331,17 @@ describe("sharing", () => {
     });
   });
 
+  it("sends the narrowing the screens set with their list", async () => {
+    held([]);
+    const sent = route("put", `${BASE}/nodes/p1/sharing`, () =>
+      HttpResponse.json({}),
+    );
+
+    await port().setShares("p1", [], true);
+
+    expect(sent[0]!.body).toEqual({ shares: [], listedOnly: true });
+  });
+
   it("keeps a grant to one page alone, and widens it only to manage", async () => {
     held([
       { recipient: bob, role: "view", pageOnly: true },

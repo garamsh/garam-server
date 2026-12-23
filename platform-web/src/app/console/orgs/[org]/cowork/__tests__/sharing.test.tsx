@@ -151,7 +151,6 @@ describe("sharing a page", () => {
         { recipient: BOB, role: "edit", pageOnly: false },
         { recipient: CAROL, role: "edit", pageOnly: false },
       ],
-      listedOnly: false,
     });
   });
 
@@ -176,7 +175,6 @@ describe("sharing a page", () => {
       { shares: [me], listedOnly: true },
       {
         shares: [me, { recipient: BOB, role: "edit", pageOnly: false }],
-        listedOnly: true,
       },
     ]);
   });
@@ -225,15 +223,31 @@ describe("sharing a page", () => {
                 recipients: [],
                 listedOnly: true,
               }
-            : { shares: [], recipients: [], listedOnly: false },
+            : {
+                shares: [],
+                recipients: [],
+                listedOnly: false,
+                listedAbove: "p-top",
+                managers: [aliceMembership.userGrn],
+              },
         ),
       ),
     );
-    await open();
+    const user = await open();
+
+    // Narrowed from above, its own list is no count of who reaches it.
+    await user.click(
+      await screen.findByRole("button", { name: /^Share.*Only those listed/ }),
+    );
 
     expect(
-      await screen.findByRole("button", { name: /2 people/ }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: /\d+ people/, hidden: true }),
+    ).not.toBeInTheDocument();
+    const narrowed = screen.getByRole("checkbox", {
+      name: /^Only those listed/,
+    });
+    expect(narrowed).toBeChecked();
+    expect(narrowed).toBeDisabled();
   });
 
   it("offers the organization's teams by name, and no organization role to change", async () => {

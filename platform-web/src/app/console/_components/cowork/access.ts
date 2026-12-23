@@ -66,7 +66,8 @@ export function useOwnAccess(
 /**
  * Whether moving a page under `parent` changes who may reach it, which
  * takes the grants of the pages it takes its access from before and
- * after. One that keeps its own takes none.
+ * after. One that keeps its own takes none, and changes only by leaving
+ * or entering what a page above narrows.
  */
 export async function moveReaches(
   port: WebCoworkPort,
@@ -77,15 +78,33 @@ export async function moveReaches(
   rules: Parameters<typeof moveChangesAccess>[3],
   who: string[],
 ): Promise<boolean> {
-  if (wires.find((w) => w.id === id)?.access.own) return false;
+  if (wires.find((w) => w.id === id)?.access.own) {
+    const narrowed = async (at: string | null | undefined) => {
+      if (!at) return false;
+      const sharing = await port.sharing(at);
+      return sharing.listedOnly || !!sharing.listedAbove;
+    };
+    try {
+      // A page's own narrowing goes with it; one from above does not.
+      if ((await port.sharing(id)).listedOnly) return false;
+      return (await narrowed(pages[id]?.parent)) !== (await narrowed(parent));
+    } catch {
+      return false;
+    }
+  }
   const read = { ...pages };
   await Promise.all(
     [holderOf(wires, pages[id]?.parent), holderOf(wires, parent)].map(
       async (of) => {
         if (!of || !read[of]) return;
         try {
-          const access = accessOf(await port.sharing(of));
-          read[of] = { ...read[of], share: undefined, ...access };
+          const sharing = await port.sharing(of);
+          read[of] = {
+            ...read[of],
+            share: undefined,
+            ...accessOf(sharing),
+            restrictedBy: sharing.listedAbove,
+          };
         } catch {
           // Its row's mark stands: a page with grants nobody read.
         }

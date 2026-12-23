@@ -88,6 +88,62 @@ describe("moving a page in the tree", () => {
   });
 });
 
+describe("moving a page that keeps access of its own", () => {
+  it("says who reaches it changes once out from under a restricted page", async () => {
+    server.use(
+      http.get(`${BASE}/nodes/p-private/sharing`, () =>
+        HttpResponse.json({ shares: [], recipients: [], listedOnly: true }),
+      ),
+      http.get(`${BASE}/nodes/p-plan/sharing`, () =>
+        HttpResponse.json({
+          shares: [],
+          recipients: [],
+          listedOnly: false,
+          listedAbove: "p-private",
+        }),
+      ),
+      http.post(`${BASE}/pages/p-plan/move`, () => HttpResponse.json(PLAN)),
+    );
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[
+            PRIVATE,
+            {
+              ...PLAN,
+              parent: "p-private",
+              access: { role: "manage", own: true },
+            },
+          ]}
+          pins={[]}
+          people={[
+            { id: BOB, name: "Bob", bot: false, you: true, owner: false },
+          ]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+        <Toasts />
+      </LocaleProvider>,
+    );
+    fireEvent.keyDown(
+      await screen.findByRole("treeitem", { name: /Private/ }),
+      { key: "ArrowRight" },
+    );
+
+    fireEvent.keyDown(await screen.findByRole("treeitem", { name: /Plan/ }), {
+      key: "ArrowLeft",
+      altKey: true,
+    });
+
+    expect(
+      await screen.findByText(en["cowork.w.moveChangesAccess"]),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("a row of the tree", () => {
   it("has the icon of its page's kind", () => {
     render(
