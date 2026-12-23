@@ -4,6 +4,7 @@ package integration_test
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 	"testing"
@@ -243,4 +244,71 @@ func TestBotSeatAPI_AStopMovesNoTaskTwice(t *testing.T) {
 		assert.Len(t, moves, 2, "given to the seat, and once to the bot")
 	}
 	assert.Empty(t, w.told("ada", address))
+}
+
+// TestBotSeatAPI_ItsTaskListTellsNothingOfWhatOneMayNotRead has the list
+// of a seat's tasks hold those its reader may read, page by page, and
+// nothing that says there are others: no short page, no token after the
+// last of theirs, and none of the others named in one.
+func TestBotSeatAPI_ItsTaskListTellsNothingOfWhatOneMayNotRead(t *testing.T) {
+	w := newSeatHTTP(t)
+	w.moving()
+	w.defaultRole("view")
+	address, seat := w.make("ada", nil)
+	list := func(who, query string) ([]string, string) {
+		out := w.ok(http.StatusOK, who, http.MethodGet, seat+"/tasks"+query, nil)
+		for k := range out {
+			assert.Contains(t, []string{"tasks", "nextPageToken"}, k)
+		}
+		ids := []string{}
+		for _, task := range listed(out["tasks"]) {
+			ids = append(ids, task["page"].(string))
+		}
+		next, _ := out["nextPageToken"].(string)
+		return ids, next
+	}
+	give := func(title string, hidden bool) string {
+		id := w.page(title, "page")["id"].(string)
+		if hidden {
+			w.listOnly(id)
+		}
+		status, out := w.assign("ada", id, address)
+		require.Equal(t, http.StatusOK, status, out)
+		return id
+	}
+	ids, next := list("dee", "")
+	assert.Empty(t, ids)
+	assert.Empty(t, next)
+
+	h1 := give("Hidden 1", true)
+	one := give("One", false)
+	h2 := give("Hidden 2", true)
+	two := give("Two", false)
+	h3 := give("Hidden 3", true)
+	require.Eventually(t, func() bool { ids, _ := list("dee", ""); return len(ids) == 2 }, 20*time.Second, 20*time.Millisecond)
+
+	ids, next = list("ada", "")
+	assert.Equal(t, []string{h3, two, h2, one, h1}, ids, "the latest move first")
+	assert.Empty(t, next)
+	ids, next = list("dee", "?pageSize=1")
+	assert.Equal(t, []string{two}, ids, "a page is filled with what they may read")
+	token, err := base64.RawURLEncoding.DecodeString(next)
+	require.NoError(t, err)
+	assert.Contains(t, string(token), two)
+	for _, id := range []string{h1, h2, h3} {
+		assert.NotContains(t, string(token), id)
+	}
+	ids, next = list("dee", "?pageSize=1&pageToken="+url.QueryEscape(next))
+	assert.Equal(t, []string{one}, ids)
+	assert.Empty(t, next, "what is left is not theirs to read")
+	status, out := w.as("dee", http.MethodGet, seat+"/tasks?pageToken=x", nil)
+	assert.Equal(t, http.StatusBadRequest, status, out)
+	status, out = w.as("dee", http.MethodGet, acmeAPI+"/seats/nowhere/tasks", nil)
+	assert.Equal(t, http.StatusNotFound, status, out)
+
+	bot := w.accept("bob", w.ask("ada", address, "bob"))
+	w.moved()
+	w.leave(seat, bot)
+	ids, _ = list("dee", "")
+	assert.ElementsMatch(t, []string{two, one}, ids, "those of a bot that left are the seat's still")
 }
