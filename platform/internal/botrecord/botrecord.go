@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -33,6 +34,8 @@ const (
 	MaxPersonalBots = 50
 	// MaxName bounds what the person calls a bot.
 	MaxName = 128
+	// MaxDisplayName bounds the name people read for a bot.
+	MaxDisplayName = 100
 )
 
 // identifierBytes is the randomness of a drawn identifier, rendered as
@@ -51,6 +54,10 @@ var (
 	// ErrNameInvalid refuses a name that is empty, over MaxName or not
 	// UTF-8.
 	ErrNameInvalid = errorx.New(errorx.KindInvalidArgument, "a bot's name is 1 to 128 characters")
+	// ErrDisplayNameInvalid refuses a name people may not read for a
+	// bot: see [CheckDisplayName].
+	ErrDisplayNameInvalid = errorx.New(errorx.KindInvalidArgument,
+		"a bot's display name is 1 to 100 characters with no space at either end and no control or reordering character")
 	// ErrPCInvalid refuses a PC's ID that is not of the form a PC draws.
 	ErrPCInvalid = errorx.New(errorx.KindInvalidArgument, "a PC's ID is 16 to 64 letters, digits, - or _")
 	// ErrOtherPC refuses to delete a record that names a PC without
@@ -79,6 +86,10 @@ type PersonalBot struct {
 	// bot, empty where it said nothing. It is shown to the owner, and
 	// nothing is decided by it.
 	PCName string
+	// DisplayName is what people read as the bot's name, empty where
+	// its PC declared none, and Name is read then. Nothing is found or
+	// decided by it.
+	DisplayName string
 }
 
 // Declaration is what a declaration of a personal bot says. PC and
@@ -87,6 +98,8 @@ type Declaration struct {
 	Name   string
 	PC     string
 	PCName string
+	// DisplayName is kept as it is given, empty removing the one kept.
+	DisplayName string
 }
 
 // Switch is an organization's bot's switch: when it was switched off,
@@ -101,7 +114,7 @@ type Store interface {
 	// DeclarePersonal records what d says as bot, owned by owner, and
 	// reports that it did. With a PC, owner's bot of that name and PC
 	// is answered instead, or else the oldest of that name that names
-	// no PC takes this one; either keeps d.PCName. With no PC, a bot of
+	// no PC takes this one; either keeps d.PCName and d.DisplayName. With no PC, a bot of
 	// that name that names one is ErrOtherPC. Past MaxPersonalBots of
 	// owner's a new one is ErrTooManyBots; an owner who is no person
 	// garam holds is ErrBotNotFound.
@@ -160,6 +173,21 @@ func CheckName(name string) error {
 	return nil
 }
 
+// CheckDisplayName refuses a name people may not read for a bot: longer
+// than MaxDisplayName, not UTF-8, starting or ending with white space,
+// or holding a control character or one that reorders the text around
+// it. Empty names none and passes.
+func CheckDisplayName(name string) error {
+	if name == "" {
+		return nil
+	}
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > MaxDisplayName || strings.TrimSpace(name) != name ||
+		strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) {
+		return ErrDisplayNameInvalid
+	}
+	return nil
+}
+
 // CheckPC refuses a PC's ID that is not of the form a PC draws. Empty
 // names no PC and passes.
 func CheckPC(pc string) error {
@@ -174,6 +202,9 @@ func CheckPC(pc string) error {
 // A name of the PC is kept only beside its ID.
 func DeclarePersonal(ctx context.Context, store Store, owner grn.GRN, d Declaration) (PersonalBot, bool, error) {
 	if err := CheckName(d.Name); err != nil {
+		return PersonalBot{}, false, err
+	}
+	if err := CheckDisplayName(d.DisplayName); err != nil {
 		return PersonalBot{}, false, err
 	}
 	if err := CheckPC(d.PC); err != nil {

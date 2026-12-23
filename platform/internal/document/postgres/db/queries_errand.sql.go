@@ -113,7 +113,7 @@ func (q *Queries) HoldErrand(ctx context.Context, arg HoldErrandParams) (CoworkE
 }
 
 const holdErrandBot = `-- name: HoldErrandBot :one
-SELECT name, switched_off_at FROM personal_bots
+SELECT coalesce(display_name, name)::text AS name, switched_off_at FROM personal_bots
 WHERE grn = $1 AND owner_grn = $2
 FOR SHARE
 `
@@ -129,7 +129,7 @@ type HoldErrandBotRow struct {
 }
 
 // A personal bot of the person, held against its deletion and its
-// switch.
+// switch. Its name is the one people read (garam ADR-0401).
 func (q *Queries) HoldErrandBot(ctx context.Context, arg HoldErrandBotParams) (HoldErrandBotRow, error) {
 	row := q.db.QueryRow(ctx, holdErrandBot, arg.BotGrn, arg.OwnerGrn)
 	var i HoldErrandBotRow
