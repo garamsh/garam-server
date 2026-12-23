@@ -217,7 +217,9 @@ export function Inbox({
     notices.data.missed.length === 0 &&
     !notices.data.outside;
 
-  const number = (count: number) => (count > 0 ? String(count) : undefined);
+  // A list not yet read has no number: its none is not known.
+  const number = (count: number, read: boolean) =>
+    read ? String(count) : undefined;
 
   return (
     <InboxContext.Provider value={{ only, noMail: setMailless }}>
@@ -238,11 +240,15 @@ export function Inbox({
               shown={tab}
               show={setTab}
               tabs={[
-                { key: "tasks", label: t("tasks.tasks"), count: number(yours) },
+                {
+                  key: "tasks",
+                  label: t("tasks.tasks"),
+                  count: number(yours, !!tasks),
+                },
                 {
                   key: "notices",
                   label: t("tasks.notifications"),
-                  count: number(unread),
+                  count: number(unread, !!notices.data),
                 },
               ]}
             />
