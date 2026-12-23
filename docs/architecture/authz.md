@@ -1240,15 +1240,18 @@ decides where each part is read.
   (ADR-0248) asks the limit alone.
 - **A denial's record names the actor** (§The policy service's record
   in [audit.md](./audit.md)).
-- **Decided, not built: a bot reads whom it can write to**
+- **A bot reads whom it can write to**
   ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)).
-  `role-worker` gains `iam:org.member-list`, `iam:bot.read`,
-  `iam:group.read`, `iam:group.member-list` and `iam:presence.read`, and
-  `iam:message.send` takes a team as its resource, and is asked of the
-  bot that would receive for that team too. The contact routes ask them
-  of the owner and the bot for each entry, as probes, and answer no
-  count. A team the caller may not read adds nothing to what is found,
-  and mail to a bot the caller may not write to is 404
+  `role-worker` holds `iam:org.member-list`, `iam:bot.read`,
+  `iam:group.read`, `iam:group.member-list` and `iam:presence.read`. The
+  contact routes ask them of the owner and the bot for each entry, as
+  probes, and answer no count. A bot is asked `iam:message.send` on each
+  bot besides. A team the caller may not read adds nothing to what is
+  found, and mail to a bot the caller may not write to is 404. A seat's
+  address, `grn:<org>/iam/seat/<id>`, is no entity: what is asked is
+  asked on the bot in it, and no role link names one. Not built:
+  `iam:message.send` with a team as its resource, asked of the bot that
+  would receive for that team too
   ([ADR-0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)).
 - **A team may stand under another, and the policy service is not told**
   (ADR-0394 decision 17). `policy_entity_state` answers no parent team,

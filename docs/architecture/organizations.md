@@ -261,18 +261,24 @@ not told of the tree. A team's `parent` and `path` are answered up to the
 first team the caller may not read: beneath that one, a team stands at
 the top for them.
 
-**Decided, not built: contacts**
+**Contacts**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)).
-An organization's people, bots and teams are answered as one directory:
-to a caller, its teams' members and the teams above, beneath and beside
-them, and by search the rest that its policies let it see. A team gains
-an introduction and a contact, a member or a bot of it who receives the
-team's mail. An email address is never answered as a name. A member's
-bot is answered as its seat, `grn:<org>/iam/seat/<id>`, whose id is the
-registration's until seats are built and after. An entry is matched by
+An organization's people, bots and teams are answered as one directory by
+`listContacts`, `searchContacts` and `lookupContacts`: to a caller, its
+teams' members and the teams above, beneath and beside them, and by
+search the rest that its policies let it see. `internal/contact` reads
+them from the rows there are, and keeps what it matches by for 30
+seconds in the process. A declared bot is introduced by its role, and
+nobody else is yet. An email address is never answered as a name. A
+member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, whose
+id is the registration's until seats are built and after, and
+`sendSeatMail` stores mail for the bot in it. A caller searches 60 times
+a minute, counted by each process. An entry is matched by
 those of its teams alone that the caller may read, and a team under one
 the caller may not read stands at the top for them
 ([ADR-0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)).
+Not built: an introduction somebody writes, a team's contact, who receives the team's
+mail, what a bot keeps, and who is gone.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service

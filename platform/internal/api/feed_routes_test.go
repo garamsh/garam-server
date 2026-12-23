@@ -184,6 +184,7 @@ var feedClassification = map[string]string{
 	"publishProduct":                   "writes the product tables, which no trigger watches (ADR-0266)",
 	"removeProduct":                    "writes the product tables, which no trigger watches (ADR-0266)",
 	"removeProductProcess":             "writes the product tables, which no trigger watches (ADR-0266)",
+	"sendSeatMail":                     "writes registered_bot_mail, which no trigger watches (ADR-0251)",
 	"sendRegisteredBotMail":            "writes registered_bot_mail, which no trigger watches (ADR-0251)",
 	"takeRegisteredBotMail":            "writes registered_bot_mail, which no trigger watches (ADR-0255)",
 	"replyRegisteredBotMail":           "writes registered_bot_mail, which no trigger watches (ADR-0255)",

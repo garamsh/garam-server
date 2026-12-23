@@ -3098,8 +3098,8 @@ ADRs:
   other, five levels at most, and gives no role and is not told to the
   policy service; what a bot sends is bounded from the rows it wrote;
   who is gone is said only to who knew them; adds to 0278, 0351 decision
-  1, 0363 and 0382 decision 2; accepted, decisions 15 to 17 and what a
-  name may hold (6) built; superseded in part by 0409
+  1, 0363 and 0382 decision 2; accepted, decisions 1 to 6 and 14 to 17
+  built, of 7 a declared bot's role; superseded in part by 0409
 - [0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
   — garam's side of garam ADR-0398: what runs a participant holds a
   lease of 90 seconds and tells changes, a PC's in one request for all
@@ -3171,4 +3171,4 @@ ADRs:
   caller may read alone, a team under one the caller may not read is at
   the top for them in every list, who receives is named only in the tree
   they see, and a bot they may not write to is 404; supersedes in part
-  0394 (decisions 3, 5, 10 and 17); accepted, not built
+  0394 (decisions 3, 5, 10 and 17); accepted, built but for who receives
