@@ -2764,7 +2764,7 @@ ADRs:
   `bot-*` system permits and the platform's owner checks are gone;
   a registered bot is an entity in every state; migration 000166
   feeds both links and backfills them; accepted (garam#3155);
-  superseded in part by 0362
+  superseded in part by 0362 and 0393
 - [0352](./adr/0352-the-policy-services-manifest-for-a-sandbox-executor-is-sandbox-and-names-sandbox-caller-and-sandbox-sandbox.md)
   — the policy service's manifest for a sandbox executor is
   `sandbox.cedarschema`, with `Sandbox::Caller`, `Sandbox::Sandbox` and
@@ -3084,8 +3084,8 @@ ADRs:
   bot's memory is answered to it and its owner alone; a bot's AI is
   shown in every list; the old registration routes answer 410, never
   404, for the installed 0.1.0, and the one that reads does so for an
-  end or a 404 a release before; amends 0251, 0276 and 0309 in part;
-  accepted, not built
+  end or a 404 a release before; amends 0251, 0276, 0309 and 0351 in
+  part; accepted, the memory built and the seats not
 - [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
   — garam's side of garam ADR-0396: contacts are read from the rows
   there are, matched in the platform by pairs of syllables and stems

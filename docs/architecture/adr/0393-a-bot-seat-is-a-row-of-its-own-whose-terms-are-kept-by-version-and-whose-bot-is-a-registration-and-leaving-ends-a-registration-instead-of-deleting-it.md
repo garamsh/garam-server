@@ -1,7 +1,9 @@
 # ADR 0393: A bot seat is a row of its own whose terms are kept by version and whose bot is a registration, and leaving ends a registration instead of deleting it
 
-> Status: accepted, not built; amends ADR-0251 decisions 3, 5 and 10,
-> ADR-0276 and ADR-0309 decision 2
+> Status: accepted; that a bot's memory is its owner's alone (the start
+> of decision 10) is built, the seats are not; amends ADR-0251 decisions
+> 3, 5 and 10, ADR-0276 and ADR-0309 decision 2, and ADR-0351 on who
+> reads a bot's memory
 > Date: 2026-12-22
 
 The server's side of garam ADR-0394, which holds what the owner decided:
@@ -213,6 +215,10 @@ are confirmed, how what is registered today moves, and what an installed
       `deleteMyBotMemory` answer the person it names, a member still or
       not. An organization's deletion takes them with everything else,
       and a person's account takes its own.
+    - Whose memory it is is kept apart from the registration, whose row
+      may go: today a member who leaves takes it with them, and then
+      nothing says whose the pages are. The seats' migration decides
+      whether those of who left before can be given back.
     - New pages are refused `app.update_needed` once no supported
       desktop writes them.
 11. **The AI is `ai` on a bot in every list a member reads**: an engine,

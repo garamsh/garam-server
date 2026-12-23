@@ -305,8 +305,8 @@ namespace Iam {
 
   // No organization role holds it: a grant carries it or nothing does
   // (ADR-0022). `role-bot-owner` carries it on the one bot, so the
-  // member who registered a bot watches its work and reads its memory
-  // (ADR-0351).
+  // member who registered a bot watches its work (ADR-0351). It opens
+  // nothing of the bot's memory (ADR-0393 decision 10).
   action "bot.watch" in ["role-bot-owner"]
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
 
