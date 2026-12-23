@@ -20,6 +20,8 @@ export type Letter = {
 export const InboxContext = createContext<{
   /** The one organization the lists are narrowed to, by its slug. */
   only?: string;
+  /** Whether notices are listed above the mail, under "Earlier". */
+  noticed?: boolean;
   /**
    * Says whom the mail is from: none where the organizations sent no
    * mail and none of it is missing, and undefined once it is gone.

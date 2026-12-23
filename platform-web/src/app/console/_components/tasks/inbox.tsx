@@ -7,7 +7,11 @@ import {
   InboxInitial,
   OrgBadge,
 } from "@garam/design/components/inbox";
-import { InboxChoose, InboxLetter } from "@garam/design/inbox/reading.tsx";
+import {
+  InboxChoose,
+  InboxLetter,
+  InboxReading,
+} from "@garam/design/inbox/reading.tsx";
 import { OrgFilter } from "@garam/design/inbox/org-filter.tsx";
 import { TaskList } from "@garam/design/inbox/task-list.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
@@ -201,9 +205,8 @@ export function Inbox({
       .find((row) => row.dataset.row === back)
       ?.focus();
   }, [back]);
-  // The mail read beside the list, and what the pane holds on this tab.
+  // The mail read beside the list.
   const [letter, setLetter] = useState<Letter>();
-  const opened = tab === "tasks" ? selected : letter;
   const openLetter = useCallback((one: Letter) => {
     setHidden(narrow());
     setBack(undefined);
@@ -238,6 +241,13 @@ export function Inbox({
     setChosen(org);
   };
   const only = named.has(chosen ?? "") ? chosen : undefined;
+  const inOrg = (org: string | undefined) => !only || org === only;
+  // Narrowing takes an open mail of another organization out of sight.
+  const shownLetter =
+    letter && inOrg(letter.org.split("/").pop()) ? letter : undefined;
+
+  // What the pane holds on this tab.
+  const opened = tab === "tasks" ? selected : shownLetter;
 
   // Nothing has come at all: the screen is its heading and one line.
   const empty =
@@ -261,7 +271,13 @@ export function Inbox({
 
   return (
     <InboxContext.Provider
-      value={{ only, mailFrom, opened: letter?.id, open: openLetter }}
+      value={{
+        only,
+        noticed: notices.data?.notices.some((one) => inOrg(one.org)),
+        mailFrom,
+        opened: letter?.id,
+        open: openLetter,
+      }}
     >
       {/* Below the sidebar's width the list's heading is the page's one
           bar, and an opened row has the shell's back. */}
@@ -354,7 +370,13 @@ export function Inbox({
             hidden={empty || tab !== "notices"}
             className={empty || tab !== "notices" ? "hidden" : "pb-4"}
           >
-            {tab === "notices" && <Notices notices={notices} only={only} />}
+            {tab === "notices" && (
+              <Notices
+                notices={notices}
+                only={only}
+                mailed={mail?.some((one) => inOrg(one.id))}
+              />
+            )}
             {children}
           </div>
         </div>
@@ -392,8 +414,8 @@ export function Inbox({
                 person={person}
                 takeFocus={hidden}
               />
-            ) : tab === "notices" && letter ? (
-              <LetterPane letter={letter} />
+            ) : tab === "notices" && shownLetter ? (
+              <LetterPane letter={shownLetter} />
             ) : (
               <InboxChoose
                 line={t(
@@ -419,14 +441,14 @@ function LetterPane({ letter }: { letter: Letter }) {
         name={letter.senderName}
         affiliation={<OrgBadge name={letter.orgName} />}
       />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-9 max-md:px-4">
+      <InboxReading>
         <InboxLetter
           subject={letter.subject}
           when={<LocalTime value={letter.sentAt} locale={locale} />}
         >
           <Markdown text={letter.body} />
         </InboxLetter>
-      </div>
+      </InboxReading>
     </>
   );
 }

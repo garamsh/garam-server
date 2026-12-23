@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { LocalTime } from "@/components/local-time";
+import { Markdown } from "@/components/markdown";
 import Link from "next/link";
 import { Fragment, Suspense } from "react";
 
@@ -11,7 +12,6 @@ import { readLocale } from "@/lib/locale-server";
 import type { Locale } from "@/lib/locale";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
-import { InboxRule } from "@garam/design/components/inbox";
 
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
@@ -89,14 +89,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
                     read.outside ? undefined : read.orgs?.map((one) => one.id)
                   }
                 >
-                  <InboxRule />
-                  <section
-                    aria-label={t("orgMail.section")}
-                    className="flex flex-col gap-4 px-3"
-                  >
-                    <h2 className="text-sm font-semibold text-muted-foreground">
-                      {t("orgMail.section")}
-                    </h2>
+                  <section aria-label={t("orgMail.section")}>
                     {read.body}
                   </section>
                 </InOrgs>
@@ -246,7 +239,7 @@ async function mail({
         />
       )}
       {none ? (
-        <p role="note" className="text-muted-foreground">
+        <p role="note" className="px-3 py-2 text-muted-foreground">
           {t("orgMail.none")}
         </p>
       ) : listed.length === 0 ? null : inbox ? (
@@ -260,14 +253,17 @@ async function mail({
                   mail={one}
                   time={<LocalTime value={one.sentAt} locale={locale} />}
                 />
-                <p className="whitespace-pre-wrap break-words">{one.body}</p>
+                <Markdown text={one.body} />
               </article>
             </li>
           ))}
         </ul>
       )}
       {(older || olderHref || found.some((part) => part.next)) && (
-        <nav aria-label={t("orgMail.pages")} className="flex gap-4">
+        <nav
+          aria-label={t("orgMail.pages")}
+          className={inbox ? "flex gap-4 px-3 py-2" : "flex gap-4"}
+        >
           {older && (
             <Link
               className="underline"

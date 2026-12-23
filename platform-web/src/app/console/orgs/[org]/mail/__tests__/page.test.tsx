@@ -210,7 +210,7 @@ describe("the mail an administrator sent to every member", () => {
     expect(await screen.findByText("Welcome")).toBeInTheDocument();
   });
 
-  it("offers an organization that only mailed, and takes its mail's heading with it", async () => {
+  it("offers an organization that only mailed, and lists its mail among the earlier", async () => {
     language.value = "en";
     answerTasks([]);
     answer([mail("m1", "globex", "Welcome")]);
@@ -223,12 +223,13 @@ describe("the mail an administrator sent to every member", () => {
         }),
       );
     });
-    const heading = await screen.findByText("Organization mail");
+    const row = await screen.findByRole("button", { name: /Welcome/ });
 
     await userEvent.click(screen.getByRole("button", { name: "Globex" }));
 
-    expect(heading).toBeInTheDocument();
-    expect(screen.getByText("Welcome")).toBeInTheDocument();
+    expect(row).toHaveTextContent("Organization mail");
+    expect(screen.getByText("Earlier")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing for you.")).toBeNull();
   });
 
   it("opens a mail beside the list, and takes the reader back to it", async () => {
@@ -257,6 +258,27 @@ describe("the mail an administrator sent to every member", () => {
       within(pane).getByRole("button", { name: "Back to the list" }),
     );
     expect(within(pane).queryByRole("heading")).toBeNull();
+  });
+
+  it("closes an open mail when the lists are narrowed to another organization", async () => {
+    language.value = "en";
+    answerTasks([coworkTask({ page: "p1", title: "Sign off" })]);
+    answer([mail("m1", "globex", "Welcome")]);
+
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
+    const pane = await screen.findByRole("region", { name: "Opened" });
+    await userEvent.click(screen.getByRole("button", { name: /Welcome/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Acme" }));
+
+    expect(within(pane).queryByRole("heading")).toBeNull();
+    expect(within(pane).getByText("Choose a message")).toBeInTheDocument();
   });
 
   it("does not say nothing has come where the mail was not read", async () => {

@@ -11,15 +11,18 @@ import { InboxContext, type Letter } from "./inbox-context";
 import { When } from "./when";
 
 /**
- * The organizations' mail in the Inbox: a row each, drawn as the other
- * rows are, that opens beside the list.
+ * The organizations' mail in the Inbox: a row each among the earlier
+ * notices, that opens beside the list.
  */
 export function MailRows({ mail }: { mail: readonly Letter[] }) {
   const t = useTranslator();
-  const { only, opened, open } = useContext(InboxContext);
+  const { only, noticed, opened, open } = useContext(InboxContext);
   return (
     <NoticeList
       label={t("orgMail.title")}
+      headings={
+        noticed ? undefined : { needsYou: "", earlier: t("tasks.earlier") }
+      }
       rows={mail
         .filter((one) => !only || one.org.split("/").pop() === only)
         .map((one) => ({
@@ -35,6 +38,7 @@ export function MailRows({ mail }: { mail: readonly Letter[] }) {
               time={<When value={one.sentAt} />}
               sender={one.senderName}
               organization={one.orgName}
+              reason={t("orgMail.section")}
             />
           ),
         }))}
