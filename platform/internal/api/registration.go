@@ -369,20 +369,8 @@ func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen
 		writeError(w, err)
 		return
 	}
-	// A member sent empty is refused as the interface's minimum length
-	// asks; one omitted is not known.
-	if (req.Company != nil && *req.Company == "") || (req.Model != nil && *req.Model == "") {
-		writeError(w, errorx.New(errorx.KindInvalidArgument, "a company or a model sent holds at least one character"))
-		return
-	}
-	ai := registration.AI{Engine: req.Engine}
-	if req.Company != nil {
-		ai.Company = *req.Company
-	}
-	if req.Model != nil {
-		ai.Model = *req.Model
-	}
-	if err := registration.ValidateAI(ai); err != nil {
+	ai, err := aiOf(req)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -391,7 +379,7 @@ func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen
 		writeError(w, err)
 		return
 	}
-	updated, err := s.registrations.SetAI(r.Context(), b.GRN, ai)
+	updated, err := s.registrations.SetAI(r.Context(), b.GRN, *ai)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -399,14 +387,38 @@ func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
 }
 
+// aiOf reads which AI a PC says runs a bot. A member sent empty is
+// refused as the interface's minimum length asks; one omitted is not
+// known.
+func aiOf(body apigen.BotAIBody) (*registration.AI, error) {
+	if (body.Company != nil && *body.Company == "") || (body.Model != nil && *body.Model == "") {
+		return nil, errorx.New(errorx.KindInvalidArgument, "a company or a model sent holds at least one character")
+	}
+	ai := &registration.AI{Engine: body.Engine}
+	if body.Company != nil {
+		ai.Company = *body.Company
+	}
+	if body.Model != nil {
+		ai.Model = *body.Model
+	}
+	return ai, registration.ValidateAI(*ai)
+}
+
+// toldAIToAPI renders which AI a PC said runs a bot, nil where none did.
+func toldAIToAPI(told *registration.ToldAI) *apigen.BotAI {
+	if told == nil {
+		return nil
+	}
+	out := aiToAPI(told.Engine, told.Company, told.Model, apigen.BotAIReportedByPC)
+	out.ReportedAt = &told.At
+	return out
+}
+
 // SendRegisteredBotMail stores mail for a bot of the organization,
 // registered with it or declared on one of its clusters, as mailBot
 // says. It wakes nothing, and only the bot reads it (ADR-0255).
 func (s *Server) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	m, err := s.mailBot(r, orgSlug, func(context.Context) (grn.GRN, error) {
-		target := registration.NewBotGRN(orgGRN(orgSlug), bot)
-		return target, target.Validate()
-	})
+	m, err := s.mailBot(r, orgSlug, registration.NewBotGRN(orgGRN(orgSlug), bot))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -466,10 +478,7 @@ func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot 
 	if !b.EndedAt.IsZero() {
 		out.EndedAt = &b.EndedAt
 	}
-	if told := b.AI; told != nil {
-		out.Ai = aiToAPI(told.Engine, told.Company, told.Model, apigen.BotAIReportedByPC)
-		out.Ai.ReportedAt = &told.At
-	}
+	out.Ai = toldAIToAPI(b.AI)
 	if withSoul && b.SoulVersion > 0 {
 		out.Soul, out.SoulVersion = &b.Soul, &b.SoulVersion
 	}

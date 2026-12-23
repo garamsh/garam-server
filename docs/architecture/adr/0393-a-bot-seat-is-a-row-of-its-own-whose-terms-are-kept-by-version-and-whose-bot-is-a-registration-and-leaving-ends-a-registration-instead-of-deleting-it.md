@@ -1,9 +1,11 @@
 # ADR 0393: A bot seat is a row of its own whose terms are kept by version and whose bot is a registration, and leaving ends a registration instead of deleting it
 
 > Status: accepted; that a bot's memory is its owner's alone (the start
-> of decision 10) is built, and so are the seats' tables and steps
-> (decisions 1 to 4, 7 and 12), which no route answers yet; §Errata
-> says where decisions 1 to 4, 10, 12, 13 and 14 were settled since;
+> of decision 10) is built, and so are the seats' tables, steps and
+> routes (decisions 1 to 7, 10 and 12, 13's refusal, and the messages of
+> decision 8); not built are the tasks at an empty seat (decisions 8 and
+> 9) and the 410 of decision 14; §Errata says where decisions 1 to 5, 7,
+> 8, 10 and 12 to 14 were settled since;
 > amends ADR-0251 decisions 3, 5 and 10, ADR-0276 and ADR-0309 decision
 > 2, and ADR-0351 on who reads a bot's memory
 > Date: 2026-12-22
@@ -403,3 +405,32 @@ are confirmed, how what is registered today moves, and what an installed
   seats. A move also tells a team the seat was put in or taken out of
   and a new keeper, and names it. A member's leaving names nobody, since
   the database is not told whether they left or were taken out.
+- 2026-12-23 — decision 5 has the feed link the confirmed roles, as a
+  membership's are. A link the feed writes is the platform's, which no
+  administrator can take back, and names nobody who gave it. Each is
+  written through the relay instead, as the administrator who confirmed
+  it, so it is theirs to answer for and the organization's to take
+  back. It is told once the acceptance is done, before the answer, and a
+  sweep each minute tells what a stop left (`bot_seat_roles` in
+  `platform/migrations/000211_bot_seat_rights.up.sql`). A bot
+  may be in its seat for that long without a role that was confirmed,
+  and never holds one that was not.
+- 2026-12-23 — decision 5 writes the last bot's role links to
+  `bot_seat_rights` in the transaction that ends the registration. The
+  roles and the permits are the policy service's, which no transaction of
+  garam's reads. They are read by `PoliciesNaming` when the list is first
+  asked for, and are the entries `role` and `policy` from then on.
+- 2026-12-23 — decision 5 does not say what becomes of an entry an
+  administrator takes off the list while a request that names it waits.
+  It leaves the request too, and the member who accepts gives nothing
+  for it. A change of a seat's teams by somebody who may not read one of
+  them keeps that one, as the answer they changed did not name it.
+- 2026-12-23 — decision 8 marks each message that waited, and has a
+  notice of what was not delivered. The mark is its date, which is older
+  than the bot's registration. The notice, and one to the keeper, or to
+  the owners where they left, when a member declines a request, is mail
+  from the seat's address. garam ADR-0394 has no other field for it, so
+  the reader cannot tell garam's words from a bot's but by the sender.
+- 2026-12-23 — decision 13 refuses a message to a registered bot whole.
+  A bot that runs on a cluster is written to as before; it is a member's
+  bot, in a seat or registered without one, that takes messages alone.

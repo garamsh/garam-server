@@ -109,8 +109,11 @@ It is what members and bots write to a registered bot or, by the same
 routes, to one declared on a cluster, and it starts no task.
 No bot process claims it, so the execution fence and the per-claim
 signature have no one to bind. It is stored for an active registration
-or a live declaration only, and only the bot reads it, with a
-credential of its own
+or a live declaration, or at a seat with no bot, where its sender alone
+reads it until the next bot is given it
+([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
+decision 8). Only the bot reads what is its own, with a credential of
+its own
 ([ADR-0255](./adr/0255-a-registered-bot-reads-and-answers-its-mail-with-a-credential-of-its-own-and-the-organization-reads-who-opened-it.md));
 the owner's session does not. [organizations.md](./organizations.md)
 states the routes.

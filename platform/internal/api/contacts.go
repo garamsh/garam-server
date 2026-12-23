@@ -322,69 +322,24 @@ func textPatch(raw json.RawMessage, member string) (*string, error) {
 	return named, nil
 }
 
-// SendSeatMail stores mail for the bot in a seat. A seat whose bot the
-// caller may not write to is answered as one that is not there
-// (ADR-0409 decision 3).
-func (s *Server) SendSeatMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, seat apigen.SeatSlug) {
-	address := contact.SeatGRN(orgGRN(orgSlug), seat)
-	m, err := s.mailBot(r, orgSlug, func(ctx context.Context) (grn.GRN, error) { return s.registrations.InSeat(ctx, address) })
-	if errorx.IsKind(err, errorx.KindNotFound) {
-		err = errorx.New(errorx.KindNotFound, "seat not found")
-	}
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	bot := m.Bot.String()
-	writeJSON(w, http.StatusCreated, apigen.SeatMail{
-		Id: m.ID, Seat: address.String(), Bot: &bot, Body: m.Body, CreatedAt: m.CreatedAt,
-	})
-}
-
-// mailBot stores the request's body as mail for the bot find answers,
-// which is looked for once the caller is known, from a member
-// who may read that bot or from another bot that may read it and
-// message it (ADR-0388). One the caller may not is answered as one that
-// is not there, and a bot's token need carry the sending alone
-// (ADR-0409 decision 3).
-func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, find func(context.Context) (grn.GRN, error)) (registration.Mail, error) {
-	if s.registrations == nil {
-		return registration.Mail{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
-	}
-	u, err := s.delegatedOrSession(r)
+// mailBot stores the request's body as mail for a bot, as mayMail has
+// who may.
+func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, target grn.GRN) (registration.Mail, error) {
+	c, err := s.mailCall(r, orgSlug)
 	if err != nil {
 		return registration.Mail{}, err
 	}
-	c, err := s.reachingCaller(r, orgSlug, u, message.ActionSend)
+	if err := target.Validate(); err != nil {
+		return registration.Mail{}, err
+	}
+	if err := s.mayMail(r.Context(), c, target); err != nil {
+		return registration.Mail{}, err
+	}
+	body, err := mailBody(r)
 	if err != nil {
 		return registration.Mail{}, err
 	}
-	target, err := find(r.Context())
-	if err != nil {
-		return registration.Mail{}, err
-	}
-	actions := []string{org.ActionBotRead}
-	if isRegisteredBot(u) {
-		actions = append(actions, message.ActionSend)
-	}
-	allowed, err := s.allowsEach(r.Context(), c, target, actions)
-	if err != nil {
-		return registration.Mail{}, err
-	}
-	if !allowed {
-		return registration.Mail{}, registration.ErrBotNotFound
-	}
-	if u.GRN == target {
-		return registration.Mail{}, registration.ErrOwnMail
-	}
-	var req apigen.BotMailBody
-	if err := decodeJSON(r, &req); err != nil {
-		return registration.Mail{}, err
-	}
-	if err := registration.ValidateBody(req.Body); err != nil {
-		return registration.Mail{}, err
-	}
-	return s.registrations.Send(audit.OnBehalfOf(r.Context(), u.OnBehalfOf), target, u.GRN, req.Body)
+	return s.registrations.Send(audit.OnBehalfOf(r.Context(), c.user.OnBehalfOf), target, c.user.GRN, body)
 }
 
 // allowsEach asks whether c may do each of actions on target, in one

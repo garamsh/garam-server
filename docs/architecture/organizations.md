@@ -60,16 +60,33 @@ The seat stays in its teams, which gives no right; what the last bot was
 given is listed, and the next has of it what an administrator confirms
 where they ask or approve. Messages and tasks for an empty seat wait at
 it and go to the next bot with the open ones. The organization's chat
-will take no message to a registered bot.
+takes no message to a member's bot.
 
 `platform/internal/seat` holds the seats: `After` is every step a seat
 takes and what state it leaves it in, and `Store` is a transaction for
-each, under the organization's lock, over the five tables of
-`platform/migrations/000210_bot_seats.up.sql`. Each registration has its
-seat, and the operations below, which write none, are followed by
-triggers on `registered_bots` that keep it in step. Not built: the
-routes, the list of rights, and what waits at an empty seat. Until the
-routes are, what follows is how a bot is registered.
+each, under the organization's lock, over the tables of
+`platform/migrations/000210_bot_seats.up.sql` and
+`000211_bot_seat_rights.up.sql`. The routes are garam's
+`api/openapi.yaml` §seat, in `platform/internal/api/seat*.go`:
+
+- **What an answer shows is decided for its reader.** Instructions go to
+  who may register bots, to who is asked and to the bot's owner, and to
+  a member where the seat shows them. A live request goes to the first
+  two, and a team to who may read it.
+- **A right is given by who confirms it.** The routes ask the policy
+  service whether they may give each when they confirm it, and again
+  when the member accepts; what they no longer may is left out and named
+  on the seat. A role is linked as that administrator's own policy, by
+  the relay after the acceptance, and a sweep each minute tells what was
+  not told.
+- **Mail to an empty seat is its sender's until a bot comes.** Nobody
+  else reads it, the seat says how many wait, and the acceptance gives
+  them to the bot. A seat that is deleted sends each back.
+
+Each registration has its seat, and the operations below, which write
+none, are followed by triggers on `registered_bots` that keep it in step.
+Not built: tasks at an empty seat. Until the screens for seats are out,
+what follows is how a bot is registered.
 
 **A registered personal bot is a SOUL its owner hands the organization
 by a handshake, and nothing else of it crosses**
@@ -291,8 +308,8 @@ bot's token writes any. An email address is never answered as a name. A
 member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, read
 from `bot_seats`, so the next bot of a seat is at the same address, and
 `sendSeatMail` stores mail for the bot in it. A seat with no bot is
-answered to who may read the organization's bots (`iam:bot.read`), and
-is written nothing yet. A seat stands in the teams of `bot_seat_teams`,
+answered to who may read the organization's bots (`iam:bot.read`). They
+may write to it, and it waits for the next bot. A seat stands in the teams of `bot_seat_teams`,
 which putting its bot in a team or out of one changes too. A caller searches 60 times
 a minute, counted by each process. An entry is matched by
 those of its teams alone that the caller may read, and a team under one
@@ -534,7 +551,10 @@ page nothing narrows, and that what a page says is sealed
   the memory, but for a bot's owner, whom `bot_memory_owners` names,
   reading its drawer. No policy is asked of that, so no permit opens it
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
-  decision 10).
+  decision 10). They list and delete it across organizations, a member
+  still or not (`listMyBotMemories`, `deleteMyBotMemory`), and the bot's
+  PC deletes the pages it has written down (`forgetMovedMemory`), each
+  at the version it wrote.
 - Every change is merged over the version it was written on, and is a
   row of its own in `cowork_changes`: who, when, the item, revert or
   take-back it was for, a note, and what stood before
