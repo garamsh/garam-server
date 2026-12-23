@@ -25,9 +25,20 @@ type GroupPatch struct {
 	Name *string
 	// Parent moves the Group under the one it names, or to the top where
 	// it is zero.
-	Parent   *grn.GRN
+	Parent *grn.GRN
+	// Contact names who receives the Group's mail by their address, or
+	// nobody where it is empty.
+	Contact *string
+	// About is what the Group does, or nothing where it is empty, and By
+	// is who writes it.
+	About    *string
+	By       grn.GRN
 	Roles    []string
 	Policies []string
+	// Readers is why the caller may not change who reads what others
+	// wrote to the Group, nil where they may. It is answered to a change
+	// of Parent and to one of Contact.
+	Readers error
 }
 
 // ProjectPatch holds Project partial-update fields. Nil entries are
@@ -66,7 +77,8 @@ type Store interface {
 	// identifier holds n, case aside, ordered by GRN.
 	SearchGroups(ctx context.Context, orgGRN grn.GRN, n listfilter.Needle) ([]*Group, error)
 	// UpdateGroup applies p in one transaction. A move takes what stands
-	// under the Group along and is refused as GroupPlace.Check says.
+	// under the Group along and is refused as GroupPlace.Check says, and
+	// a Contact who cannot receive now is ErrGroupContact.
 	UpdateGroup(ctx context.Context, g grn.GRN, p GroupPatch) (*Group, error)
 	// DeleteGroup removes the Group and puts those directly under it
 	// where it stood.
@@ -74,6 +86,9 @@ type Store interface {
 	// GroupsAbove answers the Groups each of those named stands under,
 	// the nearest first. One at the top has no entry.
 	GroupsAbove(ctx context.Context, groups ...grn.GRN) (map[grn.GRN][]GroupRef, error)
+	// GroupFaces answers what is said of those of the Groups that have an
+	// introduction or name a contact.
+	GroupFaces(ctx context.Context, groups ...grn.GRN) (map[grn.GRN]GroupFace, error)
 	// GroupsNear answers the Groups around each of those named, each kind
 	// by name. A Group that does not exist has no entry.
 	GroupsNear(ctx context.Context, groups ...grn.GRN) (map[grn.GRN]NearGroups, error)

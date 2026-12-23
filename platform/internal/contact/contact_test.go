@@ -29,6 +29,8 @@ func seat(id string) string   { return "grn:acme/iam/seat/" + id }
 // world is one organization's rows, and what the policy service refuses
 // of anybody.
 type world struct {
+	// Store has what no test here calls.
+	contact.Store
 	entries     []contact.Entry
 	groups      []contact.Group
 	memberships []contact.Membership
@@ -77,7 +79,7 @@ func (w *world) Exchanged(context.Context, grn.GRN, string, time.Time) (map[stri
 
 // person adds a member called name to teams.
 func (w *world) person(id, name string, teams ...string) {
-	w.entries = append(w.entries, contact.NewPerson(person(id), name, false))
+	w.entries = append(w.entries, contact.NewPerson(person(id), name, "", false))
 	w.join(person(id), teams...)
 }
 
@@ -87,13 +89,13 @@ func (w *world) membersBot(id, name, owner string, teams ...string) {
 	if err != nil {
 		panic(err)
 	}
-	w.entries = append(w.entries, contact.NewMembersBot(g, name, person(owner), "Owner "+owner, false))
+	w.entries = append(w.entries, contact.NewMembersBot(g, name, person(owner), "Owner "+owner, "", false))
 	w.join(g.String(), teams...)
 }
 
 // declared adds a bot the organization declares.
 func (w *world) declared(id, name, role string, teams ...string) {
-	w.entries = append(w.entries, contact.NewDeclaredBot(bot(id), name, role, false))
+	w.entries = append(w.entries, contact.NewDeclaredBot(bot(id), name, role, "", false))
 	w.join(bot(id), teams...)
 }
 
@@ -656,14 +658,40 @@ func TestNames_AreMaterial(t *testing.T) {
 	t.Parallel()
 	g, err := grn.Parse(bot("reg-0123456789abcdef"))
 	require.NoError(t, err)
-	assert.Empty(t, contact.NewPerson(person("a"), "ada@example.com", false).Name)
-	e := contact.NewMembersBot(g, "He\u200blper", person("a"), "ada@example.com", false)
+	assert.Empty(t, contact.NewPerson(person("a"), "ada@example.com", "", false).Name)
+	e := contact.NewMembersBot(g, "He\u200blper", person("a"), "ada@example.com", "", false)
 	assert.Equal(t, "Helper", e.Name)
 	assert.Empty(t, e.OwnerName)
 	assert.Equal(t, seat("0123456789abcdef"), e.ID)
 	assert.Equal(t, g, contact.BotIn(acme, "0123456789abcdef"), "a seat leads back to its bot")
 
-	role := contact.NewDeclaredBot(bot("d"), "D", "Answers\n  refunds\u202e "+string(slices.Repeat([]rune{'x'}, 300)), false).About
+	role := contact.NewDeclaredBot(bot("d"), "D", "Answers\n  refunds\u202e "+string(slices.Repeat([]rune{'x'}, 300)), "", false).About
 	assert.Equal(t, "Answers refunds ", role[:16])
 	assert.Len(t, []rune(role), contact.MaxAbout)
+}
+
+// TestSearch_FindsBothATeamAndAPersonByTheirIntroductions has what
+// somebody wrote matched and answered, a bot's in place of its role.
+func TestSearch_FindsBothATeamAndAPersonByTheirIntroductions(t *testing.T) {
+	t.Parallel()
+	w := &world{}
+	w.groups = []contact.Group{{ID: team("a"), Name: "Alpha", About: "Refunds over a thousand"}, {ID: team("b"), Name: "Beta"}}
+	w.entries = []contact.Entry{
+		contact.NewPerson(person("me"), "Me", "", false),
+		contact.NewPerson(person("ada"), "Ada", "Answers for refunds", false),
+		contact.NewDeclaredBot(bot("keeper"), "Keeper", "Writes invoices", "Sends refunds out", false),
+	}
+	find := func(words string) map[string]string {
+		found, err := contact.NewService(w).Search(context.Background(), acme, w.asPerson("me"), contact.Search{Wordings: []string{words}})
+		require.NoError(t, err)
+		about := map[string]string{}
+		for _, c := range found.Contacts {
+			about[c.ID] = c.About
+		}
+		return about
+	}
+	assert.Equal(t, map[string]string{
+		team("a"): "Refunds over a thousand", person("ada"): "Answers for refunds", bot("keeper"): "Sends refunds out",
+	}, find("refunds"))
+	assert.Empty(t, find("invoices"))
 }

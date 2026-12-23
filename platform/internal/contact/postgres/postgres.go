@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -18,12 +19,15 @@ import (
 )
 
 // Store reads an organization's members, bots and teams.
-type Store struct{ q *db.Queries }
+type Store struct {
+	pool *pgxpool.Pool
+	q    *db.Queries
+}
 
 var _ contact.Store = (*Store)(nil)
 
 // New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{q: db.New(pool)} }
+func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
 // Entries implements contact.Store.
 func (s *Store) Entries(ctx context.Context, org grn.GRN, sel contact.Selection) ([]contact.Entry, error) {
@@ -43,17 +47,17 @@ func (s *Store) Entries(ctx context.Context, org grn.GRN, sel contact.Selection)
 	}
 	entries := make([]contact.Entry, 0, len(people)+len(bots)+len(declared))
 	for _, r := range people {
-		entries = append(entries, contact.NewPerson(r.UserGrn, r.Nickname, r.Stopped))
+		entries = append(entries, contact.NewPerson(r.UserGrn, r.Nickname, r.Intro, r.Stopped))
 	}
 	for _, r := range bots {
 		bot, err := grn.Parse(r.Grn)
 		if err != nil {
 			return nil, errorx.Wrap(err, "a registered bot's stored GRN", errorx.KindInternal)
 		}
-		entries = append(entries, contact.NewMembersBot(bot, r.Name, r.OwnerGrn, r.OwnerName, r.Stopped))
+		entries = append(entries, contact.NewMembersBot(bot, r.Name, r.OwnerGrn, r.OwnerName, r.Intro, r.Stopped))
 	}
 	for _, r := range declared {
-		entries = append(entries, contact.NewDeclaredBot(r.Grn, r.Name, r.Role, r.Stopped))
+		entries = append(entries, contact.NewDeclaredBot(r.Grn, r.Name, r.Role, r.Intro, r.Stopped))
 	}
 	return entries, nil
 }
@@ -77,7 +81,7 @@ func (s *Store) Groups(ctx context.Context, org grn.GRN) ([]contact.Group, error
 	}
 	groups := make([]contact.Group, len(rows))
 	for i, r := range rows {
-		groups[i] = contact.Group{ID: r.Grn, Name: r.Name, Parent: r.ParentGrn}
+		groups[i] = contact.Group{ID: r.Grn, Name: r.Name, Parent: r.ParentGrn, About: r.About}
 	}
 	return groups, nil
 }
@@ -115,4 +119,40 @@ func (s *Store) Exchanged(ctx context.Context, org grn.GRN, who string, since ti
 		at[r.Other] = r.At.Time
 	}
 	return at, nil
+}
+
+// Introduce implements contact.Store.
+func (s *Store) Introduce(ctx context.Context, org grn.GRN, e contact.Entry, about, by string) error {
+	const op = "write an introduction"
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := hold(ctx, q, org, e); err != nil {
+			return pgxerr.Classify(err, op, contact.ErrEntryNotFound, nil)
+		}
+		if about == "" {
+			return pgxerr.Classify(q.DeleteIntro(ctx, db.DeleteIntroParams{OrgGrn: org.String(), EntryGrn: e.ID}), op, nil, nil)
+		}
+		return pgxerr.Classify(q.PutIntro(ctx, db.PutIntroParams{
+			OrgGrn: org.String(), EntryGrn: e.ID, About: about, WrittenBy: by,
+		}), op, nil, nil)
+	})
+}
+
+// hold keeps e from ending before the transaction does, and answers
+// pgx.ErrNoRows where it has.
+func hold(ctx context.Context, q *db.Queries, org grn.GRN, e contact.Entry) error {
+	var err error
+	switch {
+	case e.Kind == contact.Person:
+		_, err = q.HoldMember(ctx, db.HoldMemberParams{OrgGrn: org.String(), Grn: e.GRN})
+	case e.Owner != "":
+		_, err = q.HoldMembersBot(ctx, db.HoldMembersBotParams{OrgGrn: org.String(), Grn: e.GRN})
+	default:
+		bot, perr := grn.Parse(e.GRN)
+		if perr != nil {
+			return perr
+		}
+		_, err = q.HoldDeclaredBot(ctx, db.HoldDeclaredBotParams{OrgGrn: org.String(), ID: bot.Identifier})
+	}
+	return err
 }

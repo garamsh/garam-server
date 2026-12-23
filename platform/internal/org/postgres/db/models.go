@@ -9,14 +9,15 @@ import (
 )
 
 type Group struct {
-	Grn       string
-	OrgGrn    string
-	Name      string
-	Roles     []string
-	Policies  []string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	ParentGrn pgtype.Text
+	Grn        string
+	OrgGrn     string
+	Name       string
+	Roles      []string
+	Policies   []string
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	ParentGrn  pgtype.Text
+	ContactGrn pgtype.Text
 }
 
 type Invitation struct {

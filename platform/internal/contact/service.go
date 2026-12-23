@@ -90,7 +90,7 @@ func (s *Service) build(ctx context.Context, orgGRN grn.GRN) (*contacts.Index, e
 	entries := make([]contacts.Entry, 0, len(rows)+len(groups))
 	for _, g := range groups {
 		named[g.ID] = contacts.Team{ID: g.ID, Name: naming.Shown(g.Name)}
-		entries = append(entries, contacts.Entry{ID: g.ID, Name: naming.Shown(g.Name), Team: true, ByOrganization: true})
+		entries = append(entries, contacts.Entry{ID: g.ID, Name: naming.Shown(g.Name), About: g.About, Team: true, ByOrganization: true})
 	}
 	in := map[string][]contacts.Team{}
 	for _, m := range memberships {
