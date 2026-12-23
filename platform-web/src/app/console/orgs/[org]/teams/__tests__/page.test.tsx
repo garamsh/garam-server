@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,24 @@ import { server } from "@/testing/setup";
 
 const at = { path: "/console/orgs/acme/teams", query: "" };
 const push = vi.fn();
+const replace = vi.fn();
+
+// Each list is an async page of its own, which the test renderer can't
+// draw inside another; what the screen asks of it is what is checked.
+vi.mock("@/app/console/orgs/[org]/people/page", () => ({
+  default: ({
+    searchParams,
+  }: {
+    searchParams: Promise<{ kind?: string; embedded?: boolean }>;
+  }) => {
+    asked.push(searchParams);
+    return null;
+  },
+}));
+vi.mock("@/app/console/orgs/[org]/agents/page", () => ({
+  default: () => <p>the list of bots</p>,
+}));
+const asked: Promise<{ kind?: string; embedded?: boolean }>[] = [];
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -17,7 +35,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  useRouter: () => ({ push, refresh: () => {} }),
+  useRouter: () => ({ push, replace, refresh: () => {} }),
   usePathname: () => at.path,
   useSearchParams: () => new URLSearchParams(at.query),
 }));
@@ -26,6 +44,9 @@ beforeEach(() => {
   at.path = "/console/orgs/acme/teams";
   at.query = "";
   push.mockClear();
+  replace.mockClear();
+  asked.length = 0;
+  window.localStorage.clear();
 });
 
 const show = () =>
@@ -40,6 +61,13 @@ const show = () =>
 
 const card = async (name: string) =>
   (await screen.findByRole("heading", { level: 2, name })).closest("li")!;
+
+// The ⋯ of the first member of the open team.
+const openActions = async () => {
+  const rows = await screen.findByRole("list", { name: "Members" });
+  const more = (await within(rows).findAllByRole("button"))[0];
+  fireEvent.pointerDown(more, { button: 0, pointerType: "mouse" });
+};
 
 describe("teams screen", () => {
   it("draws the organization's teams on the screen both apps use", async () => {
@@ -126,7 +154,123 @@ describe("teams screen", () => {
     await show();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "the server didn’t answer",
+      "the server couldn’t be reached",
     );
+    expect(
+      screen.getByRole("button", { name: "Try again" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lists the people alone, under the screen's own title and filter", async () => {
+    at.query = "view=list&kind=person";
+
+    await show();
+
+    expect(
+      await screen.findByRole("button", { name: "People", pressed: true }),
+    ).toBeInTheDocument();
+    expect(await asked[0]).toEqual({ kind: "people", embedded: true });
+  });
+
+  it("lists the bots under their own view", async () => {
+    at.query = "view=list&kind=bot";
+
+    await show();
+
+    expect(
+      await screen.findByRole("button", { name: "Bots", pressed: true }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("the list of bots")).toBeInTheDocument();
+  });
+
+  it("comes back to the view chosen last", async () => {
+    window.localStorage.setItem("garam.teams.view.acme", "teams");
+
+    await show();
+
+    expect(replace).toHaveBeenCalledWith(
+      "/console/orgs/acme/teams?view=list",
+    );
+  });
+
+  it("opens a member of a team in the list of people", async () => {
+    at.path = "/console/orgs/acme/teams/eng";
+    await show();
+
+    await openActions();
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Show in list" }),
+    );
+
+    expect(push).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/console\/orgs\/acme\/(people|agents)/),
+    );
+  });
+
+  it("takes a member out once it is confirmed", async () => {
+    let removed = "";
+    server.use(
+      http.delete(
+        `${API_URL}/v1/orgs/acme/groups/eng/members/:member`,
+        ({ params }) => {
+          removed = String(params.member);
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+    at.path = "/console/orgs/acme/teams/eng";
+    await show();
+
+    await openActions();
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Remove from Engineering" }),
+    );
+    expect(removed).toBe("");
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+
+    await waitFor(() => expect(removed).not.toBe(""));
+  });
+
+  it("deletes a team once it is confirmed", async () => {
+    let gone = false;
+    server.use(
+      http.delete(`${API_URL}/v1/orgs/acme/groups/eng`, () => {
+        gone = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await show();
+
+    fireEvent.contextMenu(await card("Engineering"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(gone).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(gone).toBe(true));
+  });
+
+  it("leaves what the account may not do where it is, and says why", async () => {
+    server.use(
+      http.post(
+        `${API_URL}/v1/orgs/acme/permission-checks`,
+        async ({ request }) => {
+          const { checks } = (await request.json()) as {
+            checks: { action: string }[];
+          };
+          return HttpResponse.json({
+            results: checks.map((check) => ({ ...check, decision: "deny" })),
+          });
+        },
+      ),
+    );
+    await show();
+
+    const make = await screen.findByRole("button", { name: "New team" });
+    await waitFor(() => expect(make).toHaveAttribute("aria-disabled", "true"));
+    fireEvent.contextMenu(await card("Engineering"));
+    const rename = await screen.findByRole("menuitem", { name: /^Rename/ });
+
+    expect(rename).toHaveAttribute("aria-disabled", "true");
+    expect(rename).toHaveTextContent("No permission");
   });
 });

@@ -42,9 +42,14 @@ export default async function TeamsPage({ params, searchParams }: Props) {
   return (
     <TeamScreen org={org}>
       {kind === "person" && (
-        <PeoplePage params={params} searchParams={Promise.resolve({})} />
+        <PeoplePage
+          params={params}
+          searchParams={Promise.resolve({ kind: "people", embedded: true })}
+        />
       )}
-      {kind === "bot" && <AgentsPage params={params} searchParams={Promise.resolve({})} />}
+      {kind === "bot" && (
+        <AgentsPage params={params} searchParams={Promise.resolve({})} />
+      )}
     </TeamScreen>
   );
 }

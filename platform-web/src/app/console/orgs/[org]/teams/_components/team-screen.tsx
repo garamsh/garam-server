@@ -5,7 +5,7 @@ import type { TeamsPort } from "@garam/design/teams/port.ts";
 import { TeamsScreen, type TeamsPart } from "@garam/design/teams/teams.tsx";
 import type { Word } from "@garam/design/teams/words.ts";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import {
   changeTeam,
@@ -13,17 +13,16 @@ import {
   joinTeam,
   leaveTeam,
   makeTeam,
-  readPeople,
-  readReports,
-  readTeamBots,
-  readTeamMembers,
-  readTeams,
+  readTeamsScreen,
   type Answer,
+  type ScreenBot,
 } from "@/features/orgs/actions";
 import { slugFromGrn } from "@/lib/grn";
+import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { orgHref } from "../../../../_components/navigation";
+import { roleLabel } from "../../../../_components/role-label";
 
 async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   const found = await answer;
@@ -31,20 +30,59 @@ async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   throw new Error(found.message);
 }
 
-// The console's answers to the Teams screen.
-function teamsPort(): TeamsPort {
-  return {
-    teams: (org) => taken(readTeams(org)),
-    teamMembers: (org, team) => taken(readTeamMembers(org, team)),
-    members: (org) => taken(readPeople(org)),
-    teamBots: (org) => taken(readTeamBots(org)),
-    presence: (org) => taken(readReports(org)),
-    doing: async (org) =>
+// The console's answers to the Teams screen. It reads all of it in one
+// request, made when the screen asks for the teams, which it does first.
+function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
+  type Screen = Extract<
+    Awaited<ReturnType<typeof readTeamsScreen>>,
+    { ok: true }
+  >["data"];
+  let screen: Promise<Screen>;
+  const read = async (org: string) => {
+    const found = await readTeamsScreen(org).catch(() => {
+      throw new Error(translate("teams.w.why.unreachable"));
+    });
+    if (!found.ok) throw new Error(found.message);
+    bots.clear();
+    for (const bot of found.data.bots ?? []) bots.set(bot.id, bot);
+    return found.data;
+  };
+  const port: TeamsPort = {
+    teams: async (org) => {
+      screen = read(org);
+      return (await screen).teams.map(({ roles, grants, ...team }) => ({
+        ...team,
+        tags: [
+          ...roles.map((role) => roleLabel(translate, role)),
+          ...grants.map((grant) =>
+            translate("teams.tag.grant", {
+              role: roleLabel(translate, grant.role),
+              name: grant.resourceName,
+            }),
+          ),
+        ],
+      }));
+    },
+    teamMembers: async (_org, team) => {
+      const held = (await screen).held[team];
+      if (!held) throw new Error(translate("teams.w.why.unreachable"));
+      return held;
+    },
+    members: async () => (await screen).members ?? undefined,
+    teamBots: async () => {
+      const found = (await screen).bots;
+      if (!found) throw new Error(translate("teams.w.why.unreachable"));
+      return found;
+    },
+    botsPartly: async () => (await screen).botsPartly,
+    presence: async () => (await screen).presence,
+    doing: async () =>
       new Map(
-        (await taken(readReports(org))).flatMap(({ who, doing }) =>
+        (await screen).presence.flatMap(({ who, doing }) =>
           doing ? [[who, doing] as const] : [],
         ),
       ),
+    denied: async () => new Set((await screen).denied),
     createTeam: (org, name, parent) => taken(makeTeam(org, name, parent)),
     renameTeam: (org, team, name) => taken(changeTeam(org, team, { name })),
     moveTeam: (org, team, parent) => taken(changeTeam(org, team, { parent })),
@@ -52,6 +90,7 @@ function teamsPort(): TeamsPort {
     addTeamMember: (org, team, id) => taken(joinTeam(org, team, id)),
     removeTeamMember: (org, team, id) => taken(leaveTeam(org, team, id)),
   };
+  return port;
 }
 
 function partOf(query: URLSearchParams): TeamsPart {
@@ -87,7 +126,19 @@ export function TeamScreen({
   const base = orgHref(org, "teams");
   const below = path.startsWith(`${base}/`) && path.slice(base.length + 1);
   const team = below ? decodeURIComponent(below) : undefined;
-  const port = useMemo(() => teamsPort(), []);
+  const bots = useMemo(() => new Map<string, ScreenBot>(), []);
+  const port = useMemo(() => teamsPort(translate, bots), [translate, bots]);
+  // The view chosen last is the one the menu comes back to.
+  const kept = `garam.teams.view.${org}`;
+  const bare = path === base && !query.toString();
+  useEffect(() => {
+    const last = window.localStorage.getItem(kept) as TeamsPart | null;
+    if (bare && last && QUERIES[last]) {
+      router.replace(`${base}${QUERIES[last]}`);
+    }
+    // Only on arrival: later, the address is what was chosen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const env = useMemo<TeamsEnv>(
     () => ({
       t: (word: Word, values) => translate(`teams.w.${word}`, values),
@@ -107,12 +158,20 @@ export function TeamScreen({
           port={port}
           org={org}
           part={part}
-          show={(to) => router.push(`${base}${QUERIES[to]}`)}
-          showMember={(id, bot) =>
+          show={(to) => {
+            window.localStorage.setItem(kept, to);
+            router.push(`${base}${QUERIES[to]}`);
+          }}
+          showMember={(id, bot) => {
+            const slug = slugFromGrn(id);
             router.push(
-              orgHref(org, `${bot ? "agents" : "people"}/${slugFromGrn(id)}`),
-            )
-          }
+              !bot
+                ? orgHref(org, `people/${slug}`)
+                : bots.get(id)?.listed
+                  ? `${orgHref(org, "agents")}?bot=${slug}`
+                  : orgHref(org, `agents/${slug}`),
+            );
+          }}
           at={{
             team,
             // The screen holds what was read; only the address moves.

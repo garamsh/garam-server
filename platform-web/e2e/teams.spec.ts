@@ -163,7 +163,6 @@ test.describe("teams", () => {
       name: "the team list",
       path: (org) => `/console/orgs/${org}/teams?view=list`,
     },
-    { name: "a new team", path: (org) => `/console/orgs/${org}/teams/new` },
     { name: "a team", path: (org) => teamUrl(org) },
     {
       name: "a team's permissions",

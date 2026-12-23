@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import {
   GaramApiError,
+  GaramUnreachableError,
   garamFetchAuthenticated,
   parserFor,
   refusal,
@@ -13,6 +14,11 @@ import { translator } from "@/lib/messages";
 import type { components } from "@garam/platform-sdk-ts/api";
 import { getSession } from "@/features/auth";
 import { slugFromGrn } from "@/lib/grn";
+import {
+  checkPermissions,
+  MAX_PERMISSION_CHECKS,
+  type PermissionCheck,
+} from "@/lib/permission-check";
 
 import { agentDisplayName, directoryAgents } from "../agent-directory";
 import {
@@ -22,32 +28,29 @@ import {
   lookupOrgMembers,
   listGroupMembers,
   orgPath,
-  type Group,
-  type RefusableRead,
 } from "./orgs";
+import { lookupChatBots } from "./chat";
 import { lookupRegisteredBots } from "./registered-bots";
 
 /**
- * An answer of the Teams screen's port: what was read, or what to say.
- * A thrown error reaches the browser with its message removed.
+ * An answer of a change the Teams screen makes: done, or what to say. A
+ * thrown error reaches the browser with its message removed.
  */
 export type Answer<T> = { ok: true; data: T } | { ok: false; message: string };
-
-async function read<T>(found: Promise<RefusableRead<T>>): Promise<Answer<T>> {
-  const answer = await found;
-  if (answer.status === "ok") return { ok: true, data: answer.data };
-  const t = translator(await readLocale());
-  return { ok: false, message: t(`teams.w.why.${answer.status}`) };
-}
 
 async function write<T>(made: () => Promise<T>): Promise<Answer<T>> {
   try {
     return { ok: true, data: await made() };
   } catch (error) {
-    // A refusal of permission is said in words, with no status in them.
+    const t = translator(await readLocale());
+    if (error instanceof GaramUnreachableError) {
+      return { ok: false, message: t("teams.w.why.unreachable") };
+    }
     if (error instanceof GaramApiError && error.status === 403) {
-      const t = translator(await readLocale());
       return { ok: false, message: t("teams.w.why.forbidden") };
+    }
+    if (error instanceof GaramApiError && error.status === 409) {
+      return { ok: false, message: t("teams.w.why.conflict") };
     }
     return { ok: false, message: refusal(error).message };
   }
@@ -61,61 +64,6 @@ const json = (method: string, body: unknown) => ({
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
-
-const teamOf = (group: Group) => ({
-  id: slugFromGrn(group.grn),
-  grn: group.grn,
-  name: group.name,
-  parent: group.parent ?? "",
-});
-
-export async function readTeams(org: string) {
-  const answer = await read(lookupGroups(org));
-  return answer.ok ? { ...answer, data: answer.data.map(teamOf) } : answer;
-}
-
-export async function readTeamMembers(org: string, team: string) {
-  const answer = await read(listGroupMembers(org, team));
-  return answer.ok
-    ? { ...answer, data: answer.data.map((m) => m.memberGrn) }
-    : answer;
-}
-
-export async function readPeople(org: string) {
-  const [answer, session] = await Promise.all([
-    read(lookupOrgMembers(org)),
-    getSession(),
-  ]);
-  if (!answer.ok) return answer;
-  const me = session.status === "signed-in" ? session.user.grn : null;
-  return {
-    ...answer,
-    data: answer.data.map((person) => ({
-      id: person.userGrn,
-      name: person.nickname ?? slugFromGrn(person.userGrn),
-      role: person.role,
-      you: person.userGrn === me,
-    })),
-  };
-}
-
-export async function readTeamBots(
-  org: string,
-): Promise<Answer<{ id: string; name: string }[]>> {
-  const [agents, registered] = await Promise.all([
-    read(lookupAgents(org)),
-    read(lookupRegisteredBots(org)),
-  ]);
-  if (!agents.ok) return agents;
-  if (!registered.ok) return registered;
-  return {
-    ok: true,
-    data: directoryAgents({
-      agents: { status: "ok", data: agents.data },
-      registered: { status: "ok", data: registered.data },
-    }).map((bot) => ({ id: bot.grn, name: agentDisplayName(bot) })),
-  };
-}
 
 type PresenceReports = Pick<components["schemas"]["PresenceList"], "entries">;
 
@@ -133,9 +81,9 @@ const ReportsParser = parserFor<PresenceReports>()(
   }),
 );
 
-/** Each status reported, with what each person is on. */
-export async function readReports(org: string) {
-  return write(async () => {
+// The reports, none where they can't be read.
+async function reports(org: string) {
+  try {
     const { entries } = await garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/presence?states=working`,
       ReportsParser,
@@ -145,7 +93,152 @@ export async function readReports(org: string) {
       status: e.status,
       doing: e.work?.title,
     }));
-  });
+  } catch (error) {
+    refusal(error);
+    return [];
+  }
+}
+
+async function people(org: string) {
+  const [found, session] = await Promise.all([
+    lookupOrgMembers(org),
+    getSession(),
+  ]);
+  if (found.status !== "ok") return null;
+  const me = session.status === "signed-in" ? session.user.grn : null;
+  return found.data.map((person) => ({
+    id: person.userGrn,
+    name: person.nickname ?? slugFromGrn(person.userGrn),
+    role: person.role,
+    you: person.userGrn === me,
+  }));
+}
+
+/** A bot a team may hold; `listed` opens in the list of bots. */
+export type ScreenBot = {
+  id: string;
+  name: string;
+  owner?: string;
+  listed: boolean;
+};
+
+// Each source that answers gives its bots; one that doesn't is said.
+async function teamBots(org: string) {
+  const [agents, registered, cluster] = await Promise.all([
+    lookupAgents(org),
+    lookupRegisteredBots(org),
+    lookupChatBots(org),
+  ]);
+  const sources = [agents, registered, cluster];
+  const listed: ScreenBot[] = directoryAgents({
+    agents: agents.status === "ok" ? agents : { status: "forbidden" },
+    registered:
+      registered.status === "ok" ? registered : { status: "forbidden" },
+  }).map((bot) => ({
+    id: bot.grn,
+    name: agentDisplayName(bot),
+    // As People links them: a registered bot and a cluster's open in
+    // the list, an operator's agent on its own page.
+    owner: bot.owner ?? undefined,
+    listed: bot.owner !== null,
+  }));
+  const declared = (cluster.status === "ok" ? cluster.data : [])
+    .filter((bot) => !listed.some((one) => one.id === bot.grn))
+    .map((bot) => ({ id: bot.grn, name: bot.name, listed: true }));
+  return {
+    bots: sources.every((one) => one.status !== "ok")
+      ? null
+      : [...listed, ...declared],
+    partly: sources.some((one) => one.status !== "ok"),
+  };
+}
+
+const TEAM_ACTS = [
+  ["rename", "iam:group.update"],
+  ["move", "iam:group.update"],
+  ["add", "iam:group.member-add"],
+  ["remove", "iam:group.member-remove"],
+  ["delete", "iam:group.delete"],
+] as const;
+
+// What the account may not do, as the screen names it.
+async function denied(org: string, teams: string[]) {
+  const asked: [string, PermissionCheck][] = [
+    ["create", { action: "iam:group.create" }],
+    ["access", { action: "iam:policy.attach" }],
+    ...teams.flatMap((id) =>
+      TEAM_ACTS.map(([act, action]): [string, PermissionCheck] => [
+        `${act}:${id}`,
+        { action, resource: { type: "group", id } },
+      ]),
+    ),
+  ];
+  const parts = [];
+  for (let at = 0; at < asked.length; at += MAX_PERMISSION_CHECKS) {
+    parts.push(asked.slice(at, at + MAX_PERMISSION_CHECKS));
+  }
+  const answered = await Promise.all(
+    parts.map(async (part) => {
+      const may = await checkPermissions(org, Object.fromEntries(part));
+      return part
+        .map(([key]) => key)
+        .filter((key) => may.get(key) === "denied");
+    }),
+  );
+  return answered.flat();
+}
+
+/**
+ * Everything the Teams screen reads, in one request: the console's
+ * server asks for the parts together, where a request each from the
+ * browser would wait for the one before it. A part that can't be read
+ * is null and leaves the rest.
+ */
+export async function readTeamsScreen(org: string) {
+  const bots = teamBots(org);
+  const found = Promise.all([people(org), bots, reports(org)]);
+  const listed = await lookupGroups(org);
+  if (listed.status !== "ok") {
+    await found;
+    const t = translator(await readLocale());
+    return { ok: false as const, message: t(`teams.w.why.${listed.status}`) };
+  }
+  const teams = listed.data.map((group) => ({
+    id: slugFromGrn(group.grn),
+    grn: group.grn,
+    name: group.name,
+    parent: group.parent ?? "",
+    roles: group.roles,
+    grants: group.grants,
+  }));
+  const ids = teams.map((team) => team.id);
+  const [[members, theirs, presence], held, refused] = await Promise.all([
+    found,
+    Promise.all(
+      ids.map(async (id) => {
+        const answer = await listGroupMembers(org, id);
+        return [
+          id,
+          answer.status === "ok"
+            ? answer.data.map((member) => member.memberGrn)
+            : null,
+        ] as const;
+      }),
+    ),
+    denied(org, ids),
+  ]);
+  return {
+    ok: true as const,
+    data: {
+      teams,
+      members,
+      bots: theirs.bots,
+      botsPartly: theirs.partly,
+      presence,
+      held: Object.fromEntries(held),
+      denied: refused,
+    },
+  };
 }
 
 export async function makeTeam(org: string, name: string, parent: string) {
