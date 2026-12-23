@@ -4,7 +4,7 @@ How a Next.js project is laid out and where each kind of code
 belongs: routes, the server/client boundary, mutations, env, and
 tests.
 
-Checked against next 16.3.1 with react 19.2.4, @playwright/test
+Checked against next 16.5.3 with react 19.2.4, @playwright/test
 1.62.1, vitest 4.1.10, @testing-library/react 16.3.2 over
 @testing-library/dom 10.4.1, msw 2.15.0 and server-only 0.0.1. A claim
 below that names no version holds for these.
@@ -271,7 +271,7 @@ back/forward. The pieces, for a photo modal:
   conventionally everything except `/api`, `_next/static`,
   `_next/image`, `favicon.ico`, `sitemap.xml` and `robots.txt`.
 - v16 renamed `middleware.ts` → `proxy.ts`. Codemod:
-  `npx @next/codemod@16.3.1 middleware-to-proxy .`.
+  `npx @next/codemod@16.5.3 middleware-to-proxy .`.
 - Use cases: auth gate (redirect), geolocation, A/B headers.
 - **Anti-patterns:** don't use as a general middleware hub; don't
   rely on it for Server Action security — matchers can exclude

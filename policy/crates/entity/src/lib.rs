@@ -8,4 +8,4 @@ mod postgres;
 
 pub use change::{EntityChange, Upsert};
 pub use error::Error;
-pub use postgres::{Applied, EntityStore};
+pub use postgres::{Applied, EntityStore, Held};

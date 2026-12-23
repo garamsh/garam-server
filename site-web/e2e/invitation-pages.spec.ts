@@ -73,7 +73,7 @@ test.describe("invitation pages", () => {
         .getByRole("button", { name: `Join ${signedIn.orgName}` })
         .click();
       await expect(joining).toHaveURL(
-        `${CONSOLE_URL}/console/orgs/${signedIn.orgSlug}`,
+        `${CONSOLE_URL}/console/chat?org=${signedIn.orgSlug}`,
       );
 
       await joining.goto(invitation);

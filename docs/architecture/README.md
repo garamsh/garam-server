@@ -3148,7 +3148,8 @@ ADRs:
 - [0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)
   — a batch of questions reads and composes an organization's policies
   once, keeps nothing past the request, and is decided several
-  questions at a time, answered in the order asked; accepted
+  questions at a time, answered in the order asked; accepted; superseded
+  in part by 0414
 - [0403](./adr/0403-garam-names-the-conversation-a-person-has-with-a-cluster-bot-at-random-and-hands-the-name-out-with-each-chat-turn.md)
   — garam keeps a random name for the conversation of one person and one
   cluster bot and hands it out with each chat turn, so the bot continues
@@ -3187,3 +3188,8 @@ ADRs:
   — a chat is named and archived per person and deleted in one
   transaction, and the conversation's name is kept until the bot says it
   forgot; the server's side of garam ADR-0413; accepted
+- [0414](./adr/0414-a-batch-of-questions-reads-its-entities-in-one-statement-and-the-policy-service-compiles-no-statement.md)
+  — the entities of a batch of questions are read in one statement, each
+  question is decided on what it reaches alone, and the policy service's
+  connections have `jit` off; supersedes in part 0402 (decision 3);
+  accepted, built
