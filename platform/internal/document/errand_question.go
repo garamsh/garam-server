@@ -82,8 +82,8 @@ type ErrandQuestion struct {
 	// Conversation is the one the bot asked in.
 	Conversation int
 	// Many is whether the pages or their readers are more than the owner
-	// is shown. They are not named then, and nobody lets what they do not
-	// see.
+	// is shown, or the readers are not known. They are not named then,
+	// and nobody lets what they do not see.
 	Many   bool
 	At     time.Time
 	Answer *ErrandAnswer

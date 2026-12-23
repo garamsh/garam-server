@@ -392,3 +392,24 @@ func TestCoworkErrandQuestion_ATaskIsToldOfItsOwnErrandsQuestionAlone(t *testing
 	assert.Nil(t, read.Errand.Question)
 	assert.Equal(t, "Which?", w.asked(page).Asks.Text, "control")
 }
+
+// TestCoworkErrandQuestion_ReadersNobodyCountedAreLetByNobody has the
+// owner come to read the page after the bot asked for it. Nobody counted
+// who else would read it, so the question goes on taking no yes.
+func TestCoworkErrandQuestion_ReadersNobodyCountedAreLetByNobody(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-uncounted")
+	secret := w.child(w.page.ID, "Secret")
+	ask := document.ErrandQuestion{Kind: document.ErrandAsksRead, Asks: cowork.Question{Text: "May I?"}, Pages: []document.ErrandPage{{Page: secret}}}
+	for name, readers := range map[string]*document.ErrandAsked{"not the owner's to read": nil, "in the trash": {Lets: map[string]bool{secret: true}}} {
+		page, _, word := w.taken()
+		if readers != nil {
+			execSQL(t, w.w.pool, `UPDATE cowork_nodes SET trashed_at = now() WHERE id = $1`, secret)
+		}
+		require.NoError(t, w.under(word, page, page).AskOwner(ctx, w.w.org, ask, readers), name)
+		execSQL(t, w.w.pool, `UPDATE cowork_nodes SET trashed_at = NULL WHERE id = $1`, secret)
+		assert.True(t, w.asked(page).Many, name)
+		assert.ErrorIs(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandLet}), document.ErrErrandAnswer, name)
+		require.NoError(t, w.answer(page, document.ErrandAnswer{Words: "ask again"}), name)
+	}
+}

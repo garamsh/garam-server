@@ -126,11 +126,13 @@ func (s *Store) AskOwner(ctx context.Context, org grn.GRN, asked document.Errand
 	return s.tx(ctx, org, "ask the bot's owner", func(q *queries) error {
 		if asked.Kind == document.ErrandAsksRead {
 			about := &asked.Pages[0]
-			about.Readers = nil
+			about.Readers, asked.Many = nil, true
 			if readers != nil {
-				if err := comeToRead(ctx, q, org, s.under.Target, about, *readers); err != nil {
+				counted, err := comeToRead(ctx, q, org, s.under.Target, about, *readers)
+				if err != nil {
 					return err
 				}
+				asked.Many = !counted
 			}
 		}
 		return askOwner(ctx, q, org, s.under.Word, asked)
@@ -138,30 +140,32 @@ func (s *Store) AskOwner(ctx context.Context, org grn.GRN, asked document.Errand
 }
 
 // comeToRead names who of the task's page would come to read what is
-// copied from the page about. One that is not there names nobody. That
+// copied from the page about, and reports whether it did: of one that is
+// not there it is not known, and the page may come back. That
 // the policy service has yet to be told who reads it is the owner's to
 // see and not the bot's, which would learn that the page is there.
-func comeToRead(ctx context.Context, q *queries, org grn.GRN, task string, about *document.ErrandPage, asked document.ErrandAsked) error {
+func comeToRead(ctx context.Context, q *queries, org grn.GRN, task string, about *document.ErrandPage, asked document.ErrandAsked) (bool, error) {
 	page, err := nodeID(about.Page)
 	if err != nil {
-		return nil
+		return false, nil
 	}
 	pages := []pgtype.UUID{page, mustID(task)}
 	switch err := settled(ctx, q, org, pages, asked); {
 	case errors.Is(err, document.ErrErrandReadMore):
 		asked = document.ErrandAsked{}
 	case err != nil:
-		return err
+		return false, err
 	}
 	held, err := errandPages(ctx, q, org, mustID(task), pages)
 	if err != nil {
-		return err
+		return false, err
 	}
 	about.Page = uuidString(page)
-	if _, there := held[about.Page]; there && about.Page != task {
+	_, there := held[about.Page]
+	if there && about.Page != task {
 		about.Readers = document.ErrandMisses(about.Page, held, held[task], asked, nil)
 	}
-	return nil
+	return there, nil
 }
 
 // askOwner has the errand of the run w wait on its owner, who is asked
