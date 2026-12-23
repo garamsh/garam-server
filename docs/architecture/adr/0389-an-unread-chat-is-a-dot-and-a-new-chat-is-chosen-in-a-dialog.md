@@ -1,6 +1,8 @@
 # ADR 0389: An unread chat is a dot, and a new chat is chosen in a dialog
 
-> Status: accepted
+> Status: accepted;
+> decision 2's choice of offered bots amended by
+> [ADR-0410](./0410-a-new-chat-lists-every-bot-and-choosing-one-already-talked-with-opens-its-chat.md)
 > Date: 2026-12-23
 
 The owner asked that the console be exactly the screen that was chosen,

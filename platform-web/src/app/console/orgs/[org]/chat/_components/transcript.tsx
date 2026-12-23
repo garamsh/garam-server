@@ -70,7 +70,8 @@ export function Transcript({
       after: message.after,
     };
   });
-  return <ChatTranscript label={t("chat.messages")} lines={lines} />;
+  // No name of its own: the scrolling region around it is "Messages".
+  return <ChatTranscript lines={lines} />;
 }
 
 /**
