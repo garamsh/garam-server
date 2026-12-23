@@ -12,8 +12,8 @@ use std::time::Duration;
 use caller_tokens::*;
 use cedar_policy::{EntityUid, Policy, PolicyId};
 use decision::{
-    Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role, RoleLink,
-    RoleScope,
+    BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role,
+    RoleLink, RoleScope,
 };
 use entity::{Applied, EntityChange, Error};
 use serde_json::{Value, json};
@@ -59,6 +59,8 @@ struct Acme {
     links: Arc<Mutex<Vec<RoleLink>>>,
     policy_reads: Arc<AtomicUsize>,
     slice_reads: Arc<AtomicU64>,
+    /// How many entities each read ahead of a batch was told of.
+    ahead: Arc<Mutex<Vec<usize>>>,
     broken: Arc<AtomicBool>,
     /// The read of entities that fails.
     unreadable: Arc<Mutex<Option<u64>>>,
@@ -104,6 +106,15 @@ impl EntitySource for Acme {
             .entities(directory(self.page_held.load(Ordering::SeqCst)))?;
         let org = entities.get(resource).map(|_| OrgGrn::new(ACME));
         Ok(EntitySlice { entities, org })
+    }
+}
+
+impl BatchSource for Acme {
+    type Held = Self;
+
+    async fn hold(&self, named: &[EntityUid]) -> Result<Self, Cause> {
+        self.ahead.lock().unwrap().push(named.len());
+        Ok(self.clone())
     }
 }
 
@@ -236,6 +247,7 @@ async fn served() -> (PolicyServiceClient<Channel>, Acme) {
         ])),
         policy_reads: Arc::default(),
         slice_reads: Arc::default(),
+        ahead: Arc::default(),
         broken: Arc::default(),
         unreadable: Arc::default(),
         guardrails: Arc::default(),
@@ -289,7 +301,7 @@ async fn decisions(
 }
 
 #[tokio::test]
-async fn a_batch_reads_policies_once_and_answers_in_the_order_asked() {
+async fn a_batch_reads_each_store_once_and_answers_in_the_order_asked() {
     let (mut client, stores) = served().await;
     let asked = may_read(&[MEMBER, OUTSIDER, OUTSIDER, MEMBER, MEMBER, OUTSIDER]);
 
@@ -297,6 +309,11 @@ async fn a_batch_reads_policies_once_and_answers_in_the_order_asked() {
 
     assert_eq!(answers, [true, false, false, true, true, false]);
     assert_eq!(stores.policy_reads.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *stores.ahead.lock().unwrap(),
+        [12],
+        "the subject and the resource of each question, in one read"
+    );
 }
 
 #[tokio::test]

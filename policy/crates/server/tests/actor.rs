@@ -12,8 +12,8 @@ use std::str::FromStr;
 use caller_tokens::{Claims, ISSUER, claims, jwks, signer};
 use cedar_policy::{EntityId, EntityTypeName, EntityUid, EvalResult, Policy, PolicyId};
 use decision::{
-    Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role, RoleLink,
-    RoleScope,
+    BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role,
+    RoleLink, RoleScope,
 };
 use entity::{Applied, EntityChange, Error};
 use serde_json::json;
@@ -116,6 +116,7 @@ fn no_shell() -> Policy {
 }
 
 /// Two organizations held in memory: what the store would answer.
+#[derive(Clone)]
 struct Memory {
     engine: Engine,
     policies: BTreeMap<String, OrgPolicies>,
@@ -228,6 +229,14 @@ impl EntitySource for Memory {
                 _ => None,
             });
         Ok(EntitySlice { entities, org })
+    }
+}
+
+impl BatchSource for Memory {
+    type Held = Self;
+
+    async fn hold(&self, _: &[EntityUid]) -> Result<Self, Cause> {
+        Ok(self.clone())
     }
 }
 

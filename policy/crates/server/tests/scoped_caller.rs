@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use caller_tokens::*;
 use cedar_policy::{EntityUid, PolicyId};
 use decision::{
-    Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role, RoleLink,
-    RoleScope,
+    BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role,
+    RoleLink, RoleScope,
 };
 use entity::{Applied, EntityChange as StoreChange, Error};
 use serde_json::{Value, json};
@@ -61,6 +61,14 @@ impl EntitySource for Counting {
             entities: self.engine.entities(self.directory.clone())?,
             org: self.org.clone(),
         })
+    }
+}
+
+impl BatchSource for Counting {
+    type Held = Self;
+
+    async fn hold(&self, _: &[EntityUid]) -> Result<Self, Cause> {
+        Ok(self.clone())
     }
 }
 

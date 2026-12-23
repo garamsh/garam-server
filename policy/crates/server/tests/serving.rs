@@ -17,7 +17,7 @@ use caller_tokens::*;
 use listening::{Pair, bound, trusting};
 use server::proto::policy_service_client::PolicyServiceClient;
 use server::proto::{Action, EvaluateRequest, Resource, Subject};
-use server::{Error, ProbeError, Verifier, probe, serve};
+use server::{Error, ProbeError, Verifier, connect, probe, serve};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tonic::Code;
@@ -118,6 +118,19 @@ async fn health_reads_nothing_outside_the_process_and_ready_reads_the_database()
         matches!(&ready, Err(ProbeError::Status { status, .. }) if status.contains("503")),
         "{ready:?}"
     );
+}
+
+/// ADR-0414 decision 4.
+#[tokio::test]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_connection_compiles_no_statement() {
+    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is set");
+    let pool = connect(&url).await.expect("the database answers");
+    let jit: String = sqlx::query_scalar("SHOW jit")
+        .fetch_one(&pool)
+        .await
+        .expect("the setting is read");
+    assert_eq!(jit, "off");
 }
 
 #[tokio::test]

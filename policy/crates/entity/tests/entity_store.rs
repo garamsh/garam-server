@@ -6,8 +6,8 @@ use std::str::FromStr;
 
 use cedar_policy::{EntityId, EntityTypeName, EntityUid, PolicyId};
 use decision::{
-    Engine, EntityRef, Evaluation, OrgGrn, OrgPolicies, Outcome, PolicySource, Role, RoleLink,
-    RoleScope,
+    BatchSource, Engine, EntityRef, EntitySource, Evaluation, OrgGrn, OrgPolicies, Outcome,
+    PolicySource, Role, RoleLink, RoleScope,
 };
 use entity::{Applied, EntityChange, EntityStore, Upsert};
 use serde_json::json;
@@ -365,4 +365,41 @@ async fn a_slice_carries_the_operations_an_operator_holds(pool: PgPool) {
         .unwrap();
     let held = engine.evaluate(&no_links, &store, &activate).await.unwrap();
     assert_eq!(held.outcome, Outcome::Allow, "{held:?}");
+}
+
+/// A batch's questions are each decided on what they would read alone:
+/// nothing another question named is in the slice of one.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn what_a_batch_holds_answers_each_question_as_a_read_of_its_own(pool: PgPool) {
+    let store = store(pool).await;
+    store.apply(&[delete(ENG, 2)]).await.unwrap();
+    let asked = [
+        (LEE, REPO),
+        (OUTSIDER, REPO),
+        (BOT, LEE),
+        (LEE, GONE),
+        (ORG, REPO),
+        (OUTSIDER, OUTSIDER),
+    ];
+    let named: Vec<EntityUid> = asked
+        .iter()
+        .flat_map(|(who, what)| [uid(*who), uid(*what)])
+        .collect();
+
+    let held = store.hold(&named).await.unwrap();
+
+    for (who, what) in asked {
+        let alone = store.read_slice(&uid(who), &uid(what)).await.unwrap();
+        let from_held = held.slice(&uid(who), &uid(what)).await.unwrap();
+        assert_eq!(from_held.org, alone.org, "{who:?} {what:?}");
+        assert_eq!(from_held.entities, alone.entities, "{who:?} {what:?}");
+    }
+    let slice = held.slice(&uid(LEE), &uid(REPO)).await.unwrap();
+    assert!(!holds(&slice, OUTSIDER));
+
+    // One it was not told of is a fault, and not an entity that is not
+    // there.
+    assert!(held.slice(&uid(LEE), &uid(MEMBERS)).await.is_err());
+    assert!(store.hold(&[]).await.is_ok());
 }
