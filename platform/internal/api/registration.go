@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	"github.com/garamsh/garam-server/platform/internal/audit"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -401,42 +400,10 @@ func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen
 }
 
 // SendRegisteredBotMail stores mail for a bot of the organization,
-// registered with it or declared on one of its clusters, from a member
-// who may read the bot or from another of its bots that may message it
-// (ADR-0388). It wakes nothing, and only the bot reads it (ADR-0255).
+// registered with it or declared on one of its clusters, as mailBot
+// says. It wakes nothing, and only the bot reads it (ADR-0255).
 func (s *Server) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	if s.registrations == nil {
-		writeError(w, errorx.New(errorx.KindUnavailable, "registered bots are not configured"))
-		return
-	}
-	u, err := s.delegatedOrSession(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	target := registration.NewBotGRN(orgGRN(orgSlug), bot)
-	action := org.ActionBotRead
-	if isRegisteredBot(u) {
-		action = message.ActionSend
-	}
-	if err := s.authorizeOn(r, orgGRN(orgSlug), target, u, action); err != nil {
-		writeError(w, err)
-		return
-	}
-	if u.GRN == target {
-		writeError(w, registration.ErrOwnMail)
-		return
-	}
-	var req apigen.BotMailBody
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := registration.ValidateBody(req.Body); err != nil {
-		writeError(w, err)
-		return
-	}
-	m, err := s.registrations.Send(audit.OnBehalfOf(r.Context(), u.OnBehalfOf), target, u.GRN, req.Body)
+	m, err := s.mailBot(r, orgSlug, registration.NewBotGRN(orgGRN(orgSlug), bot))
 	if err != nil {
 		writeError(w, err)
 		return

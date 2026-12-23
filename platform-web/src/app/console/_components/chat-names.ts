@@ -60,14 +60,11 @@ export function chatNames(reads: ChatNameReads) {
    * Who a new chat can start with: the agents, the registered bots that
    * are active, which are the ones a message is accepted for, and the
    * bots declared on the organization's clusters, each with the place it
-   * runs on as the desktop names it; but for `me` and the chats already
-   * `started`. A chat is between a person and a bot, so no member is
-   * offered (ADR-0321).
+   * runs on as the desktop names it; but for `me`. One already talked
+   * with is offered too: choosing it opens that chat. A chat is between
+   * a person and a bot, so no member is offered (ADR-0321).
    */
-  const candidates = (
-    me: string | null,
-    started: ReadonlySet<string>,
-  ): ChatCandidate[] => {
+  const candidates = (me: string | null): ChatCandidate[] => {
     const startable = new Map<string, ChatCandidate>();
     if (reads.agents.status === "ok") {
       for (const agent of reads.agents.data) {
@@ -91,7 +88,7 @@ export function chatNames(reads: ChatNameReads) {
       }
     }
     return [...startable.values()]
-      .filter(({ grn }) => grn !== me && !started.has(grn))
+      .filter(({ grn }) => grn !== me)
       .sort((a, b) => a.name.localeCompare(b.name));
   };
 

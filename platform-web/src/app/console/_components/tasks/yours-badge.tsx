@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 import { answered, listMyTasks } from "@/features/orgs/actions";
-import { useTranslator } from "@/lib/messages/locale-context";
 
 import { usePolled } from "./use-polled";
 
@@ -14,12 +13,11 @@ export const YOURS_MS = 30_000;
 const read = async () => (await answered(listMyTasks())).counts.yours;
 
 /**
- * How many tasks of every organization are the person's turn, beside
- * the Inbox in the menu. Nothing where there is none, or where the
- * server holds no tasks.
+ * How many tasks of every organization are the person's turn, for the
+ * number beside the Inbox in the menu. Undefined where there is none, or
+ * where the server holds no tasks.
  */
-export function YoursBadge() {
-  const t = useTranslator();
+export function useYoursCount(): number | undefined {
   const { data, failure, refresh } = usePolled(read, YOURS_MS);
   const path = usePathname();
   // Another screen may have been opened because of what changed it.
@@ -30,11 +28,5 @@ export function YoursBadge() {
     failure !== null &&
     "status" in failure &&
     failure.status === 404;
-  if (!data || gone) return null;
-  return (
-    <span className="text-xs font-normal text-muted-foreground tabular-nums">
-      <span aria-hidden>{data}</span>
-      <span className="sr-only">{t("tasks.yoursCount", { count: data })}</span>
-    </span>
-  );
+  return data && !gone ? data : undefined;
 }

@@ -12,8 +12,8 @@ import (
 )
 
 // ErrUnseen is a name that holds a character nobody sees.
-var ErrUnseen = errorx.New(errorx.KindInvalidArgument,
-	"a name holds no control, zero-width or direction character")
+var ErrUnseen = errorx.NewWithCode(errorx.KindInvalidArgument, "name.unseen",
+	"a name holds no control, zero-width or direction character", nil)
 
 // unseen reports whether r is drawn as nothing, or changes how the text
 // around it is drawn: a control, zero-width or direction character, a

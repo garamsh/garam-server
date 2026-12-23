@@ -3,13 +3,19 @@
 mod fixture;
 
 use decision::{Outcome, Reason, Role, RoleScope};
-use fixture::{ACME, BOT, KIM, PEER, World, link, worker};
+use fixture::{ACME, BOT, ENG, KIM, PEER, World, link, worker};
 use serde_json::json;
 
 /// What a live bot does in its organization, each with the context its
-/// action declares: the eight actions `role-worker` holds (ADR-0351).
+/// action declares: the work `role-worker` holds (ADR-0351) and the
+/// reads of whom a bot can write to (ADR-0394).
 fn work() -> Vec<(&'static str, fixture::Named, serde_json::Value)> {
     vec![
+        ("iam:org.member-list", ACME, json!({})),
+        ("iam:group.read", ENG, json!({})),
+        ("iam:group.member-list", ENG, json!({})),
+        ("iam:bot.read", PEER, json!({})),
+        ("iam:presence.read", ACME, json!({})),
         ("iam:document.read", ACME, json!({})),
         ("iam:document.write", ACME, json!({})),
         ("iam:product.read", ACME, json!({})),
@@ -20,6 +26,10 @@ fn work() -> Vec<(&'static str, fixture::Named, serde_json::Value)> {
         ("iam:bot.secret-use", BOT, json!({"secret": "deploy-key"})),
     ]
 }
+
+/// How many of [`work`] a person is asked by themself too: all but what
+/// only a bot, or the owner it acts for, does.
+const ASKED_OF_A_MEMBER_TOO: usize = 9;
 
 /// No system policy grants a bot anything: a bot without its worker
 /// link does none of its work, as a person without a role does none of
@@ -54,7 +64,7 @@ fn a_bot_with_its_worker_link_does_all_of_its_work() {
     }
 }
 
-/// The worker role holds no more than its eight actions: none of the
+/// The worker role holds no more than those: none of the
 /// rest of a member's, so a bot makes and renames no bot through it.
 #[test]
 fn the_worker_role_holds_nothing_else_of_a_members() {
@@ -64,9 +74,9 @@ fn the_worker_role_holds_nothing_else_of_a_members() {
     for action in [
         "iam:bot.create",
         "iam:bot.rename",
-        "iam:bot.read",
         "iam:org.read",
-        "iam:group.read",
+        "iam:project.read",
+        "iam:group.member-add",
     ] {
         let decision = world.ask(&policies, BOT, action, ACME);
         assert_eq!(decision.outcome, Outcome::Deny, "{action}");
@@ -88,7 +98,7 @@ fn a_person_linked_to_the_worker_role_holds_its_work() {
     let read = world.ask(&policies, KIM, "iam:document.write", ACME);
     assert_eq!(read.outcome, Outcome::Allow);
 
-    for (action, resource, context) in work().into_iter().skip(4) {
+    for (action, resource, context) in work().into_iter().skip(ASKED_OF_A_MEMBER_TOO) {
         let mut context = context;
         context["acted"] = json!(true);
         let decision = world.ask_in(&policies, KIM, action, resource, context);
@@ -107,7 +117,7 @@ fn a_person_with_the_worker_role_and_no_actor_is_denied_what_a_bot_does() {
         &[],
     );
 
-    for (action, resource, context) in work().into_iter().skip(4) {
+    for (action, resource, context) in work().into_iter().skip(ASKED_OF_A_MEMBER_TOO) {
         let silent = world.ask_in(&policies, KIM, action, resource, context.clone());
         assert_eq!(silent.outcome, Outcome::Deny, "{action} with no acted");
         let mut context = context;

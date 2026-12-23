@@ -411,6 +411,8 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.file.full": "남은 용량이 부족해요. {left} 남았어요.",
   "cowork.w.file.returning": "지운 파일의 자리는 7일 뒤에 돌아와요.",
   "cowork.w.file.onPC": "주인의 PC에 있음",
+  "cowork.w.errand.read.tooMany":
+    "읽게 될 사람이 너무 많아 허락할 수 없습니다.",
   "cowork.w.errand.wrote": "{bot}{ga} {owner}{eul} 대신해 씀",
   "cowork.w.block.file": "파일",
   "cowork.w.block.p": "글",

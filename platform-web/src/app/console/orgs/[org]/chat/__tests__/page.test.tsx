@@ -265,6 +265,21 @@ describe("the organization's Chat", () => {
     expect(checked).not.toContain("beta");
   });
 
+  it("says the bots were not read instead of saying there is none", async () => {
+    answer({ conversations: [], unread: 0 });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/bots`, () => HttpResponse.error()),
+    );
+    await render();
+
+    expect(screen.getByText("Couldn't read the bots.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute(
+      "href",
+      "/console/chat?org=acme",
+    );
+    expect(screen.queryByText("No bot to chat with yet.")).toBeNull();
+  });
+
   it("says in one line that there is no bot yet, and leads to making one", async () => {
     answer({ conversations: [], unread: 0 });
     server.use(
@@ -330,21 +345,20 @@ describe("the organization's Chat", () => {
       ],
     );
 
-  it("offers a new chat only with who the caller has not talked to", async () => {
+  it("offers a new chat with every bot, one talked with opening its chat", async () => {
     withOne();
     replace.mockClear();
     await render(undefined, { new: "1" });
 
     const dialog = screen.getByRole("dialog", { name: "New chat" });
-    expect(within(dialog).queryByText("Live bot")).toBeNull();
     const start = within(dialog).getByRole("button", { name: "Start chat" });
     expect(start).toBeDisabled();
     await userEvent.click(
-      within(dialog).getByRole("radio", { name: /Fresh bot/ }),
+      within(dialog).getByRole("radio", { name: /Live bot/ }),
     );
     await userEvent.click(start);
     expect(replace).toHaveBeenCalledWith(
-      `/console/chat?org=acme&with=${encodeURIComponent("grn:acme/iam/registered-bot/fresh")}`,
+      `/console/chat?org=acme&with=${encodeURIComponent("grn:acme/iam/registered-bot/live")}`,
     );
   });
 
@@ -444,7 +458,7 @@ describe("the organization's Chat", () => {
     );
     await render(BOT);
 
-    const thread = screen.getByRole("region", { name: "Messages" });
+    const thread = screen.getByRole("log", { name: "Messages" });
     expect(within(thread).getByText("done").closest("strong")).not.toBeNull();
     expect(thread.querySelector('img[src="x"]')).toBeNull();
     expect(thread.textContent).toContain("<img src=x onerror=alert(1)>");
@@ -478,16 +492,12 @@ describe("the organization's Chat", () => {
     );
     await render(BOT);
 
-    const thread = screen.getByRole("region", { name: "Messages" });
+    const thread = screen.getByRole("log", { name: "Messages" });
     expect(within(thread).getByText("please build")).toBeInTheDocument();
     expect(within(thread).getByText("done")).toBeInTheDocument();
     expect(within(thread).getByText("You")).toBeInTheDocument();
-    expect(
-      within(thread).getByRole("textbox", { name: /helper/ }),
-    ).toBeInTheDocument();
-    expect(
-      within(thread).getByRole("button", { name: "Send" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /helper/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
   });
 
   it("offers to make a task from a message where the server holds tasks", async () => {
