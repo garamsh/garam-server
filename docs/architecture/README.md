@@ -3085,7 +3085,7 @@ ADRs:
   shown in every list; the old registration routes answer 410, never
   404, for the installed 0.1.0, and the one that reads does so for an
   end or a 404 a release before; amends 0251, 0276, 0309 and 0351 in
-  part; accepted, the memory built and the seats not
+  part; accepted; the memory and the seats' tables and steps are built
 - [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
   — garam's side of garam ADR-0396: contacts are read from the rows
   there are, matched in the platform by pairs of syllables and stems
