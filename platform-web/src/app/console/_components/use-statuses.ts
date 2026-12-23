@@ -102,10 +102,14 @@ export function forgetStatuses() {
   asking.clear();
 }
 
+/** A bot declared on a cluster, by the id the backend gives it. */
+const CLUSTER_BOT = /\/iam\/bot\/decl-/;
+
 /**
  * How someone stands in an organization, read again while the tab is on
  * show; undefined where that is not known. One who is not listed by an
- * organization that was read is offline.
+ * organization that was read is offline, save a cluster's bot, whose
+ * runtime may report no presence: of it nothing is known.
  */
 export function useStatuses(orgs: readonly string[]) {
   const held = useSyncExternalStore(
@@ -116,5 +120,7 @@ export function useStatuses(orgs: readonly string[]) {
   const asked = [...new Set(orgs)].sort().join(",");
   useEffect(() => (asked ? watch(asked.split(",")) : undefined), [asked]);
   return (org: string, grn: string): FaceStatus | undefined =>
-    held[org] ? (held[org].who[grn] ?? "offline") : undefined;
+    held[org]
+      ? (held[org].who[grn] ?? (CLUSTER_BOT.test(grn) ? undefined : "offline"))
+      : undefined;
 }

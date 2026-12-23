@@ -42,7 +42,7 @@ const Definition = z.object({
 const View = z.object({
   id: z.string(),
   name: z.string(),
-  layout: z.enum(["table", "board", "calendar"]),
+  layout: z.enum(["table", "board", "calendar", "list"]),
   // The server writes a view that was never given either as null.
   filter: z
     .array(z.custom<Schemas["CoworkCondition"]>())
@@ -69,13 +69,20 @@ export const PageShape = z.object({
     properties: z.array(Definition),
     views: z.array(View),
     template: z.string().optional(),
+    drawer: z.boolean().optional(),
   }),
   access: z.object({
     role: z.enum(["view", "comment", "edit", "manage"]),
     own: z.boolean(),
   }),
   trashedAt: z.string().optional(),
-  file: z.object({ mediaType: z.string(), bytes: z.number() }).optional(),
+  file: z
+    .object({
+      name: z.string().optional(),
+      mediaType: z.string(),
+      bytes: z.number(),
+    })
+    .optional(),
   runs: z.array(z.custom<Schemas["CoworkRun"]>()).optional(),
   commentsState: CommentsStateShape.optional(),
   author: z.string(),
@@ -90,6 +97,7 @@ export const PageListParser = parserFor<Schemas["CoworkPageList"]>()(
   z.object({
     pages: z.array(PageShape),
     nextPageToken: z.string().optional(),
+    drawers: z.boolean().optional(),
   }),
 );
 

@@ -35,6 +35,7 @@ type botCowork struct {
 	answer         document.EditAnswer
 	notices        []document.Notice
 	copiesErr      error // fails the notices of copies
+	noticeMaxes    []int // how many each read of the notices asked for
 	// inOrg, where set, is the organization of each page, so the store
 	// answers one organization's alone; downIn fails every read of one.
 	inOrg  map[string]grn.GRN
@@ -144,6 +145,7 @@ func (s *botCowork) Notices(_ context.Context, q document.NoticeQuery) ([]docume
 	if err := s.downIn[q.Org]; err != nil {
 		return nil, err
 	}
+	s.noticeMaxes = append(s.noticeMaxes, q.Max)
 	out := []document.Notice{}
 	for _, n := range s.notices {
 		if !q.Org.IsZero() && n.Org != q.Org || q.OwnCopies && !n.Org.IsZero() {

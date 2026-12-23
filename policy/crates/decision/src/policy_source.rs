@@ -1,9 +1,13 @@
+use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
+use std::sync::{Arc, Mutex, PoisonError};
 
-use cedar_policy::{EntityUid, Policy};
+use cedar_policy::{EntityUid, Policy, PolicyId};
+use tokio::sync::OnceCell;
 
-use crate::error::Cause;
+use crate::engine::{Engine, Policies};
+use crate::error::{Cause, Error};
 use crate::role_link::RoleLink;
 
 /// What an organization's GRN begins with: organizations are owned by
@@ -100,7 +104,145 @@ pub struct OrgPolicies {
 }
 
 /// Reads an organization's active policies.
-pub trait PolicySource {
+pub trait PolicySource: Sync {
     /// The policies a decision on this organization composes.
     fn active(&self, org: &OrgGrn) -> impl Future<Output = Result<OrgPolicies, Cause>> + Send;
+
+    /// What a decision is made against: the system tier, `org`'s
+    /// policies and, of a send across organizations, the guardrails of
+    /// `sender`.
+    fn composed(
+        &self,
+        engine: &Engine,
+        principal: &EntityUid,
+        org: Option<&OrgGrn>,
+        sender: Option<&OrgGrn>,
+    ) -> impl Future<Output = Result<Arc<Policies>, Error>> + Send {
+        async move {
+            let own = match org {
+                Some(org) => self.active(org).await.map_err(Error::PolicyRead)?,
+                None => OrgPolicies::default(),
+            };
+            let from = match sender {
+                Some(sender) => self.active(sender).await.map_err(Error::PolicyRead)?,
+                None => OrgPolicies::default(),
+            };
+            assemble(engine, principal, own, sender, from)
+        }
+    }
+}
+
+/// Joins what was read of the organization, and the guardrails of the
+/// sender's, to the system tier.
+fn assemble(
+    engine: &Engine,
+    principal: &EntityUid,
+    own: OrgPolicies,
+    sender: Option<&OrgGrn>,
+    from: OrgPolicies,
+) -> Result<Arc<Policies>, Error> {
+    // Named by the organization they came from: two organizations choose
+    // ids alone, and a shared id would fail the composition.
+    let sender_guardrails: Vec<Policy> = match sender {
+        Some(sender) => from
+            .guardrails
+            .into_iter()
+            .map(|guardrail| {
+                let id = PolicyId::new(format!("{sender}/{}", guardrail.id()));
+                guardrail.new_id(id)
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+    let written = [
+        own.guardrails.as_slice(),
+        own.permits.as_slice(),
+        sender_guardrails.as_slice(),
+    ]
+    .concat();
+    engine
+        .compose_for(principal, &own.links, &written)
+        .map(Arc::new)
+}
+
+/// The values one request has read, each read once however many of its
+/// questions want it at once. A read that fails is not kept.
+struct Read<K, V>(Mutex<HashMap<K, Arc<OnceCell<V>>>>);
+
+impl Read<OrgGrn, OrgPolicies> {
+    /// `org`'s policies, read from `source` where the request has not yet,
+    /// and none for no organization.
+    async fn held<P: PolicySource>(
+        &self,
+        source: &P,
+        org: Option<&OrgGrn>,
+    ) -> Result<OrgPolicies, Error> {
+        let Some(org) = org else {
+            return Ok(OrgPolicies::default());
+        };
+        self.cell(org.clone())
+            .get_or_try_init(|| source.active(org))
+            .await
+            .cloned()
+            .map_err(Error::PolicyRead)
+    }
+}
+
+impl<K: std::hash::Hash + Eq, V: Clone> Read<K, V> {
+    fn cell(&self, key: K) -> Arc<OnceCell<V>> {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(held.entry(key).or_default())
+    }
+}
+
+/// The policies of one request: what its first question of an
+/// organization read answers the rest. It lives no longer than the
+/// request, so the next one reads every write answered since.
+pub struct OnePass<'a, P> {
+    source: &'a P,
+    active: Read<OrgGrn, OrgPolicies>,
+    composed: Read<(Option<OrgGrn>, Option<OrgGrn>, bool), Arc<Policies>>,
+}
+
+impl<'a, P> OnePass<'a, P> {
+    /// Reads from `source`.
+    pub fn new(source: &'a P) -> Self {
+        Self {
+            source,
+            active: Read(Mutex::default()),
+            composed: Read(Mutex::default()),
+        }
+    }
+}
+
+impl<P: PolicySource> PolicySource for OnePass<'_, P> {
+    async fn active(&self, org: &OrgGrn) -> Result<OrgPolicies, Cause> {
+        let cell = self.active.cell(org.clone());
+        cell.get_or_try_init(|| self.source.active(org))
+            .await
+            .cloned()
+    }
+
+    async fn composed(
+        &self,
+        engine: &Engine,
+        principal: &EntityUid,
+        org: Option<&OrgGrn>,
+        sender: Option<&OrgGrn>,
+    ) -> Result<Arc<Policies>, Error> {
+        let key = (
+            org.cloned(),
+            sender.cloned(),
+            Engine::holds_no_permit(principal),
+        );
+        self.composed
+            .cell(key)
+            .get_or_try_init(|| async {
+                let own = Read::held(&self.active, self.source, org).await?;
+                let from = Read::held(&self.active, self.source, sender).await?;
+                assemble(engine, principal, own, sender, from)
+            })
+            .await
+            .cloned()
+    }
 }

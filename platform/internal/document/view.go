@@ -78,7 +78,7 @@ func QueryView(parent Node, id string, children []Node, r ViewRead) (ViewAnswer,
 	rows := make([]cowork.Row, 0, len(children))
 	for _, c := range children {
 		byID[c.ID] = c
-		rows = append(rows, cowork.Row{ID: c.ID, Title: c.Title, Position: c.Position, Values: defs.Fit(c.Properties.Values(defs))})
+		rows = append(rows, rowOf(c, defs))
 	}
 	rows = compiled.Apply(rows)
 	out := ViewAnswer{Layout: view.Layout}
@@ -111,6 +111,19 @@ func QueryView(parent Node, id string, children []Node, r ViewRead) (ViewAnswer,
 	}
 	out.Next = next
 	return out, nil
+}
+
+// rowOf is what a view filters and sorts of the child c. A file's size
+// and type are its file's, and any other page's its own.
+func rowOf(c Node, defs cowork.Defined) cowork.Row {
+	row := cowork.Row{
+		ID: c.ID, Title: c.Title, Position: c.Position, Values: defs.Fit(c.Properties.Values(defs)),
+		Changed: c.ChangedAt, Size: c.Size, Type: string(c.Kind),
+	}
+	if c.File != nil {
+		row.Size, row.Type = int64(c.File.Bytes), c.File.MediaType
+	}
+	return row
 }
 
 // ErrUnknownView is a view the page's sheet does not have.

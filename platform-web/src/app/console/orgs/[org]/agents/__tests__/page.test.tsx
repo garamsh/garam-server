@@ -152,17 +152,85 @@ describe("agents", () => {
 
   it("lists a bot declared on a cluster, its state from garam's judgement, tagged as the org's cluster", async () => {
     answerClusterBot("True");
+    answerPresence("online");
     await renderAgents();
 
     expect(names()).toEqual(["1c3d5e7f90a2b4c6", "Researcher"]);
     const row = openerOf("Researcher").closest("tr") as HTMLElement;
-    expect(row).toHaveTextContent("Working");
+    expect(row).toHaveTextContent("Online");
     expect(row).toHaveTextContent("Lab cluster");
     expect(
       within(row).getAllByText("Org cluster · Lab cluster").length,
     ).toBeGreaterThan(0);
     // A row holds no link into the conversation: Bots has none.
     expect(within(row).queryByRole("link")).toBeNull();
+  });
+
+  function answerPresence(status: "online" | "working") {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+        HttpResponse.json({
+          entries: [
+            { who: CLUSTER_BOT, status, seenAt: "2026-12-23T00:00:00Z" },
+          ],
+        }),
+      ),
+    );
+  }
+
+  const researcher = () => openerOf("Researcher").closest("tr") as HTMLElement;
+
+  it("says an idle cluster bot is online, with no turning ring", async () => {
+    answerClusterBot("True");
+    answerPresence("online");
+    await renderAgents();
+
+    expect(researcher()).toHaveTextContent("Online");
+    expect(researcher()).not.toHaveTextContent("Working");
+    expect(researcher().querySelector(".animate-spin")).toBeNull();
+  });
+
+  it("turns the ring of a cluster bot that is at work", async () => {
+    answerClusterBot("True");
+    answerPresence("working");
+    await renderAgents();
+
+    expect(researcher()).toHaveTextContent("Working");
+    expect(researcher().querySelector(".animate-spin")).not.toBeNull();
+  });
+
+  it("says a cluster bot's problem ahead of its presence", async () => {
+    answerClusterBot("False", "Stopped");
+    answerPresence("working");
+    await renderAgents();
+
+    expect(researcher()).toHaveTextContent("Stopped");
+    expect(researcher()).not.toHaveTextContent("Working");
+    expect(researcher().querySelector(".animate-spin")).toBeNull();
+  });
+
+  it("says a running cluster bot with no presence entry is on, not offline", async () => {
+    answerClusterBot("True");
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () =>
+        HttpResponse.json({ entries: [] }),
+      ),
+    );
+    await renderAgents();
+
+    expect(within(researcher()).getAllByText("On").length).toBeGreaterThan(0);
+    expect(researcher()).not.toHaveTextContent("Offline");
+  });
+
+  it("says a cluster bot is on where presence could not be read", async () => {
+    answerClusterBot("True");
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/presence`, () => HttpResponse.error()),
+    );
+    await renderAgents();
+
+    expect(within(researcher()).getAllByText("On").length).toBeGreaterThan(0);
+    expect(researcher().querySelector(".animate-spin")).toBeNull();
   });
 
   it("opens a bot's profile from its name, whose Chat button leads to the conversation", async () => {
