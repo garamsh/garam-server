@@ -1,7 +1,6 @@
 "use client";
 
-import { ArrowUp } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import {
   postChatMessage,
@@ -10,8 +9,7 @@ import {
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { Button } from "@garam/design/ui/button";
-import { Textarea } from "@garam/design/ui/textarea";
+import { MessageBox } from "@garam/design/chat/message-box.tsx";
 
 const initialState: RegistrationState = { status: "idle" };
 
@@ -35,7 +33,6 @@ export function Composer({
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
-  const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState("");
   // What is written and not sent is kept in this browser, for each
   // chat of each person, and dropped at sign-out.
@@ -82,7 +79,7 @@ export function Composer({
   );
   const sendable = hydrated && !pending && draft.trim() !== "";
   return (
-    <form ref={form} action={action} className="flex flex-col gap-2">
+    <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="to" value={to} />
       {state.status === "error" && (
@@ -90,46 +87,24 @@ export function Composer({
           {state.message}
         </p>
       )}
-      <div className="flex flex-col rounded-composer border bg-card py-2.5 pr-2.5 pl-3.5 shadow-xs focus-within:border-ring">
-        <Textarea
-          name="body"
-          required
-          maxLength={32768}
-          rows={1}
-          variant="bare"
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            keep(event.target.value);
-          }}
-          aria-label={placeholder}
-          placeholder={placeholder}
-          className="max-h-40 min-h-10"
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing &&
-              // Safari reports the Enter that ends a composition with
-              // isComposing already false and this key code.
-              event.keyCode !== 229
-            ) {
-              event.preventDefault();
-              if (sendable) form.current?.requestSubmit();
-            }
-          }}
-        />
-        <Button
-          type="submit"
-          size="icon"
-          disabled={!sendable}
-          aria-label={pending ? t("chat.sending") : t("chat.send")}
-          title={t("chat.send")}
-          className="self-end max-md:size-11"
-        >
-          <ArrowUp aria-hidden />
-        </Button>
-      </div>
+      <MessageBox
+        name="body"
+        required
+        maxLength={32768}
+        rows={1}
+        value={draft}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          keep(event.target.value);
+        }}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        send={{
+          label: pending ? t("chat.sending") : t("chat.send"),
+          title: t("chat.send"),
+          disabled: !sendable,
+        }}
+      />
     </form>
   );
 }
