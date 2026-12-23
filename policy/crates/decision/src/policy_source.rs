@@ -197,7 +197,9 @@ impl<K: std::hash::Hash + Eq, V: Clone> Read<K, V> {
 
 /// The policies of one request: what its first question of an
 /// organization read answers the rest. It lives no longer than the
-/// request, so the next one reads every write answered since.
+/// request, so the next one reads every write answered since. It is made
+/// once every question of the request is gathered: one gathered later
+/// could hold entities newer than these policies.
 pub struct OnePass<'a, P> {
     source: &'a P,
     active: Read<OrgGrn, OrgPolicies>,

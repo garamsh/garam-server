@@ -11,10 +11,11 @@ use std::sync::Mutex;
 use cedar_policy::{EntityUid, PolicyId};
 use decision::{
     Cause, Decision, EntitySlice, EntitySource, OnePass, OrgGrn, OrgPolicies, Outcome,
-    PolicySource, Reason,
+    PolicySource, Reason, Role, RoleLink, RoleScope,
 };
 use fixture::{
-    ACME, BOT, GLOBEX, IDLE_OPERATOR, LEE, MIA, Named, RIVAL, World, evaluation, policy,
+    ACME, BOT, GLOBEX, IDLE_OPERATOR, KIM, LEE, MIA, Named, OPERATOR, OUTSIDER, RIVAL, World,
+    evaluation, link, policy, workers,
 };
 
 const ACME_WATCH: &str = r#"permit (
@@ -41,6 +42,7 @@ const GLOBEX_WATCH: &str = r#"permit (
 /// Acme's and globex's stores, keeping which organizations were read.
 struct Two {
     world: World,
+    links: Vec<RoleLink>,
     read: Mutex<Vec<String>>,
 }
 
@@ -48,6 +50,7 @@ impl Two {
     fn new() -> Self {
         Self {
             world: World::new(),
+            links: Vec::new(),
             read: Mutex::default(),
         }
     }
@@ -83,10 +86,15 @@ impl PolicySource for Two {
         } else {
             Vec::new()
         };
+        let links = if org.as_str() == ACME.1 {
+            self.links.clone()
+        } else {
+            Vec::new()
+        };
         Ok(OrgPolicies {
             permits,
             guardrails,
-            ..OrgPolicies::default()
+            links,
         })
     }
 }
@@ -153,4 +161,73 @@ async fn an_operator_and_a_user_are_each_composed_their_own() {
             assert_eq!(decided.outcome, expected, "{who:?}");
         }
     }
+}
+
+/// One decision as text, its reasons sorted: the authorizer lists them in
+/// no order.
+async fn said<P: PolicySource>(
+    two: &Two,
+    policies: &P,
+    who: Named,
+    action: &str,
+    what: Named,
+) -> String {
+    let decided = two
+        .world
+        .engine
+        .evaluate(policies, two, &evaluation(who, action, what))
+        .await;
+    match decided {
+        Ok(decision) => {
+            let mut reasons: Vec<String> = decision
+                .reasons
+                .iter()
+                .map(|reason| format!("{reason:?}"))
+                .collect();
+            reasons.sort();
+            format!("{:?} {reasons:?}", decision.outcome)
+        }
+        Err(error) => format!("refused: {error}"),
+    }
+}
+
+/// Permits, guardrails and role links together: every question of a batch
+/// is answered as it is alone, in whatever order the batch asks them.
+#[tokio::test]
+async fn a_shared_read_answers_as_a_read_for_each_question() {
+    let mut two = Two::new();
+    two.links = workers();
+    two.links
+        .push(link(Role::Member, RoleScope::Organization, LEE, ACME));
+    let principals = [LEE, KIM, MIA, OUTSIDER, BOT, OPERATOR, IDLE_OPERATOR];
+    let actions = ["iam:bot.watch", "iam:bot.configure", "iam:message.send"];
+    let resources = [BOT, RIVAL];
+    let mut asked = Vec::new();
+    for who in principals {
+        for action in actions {
+            for what in resources {
+                asked.push((who, action, what));
+            }
+        }
+    }
+
+    let mut alone = Vec::new();
+    for &(who, action, what) in &asked {
+        alone.push(said(&two, &two, who, action, what).await);
+    }
+
+    for reversed in [false, true] {
+        let one = OnePass::new(&two);
+        let mut order: Vec<usize> = (0..asked.len()).collect();
+        if reversed {
+            order.reverse();
+        }
+        for n in order {
+            let (who, action, what) = asked[n];
+            let shared = said(&two, &one, who, action, what).await;
+            assert_eq!(shared, alone[n], "{who:?} {action} {what:?}");
+        }
+    }
+    assert!(alone.iter().any(|answer| answer.starts_with("Allow")));
+    assert!(alone.iter().any(|answer| answer.starts_with("Deny")));
 }

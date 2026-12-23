@@ -316,8 +316,9 @@ one implementation of the decision and of the entity write.
   it; alone it is refused as a principal the action does not apply
   to. An entry's actor replaces the request's.
 - **Evaluations are decided several at a time and answered in the
-  order asked.** Each organization's policies are read once for the
-  batch; the next request reads them again (ADR-0402). Top-level
+  order asked.** The entities of every question are read first, and
+  then each organization's policies once for the batch; the next
+  request reads them again (ADR-0402). Top-level
   `subject`, `action`, `resource` and `context` are the defaults of an
   entry that omits them, and entries that share a resource type and id
   are never merged. Only the `execute_all` semantic is served, named
