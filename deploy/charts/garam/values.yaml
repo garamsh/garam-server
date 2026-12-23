@@ -17,6 +17,14 @@
 # it makes a consumer assume a role that does not exist, which fails at
 # runtime rather than at apply.
 
+# How long each workload's container goes on serving after its pod starts to
+# terminate (a preStop sleep, Kubernetes 1.30 or later), so that nothing sends
+# to a pod that has stopped listening: the endpoints, the routes in front and
+# the policy clients' DNS answers drop it first (ADR-0408). The grace period
+# is this and 30 s. Below 10 a policy client may not have resolved the new
+# pods; 0 renders no preStop.
+preStopSeconds: 15
+
 image:
   # Every tag and every repository is required. The version a
   # deployment runs is its own to name, and a default would go on naming

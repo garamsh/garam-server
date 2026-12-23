@@ -126,7 +126,7 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (p
 
 const latestComments = `-- name: LatestComments :many
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
-       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
+       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
        k.body, k.body_sealed, NULL::bytea AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
@@ -152,6 +152,7 @@ type LatestCommentsRow struct {
 	AuthorGrn    string
 	Name         string
 	Bot          bool
+	BotLook      []byte
 	ForGrn       string
 	ForName      string
 	Body         string
@@ -183,6 +184,7 @@ func (q *Queries) LatestComments(ctx context.Context, arg LatestCommentsParams) 
 			&i.AuthorGrn,
 			&i.Name,
 			&i.Bot,
+			&i.BotLook,
 			&i.ForGrn,
 			&i.ForName,
 			&i.Body,
@@ -208,7 +210,7 @@ func (q *Queries) LatestComments(ctx context.Context, arg LatestCommentsParams) 
 
 const listThreads = `-- name: ListThreads :many
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
-       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
+       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
        k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name,
        l.count, l.last_seq, l.last_at
@@ -244,6 +246,7 @@ type ListThreadsRow struct {
 	AuthorGrn    string
 	Name         string
 	Bot          bool
+	BotLook      []byte
 	ForGrn       string
 	ForName      string
 	Body         string
@@ -285,6 +288,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.AuthorGrn,
 			&i.Name,
 			&i.Bot,
+			&i.BotLook,
 			&i.ForGrn,
 			&i.ForName,
 			&i.Body,
@@ -314,7 +318,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 const lockComment = `-- name: LockComment :one
 
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
-       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
+       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
        k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
@@ -340,6 +344,7 @@ type LockCommentRow struct {
 	AuthorGrn    string
 	Name         string
 	Bot          bool
+	BotLook      []byte
 	ForGrn       string
 	ForName      string
 	Body         string
@@ -366,6 +371,7 @@ func (q *Queries) LockComment(ctx context.Context, arg LockCommentParams) (LockC
 		&i.AuthorGrn,
 		&i.Name,
 		&i.Bot,
+		&i.BotLook,
 		&i.ForGrn,
 		&i.ForName,
 		&i.Body,
@@ -402,7 +408,7 @@ func (q *Queries) MoveNodeComments(ctx context.Context, id pgtype.UUID) error {
 
 const placedComments = `-- name: PlacedComments :many
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
-       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
+       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
        k.body, k.body_sealed, k.place AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
@@ -423,6 +429,7 @@ type PlacedCommentsRow struct {
 	AuthorGrn    string
 	Name         string
 	Bot          bool
+	BotLook      []byte
 	ForGrn       string
 	ForName      string
 	Body         string
@@ -454,6 +461,7 @@ func (q *Queries) PlacedComments(ctx context.Context, page pgtype.UUID) ([]Place
 			&i.AuthorGrn,
 			&i.Name,
 			&i.Bot,
+			&i.BotLook,
 			&i.ForGrn,
 			&i.ForName,
 			&i.Body,
@@ -557,7 +565,7 @@ func (q *Queries) ThreadAuthors(ctx context.Context, threadID pgtype.UUID) ([]st
 
 const threadComments = `-- name: ThreadComments :many
 SELECT k.id, k.thread_id, k.seq, k.author_grn, coalesce(u.nickname, b.name, e.bot_name, '')::text AS name,
-       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
+       (b.grn IS NOT NULL OR e.id IS NOT NULL)::boolean AS bot, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn, coalesce(f.nickname, '')::text AS for_name,
        k.body, k.body_sealed, NULL::bytea AS place, k.key_version, k.created_at, k.edited_at, k.deleted, k.resolved_by, k.resolved_at,
        coalesce(ru.nickname, rb.name, '')::text AS resolved_name
 FROM cowork_comments k
@@ -583,6 +591,7 @@ type ThreadCommentsRow struct {
 	AuthorGrn    string
 	Name         string
 	Bot          bool
+	BotLook      []byte
 	ForGrn       string
 	ForName      string
 	Body         string
@@ -614,6 +623,7 @@ func (q *Queries) ThreadComments(ctx context.Context, arg ThreadCommentsParams) 
 			&i.AuthorGrn,
 			&i.Name,
 			&i.Bot,
+			&i.BotLook,
 			&i.ForGrn,
 			&i.ForName,
 			&i.Body,
