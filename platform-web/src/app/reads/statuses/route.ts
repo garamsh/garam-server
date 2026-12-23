@@ -3,19 +3,10 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { lookupStatuses } from "@/features/orgs";
 
 import { settle } from "../../console/_components/read-chats";
+import { answer, fromElsewhere } from "../answer";
 
 /** How long one organization's read is waited for. */
 const DEADLINE_MS = 5_000;
-
-function answer(body: unknown, status = 200): Response {
-  return Response.json(body, {
-    status,
-    headers: {
-      "cache-control": "no-store, private",
-      "x-content-type-options": "nosniff",
-    },
-  });
-}
 
 /**
  * Who is online or at work in the organization `org` names, by GRN;
@@ -26,10 +17,7 @@ function answer(body: unknown, status = 200): Response {
  * site started, and answers a session the backend does not take 401.
  */
 export async function GET(request: Request): Promise<Response> {
-  const from = request.headers.get("sec-fetch-site");
-  if (from !== null && from !== "same-origin" && from !== "none") {
-    return answer(null, 403);
-  }
+  if (fromElsewhere(request)) return answer(null, 403);
   const org = new URL(request.url).searchParams.get("org");
   if (!org) return answer(null, 400);
   try {

@@ -22,7 +22,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MyBotsPage() {
   const t = translator(await readLocale());
   const read = await lookupPersonalBots();
-  const header = <PageHeader title={t("shell.menu.mybots")} />;
+  const header = (
+    <PageHeader
+      title={t("shell.menu.mybots")}
+      count={read.status === "ok" ? read.data.bots.length : undefined}
+    />
+  );
   if (read.status !== "ok") {
     return (
       <div className="flex flex-col gap-6">

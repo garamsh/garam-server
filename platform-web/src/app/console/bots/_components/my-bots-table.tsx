@@ -8,6 +8,7 @@ import { PlaceTag } from "@garam/design/bots/profile.tsx";
 import { BotsTable } from "@garam/design/bots/table.tsx";
 
 import { BotWords } from "../../_components/bot-words";
+import { useMyBots } from "./use-my-bots";
 
 const STATES = {
   working: { tone: "ok", word: "people.work.state.working" },
@@ -20,15 +21,16 @@ const STATES = {
  * The person's own bots, in the table the desktop lists bots in: how
  * each is, as the PC that runs it last said, and which PC that is.
  */
-export function MyBotsTable({ bots }: { bots: PersonalBot[] }) {
+export function MyBotsTable({ bots: first }: { bots: PersonalBot[] }) {
   const t = useTranslator();
+  const bots = useMyBots(first);
   const rows = bots.map((bot) => {
     const state = bot.switchedOffAt
       ? ({ tone: "neutral", word: "shell.mybots.off" } as const)
       : bot.status && STATES[bot.status];
     return {
       id: bot.grn,
-      name: bot.name,
+      name: bot.displayName ?? bot.name,
       avatar: <BotLookAvatar name={bot.grn} size={32} />,
       dot: state && (
         <StatusDot
@@ -38,7 +40,9 @@ export function MyBotsTable({ bots }: { bots: PersonalBot[] }) {
         />
       ),
       word: state ? t(state.word) : "",
-      place: <PlaceTag place="pc" label={bot.pcName ?? t("shell.mybots.pc")} />,
+      place: bot.pcName && (
+        <PlaceTag place="pc" label={bot.pcName} title={bot.pcName} />
+      ),
     };
   });
   return (

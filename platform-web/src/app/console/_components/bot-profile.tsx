@@ -40,21 +40,25 @@ export type BotProfile = {
   settingsHref: string | null;
 };
 
-/** Where a bot runs in words: its kind, and the cluster's name. */
+/** Where a bot runs in words: the cluster's name, else its kind. */
 export function placeText(
   place: BotPlace,
   name: string | null,
   t: ReturnType<typeof useTranslator>,
 ): string {
-  const kind = t(
-    place === "pc" ? "botProfile.place.pc" : "botProfile.place.cluster",
-  );
-  return name ? `${kind} · ${name}` : kind;
+  return name ?? placeKind(place, t);
+}
+
+function placeKind(
+  place: BotPlace,
+  t: ReturnType<typeof useTranslator>,
+): string {
+  return t(place === "pc" ? "botProfile.place.pc" : "botProfile.place.cluster");
 }
 
 /**
- * Where a bot runs as one small chip beside its state: its kind, and
- * the cluster's name where it is one ("Org cluster · home-lab").
+ * Where a bot runs as one small chip beside its state: the icon says the
+ * kind, and the words name the cluster where it is one.
  */
 export function PlaceTag({
   place,
@@ -64,7 +68,13 @@ export function PlaceTag({
   name?: string | null;
 }) {
   const t = useTranslator();
-  return <Tag place={place} label={placeText(place, name ?? null, t)} />;
+  return (
+    <Tag
+      place={place}
+      label={placeText(place, name ?? null, t)}
+      title={placeKind(place, t)}
+    />
+  );
 }
 
 /**
@@ -132,7 +142,11 @@ export function BotProfilePanel({
             (profile.chatHref || profile.settingsHref) && (
               <>
                 {profile.chatHref && (
-                  <Button asChild size="sm" className="max-sm:h-11">
+                  <Button
+                    asChild
+                    size="sm"
+                    className="bg-brand text-brand-foreground hover:bg-brand/80 max-sm:h-11"
+                  >
                     <Link href={profile.chatHref}>
                       <MessageSquare aria-hidden />
                       {t("botProfile.chat")}

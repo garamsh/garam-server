@@ -470,10 +470,7 @@ function columns(
       meta: { className: "max-sm:hidden" },
       cell: ({ row: { original: row } }) =>
         row.profile ? (
-          <PlaceTag
-            place={row.profile.place}
-            name={row.profile.place === "cluster" ? row.runsOn?.label : null}
-          />
+          <PlaceTag place={row.profile.place} name={row.profile.placeName} />
         ) : row.runsOn ? (
           row.runsOn.label
         ) : (

@@ -8,9 +8,16 @@ export const botModelUsageEn = {
   "botModelUsage.refused": "Model usage is not shown to you.",
   "botModelUsage.unread": "garam could not read this bot's model usage.",
   "botModelUsage.model": "{model} through {route}",
-  "botModelUsage.usageLine":
-    "{requests} requests, {input} tokens in, {output} tokens out, {refused} refused",
-  "botModelUsage.limitsReached": "reached a limit {count} times, the last",
+  "botModelUsage.usageLine": "{requests}, {input}, {output}, {refused} refused",
+  "botModelUsage.requests.one": "{count} request",
+  "botModelUsage.requests.other": "{count} requests",
+  "botModelUsage.tokensIn.one": "{count} token in",
+  "botModelUsage.tokensIn.other": "{count} tokens in",
+  "botModelUsage.tokensOut.one": "{count} token out",
+  "botModelUsage.tokensOut.other": "{count} tokens out",
+  "botModelUsage.limitsReached.one": "reached a limit {count} time, the last",
+  "botModelUsage.limitsReached.other":
+    "reached a limit {count} times, the last",
   "botModelUsage.limitName.requests": "requests per minute",
   "botModelUsage.limitName.tokens": "tokens per day",
   "botModelUsage.note":

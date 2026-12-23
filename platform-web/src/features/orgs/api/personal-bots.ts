@@ -16,10 +16,16 @@ const PersonalBotListParser = parserFor<Schemas["PersonalBotList"]>()(
       z.object({
         grn: z.string(),
         name: z.string(),
+        displayName: z.string().optional(),
         createdAt: z.string(),
         switchedOffAt: z.string().optional(),
         pcName: z.string().optional(),
-        status: z.enum(["online", "away", "offline", "working"]).optional(),
+        // A state this build does not know is one it does not say: the
+        // list is read all the same.
+        status: z
+          .enum(["online", "away", "offline", "working"])
+          .optional()
+          .catch(undefined),
       }),
     ),
   }),
