@@ -9483,6 +9483,9 @@ type CommentCoworkSharedPageJSONRequestBody = CoworkCommentDraft
 // ChangeCoworkSharedPageCommentJSONRequestBody defines body for ChangeCoworkSharedPageComment for application/json ContentType.
 type ChangeCoworkSharedPageCommentJSONRequestBody = CoworkCommentChange
 
+// RestartMyErrandJSONRequestBody defines body for RestartMyErrand for application/json ContentType.
+type RestartMyErrandJSONRequestBody = ErrandRestart
+
 // ChangeMyPasswordJSONRequestBody defines body for ChangeMyPassword for application/json ContentType.
 type ChangeMyPasswordJSONRequestBody = PasswordChange
 
@@ -9645,6 +9648,9 @@ type QueryCoworkViewJSONRequestBody = CoworkViewQuery
 
 // CreateCoworkTaskJSONRequestBody defines body for CreateCoworkTask for application/json ContentType.
 type CreateCoworkTaskJSONRequestBody = CoworkTaskDraft
+
+// AssignTaskToMyBotJSONRequestBody defines body for AssignTaskToMyBot for application/json ContentType.
+type AssignTaskToMyBotJSONRequestBody = CoworkErrandDraft
 
 // StartCoworkUploadJSONRequestBody defines body for StartCoworkUpload for application/json ContentType.
 type StartCoworkUploadJSONRequestBody = CoworkUploadDraft
@@ -10157,6 +10163,9 @@ type ServerInterface interface {
 	// ListMyDoneCoworkTasks List the caller's tasks that are done, in every organization.
 	// (GET /v1/me/cowork/tasks/done)
 	ListMyDoneCoworkTasks(w http.ResponseWriter, r *http.Request, params ListMyDoneCoworkTasksParams)
+	// RestartMyErrand Have the bot start again on a stopped errand.
+	// (POST /v1/me/errands/{errand}/restart)
+	RestartMyErrand(w http.ResponseWriter, r *http.Request, errand ErrandId)
 	// ListMyOrgMail Read the mail organizations sent to every member that reached the caller.
 	// (GET /v1/me/org-mail)
 	ListMyOrgMail(w http.ResponseWriter, r *http.Request, params ListMyOrgMailParams)
@@ -10624,6 +10633,12 @@ type ServerInterface interface {
 	// CreateCoworkTask Make a task and give it to someone. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/tasks)
 	CreateCoworkTask(w http.ResponseWriter, r *http.Request, org Org)
+	// ReleaseTaskFromMyBot Take a task back from the caller's bot. Requires `iam:document.read`.
+	// (DELETE /v1/orgs/{org}/cowork/tasks/{page}/errand)
+	ReleaseTaskFromMyBot(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
+	// AssignTaskToMyBot Have one of the caller's own personal bots do a task assigned to them. Requires `iam:document.errand`.
+	// (PUT /v1/orgs/{org}/cowork/tasks/{page}/errand)
+	AssignTaskToMyBot(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
 	// GetCoworkTree Every node of the organization's Cowork, without bodies. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/tree)
 	//
@@ -12822,6 +12837,32 @@ func (siw *ServerInterfaceWrapper) ListMyDoneCoworkTasks(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyDoneCoworkTasks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestartMyErrand operation middleware
+func (siw *ServerInterfaceWrapper) RestartMyErrand(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "errand" -------------
+	var errand ErrandId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "errand", r.PathValue("errand"), &errand, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "errand", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestartMyErrand(w, r, errand)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18374,6 +18415,76 @@ func (siw *ServerInterfaceWrapper) CreateCoworkTask(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateCoworkTask(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReleaseTaskFromMyBot operation middleware
+func (siw *ServerInterfaceWrapper) ReleaseTaskFromMyBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "page" -------------
+	var coworkPageID CoworkPageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReleaseTaskFromMyBot(w, r, org, coworkPageID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AssignTaskToMyBot operation middleware
+func (siw *ServerInterfaceWrapper) AssignTaskToMyBot(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "page" -------------
+	var coworkPageID CoworkPageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AssignTaskToMyBot(w, r, org, coworkPageID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25698,6 +25809,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/agenda/assigned", wrapper.ListMyAssignedCoworkPages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/agenda/scheduled", wrapper.ListMyScheduledCoworkPages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/tasks", wrapper.CreateCoworkTask)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/tasks/{page}/errand", wrapper.ReleaseTaskFromMyBot)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/tasks/{page}/errand", wrapper.AssignTaskToMyBot)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/errands/{errand}/restart", wrapper.RestartMyErrand)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/task", wrapper.GetCoworkTask)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/tasks", wrapper.ListCoworkPageTasks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/questions", wrapper.ListCoworkQuestions)

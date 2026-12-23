@@ -32,6 +32,7 @@ type taskFake struct {
 	questions map[string][]document.Asked
 	later     map[string]time.Time
 	doneAt    map[string]time.Time
+	errands   map[string]*document.Errand
 	// owners are the owners of the bots a page may name, and outside who
 	// it may not.
 	owners  map[string]grn.GRN
@@ -49,7 +50,7 @@ type taskFake struct {
 
 func newTaskFake() taskFake {
 	return taskFake{
-		moves: map[string][]document.Moved{}, questions: map[string][]document.Asked{}, later: map[string]time.Time{}, doneAt: map[string]time.Time{},
+		moves: map[string][]document.Moved{}, questions: map[string][]document.Asked{}, later: map[string]time.Time{}, doneAt: map[string]time.Time{}, errands: map[string]*document.Errand{},
 		owners: map[string]grn.GRN{}, outside: map[string]bool{}, origins: map[string]bool{}, at: noticeAt,
 	}
 }
@@ -221,7 +222,7 @@ func (s *botCowork) Tasks(_ context.Context, org grn.GRN, _ string, ids []string
 		if !ok || !document.TaskOf(n).Is() || n.TrashedAt != nil {
 			continue
 		}
-		p := document.TaskPage{Org: org, Node: n, Task: document.TaskOf(n), Last: s.last(id), Questions: s.questions[id]}
+		p := document.TaskPage{Org: org, Node: n, Task: document.TaskOf(n), Last: s.last(id), Questions: s.questions[id], Errand: s.errands[id]}
 		if until, ok := s.later[id]; ok {
 			p.Later = &until
 		}

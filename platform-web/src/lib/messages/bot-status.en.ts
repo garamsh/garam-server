@@ -1,7 +1,7 @@
 // The one word each state of a bot is shown with, in English. Merged
 // into `en` in en.ts.
 export const botStatusEn = {
-  "botStatus.working": "Working",
+  "botStatus.working": "On",
   "botStatus.starting": "Starting",
   "botStatus.notResponding": "Not responding",
   "botStatus.setupFailed": "Setup failed",

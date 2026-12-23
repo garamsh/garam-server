@@ -41,6 +41,7 @@ type Org struct {
 	OrdersPerPersonDay pgtype.Int4
 	BotHoursPerMonth   pgtype.Int4
 	CoworkDefaultRole  string
+	Errands            bool
 }
 
 type OrgMember struct {

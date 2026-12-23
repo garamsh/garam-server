@@ -759,7 +759,7 @@ packages:
         optional: true
 
   '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/1976b38ee641af8a98c683b47e9920ab44d2f27d#path:/lib/design':
-    resolution: {gitHosted: true, integrity: sha512-x2BMho+Ds4QWuQowGEVaR1kxYV8o6RHDUgioxljUSRYLmgfmlJUK5CZtTXjJLiSHsEFRafqBuiuSL05ghzSCWA==, path: /lib/design, tarball: https://codeload.github.com/garamsh/garam/tar.gz/1976b38ee641af8a98c683b47e9920ab44d2f27d}
+    resolution: {gitHosted: true, path: /lib/design, tarball: https://codeload.github.com/garamsh/garam/tar.gz/1976b38ee641af8a98c683b47e9920ab44d2f27d}
     version: 0.0.0
     peerDependencies:
       next: '*'
@@ -777,7 +777,7 @@ packages:
       next: 16.3.1
 
   '@garam/platform-sdk-ts@https://codeload.github.com/garamsh/garam/tar.gz/1976b38ee641af8a98c683b47e9920ab44d2f27d#path:/lib/platform-sdk-ts':
-    resolution: {gitHosted: true, integrity: sha512-x2BMho+Ds4QWuQowGEVaR1kxYV8o6RHDUgioxljUSRYLmgfmlJUK5CZtTXjJLiSHsEFRafqBuiuSL05ghzSCWA==, path: /lib/platform-sdk-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/1976b38ee641af8a98c683b47e9920ab44d2f27d}
+    resolution: {gitHosted: true, path: /lib/platform-sdk-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/1976b38ee641af8a98c683b47e9920ab44d2f27d}
     version: 0.0.0
     peerDependencies:
       next: 16.3.1

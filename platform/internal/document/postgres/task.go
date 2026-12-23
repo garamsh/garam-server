@@ -191,6 +191,11 @@ func recordTask(ctx context.Context, q *queries, org grn.GRN, n document.Node, w
 		return nil
 	}
 	pid := mustID(n.ID)
+	if w.Was.EndsErrand(w.Now) {
+		if err := endErrand(ctx, q, pid, document.EndOf(w.Now)); err != nil {
+			return err
+		}
+	}
 	moved := w.Move.Kind != ""
 	if moved {
 		if err := withdrawLeft(ctx, q, org, pid, *w); err != nil {
@@ -658,6 +663,10 @@ func (s *Store) Tasks(ctx context.Context, org grn.GRN, who string, ids []string
 	if err != nil {
 		return nil, err
 	}
+	errands, err := q.liveErrands(ctx, uuids)
+	if err != nil {
+		return nil, err
+	}
 	found := map[string]document.TaskPage{}
 	for _, n := range nodes {
 		t := document.TaskOf(n)
@@ -676,7 +685,7 @@ func (s *Store) Tasks(ctx context.Context, org grn.GRN, who string, ids []string
 				return nil, err
 			}
 		}
-		p := document.TaskPage{Org: org, Node: n, Task: t, Last: last[n.ID], Questions: asked[n.ID]}
+		p := document.TaskPage{Org: org, Node: n, Task: t, Last: last[n.ID], Questions: asked[n.ID], Errand: errands[n.ID]}
 		if row.Until.Valid {
 			p.Later = &row.Until.Time
 		}

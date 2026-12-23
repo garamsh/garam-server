@@ -1029,3 +1029,41 @@ describe("the chats of several organizations", () => {
     expect(screen.queryByText("Couldn't load Beta")).toBeNull();
   });
 });
+
+describe("the menu before the page's report is in", () => {
+  const unreported = () => (
+    <LocaleProvider locale="en">
+      <ShellSidebar orgs={orgs} nickname="sauce" />
+    </LocaleProvider>
+  );
+  const row = (name: string) => screen.queryByRole("link", { name });
+  // jsdom loads no stylesheet, so what hides a row is looked for.
+  const held = (element: HTMLElement | null) =>
+    element?.closest(".invisible") != null;
+
+  it("draws no row whose address the report decides", () => {
+    const view = render(unreported());
+    path.current = "/console/orgs/acme/overview";
+    view.rerender(unreported());
+
+    expect(held(row("Teams"))).toBe(true);
+    expect(held(screen.getByText("My bots"))).toBe(false);
+
+    view.rerender(sidebar("owner"));
+
+    expect(held(row("Teams"))).toBe(false);
+    expect(row("Teams")).toHaveAttribute("href", "/console/orgs/acme/teams");
+  });
+
+  it("draws nothing under Chat's list until the list is read", () => {
+    path.current = "/console/orgs/acme/chat";
+    const view = render(unreported());
+
+    expect(held(screen.getByText("Inbox"))).toBe(true);
+
+    view.rerender(chatSidebar(chats));
+
+    expect(held(screen.getByText("Inbox"))).toBe(false);
+    expect(held(row("Teams"))).toBe(false);
+  });
+});

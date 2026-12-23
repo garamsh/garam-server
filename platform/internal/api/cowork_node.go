@@ -598,7 +598,7 @@ func (s *Server) ListCoworkNodes(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	nodes, next, err := s.readableChildren(r, c, parent, false, p)
+	nodes, next, err := s.readableChildren(r, c, parent, document.Without{}, p)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -982,7 +982,7 @@ func (s *Server) GetCoworkTree(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	nodes, err := s.cowork.Tree(r.Context(), c.org, false)
+	nodes, err := s.cowork.Tree(r.Context(), c.org, document.Without{})
 	if err != nil {
 		writeError(w, err)
 		return

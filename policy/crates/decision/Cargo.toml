@@ -10,6 +10,7 @@ cedar-policy.workspace = true
 manifest = { path = "../manifest" }
 serde_json.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 cedar-policy-symcc.workspace = true

@@ -1,0 +1,51 @@
+//go:build policyservice
+
+package integration_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+)
+
+// TestDocumentAccess_AnErrandIsTheAssigneesUnlessAPolicyForbidsIt holds
+// ADR-0395 decision 11 against the real policy: a member's role lets
+// them have a bot of their own do a task of theirs, whoever is not its
+// assignee is refused, and no task says that it may be done so yet.
+func TestDocumentAccess_AnErrandIsTheAssigneesUnlessAPolicyForbidsIt(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	id := w.page("Ship", "page")["id"].(string)
+	status, task := w.assign("ada", id, w.user("bob").String())
+	require.Equal(t, http.StatusOK, status, task)
+	bot := declarePersonal(t, postgres.New(w.pool), w.user("bob"), "Scout")
+	pick := func(who string) (int, map[string]any) {
+		return w.as(who, http.MethodPut, tasks+"/"+id+"/errand", map[string]any{
+			"id": uuid.NewString(), "bot": bot.GRN.String(), "over": task["last"].(map[string]any)["id"],
+		})
+	}
+	status, out := pick("ada")
+	require.Equal(t, http.StatusForbidden, status, out)
+	assert.Equal(t, "cowork.task_party", reason(out))
+
+	status, out = pick("bob")
+	require.Equal(t, http.StatusOK, status, out)
+	assert.NotContains(t, out, "mayErrand")
+	errand := out["errand"].(map[string]any)
+	assert.Equal(t, "waiting", errand["state"])
+	assert.Equal(t, "Scout", errand["bot"].(map[string]any)["name"])
+	assert.Contains(t, errand, "since")
+
+	_, out = w.as("ada", http.MethodGet, pages+"/"+id+"/task", nil)
+	errand = out["errand"].(map[string]any)
+	assert.NotContains(t, errand, "since")
+	assert.NotContains(t, errand, "run")
+
+	status, _ = w.as("bob", http.MethodDelete, tasks+"/"+id+"/errand", nil)
+	require.Equal(t, http.StatusNoContent, status)
+}

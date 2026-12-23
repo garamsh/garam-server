@@ -55,7 +55,7 @@ export type MemberRow = {
   name: string;
   href: string;
   /** A person's role, or an agent's one derived state. */
-  status: { tone: StatusTone; label: string };
+  status: { tone: StatusTone; label: string; working?: boolean };
   /** What holds an agent, keyed for the filter; none for a person. */
   runsOn: { key: string; label: string } | null;
   /** When the person or bot was last active; none before any. */

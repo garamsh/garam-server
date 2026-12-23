@@ -488,6 +488,23 @@ type TaskPage struct {
 	// Later is until when the reader put it off.
 	Later  *time.Time
 	DoneAt *time.Time
+	// Errand is its live errand, nil where it has none.
+	Errand *Errand
+}
+
+func (p TaskPage) errandState() cowork.ErrandState {
+	if p.Errand == nil {
+		return ""
+	}
+	return p.Errand.State
+}
+
+// Stage is where the task stands for who, its errand counted in.
+func (p TaskPage) Stage(who string) cowork.Stage { return p.Task.ErrandStage(p.errandState(), who) }
+
+// Calls says whether the task calls who, its errand counted in.
+func (p TaskPage) Calls(who string) bool {
+	return p.Task.ErrandCalls(p.errandState(), who, p.Asks(who))
 }
 
 // Asks says whether who has an open question of the task to answer.
@@ -516,7 +533,7 @@ type TaskPlace struct {
 
 // Place is where the task stands in who's Inbox.
 func (p TaskPage) Place(who string) TaskPlace {
-	return TaskPlace{Stage: slices.Index(cowork.Stages, p.Task.StageFor(who)), At: p.Last.At, Page: p.Node.ID}
+	return TaskPlace{Stage: slices.Index(cowork.Stages, p.Stage(who)), At: p.Last.At, Page: p.Node.ID}
 }
 
 // Compare is negative where a is listed before b.

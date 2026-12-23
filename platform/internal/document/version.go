@@ -219,14 +219,16 @@ const (
 	// fieldTemplate is the body a new child starts with, which a sheet
 	// holds beside its entries.
 	fieldTemplate = "template"
+	// fieldDrawer is the sheet's drawer mark, beside its entries too.
+	fieldDrawer = "drawer"
 )
 
 func (f field) String() string {
 	switch f.of {
 	case fieldTitle:
 		return fieldTitle
-	case fieldTemplate:
-		return fieldEntry + ":" + fieldTemplate
+	case fieldTemplate, fieldDrawer:
+		return fieldEntry + ":" + f.of
 	}
 	return f.of + ":" + f.id
 }
@@ -262,6 +264,9 @@ func (f Fields) all() map[field]held {
 	}
 	if sheet.Template != "" {
 		out[field{of: fieldTemplate}] = held{raw: encode(sheet.Template)}
+	}
+	if sheet.Marked() {
+		out[field{of: fieldDrawer}] = held{raw: encode(true)}
 	}
 	return out
 }
@@ -395,6 +400,11 @@ func (f Fields) putSheet(fields []field, back map[field]held) (Fields, error) {
 			sheet.Template = ""
 			if string(h.raw) != string(null) {
 				err = json.Unmarshal(h.raw, &sheet.Template)
+			}
+		case fieldDrawer:
+			sheet.Drawer = nil
+			if string(h.raw) != string(null) {
+				err = json.Unmarshal(h.raw, &sheet.Drawer)
 			}
 		}
 		if err != nil {
