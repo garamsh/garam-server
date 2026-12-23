@@ -5,6 +5,7 @@ import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
+import { sendToDrawer } from "@garam/design/cowork/files/drawer-uploads.ts";
 import { Pin } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -17,7 +18,7 @@ import { parseConsolePath } from "../navigation";
 import { moveReaches } from "./access";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
-import { usePort } from "./ports";
+import { useFiles, usePort } from "./ports";
 import { withoutFiles } from "./without-files";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
@@ -43,7 +44,13 @@ function Column({
   shell: ShellCowork;
   onNavigate?: () => void;
 }) {
-  const env = useCoworkEnv(shell.people, shell.teams);
+  const user = shell.people.find((p) => p.you)?.id ?? "";
+  const files = useFiles(shell.org, usePort(user, shell.org));
+  const extra = useMemo(
+    () => ({ files, signedIn: { person: user, org: shell.org } }),
+    [files, user, shell.org],
+  );
+  const env = useCoworkEnv(shell.people, shell.teams, undefined, extra);
   return (
     <CoworkProvider env={env}>
       <Rows shell={shell} onNavigate={onNavigate} />
@@ -64,7 +71,8 @@ function Rows({
   const location = parseConsolePath(usePathname());
   const current = location.kind === "org" ? (location.item ?? null) : null;
   const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
-  const { people, teams } = useEnv();
+  const env = useEnv();
+  const { people, teams } = env;
   // A page with access of its own takes none from those above, which the
   // tree says: no share list is read to draw it. A row is marked where the
   // server says its page is shared.
@@ -213,6 +221,10 @@ function Rows({
         onNewPage={(parent) => void create(parent)}
         onMove={(to) => void move(to)}
         onTrash={trash}
+        onFiles={(id, dropped, folder) => {
+          if (folder) notify(env.t("drawer.noFolders"));
+          sendToDrawer(env, id, dropped);
+        }}
         onNewDrawer={
           shell.drawers && shell.mayWrite ? () => void newDrawer() : undefined
         }

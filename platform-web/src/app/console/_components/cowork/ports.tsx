@@ -6,9 +6,14 @@ import {
   lose,
   stranded,
 } from "@garam/design/cowork/page/use-page.ts";
+import type { FilePort } from "@garam/design/cowork/files/port.ts";
 import { useEffect, useMemo } from "react";
 
-import { createCoworkPort, type WebCoworkPort } from "@/features/orgs/actions";
+import {
+  createCoworkPort,
+  createFilePort,
+  type WebCoworkPort,
+} from "@/features/orgs/actions";
 import { browserTimeZone, DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 
 /**
@@ -42,6 +47,19 @@ export function portFor(user: string, org: string): WebCoworkPort {
 
 export function usePort(user: string, org: string): WebCoworkPort {
   return useMemo(() => portFor(user, org), [user, org]);
+}
+
+// What is on its way is held by its file port, so there is one for each
+// port for as long as that port is kept.
+const fileDoors = new WeakMap<WebCoworkPort, FilePort>();
+
+/** The files of the organization `port` is of. */
+export function useFiles(org: string, port: WebCoworkPort): FilePort {
+  return useMemo(() => {
+    const held = fileDoors.get(port) ?? createFilePort(org, port);
+    fileDoors.set(port, held);
+    return held;
+  }, [org, port]);
 }
 
 /**
