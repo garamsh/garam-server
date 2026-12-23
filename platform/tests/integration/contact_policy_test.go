@@ -27,7 +27,7 @@ func TestDelegatedAuthorityPolicy_ABotsContactsAreWhatItsWorkerRoleReads(t *test
 	ctx := context.Background()
 	w := newMailWorld(t, "contactpolicy")
 	rp := startRealPolicy(t, w.pool)
-	colleague := grnOf("user", "contactpolicy-dee")
+	colleague := grn.New(grn.RootOwner, user.ServiceType, "contactpolicy-dee")
 	require.NoError(t, w.users.Create(ctx, user.New(colleague, "Dee")))
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, colleague, org.RoleMember)))
 	team := &org.Group{GRN: grn.New(w.org.Identifier, "group", "contactpolicy-team"), Organization: w.org, Name: "Refunds",
