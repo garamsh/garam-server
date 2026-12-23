@@ -1125,7 +1125,8 @@ covered and fails when a count is zero:
   `DoNotSchedule` selecting the workload's own pods, a `RollingUpdate`
   of `maxUnavailable: 0` and `maxSurge: 1` and no `Recreate`, and a
   policy Service with `clusterIP: None`; the preStop sleep and grace
-  period ADR-0408 asks of each; and a render with
+  period ADR-0408 asks of each; a render for Kubernetes 1.30 and a
+  refused one for 1.29, by the chart's `kubeVersion`; and a render with
   `api.recreate`, for `Recreate` on the api and on nothing else.
 - `chart-owner-files` — the render of `ci/full-values.yaml`, which
   names the signing key's Secret for api and machine alike, Sign in

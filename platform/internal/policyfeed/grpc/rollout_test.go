@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"net"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -124,12 +125,27 @@ func freePort(t *testing.T) string {
 	return strconv.Itoa(lis.Addr().(*net.TCPAddr).Port)
 }
 
+// requireLoopbacks skips where the host answers on 127.0.0.1 alone of the
+// loopback block, as macOS does, so two pods cannot have an address each on
+// one port. Linux answers on all of it, and there a failure to listen is the
+// test's failure.
+func requireLoopbacks(t *testing.T) {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.2:0")
+	if err != nil && runtime.GOOS != "linux" {
+		t.Skipf("no listener on 127.0.0.2, which %s answers only once it is added as an alias: %v", runtime.GOOS, err)
+	}
+	require.NoError(t, err)
+	require.NoError(t, lis.Close())
+}
+
 // Both pods of a two-replica policy service are replaced one after the other,
 // as a rollout with maxSurge 1 and maxUnavailable 0 does, under a client that
 // has only just resolved the name, as an api pod new in the same upgrade has.
 // No decision call fails. It runs in real time: the client's resolution limit
 // and the chart's preStop are what is under test.
 func TestDial_NoDecisionFailsWhileThePolicyPodsAreReplaced(t *testing.T) {
+	requireLoopbacks(t)
 	cert, caFile := testCert(t)
 	port := freePort(t)
 	preStop := chartPreStop(t)

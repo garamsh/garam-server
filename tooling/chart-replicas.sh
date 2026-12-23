@@ -78,4 +78,12 @@ test "$(awk '/^---$/ { d = 0 } /^  name: garam-api$/ { d = 1 } /^    type: Recre
 	&& test "$(grep -c '^      maxSurge: 1$' "$out/raw")" -eq 4 \
 	|| { echo "chart-replicas: api.recreate does not recreate the api and roll the other 4"; exit 1; }
 echo "chart-replicas: api.recreate — the api recreates and the other 4 roll"
+# The sleep action is refused by an apiserver older than 1.30, part way
+# through an install, so the chart refuses it before anything is applied.
+$HELM template garam "$CHART_DIR" --values "$CHART_DEFAULT_VALUES" --kube-version 1.30.0 >/dev/null \
+	|| { echo "chart-replicas: the chart does not render for Kubernetes 1.30"; exit 1; }
+! $HELM template garam "$CHART_DIR" --values "$CHART_DEFAULT_VALUES" --kube-version 1.29.0 >/dev/null 2>"$out/old" \
+	&& grep -q 'kubeVersion' "$out/old" \
+	|| { echo "chart-replicas: the chart is not refused for Kubernetes 1.29 by its kubeVersion"; exit 1; }
+echo "chart-replicas: kubeVersion — 1.30 renders and 1.29 is refused"
 test "$checked" -eq 10 || { echo "chart-replicas: $checked workloads read, expected 10"; exit 1; }

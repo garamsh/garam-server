@@ -758,9 +758,10 @@ pod; the grace period is the sleep and 30 s
 ([ADR-0408](./adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
 
 The bound is the binary's, not the deployment's (`shutdownGrace` in
-`platform/internal/cli/shutdown.go`): a `terminationGracePeriodSeconds`
-below ten seconds truncates in-flight work, and nothing the process does
-at shutdown outlasts it.
+`platform/internal/cli/shutdown.go`), and nothing the process does at
+shutdown outlasts it. Under the chart a `terminationGracePeriodSeconds`
+below 25 seconds, the 15 s preStop sleep and those ten, truncates
+in-flight work.
 
 A request carries a bound of its own, thirty seconds to arrive, on two
 of the three HTTP listeners the chart's Go workloads start: the
