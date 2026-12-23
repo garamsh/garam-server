@@ -587,6 +587,33 @@ describe("a kept version", () => {
 describe("duplicating a page", () => {
   const copy = (over: object) => page({ id: "p2", ...over });
 
+  it("carries the page's own definitions and their values", async () => {
+    const own = { id: "budget", name: "Budget", kind: "text" };
+    const wire = {
+      sheet: { properties: [], views: [], ownProperties: [own] },
+      properties: { budget: "ten", status: "doing" },
+    } as const;
+    server.use(http.get(PAGE, () => HttpResponse.json(page(wire))));
+    route("post", `${BASE}/pages`, () => HttpResponse.json(copy({})));
+    server.use(http.get(`${BASE}/pages/p2`, () => HttpResponse.json(copy({}))));
+    const sheets = route("put", `${BASE}/pages/p2/sheet`, () =>
+      HttpResponse.json(copy({ version: 2 })),
+    );
+    const values = route("patch", `${BASE}/pages/p2/properties`, () =>
+      HttpResponse.json(copy({ version: 3 })),
+    );
+
+    await port().duplicatePage("p1", "Plan copy", []);
+
+    expect(sheets[0]!.body).toMatchObject({
+      sheet: { ownProperties: [own] },
+    });
+    expect(values[0]!.body).toEqual({
+      version: 2,
+      properties: { budget: "ten" },
+    });
+  });
+
   it("keeps a canvas a canvas, with its drawing", async () => {
     const drawn = { kind: "canvas", body: "garam-canvas 1" } as const;
     server.use(http.get(PAGE, () => HttpResponse.json(page(drawn))));

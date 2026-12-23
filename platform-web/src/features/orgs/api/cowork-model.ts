@@ -100,8 +100,11 @@ const KINDS: ReadonlySet<string> = new Set<Kind>([
   "relation",
 ]);
 
-export function readProps(sheet: WireSheet): PropDef[] {
-  return sheet.properties.flatMap((p) =>
+export function readProps(
+  sheet: WireSheet,
+  list: "properties" | "ownProperties" = "properties",
+): PropDef[] {
+  return (sheet[list] ?? []).flatMap((p) =>
     !p.id
       ? []
       : [
@@ -141,6 +144,11 @@ export function readPage(
     values: readValues(wire.properties, timeZone),
     valueBy: {},
     sheet: readProps(wire.sheet),
+    // A server that keeps a page's own definitions always answers the
+    // list.
+    ...(wire.sheet.ownProperties && {
+      own: readProps(wire.sheet, "ownProperties"),
+    }),
     view: layout,
     // Every page is answered with a sheet, an untouched table first; a
     // view somebody put on the page stands before it.
