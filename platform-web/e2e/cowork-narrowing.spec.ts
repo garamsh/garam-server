@@ -5,8 +5,8 @@ import { makePage, readSharing, shareOnly } from "./cowork";
 import { expect, test } from "./fixtures";
 import { type Seed, seedMember } from "./seed";
 
-// A change to who a page is shared with leaves alone whether only those
-// listed reach it, which is the checkbox's to set.
+// Changing only a role or a list leaves a page's access narrowing as
+// it is.
 
 async function api(seed: Seed, method: string, path: string, body?: unknown) {
   const answer = await fetch(
@@ -47,7 +47,7 @@ async function toComment(page: Page, who: string) {
 const roleOf = async (seed: Seed, id: string, who: string) =>
   (await readSharing(seed, id)).shares.find((s) => s.recipient === who)?.role;
 
-test("a role changed on a narrowed page leaves it narrowed, though another narrowed it since it was read", async ({
+test("changing a role leaves the access narrowing as it is", async ({
   page,
   signedIn,
 }) => {
@@ -63,7 +63,6 @@ test("a role changed on a narrowed page leaves it narrowed, though another narro
   });
   await openShare(page, signedIn, made.id);
 
-  // Another manager narrows it while this window is open.
   await shareOnly(signedIn, made.id, shares);
   await toComment(page, member.nickname);
 
@@ -73,7 +72,7 @@ test("a role changed on a narrowed page leaves it narrowed, though another narro
   expect((await readSharing(signedIn, made.id)).listedOnly).toBe(true);
 });
 
-test("a page under a narrowed one is not narrowed by a change to its list, and keeps its public link", async ({
+test("changing a list leaves the access narrowing as it is", async ({
   page,
   signedIn,
 }) => {
@@ -93,7 +92,6 @@ test("a page under a narrowed one is not narrowed by a change to its list, and k
   });
   await api(signedIn, "PUT", `/cowork/nodes/${made.id}/publication`);
 
-  // Somebody the team already takes in is named on the page under.
   const dialog = await openShare(page, signedIn, made.id);
   await dialog
     .getByRole("textbox", { name: "Add people, bots or teams" })
