@@ -430,6 +430,10 @@ are confirmed, how what is registered today moves, and what an installed
   the owners where they left, when a member declines a request, is mail
   from the seat's address. garam ADR-0394 has no other field for it, so
   the reader cannot tell garam's words from a bot's but by the sender.
+  It is to a person alone. What a member's bot wrote is told to its
+  owner, while they are a member and not suspended, and what a bot of
+  the organization's own wrote is told to nobody: a desktop of before
+  the seats cannot read mail from a seat's address.
 - 2026-12-23 — decision 13 refuses a message to a registered bot whole.
   A bot that runs on a cluster is written to as before; it is a member's
   bot, in a seat or registered without one, that takes messages alone.
