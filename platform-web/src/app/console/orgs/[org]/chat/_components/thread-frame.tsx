@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
@@ -84,13 +84,9 @@ export function ThreadFrame({
                       : panel.open(profile.grn, event.currentTarget)
                   }
                   // The whole block opens it, the state's line included.
-                  className="flex min-w-0 items-center gap-0.5 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                  className="flex min-w-0 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                 >
                   <span className="truncate">{name}</span>
-                  <ChevronRight
-                    aria-hidden
-                    className="size-3.75 shrink-0 text-muted-foreground"
-                  />
                 </button>
               ) : (
                 <span className="truncate">{name}</span>
@@ -113,8 +109,8 @@ export function ThreadFrame({
         </header>
         {children}
         {foot && (
-          <div className="shrink-0 px-6 pt-2 pb-5 max-md:px-3 max-md:pb-3">
-            <div className="mx-auto w-full max-w-190">{foot}</div>
+          <div className="shrink-0 px-8 pt-2 pb-7 max-md:px-3 max-md:pb-3">
+            {foot}
           </div>
         )}
       </div>
