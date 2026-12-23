@@ -16,8 +16,16 @@ export function useMyBots(first: PersonalBot[]): PersonalBot[] {
   useEffect(() => {
     let live = true;
     let readAt = Date.now();
+    /** Drops the statuses that are too old to be said. */
+    function expire() {
+      if (live && Date.now() - readAt >= STALE_MS) {
+        setBots((held) => held.map((bot) => ({ ...bot, status: undefined })));
+      }
+    }
     async function ask() {
       if (document.visibilityState !== "visible") return;
+      // A tab hidden for long shows nothing old while it is read again.
+      expire();
       try {
         const response = await fetch("/reads/my-bots", {
           signal: AbortSignal.timeout(STATUS_MS),
@@ -33,9 +41,7 @@ export function useMyBots(first: PersonalBot[]): PersonalBot[] {
       } catch {
         // Not read: what is held stands until it is too old.
       }
-      if (live && Date.now() - readAt >= STALE_MS) {
-        setBots((held) => held.map((bot) => ({ ...bot, status: undefined })));
-      }
+      expire();
     }
     void ask();
     const timer = window.setInterval(ask, STATUS_MS);

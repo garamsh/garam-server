@@ -8,6 +8,8 @@ import { PlaceTag } from "@garam/design/bots/profile.tsx";
 import { BotsTable } from "@garam/design/bots/table.tsx";
 
 import { BotWords } from "../../_components/bot-words";
+import { EmptyState } from "../../_components/empty-state";
+import { PageHeader } from "../../_components/page-header";
 import { useMyBots } from "./use-my-bots";
 
 const STATES = {
@@ -19,9 +21,10 @@ const STATES = {
 
 /**
  * The person's own bots, in the table the desktop lists bots in: how
- * each is, as the PC that runs it last said, and which PC that is.
+ * each is, as the PC that runs it last said, and which PC that is. The
+ * count and the empty screen follow the list as it is read again.
  */
-export function MyBotsTable({ bots: first }: { bots: PersonalBot[] }) {
+export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
   const t = useTranslator();
   const bots = useMyBots(first);
   const rows = bots.map((bot) => {
@@ -46,8 +49,18 @@ export function MyBotsTable({ bots: first }: { bots: PersonalBot[] }) {
     };
   });
   return (
-    <BotWords>
-      <BotsTable groups={[{ rows }]} />
-    </BotWords>
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t("shell.menu.mybots")} count={bots.length} />
+      {bots.length === 0 ? (
+        <EmptyState
+          title={t("shell.mybots.none")}
+          description={t("shell.mybots.howto")}
+        />
+      ) : (
+        <BotWords>
+          <BotsTable groups={[{ rows }]} />
+        </BotWords>
+      )}
+    </div>
   );
 }
