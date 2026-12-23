@@ -98,17 +98,13 @@ test.describe("an agent as a member", () => {
     const team = `/console/orgs/${signedIn.orgSlug}/teams/engineering`;
     await page.goto(team);
     await expectHydrated(page);
-    await page
-      .getByRole("combobox", { name: "Member or agent", exact: true })
-      .click();
-    await page
-      .getByRole("option", {
-        name: `${identifier} ${identifier}`,
-        exact: true,
-      })
-      .click();
-    await page
-      .getByRole("button", { name: "Add to team", exact: true })
+    await page.getByRole("button", { name: "Add member" }).click();
+    const adding = page.getByRole("dialog");
+    await adding
+      .getByRole("combobox", { name: "Who", exact: true })
+      .selectOption({ label: identifier });
+    await adding
+      .getByRole("button", { name: "Add member", exact: true })
       .click();
     const row = page.getByRole("row", { name: new RegExp(identifier) });
     await expect(row).toContainText("Bot");

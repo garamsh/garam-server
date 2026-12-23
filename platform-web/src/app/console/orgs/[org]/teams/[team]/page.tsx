@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { getGroup } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
@@ -16,6 +17,9 @@ type Props = {
 };
 
 /** The Teams screen with one team open, which the address names. */
-export default function TeamPage(props: Props) {
+export default async function TeamPage(props: Props) {
+  const { org, team } = await props.params;
+  // A team that isn't there answers 404 (ADR-0011).
+  await getGroup(org, team);
   return <TeamsPage {...props} />;
 }
