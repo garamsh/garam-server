@@ -428,15 +428,31 @@ func (s *Store) ReleaseTurns(ctx context.Context, bot grn.GRN, holder string) er
 
 // ClaimTurn implements chat.Turns.
 func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat.Turn, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return chat.Turn{}, pgxerr.Classify(err, "begin chat turn", nil, nil)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
 	claim := uuid.New()
-	row, err := s.q.ClaimChatTurn(ctx, db.ClaimChatTurnParams{
+	row, err := q.ClaimChatTurn(ctx, db.ClaimChatTurnParams{
 		ClaimID: pgtype.UUID{Bytes: claim, Valid: true}, Holder: pgtype.Text{String: holder, Valid: true},
 		Lease: interval(chat.TurnLease), BotGrn: bot.String(), MaxAttempts: chat.TurnAttempts,
 	})
 	if err != nil {
 		return chat.Turn{}, pgxerr.Classify(err, "claim chat turn", chat.ErrNoTurn, nil)
 	}
+	named, err := q.ChatContext(ctx, db.ChatContextParams{
+		OrgGrn: row.OrgGrn, BotGrn: bot.String(), PersonGrn: row.SenderGrn, MessageSeq: row.MessageSeq,
+	})
+	if err != nil {
+		return chat.Turn{}, pgxerr.Classify(err, "name the turn's conversation", nil, nil)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return chat.Turn{}, pgxerr.Classify(err, "commit chat turn", nil, nil)
+	}
 	return chat.Turn{
+		Context: uuid.UUID(named.ID.Bytes).String(), Continued: named.Continued,
 		ID: uuid.UUID(row.ID.Bytes).String(), Cursor: claim.String(), Attempt: int(row.Attempts),
 		Sender: row.SenderGrn, Message: uuid.UUID(row.MessageID.Bytes).String(), Body: row.Body,
 		SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,

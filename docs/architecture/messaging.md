@@ -334,6 +334,11 @@ What a person says to a bot placed on a cluster, and how the bot's
 process takes it and answers
 ([ADR-0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md),
 [ADR-0364](./adr/0364-a-chat-turn-left-unanswered-is-answered-with-a-notice-turns-are-handed-out-in-commit-order-and-the-sender-is-rechecked-at-delivery.md)).
+Each turn carries garam's name of the conversation its sender has with
+the bot, random and kept in `bot_chat_contexts`, and whether the bot
+answered a turn of it before, so the bot's process continues that
+conversation and no other
+([ADR-0403](./adr/0403-garam-names-the-conversation-a-person-has-with-a-cluster-bot-at-random-and-hands-the-name-out-with-each-chat-turn.md)).
 
 - **A turn is written with the chat message.** `Store.Post`
   (`platform/internal/chat/postgres/postgres.go`) keeps a person's
