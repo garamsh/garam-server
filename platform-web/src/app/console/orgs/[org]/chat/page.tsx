@@ -37,7 +37,7 @@ import { UnreadLine } from "../../../_components/unread-line";
 import { CandidateRow, type ReadAt } from "../../../_components/chat-rows";
 import { EmptyState } from "../../../_components/empty-state";
 import { chatHref, orgHref } from "../../../_components/navigation";
-import { readable, shellChats } from "../../../_components/read-chats";
+import { readable, settle, shellChats } from "../../../_components/read-chats";
 import { RefusedRead } from "../../../_components/refused-read";
 import { SearchButton } from "../../../_components/search-button";
 import { ChatTasks } from "../../../_components/tasks/chat-tasks";
@@ -297,13 +297,22 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     ? chatTitle(row, t)
     : kind !== "agent"
       ? nameOf(open)
-      : ((await laterTitle(org, open, listed.nextPageToken, t)) ??
-        listedName(open) ??
-        t("chat.aBot"));
+      : (listedName(open) ?? t("chat.aBot"));
+  // A chat on a later page of the list is looked for there while the page
+  // is drawn. One nothing has been said in is new, and on no page.
+  const later =
+    !row &&
+    kind === "agent" &&
+    listed.nextPageToken !== undefined &&
+    thread.status === "ok" &&
+    thread.data.messages.length > 0
+      ? settle(laterTitle(org, open, listed.nextPageToken, t))
+      : undefined;
   const frame = {
     org,
     grn: open,
     name,
+    later,
     caption: kind === "team" ? t("chat.group") : null,
     profile: bot?.profile ?? null,
     // Where the chat is on the first page, whose it is comes with it;

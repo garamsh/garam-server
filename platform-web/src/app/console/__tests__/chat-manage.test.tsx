@@ -212,6 +212,35 @@ describe("managing a chat from the list", () => {
     );
   });
 
+  it("moves focus to the list when the last chat is deleted", async () => {
+    server.use(
+      http.delete(
+        `${API_URL}/v1/orgs/acme/chat`,
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
+    draw(chat());
+
+    await menu("Helper");
+    await item(en["chat.delete"]);
+    await userEvent.click(
+      screen.getByRole("button", { name: en["chat.delete"] }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("navigation", { name: en["chat.list"] }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("calls a living bot that has no name a bot, never by its identifier", () => {
+    draw(chat({ with: "grn:acme/iam/bot/decl-0123456789abcdef", name: "" }));
+
+    expect(screen.getByRole("link")).toHaveTextContent(en["chat.aBot"]);
+    expect(screen.queryByText(/decl-/)).not.toBeInTheDocument();
+  });
+
   it("reads on where every chat read so far is archived", async () => {
     server.use(
       http.get(`${API_URL}/v1/me/chats`, () =>

@@ -206,7 +206,7 @@ describe("the organization's Chat", () => {
     );
     await render(gone);
 
-    expect(screen.getAllByText("Old hand")).not.toHaveLength(0);
+    expect(await screen.findAllByText("Old hand")).not.toHaveLength(0);
     expect(screen.queryByText(/decl-/)).not.toBeInTheDocument();
   });
 

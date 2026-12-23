@@ -90,7 +90,7 @@ export function ChatList({
   const [failed, setFailed] = useState(false);
   const list = useRef<HTMLElement>(null);
   // Where focus goes once the dialog closes over deleted rows: the row
-  // beside them, or with none, where a new chat is started.
+  // beside them, or with none, the list.
   const afterDelete = useRef<{ href: string | null }>(undefined);
   useEffect(() => {
     const to = afterDelete.current;
@@ -99,9 +99,9 @@ export function ChatList({
     // After the dialog's own return of focus, to a button now gone.
     setTimeout(() => {
       const row =
-        to.href && list.current?.querySelector(`a[href="${to.href}"]`);
-      const target = row || document.querySelector('a[href$="chat?new=1"]');
-      (target as HTMLElement | null)?.focus();
+        to.href &&
+        list.current?.querySelector<HTMLElement>(`a[href="${to.href}"]`);
+      (row || list.current)?.focus();
     });
   }, [removing]);
   // An organization the newest read does not name, or whose chat the
@@ -282,8 +282,9 @@ export function ChatList({
   return (
     <nav
       ref={list}
+      tabIndex={-1}
       aria-label={t("chat.list")}
-      className="flex flex-col [--status-surface:var(--sidebar)]"
+      className="flex flex-col rounded-md outline-none [--status-surface:var(--sidebar)] focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {orgs.length > 1 && (
         <OrgFilter
