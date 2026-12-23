@@ -32,6 +32,7 @@ const relayed = "relayed to the policy service, which stores it in the call"
 // below until its author has read what its write raises in the outbox
 // (ADR-0165 item 1) and said whether it waits.
 var feedClassification = map[string]string{
+	"putContactIntro":      "feeds nothing: an introduction is the platform's own row (ADR-0394)",
 	"assignTaskToMyBot":    "feeds nothing: the errands are the platform's own rows (ADR-0395)",
 	"releaseTaskFromMyBot": "feeds nothing: the errands are the platform's own rows (ADR-0395)",
 	"restartMyErrand":      "feeds nothing: the errands are the platform's own rows (ADR-0395)",
@@ -159,6 +160,8 @@ var feedClassification = map[string]string{
 	"changeBotCoworkSharedPageComment": "writes the cowork tables, which no trigger watches (ADR-0383)",
 	"deleteBotCoworkSharedPageComment": "writes the cowork tables, which no trigger watches (ADR-0383)",
 	"readChat":                         "writes the chat tables, which no trigger watches (ADR-0274)",
+	"setChatSettings":                  "writes the chat tables, which no trigger watches (ADR-0413)",
+	"deleteChat":                       "writes the chat tables, which no trigger watches (ADR-0413)",
 	"reportPresence":                   "writes the presence table, which no trigger watches (ADR-0278)",
 	"reportMyRunner":                   "writes the presence tables, which no trigger watches (ADR-0395)",
 	"giveWork":                         "writes the work item table, which no trigger watches (ADR-0278)",
@@ -249,6 +252,7 @@ var feedClassification = map[string]string{
 	"ackBotMailbox":        "writes messages and dpop_jtis, which no trigger watches",
 	"pollBotChat":          "writes bot_chat_turns and dpop_jtis, which no trigger watches",
 	"replyBotChat":         "writes org_messages, bot_chat_turns and dpop_jtis, which no trigger watches",
+	"ackBotChatForget":     "writes bot_chat_forgets and dpop_jtis, which no trigger watches",
 	"introspectController": "reads", "activateBot": "writes bot_executions",
 	"deactivateBot": "writes bot_executions", "introspectBotExecution": "reads",
 	"recoverBotCredential": "writes bot_executions", "prepareBotEnrollment": "stores an approval",

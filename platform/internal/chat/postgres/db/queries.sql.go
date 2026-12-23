@@ -590,13 +590,13 @@ LIMIT $3
 
 type ListChatForgetsParams struct {
 	BotGrn string
-	After  pgtype.Int8
+	After  int64
 	Max    int32
 }
 
 type ListChatForgetsRow struct {
 	ContextID pgtype.UUID
-	Seq       pgtype.Int8
+	Seq       int64
 }
 
 // The bot's names still to forget, the oldest first, after the cursor.
@@ -906,7 +906,7 @@ SELECT w.grn::text AS grn,
                    AND w.grn = 'grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id
                  ORDER BY d.updated_at DESC LIMIT 1),
                 '')::text AS name,
-       (w.grn LIKE 'grn:%/iam/bot/%'
+       (starts_with(w.grn, 'grn:' || grn_id($1::text) || '/iam/bot/')
         AND NOT EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = $1::text AND a.grn = w.grn)
         AND NOT EXISTS (SELECT 1 FROM registered_bots b
                         WHERE b.org_grn = $1::text AND b.grn = w.grn AND b.state = 'active')

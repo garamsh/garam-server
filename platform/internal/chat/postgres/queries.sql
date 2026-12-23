@@ -297,7 +297,7 @@ SELECT w.grn::text AS grn,
                    AND w.grn = 'grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id
                  ORDER BY d.updated_at DESC LIMIT 1),
                 '')::text AS name,
-       (w.grn LIKE 'grn:%/iam/bot/%'
+       (starts_with(w.grn, 'grn:' || grn_id(@org_grn::text) || '/iam/bot/')
         AND NOT EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = @org_grn::text AND a.grn = w.grn)
         AND NOT EXISTS (SELECT 1 FROM registered_bots b
                         WHERE b.org_grn = @org_grn::text AND b.grn = w.grn AND b.state = 'active')

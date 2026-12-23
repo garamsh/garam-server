@@ -20,7 +20,7 @@ CREATE TABLE bot_chat_forgets (
     context_id uuid PRIMARY KEY,
     org_grn    text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
     bot_grn    text NOT NULL,
-    seq        bigint GENERATED ALWAYS AS IDENTITY
+    seq        bigint NOT NULL GENERATED ALWAYS AS IDENTITY
 );
 
 CREATE INDEX bot_chat_forgets_bot_idx ON bot_chat_forgets (bot_grn, seq);

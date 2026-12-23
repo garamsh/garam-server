@@ -1,0 +1,280 @@
+package integration_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// chatBots is an organization with two bots placed on a cluster of its
+// own, and a way to take one away.
+type chatBots struct {
+	world      registrationWorld
+	store      *chatpg.Store
+	helper, qa grn.GRN
+	ada, bob   string
+	removeHelp func()
+}
+
+func newChatBots(t *testing.T, name string) chatBots {
+	t.Helper()
+	ctx := context.Background()
+	w := newRegistrationWorld(t, name)
+	slug := w.org.Identifier
+	apps := apppg.New(w.pool)
+	connector, err := apps.GetApp(ctx, grn.New(grn.RootOwner, app.AppType, connectorSlug))
+	require.NoError(t, err)
+	installation, err := app.NewInstallation(w.org, connector, scopedGRN(slug, "user", "ada"), app.Scope{})
+	require.NoError(t, err)
+	installed, err := apps.CreateInstallation(ctx, installation)
+	require.NoError(t, err)
+	instance := instancesOf(t, w.pool, installed, 1)[0].String()
+	place := func(id, shown string) grn.GRN {
+		_, err := w.pool.Exec(ctx, `INSERT INTO bot_declaration_ids (id) VALUES ($1)`, id)
+		require.NoError(t, err)
+		_, err = w.pool.Exec(ctx, `INSERT INTO bot_declarations (id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at)
+			VALUES ($1, $2, 1, 'Bot', 'org', $3, '{}', 1, false, now(), now())`, id, instance, shown)
+		require.NoError(t, err)
+		return grn.New(slug, "bot", id)
+	}
+	c := chatBots{
+		world: w, store: chatpg.New(w.pool), ada: w.owner.String(), bob: w.sender.String(),
+		helper: place("decl-"+name+"-helper", "Helper"), qa: place("decl-"+name+"-qa", "Qa"),
+	}
+	c.removeHelp = func() {
+		_, err := w.pool.Exec(ctx, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, c.helper.Identifier)
+		require.NoError(t, err)
+	}
+	return c
+}
+
+// say keeps a message from sender to to.
+func (c chatBots) say(t *testing.T, sender, to, body string) chat.Message {
+	t.Helper()
+	m, err := c.store.Post(context.Background(), c.world.org, sender, false, chat.Draft{To: to, Body: body})
+	require.NoError(t, err)
+	return m
+}
+
+// of is who's conversations by whom they are with.
+func (c chatBots) of(t *testing.T, who string) (map[string]chat.Conversation, int) {
+	t.Helper()
+	page, err := c.store.Conversations(context.Background(), c.world.org, who, firstChatPage)
+	require.NoError(t, err)
+	out := map[string]chat.Conversation{}
+	for _, v := range page.Conversations {
+		out[v.With] = v
+	}
+	return out, page.Unread
+}
+
+func set(name string, archived bool) chat.Settings {
+	return chat.Settings{Name: &name, Archived: &archived}
+}
+
+// TestChatStore_ANameAndAnArchivingArePersonsOwnAndAMessageBringsTheChatBack
+// holds ADR-0413 decision 2: nobody else is shown either, an archived
+// chat's messages are not counted unread, and a message of the person
+// or the bot unarchives where a notice of garam's does not.
+func TestChatStore_ANameAndAnArchivingArePersonsOwnAndAMessageBringsTheChatBack(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatset")
+	helper := c.helper.String()
+	c.say(t, c.ada, helper, "one")
+	c.say(t, c.bob, helper, "mine")
+	c.say(t, helper, c.ada, "answer")
+
+	assert.ErrorIs(t, c.store.SetSettings(ctx, c.world.org, c.ada, c.qa.String(), set("x", true)), chat.ErrNoChat, "no chat")
+	assert.ErrorIs(t, c.store.SetSettings(ctx, grnOf("org", "someone-else"), c.ada, helper, set("x", true)), chat.ErrNoChat)
+
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Release", true)))
+	got, unread := c.of(t, c.ada)
+	assert.Equal(t, "Release", got[helper].Name)
+	assert.True(t, got[helper].Archived)
+	assert.Zero(t, unread, "an archived chat counts nothing")
+	theirs, _ := c.of(t, c.bob)
+	assert.Empty(t, theirs[helper].Name)
+	assert.False(t, theirs[helper].Archived)
+
+	// A field left out stays.
+	off := false
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, chat.Settings{Archived: &off}))
+	got, unread = c.of(t, c.ada)
+	assert.Equal(t, "Release", got[helper].Name)
+	assert.False(t, got[helper].Archived)
+	assert.Equal(t, 1, unread)
+
+	for _, sender := range []string{c.ada, helper} {
+		require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("", true)))
+		to := helper
+		if sender == helper {
+			to = c.ada
+		}
+		c.say(t, sender, to, "again")
+		got, _ = c.of(t, c.ada)
+		assert.False(t, got[helper].Archived, sender)
+		assert.Empty(t, got[helper].Name)
+	}
+
+	// The bot's answer to a turn unarchives; garam's notice does not.
+	turn, err := c.store.ClaimTurn(ctx, c.helper, "holder")
+	require.NoError(t, err)
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, turn.Sender, helper, set("", true)))
+	require.NoError(t, c.store.RefuseTurn(ctx, c.helper, turn.ID))
+	got, _ = c.of(t, turn.Sender)
+	assert.True(t, got[helper].Archived, "a notice")
+	_, _, err = c.store.ReplyTurn(ctx, c.helper, turn.ID, "late answer")
+	require.NoError(t, err)
+	got, _ = c.of(t, turn.Sender)
+	assert.False(t, got[helper].Archived, "the bot's answer")
+}
+
+// TestChatStore_DeletingAChatRemovesItAllAndTellsTheBotToForget holds
+// ADR-0413 decisions 3 to 6: the person's chat with that bot goes whole
+// and nobody else's, a turn taken is answered no more, and the
+// conversation's name is kept until the bot acknowledges it, while the
+// next turn has another.
+func TestChatStore_DeletingAChatRemovesItAllAndTellsTheBotToForget(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatdel")
+	helper, qa := c.helper.String(), c.qa.String()
+
+	c.say(t, c.ada, helper, "one")
+	first, err := c.store.ClaimTurn(ctx, c.helper, "holder")
+	require.NoError(t, err)
+	_, _, err = c.store.ReplyTurn(ctx, c.helper, first.ID, "answer")
+	require.NoError(t, err)
+	require.NoError(t, c.store.CompleteTurn(ctx, c.helper, first.Cursor))
+	c.say(t, c.ada, helper, "two")
+	open, err := c.store.ClaimTurn(ctx, c.helper, "holder")
+	require.NoError(t, err)
+	require.Equal(t, first.Context, open.Context)
+	c.say(t, c.ada, qa, "other bot")
+	bobs := c.say(t, c.bob, helper, "bob's")
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Release", false)))
+	require.NoError(t, c.store.Read(ctx, c.world.org, c.ada, helper, false, open.Message))
+
+	assert.ErrorIs(t, c.store.Delete(ctx, c.world.org, c.bob, qa), chat.ErrNoChat, "another's chat")
+	assert.ErrorIs(t, c.store.Delete(ctx, grnOf("org", "someone-else"), c.ada, helper), chat.ErrNoChat)
+	require.NoError(t, c.store.Delete(ctx, c.world.org, c.ada, helper))
+	assert.ErrorIs(t, c.store.Delete(ctx, c.world.org, c.ada, helper), chat.ErrNoChat, "done already")
+
+	got, _ := c.of(t, c.ada)
+	assert.NotContains(t, got, helper)
+	assert.Contains(t, got, qa)
+	kept, _ := c.of(t, c.bob)
+	assert.Equal(t, bobs.Body, kept[helper].Last.Body)
+	var left int
+	require.NoError(t, c.world.pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM org_messages WHERE $1 IN (sender_grn, recipient_grn) AND $2 IN (sender_grn, recipient_grn))
+		+ (SELECT count(*) FROM org_chat_reads WHERE reader_grn = $1 AND conversation = $2)
+		+ (SELECT count(*) FROM org_chat_settings WHERE owner_grn = $1 AND conversation = $2)
+		+ (SELECT count(*) FROM bot_chat_contexts WHERE person_grn = $1 AND bot_grn = $2)`, c.ada, helper).Scan(&left))
+	assert.Zero(t, left)
+
+	_, _, err = c.store.ReplyTurn(ctx, c.helper, open.ID, "too late")
+	assert.ErrorIs(t, err, chat.ErrNoTurn)
+
+	page := listfilter.Page{Size: chat.ForgetPageSize}
+	names, next, err := c.store.Forgets(ctx, c.helper, page)
+	require.NoError(t, err)
+	assert.Equal(t, []string{first.Context}, names)
+	assert.Nil(t, next)
+	require.NoError(t, c.store.Forgot(ctx, c.qa, first.Context))
+	names, _, err = c.store.Forgets(ctx, c.helper, page)
+	require.NoError(t, err)
+	assert.Len(t, names, 1, "another bot's acknowledgement takes nothing off")
+
+	c.say(t, c.ada, helper, "anew")
+	var anew chat.Turn
+	for anew.Body != "anew" {
+		anew, err = c.store.ClaimTurn(ctx, c.helper, "holder")
+		require.NoError(t, err)
+	}
+	assert.NotEqual(t, first.Context, anew.Context)
+	assert.False(t, anew.Continued, "nothing of the deleted conversation is continued")
+
+	require.NoError(t, c.store.Forgot(ctx, c.helper, first.Context))
+	require.NoError(t, c.store.Forgot(ctx, c.helper, first.Context))
+	names, _, err = c.store.Forgets(ctx, c.helper, page)
+	require.NoError(t, err)
+	assert.Empty(t, names)
+}
+
+// TestChatStore_AGoneBotsChatKeepsItsNameAndIsStillDeleted holds
+// ADR-0413 decisions 10 and 11, and that the names kept for a bot that
+// asks no more are dropped.
+func TestChatStore_AGoneBotsChatKeepsItsNameAndIsStillDeleted(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatgone")
+	helper, qa := c.helper.String(), c.qa.String()
+	c.say(t, c.ada, helper, "one")
+	c.say(t, c.bob, helper, "one")
+	c.say(t, c.ada, qa, "one")
+	_, err := c.store.ClaimTurn(ctx, c.helper, "holder")
+	require.NoError(t, err)
+
+	parties, err := c.store.Parties(ctx, c.world.org, []string{helper, qa})
+	require.NoError(t, err)
+	assert.False(t, parties[helper].Gone)
+
+	c.removeHelp()
+	parties, err = c.store.Parties(ctx, c.world.org, []string{helper, qa})
+	require.NoError(t, err)
+	assert.Equal(t, chat.Party{Name: "Helper", Gone: true}, parties[helper])
+	assert.Equal(t, chat.Party{Name: "Qa"}, parties[qa])
+
+	require.NoError(t, c.store.Delete(ctx, c.world.org, c.ada, helper))
+	got, _ := c.of(t, c.bob)
+	assert.Contains(t, got, helper, "another's chat stays")
+
+	var kept int
+	count := `SELECT count(*) FROM bot_chat_forgets WHERE bot_grn = $1`
+	require.NoError(t, c.world.pool.QueryRow(ctx, count, helper).Scan(&kept))
+	require.Equal(t, 1, kept)
+	require.NoError(t, c.store.EndOrphanedTurns(ctx))
+	require.NoError(t, c.world.pool.QueryRow(ctx, count, helper).Scan(&kept))
+	assert.Zero(t, kept)
+}
+
+// TestChatStore_ADeletionWaitsForATurnBeingTaken holds ADR-0413
+// decision 5: a name drawn by a claim in flight is moved with the chat
+// and does not outlive it.
+func TestChatStore_ADeletionWaitsForATurnBeingTaken(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatrace")
+	helper := c.helper.String()
+	m := c.say(t, c.ada, helper, "one")
+
+	claim, err := c.world.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = claim.Rollback(ctx) }()
+	_, err = claim.Exec(ctx, `UPDATE bot_chat_turns SET attempts = 1 WHERE message_id = $1`, m.ID)
+	require.NoError(t, err)
+	_, err = claim.Exec(ctx, `INSERT INTO bot_chat_contexts (org_grn, bot_grn, person_grn) VALUES ($1, $2, $3)`, c.world.org.String(), helper, c.ada)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() { done <- c.store.Delete(ctx, c.world.org, c.ada, helper) }()
+	select {
+	case err := <-done:
+		t.Fatalf("deleted past a turn being taken: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	require.NoError(t, claim.Commit(ctx))
+	require.NoError(t, <-done)
+
+	names, _, err := c.store.Forgets(ctx, c.helper, listfilter.Page{Size: chat.ForgetPageSize})
+	require.NoError(t, err)
+	assert.Len(t, names, 1)
+}

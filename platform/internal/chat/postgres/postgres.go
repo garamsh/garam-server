@@ -323,7 +323,7 @@ func (s *Store) Forgets(ctx context.Context, bot grn.GRN, p listfilter.Page) ([]
 		return nil, nil, pgxerr.Classify(err, "list conversations to forget", nil, nil)
 	}
 	rows, next := listfilter.Cut(rows, p, func(r db.ListChatForgetsRow) listfilter.Cursor {
-		return listfilter.Cursor{Key: strconv.FormatInt(r.Seq.Int64, 10), ID: uuid.UUID(r.ContextID.Bytes).String()}
+		return listfilter.Cursor{Key: strconv.FormatInt(r.Seq, 10), ID: uuid.UUID(r.ContextID.Bytes).String()}
 	})
 	out := make([]string, len(rows))
 	for i, r := range rows {

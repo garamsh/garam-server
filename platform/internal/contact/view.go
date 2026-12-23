@@ -35,7 +35,7 @@ func (s *Service) view(ctx context.Context, orgGRN grn.GRN, c Caller) (*view, er
 	v := &view{service: s, org: orgGRN, caller: c, rows: map[string]Entry{}, allowed: map[Question]bool{}, alikes: map[string]bool{}}
 	for i := range groups {
 		groups[i].Name = naming.Shown(groups[i].Name)
-		v.rows[groups[i].ID] = Entry{ID: groups[i].ID, Kind: Team, GRN: groups[i].ID, Name: groups[i].Name}
+		v.rows[groups[i].ID] = Entry{ID: groups[i].ID, Kind: Team, GRN: groups[i].ID, Name: groups[i].Name, About: groups[i].About}
 	}
 	v.tree = newTree(groups)
 	return v, nil
