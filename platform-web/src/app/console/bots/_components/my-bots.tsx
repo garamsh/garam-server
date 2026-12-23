@@ -1,10 +1,10 @@
 "use client";
 
-import { BotLookAvatar } from "@/components/bot-look-avatar";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import type { PersonalBot } from "@/features/orgs";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { BotsEmpty } from "@garam/design/bots/empty.tsx";
+import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { PlaceTag } from "@garam/design/bots/profile.tsx";
 import { BotsTable } from "@garam/design/bots/table.tsx";
 
@@ -34,7 +34,7 @@ export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
     return {
       id: bot.grn,
       name: bot.displayName ?? bot.name,
-      avatar: <BotLookAvatar name={bot.grn} size={32} />,
+      avatar: <BotAvatar botId={bot.grn} size={28} />,
       dot: state && (
         <StatusDot
           tone={state.tone}
