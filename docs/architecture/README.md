@@ -3114,3 +3114,8 @@ ADRs:
   `operator_identifiers` takes it as the record is written, neither the
   operator's nor the organization's deletion gives it back, and a taken
   one is one 409; supersedes in part 0124
+- [0407](./adr/0407-codehub-asks-to-pull-and-push-images-and-to-keep-secrets-and-no-bot-asks-for-secrets.md)
+  — `codehub:repo.image_pull` is held as `repo.read` is, `image_push`
+  and `secrets` as `repo.write` is; a verb may hold `_`; no bot's token
+  carries `repo.secrets`, by one list of names; accepted, built in the
+  policy service and the platform; supersedes in part 0145
