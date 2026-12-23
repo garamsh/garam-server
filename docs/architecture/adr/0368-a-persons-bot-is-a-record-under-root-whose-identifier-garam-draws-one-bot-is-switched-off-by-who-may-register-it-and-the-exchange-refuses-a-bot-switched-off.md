@@ -6,7 +6,7 @@
 > added to by
 > [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
 > (decision 7: a personal bot works under an errand its owner gave, and
-> is still no actor of a question, not built)
+> is still no actor of a question)
 > Date: 2026-12-21
 
 This builds the records

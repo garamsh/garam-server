@@ -555,7 +555,7 @@ func (q *Queries) GetErrand(ctx context.Context, arg GetErrandParams) (CoworkErr
 }
 
 const getErrandQuestion = `-- name: GetErrandQuestion :one
-SELECT q.id, q.node_id, q.conversation, q.at, q.said, q.key_version,
+SELECT q.id, q.node_id, q.owner_grn, q.errand_id, q.conversation, q.at, q.said, q.key_version,
        a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM cowork_errand_questions q
 LEFT JOIN cowork_errand_answers a ON a.node_id = q.node_id AND a.question_id = q.id
@@ -571,6 +571,8 @@ type GetErrandQuestionParams struct {
 type GetErrandQuestionRow struct {
 	ID               pgtype.UUID
 	NodeID           pgtype.UUID
+	OwnerGrn         string
+	ErrandID         pgtype.UUID
 	Conversation     int32
 	At               pgtype.Timestamptz
 	Said             []byte
@@ -586,6 +588,8 @@ func (q *Queries) GetErrandQuestion(ctx context.Context, arg GetErrandQuestionPa
 	err := row.Scan(
 		&i.ID,
 		&i.NodeID,
+		&i.OwnerGrn,
+		&i.ErrandID,
 		&i.Conversation,
 		&i.At,
 		&i.Said,
@@ -881,7 +885,7 @@ func (q *Queries) LastErrandConversation(ctx context.Context, arg LastErrandConv
 }
 
 const lastErrandQuestions = `-- name: LastErrandQuestions :many
-SELECT q.id, q.node_id, q.conversation, q.at, q.said, q.key_version,
+SELECT q.id, q.node_id, q.owner_grn, q.errand_id, q.conversation, q.at, q.said, q.key_version,
        a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM cowork_errands e
 CROSS JOIN LATERAL (
@@ -894,6 +898,8 @@ WHERE e.node_id = ANY($1::uuid[]) AND e.state <> 'over'
 type LastErrandQuestionsRow struct {
 	ID               pgtype.UUID
 	NodeID           pgtype.UUID
+	OwnerGrn         string
+	ErrandID         pgtype.UUID
 	Conversation     int32
 	At               pgtype.Timestamptz
 	Said             []byte
@@ -916,6 +922,8 @@ func (q *Queries) LastErrandQuestions(ctx context.Context, nodes []pgtype.UUID) 
 		if err := rows.Scan(
 			&i.ID,
 			&i.NodeID,
+			&i.OwnerGrn,
+			&i.ErrandID,
 			&i.Conversation,
 			&i.At,
 			&i.Said,
@@ -935,11 +943,18 @@ func (q *Queries) LastErrandQuestions(ctx context.Context, nodes []pgtype.UUID) 
 }
 
 const letErrandPage = `-- name: LetErrandPage :exec
-INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
-VALUES ($1, $2, $3, $4, $5, $6, $7::text[])
+WITH let AS (
+    INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+    VALUES ($2, $3, $4, $5, $6, $7, $8::text[])
+    RETURNING owner_grn, errand_id, question_id, page_id, conversation, opens, readers
+)
+INSERT INTO cowork_errand_events (org_grn, owner_grn, errand_id, node_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
+SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, $1::uuid, let.page_id, let.opens, let.readers
+FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id
 `
 
 type LetErrandPageParams struct {
+	SessionID    pgtype.UUID
 	OwnerGrn     string
 	ErrandID     pgtype.UUID
 	QuestionID   pgtype.UUID
@@ -949,8 +964,10 @@ type LetErrandPageParams struct {
 	Readers      []string
 }
 
+// The session is the owner's that let it, and the audit's alone.
 func (q *Queries) LetErrandPage(ctx context.Context, arg LetErrandPageParams) error {
 	_, err := q.db.Exec(ctx, letErrandPage,
+		arg.SessionID,
 		arg.OwnerGrn,
 		arg.ErrandID,
 		arg.QuestionID,

@@ -91,24 +91,34 @@ func TestErrandMisses_WhatWasLetHoldsForThoseNamedAndNobodyElse(t *testing.T) {
 		was, is          document.ErrandAsked
 		shown, left      []string
 	}{
-		"nobody new":                      {list(nil, bob), list(nil, bob, cy), list(nil, bob, cy), yes, yes, []string{cy}, nil},
-		"a person new":                    {list(nil), list(nil, bob), list(nil, bob, cy), yes, yes, []string{bob}, []string{cy}},
-		"the organization new":            {list(nil), list(nil, bob), everybody, yes, yes, []string{bob}, []string{document.ReadersOrg}},
-		"a link new":                      {everybody, everybody, open, yes, yes, nil, []string{document.ReadersLink}},
-		"a bot new":                       {list(nil), list(nil, bob), withBot, yes, yes, []string{bob}, []string{hal}},
-		"the organization still":          {list(nil), everybody, everybody, yes, yes, []string{document.ReadersOrg}, nil},
-		"a team still":                    {list(nil), list(nil, team), list(nil, team), yes, yes, []string{team}, nil},
-		"one the policy service adds":     {everybody, everybody, everybody, past(bob), past(bob, cy), []string{bob}, []string{cy}},
-		"a member of one let have it":     {list(nil), everybody, everybody, past(bob), past(bob, cy), []string{bob, document.ReadersOrg}, nil},
-		"a bot of one let have it":        {list(nil), everybody, everybody, yes, past(hal), []string{document.ReadersOrg}, []string{hal}},
-		"more than are asked about":       {everybody, everybody, everybody, past(bob), past(), []string{bob}, []string{document.ReadersOrg}},
-		"more than are asked about still": {everybody, everybody, everybody, past(), past(), []string{document.ReadersOrg}, nil},
+		"nobody new":                  {list(nil, bob), list(nil, bob, cy), list(nil, bob, cy), yes, yes, []string{cy}, nil},
+		"a person new":                {list(nil), list(nil, bob), list(nil, bob, cy), yes, yes, []string{bob}, []string{cy}},
+		"the organization new":        {list(nil), list(nil, bob), everybody, yes, yes, []string{bob}, []string{document.ReadersOrg}},
+		"a link new":                  {everybody, everybody, open, yes, yes, nil, []string{document.ReadersLink}},
+		"a bot new":                   {list(nil), list(nil, bob), withBot, yes, yes, []string{bob}, []string{hal}},
+		"the organization still":      {list(nil), everybody, everybody, yes, yes, []string{document.ReadersOrg}, nil},
+		"a team still":                {list(nil), list(nil, team), list(nil, team), yes, yes, []string{team}, nil},
+		"one the policy service adds": {everybody, everybody, everybody, past(bob), past(bob, cy), []string{bob}, []string{cy}},
+		"a member of one let have it": {list(nil), everybody, everybody, past(bob), past(bob, cy), []string{bob, document.ReadersOrg}, nil},
+		"a bot of one let have it":    {list(nil), everybody, everybody, yes, past(hal), []string{document.ReadersOrg}, []string{hal}},
 	} {
 		at := map[string]document.PageReaders{page: c.read}
 		shown := document.ErrandMisses(page, at, c.asked, c.was, nil)
 		assert.ElementsMatch(t, c.shown, shown, "%s: whom the owner is shown", name)
 		assert.Empty(t, document.ErrandMisses(page, at, c.asked, c.was, set(shown)), "%s: control: as it was asked", name)
 		assert.ElementsMatch(t, c.left, document.ErrandMisses(page, at, c.now, c.is, set(shown)), "%s: who is asked about again", name)
+	}
+
+	// Where there are more readers than are asked about, nobody is named
+	// and no yes holds, one to the whole organization among them.
+	for _, let := range [][]string{nil, {document.ReadersOrg, bob}} {
+		q := document.ErrandQuestion{Kind: document.ErrandAsksReaders, Pages: []document.ErrandPage{
+			{Page: page, Readers: document.ErrandMisses(page, map[string]document.PageReaders{page: everybody}, everybody, past(), set(let))},
+		}}.Bound()
+		assert.True(t, q.Many, let)
+		assert.Equal(t, []document.ErrandPage{{Page: page}}, q.Pages)
+		assert.ErrorIs(t, q.Takes(document.ErrandAnswer{Press: document.ErrandLet}), document.ErrErrandAnswer)
+		assert.NoError(t, q.Takes(document.ErrandAnswer{Press: document.ErrandStartOver}))
 	}
 
 	// Bob read the page by a team when the owner was asked, so they were

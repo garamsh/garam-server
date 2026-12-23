@@ -215,13 +215,17 @@ type ErrandStore interface {
 	// for one the owner may not read: it is asked for all the same, with
 	// nobody named.
 	AskOwner(ctx context.Context, org grn.GRN, q ErrandQuestion, readers *ErrandAsked) error
+	// ReadErrandQuestions gives the errand of each of tasks what its
+	// owner was asked last.
+	ReadErrandQuestions(ctx context.Context, org grn.GRN, tasks []TaskPage) error
 	// ErrandQuestion answers a question of an errand.
 	ErrandQuestion(ctx context.Context, e Errand, id string) (ErrandQuestion, error)
 	// AnswerOwner keeps the owner's one answer to a question of their
 	// errand, which waits for its PC again. What it lets the bot do is
-	// what the question named and no more. Whether the owner may read a
-	// page they let the bot read, the caller asks first.
-	AnswerOwner(ctx context.Context, e Errand, question string, a ErrandAnswer) error
+	// what the question named and no more. Whether the owner may read
+	// the pages of what they let, the caller asks first. session is the
+	// one they answer in.
+	AnswerOwner(ctx context.Context, e Errand, question, session string, a ErrandAnswer) error
 	// ReadOnErrand answers which of the pages ids the run of w may read
 	// by itself: the task's page, those under it that every reader of the
 	// task's page may read and that covered lets through, and those its

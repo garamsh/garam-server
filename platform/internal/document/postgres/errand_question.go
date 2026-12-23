@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -22,6 +24,7 @@ type (
 		Skill      string             `json:"skill,omitempty"`
 		Length     int                `json:"length,omitempty"`
 		HandedBack *handedBackSaid    `json:"handed_back,omitempty"`
+		Many       bool               `json:"many,omitempty"`
 	}
 	errandPageSaid struct {
 		Page    string   `json:"page"`
@@ -45,7 +48,7 @@ func (q *queries) openErrandQuestion(ctx context.Context, org grn.GRN, r db.GetE
 		return document.ErrandQuestion{}, err
 	}
 	out := document.ErrandQuestion{
-		ID: uuidString(r.ID), Kind: s.Kind, Asks: cowork.Question{Text: s.Text}, Skill: s.Skill, Length: s.Length,
+		ID: uuidString(r.ID), Kind: s.Kind, Asks: cowork.Question{Text: s.Text}, Skill: s.Skill, Length: s.Length, Many: s.Many,
 		HandedBack: (*document.ErrandHandBack)(s.HandedBack), Conversation: int(r.Conversation), At: r.At.Time,
 	}
 	for _, b := range s.Buttons {
@@ -65,26 +68,35 @@ func (q *queries) openErrandQuestion(ctx context.Context, org grn.GRN, r db.GetE
 	return out, nil
 }
 
-// readErrandQuestions gives each of errands, by its page, the last
-// question its owner was asked.
-func (q *queries) readErrandQuestions(ctx context.Context, org grn.GRN, errands map[string]*document.Errand) error {
-	if len(errands) == 0 {
+// ReadErrandQuestions implements document.ErrandStore.
+func (s *Store) ReadErrandQuestions(ctx context.Context, org grn.GRN, tasks []document.TaskPage) error {
+	errands := map[string]*document.Errand{}
+	var pages []pgtype.UUID
+	for _, p := range tasks {
+		if p.Errand != nil {
+			errands[p.Errand.Owner+" "+p.Errand.ID] = p.Errand
+			pages = append(pages, mustID(p.Errand.Page))
+		}
+	}
+	if len(pages) == 0 {
 		return nil
 	}
-	pages := make([]pgtype.UUID, 0, len(errands))
-	for page := range errands {
-		pages = append(pages, mustID(page))
-	}
+	q := s.reads()
 	rows, err := q.LastErrandQuestions(ctx, pages)
 	if err != nil {
 		return pgxerr.Classify(err, "read what the errands' owners are asked", nil, nil)
 	}
 	for _, r := range rows {
+		// The page may be on another errand by now.
+		e, same := errands[r.OwnerGrn+" "+uuidString(r.ErrandID)]
+		if !same {
+			continue
+		}
 		asked, err := q.openErrandQuestion(ctx, org, db.GetErrandQuestionRow(r))
 		if err != nil {
 			return err
 		}
-		errands[uuidString(r.NodeID)].Question = &asked
+		e.Question = &asked
 	}
 	return nil
 }
@@ -126,14 +138,19 @@ func (s *Store) AskOwner(ctx context.Context, org grn.GRN, asked document.Errand
 }
 
 // comeToRead names who of the task's page would come to read what is
-// copied from the page about. One that is not there names nobody.
+// copied from the page about. One that is not there names nobody. That
+// the policy service has yet to be told who reads it is the owner's to
+// see and not the bot's, which would learn that the page is there.
 func comeToRead(ctx context.Context, q *queries, org grn.GRN, task string, about *document.ErrandPage, asked document.ErrandAsked) error {
 	page, err := nodeID(about.Page)
 	if err != nil {
 		return nil
 	}
 	pages := []pgtype.UUID{page, mustID(task)}
-	if err := settled(ctx, q, org, pages, asked); err != nil {
+	switch err := settled(ctx, q, org, pages, asked); {
+	case errors.Is(err, document.ErrErrandReadMore):
+		asked = document.ErrandAsked{}
+	case err != nil:
 		return err
 	}
 	held, err := errandPages(ctx, q, org, mustID(task), pages)
@@ -154,7 +171,8 @@ func askOwner(ctx context.Context, q *queries, org grn.GRN, w document.ErrandWor
 	if err != nil {
 		return pgxerr.Classify(err, "ask the bot's owner", document.ErrErrandState, nil)
 	}
-	said := errandQuestionSaid{Kind: asked.Kind, Text: asked.Asks.Text, Skill: asked.Skill, Length: asked.Length, HandedBack: (*handedBackSaid)(asked.HandedBack)}
+	asked = asked.Bound()
+	said := errandQuestionSaid{Many: asked.Many, Kind: asked.Kind, Text: asked.Asks.Text, Skill: asked.Skill, Length: asked.Length, HandedBack: (*handedBackSaid)(asked.HandedBack)}
 	for _, b := range asked.Asks.Buttons {
 		said.Buttons = append(said.Buttons, buttonSaid(b))
 	}
@@ -180,7 +198,11 @@ func askOwner(ctx context.Context, q *queries, org grn.GRN, w document.ErrandWor
 }
 
 // AnswerOwner implements document.ErrandStore.
-func (s *Store) AnswerOwner(ctx context.Context, e document.Errand, question string, a document.ErrandAnswer) error {
+func (s *Store) AnswerOwner(ctx context.Context, e document.Errand, question, session string, a document.ErrandAnswer) error {
+	by, err := nodeID(session)
+	if err != nil {
+		return errorx.New(errorx.KindUnauthenticated, "no session")
+	}
 	return s.tx(ctx, e.Org, "answer the bot", func(q *queries) error {
 		if err := errandsOn(ctx, q, e.Org); err != nil {
 			return err
@@ -223,7 +245,7 @@ func (s *Store) AnswerOwner(ctx context.Context, e document.Errand, question str
 			return pgxerr.Classify(err, "keep the answer", nil, document.ErrAnswered)
 		}
 		if a.Press == document.ErrandLet {
-			if err := letPages(ctx, q, e, asked); err != nil {
+			if err := letPages(ctx, q, e, asked, by); err != nil {
 				return err
 			}
 		}
@@ -235,26 +257,27 @@ func (s *Store) AnswerOwner(ctx context.Context, e document.Errand, question str
 }
 
 // letPages lets the errand have the pages asked named, for the readers
-// it named: a page the bot asked to read has to be there still.
-func letPages(ctx context.Context, q *queries, e document.Errand, asked document.ErrandQuestion) error {
+// it named, where each is there still. session is the owner's.
+func letPages(ctx context.Context, q *queries, e document.Errand, asked document.ErrandQuestion, session pgtype.UUID) error {
+	pages := make([]pgtype.UUID, 0, len(asked.Pages))
 	for _, p := range asked.Pages {
 		page, err := nodeID(p.Page)
 		if err != nil {
 			return document.ErrUnknownNode
 		}
-		opens := asked.Kind == document.ErrandAsksRead
-		if opens {
-			held, err := errandPages(ctx, q, e.Org, mustID(e.Page), []pgtype.UUID{page})
-			if err != nil {
-				return err
-			}
-			if len(held) == 0 {
-				return document.ErrUnknownNode
-			}
+		pages = append(pages, page)
+	}
+	held, err := errandPages(ctx, q, e.Org, mustID(e.Page), pages)
+	if err != nil {
+		return err
+	}
+	for i, p := range asked.Pages {
+		if _, there := held[uuidString(pages[i])]; !there {
+			return document.ErrUnknownNode
 		}
 		if err := q.LetErrandPage(ctx, db.LetErrandPageParams{
-			OwnerGrn: e.Owner, ErrandID: mustID(e.ID), QuestionID: mustID(asked.ID), PageID: page,
-			Conversation: int32(asked.Conversation), Opens: opens, Readers: append([]string{}, p.Readers...),
+			OwnerGrn: e.Owner, ErrandID: mustID(e.ID), QuestionID: mustID(asked.ID), PageID: pages[i], SessionID: session,
+			Conversation: int32(asked.Conversation), Opens: asked.Kind == document.ErrandAsksRead, Readers: append([]string{}, p.Readers...),
 		}); err != nil {
 			return pgxerr.Classify(err, "let the bot have a page", nil, nil)
 		}

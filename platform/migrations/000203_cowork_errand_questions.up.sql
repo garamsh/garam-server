@@ -9,7 +9,8 @@
 -- cowork_errand_pages: a page the owner let the errand have, for the
 --     readers the question named and nobody else. opens is a page the
 --     bot may read by it; the other kind is one it had read, and holds
---     in that conversation alone. A row counts while its errand is live.
+--     in that conversation alone. A row counts while its errand is
+--     live.
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE cowork_errand_questions (
@@ -76,22 +77,9 @@ ALTER TABLE cowork_errands ADD COLUMN start_over boolean NOT NULL DEFAULT false;
 
 -- The audit of what an owner let an errand have, which outlives the
 -- pages: the page, whether the bot may read it by that, and whom it was
--- let be told to. A row with let_page is no change of the errand.
+-- let be told to. A row with let_page is no change of the errand, and
+-- its session is the one its owner answered in.
 ALTER TABLE cowork_errand_events
     ADD COLUMN let_page    uuid,
     ADD COLUMN let_opens   boolean,
     ADD COLUMN let_readers text[];
-
-CREATE FUNCTION cowork_errand_let_recorded() RETURNS trigger
-    LANGUAGE plpgsql
-AS $$
-BEGIN
-    INSERT INTO cowork_errand_events (org_grn, owner_grn, errand_id, node_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
-    SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, e.session_id, NEW.page_id, NEW.opens, NEW.readers
-    FROM cowork_errands e WHERE e.owner_grn = NEW.owner_grn AND e.id = NEW.errand_id;
-    RETURN NULL;
-END
-$$;
-
-CREATE TRIGGER cowork_errand_let AFTER INSERT ON cowork_errand_pages
-    FOR EACH ROW EXECUTE FUNCTION cowork_errand_let_recorded();

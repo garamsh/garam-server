@@ -146,10 +146,8 @@ func (a ErrandAsked) misses(page string, let map[string]bool) []string {
 	switch {
 	case a.Lets[page]:
 		return nil
-	case len(past) == 0 && let[ReadersOrg]:
-		return nil
 	case len(past) == 0:
-		return []string{ReadersOrg}
+		return []string{readersUncounted}
 	}
 	var out []string
 	for _, who := range past {

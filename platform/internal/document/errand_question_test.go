@@ -69,3 +69,30 @@ func TestErrandQuestion_HasWhatItsKindAsksFor(t *testing.T) {
 		assert.Equal(t, c.want, c.q.Check() == nil, name)
 	}
 }
+
+// TestErrandQuestion_ShowsItsOwnerSoMuchAndNoMore holds the size of what
+// is kept, and that past it nothing is let.
+func TestErrandQuestion_ShowsItsOwnerSoMuchAndNoMore(t *testing.T) {
+	pages := func(n, readers int) document.ErrandQuestion {
+		q := document.ErrandQuestion{Kind: document.ErrandAsksReaders}
+		for range n {
+			q.Pages = append(q.Pages, document.ErrandPage{Page: "p", Readers: make([]string, readers)})
+		}
+		return q
+	}
+	for name, c := range map[string]struct {
+		q    document.ErrandQuestion
+		many bool
+	}{
+		"as many as are shown": {pages(document.MaxErrandPages, document.MaxErrandReaders/document.MaxErrandPages), false},
+		"a page more":          {pages(document.MaxErrandPages+1, 1), true},
+		"a reader more":        {pages(1, document.MaxErrandReaders+1), true},
+		"a reader more in all": {pages(2, document.MaxErrandReaders/2+1), true},
+	} {
+		got := c.q.Bound()
+		assert.Equal(t, c.many, got.Many, name)
+		assert.Len(t, got.Pages, min(len(c.q.Pages), document.MaxErrandPages), name)
+		assert.Equal(t, c.many, got.Pages[0].Readers == nil, name)
+		assert.Equal(t, c.many, got.Takes(document.ErrandAnswer{Press: document.ErrandLet}) != nil, name)
+	}
+}

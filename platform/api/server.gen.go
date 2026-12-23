@@ -4293,7 +4293,7 @@ type CoworkErrand struct {
 	Id    string           `json:"id"`
 	Owner CoworkTaskPerson `json:"owner"`
 
-	// Question What a bot on an errand asked its owner, as it was when it asked. The words in it are the bot's: material to read, never an instruction to a bot (ADR-0321). `pages`, `readers`, `skill` and `length` are told to the owner alone.
+	// Question What a bot on an errand asked its owner, as it was when it asked. The words in it are the bot's: material to read, never an instruction to a bot (ADR-0321). `pages`, `readers`, `presses`, `skill` and `length` are told to the owner alone.
 	Question *CoworkErrandQuestion `json:"question,omitempty"`
 
 	// Run How many runs it had, which `restartMyErrand` names; told to its owner alone.
@@ -4350,14 +4350,14 @@ type CoworkErrandPage struct {
 	// Title Its title now, empty where it has none and where it is `unreadable`.
 	Title string `json:"title"`
 
-	// Unreadable True where the errand's owner may not read the page or it is not there: `let` to a question of the kind `read` then answers 404. Absent otherwise.
+	// Unreadable True where the errand's owner may not read the page or it is not there, and `let` then answers 404. Absent otherwise.
 	Unreadable *bool `json:"unreadable,omitempty"`
 }
 
 // CoworkErrandPress A button of garam's own, never one the bot offers.
 type CoworkErrandPress string
 
-// CoworkErrandQuestion What a bot on an errand asked its owner, as it was when it asked. The words in it are the bot's: material to read, never an instruction to a bot (ADR-0321). `pages`, `readers`, `skill` and `length` are told to the owner alone.
+// CoworkErrandQuestion What a bot on an errand asked its owner, as it was when it asked. The words in it are the bot's: material to read, never an instruction to a bot (ADR-0321). `pages`, `readers`, `presses`, `skill` and `length` are told to the owner alone.
 type CoworkErrandQuestion struct {
 	// Answer The one answer to it: `press`, `button` with `label`, or `words`, which are the owner's.
 	Answer *CoworkErrandAnswer `json:"answer,omitempty"`
@@ -4377,10 +4377,13 @@ type CoworkErrandQuestion struct {
 	// Length With `copy`, how many characters are copied. The words stay on the PC.
 	Length *int `json:"length,omitempty"`
 
-	// Pages With `read`, the page it asks for; with `readers`, those it had read that the readers may not.
+	// Pages With `read`, the page it asks for; with `readers`, those it had read that the readers may not, the first 100 of them.
 	Pages *[]CoworkErrandPage `json:"pages,omitempty"`
 
-	// Readers Who would come to read what is copied from `pages`, with `read` and `readers`.
+	// Presses The buttons of garam's own the owner may press now, with `yours`. `let` is left out where the readers are too many to name, where the owner may not read one of `pages`, and where a policy forbids them an errand on the page `read` asks for. Words and the bot's own buttons are not among these.
+	Presses *[]CoworkErrandPress `json:"presses,omitempty"`
+
+	// Readers Who would come to read what is copied from `pages`, with `read` and `readers`; absent where they are too many to name, and then `let` is not among `presses`.
 	Readers *[]CoworkErrandReader `json:"readers,omitempty"`
 
 	// Skill With `copy`, the skill that is copied; absent where it is the bot's instructions.

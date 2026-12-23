@@ -38,6 +38,8 @@ type taskViewer struct {
 	// and titles what the pages their errands ask about are called.
 	inPerson bool
 	titles   map[grn.GRN]string
+	// shut are those a policy forbids the reader errands on.
+	shut map[grn.GRN]bool
 	// errands says of each page whether the reader may have a bot of
 	// theirs do its task.
 	errands map[string]apigen.CoworkMayErrand
@@ -160,6 +162,15 @@ func (s *Server) tasksToAPI(r *http.Request, who *user.User, pages []document.Ta
 	if len(pages) == 0 {
 		return out, nil
 	}
+	byOrg := map[grn.GRN][]document.TaskPage{}
+	for _, p := range pages {
+		byOrg[p.Org] = append(byOrg[p.Org], p)
+	}
+	for o, of := range byOrg {
+		if err := s.cowork.ReadErrandQuestions(r.Context(), o, of); err != nil {
+			return nil, err
+		}
+	}
 	var ids []string
 	orgs, errands, offs := map[grn.GRN]string{}, map[grn.GRN]bool{}, map[grn.GRN]bool{}
 	for _, p := range pages {
@@ -191,7 +202,7 @@ func (s *Server) tasksToAPI(r *http.Request, who *user.User, pages []document.Ta
 	if v.errands, err = s.mayErrands(r, who, pages, offs, v.writes); err != nil {
 		return nil, err
 	}
-	if v.titles, err = s.errandTitles(r, who, pages); err != nil {
+	if v.titles, v.shut, err = s.errandTitles(r, who, pages); err != nil {
 		return nil, err
 	}
 	for _, p := range pages {

@@ -47,6 +47,15 @@ const (
 const (
 	ReadersOrg  = "organization"
 	ReadersLink = "link"
+	// readersUncounted are readers nobody was asked about, each by name.
+	// No owner lets a page be told to them.
+	readersUncounted = "uncounted"
+)
+
+// How much one question shows its owner: pages, and names in all.
+const (
+	MaxErrandPages   = 100
+	MaxErrandReaders = 200
 )
 
 // ErrandPage is a page a question is about, and who would come to read
@@ -72,8 +81,31 @@ type ErrandQuestion struct {
 	HandedBack *ErrandHandBack
 	// Conversation is the one the bot asked in.
 	Conversation int
-	At           time.Time
-	Answer       *ErrandAnswer
+	// Many is whether the pages or their readers are more than the owner
+	// is shown. They are not named then, and nobody lets what they do not
+	// see.
+	Many   bool
+	At     time.Time
+	Answer *ErrandAnswer
+}
+
+// Bound answers q as it is kept: the first of its pages, and their
+// readers where they are few enough to name.
+func (q ErrandQuestion) Bound() ErrandQuestion {
+	names := 0
+	for _, p := range q.Pages {
+		names += len(p.Readers)
+		q.Many = q.Many || slices.Contains(p.Readers, readersUncounted)
+	}
+	if q.Many = q.Many || names > MaxErrandReaders || len(q.Pages) > MaxErrandPages; !q.Many {
+		return q
+	}
+	pages := make([]ErrandPage, 0, min(len(q.Pages), MaxErrandPages))
+	for _, p := range q.Pages[:cap(pages)] {
+		pages = append(pages, ErrandPage{Page: p.Page})
+	}
+	q.Pages = pages
+	return q
 }
 
 // Check refuses a question without what its kind asks for.
@@ -136,7 +168,7 @@ func (q ErrandQuestion) Takes(a ErrandAnswer) error {
 		}
 		return nil
 	}
-	lets := q.Kind == ErrandAsksRead || q.Kind == ErrandAsksReaders || q.Kind == ErrandAsksCopy
+	lets := !q.Many && (q.Kind == ErrandAsksRead || q.Kind == ErrandAsksReaders || q.Kind == ErrandAsksCopy)
 	if a.Button != nil || a.Words != "" ||
 		(a.Press != ErrandLet || !lets) && (a.Press != ErrandStartOver || q.Kind != ErrandAsksReaders) {
 		return ErrErrandAnswer

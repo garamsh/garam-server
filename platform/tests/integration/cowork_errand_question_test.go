@@ -2,6 +2,8 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -34,15 +36,16 @@ func (w runWorld) asksToRead(word document.ErrandWord, page, about string) error
 // asked is what the errand of a page asked its owner last.
 func (w runWorld) asked(page string) document.ErrandQuestion {
 	w.t.Helper()
-	e := w.task(page).Errand
-	require.NotNil(w.t, e)
-	require.NotNil(w.t, e.Question)
-	return *e.Question
+	p := w.task(page)
+	require.NotNil(w.t, p.Errand)
+	require.NoError(w.t, w.store.ReadErrandQuestions(context.Background(), w.w.org, []document.TaskPage{p}))
+	require.NotNil(w.t, p.Errand.Question)
+	return *p.Errand.Question
 }
 
 func (w runWorld) answer(page string, a document.ErrandAnswer) error {
 	w.t.Helper()
-	return w.store.AnswerOwner(context.Background(), *w.task(page).Errand, w.asked(page).ID, a)
+	return w.store.AnswerOwner(context.Background(), *w.task(page).Errand, w.asked(page).ID, w.laptop, a)
 }
 
 // again takes the errand of a page once more, where the policy service
@@ -81,7 +84,7 @@ func TestCoworkErrandQuestion_IsAskedOnceAnsweredOnceAndGoesOn(t *testing.T) {
 
 	other, _, theirs := w.taken()
 	require.NoError(t, w.asks(theirs, other, ask))
-	assert.ErrorIs(t, w.store.AnswerOwner(ctx, *w.task(page).Errand, w.asked(other).ID, document.ErrandAnswer{Words: "x"}), document.ErrUnknownErrandQuestion)
+	assert.ErrorIs(t, w.store.AnswerOwner(ctx, *w.task(page).Errand, w.asked(other).ID, w.laptop, document.ErrandAnswer{Words: "x"}), document.ErrUnknownErrandQuestion)
 	assert.ErrorIs(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandLet}), document.ErrErrandAnswer)
 	assert.Equal(t, cowork.ErrandAsking, w.state(e.ID))
 	stale := *w.task(page).Errand
@@ -89,7 +92,7 @@ func TestCoworkErrandQuestion_IsAskedOnceAnsweredOnceAndGoesOn(t *testing.T) {
 	require.NoError(t, w.answer(page, document.ErrandAnswer{Button: &one}))
 	assert.Equal(t, cowork.ErrandWaiting, w.state(e.ID))
 	assert.Equal(t, &one, w.asked(page).Answer.Button)
-	assert.ErrorIs(t, w.store.AnswerOwner(ctx, stale, got.ID, document.ErrandAnswer{Words: "no"}), document.ErrAnswered)
+	assert.ErrorIs(t, w.store.AnswerOwner(ctx, stale, got.ID, w.laptop, document.ErrandAnswer{Words: "no"}), document.ErrAnswered)
 	run, word := w.again(page)
 	assert.False(t, run.Fresh, "the same conversation goes on")
 	assert.Equal(t, 2, run.Errand.Runs)
@@ -99,7 +102,7 @@ func TestCoworkErrandQuestion_IsAskedOnceAnsweredOnceAndGoesOn(t *testing.T) {
 	assert.Equal(t, &document.ErrandHandBack{Left: "all", Why: "no key"}, back.HandedBack)
 	held := *w.task(page).Errand
 	require.NoError(t, w.store.ReleaseErrand(ctx, w.w.org, w.bob, page))
-	assert.ErrorIs(t, w.store.AnswerOwner(ctx, held, back.ID, document.ErrandAnswer{Words: "go on"}), document.ErrErrandOver)
+	assert.ErrorIs(t, w.store.AnswerOwner(ctx, held, back.ID, w.laptop, document.ErrandAnswer{Words: "go on"}), document.ErrErrandOver)
 }
 
 // TestCoworkErrandLets_APageIsReadForTheReadersShownAndNoLonger holds
@@ -153,12 +156,13 @@ func TestCoworkErrandLets_APageIsReadForTheReadersShownAndNoLonger(t *testing.T)
 	assert.Equal(t, []string{secret + " true " + cy, secret + " false " + dee}, w.letRecords(e.ID))
 }
 
-// letRecords are the errand's lets as its audit has them.
+// letRecords are the errand's lets as its audit has them, given in the
+// session they were answered in and not the run's.
 func (w runWorld) letRecords(errand string) []string {
 	w.t.Helper()
 	rows, err := w.w.pool.Query(context.Background(),
 		`SELECT let_page || ' ' || let_opens || ' ' || array_to_string(let_readers, ',') FROM cowork_errand_events
-		 WHERE owner_grn = $1 AND errand_id = $2 AND let_page IS NOT NULL AND session_id IS NOT NULL ORDER BY id`, w.bob, errand)
+		 WHERE owner_grn = $1 AND errand_id = $2 AND let_page IS NOT NULL AND session_id = $3 ORDER BY id`, w.bob, errand, w.laptop)
 	require.NoError(w.t, err)
 	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(w.t, err)
@@ -248,4 +252,143 @@ func TestCoworkErrandQuestion_IsHeldToWhatWasRead(t *testing.T) {
 	got := w.asked(page)
 	assert.Equal(t, document.ErrandAsksReaders, got.Kind)
 	assert.Empty(t, got.Asks.Text)
+}
+
+// TestCoworkErrandQuestion_OneOfTwoAnswersIsKept has the owner answer
+// the same question twice at once.
+func TestCoworkErrandQuestion_OneOfTwoAnswersIsKept(t *testing.T) {
+	w := newRunWorld(t, "errand-answers-race")
+	for i := range 5 {
+		page, e, word := w.taken()
+		require.NoError(t, w.asks(word, page, document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{Text: "Which?"}}))
+		held, id := *w.task(page).Errand, w.asked(page).ID
+		out := make(chan error, 2)
+		for n := range 2 {
+			go func() {
+				out <- w.store.AnswerOwner(context.Background(), held, id, w.laptop, document.ErrandAnswer{Words: strconv.Itoa(n)})
+			}()
+		}
+		first, second := <-out, <-out
+		if first != nil {
+			first, second = second, first
+		}
+		require.NoError(t, first, "round %d", i)
+		require.ErrorIs(t, second, document.ErrAnswered, "round %d", i)
+		assert.Equal(t, cowork.ErrandWaiting, w.state(e.ID))
+	}
+}
+
+// TestCoworkErrandQuestion_AnAnswerBringsBackNothingThatEnds has the
+// owner answer while the errand ends in each way a person ends it. The
+// errand is over whichever comes first, and what was let goes with it.
+func TestCoworkErrandQuestion_AnAnswerBringsBackNothingThatEnds(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-answer-ends")
+	secret := w.child(w.page.ID, "Secret")
+	move := func(page string, step document.TaskStep) error {
+		step.Over = w.task(page).Last.ID
+		return w.store.MoveTask(ctx, w.w.org, w.bob, page, step)
+	}
+	for name, end := range map[string]func(page string) error{
+		"taken back":        func(page string) error { return w.store.ReleaseErrand(ctx, w.w.org, w.bob, page) },
+		"done":              func(page string) error { return move(page, document.TaskStep{Move: cowork.MoveFinish}) },
+		"given to somebody": func(page string) error { return move(page, document.TaskStep{Move: cowork.MoveAssign, To: w.ada}) },
+	} {
+		for i := range 4 {
+			round := fmt.Sprintf("%s, round %d", name, i)
+			page, e, word := w.taken()
+			require.NoError(t, w.asksToRead(word, page, secret))
+			held, id := *w.task(page).Errand, w.asked(page).ID
+			answered := make(chan error, 1)
+			go func() {
+				answered <- w.store.AnswerOwner(ctx, held, id, w.laptop, document.ErrandAnswer{Press: document.ErrandLet})
+			}()
+			require.NoError(t, end(page), round)
+			if err := <-answered; err != nil {
+				assert.ErrorIs(t, err, document.ErrErrandOver, round)
+			}
+			assert.Equal(t, cowork.ErrandOver, w.state(e.ID), round)
+			assert.Error(t, w.hear(word), round)
+			_, err := w.take(e, w.desk, runKey("c"))
+			assert.Error(t, err, "%s: no run begins", round)
+		}
+	}
+}
+
+// TestCoworkErrandQuestion_ReadersTooManyToNameAreLetByNobody holds
+// that an owner lets nobody have a page whom they were not shown.
+func TestCoworkErrandQuestion_ReadersTooManyToNameAreLetByNobody(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-many")
+	secret := w.child(w.page.ID, "Secret")
+	many := &document.ErrandAsked{Lets: map[string]bool{secret: false}}
+
+	page, _, word := w.taken()
+	ask := document.ErrandQuestion{Kind: document.ErrandAsksRead, Asks: cowork.Question{Text: "May I?"}, Pages: []document.ErrandPage{{Page: secret}}}
+	require.NoError(t, w.under(word, page, page).AskOwner(ctx, w.w.org, ask, many))
+	got := w.asked(page)
+	assert.True(t, got.Many)
+	assert.Equal(t, []document.ErrandPage{{Page: secret}}, got.Pages)
+	assert.ErrorIs(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandLet}), document.ErrErrandAnswer)
+	require.NoError(t, w.answer(page, document.ErrandAnswer{Words: "no"}))
+
+	// The same of what it had read, where the organization came to have
+	// more than are asked about.
+	page, _, word = w.taken()
+	under := w.child(page, "Notes")
+	w.read(word, under)
+	write := w.store.Under(document.ErrandWrite{Word: word, Target: page, Asked: document.ErrandAsked{Lets: map[string]bool{under: false}}})
+	err := write.MoveTask(ctx, w.w.org, w.bob, page, document.TaskStep{Move: cowork.MoveProgress, Over: w.task(page).Last.ID, Note: "half"})
+	require.ErrorIs(t, err, document.ErrErrandReaders)
+	assert.True(t, w.asked(page).Many)
+	assert.ErrorIs(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandLet}), document.ErrErrandAnswer)
+	require.NoError(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandStartOver}))
+	run, _ := w.again(page)
+	assert.True(t, run.Fresh)
+}
+
+// TestCoworkErrandQuestion_AnUnsettledPageIsAskedForAllTheSame holds
+// that a bot is not told that the policy service lags behind a page,
+// which would say that its owner reads it.
+func TestCoworkErrandQuestion_AnUnsettledPageIsAskedForAllTheSame(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-unsettled")
+	secret := w.child(w.page.ID, "Secret")
+	page, _, word := w.taken()
+	ask := document.ErrandQuestion{Kind: document.ErrandAsksRead, Asks: cowork.Question{Text: "May I?"}, Pages: []document.ErrandPage{{Page: secret}}}
+	require.NoError(t, w.under(word, page, page).AskOwner(ctx, w.w.org, ask, &document.ErrandAsked{Lets: map[string]bool{secret: true}, Stamp: "of before"}))
+	assert.True(t, w.asked(page).Many)
+}
+
+// TestCoworkErrandLets_WhatIsGoneIsLetToNobody holds that a page the
+// bot had read has to be there for the owner to let more have it.
+func TestCoworkErrandLets_WhatIsGoneIsLetToNobody(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-gone")
+	page, _, word := w.taken()
+	under := w.child(page, "Notes")
+	w.read(word, under)
+	w.listed(under, w.ada, w.bob)
+	require.ErrorIs(t, w.progress(word, page), document.ErrErrandReaders)
+	_, err := w.w.pool.Exec(ctx, `DELETE FROM cowork_nodes WHERE id = $1`, under)
+	require.NoError(t, err)
+	assert.ErrorIs(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandLet}), document.ErrUnknownNode)
+	require.NoError(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandStartOver}))
+}
+
+// TestCoworkErrandQuestion_ATaskIsToldOfItsOwnErrandsQuestionAlone has a
+// list read a task's errand, and another errand ask on that page before
+// the list reads what is asked.
+func TestCoworkErrandQuestion_ATaskIsToldOfItsOwnErrandsQuestionAlone(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-other-question")
+	page, _, _ := w.taken()
+	read := w.task(page)
+	require.NoError(t, w.store.ReleaseErrand(ctx, w.w.org, w.bob, page))
+	require.NoError(t, w.assign(page, w.draft(page, w.scout)))
+	_, word := w.again(page)
+	require.NoError(t, w.asks(word, page, document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{Text: "Which?"}}))
+	require.NoError(t, w.store.ReadErrandQuestions(ctx, w.w.org, []document.TaskPage{read}))
+	assert.Nil(t, read.Errand.Question)
+	assert.Equal(t, "Which?", w.asked(page).Asks.Text, "control")
 }

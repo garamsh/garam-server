@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -40,7 +41,7 @@ func (s *botCowork) ErrandQuestion(_ context.Context, e document.Errand, id stri
 	return document.ErrandQuestion{}, document.ErrUnknownErrandQuestion
 }
 
-func (s *botCowork) AnswerOwner(_ context.Context, e document.Errand, _ string, a document.ErrandAnswer) error {
+func (s *botCowork) AnswerOwner(_ context.Context, e document.Errand, _, _ string, a document.ErrandAnswer) error {
 	held := s.errands[e.Page]
 	if held.Question.Answer != nil {
 		return document.ErrAnswered
@@ -57,6 +58,10 @@ func (s *botCowork) PageTitles(_ context.Context, _ grn.GRN, ids []string) (map[
 		}
 	}
 	return out, nil
+}
+
+func (*botCowork) ReadErrandQuestions(context.Context, grn.GRN, []document.TaskPage) error {
+	return nil
 }
 
 // asking has the errand ask its owner q.
@@ -92,6 +97,13 @@ func TestErrandAsk_ThatAPageIsNotTheOwnersIsToldToNoBot(t *testing.T) {
 		assert.Equal(t, page == e.other, e.store.run.asked[0].readers != nil, name)
 	}
 	assert.Equal(t, 3, e.store.writes, "each is counted as a bot's write")
+	e.policies.down = errorx.New(errorx.KindUnavailable, "down")
+	e.store.run.asked = nil
+	assert.Equal(t, http.StatusNoContent, ask(e.other).Code, "nor that the policy service does not say who would read it")
+	require.Len(t, e.store.run.asked, 1)
+	assert.Equal(t, &document.ErrandAsked{}, e.store.run.asked[0].readers)
+	e.policies.down, e.store.run.asked = nil, nil
+	require.Equal(t, http.StatusNoContent, ask(e.other).Code)
 
 	for name, body := range map[string]string{
 		"garam's own kind": `{"kind":"readers"}`, "a kind nobody knows": `{"kind":"all","text":"May I?"}`,
@@ -156,6 +168,10 @@ func TestErrandAnswer_LetsWhatTheOwnerMayReadThemself(t *testing.T) {
 	e.f.probe = func(q policydecision.Question) bool { return q.Action != org.ActionDocumentRead || q.Resource != about }
 	unread := e.says(t, path, `{"press":"let"}`, e.f.member)
 	assert.Equal(t, http.StatusNotFound, unread.Code)
+	path = e.asking(document.ErrandQuestion{Kind: document.ErrandAsksReaders, Pages: []document.ErrandPage{{Page: e.page}, {Page: e.other}}})
+	assert.Equal(t, http.StatusNotFound, e.says(t, path, `{"press":"let"}`, e.f.member).Code, "nor is more told of one they may not read")
+	require.Equal(t, http.StatusOK, e.says(t, path, `{"press":"start_over"}`, e.f.member).Code)
+	path = ask(e.other)
 	e.f.probe = nil
 	e.f.allowed[permission{member, org.ActionDocumentErrand}] = false
 	e.f.grants = func(q policydecision.Question) bool {
@@ -252,6 +268,56 @@ func TestErrandQuestion_ThePagesAndTheirReadersAreToldToTheOwnerAlone(t *testing
 	require.NotNil(t, bots.Errand.Question.Answer, "control: it reads the answer")
 	assert.Equal(t, "no", *bots.Errand.Question.Answer.Words)
 	assert.Equal(t, apigen.CoworkMayErrandNotAssignee, *bots.MayErrand)
+}
+
+// TestErrandQuestion_SaysWhatItsOwnerMayPressNow holds that no button is
+// offered that is then refused.
+func TestErrandQuestion_SaysWhatItsOwnerMayPressNow(t *testing.T) {
+	e := newErrandFixture(t)
+	member := userGRNOf("member-sub")
+	other, task := docGRN(e.f.slug, e.other), docGRN(e.f.slug, e.page)
+	on := []document.ErrandPage{{Page: e.other, Readers: []string{document.ReadersLink}}}
+	type presses = []apigen.CoworkErrandPress
+	let, both, over, none := presses{"let"}, presses{"let", "start_over"}, presses{"start_over"}, presses{}
+	hides := func(action string, page grn.GRN) func(policydecision.Question) bool {
+		return func(q policydecision.Question) bool {
+			return q.Subject != member || q.Action != action || q.Resource != page
+		}
+	}
+	for name, c := range map[string]struct {
+		q     document.ErrandQuestion
+		probe func(policydecision.Question) bool
+		want  presses
+	}{
+		"a page":                         {document.ErrandQuestion{Kind: document.ErrandAsksRead, Pages: on}, nil, let},
+		"a page they may not read":       {document.ErrandQuestion{Kind: document.ErrandAsksRead, Pages: on}, hides(org.ActionDocumentRead, other), none},
+		"a page errands are forbidden":   {document.ErrandQuestion{Kind: document.ErrandAsksRead, Pages: on}, hides(org.ActionDocumentErrand, other), none},
+		"a page for too many":            {document.ErrandQuestion{Kind: document.ErrandAsksRead, Pages: on, Many: true}, nil, none},
+		"readers":                        {document.ErrandQuestion{Kind: document.ErrandAsksReaders, Pages: on}, nil, both},
+		"readers of one they lost":       {document.ErrandQuestion{Kind: document.ErrandAsksReaders, Pages: on}, hides(org.ActionDocumentRead, other), over},
+		"too many readers":               {document.ErrandQuestion{Kind: document.ErrandAsksReaders, Pages: on, Many: true}, nil, over},
+		"a copy":                         {document.ErrandQuestion{Kind: document.ErrandAsksCopy, Length: 3}, nil, let},
+		"a question":                     {document.ErrandQuestion{Kind: document.ErrandAsksQuestion, Asks: cowork.Question{Text: "Which?"}}, nil, none},
+		"nothing, where errands are not": {document.ErrandQuestion{Kind: document.ErrandAsksCopy, Length: 3}, hides(org.ActionDocumentErrand, task), nil},
+		"nothing, where they write not":  {document.ErrandQuestion{Kind: document.ErrandAsksCopy, Length: 3}, hides(org.ActionDocumentWrite, task), nil},
+	} {
+		e.asking(c.q)
+		e.f.probe = c.probe
+		got := *e.f.task(t, "GET", "/cowork/pages/"+e.page+"/task", "", e.f.member, http.StatusOK).Errand.Question
+		assert.Equal(t, c.want != nil, got.Yours, name)
+		if c.want == nil {
+			assert.Nil(t, got.Presses, name)
+			continue
+		}
+		require.NotNil(t, got.Presses, name)
+		assert.Equal(t, c.want, *got.Presses, name)
+		assert.Equal(t, len(c.q.Pages) > 0 && !c.q.Many, got.Readers != nil, name)
+	}
+	e.f.probe = nil
+	theirs := e.f.task(t, "GET", "/cowork/pages/"+e.page+"/task", "", e.f.member, http.StatusOK)
+	require.NotNil(t, theirs.Errand)
+	e.f.allowed[permission{userGRNOf("reader-sub"), org.ActionDocumentRead}] = true
+	assert.Nil(t, e.f.task(t, "GET", "/cowork/pages/"+e.page+"/task", "", e.f.reader, http.StatusOK).Errand.Question.Presses, "another reader")
 }
 
 // TestTask_SaysWhetherTheReaderMayHaveABotDoIt holds `mayErrand` and

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
 	"slices"
 
@@ -92,9 +93,14 @@ func (s *Server) askOwner(w http.ResponseWriter, r *http.Request, body any, ques
 		if !reads {
 			return to.AskOwner(r.Context(), c.org, q, nil)
 		}
+		// An error here would tell the bot that the page is one its
+		// owner reads. The owner is asked, and shown that who else would
+		// read it is not known.
 		asked, err := s.readersCovered(r, c.org, page, []string{q.Pages[0].Page})
 		if err != nil {
-			return err
+			slog.WarnContext(r.Context(), "who would read a page an errand asks for is not known",
+				slog.String("errand", c.user.Errand.ID), slog.String("error", err.Error()))
+			asked = document.ErrandAsked{}
 		}
 		return to.AskOwner(r.Context(), c.org, q, &asked)
 	})
@@ -124,7 +130,7 @@ func (s *Server) runCaller(r *http.Request) (*caller, error) {
 // AnswerErrandQuestion keeps the caller's answer to what their bot
 // asked.
 func (s *Server) AnswerErrandQuestion(w http.ResponseWriter, r *http.Request, id apigen.ErrandId, question apigen.QuestionId) {
-	_, e, err := s.myErrand(r, id)
+	current, e, err := s.myErrand(r, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -160,34 +166,38 @@ func (s *Server) AnswerErrandQuestion(w http.ResponseWriter, r *http.Request, id
 		writeError(w, err)
 		return
 	}
-	if a.Press == document.ErrandLet && asked.Kind == document.ErrandAsksRead {
-		if err := s.mayLetRead(r, c, asked.Pages[0].Page); err != nil {
+	if a.Press == document.ErrandLet {
+		if err := s.mayLet(r, c, asked); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
-	if err := s.cowork.AnswerOwner(r.Context(), e, asked.ID, a); err != nil {
+	if err := s.cowork.AnswerOwner(r.Context(), e, asked.ID, current.session.ID, a); err != nil {
 		writeError(w, err)
 		return
 	}
 	s.writeTask(w, r, c, http.StatusOK, e.Page)
 }
 
-// mayLetRead refuses to let a bot read the page id where the caller may
-// not, which is answered as one that is not there, or where a policy
-// forbids them errands on it.
-func (s *Server) mayLetRead(r *http.Request, c *caller, id string) error {
-	page, err := documentGRN(c.org, id)
-	if err != nil {
-		return document.ErrUnknownNode
+// mayLet refuses to let a bot have the pages of q where the caller may
+// not read each, which is answered as one that is not there, or where a
+// policy forbids them errands on a page the bot asks to read.
+func (s *Server) mayLet(r *http.Request, c *caller, q document.ErrandQuestion) error {
+	for _, p := range q.Pages {
+		if _, err := documentGRN(c.org, p.Page); err != nil {
+			return document.ErrUnknownNode
+		}
 	}
-	switch reads, err := s.reads(r.Context(), c.user.GRN, page); {
+	reads, err := visible(s, r, c, org.ActionDocumentRead, q.Pages, func(p document.ErrandPage) grn.GRN { return docOf(c.org, p.Page) })
+	switch {
 	case err != nil:
 		return err
-	case !reads:
+	case len(reads) < len(q.Pages):
 		return document.ErrUnknownNode
+	case q.Kind != document.ErrandAsksRead:
+		return nil
 	}
-	return s.mayErrand(r, c, id)
+	return s.mayErrand(r, c, q.Pages[0].Page)
 }
 
 // errandAnswerOf reads an answer, which is exactly one of its three.
@@ -226,7 +236,7 @@ func (v taskViewer) errandQuestion(e document.Errand) *apigen.CoworkErrandQuesti
 	owns := v.ownsErrand(e)
 	out := &apigen.CoworkErrandQuestion{
 		Id: q.ID, Kind: apigen.CoworkErrandQuestionKind(q.Kind), Text: optional(q.Asks.Text), By: coworkPerson(e.Bot, e.BotName), At: q.At,
-		Yours: owns && q.Answer == nil && e.State == cowork.ErrandAsking,
+		Yours: owns && q.Answer == nil && e.State == cowork.ErrandAsking && v.errands[e.Page] == apigen.CoworkMayErrandYes,
 	}
 	if q.Kind == document.ErrandAsksQuestion {
 		buttons := buttonsToAPI(q.Asks.Buttons)
@@ -252,6 +262,10 @@ func (v taskViewer) errandQuestion(e document.Errand) *apigen.CoworkErrandQuesti
 	if q.Length > 0 {
 		out.Length = &q.Length
 	}
+	if out.Yours {
+		presses := v.presses(e)
+		out.Presses = &presses
+	}
 	if len(q.Pages) > 0 {
 		pages := make([]apigen.CoworkErrandPage, 0, len(q.Pages))
 		for _, p := range q.Pages {
@@ -262,11 +276,34 @@ func (v taskViewer) errandQuestion(e document.Errand) *apigen.CoworkErrandQuesti
 			}
 			pages = append(pages, page)
 		}
+		out.Pages = &pages
+	}
+	if len(q.Pages) > 0 && !q.Many {
 		readers := []apigen.CoworkErrandReader{}
 		for _, who := range readersOf(*q) {
 			readers = append(readers, v.errandReader(who))
 		}
-		out.Pages, out.Readers = &pages, &readers
+		out.Readers = &readers
+	}
+	return out
+}
+
+// presses are the buttons of garam's own that the owner of e may answer
+// its question with now.
+func (v taskViewer) presses(e document.Errand) []apigen.CoworkErrandPress {
+	out := []apigen.CoworkErrandPress{}
+	q := *e.Question
+	lets := q.Takes(document.ErrandAnswer{Press: document.ErrandLet}) == nil
+	for _, p := range q.Pages {
+		page := docOf(e.Org, p.Page)
+		_, reads := v.titles[page]
+		lets = lets && reads && (q.Kind != document.ErrandAsksRead || !v.shut[page])
+	}
+	if lets {
+		out = append(out, apigen.CoworkErrandLet)
+	}
+	if q.Takes(document.ErrandAnswer{Press: document.ErrandStartOver}) == nil {
+		out = append(out, apigen.CoworkErrandStartOver)
 	}
 	return out
 }
@@ -296,12 +333,15 @@ func (v taskViewer) errandReader(who string) apigen.CoworkErrandReader {
 }
 
 // errandTitles answers the titles of the pages the errands' owner who
-// is asked about, but for one they may not read any more.
-func (s *Server) errandTitles(r *http.Request, who *user.User, tasks []document.TaskPage) (map[grn.GRN]string, error) {
+// is asked about, but for one they may not read any more, and which of
+// those the bot asks to read a policy forbids them errands on.
+func (s *Server) errandTitles(r *http.Request, who *user.User, tasks []document.TaskPage) (map[grn.GRN]string, map[grn.GRN]bool, error) {
 	type about struct {
 		org  grn.GRN
 		page string
+		read bool
 	}
+	pageOf := func(a about) grn.GRN { return docOf(a.org, a.page) }
 	var asked []about
 	for _, p := range tasks {
 		if p.Errand == nil || p.Errand.Question == nil || !who.InPerson() || p.Errand.Owner != who.GRN.String() {
@@ -309,32 +349,43 @@ func (s *Server) errandTitles(r *http.Request, who *user.User, tasks []document.
 		}
 		for _, q := range p.Errand.Question.Pages {
 			if _, err := documentGRN(p.Org, q.Page); err == nil {
-				asked = append(asked, about{p.Org, q.Page})
+				asked = append(asked, about{p.Org, q.Page, p.Errand.Question.Kind == document.ErrandAsksRead})
 			}
 		}
 	}
 	out := map[grn.GRN]string{}
 	if len(asked) == 0 {
-		return out, nil
+		return out, nil, nil
 	}
-	reads, err := visible(s, r, &caller{user: who}, org.ActionDocumentRead, asked, func(a about) grn.GRN { return docOf(a.org, a.page) })
+	reads, err := visible(s, r, &caller{user: who}, org.ActionDocumentRead, asked, pageOf)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	byOrg := map[grn.GRN][]string{}
+	byOrg, shut := map[grn.GRN][]string{}, map[grn.GRN]bool{}
+	var opens []about
 	for _, a := range reads {
 		byOrg[a.org] = append(byOrg[a.org], a.page)
+		if a.read {
+			opens, shut[pageOf(a)] = append(opens, a), true
+		}
+	}
+	may, err := visible(s, r, &caller{user: who}, org.ActionDocumentErrand, opens, pageOf)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, a := range may {
+		delete(shut, pageOf(a))
 	}
 	for o, ids := range byOrg {
 		titles, err := s.cowork.PageTitles(r.Context(), o, ids)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for id, title := range titles {
 			out[docOf(o, id)] = title
 		}
 	}
-	return out, nil
+	return out, shut, nil
 }
 
 // mayErrands answers of each of tasks, by its page, whether who may

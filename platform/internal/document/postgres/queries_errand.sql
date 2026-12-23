@@ -248,7 +248,7 @@ VALUES (@id, @node_id, @owner_grn, @errand_id, @conversation, @said, @key_versio
 
 -- name: LastErrandQuestions :many
 -- The last question of each live errand on the pages, with its answer.
-SELECT q.id, q.node_id, q.conversation, q.at, q.said, q.key_version,
+SELECT q.id, q.node_id, q.owner_grn, q.errand_id, q.conversation, q.at, q.said, q.key_version,
        a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM cowork_errands e
 CROSS JOIN LATERAL (
@@ -258,7 +258,7 @@ LEFT JOIN cowork_errand_answers a ON a.node_id = q.node_id AND a.question_id = q
 WHERE e.node_id = ANY(@nodes::uuid[]) AND e.state <> 'over';
 
 -- name: GetErrandQuestion :one
-SELECT q.id, q.node_id, q.conversation, q.at, q.said, q.key_version,
+SELECT q.id, q.node_id, q.owner_grn, q.errand_id, q.conversation, q.at, q.said, q.key_version,
        a.at AS answer_at, a.said AS answer_said, a.key_version AS answer_key_version
 FROM cowork_errand_questions q
 LEFT JOIN cowork_errand_answers a ON a.node_id = q.node_id AND a.question_id = q.id
@@ -269,8 +269,15 @@ INSERT INTO cowork_errand_answers (node_id, question_id, said, key_version)
 VALUES (@node_id, @question_id, @said, @key_version);
 
 -- name: LetErrandPage :exec
-INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
-VALUES (@owner_grn, @errand_id, @question_id, @page_id, @conversation, @opens, @readers::text[]);
+-- The session is the owner's that let it, and the audit's alone.
+WITH let AS (
+    INSERT INTO cowork_errand_pages (owner_grn, errand_id, question_id, page_id, conversation, opens, readers)
+    VALUES (@owner_grn, @errand_id, @question_id, @page_id, @conversation, @opens, @readers::text[])
+    RETURNING *
+)
+INSERT INTO cowork_errand_events (org_grn, owner_grn, errand_id, node_id, bot_grn, state, run, session_id, let_page, let_opens, let_readers)
+SELECT e.org_grn, e.owner_grn, e.id, e.node_id, e.bot_grn, e.state, e.runs, @session_id::uuid, let.page_id, let.opens, let.readers
+FROM let JOIN cowork_errands e ON e.owner_grn = let.owner_grn AND e.id = let.errand_id;
 
 -- name: ErrandLets :many
 -- What the owner let a live errand have, in the conversation.
