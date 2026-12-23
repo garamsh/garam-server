@@ -221,6 +221,7 @@ export {
   lookupCoworkPageTree,
   lookupCoworkPeople,
   lookupCoworkPinnedPages,
+  lookupCoworkRecentPages,
   lookupCoworkRoomMessages,
   lookupCoworkRootPages,
   lookupCoworkTeams,

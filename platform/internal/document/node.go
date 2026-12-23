@@ -301,6 +301,10 @@ type NodeStore interface {
 	// AllChildren answers every child of parent outside the trash, with
 	// no body, for a view to filter and sort.
 	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
+	// Recent answers the pages that changed last, with no body, after the
+	// cursor: none in the trash or the bots' memory, and no task or file
+	// under a page.
+	Recent(ctx context.Context, org grn.GRN, after Cursor, limit int) ([]Node, error)
 	// Trash answers the pages in the trash whose parent is not, and none
 	// of the bots' memory, which has no trash.
 	Trash(ctx context.Context, org grn.GRN) ([]Node, error)

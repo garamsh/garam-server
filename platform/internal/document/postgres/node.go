@@ -502,6 +502,25 @@ func (s *Store) AllChildren(ctx context.Context, org grn.GRN, parent string) ([]
 	}
 }
 
+// Recent implements document.NodeStore.
+func (s *Store) Recent(ctx context.Context, org grn.GRN, after document.Cursor, limit int) ([]document.Node, error) {
+	afterID := zeroID
+	if after.ID != "" {
+		var err error
+		if afterID, err = nodeID(after.ID); err != nil {
+			return nil, err
+		}
+	}
+	q := s.reads()
+	rows, err := q.ListRecentPages(ctx, db.ListRecentPagesParams{
+		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(limit),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the latest pages", nil, nil)
+	}
+	return openNodes(ctx, q, org, rows, func(r db.ListRecentPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
+}
+
 // Trash implements document.NodeStore.
 func (s *Store) Trash(ctx context.Context, org grn.GRN) ([]document.Node, error) {
 	var out []document.Node

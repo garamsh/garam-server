@@ -96,7 +96,7 @@ describe("tasks in Cowork", () => {
         const url = new URL(request.url);
         if (/\/(page-tree|pages)$/.test(url.pathname)) {
           asked.push(
-            `${url.pathname.split("/").at(-1)} ${url.searchParams.get("withoutTasks")}`,
+            `${url.pathname.split("/").at(-1)} ${url.searchParams.get("withoutTasks") ?? url.searchParams.get("recent")}`,
           );
         }
       }),
@@ -109,6 +109,8 @@ describe("tasks in Cowork", () => {
     expect(asked.sort()).toEqual([
       "page-tree true",
       "pages true",
+      "pages true",
+      // The home's list of what changed last holds no task by itself.
       "pages true",
     ]);
   });

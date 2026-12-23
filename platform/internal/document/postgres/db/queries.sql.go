@@ -2643,6 +2643,138 @@ func (q *Queries) ListPageTree(ctx context.Context, arg ListPageTreeParams) ([]L
 	return items, nil
 }
 
+const listRecentPages = `-- name: ListRecentPages :many
+WITH RECURSIVE out_of_it AS (
+    (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = $1 AND m.reserved = 'memory'
+     UNION ALL
+     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE c.org_grn = $1
+     UNION ALL
+     SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.kind = 'file' AND c.parent_id IS NOT NULL)
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
+)
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
+WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.reserved = ''
+  AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
+       OR (n.changed_at, n.id) < ($3::timestamptz, $2::uuid))
+  AND NOT EXISTS (SELECT 1 FROM out_of_it o WHERE o.id = n.id)
+ORDER BY n.changed_at DESC, n.id DESC
+LIMIT $4
+`
+
+type ListRecentPagesParams struct {
+	OrgGrn  string
+	AfterID pgtype.UUID
+	AfterAt pgtype.Timestamptz
+	Max     int32
+}
+
+type ListRecentPagesRow struct {
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
+}
+
+// The pages that changed last, without bodies, the latest first: none in
+// the trash, none of the bots' memory, no task or file under a page and
+// nothing under one (ADR-0416). (after_at, after_id) is the last page a
+// read opened.
+func (q *Queries) ListRecentPages(ctx context.Context, arg ListRecentPagesParams) ([]ListRecentPagesRow, error) {
+	rows, err := q.db.Query(ctx, listRecentPages,
+		arg.OrgGrn,
+		arg.AfterID,
+		arg.AfterAt,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRecentPagesRow
+	for rows.Next() {
+		var i ListRecentPagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Kind,
+			&i.Reserved,
+			&i.Body,
+			&i.Properties,
+			&i.Sheet,
+			&i.Links,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.LinksSealed,
+			&i.HasBody,
+			&i.TrashedAt,
+			&i.AuthorGrn,
+			&i.EditorGrn,
+			&i.Version,
+			&i.Size,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.MediaType,
+			&i.MediaTypeSealed,
+			&i.FileKeyVersion,
+			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRoomMembers = `-- name: ListRoomMembers :many
 SELECT r.member_grn::text AS id, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot
 FROM cowork_room_members r

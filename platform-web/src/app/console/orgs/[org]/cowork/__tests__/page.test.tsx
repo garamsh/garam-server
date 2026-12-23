@@ -132,41 +132,91 @@ function Listed() {
 }
 
 describe("the organization's Cowork home", () => {
-  it("lists the pages at the top, without the bots' memory", async () => {
-    answer([MEMORY, PLAN]);
-    await renderServerComponent(
+  const shown = () =>
+    renderServerComponent(
       CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
     );
+
+  it("lists the pages that changed last, each with the page above", async () => {
+    answer([MEMORY, PLAN]);
+    server.use(
+      http.get(`${BASE}/pages`, ({ request }) =>
+        HttpResponse.json({
+          pages: new URL(request.url).searchParams.has("recent")
+            ? [{ ...PLAN, parent: "p-up", parentTitle: "Meetings" }]
+            : [],
+        }),
+      ),
+    );
+    await shown();
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       /^Cowork$/,
     );
-    expect(screen.getByRole("link", { name: "Launch plan" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/cowork/p-plan",
-    );
-    expect(screen.queryByRole("link", { name: ".memory" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /^Launch plan\s*Meetings/ }),
+    ).toHaveAttribute("href", "/console/orgs/acme/cowork/p-plan");
+    expect(screen.queryByRole("link", { name: /memory/ })).toBeNull();
   });
 
-  it("lists every page at the top, past the first list garam answers", async () => {
-    const more = coworkPage({ id: "p-more", title: "The last one" });
-    answer([PLAN, more]);
+  it("shows the caller's to-dos and the meetings not over", async () => {
+    answer([PLAN]);
+    const meeting = (id: string, title: string, start: string) => ({
+      page: coworkPage({ id, title, properties: { when: { start } } }),
+      roles: ["attendee"],
+    });
     server.use(
-      http.get(`${BASE}/pages`, ({ request }) =>
-        HttpResponse.json(
-          new URL(request.url).searchParams.has("pageToken")
-            ? { pages: [more] }
-            : { pages: [PLAN], nextPageToken: "next" },
-        ),
+      http.get(`${BASE}/agenda/scheduled`, () =>
+        HttpResponse.json({
+          entries: [
+            meeting("p-past", "Last week", "2000-01-01T09:00:00Z"),
+            meeting("p-next", "Review", "2999-01-01T09:00:00Z"),
+          ],
+        }),
+      ),
+      http.get(`${BASE}/agenda/assigned`, () =>
+        HttpResponse.json({
+          entries: [
+            {
+              page: coworkPage({
+                id: "p-todo",
+                title: "Read the draft",
+                properties: { due: "2026-12-24", status: "waiting" },
+              }),
+              roles: ["assignee"],
+            },
+          ],
+        }),
       ),
     );
-    await renderServerComponent(
-      CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
-    );
+    await shown();
 
+    const schedule = screen.getByRole("region", { name: "My schedule" });
+    expect(within(schedule).getByRole("link")).toHaveTextContent("Review");
     expect(
-      screen.getByRole("link", { name: "The last one" }),
-    ).toBeInTheDocument();
+      within(screen.getByRole("region", { name: "My to-dos" })).getByRole(
+        "link",
+      ),
+    ).toHaveTextContent(/Dec 24.*Read the draft.*Waiting/);
+  });
+
+  it("makes a new page after the last at the top", async () => {
+    const sent: unknown[] = [];
+    answer([MEMORY, PLAN]);
+    server.use(
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(coworkPage({ id: "p-made", title: "" }));
+      }),
+    );
+    await shown();
+
+    fireEvent.click(screen.getByRole("button", { name: "New page" }));
+
+    await waitFor(() =>
+      expect(pushed.mock.calls).toEqual([["/console/orgs/acme/cowork/p-made"]]),
+    );
+    expect(sent).toEqual([{ after: "p-plan" }]);
   });
 
   it("says a refused read was refused, not that there is no page", async () => {
@@ -174,11 +224,9 @@ describe("the organization's Cowork home", () => {
     server.use(
       http.get(`${BASE}/pages`, () => problem(403, "permission_denied", "no")),
     );
-    await renderServerComponent(
-      CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
-    );
+    await shown();
 
-    expect(screen.queryByText("No pages yet.")).toBeNull();
+    expect(screen.queryByText("No pages yet")).toBeNull();
     expect(
       screen.getByText("You can't view this organization's Cowork"),
     ).toBeInTheDocument();

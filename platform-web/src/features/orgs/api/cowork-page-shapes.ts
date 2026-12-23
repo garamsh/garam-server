@@ -93,6 +93,7 @@ export const PageShape = z.object({
   size: z.number(),
   createdAt: z.string(),
   changedAt: z.string(),
+  parentTitle: z.string().optional(),
 });
 export const PageParser = parserFor<Schemas["CoworkPage"]>()(PageShape);
 export const PageListParser = parserFor<Schemas["CoworkPageList"]>()(

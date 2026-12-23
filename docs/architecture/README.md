@@ -3183,3 +3183,8 @@ ADRs:
   received it; a bot that writes must be able to read the bot that would
   receive; supersedes in part 0394 (decisions 8, 10 and 16); accepted,
   built
+- [0416](./adr/0416-the-cowork-home-lists-what-changed-last-asking-of-a-bounded-number-of-pages.md)
+  — the Cowork home lists the pages that changed last, asking about at
+  most three batches and naming a parent only where it may be read; the
+  console draws the shared home there and on the pages shared with the
+  person; accepted, built
