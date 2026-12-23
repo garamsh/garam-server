@@ -415,6 +415,15 @@ Members and bots of an organization talk in its chat
 - Unread is a per-reader mark that only moves forward and stops at the
   last message the reader was shown; a group's unread starts when the
   member joined it. Both lists are read in pages by a cursor.
+- Each person names and archives a chat for themselves
+  (`setChatSettings`), and a message written in an archived chat takes
+  it out of the archive. `deleteChat` removes a person's chat with a
+  bot, its words and attachments, and asks the bot to forget the
+  engine's records
+  ([ADR-0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md),
+  `platform/migrations/000208_chat_settings.up.sql`). Another's chat
+  answers as one that is not there. A bot that is gone is listed by the
+  name it had, marked gone.
 - A registered bot reads and answers the chat with its own credential
   ([ADR-0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)):
   `listBotChats`, `listBotChatMessages`, `postBotChatMessage` and
