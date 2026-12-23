@@ -364,6 +364,23 @@ describe("sharing", () => {
     });
   });
 
+  it("reads who manages a page, and that more were left than were asked about", async () => {
+    route("get", `${BASE}/nodes/p1/sharing`, () =>
+      HttpResponse.json({
+        shares: [],
+        listedOnly: false,
+        recipients: [],
+        managers: [bob],
+        managersPartial: true,
+      }),
+    );
+
+    expect(await port().managers("p1")).toEqual({
+      who: [bob],
+      partial: true,
+    });
+  });
+
   it("reads a page's sharing once for all who ask, until it is written", async () => {
     const read = held([]);
     route("put", `${BASE}/nodes/p1/sharing`, () => HttpResponse.json({}));

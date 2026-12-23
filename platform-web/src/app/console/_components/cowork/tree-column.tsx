@@ -65,8 +65,9 @@ function Rows({
   const current = location.kind === "org" ? (location.item ?? null) : null;
   const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
   const { people, teams } = useEnv();
-  // A row is marked where its page holds access of its own, which the
-  // tree says: no share list is read to draw it.
+  // A page with access of its own takes none from those above, which the
+  // tree says: no share list is read to draw it. A row is marked where the
+  // server says its page is shared.
   const pages = useMemo(() => {
     const read = readTree(shell.tree, timeZone);
     for (const { id, access, reserved } of shell.tree) {

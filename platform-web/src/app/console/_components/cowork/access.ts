@@ -78,20 +78,21 @@ export async function moveReaches(
   rules: Parameters<typeof moveChangesAccess>[3],
   who: string[],
 ): Promise<boolean> {
-  if (wires.find((w) => w.id === id)?.access.own) {
-    const narrowed = async (at: string | null | undefined) => {
-      if (!at) return false;
+  // What narrows it from above is read of the page itself, as who moves
+  // it may not read the page that does.
+  try {
+    // The nearest page above that would narrow it where it goes.
+    const narrowing = async (at: string | null) => {
+      if (!at) return undefined;
       const sharing = await port.sharing(at);
-      return sharing.listedOnly || !!sharing.listedAbove;
+      return sharing.listedOnly ? at : sharing.listedAbove;
     };
-    try {
-      // A page's own narrowing goes with it; one from above does not.
-      if ((await port.sharing(id)).listedOnly) return false;
-      return (await narrowed(pages[id]?.parent)) !== (await narrowed(parent));
-    } catch {
-      return false;
-    }
+    if ((await port.sharing(id)).listedAbove !== (await narrowing(parent)))
+      return true;
+  } catch {
+    // What the grants say below stands.
   }
+  if (wires.find((w) => w.id === id)?.access.own) return false;
   const read = { ...pages };
   await Promise.all(
     [holderOf(wires, pages[id]?.parent), holderOf(wires, parent)].map(

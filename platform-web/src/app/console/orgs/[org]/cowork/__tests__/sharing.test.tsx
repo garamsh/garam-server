@@ -301,7 +301,12 @@ describe("saving a page", () => {
 describe("the share lists a page's opening reads", () => {
   // Nineteen more pages, each shared with someone.
   const OTHERS = Array.from({ length: 19 }, (_, at) =>
-    coworkPage({ id: `p-${at}`, title: `Page ${at}`, position: `b${at}` }),
+    coworkPage({
+      id: `p-${at}`,
+      title: `Page ${at}`,
+      position: `b${at}`,
+      shared: true,
+    }),
   );
 
   it("is the open page's alone, with every shared row still marked", async () => {

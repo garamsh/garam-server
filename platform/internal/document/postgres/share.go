@@ -119,7 +119,7 @@ func readSharing(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) 
 	}
 	// The chain holds the page itself where it is narrowed.
 	for _, up := range uuidStrings(chain) {
-		if up != uuidStrings([]pgtype.UUID{pid})[0] {
+		if up != uuidString(pid) {
 			out.ListedAbove = up
 			break
 		}
