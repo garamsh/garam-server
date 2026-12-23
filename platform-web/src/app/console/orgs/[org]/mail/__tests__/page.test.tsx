@@ -231,6 +231,34 @@ describe("the mail an administrator sent to every member", () => {
     expect(screen.getByText("Welcome")).toBeInTheDocument();
   });
 
+  it("opens a mail beside the list, and takes the reader back to it", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([mail("m1", "acme", "Welcome")]);
+
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
+    const pane = await screen.findByRole("region", { name: "Opened" });
+    expect(within(pane).getByText("Choose a message")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Welcome/ }));
+
+    expect(
+      within(pane).getByRole("heading", { name: "Welcome" }),
+    ).toBeInTheDocument();
+    expect(within(pane).getByText(/See you Monday/)).toBeInTheDocument();
+    await userEvent.click(
+      within(pane).getByRole("button", { name: "Back to the list" }),
+    );
+    expect(within(pane).queryByRole("heading")).toBeNull();
+  });
+
   it("does not say nothing has come where the mail was not read", async () => {
     language.value = "en";
     answerTasks([]);

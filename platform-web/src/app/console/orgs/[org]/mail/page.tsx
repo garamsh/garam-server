@@ -16,6 +16,7 @@ import { InboxRule } from "@garam/design/components/inbox";
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
 import { InOrgs, MailFrom } from "../../../_components/tasks/inbox-context";
+import { MailRows } from "../../../_components/tasks/mail-rows";
 import { RowsLoading } from "../../../_components/tasks/rows-loading";
 import { UnreadLine } from "../../../_components/unread-line";
 import { ListPage } from "../../../_components/templates/list-page";
@@ -248,28 +249,21 @@ async function mail({
         <p role="note" className="text-muted-foreground">
           {t("orgMail.none")}
         </p>
-      ) : listed.length === 0 ? null : (
+      ) : listed.length === 0 ? null : inbox ? (
+        <MailRows mail={listed} />
+      ) : (
         <ul aria-label={t("orgMail.title")} className="flex flex-col gap-4">
-          {listed.map((one) => {
-            const item = (
-              <li>
-                <article className="flex flex-col gap-2 rounded-xl border p-4">
-                  <MailHeader
-                    mail={one}
-                    time={<LocalTime value={one.sentAt} locale={locale} />}
-                  />
-                  <p className="whitespace-pre-wrap break-words">{one.body}</p>
-                </article>
-              </li>
-            );
-            return inbox ? (
-              <InOrgs key={one.id} orgs={[one.org]}>
-                {item}
-              </InOrgs>
-            ) : (
-              <Fragment key={one.id}>{item}</Fragment>
-            );
-          })}
+          {listed.map((one) => (
+            <li key={one.id}>
+              <article className="flex flex-col gap-2 rounded-xl border p-4">
+                <MailHeader
+                  mail={one}
+                  time={<LocalTime value={one.sentAt} locale={locale} />}
+                />
+                <p className="whitespace-pre-wrap break-words">{one.body}</p>
+              </article>
+            </li>
+          ))}
         </ul>
       )}
       {(older || olderHref || found.some((part) => part.next)) && (
