@@ -78,7 +78,8 @@ func coworkPerson(id, name string) apigen.CoworkTaskPerson {
 	return apigen.CoworkTaskPerson{Id: id, Name: name, Bot: err == nil && g.ServiceType == registration.ServiceType}
 }
 
-// errandBot is an errand's bot as a task, a move or a version names it.
+// errandBot is coworkPerson with the look of a bot on an errand, none
+// for anybody else.
 func errandBot(id, name string, look botlook.Look) apigen.CoworkTaskPerson {
 	p := coworkPerson(id, name)
 	p.Look = lookToAPI(look)
@@ -277,7 +278,7 @@ func (s *Server) eachNotice(r *http.Request, q document.NoticeQuery, who *user.U
 
 func noticeToAPI(n document.Notice) apigen.CoworkNotice {
 	out := apigen.CoworkNotice{
-		Id: n.ID, Title: n.Title, Kind: apigen.CoworkNoticeKind(n.Kind), By: coworkPerson(n.By, n.ByName), At: n.At, Read: n.Read,
+		Id: n.ID, Title: n.Title, Kind: apigen.CoworkNoticeKind(n.Kind), By: errandBot(n.By, n.ByName, n.ByLook), At: n.At, Read: n.Read,
 		Page: optional(n.Page), Share: optional(n.Share), Comment: optional(n.Comment),
 	}
 	if !n.Org.IsZero() {

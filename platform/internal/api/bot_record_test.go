@@ -321,6 +321,10 @@ func TestPersonalBots_ADeclarationSetsOrRemovesTheLook(t *testing.T) {
 	}
 	assert.Equal(t, want, listed(), "a refused look changes nothing")
 
+	rec = declare(`,"look":{"color":"teal","hat":"cap"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "hat", "a member garam does not know is dropped")
+	assert.Equal(t, &apigen.BotLook{Color: "teal"}, listed())
 	require.Equal(t, http.StatusOK, declare(`,"look":{"color":"coral"}`).Code)
 	assert.Equal(t, &apigen.BotLook{Color: "coral"}, listed())
 	require.Equal(t, http.StatusOK, declare("").Code)

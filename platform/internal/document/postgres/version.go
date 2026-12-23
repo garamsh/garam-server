@@ -278,6 +278,7 @@ func tell(ctx context.Context, q *queries, org grn.GRN, before *document.Node, n
 	for _, t := range tells {
 		if err := q.PutNotices(ctx, db.PutNoticesParams{
 			NodeID: pid, ByGrn: next.Editor, Kind: string(t.Kind), OrgGrn: org.String(), Whom: t.Whom, Owner: t.Owner,
+			ErrandID: q.onErrand(),
 		}); err != nil {
 			return pgxerr.Classify(err, "tell of a change", nil, nil)
 		}

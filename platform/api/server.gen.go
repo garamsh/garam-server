@@ -3497,7 +3497,7 @@ type BotIsolationBody struct {
 	Isolation BotIsolation `json:"isolation"`
 }
 
-// BotLook How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. Nothing is found, matched or decided by it.
+// BotLook How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
 type BotLook struct {
 	// Color The name of a colour or a part. Which there are, the screens' kit says.
 	Color BotLookPart `json:"color"`
@@ -4173,7 +4173,7 @@ type CoworkComment struct {
 	For *CoworkTaskPerson `json:"for,omitempty"`
 	Id  string            `json:"id"`
 
-	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. Nothing is found, matched or decided by it.
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
 	Look *BotLook `json:"look,omitempty"`
 
 	// Name The author's nickname or the bot's name, empty where neither is kept.
@@ -5790,7 +5790,7 @@ type CoworkTaskPerson struct {
 	// Id The person's or the registered bot's GRN.
 	Id string `json:"id"`
 
-	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. Nothing is found, matched or decided by it.
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
 	Look *BotLook `json:"look,omitempty"`
 
 	// Name Their nickname or the bot's name, empty where neither is kept.
@@ -7700,7 +7700,7 @@ type PersonalBot struct {
 	// Grn `grn:root/iam/bot/<id>`, `<id>` drawn by garam.
 	Grn string `json:"grn"`
 
-	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. Nothing is found, matched or decided by it.
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
 	Look *BotLook `json:"look,omitempty"`
 	Name string   `json:"name"`
 
@@ -7722,7 +7722,7 @@ type PersonalBotDeclaration struct {
 	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
 	DisplayName *BotDisplayName `json:"displayName,omitempty"`
 
-	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. Nothing is found, matched or decided by it.
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
 	Look *BotLook `json:"look,omitempty"`
 
 	// Name What names the bot among the person's bots, and what a screen shows for it where the record has no `displayName`. Not part of its GRN.
@@ -8501,7 +8501,7 @@ type TokenExchangeRequest struct {
 	// Audience The one service the token is for: `policy`, `codehub`, or with an `errand` garam itself, by its issuer's URL.
 	Audience string `json:"audience"`
 
-	// Errand The errand a personal bot's token is for (garam-server ADR-0395 decision 12), refused without an `actor_token`. garam does not read it yet.
+	// Errand The errand a personal bot's token is for (garam-server ADR-0395 decision 12), refused without an `actor_token`.
 	Errand    *openapi_types.UUID           `json:"errand,omitempty"`
 	GrantType TokenExchangeRequestGrantType `json:"grant_type"`
 

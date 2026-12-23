@@ -49,11 +49,16 @@ func errandWriter(ctx context.Context, q *queries, w document.ErrandWord) (*docu
 }
 
 // creditErrand adds the bot of a to those that wrote a version on an
-// errand, once for a name, a look and an owner.
+// errand, once for a bot: as it was on the last of its errands, which
+// comes after the others.
 func creditErrand(on []document.ErrandAuthor, a db.ErrandAuthorsRow) ([]document.ErrandAuthor, error) {
 	who, err := errandAuthor(a.BotGrn, a.BotName, a.BotLook, a.OwnerGrn, a.OwnerName)
-	if err != nil || slices.Contains(on, *who) {
+	if err != nil {
 		return on, err
+	}
+	if i := slices.IndexFunc(on, func(o document.ErrandAuthor) bool { return o.Bot == who.Bot }); i >= 0 {
+		on[i] = *who
+		return on, nil
 	}
 	return append(on, *who), nil
 }
