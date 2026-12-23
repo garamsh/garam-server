@@ -1,16 +1,23 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import OrgMailPage from "@/app/console/orgs/[org]/mail/page";
 import { API_URL } from "@/testing/mocks/handlers";
-import { answerTasks } from "@/testing/mocks/cowork-tasks";
+import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
+}));
+
+// The Inbox drawn around the mail opens rows through the router.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  usePathname: () => "/console/inbox",
 }));
 
 const params = { params: Promise.resolve({ org: "acme" }) };
@@ -189,15 +196,99 @@ describe("the mail an administrator sent to every member", () => {
     answerTasks([]);
     answer([mail("m1", "acme", "Welcome")]);
 
-    await renderServerComponent(
-      OrgMailPage({
-        ...params,
-        searchParams: Promise.resolve({ tab: "notices" }),
-      }),
-    );
+    // Awaited in `act`: the mail arrives under a Suspense of its own.
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
 
     expect(screen.getByRole("tab", { name: /Tasks/ })).toBeInTheDocument();
+    expect(await screen.findByText("Welcome")).toBeInTheDocument();
+  });
+
+  it("offers an organization that only mailed, and takes its mail's heading with it", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([mail("m1", "globex", "Welcome")]);
+
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
+    const heading = await screen.findByText("Organization mail");
+
+    await userEvent.click(screen.getByRole("button", { name: "Globex" }));
+
+    expect(heading).toBeInTheDocument();
     expect(screen.getByText("Welcome")).toBeInTheDocument();
+  });
+
+  it("does not say nothing has come where the mail was not read", async () => {
+    language.value = "en";
+    answerTasks([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/org-mail`, () =>
+        HttpResponse.json({}, { status: 503 }),
+      ),
+    );
+
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
+
+    const said = await screen.findByText(/could not be read|cannot read/);
+    expect(said).toBeInTheDocument();
+    expect(screen.queryByText("Nothing for you.")).toBeNull();
+  });
+
+  it("keeps saying the mail was not read however the lists are narrowed", async () => {
+    language.value = "en";
+    answerTasks([coworkTask({ page: "p1", title: "Sign off" })]);
+    server.use(
+      http.get(`${API_URL}/v1/me/org-mail`, () =>
+        HttpResponse.json({}, { status: 503 }),
+      ),
+    );
+
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Acme" }));
+
+    expect(
+      screen.getByText(/could not be read|cannot read/),
+    ).toBeInTheDocument();
+  });
+
+  it("is the Inbox's heading and one line where nothing has come at all", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+
+    await act(async () => {
+      await renderServerComponent(OrgMailPage(params));
+    });
+
+    expect(await screen.findByText("Nothing for you.")).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
   it("is in Korean", async () => {
