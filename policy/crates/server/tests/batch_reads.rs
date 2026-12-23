@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use caller_tokens::*;
-use cedar_policy::{EntityUid, PolicyId};
+use cedar_policy::{EntityUid, Policy, PolicyId};
 use decision::{
     Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource, Role, RoleLink,
     RoleScope,
@@ -30,6 +30,26 @@ const CODEHUB: &str = "grn:acme/iam/installation/codehub";
 const REPO: &str = "grn:acme/codehub/repo/4821";
 const MEMBER: &str = "grn:root/iam/user/lee";
 const OUTSIDER: &str = "grn:root/iam/user/kim";
+/// In acme like the member, and in the listing of the page.
+const LISTED: &str = "grn:root/iam/user/noa";
+const PAGE: &str = "grn:acme/iam/document/plan";
+const LISTING: &str = "grn:acme/iam/listing/plan-view";
+/// What makes the page one of those listed only, as the platform writes
+/// it.
+const LISTED_ONLY: &str = r#"forbid (
+    principal,
+    action,
+    resource in Iam::Document::"grn:acme/iam/document/plan"
+) unless { principal in Iam::Listing::"grn:acme/iam/listing/plan-view" };"#;
+
+/// A new page reaching the stores while a batch is answered, its
+/// restriction before the page as the platform delivers them.
+#[derive(Clone)]
+struct Arrival {
+    /// The read of entities it comes just before.
+    at: u64,
+    restriction: Option<Policy>,
+}
 
 /// Acme's stores: how often its policies were read, and the links a test
 /// may take away between two batches.
@@ -40,6 +60,9 @@ struct Acme {
     policy_reads: Arc<AtomicUsize>,
     slice_reads: Arc<AtomicU64>,
     broken: Arc<AtomicBool>,
+    guardrails: Arc<Mutex<Vec<Policy>>>,
+    arriving: Arc<Mutex<Option<Arrival>>>,
+    page_held: Arc<AtomicBool>,
 }
 
 impl PolicySource for Acme {
@@ -50,21 +73,32 @@ impl PolicySource for Acme {
         }
         Ok(OrgPolicies {
             links: self.links.lock().unwrap().clone(),
+            guardrails: self.guardrails.lock().unwrap().clone(),
             ..OrgPolicies::default()
         })
     }
 }
 
 impl EntitySource for Acme {
-    async fn slice(&self, _: &EntityUid, _: &EntityUid) -> Result<EntitySlice, Cause> {
+    async fn slice(&self, _: &EntityUid, resource: &EntityUid) -> Result<EntitySlice, Cause> {
         // Each read is quicker than the one before, so the answers are
         // ready in another order than they were asked in.
         let nth = self.slice_reads.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(20_u64.saturating_sub(nth * 3))).await;
-        Ok(EntitySlice {
-            entities: self.engine.entities(directory())?,
-            org: Some(OrgGrn::new(ACME)),
-        })
+        let arrived = self
+            .arriving
+            .lock()
+            .unwrap()
+            .take_if(|arrival| arrival.at == nth);
+        if let Some(arrival) = arrived {
+            self.guardrails.lock().unwrap().extend(arrival.restriction);
+            self.page_held.store(true, Ordering::SeqCst);
+        }
+        let entities = self
+            .engine
+            .entities(directory(self.page_held.load(Ordering::SeqCst)))?;
+        let org = entities.get(resource).map(|_| OrgGrn::new(ACME));
+        Ok(EntitySlice { entities, org })
     }
 }
 
@@ -77,8 +111,9 @@ impl EntitySink for Acme {
     }
 }
 
-/// Acme, its repository, a member of it and a user who is not one.
-fn directory() -> Value {
+/// Acme, its repository, two members of it and a user who is not one,
+/// and the page where the store holds it.
+fn directory(page_held: bool) -> Value {
     let org = json!({"__entity": {"type": "Iam::Org", "id": ACME}});
     let members = json!({"__entity": {"type": "Iam::OrgMembers", "id": ACME}});
     let entry = |entity_type: &str, id: &str, attrs: Value, parents: &[(&str, &str)]| {
@@ -88,23 +123,44 @@ fn directory() -> Value {
             .collect();
         json!({"uid": {"type": entity_type, "id": id}, "attrs": attrs, "parents": parents})
     };
-    json!([
+    let mut held = vec![
         entry("Iam::OrgMembers", ACME, json!({}), &[]),
         entry(
             "Iam::Org",
             ACME,
             json!({"org": org, "members": members}),
-            &[]
+            &[],
         ),
         entry(
             "Codehub::Repo",
             REPO,
             json!({"org": org}),
-            &[("Iam::Org", ACME)]
+            &[("Iam::Org", ACME)],
         ),
         entry("Iam::User", MEMBER, json!({}), &[("Iam::OrgMembers", ACME)]),
         entry("Iam::User", OUTSIDER, json!({}), &[]),
-    ])
+        entry(
+            "Iam::User",
+            LISTED,
+            json!({}),
+            &[("Iam::OrgMembers", ACME), ("Iam::Listing", LISTING)],
+        ),
+        entry(
+            "Iam::Listing",
+            LISTING,
+            json!({"org": org}),
+            &[("Iam::Org", ACME)],
+        ),
+    ];
+    if page_held {
+        held.push(entry(
+            "Iam::Document",
+            PAGE,
+            json!({"org": org}),
+            &[("Iam::Org", ACME)],
+        ));
+    }
+    Value::Array(held)
 }
 
 fn may_read(subjects: &[&str]) -> EvaluationsRequest {
@@ -131,22 +187,54 @@ fn may_read(subjects: &[&str]) -> EvaluationsRequest {
     }
 }
 
+/// May each of these read the documents of this resource?
+fn may_open(asked: &[(&str, &str, &str)]) -> EvaluationsRequest {
+    let evaluations = asked
+        .iter()
+        .map(|(subject, entity_type, id)| Evaluation {
+            subject: Some(Subject {
+                r#type: "Iam::User".into(),
+                id: (*subject).into(),
+            }),
+            resource: Some(Resource {
+                r#type: (*entity_type).into(),
+                id: (*id).into(),
+                ..Resource::default()
+            }),
+            ..Evaluation::default()
+        })
+        .collect();
+    EvaluationsRequest {
+        evaluations,
+        action: Some(Action {
+            name: "iam:document.read".into(),
+        }),
+        ..EvaluationsRequest::default()
+    }
+}
+
 async fn served() -> (PolicyServiceClient<Channel>, Acme) {
     let engine = Engine::load().unwrap();
     let uid = |t: &str, id: &str| format!("{t}::\"{id}\"").parse::<EntityUid>().unwrap();
-    let link = RoleLink {
-        id: PolicyId::new("link-lee-acme"),
+    let link = |id: &str, user: &str| RoleLink {
+        id: PolicyId::new(id),
         role: Role::Member,
         scope: RoleScope::Organization,
-        principal: uid("Iam::User", MEMBER),
+        principal: uid("Iam::User", user),
         resource: uid("Iam::Org", ACME),
     };
     let stores = Acme {
         engine: engine.clone(),
-        links: Arc::new(Mutex::new(vec![link])),
+        links: Arc::new(Mutex::new(vec![
+            link("link-lee-acme", MEMBER),
+            link("link-noa-acme", LISTED),
+        ])),
         policy_reads: Arc::default(),
         slice_reads: Arc::default(),
         broken: Arc::default(),
+        guardrails: Arc::default(),
+        arriving: Arc::default(),
+        page_held: Arc::default(),
     };
     let service = Service::new(engine, stores.clone(), stores.clone());
     let verifier = Verifier::from_jwks(&jwks(&[signer()]), ISSUER).unwrap();
@@ -165,9 +253,11 @@ async fn served() -> (PolicyServiceClient<Channel>, Acme) {
     (PolicyServiceClient::new(channel), stores)
 }
 
+/// The batch as the service whose action it asks sends it.
 fn signed(batch: EvaluationsRequest) -> Request<EvaluationsRequest> {
+    let of_repo = batch.resource.is_some();
     let token = signer().sign(&Claims {
-        sub: CODEHUB.to_owned(),
+        sub: if of_repo { CODEHUB } else { "platform" }.to_owned(),
         ..claims()
     });
     let mut request = Request::new(batch);
@@ -234,4 +324,36 @@ async fn a_batch_whose_policies_cannot_be_read_allows_nothing() {
     assert!(answered.is_err(), "{answered:?}");
     stores.broken.store(false, Ordering::SeqCst);
     assert_eq!(decisions(&mut client, may_read(&[MEMBER])).await, [true]);
+}
+
+/// A page for those listed only arrives while a batch is answered, its
+/// restriction and then the page, once enough of the organization's
+/// questions were taken that some are done with. Whoever finds the page
+/// finds it restricted.
+#[tokio::test]
+async fn a_restricted_page_arriving_during_a_batch_opens_to_those_listed_alone() {
+    const BEFORE: usize = 8;
+    let mut asked = vec![(MEMBER, "Iam::Org", ACME); BEFORE];
+    asked.push((MEMBER, "Iam::Document", PAGE));
+    asked.push((LISTED, "Iam::Document", PAGE));
+    // The control: a page that arrives with no restriction opens to both.
+    for (restriction, member_opens) in [(Some(LISTED_ONLY), false), (None, true)] {
+        let (mut client, stores) = served().await;
+        *stores.arriving.lock().unwrap() = Some(Arrival {
+            at: BEFORE as u64,
+            restriction: restriction
+                .map(|text| Policy::parse(Some(PolicyId::new("doc-listed")), text).unwrap()),
+        });
+
+        let answers = decisions(&mut client, may_open(&asked)).await;
+
+        assert!(stores.page_held.load(Ordering::SeqCst), "the page arrived");
+        assert_eq!(answers[..BEFORE], [true; BEFORE]);
+        assert_eq!(
+            answers[BEFORE..],
+            [member_opens, true],
+            "the member and the one listed, of a page with {restriction:?}"
+        );
+        assert_eq!(stores.policy_reads.load(Ordering::SeqCst), 1);
+    }
 }

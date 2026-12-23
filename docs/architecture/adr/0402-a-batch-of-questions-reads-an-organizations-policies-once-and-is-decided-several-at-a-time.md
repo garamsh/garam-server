@@ -37,3 +37,21 @@ policies with new entities, for as long as the batch runs.
 - A batch holds several of the service's database connections at once.
 - A caller that needs a write reflected asks again after the write is
   answered; a batch already in flight does not promise it.
+
+## Errata
+
+- 2026-12-23: §Decision says a question may be decided by old policies
+  with new entities for as long as the batch runs. What it was wrong
+  about is that this costs only freshness. The platform delivers a page's restriction, a
+  `forbid`, before the page's entity
+  (`platform/internal/policyfeed/postgres/deliver.go`), so that whoever
+  finds the page finds it restricted, and that holds only where policies
+  are read after entities. A batch that read its policies first could
+  open a page for those listed only to every member. A batch therefore
+  reads the entities of all its questions, and only then an
+  organization's policies, once: no question is decided by policies older
+  than its entities, as when each question was asked alone. What a batch
+  may still meet is the reverse, entities older than its policies, which
+  a question asked alone meets too, in a batch for as long as its
+  entities are being read. A fault of reading entities is answered before
+  one of reading policies.
