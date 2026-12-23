@@ -118,9 +118,9 @@ func TestApplyProperties_ValuesOfTheParentsSheet(t *testing.T) {
 	_, err = document.ApplyProperties(cur, nil, alice, 0, map[string]json.RawMessage{"pnote": raw("hi")})
 	assert.ErrorIs(t, err, cowork.ErrProperty, "at the top no sheet defines it")
 
-	fit := document.Fit(nil, next.Properties)
+	fit := document.Fit(nil, nil, next.Properties)
 	assert.Empty(t, fit, "a page moved to the top keeps only the built-in values")
-	fit = document.Fit(parent, next.Properties)
+	fit = document.Fit(parent, nil, next.Properties)
 	assert.Len(t, fit, 2)
 }
 
@@ -129,20 +129,20 @@ func TestApplySheet_NeedsTheVersionAndACheckedSheet(t *testing.T) {
 	sheet := cowork.NewSheet()
 	sheet.Properties = []cowork.Definition{{ID: "pnote", Name: "Note", Kind: cowork.KindText}}
 
-	next, err := document.ApplySheet(cur, alice, sheet, 3)
+	next, err := document.ApplySheet(cur, nil, alice, sheet, 3)
 	require.NoError(t, err)
 	assert.Equal(t, 4, next.Version)
 	require.NotNil(t, next.Sheet)
 	assert.Len(t, next.Sheet.Properties, 1)
 
-	_, err = document.ApplySheet(cur, alice, sheet, 2)
+	_, err = document.ApplySheet(cur, nil, alice, sheet, 2)
 	assert.ErrorIs(t, err, document.ErrConflict)
-	_, err = document.ApplySheet(next, alice, sheet, 4)
+	_, err = document.ApplySheet(next, nil, alice, sheet, 4)
 	assert.ErrorIs(t, err, document.ErrNoChange)
 
 	bad := cowork.NewSheet()
 	bad.Properties = []cowork.Definition{{ID: "status", Name: "Status", Kind: cowork.KindText}}
-	_, err = document.ApplySheet(cur, alice, bad, 3)
+	_, err = document.ApplySheet(cur, nil, alice, bad, 3)
 	assert.Error(t, err, "a defined property does not take a built-in's ID")
 }
 
@@ -186,4 +186,47 @@ func TestApplyNode_MergesBumpsAndRefuses(t *testing.T) {
 	memory := document.Node{Title: ".memory", Reserved: document.ReservedMemory}
 	_, err = document.ApplyNode(memory, "grn:u", document.NodeChange{Title: ptr("x")}, old)
 	assert.ErrorIs(t, err, document.ErrReserved)
+}
+
+func TestOwnProperties_APageAtTheTopHoldsItsOwn(t *testing.T) {
+	sheet := cowork.NewSheet()
+	sheet.Own = []cowork.Definition{{ID: "pbudget", Name: "Budget", Kind: cowork.KindText}}
+	cur := document.Node{ID: "n", Sheet: &sheet, Properties: document.Properties{}}
+
+	next, err := document.ApplyProperties(cur, nil, alice, 0, map[string]json.RawMessage{"pbudget": raw("ten")})
+
+	require.NoError(t, err)
+	assert.Len(t, document.Shown(nil, cur.Sheet, next.Properties), 1)
+	assert.Len(t, document.Fit(&document.Node{ID: "p"}, cur.Sheet, next.Properties), 1, "kept under another page")
+	assert.Empty(t, document.Shown(nil, nil, next.Properties), "not shown without the definition")
+}
+
+func TestTakeBackFields_PutsAPagesOwnPropertyBack(t *testing.T) {
+	had := cowork.NewSheet()
+	had.Own = []cowork.Definition{{ID: "pbudget", Name: "Budget", Kind: cowork.KindText}}
+	now := cowork.NewSheet()
+	now.Own = []cowork.Definition{}
+	was, err := document.WasOf(document.Fields{Sheet: &had}, document.Fields{Sheet: &now})
+	require.NoError(t, err)
+
+	got, kept, err := document.TakeBackFields(document.Fields{Sheet: &now},
+		[]document.Change{{By: alice, Was: was}}, alice, nil)
+
+	require.NoError(t, err)
+	assert.Empty(t, kept)
+	assert.Equal(t, had.Own, got.Sheet.Own)
+}
+
+func TestApplySheet_APropertyOfItsOwnTakenAwayTakesItsValue(t *testing.T) {
+	had := cowork.NewSheet()
+	had.Own = []cowork.Definition{{ID: "pbudget", Name: "Budget", Kind: cowork.KindText}}
+	cur := document.Node{ID: "n", Kind: cowork.PageKindPage, Version: 1, Sheet: &had,
+		Properties: document.Properties{"pbudget": raw("ten")}}
+	now := cowork.NewSheet()
+	now.Own = []cowork.Definition{}
+
+	next, err := document.ApplySheet(cur, nil, alice, now, 1)
+
+	require.NoError(t, err)
+	assert.Empty(t, next.Properties)
 }

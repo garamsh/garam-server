@@ -451,6 +451,9 @@ page nothing narrows, and that what a page says is sealed
   its views may sort by last change, size or type, the list of pages
   and the tree answer `drawers: true` and may leave out files under
   pages, and who may do what is as for any page.
+  A sheet's views make no page a drawer, a drawer the node operations
+  make stays one with no field, and a to-do or a schedule is not marked
+  (garam ADR-0410).
 - Everything a page stores is sealed under a key derived from its
   organization's space key, which the Transit key `cowork-root`
   wraps; the PC's personal Cowork seals under a key in the OS

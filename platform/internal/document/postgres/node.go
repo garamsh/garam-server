@@ -62,17 +62,28 @@ func decodeProperties(b []byte) (document.Properties, error) {
 	return p, nil
 }
 
+// keptSheet is the sheet column: the page's sheet, and the mark kept
+// with it.
+type keptSheet struct {
+	cowork.Sheet
+	OwnSheet bool `json:"ownSheet,omitempty"`
+}
+
 // decodeSheet reads the sheet column, null or JSON's null where the
-// page never was given one.
-func decodeSheet(b []byte) (*cowork.Sheet, error) {
+// page never was given one, and whether the page has it only for its
+// own properties.
+func decodeSheet(b []byte) (*cowork.Sheet, bool, error) {
 	if len(b) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
-	var s *cowork.Sheet
+	var s *keptSheet
 	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, errorx.Wrap(err, "read page sheet", errorx.KindInternal)
+		return nil, false, errorx.Wrap(err, "read page sheet", errorx.KindInternal)
 	}
-	return s, nil
+	if s == nil {
+		return nil, false, nil
+	}
+	return &s.Sheet, s.OwnSheet, nil
 }
 
 func encode(v any) ([]byte, error) {
@@ -87,7 +98,7 @@ func encode(v any) ([]byte, error) {
 // keeps them before they are sealed.
 type columns struct{ props, sheet []byte }
 
-func encodeColumns(props document.Properties, sheet *cowork.Sheet) (columns, error) {
+func encodeColumns(props document.Properties, sheet *cowork.Sheet, ownSheet bool) (columns, error) {
 	var c columns
 	var err error
 	if props == nil {
@@ -96,14 +107,18 @@ func encodeColumns(props document.Properties, sheet *cowork.Sheet) (columns, err
 	if c.props, err = encode(props); err != nil {
 		return columns{}, err
 	}
-	c.sheet, err = encode(sheet)
+	var kept *keptSheet
+	if sheet != nil {
+		kept = &keptSheet{Sheet: *sheet, OwnSheet: ownSheet}
+	}
+	c.sheet, err = encode(kept)
 	return c, err
 }
 
 // weight is the bytes the row of a page that says what n says keeps,
 // each value sealed.
 func weight(n document.Node) (int64, error) {
-	c, err := encodeColumns(n.Properties, n.Sheet)
+	c, err := encodeColumns(n.Properties, n.Sheet, n.OwnSheet)
 	return int64(len(n.Title) + len(n.Body) + len(c.props) + len(c.sheet) + 4*seal.Overhead), err
 }
 
@@ -573,6 +588,7 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body, File: file,
 		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
 	}
+	made.OwnSheet = d.Sheet != nil && !d.Drawer && cowork.MadeForOwn(false, nil, *d.Sheet)
 	var task *document.TaskWrite
 	if start != nil {
 		made, task, err = start(made)
@@ -796,9 +812,20 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			}
 		}
 		if c.Sheet != nil {
-			set, err := document.ApplySheet(next, editor, c.Sheet(next.Sheet), next.Version)
+			if err := document.CheckDrawerWrite(next); err != nil {
+				return err
+			}
+			set, err := document.ApplySheet(next, in, editor, c.Sheet(next.Sheet), next.Version)
+			// The same sheet over a page it did not make a drawer still
+			// changes what the page is.
+			if errors.Is(err, document.ErrNoChange) && next.OwnSheet {
+				set, err = next, nil
+				set.Editor, set.Version = editor, next.Version+1
+			}
 			switch {
 			case err == nil:
+				// A write of a drawer says the page is one.
+				set.OwnSheet = false
 				if err := s.keep(ctx, q, org, next, &set, write{kind: kindSheet}); err != nil {
 					return err
 				}
@@ -835,11 +862,11 @@ func (s *Store) ChangeSheet(ctx context.Context, org grn.GRN, editor, id string,
 		if err := q.LockMoves(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock moves", nil, nil)
 		}
-		cur, err := lock(ctx, q, org, id, "")
+		cur, in, err := lockUnder(ctx, q, org, id)
 		if err != nil {
 			return err
 		}
-		if next, err = document.ApplySheet(cur, editor, sheet, version); err != nil {
+		if next, err = document.ApplySheet(cur, in, editor, sheet, version); err != nil {
 			return err
 		}
 		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindSheet}); err != nil {
@@ -887,15 +914,20 @@ func (s *Store) refit(ctx context.Context, q *queries, org grn.GRN, in document.
 		if err != nil {
 			return err
 		}
-		if len(document.Fit(&in, held)) == len(held) {
+		// Without the child's own sheet first, so that only a child that
+		// may lose a value is read whole.
+		if len(document.Fit(&in, nil, held)) == len(held) {
 			continue
 		}
 		cur, err := readHeld(ctx, q, org, r.ID)
 		if err != nil {
 			return err
 		}
+		if len(document.Fit(&in, cur.Sheet, held)) == len(held) {
+			continue
+		}
 		next := cur
-		next.Properties, next.Editor, next.Version = document.Fit(&in, cur.Properties), in.Editor, cur.Version+1
+		next.Properties, next.Editor, next.Version = document.Fit(&in, cur.Sheet, cur.Properties), in.Editor, cur.Version+1
 		if err := s.keep(ctx, q, org, cur, &next, write{kind: kindProperties, why: with.why, quiet: true}); err != nil {
 			return err
 		}
@@ -937,13 +969,24 @@ func (s *Store) Unfitted(ctx context.Context, org grn.GRN, id string, sheet func
 		return nil, pgxerr.Classify(err, "read children", nil, nil)
 	}
 	var ids []string
+	held := map[string]document.Properties{}
 	for _, r := range rows {
 		id := uuidString(r.ID)
 		props, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
 		if err != nil {
 			return nil, err
 		}
-		if len(document.Fit(&in, props)) != len(props) {
+		if len(document.Fit(&in, nil, props)) != len(props) {
+			held[id] = props
+		}
+	}
+	// A child keeps what its own sheet defines, whatever its parent's says.
+	own, err := s.ParentSheets(ctx, org, slices.Collect(maps.Keys(held)))
+	if err != nil {
+		return nil, err
+	}
+	for id, props := range held {
+		if len(document.Fit(&in, own[id], props)) != len(props) {
 			ids = append(ids, id)
 		}
 	}
@@ -1078,7 +1121,7 @@ func (s *Store) moveTo(ctx context.Context, q *queries, org grn.GRN, editor stri
 	pid, _ := nodeID(cur.ID)
 	if uuidString(parent) != cur.Parent {
 		fitted := cur
-		fitted.Properties = document.Fit(in, cur.Properties)
+		fitted.Properties = document.Fit(in, cur.Sheet, cur.Properties)
 		if err := q.setNodeContent(ctx, org, fitted); err != nil {
 			return document.Node{}, err
 		}
