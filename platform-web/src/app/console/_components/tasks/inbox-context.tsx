@@ -1,0 +1,51 @@
+"use client";
+
+import { createContext, useContext, useEffect } from "react";
+
+/** An organization the mail under the lists is from. */
+export type MailOrg = { id: string; name: string };
+
+/** What the Inbox tells what is drawn under its lists, and hears back. */
+export const InboxContext = createContext<{
+  /** The one organization the lists are narrowed to, by its slug. */
+  only?: string;
+  /**
+   * Says whom the mail is from: none where the organizations sent no
+   * mail and none of it is missing, and undefined once it is gone.
+   */
+  mailFrom: (orgs: readonly MailOrg[] | undefined) => void;
+}>({ mailFrom: () => {} });
+
+const slug = (org: string) => org.split("/").pop();
+
+/** What is of these organizations, gone while the lists are another's. */
+export function InOrgs({
+  orgs,
+  children,
+}: {
+  /** Each organization's slug or GRN; none where it names no one. */
+  orgs?: readonly string[];
+  children: React.ReactNode;
+}) {
+  const { only } = useContext(InboxContext);
+  return only && orgs?.length && !orgs.some((org) => slug(org) === only)
+    ? null
+    : children;
+}
+
+/**
+ * Stands with the mail, so that the Inbox can offer its organizations,
+ * and can tell that it is empty.
+ */
+export function MailFrom({ orgs }: { orgs: readonly MailOrg[] }) {
+  const { mailFrom } = useContext(InboxContext);
+  // A new list from the server is the same one where its names are.
+  const said = JSON.stringify(
+    orgs.map((one) => ({ id: slug(one.id), name: one.name })),
+  );
+  useEffect(() => {
+    mailFrom(JSON.parse(said) as MailOrg[]);
+    return () => mailFrom(undefined);
+  }, [mailFrom, said]);
+  return null;
+}

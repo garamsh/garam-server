@@ -1,23 +1,16 @@
 "use client";
 
-import {
-  InboxHeading,
-  InboxRule,
-  inboxSegment,
-  inboxSegments,
-  inboxSegmentTab,
-} from "@garam/design/components/inbox";
+import { InboxTabs, inboxTabId } from "@garam/design/inbox/heading.tsx";
+import { InboxEmpty } from "@garam/design/inbox/notice-list.tsx";
+import { OrgFilter } from "@garam/design/inbox/org-filter.tsx";
 import { TaskList } from "@garam/design/inbox/task-list.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
+import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import type { Task } from "@garam/design/cowork/port/model.ts";
 import { Button } from "@garam/design/ui/button";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@garam/design/ui/tabs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ExternalLink } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   answered,
@@ -27,9 +20,16 @@ import {
 } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { coworkHref } from "../cowork/links";
+import { Toasts } from "../cowork/toasts";
 import { UnreadLine } from "../unread-line";
+import { useStatuses } from "../use-statuses";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
+import { InboxContext, type MailOrg } from "./inbox-context";
+import { kept, narrowedTo } from "./inbox-kept";
 import { Notices, useNotices } from "./notices";
+import { OpenMenu } from "./open-menu";
+import { PartyFace } from "./party-face";
 import { RowsLoading } from "./rows-loading";
 import { TaskPane } from "./task-pane";
 import { usePolled } from "./use-polled";
@@ -56,6 +56,21 @@ const donePage = (token?: string, org?: string) =>
   answered(listMyDoneTasks(token, org));
 
 type Open = Awaited<ReturnType<typeof readOpen>>;
+
+type Kept = {
+  tasks?: Open;
+  notices?: ReturnType<typeof useNotices>["data"];
+};
+
+// Whether a task counts in the person's number, as garam's
+// `counts.yours` does: their turn, not put off, and not one they gave
+// themselves, have not begun and are asked nothing in.
+const counted = (task: Task) =>
+  task.stage === "yours" &&
+  !task.later &&
+  (task.questions > 0 ||
+    task.status !== "planned" ||
+    task.requestedBy.id !== task.assignee.id);
 
 // Every open task, a page after another: what the person's turn is must
 // not sit behind a button. `early` is given the first page where more
@@ -144,113 +159,224 @@ export function Inbox({
   children: React.ReactNode;
 }) {
   const t = useTranslator();
-  const [tab, setTab] = useState<string>(initialTab);
+  const [tab, setTab] = useState(initialTab);
   // The organizations asked for again: held rather than state, so that
   // asking starts no read over and the rows there stay.
   const [asked] = useState(() => new Set<string>());
+  const [held] = useState(() => kept.get(person) as Kept | undefined);
   // Drawn until the first read has every page.
   const [first, setFirst] = useState<Open>();
   const readTasks = useCallback(() => readOpen(asked, setFirst), [asked]);
   const open = usePolled(readTasks, INBOX_MS);
-  const tasks = open.data ?? first;
-  const notices = useNotices(INBOX_MS, asked);
+  // A kept copy that listed nothing is not shown: its "nothing" may no
+  // longer be so.
+  const tasks =
+    open.data ?? (held?.tasks?.tasks.length ? held.tasks : undefined) ?? first;
+  const read = useNotices(INBOX_MS, asked);
+  const notices = {
+    ...read,
+    data:
+      read.data ?? (held?.notices?.notices.length ? held.notices : undefined),
+  };
+  useEffect(() => {
+    kept.set(person, { tasks, notices: notices.data });
+  }, [person, tasks, notices.data]);
   const [selected, setSelected] = useState<Task>();
   const [hidden, setHidden] = useState(false);
   // The row to return the focus to, once the list is in sight again.
   const [back, setBack] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
+  const panel = useId();
   useEffect(() => {
     if (back === undefined) return;
-    [...(list.current?.querySelectorAll<HTMLElement>("[data-task]") ?? [])]
-      .find((row) => row.dataset.task === back)
+    [...(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]
+      .find((row) => row.dataset.row === back)
       ?.focus();
   }, [back]);
   const yours = tasks?.counts.yours ?? 0;
   const unread = notices.data?.unread ?? 0;
 
+  // Whom the mail under the notices is from; unknown until it says.
+  const [mail, mailFrom] = useState<readonly MailOrg[]>();
+
+  // The organizations to narrow to: those of what is listed.
+  const named = new Map<string, string>([
+    ...(mail ?? []).map((one) => [one.id, one.name] as const),
+    ...(tasks?.tasks ?? []).flatMap((one) =>
+      one.org ? [[one.org, one.orgName || one.org] as const] : [],
+    ),
+    ...(notices.data?.notices ?? []).flatMap((one) =>
+      one.org ? [[one.org, one.orgName || one.org] as const] : [],
+    ),
+  ]);
+  const orgs = [...named].map(([id, name]) => ({
+    id,
+    name,
+    yours: (tasks?.tasks ?? []).filter((one) => one.org === id && counted(one))
+      .length,
+  }));
+  const [chosen, setChosen] = useState(() => narrowedTo.get(person));
+  const choose = (org: string | undefined) => {
+    if (org === undefined) narrowedTo.delete(person);
+    else narrowedTo.set(person, org);
+    setChosen(org);
+  };
+  const only = named.has(chosen ?? "") ? chosen : undefined;
+
+  // Nothing has come at all: the screen is its heading and one line.
+  const empty =
+    mail?.length === 0 &&
+    !open.failure &&
+    !read.failure &&
+    !!open.data &&
+    !!read.data &&
+    !!tasks &&
+    tasks.tasks.length === 0 &&
+    !tasks.counts.done &&
+    tasks.missed.length === 0 &&
+    !!notices.data &&
+    notices.data.notices.length === 0 &&
+    notices.data.missed.length === 0 &&
+    !notices.data.outside;
+
+  // A list not yet read has no number: its none is not known.
+  const number = (count: number, read: boolean) =>
+    read ? String(count) : undefined;
+
   return (
-    <div
-      data-fill
-      className="flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0 md:h-dvh"
-    >
-      <Tabs
-        value={tab}
-        onValueChange={setTab}
-        className={`w-full shrink-0 gap-0 overflow-y-auto border-r px-2 md:w-105 ${selected ? "hidden md:flex" : ""}`}
-        ref={list}
+    <InboxContext.Provider value={{ only, mailFrom }}>
+      {/* Below the sidebar's width the list's heading is the page's one
+          bar, and an opened row has the shell's back. */}
+      <div
+        data-fill
+        data-own-bar={selected ? undefined : ""}
+        className={`flex min-h-0 md:h-dvh ${selected ? "h-[calc(100dvh-var(--spacing-topbar))]" : "h-dvh"}`}
       >
-        <InboxHeading title={t("tasks.title")}>
-          <TabsList aria-label={t("tasks.tabs")} className={inboxSegments}>
-            <TabsTrigger
-              value="tasks"
-              className={`${inboxSegment} ${inboxSegmentTab}`}
-            >
-              {t("tasks.tasks")}
-              {yours > 0 && <span>{yours}</span>}
-            </TabsTrigger>
-            <TabsTrigger
-              value="notices"
-              className={`${inboxSegment} ${inboxSegmentTab}`}
-            >
-              {t("tasks.notifications")}
-              {unread > 0 && <span>{unread}</span>}
-            </TabsTrigger>
-          </TabsList>
-        </InboxHeading>
-        <TabsContent value="tasks" className="pb-2">
-          <Tasks
-            person={person}
-            open={tasks}
-            failed={!!open.failure}
-            asked={asked}
-            refresh={open.refresh}
-            selected={selected && taskKey(selected)}
-            select={(task) => {
-              setHidden(narrow());
-              setBack(undefined);
-              setSelected(task);
-            }}
-          />
-        </TabsContent>
-        <TabsContent value="notices" className="pb-4">
-          <Notices notices={notices} />
-          <InboxRule />
-          <div className="px-3">{children}</div>
-        </TabsContent>
-      </Tabs>
-      <section
-        aria-label={t("tasks.opened")}
-        className={`min-h-0 min-w-0 flex-1 flex-col ${selected ? "flex" : "hidden md:flex"}`}
-      >
-        {tab !== "tasks" ? null : selected ? (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="m-2 self-start md:hidden touch:h-11"
-              onClick={() => {
-                setBack(taskKey(selected));
-                setSelected(undefined);
-              }}
-            >
-              {t("tasks.back")}
-            </Button>
-            <TaskPane
-              key={taskKey(selected)}
-              org={selected.org}
-              page={selected.page}
-              seen={selected}
-              person={person}
-              takeFocus={hidden}
+        <div
+          ref={list}
+          className={`flex shrink-0 flex-col overflow-y-auto px-2 ${
+            empty ? "w-full" : "w-full md:w-105 md:border-r"
+          } ${selected ? "hidden md:flex" : ""}`}
+        >
+          <div className={empty ? "md:w-101" : undefined}>
+            <InboxTabs
+              title={t("tasks.title")}
+              label={t("tasks.tabs")}
+              lead={<OpenMenu />}
+              panel={empty ? undefined : panel}
+              shown={tab}
+              show={setTab}
+              tabs={[
+                {
+                  key: "tasks",
+                  label: t("tasks.tasks"),
+                  count: number(yours, !!tasks),
+                },
+                {
+                  key: "notices",
+                  label: t("tasks.notifications"),
+                  count: number(unread, !!notices.data),
+                },
+              ]}
             />
-          </>
-        ) : (
-          <p className="px-8 py-9 text-sm text-muted-foreground">
-            {t("tasks.choose")}
-          </p>
+          </div>
+          {empty && <InboxEmpty line={t("tasks.empty")} />}
+          {!empty && (
+            <div className="flex flex-col gap-2 px-3 pb-1 empty:hidden">
+              <OrgFilter
+                orgs={orgs}
+                total={yours}
+                only={only}
+                choose={choose}
+                words={{
+                  label: t("tasks.orgFilter"),
+                  all: t("tasks.orgAll"),
+                  allShort: t("tasks.orgAllShort"),
+                }}
+              />
+            </div>
+          )}
+          {!empty && tab === "tasks" && (
+            <div
+              id={panel}
+              role="tabpanel"
+              aria-labelledby={inboxTabId(panel, "tasks")}
+              className="pb-2"
+            >
+              <Tasks
+                person={person}
+                open={
+                  tasks && only
+                    ? {
+                        ...tasks,
+                        tasks: tasks.tasks.filter((one) => one.org === only),
+                      }
+                    : tasks
+                }
+                only={only}
+                failed={!!open.failure}
+                asked={asked}
+                refresh={open.refresh}
+                selected={selected && taskKey(selected)}
+                select={(task) => {
+                  setHidden(narrow());
+                  setBack(undefined);
+                  setSelected(task);
+                }}
+              />
+            </div>
+          )}
+          {/* The mail stays drawn, so that it can say it has none. */}
+          <div
+            id={tab === "notices" ? panel : undefined}
+            role={tab === "notices" ? "tabpanel" : undefined}
+            aria-labelledby={
+              tab === "notices" ? inboxTabId(panel, "notices") : undefined
+            }
+            hidden={empty || tab !== "notices"}
+            className={empty || tab !== "notices" ? "hidden" : "pb-4"}
+          >
+            {tab === "notices" && <Notices notices={notices} only={only} />}
+            {children}
+          </div>
+        </div>
+        {!empty && (
+          <section
+            aria-label={t("tasks.opened")}
+            className={`min-h-0 min-w-0 flex-1 flex-col ${selected ? "flex" : "hidden md:flex"}`}
+          >
+            {tab !== "tasks" ? null : selected ? (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="m-2 self-start md:hidden touch:h-11"
+                  onClick={() => {
+                    setBack(taskKey(selected));
+                    setSelected(undefined);
+                  }}
+                >
+                  {t("tasks.back")}
+                </Button>
+                <TaskPane
+                  key={taskKey(selected)}
+                  org={selected.org}
+                  page={selected.page}
+                  seen={selected}
+                  person={person}
+                  takeFocus={hidden}
+                />
+              </>
+            ) : (
+              <p className="px-8 py-9 text-sm text-muted-foreground">
+                {t("tasks.choose")}
+              </p>
+            )}
+          </section>
         )}
-      </section>
-    </div>
+      </div>
+      <Toasts />
+    </InboxContext.Provider>
   );
 }
 
@@ -258,6 +384,7 @@ export function Inbox({
 function Tasks({
   person,
   open,
+  only,
   failed,
   asked,
   refresh,
@@ -266,6 +393,7 @@ function Tasks({
 }: {
   person: string;
   open?: Open;
+  only?: string;
   failed: boolean;
   asked: Set<string>;
   refresh: () => void;
@@ -273,8 +401,14 @@ function Tasks({
   select: (task: Task) => void;
 }) {
   const t = useTranslator();
+  const router = useRouter();
   const [donePages, setDonePages] = useState(0);
   const done = useDone(donePages, asked);
+  const statusOf = useStatuses(
+    [...(open?.tasks ?? []), ...(done.data?.tasks ?? [])].flatMap((one) =>
+      one.org ? [one.org] : [],
+    ),
+  );
   // One line for an organization, whichever of the two lists lacks it.
   const missed = new Map<string, Missed>(
     [
@@ -289,12 +423,34 @@ function Tasks({
       keyOf={taskKey}
       viewer={() => person}
       spaceName={(task) => task.orgName || task.org}
-      botAvatar={(id) => (
-        <BotAvatar botId={id} size={36} className="shrink-0" />
+      botAvatar={(id, look) => (
+        <BotAvatar
+          botId={id}
+          look={look ? lookOfAnswer(look, id) : undefined}
+          size={36}
+          className="shrink-0"
+        />
+      )}
+      face={(task, party, avatar) => (
+        <PartyFace
+          status={task.org ? statusOf(task.org, party.id) : undefined}
+          bot={party.bot}
+        >
+          {avatar}
+        </PartyFace>
       )}
       when={(at) => <When value={new Date(at).toISOString()} />}
       current={selected}
       select={select}
+      actions={(task) => [
+        {
+          key: "cowork",
+          label: t("tasks.openInCowork"),
+          icon: ExternalLink,
+          quick: true,
+          run: () => router.push(coworkHref(task.org, task.page)),
+        },
+      ]}
       tasks={open?.tasks}
       failed={failed}
       notes={
@@ -326,10 +482,17 @@ function Tasks({
       done={{
         open: donePages > 0,
         toggle: () => setDonePages(donePages > 0 ? 0 : 1),
-        show: open?.counts.done
-          ? t("tasks.showDone", { count: open.counts.done })
-          : undefined,
-        tasks: done.data?.tasks,
+        // Only every organization's done tasks are counted, and not where
+        // one of them was not read.
+        show:
+          only || open?.missed.length
+            ? t("tasks.show")
+            : open?.counts.done
+              ? t("tasks.showDone", { count: open.counts.done })
+              : undefined,
+        tasks: only
+          ? done.data?.tasks.filter((one) => one.org === only)
+          : done.data?.tasks,
         failed: !!done.failure && (
           <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
             {t("tasks.unread")}
