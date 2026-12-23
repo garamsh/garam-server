@@ -269,7 +269,10 @@ them, and by search the rest that its policies let it see. A team gains
 an introduction and a contact, a member or a bot of it who receives the
 team's mail. An email address is never answered as a name. A member's
 bot is answered as its seat, `grn:<org>/iam/seat/<id>`, whose id is the
-registration's until seats are built and after.
+registration's until seats are built and after. An entry is matched by
+those of its teams alone that the caller may read, and a team under one
+the caller may not read stands at the top for them
+([ADR-0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)).
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service
@@ -700,9 +703,11 @@ service answered holds while `ErrandStamp` is what it was before it was
 asked, and is asked again otherwise, a second in all, after which the
 bot is told to try again later. `takeMyErrand` asks the same of the
 task's page and begins a new conversation where it fails. A move, a
-change and a comment hold the bot as their writer and the errand's ID
-(`errand_id`), and their readers are answered whose the bot was, after
-it is deleted too. A `return` ends the errand.
+change, a comment and the notices of them hold the bot as their writer
+and the errand's ID (`errand_id`), and their readers are answered its
+name and its look as they were when it was picked, and whose it was but
+in a notice, after it is deleted too. A version names a bot once, as on
+the last errand it wrote on. A `return` ends the errand.
 
 **What the bot asks its owner**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)

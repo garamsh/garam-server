@@ -17,4 +17,5 @@ type PersonalBot struct {
 	Pc            pgtype.Text
 	PcName        pgtype.Text
 	DisplayName   pgtype.Text
+	Look          []byte
 }

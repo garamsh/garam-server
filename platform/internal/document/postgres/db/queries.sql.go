@@ -569,11 +569,12 @@ func (q *Queries) EndMeeting(ctx context.Context, id pgtype.UUID) (pgtype.Timest
 }
 
 const errandAuthors = `-- name: ErrandAuthors :many
-SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
+SELECT c.version, e.bot_grn, e.bot_name, e.bot_look, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
 FROM cowork_changes c JOIN cowork_errands e ON e.bot_grn = c.by_grn AND e.id = c.errand_id
 LEFT JOIN users u ON u.grn = e.owner_grn
 WHERE c.node_id = $1 AND NOT c.marker AND c.version > $2 AND c.version <= $3
-ORDER BY c.version, e.bot_grn, e.bot_name
+GROUP BY c.version, e.owner_grn, e.id, u.nickname
+ORDER BY c.version, max(c.seq)
 `
 
 type ErrandAuthorsParams struct {
@@ -586,12 +587,14 @@ type ErrandAuthorsRow struct {
 	Version   int32
 	BotGrn    string
 	BotName   string
+	BotLook   []byte
 	OwnerGrn  string
 	OwnerName string
 }
 
 // The bots that changed a page on an errand, and whose each was, by the
-// version each change made.
+// version each change made, the errand a bot wrote on last after its
+// others.
 func (q *Queries) ErrandAuthors(ctx context.Context, arg ErrandAuthorsParams) ([]ErrandAuthorsRow, error) {
 	rows, err := q.db.Query(ctx, errandAuthors, arg.NodeID, arg.AfterVersion, arg.Through)
 	if err != nil {
@@ -605,6 +608,7 @@ func (q *Queries) ErrandAuthors(ctx context.Context, arg ErrandAuthorsParams) ([
 			&i.Version,
 			&i.BotGrn,
 			&i.BotName,
+			&i.BotLook,
 			&i.OwnerGrn,
 			&i.OwnerName,
 		); err != nil {
@@ -4106,22 +4110,24 @@ func (q *Queries) PutNodeShare(ctx context.Context, arg PutNodeShareParams) erro
 }
 
 const putNotices = `-- name: PutNotices :exec
-INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind)
-SELECT $1, m.user_grn, $2, $3 FROM org_members m
-WHERE m.org_grn = $4 AND m.user_grn <> $2
-  AND (m.user_grn = ANY($5::text[])
-       OR ($6::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = $2)))
+INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind, errand_id)
+SELECT $1, m.user_grn, $2, $3, $4 FROM org_members m
+WHERE m.org_grn = $5 AND m.user_grn <> $2
+  AND (m.user_grn = ANY($6::text[])
+       OR ($7::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = $2)))
 ON CONFLICT (node_id, user_grn) WHERE comment_id IS NULL
-DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now(), read_at = NULL
+DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, errand_id = EXCLUDED.errand_id,
+    at = now(), read_at = NULL
 `
 
 type PutNoticesParams struct {
-	NodeID pgtype.UUID
-	ByGrn  string
-	Kind   string
-	OrgGrn string
-	Whom   []string
-	Owner  bool
+	NodeID   pgtype.UUID
+	ByGrn    string
+	Kind     string
+	ErrandID pgtype.UUID
+	OrgGrn   string
+	Whom     []string
+	Owner    bool
 }
 
 // Tells the members among whom, and, where owner is set, the person
@@ -4132,6 +4138,7 @@ func (q *Queries) PutNotices(ctx context.Context, arg PutNoticesParams) error {
 		arg.NodeID,
 		arg.ByGrn,
 		arg.Kind,
+		arg.ErrandID,
 		arg.OrgGrn,
 		arg.Whom,
 		arg.Owner,
