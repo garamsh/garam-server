@@ -42,6 +42,29 @@ describe("the Teams screen's calls", () => {
     },
   );
 
+  it.each([
+    ["is gone", () => problem(404, "not_found", "not found")],
+    ["is one too many", () => problem(429, "rate_limited", "slow down")],
+    ["answers outside the API", () => HttpResponse.json({ nobody: true })],
+  ])(
+    "leaves out only the people or the bots whose read %s",
+    async (_, answer) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      server.use(
+        http.get(GROUPS, () => HttpResponse.json({ groups: [team("eng")] })),
+        http.get(`${GROUPS}/eng/members`, () => HttpResponse.json([])),
+        http.get(`${API_URL}/v1/orgs/acme/members`, answer),
+        http.get(`${API_URL}/v1/orgs/acme/bots`, answer),
+      );
+
+      const read = await readTeamsScreen("acme");
+
+      expect(read.ok && read.data.members).toBeNull();
+      expect(read.ok && read.data.botsPartly).toBe(true);
+      expect(read.ok && read.data.held).toEqual({ eng: [] });
+    },
+  );
+
   it("says a change that failed otherwise in one plain line", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     server.use(
@@ -50,7 +73,7 @@ describe("the Teams screen's calls", () => {
 
     await expect(makeTeam("acme", "eng", "")).resolves.toEqual({
       ok: false,
-      message: "it didn’t go through. Try again in a moment",
+      message: "try again in a moment",
     });
     expect(logged).toHaveBeenCalled();
   });

@@ -2,9 +2,6 @@
 // groups and projects share, in English. Merged into `en` in en.ts.
 export const teamsEn = {
   "teams.pageTitle": "Teams — garam",
-  "teams.subject": "this organization's teams",
-  "teams.create": "Create team",
-  "teams.field.name": "Team name",
   "teams.page.pageTitle": "Team — garam",
   "teams.page.subject": "this team",
   "teams.page.idLabel": "Team identifier",

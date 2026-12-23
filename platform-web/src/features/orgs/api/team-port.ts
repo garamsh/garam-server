@@ -1,5 +1,6 @@
 "use server";
 
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 
@@ -85,6 +86,19 @@ const ReportsParser = parserFor<PresenceReports>()(
   }),
 );
 
+// A part of the screen, or `instead` where its read failed: whatever
+// the failure, a missing resource's `notFound()` included, it is that
+// part's alone. A rejected session's redirect goes on.
+async function part<T, F>(read: Promise<T>, instead: F): Promise<T | F> {
+  try {
+    return await read;
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    console.error(error);
+    return instead;
+  }
+}
+
 // The reports, none where they can't be read.
 async function reports(org: string) {
   try {
@@ -128,10 +142,11 @@ export type ScreenBot = {
 
 // Each source that answers gives its bots; one that doesn't is said.
 async function teamBots(org: string) {
+  const unread = { status: "unread" } as const;
   const [agents, registered, cluster] = await Promise.all([
-    lookupAgents(org),
-    lookupRegisteredBots(org),
-    lookupChatBots(org),
+    part(lookupAgents(org), unread),
+    part(lookupRegisteredBots(org), unread),
+    part(lookupChatBots(org), unread),
   ]);
   const sources = [agents, registered, cluster];
   const listed: ScreenBot[] = directoryAgents({
@@ -165,20 +180,16 @@ const TEAM_ACTS = [
   ["delete", "iam:group.delete"],
 ] as const;
 
-// Who a team holds, or null where that read failed: whatever the
-// failure, it is that team's alone.
+// Who a team holds, or null where that read failed.
 async function held(org: string, team: string) {
-  try {
-    const members = await garamFetchAuthenticated(
+  const members = await part(
+    garamFetchAuthenticated(
       `${groupPath(org, team)}/members`,
       z.array(GroupMemberParser),
-    );
-    return members.map((member) => member.memberGrn);
-  } catch (error) {
-    unstable_rethrow(error);
-    console.error(error);
-    return null;
-  }
+    ),
+    null,
+  );
+  return members && members.map((member) => member.memberGrn);
 }
 
 // What the account may not do, as the screen names it.
@@ -215,7 +226,11 @@ async function denied(org: string, teams: string[]) {
  */
 export async function readTeamsScreen(org: string) {
   const bots = teamBots(org);
-  const found = Promise.all([people(org), bots, reports(org)]);
+  const found = Promise.all([
+    part(people(org), null),
+    bots,
+    part(reports(org), []),
+  ]);
   const listed = await lookupGroups(org);
   if (listed.status !== "ok") {
     await found;
