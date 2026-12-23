@@ -89,6 +89,12 @@ export const tasksEn = {
   "tasks.reason.review": "Review",
   "tasks.reason.done": "Done",
   "tasks.noNotices": "Nothing needs you.",
+  "tasks.orgUnread": "{name}'s tasks didn't load",
+  "tasks.noticesOrgUnread": "{name}'s notifications didn't load",
+  "tasks.noticesOutsideUnread":
+    "Notifications of pages shared with you didn't load",
+  "tasks.retryOrg": "Try again: {name}",
+  "tasks.retry": "Try again",
   "tasks.noticesUnread": "Your notifications could not be read.",
   "tasks.markUnread": "Unread",
   "tasks.messageActions": "Message actions",

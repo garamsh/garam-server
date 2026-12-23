@@ -14,6 +14,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.orgRetry": "다시 시도",
   "chat.orgRetryNamed": "{name} 다시 시도",
   "chat.orgAllShort": "전체",
+  "chat.orgNone": "보이는 채팅이 없습니다",
   "chat.orgFilter": "조직",
   "chat.list": "채팅 목록",
   "chat.new": "새 채팅",

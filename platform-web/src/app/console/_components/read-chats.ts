@@ -1,5 +1,6 @@
 // Next.js exports no public test for its redirect throw; this is the
 // module `redirect()` itself builds the error from.
+import { checkPermissions } from "@/lib/permission-check";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 
 import {
@@ -55,6 +56,35 @@ export function shellChats(
       .filter((org) => org.state !== "read")
       .map(({ org, name }) => ({ org, name, token })),
     orgs: (page.orgs ?? []).map(({ org, name }) => ({ org, name })),
+    denied: [],
+  };
+}
+
+/**
+ * `chats` without the organizations whose chat the caller may not read.
+ * The list answers those as read and empty, so each one with no row on
+ * the page is asked about.
+ */
+export async function readable(chats: ShellChats): Promise<ShellChats> {
+  const quiet = chats.orgs.filter(
+    ({ org }) =>
+      !chats.rows.some((row) => row.org === org) &&
+      !chats.missed.some((one) => one.org === org),
+  );
+  const denied = (
+    await Promise.all(
+      quiet.map(async ({ org }) => {
+        const may = await checkPermissions(org, {
+          read: { action: "iam:chat.read" },
+        });
+        return may.get("read") === "denied" ? org : null;
+      }),
+    )
+  ).filter((org) => org !== null);
+  return {
+    ...chats,
+    orgs: chats.orgs.filter(({ org }) => !denied.includes(org)),
+    denied,
   };
 }
 
@@ -74,7 +104,7 @@ export async function readChats(slug: string): Promise<ShellChats | null> {
   ]);
   if (chats?.status !== "ok") return null;
   return {
-    ...shellChats(chats.data, timeZone),
+    ...(await readable(shellChats(chats.data, timeZone))),
     // A read that failed claims no bot is missing.
     bots: [agents, bots, chatBots].some(
       (list) => list?.status !== "ok" || list.data.length > 0,

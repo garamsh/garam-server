@@ -36,7 +36,7 @@ import { chatNames } from "../../../_components/chat-names";
 import { CandidateRow, type ReadAt } from "../../../_components/chat-rows";
 import { EmptyState } from "../../../_components/empty-state";
 import { chatHref, orgHref } from "../../../_components/navigation";
-import { shellChats } from "../../../_components/read-chats";
+import { readable, shellChats } from "../../../_components/read-chats";
 import { RefusedRead } from "../../../_components/refused-read";
 import { SearchButton } from "../../../_components/search-button";
 import { ChatTasks } from "../../../_components/tasks/chat-tasks";
@@ -173,7 +173,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const conversations = listed.conversations.filter((c) => c.org === org);
   const candidates = startable(me, new Set(conversations.map((c) => c.with)));
 
-  const listedChats = shellChats(listed, timeZone);
+  const listedChats = await readable(shellChats(listed, timeZone));
   if (open === undefined || thread === undefined) {
     const newChat = orgHref(org, "chat?new=1");
     // None listed is none there only where every organization was read.

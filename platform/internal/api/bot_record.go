@@ -79,6 +79,9 @@ func personalBotToAPI(b botrecord.PersonalBot) apigen.PersonalBot {
 	if b.PCName != "" {
 		out.PcName = &b.PCName
 	}
+	if b.DisplayName != "" {
+		out.DisplayName = &b.DisplayName
+	}
 	return out
 }
 
@@ -136,6 +139,13 @@ func (s *Server) DeclarePersonalBot(w http.ResponseWriter, r *http.Request) {
 	if req.Pc != nil {
 		if d.PC = *req.Pc; d.PC == "" {
 			writeError(w, botrecord.ErrPCInvalid)
+			return
+		}
+	}
+	// One sent empty is refused as any other name that names nobody.
+	if req.DisplayName != nil {
+		if d.DisplayName = *req.DisplayName; d.DisplayName == "" {
+			writeError(w, botrecord.ErrDisplayNameInvalid)
 			return
 		}
 	}

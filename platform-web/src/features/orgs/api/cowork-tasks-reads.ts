@@ -11,6 +11,7 @@ import type { components } from "@garam/platform-sdk-ts/api";
 
 import { QuestionShape, TASK_WAIT, TaskShape } from "./cowork-task-model";
 import { pagePath, reply, send, type TaskReply } from "./cowork-task-reply";
+import { everyOrgPath, type ListHow, ListHowShape, OrgId } from "./every-org";
 
 type Schemas = components["schemas"];
 
@@ -22,7 +23,7 @@ const QuestionsParser = parserFor<Schemas["CoworkQuestionList"]>()(
   z.object({ questions: z.array(QuestionShape) }),
 );
 const Count = z.number();
-const TaskListParser = parserFor<Schemas["CoworkTaskList"]>()(
+const TaskListParser = parserFor<Schemas["CoworkTaskList"] & ListHow>()(
   z.object({
     tasks: z.array(TaskShape),
     counts: z.object({
@@ -33,9 +34,10 @@ const TaskListParser = parserFor<Schemas["CoworkTaskList"]>()(
       done: Count,
     }),
     nextPageToken: z.string().optional(),
+    ...ListHowShape,
   }),
 );
-const NoticeListParser = parserFor<Schemas["CoworkNoticeList"]>()(
+const NoticeListParser = parserFor<Schemas["CoworkNoticeList"] & ListHow>()(
   z.object({
     notices: z.array(
       z.object({
@@ -55,6 +57,7 @@ const NoticeListParser = parserFor<Schemas["CoworkNoticeList"]>()(
     ),
     unread: Count,
     nextPageToken: z.string().optional(),
+    ...ListHowShape,
   }),
 );
 
@@ -62,10 +65,12 @@ export type TaskList = z.infer<typeof TaskListParser>;
 export type NoticeList = z.infer<typeof NoticeListParser>;
 
 const read = () => ({ signal: AbortSignal.timeout(TASK_WAIT) });
-const paged = (path: string, token?: string) =>
-  token === undefined
-    ? path
-    : `${path}?pageToken=${encodeURIComponent(z.string().max(4096).parse(token))}`;
+const paged = (path: string, token?: string, org?: string) =>
+  everyOrgPath(
+    path,
+    token === undefined ? undefined : z.string().max(4096).parse(token),
+    org === undefined ? undefined : OrgId.parse(org),
+  );
 
 export async function getTask(
   org: string,
@@ -96,30 +101,30 @@ export async function listQuestions(org: string, page: string) {
   );
 }
 
-export async function listMyTasks(token?: string) {
+export async function listMyTasks(token?: string, org?: string) {
   return reply(() =>
     garamFetchAuthenticated(
-      paged("/me/cowork/tasks", token),
+      paged("/me/cowork/tasks", token, org),
       TaskListParser,
       read(),
     ),
   );
 }
 
-export async function listMyDoneTasks(token?: string) {
+export async function listMyDoneTasks(token?: string, org?: string) {
   return reply(() =>
     garamFetchAuthenticated(
-      paged("/me/cowork/tasks/done", token),
+      paged("/me/cowork/tasks/done", token, org),
       TaskListParser,
       read(),
     ),
   );
 }
 
-export async function listMyNotices(token?: string) {
+export async function listMyNotices(token?: string, org?: string) {
   return reply(() =>
     garamFetchAuthenticated(
-      paged("/me/cowork/notices", token),
+      paged("/me/cowork/notices", token, org),
       NoticeListParser,
       read(),
     ),

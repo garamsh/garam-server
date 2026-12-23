@@ -66,10 +66,11 @@ export function ChatList({
   }
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState(false);
-  // An organization the newest read does not name is no longer the
-  // caller's to read, so nothing of it stays.
+  // An organization the newest read does not name, or whose chat the
+  // caller may no longer read, leaves nothing behind.
   const member = (id: string) =>
-    !chats?.orgs.length || chats.orgs.some((one) => one.org === id);
+    !chats?.denied.includes(id) &&
+    (!chats?.orgs.length || chats.orgs.some((one) => one.org === id));
   const rows = joined(
     chats?.rows ?? [],
     (added?.rows ?? []).filter((chat) => member(chat.org)),
@@ -198,6 +199,11 @@ export function ChatList({
           ),
         )}
       </ul>
+      {chosen && shown.length === 0 && (
+        <p role="note" className="px-2 py-1.5 text-sm text-muted-foreground">
+          {t("chat.orgNone")}
+        </p>
+      )}
       {more && (
         <Button
           type="button"

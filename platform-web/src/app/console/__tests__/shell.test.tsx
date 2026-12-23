@@ -457,6 +457,7 @@ const chats: ShellChats = {
   unread: 4,
   missed: [],
   orgs: [],
+  denied: [],
   read: { now: "2026-01-02T03:04:05Z", timeZone: "UTC" },
 };
 
@@ -549,6 +550,7 @@ describe("the sidebar under Chat", () => {
       unread: 0,
       missed: [],
       orgs: [],
+      denied: [],
       read: { now: "2026-01-02T03:04:05Z", timeZone: "UTC" },
     });
 
@@ -563,6 +565,7 @@ describe("the sidebar under Chat", () => {
       unread: 0,
       missed: [],
       orgs: [],
+      denied: [],
       read: { now: "2026-01-02T03:04:05Z", timeZone: "UTC" },
       bots: false,
     });
@@ -596,6 +599,7 @@ describe("the sidebar under Chat", () => {
       unread: 4,
       missed: [],
       orgs: [],
+      denied: [],
       read: chats.read,
     });
     renderChat({ ...chats, next: "cursor-2" });
@@ -644,6 +648,7 @@ describe("the sidebar under Chat", () => {
       unread: 6,
       missed: [],
       orgs: [],
+      denied: [],
       read: chats.read,
     });
     const view = renderChat({ ...chats, next: "cursor-2" });
@@ -670,6 +675,7 @@ describe("the sidebar under Chat", () => {
         unread: 7,
         missed: [],
         orgs: [],
+        denied: [],
         read: chats.read,
       }),
     );
@@ -710,6 +716,7 @@ describe("the sidebar under Chat", () => {
       unread: 6,
       missed: [],
       orgs: [],
+      denied: [],
       read: chats.read,
     });
     const view = renderChat({ ...chats, next: "cursor-2" });
@@ -864,6 +871,32 @@ describe("an organization whose chats were not read", () => {
     expect(more.moreChats).toHaveBeenLastCalledWith("beta-2", "beta");
   });
 
+  it("leaves out one whose chat may no longer be read, and says a choice is empty", async () => {
+    const late = {
+      ...chats.rows[0],
+      org: "beta",
+      orgName: "Beta",
+      with: "grn:beta/iam/registered-bot/late",
+      name: "Late",
+      group: false,
+    };
+    more.moreChats.mockResolvedValue({ ...chats, rows: [late], orgs: ORGS });
+    const view = renderChat({ ...chats, next: "cursor-2", orgs: ORGS });
+    await userEvent.click(screen.getByRole("button", { name: "More chats" }));
+    await screen.findByRole("link", { name: /Late/ });
+
+    view.rerender(
+      chatSidebar({ ...chats, orgs: ORGS.slice(0, 1), denied: ["beta"] }),
+    );
+    expect(screen.queryByRole("link", { name: /Late/ })).toBeNull();
+
+    view.unmount();
+    forgetOrgShells();
+    renderChat({ ...chats, rows: [late], orgs: ORGS });
+    await userEvent.click(screen.getByRole("button", { name: "Acme" }));
+    expect(screen.getByRole("note")).toHaveTextContent("No chat to show");
+  });
+
   it("lists the last read chats, and no failure, until the next organization reports", () => {
     const view = renderChat();
 
@@ -1011,6 +1044,7 @@ describe("the chats of several organizations", () => {
       next: null,
       missed: [],
       orgs: [],
+      denied: [],
     });
     renderChat({
       ...chats,

@@ -79,6 +79,7 @@ function open(id: string, pages: ReturnType<typeof coworkPage>[]) {
         mayWrite
         commentsServed={false}
         sharing={null}
+        messages={null}
         backlinks={[]}
         pinned={false}
         tasks={false}

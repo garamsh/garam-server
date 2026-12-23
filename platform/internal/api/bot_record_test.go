@@ -48,21 +48,21 @@ func (m *memoryBotRecords) DeclarePersonal(
 		case d.PC == "" && b.PC != "":
 			return botrecord.PersonalBot{}, false, botrecord.ErrOtherPC
 		case d.PC != "" && b.PC == d.PC:
-			b.PCName = d.PCName
+			b.PCName, b.DisplayName = d.PCName, d.DisplayName
 			return *b, false, nil
 		case d.PC != "" && b.PC == "" && free == nil:
 			free = b
 		}
 	}
 	if free != nil {
-		free.PC, free.PCName = d.PC, d.PCName
+		free.PC, free.PCName, free.DisplayName = d.PC, d.PCName, d.DisplayName
 		return *free, false, nil
 	}
 	if len(held) >= botrecord.MaxPersonalBots {
 		return botrecord.PersonalBot{}, false, botrecord.ErrTooManyBots
 	}
 	b := botrecord.PersonalBot{GRN: g, Owner: owner, Name: d.Name, CreatedAt: time.Unix(0, 0).UTC(),
-		PC: d.PC, PCName: d.PCName}
+		PC: d.PC, PCName: d.PCName, DisplayName: d.DisplayName}
 	m.personal = append(m.personal, b)
 	return b, true, nil
 }

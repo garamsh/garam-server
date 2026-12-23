@@ -59,6 +59,10 @@ export const coworkEn = {
     "The canvas is over {kib} KiB. Remove something to draw more.",
   "cowork.backlinks": "Referenced in",
   "cowork.download": "Download",
+  "cowork.room.messages": "Messages",
+  "cowork.room.empty": "Nothing said yet.",
+  "cowork.room.unread": "The messages could not be read.",
+  "cowork.room.someone": "Someone who left",
   "cowork.noFile": "No file uploaded yet.",
   "cowork.version": "Version {version}",
   "cowork.refused": "That could not be saved. Check what you wrote.",
@@ -134,6 +138,9 @@ export const coworkEn = {
   "cowork.prop.when": "When",
   "cowork.builtin": "This property is on every page and cannot be changed.",
   "cowork.trashed": "Moved “{name}” to the trash",
+  "cowork.trashedWithOne": "Moved “{name}” and 1 page under it to the trash",
+  "cowork.trashedWith":
+    "Moved “{name}” and {count} pages under it to the trash",
   "cowork.template.top":
     "A top page has no parent to hold its properties or template.",
   "cowork.template.saved": "Saved as a template",

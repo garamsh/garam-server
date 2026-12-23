@@ -77,10 +77,23 @@ func TestDeclarePersonal_DrawsTheGRNAndRefusesABadNameOrPC(t *testing.T) {
 	}{
 		{botrecord.Declaration{}, botrecord.ErrNameInvalid},
 		{botrecord.Declaration{Name: "Reviewer", PC: "desk"}, botrecord.ErrPCInvalid},
+		{botrecord.Declaration{Name: "Reviewer", DisplayName: "a\nb"}, botrecord.ErrDisplayNameInvalid},
 	} {
 		store = &declaring{}
 		_, _, err = botrecord.DeclarePersonal(context.Background(), store, owner, refused.said)
 		assert.ErrorIs(t, err, refused.want)
 		assert.Equal(t, grn.GRN{}, store.bot, "a refused declaration reaches no store")
+	}
+}
+
+func TestCheckDisplayName_RefusesWhatPeopleMayNotReadForABot(t *testing.T) {
+	for _, taken := range []string{"", "검토 봇", "Sam's reviewer", "👩‍🔬", strings.Repeat("가", botrecord.MaxDisplayName)} {
+		assert.NoError(t, botrecord.CheckDisplayName(taken), "%q", taken)
+	}
+	for _, refused := range []string{
+		" ", " bot", "bot ", "bot\n", "a\tb", "a\x00b", "a\u0085b", "a\u202eb", "a\u2066b", "a\u200fb", "a\u061cb", "\xff",
+		strings.Repeat("a", botrecord.MaxDisplayName+1),
+	} {
+		assert.ErrorIs(t, botrecord.CheckDisplayName(refused), botrecord.ErrDisplayNameInvalid, "%q", refused)
 	}
 }

@@ -111,6 +111,7 @@ function renderForm(
       org="acme"
       bot={BOT}
       declaration={declaration}
+      canManage
       routes={routes}
     />,
   );
