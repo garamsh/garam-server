@@ -746,6 +746,7 @@ function Screen({
         role={role}
         orgDefault="edit"
         owner={people.find((p) => p.owner)?.id ?? ""}
+        restrictionUnread={!sharing}
         save={live.save}
         here={[]}
         chats={0}
@@ -810,7 +811,8 @@ function Screen({
               notify(t("cowork.sharingUnread"));
               return;
             }
-            sharingWrites.set(grants ?? [], restricted ?? false);
+            // No grants is "same as above", which narrows nothing.
+            sharingWrites.set(grants ?? [], grants ? restricted : false);
           },
           setPublicLink: (on) =>
             void run(async () => {
@@ -1003,17 +1005,23 @@ function useSharingWrites(
   }
   return {
     access: chosen ?? (sharing ? accessOf(sharing) : {}),
-    set(next: NonNullable<Page["share"]>, restricted: boolean) {
+    // `restricted` is absent where only a role or the list changed, and
+    // the narrowing is then left as it is.
+    set(next: NonNullable<Page["share"]>, restricted?: boolean) {
+      const held =
+        (chosen ?? (sharing ? accessOf(sharing) : {})).restricted ?? false;
+      const holds = restricted ?? held;
       // Narrowing a page makes the server list the sharer with manage.
       // The list shown has to hold that too, or the write made over it
       // before the server is read again leaves the page no manager.
-      const narrows =
-        restricted && !(chosen ?? (sharing && accessOf(sharing)))?.restricted;
+      const narrows = holds && !held;
       const grants =
         narrows && !next.some((g) => g.who === viewer)
           ? [...next, { who: viewer, role: "manage" as const }]
           : next;
-      setSaid(grants.length || restricted ? { share: grants, restricted } : {});
+      setSaid(
+        grants.length || holds ? { share: grants, restricted: holds } : {},
+      );
       setOut((n) => n + 1);
       tail.current = tail.current.then(async () => {
         try {
