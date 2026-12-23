@@ -295,7 +295,10 @@ on hosted runners.
   Those needing a database alone start at once; those running this
   repository's images wait for the two `image` jobs, which between them
   build each image once in the run, check it and hand it on
-  (`STACK_PREBUILT`). Each checks every one of its images and names
+  (`STACK_PREBUILT`). Where the site's browser suite and the shared
+  gates are both selected, the suite's job runs those gates before the
+  suite and no `ci (…)` job is started for them, so their result waits
+  for the images. Each checks every one of its images and names
   those that failed (`make images-check`).
   The platform's `integration` and the console's browser suite run in
   shards that divide their tests by name, and `ci-ok` fails

@@ -20,6 +20,7 @@ mkdir -p "$repo/tooling/ci" "$repo/lib" "$repo/app" "$repo/web" "$repo/docs"
 cp tooling/ci/affected.sh "$repo/tooling/ci/"
 export AFFECTED_OWN_JOB=web
 export AFFECTED_IMAGE_GROUP=page
+export AFFECTED_JOINED=lib
 cat >"$repo/tooling/ci/modules" <<'TABLE'
 # A comment, and a blank line after it.
 
@@ -110,6 +111,22 @@ rm -f "$scratch/github-output"
 change lib/lib.go
 grep -qxF 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]' "$scratch/github-output" \
 	|| fail "lib's suites are not one job on db-up: $(cat "$scratch/github-output")"
+
+# The shared job's gates move into the job of the joined module's suites,
+# and stay a job of their own where its suites are not selected.
+cases=$((cases + 1))
+rm -f "$scratch/github-output"
+export AFFECTED_OWN_JOB=lib AFFECTED_JOINED=web
+change lib/lib.go
+grep -qxF 'ci=["lib"]' "$scratch/github-output" \
+	|| fail "the shared gates kept a job of their own: $(cat "$scratch/github-output")"
+grep -qF 'stack-suites=[{"gates":"app web","module":"web","target":"part-1of2",' "$scratch/github-output" \
+	|| fail "web's first suite job does not run the shared gates: $(cat "$scratch/github-output")"
+rm -f "$scratch/github-output"
+change app/main.go
+grep -qxF 'ci=["app"]' "$scratch/github-output" \
+	|| fail "app's gate has no job where web is not selected: $(cat "$scratch/github-output")"
+export AFFECTED_OWN_JOB=web AFFECTED_JOINED=lib
 
 # A file moved from one module to another changes both.
 cases=$((cases + 1))
